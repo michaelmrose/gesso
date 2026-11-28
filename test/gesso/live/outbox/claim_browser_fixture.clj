@@ -9,6 +9,8 @@
             [clojure.xml :as xml]
             [clojure.test :refer [is]]
             [gesso.core :as g]
+            [gesso.assurance.example.claim-model :as model]
+            [gesso.assurance.example.claim-view :as view]
             [gesso.live.core :as live]
             [gesso.live.ui :as ui]
             [gesso.live.optimistic.protocol :as protocol]
@@ -21,14 +23,8 @@
            [java.nio.charset StandardCharsets]))
 
 (defn claim-action [ctx basis csrf]
-  (ui/post-button ctx
-                  {:to "/operations/request/claim" :label "Claim"
-                   :swap "none" :choreo/op :request/claim
-                   :optimistic-binding {:arguments {:request-id "r1"}
-                                        :observed-basis basis
-                                        :target-id "request-list-l1"}
-                   :button-attrs {:id "claim-request"
-                                  :hx-headers (json/write-str {"x-gesso-proving-csrf" csrf})}}))
+  (view/claim-control (model/model-source) ctx
+                      {:may-claim? true :open? true :basis basis :csrf csrf}))
 
 (defn shell-handler [compiled capabilities authorized? csrf-for initial-state]
   (let [assets {"/claim-assets/htmx.js" (slurp (io/resource "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"))
@@ -45,9 +41,10 @@
         (if (authorized? ctx)
           (let [{:keys [node basis open?]} (initial-state ctx)
                 csrf (when open? (csrf-for ctx))
-                node (cond-> node csrf
-                       (conj (claim-action (ui/with-optimistic-operation-capabilities ctx capabilities)
-                                           basis csrf)))
+                control (view/claim-control (model/model-source)
+                          (ui/with-optimistic-operation-capabilities ctx capabilities)
+                          {:may-claim? (some? csrf) :open? open? :basis basis :csrf csrf})
+                node (cond-> node control (conj control))
                 panel (live/model-fragment-panel compiled :request-list "l1"
                          {:fragment-url "/fragments/request-list?scope=l1"
                           :stream-url "/streams/request-list?scope=l1"

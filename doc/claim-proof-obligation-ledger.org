@@ -11670,3 +11670,42 @@ Full project gates not rerun. All 39 general CLM-R2 conditions remain open.
 Next: render the Claim button from the declared operation and authorized
 view, binding its arguments, target and observed basis to the actual
 HTMX submission.
+
+* v2924 — render the declared Claim control and exercise HTTP transport
+
+Add the source-owned claim-control view. Derive its operation, POST
+route, arguments, control ID and logical target from the original
+requirement inventory. Bind the caller's observed basis through the
+existing semantic Choreo post-button capability. Require an explicitly
+eligible open view and a nonblank CSRF token; absent eligibility,
+closed state or missing token emits no control. Rendering is not
+authorization. The existing physical Claim browser fixture now consumes
+this view for preflight and actual helper-page rendering.
+
+Use the browser plan generated from the public model and compare it to
+the prepared operation plan. Serialize the exact control and serve it
+through a real loopback JDK HTTP listener with the canonical assembled
+operation handler. Retrieve helper and reader pages, parse the served
+control, and build a protocol-v3 form from the actual serialized action
+using fresh typed command and execution identities. The reader receives
+neither the control nor its CSRF token. Wrong CSRF returns 403 before
+invocation. The admitted POST reaches the selected operation with exact
+arguments, observed basis and correlation identities, and the trusted
+server principal. Read the correlated settlement from the response.
+The logical target is retained in the browser action, not introduced
+into the command wire envelope as authority.
+
+Focused JVM gate: 66 tests, 551 assertions, exit 0, zero failures or
+errors. Includes the new view/HTTP transport regression, model,
+requirements, choreography and existing optimistic UI regressions.
+The transport client reproduces the bridge's form construction; no
+actual HTMX JavaScript, Chromium click, browser adoption or physical
+XTDB business write was observed. The test uses a fixture-owned view
+selector, CSRF gate and rejecting executor. The browser fixture was
+loaded but its physical/browser suite and full project gates were not
+run. Actual HTMX submission remains a requirement for subsequent
+browser qualification. All 39 general CLM-R2 conditions remain open.
+
+Next: install the source-owned example through a documented Biff
+startup entry, identifying the actual route, prepared server, writer,
+initializer and served browser asset for that build.
