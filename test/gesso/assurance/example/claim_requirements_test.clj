@@ -3,17 +3,10 @@
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.optimistic.execution-preflight :as execution]
-            [gesso.live.outbox.claim-semantic-fixture :as claim]))
-
-(defn- model-source []
-  (let [catalog (claim/catalog)]
-    {:catalog catalog :target-map claim/target-map
-     :outcome-declarations (claim/outcome-declarations)
-     :publication-derivations (:publication-derivations
-                               (claim/publication-mapped-admission-source {:catalog catalog}))}))
+            [gesso.assurance.example.claim-model :as claim]))
 
 (deftest original-requirements-survive-a-smaller-prepared-application
-  (let [model (model-source)
+  (let [model (claim/model-source)
         original (requirements/describe! model)
         claim-op (fixture/trusted-operation :request/claim {:published-change-topics #{:request :request-assignment}})
         other (fixture/trusted-operation :request/cancel {})
@@ -63,7 +56,7 @@
       (is (= :mismatch (get-in (requirements/compare-prepared! model wrong) [:dispositions :claim/route]))))))
 
 (deftest malformed-original-source-is-not-a-smaller-valid-inventory
-  (let [model (model-source)
+  (let [model (claim/model-source)
         one (first (get-in model [:catalog :declared-operation-ids]))]
     (doseq [bad [(update-in model [:catalog :operations] #(filterv (fn [entry] (not= one (:id entry))) %))
                  (update model :publication-derivations dissoc one)

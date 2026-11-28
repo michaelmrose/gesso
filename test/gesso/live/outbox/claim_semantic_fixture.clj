@@ -1,8 +1,9 @@
 (ns gesso.live.outbox.claim-semantic-fixture
-  "Independent typed source for the installed two-helper Claim fixture.
+  "Independent observers for the installed two-helper Claim fixture.
    One initial epoch and one command per helper; no production writer closure.
    Observations are diagnostic, not certificates or transaction authority."
   (:require [clojure.set :as set]
+            [gesso.assurance.example.claim-model :as model]
             [gesso.model.tx :as model-tx]
             [gesso.model.mapped-guard :as guard]
             [gesso.model.certified-plan :as plan]
@@ -21,57 +22,21 @@
             [gesso.live.outbox.read-frontier :as frontier])
   (:import [java.time Instant]))
 
-(def helpers {"helper-1" [:journal/one :membership/one]
-              "helper-2" [:journal/two :membership/two]})
-
-(def state-types
-  {:request/status {:type :keyword}
-   :request/revision {:type :integer}
-   :assignment/helper {:type :string :nullable? true}
-   :journal/one {:type :keyword :nullable? true}
-   :journal/two {:type :keyword :nullable? true}
-   :membership/one {:type :boolean}
-   :membership/two {:type :boolean}})
-
-(def target-map
-  {:request/status [:document :requests "r1" :status]
-   :request/revision [:document :requests "r1" :revision]
-   :assignment/helper [:nullable-document :request_assignments "primary-r1" :helper]
-   :membership/one [:document :memberships "helper-1" :active]
-   :membership/two [:document :memberships "helper-2" :active]
-   :journal/one [:journal-slot "helper-1" :request/claim]
-   :journal/two [:journal-slot "helper-2" :request/claim]})
-
-(defn alternative-id [helper alternative]
-  (keyword (str "fixture.claim." helper) (name alternative)))
-
-(defn source [helper alternative]
-  (let [[slot membership] (or (helpers helper) (throw (ex-info "Unknown helper" {})))
-        accept? (= :accept alternative)
-        _ (when-not (#{:accept :refuse :replay-accepted :replay-rejected} alternative) (throw (ex-info "Unknown alternative" {})))
-        conditions (case alternative
-                     :accept
-                     {:request/status :open :request/revision 0 :assignment/helper nil
-                      slot nil membership true}
-                     :refuse {:request/status :claimed :request/revision 1 slot nil}
-                     :replay-accepted {slot :accepted}
-                     :replay-rejected {slot :rejected})
-        replacements (cond
-                       accept?
-                       {:request/status [:literal :claimed] :request/revision [:literal 1]
-                        :assignment/helper [:literal helper] slot [:literal :accepted]}
-                       (= :refuse alternative) {slot [:literal :rejected]}
-                       :else {})
-        reads (set (keys conditions))
-        checks (mapv (fn [[k v]] [:= [:read k] [:literal v]]) (sort-by key conditions))
-        writes (set (keys replacements))]
-    {:subject {:kind :operation :id (alternative-id helper alternative)
-               :interface {:operation (alternative-id helper alternative)}}
-     :state-types state-types :input-types {}
-     :guard {:readers reads
-             :expression (if (= 1 (count checks)) (first checks) (into [:and] checks))}
-     :reads reads :writes writes :replacements replacements
-     :frame (set/difference (set (keys state-types)) writes)}))
+;; Keep existing fixture consumers on the same model, without reauthoring
+;; any of its business rules. The physical/semantic test observers below
+;; remain independent of the model's declaration of expected behavior.
+(def helpers model/helpers)
+(def state-types model/state-types)
+(def target-map model/target-map)
+(def alternative-id model/alternative-id)
+(def source model/source)
+(def outcome-declarations model/outcome-declarations)
+(def open-state model/open-state)
+(def revision model/revision)
+(def alternatives model/alternatives)
+(def catalog model/catalog)
+(def document-effects model/document-effects)
+(def residual-assertion-derivations model/residual-assertion-derivations)
 
 (defn observe! [helper alternative before after]
   (let [original (:transition (construction/build-guarded-replacement! (source helper alternative)))
@@ -83,16 +48,6 @@
 
 (defn- require! [condition]
   (when-not condition (throw (ex-info "Outside closed Claim observation" {}))))
-
-(declare catalog)
-
-(defn outcome-declarations []
-  (into {} (for [helper (keys helpers) branch [:accept :refuse]]
-             [(alternative-id helper branch)
-              {:arguments {:request-id "r1"}
-               :outcome (if (= :accept branch)
-                          {:outcome :request/claimed :helper helper}
-                          {:outcome :request/not-claimable :reason :already-claimed})}])))
 
 (declare ^:private decode-claim-outcome!)
 
@@ -280,42 +235,6 @@
             {:kind :worker :intent-id id :status status :command-id (:gesso.live.outbox/command-id row)})
           (require! false))))))
 
-(defn- eq [field value] [:= [:read field] [:literal value]])
-(defn- conjunction [fields]
-  (into [:and] (map (fn [[field value]] (eq field value))) fields))
-
-(def open-state
-  {:request/status :open :request/revision 0 :assignment/helper nil
-   :journal/one nil :journal/two nil})
-
-(defn- winner-case [helper own other]
-  [:and (conjunction {:request/status :claimed :request/revision 1
-                      :assignment/helper helper own :accepted})
-   [:or (eq other nil) (eq other :rejected)]])
-
-(def ^:private ownership
-  {:readers (set (keys open-state))
-   :expression [:or (conjunction open-state)
-                (winner-case "helper-1" :journal/one :journal/two)
-                (winner-case "helper-2" :journal/two :journal/one)]})
-
-(def revision
-  {:readers #{:request/revision}
-   :expression [:>= [:read :request/revision] [:literal 0]]})
-
-(def alternatives [:accept :refuse :replay-accepted :replay-rejected])
-
-(defn catalog []
-  (let [operations (vec (for [helper (sort (keys helpers)) alternative alternatives]
-                          {:id (alternative-id helper alternative)
-                           :construction (source helper alternative)}))]
-    {:id :fixture/claim-epoch
-     :declared-operation-ids (set (map :id operations))
-     :initial-condition {:readers (set (keys open-state))
-                         :expression [:and (conjunction open-state) (:expression revision)]}
-     :invariants {:claim/ownership-and-journal ownership :claim/nonnegative-revision revision}
-     :operations operations}))
-
 
 ;; The fixture has one fixed catalog and one registered decoder callable.
 ;; Preserve its identity across snapshot projection and admission assembly.
@@ -337,15 +256,6 @@
     (require! (= (:state snapshot) (:before checked)))
     checked))
 
-(def document-effects
-  (into {} (for [helper (keys helpers) alternative alternatives]
-             [(alternative-id helper alternative)
-              (if (= :accept alternative)
-                {[:document :requests "r1"] {:updated-at "t1"}
-                 [:document :request_assignments "primary-r1"]
-                 {:request-id "r1" :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}}
-                {})])))
-
 (defn mapped-admission-source [bound]
   (require! (= (catalog) (:catalog bound)))
   {:inductive-source bound :target-map target-map :decode-outcome! decode-claim-outcome!
@@ -354,29 +264,7 @@
 
 (defn publication-mapped-admission-source [bound]
   (assoc (mapped-admission-source bound) :publication-derivations
-         (into {} (for [helper (keys helpers) alternative alternatives]
-                    [(alternative-id helper alternative)
-                     (when (= :accept alternative)
-                       {:purpose :gesso.live/refresh
-                        :contributions [{:target [:document :requests "r1"]
-                                         :topic :request :field :request/location-id}
-                                        {:target [:document :request_assignments "primary-r1"]
-                                         :topic :request-assignment :field :request/location-id}]})]))))
-
-(defn residual-assertion-derivations []
-  (into {} (for [[helper [_ membership]] helpers alternative alternatives]
-             [(alternative-id helper alternative)
-              (when (#{:accept :refuse} alternative)
-                {:document-layout
-                 (cond-> {[:requests "r1"] [[:state :request/revision]
-                                              [:prestate :updated-at]
-                                              [:state :request/status]]}
-                   (= :accept alternative)
-                   (assoc [:memberships helper] [[:prestate :revision]
-                                                [:prestate :updated-at]
-                                                [:state membership]]))
-                 :subject-checks (if (= :accept alternative)
-                                   [[:requests "r1" :request/location-id]] [])})])))
+         (model/publication-derivations)))
 
 (defn physical-mapped-admission-source [bound]
   (assoc (publication-mapped-admission-source bound)

@@ -11590,3 +11590,43 @@ conditions remain open.
 Next: move the reusable Claim business model from the test fixture into
 a runnable Gesso-owned example, retaining the existing semantic
 alternatives and independent expected outcomes.
+
+* v2922 — extract the reusable Claim application model
+
+Move the existing selected two-helper Claim business declarations into
+src/gesso/assurance/example/claim_model.clj. Keep the original catalog
+and alternative identities, typed fields, eligibility guards, primary
+assignment, journal transitions, invariant expressions, mapped targets,
+four outcome declarations, document effects, publication contributions,
+and residual assertion derivations. Expose model-source as the public
+four-field requirement input and check-model! as the existing conditional
+abstract induction diagnostic. The model can run without test source paths:
+clojure -M -m gesso.assurance.example.claim-model
+
+Retain the semantic fixture's physical observations, SQL and writer
+footprint classifiers, decoder registration and local preparation
+machinery in test code. Its existing public model names delegate to the
+extracted declarations, not a second authored model. The requirement
+inventory regression now directly consumes the public model-source.
+Independently authored expected states and business outcomes check both
+winning helper orderings, all eight alternatives, ineligible and stale
+acceptance, refusal before a winner, invalid replay and framed writes.
+Both abstract transition interpreters must match these expectations.
+
+Migration comparison against the actual pre-extraction source, loaded
+under a separate temporary namespace, confirmed exact model data,
+original requirement report/fingerprint, document effects and residual
+assertion derivations. The production model entry point was executed
+directly through the offline JVM classpath without the test source path:
+both declared invariants conditionally checked, no unsupported invariant,
+open meta-obligations retained, no certificate or authority issued.
+Focused JVM gate: 10 tests, 192 assertions, exit 0, no failures or errors.
+Includes new independent model tests, original inventory tests, selected
+existing bounded/conditional semantic and closed decoder regressions.
+The full existing semantic suite, physical/browser recovery variants and
+project suite were not rerun. No running HTTP application is claimed yet.
+All 39 general CLM-R2 conditions remain open.
+
+Next: derive the Choreo command and recovery branches from the public
+declaration, retaining the original operation requirement when a branch
+is omitted.
