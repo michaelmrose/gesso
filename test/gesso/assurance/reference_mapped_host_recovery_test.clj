@@ -763,7 +763,7 @@
     (is (not (contains? anomaly :sql)))
     (is (not (contains? anomaly :arg-idx)))))
 
-(defn- check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss? exact-replay? binding-conflict?]]
+(defn- check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss? exact-replay? binding-conflict? revoked-recovery?]]
   (let [root (Files/createTempDirectory "gesso-claim-recovery-" (make-array FileAttribute 0))
         config {:log [:local {:path (str root "/log")}] :storage [:local {:path (str root "/storage")}]}
         source-id "assembled-recovery"
@@ -789,6 +789,7 @@
         submission-mode (atom :submit) construction-count (atom 0)
         projection-observations (atom [])
         disclosure-observations (atom [])
+        revoked-principals (atom #{})
         worker* (atom nil) host* (atom nil) gap* (atom nil) restart* (atom nil)
         request! (fn [b allowed? & [execution-id]]
                    (@handler* {:request-method :post :uri "/operations/request/claim"
@@ -823,11 +824,12 @@
                           :outcome-contract! (fn [& _] {:expected-outcome refused})}
         opts {:operation :request/claim :submission-mode! (fn [_] @submission-mode) :mapped-admission admit
               :single-command-per-principal? true
-              :may-disclose? (if binding-conflict?
+              :may-disclose? (if (or binding-conflict? revoked-recovery?)
                                (fn [b record]
-                                 (let [owner? (= (:principal b) (get-in record [:gesso.command/binding :principal]))]
-                                   (swap! disclosure-observations conj {:requested b :record record :allowed? owner?})
-                                   owner?))
+                                 (let [allowed? (and (= (:principal b) (get-in record [:gesso.command/binding :principal]))
+                                                     (not (contains? @revoked-principals (:principal b))))]
+                                   (swap! disclosure-observations conj {:requested b :record record :allowed? allowed?})
+                                   allowed?))
                                (constantly true))
               :construction-contract {:required-guard-tables #{:memberships} :allowed-guard-tables #{:memberships}
                                       :required-write-tables writes :allowed-write-tables writes}
@@ -841,7 +843,7 @@
                                                 {:required-post-state-values v :allowed-post-state-values v}))
               :outcome-contract! (fn [_ b] {:expected-outcome (accepted (actor b))})
               :project! (fn [{:keys [ctx command-id execution-id]} result]
-                          (when (or response-loss? exact-replay?)
+                          (when (or response-loss? exact-replay? revoked-recovery?)
                             (swap! projection-observations conj {:command-id command-id :execution-id execution-id
                                                                  :status (:status result) :outcome (:outcome result)}))
                           (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ? AND a._id = ?" "r1" "primary-r1"])]
@@ -1109,23 +1111,32 @@
                         (is (= snapshots-before @snapshots))
                         (is (= 2 @construction-count))
                         (is (= 1 @recovered))))))
-                (when binding-conflict?
+                (when (or binding-conflict? revoked-recovery?)
                   (let [rows-before (selected-rows node tables)
                         events-before @policy-events
                         snapshots-before @snapshots
-                        projections-before @projection-observations
                         denied {:status 403 :headers {"cache-control" "no-store"
                                                       "content-type" "text/plain; charset=utf-8"}
                                 :body "Command request not admitted."}]
+                    (is (empty? @revoked-principals))
                     (doseq [mode [:submit :reconcile]
                             [original other outcome now] [[winner loser (accepted "helper-1") "t1"]
                                                           [loser winner refused "t2"]]
-                            [changed allowed?] [[(assoc original :arguments {:request-id "r2"}) true]
-                                                [(assoc original :principal (:principal other)) false]]]
+                            [changed allowed? revoked?] (if revoked-recovery?
+                                                          [[original false true] [original true false]]
+                                                          [[(assoc original :arguments {:request-id "r2"}) true false]
+                                                           [(assoc original :principal (:principal other)) false false]])]
                       (reset! submission-mode mode)
+                      ;; The installed principal resolver and route gate still
+                      ;; accept the same request; only server-owned disclosure
+                      ;; permission changes, after the journal is durable.
+                      (if revoked?
+                        (swap! revoked-principals conj (:principal original))
+                        (swap! revoked-principals disj (:principal original)))
                       (let [execution (identity/execution-id (str "conflict-" (name mode) "-"
                                                                   (resolution/record-id original) "-" allowed?))
                             record (resolution/command-record original outcome now)
+                            projections-before @projection-observations
                             disclosure-before (count @disclosure-observations)
                             window (live-xtdb/capture-policy-outcomes!
                                     node 8 #(publication/capture-framed-submissions!
@@ -1144,14 +1155,23 @@
                         (is (= capture (:capture issued)))
                         (is (= [] (:claims issued)))
                         (is (= [] (:events capture)))
-                        (is (= denied (select-keys response [:status :headers :body])))
-                        ;; The actual trusted callback saw the original record.
-                        ;; Same principal may inspect it, but changed arguments
-                        ;; are incompatible; another principal is not permitted.
+                        ;; The actual trusted callback saw the original record,
+                        ;; including when the exact original principal is revoked.
                         (is (= (inc disclosure-before) (count @disclosure-observations)))
                         (is (= {:requested changed :record record :allowed? allowed?}
                                (peek @disclosure-observations)))
-                        (is (= projections-before @projection-observations))
+                        (if (and revoked-recovery? allowed?)
+                          (let [settled (settlement! response)]
+                            (is (= (if (= refused outcome) :rejected :already-incorporated) (:resolution settled)))
+                            (is (= (:command-id original) (:command-id settled)))
+                            (is (= execution (:execution-id settled)))
+                            (is (= (:outcome outcome) (:outcome settled)))
+                            (is (= {:status :claimed :helper "helper-1"} (get-in settled [:authoritative :projection])))
+                            (is (= (conj projections-before {:command-id (:command-id original) :execution-id execution
+                                                              :status :replay :outcome outcome}) @projection-observations)))
+                          (do
+                            (is (= denied (select-keys response [:status :headers :body])))
+                            (is (= projections-before @projection-observations))))
                         (is (= [record] (live-xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?"
                                                                (resolution/record-id original)])))
                         (is (= :observed (:status sample-after)))
@@ -1160,8 +1180,9 @@
                         (is (= events-before @policy-events))
                         (is (= snapshots-before @snapshots))
                         (is (= 2 @construction-count))
-                        (is (= 1 @recovered))))))
-                (when (and invocation-only? (not response-loss?) (not exact-replay?) (not binding-conflict?))
+                        (is (= 1 @recovered)))))
+                    (is (empty? @revoked-principals)))
+                (when (and invocation-only? (not response-loss?) (not exact-replay?) (not binding-conflict?) (not revoked-recovery?))
                   (let [steps (recovery-steps history)
                         compare! #(observed-recovery/compare-activated! node tables admit mapped-source outcome-declarations steps observation)
                         direct (submission/compare-observed-abort! node admit steps observation)
@@ -1930,6 +1951,9 @@
 
 (deftest assembled-command-transport-denies-changed-binding-without-submission
   (check-assembled-recovery! false false true false true true))
+
+(deftest assembled-command-transport-denies-revoked-disclosure-without-submission
+  (check-assembled-recovery! false false true false false false true))
 
 (deftest assembled-command-transport-observed-recovery
   (check-assembled-recovery! false false))

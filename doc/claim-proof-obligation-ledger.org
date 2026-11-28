@@ -11480,3 +11480,37 @@ All 39 general CLM-R2 conditions remain open.
 Next: revoke permission between command submission and outcome retrieval;
 preserve the original journal while refusing disclosure to the now
 ineligible requester.
+
+* v2919 — reevaluate disclosure permission on settled command retrieval
+
+After the installed mapped Claim route durably settles the winner and
+loser, revoke the original principal's disclosure permission using the
+server-owned fixture policy. Keep the exact command binding and the
+principal resolver and route gate unchanged. Exercise both original
+commands under both trusted :submit and :reconcile modes. Require the
+actual disclosure callback to receive the exact original record and
+deny retrieval; the public response must be the same generic
+non-cacheable 403, with no projection. Restore permission after each
+denial and require an exact replay of the original outcome and current
+authoritative projection with a fresh execution identity.
+
+For all eight retrievals independently check the intact issued local
+policy and framed-submission windows, no adapter transaction calls or
+consumed frames, unchanged original journal and all eight declared
+tables, unchanged retained history, and no additional construction or
+abort recovery. Preserve the conflicting-binding regression as a
+separate test and reuse its observation machinery.
+
+Focused JVM gate: 9 tests, 1134 assertions, exit 0, zero failures or errors.
+Includes the new revocation/restoration regression, conflicting-binding,
+exact replay and lost-response regressions, competing physical aborts
+and configured recovery inventory. No production implementation changes
+were required. Revocation is a fixture-owned disclosure-policy change
+after durable settlement, not an XTDB membership change, session
+revocation service, or concurrent in-flight disclosure guarantee.
+Full recovery variants, browser and project gates were not rerun.
+All 39 general CLM-R2 conditions remain open.
+
+Next: qualify persistent recovery after reopening the store, including
+the declared independent-copy controls, to close the losing-command
+recovery work package.
