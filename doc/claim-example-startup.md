@@ -215,3 +215,21 @@ fixture retains the command identity and selects recovery mode; the
 browser must still demonstrate its own command identity continuity,
 response loss and settled initiating DOM. The ordinary JVM lane uses
 opaque recorded artifact bytes rather than a compiled browser runtime.
+
+## Losing Claim response-loss regression
+
+`source-owned-claim-recovers-cancelled-loser-response` uses the same
+installed host and the two-helper competition fixture. Hold only the
+loser's incorporated refusal at the projector, observe the original
+refusal journal and sole winning assignment, and cancel the unresolved
+HTTP request. Reload the losing helper's authorized page and recover
+with the original command ID and a fresh execution ID. Require a closed
+request gate to refuse recovery and the authorized reconciliation to
+return `:rejected` / `:request/not-claimable` with the winning owner.
+Protected rows and retained history remain unchanged, and the race
+correlation still requires one committed assignment, one aborted
+competing attempt and one committed journal-only refusal.
+
+This exercises HTTP cancellation and durable recovery. The fixture
+retains the command and selects reconciliation; it does not demonstrate
+browser identity persistence, provisional owner removal or DOM adoption.

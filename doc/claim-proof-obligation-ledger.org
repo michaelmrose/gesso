@@ -12046,3 +12046,39 @@ settled initiating DOM remain open. No production code changes and all
 
 Next v2933: qualify the losing command's response-loss recovery through
 the installed host, retaining the outstanding strict browser duties.
+
+* v2933 — recover a losing Claim after HTTP cancellation
+
+Reuse the installed two-helper race, which prepares both candidates
+before the winner commits. Select the response barrier by the expected
+incorporated outcome, so only the losing command's durable refusal is
+held. Capture that selection at fixture construction, not from dynamic
+bindings on the HTTP listener thread. Share the bounded cancellation
+check with the winning-command regression.
+
+Observe the unresolved losing HTTP request, its exact original refusal
+record, two command records, the sole winning assignment, two initial
+constructor invocations and processed retained history before cancellation.
+Require actual HTTP future cancellation and release the barrier in
+finally. The authorized reload shows claimed, helper-1 and no Claim
+control. Select read-only reconciliation at the trusted boundary, refuse
+the closed-gate request and recover with the original command ID and
+fresh execution ID. The result is rejected / request/not-claimable, not
+a successful incorporation. Compare protected rows including system time,
+processed history and initial constructor counts before and after.
+The shared race correlation still verifies the original command bindings,
+winning and losing outcomes, covering projection, exact records and the
+three journal-bearing transactions (commit, abort, journal-only commit).
+
+Focused direct JVM gate: losing cancellation, winning cancellation and
+ordinary competing HTTP sessions, 6 test counts (three nested calls),
+288 assertions, zero failures/errors, exit 0. OpenJDK 21, pinned ordinary
+offline classpath, opaque recorded artifacts, fresh persistent XTDB stores.
+No production change, fresh browser build or full suite. Browser lane not
+rerun after the previously blocked navigation. The fixture retains the
+command identity and selects reconciliation; actual browser loss, reload,
+provisional owner removal, identity continuity and settled refusal DOM
+remain unqualified. All 39 general CLM-R2 conditions remain open.
+
+Next v2934: configure remote advisory adoption on the same source and
+check that the authorized reader retains its previously adopted board.
