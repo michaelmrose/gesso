@@ -828,8 +828,43 @@
       (do (is (identical? @observed (:system running))) running))))
 
 (def ^:dynamic *source-owned-claim-browser-observer* nil)
+(def ^:dynamic *source-owned-claim-browser-submit* nil)
 
-(defn- check-source-owned-boot! [options winner before]
+(defn- check-boot-claim-correlation! [node prior before expected-action invocations command settled]
+  (let [binding (resolution/require-binding
+                 (assoc (select-keys command [:command-id :operation :arguments])
+                        :principal (identity/principal "helper-1")))
+        expected-invocation (assoc binding :execution-id (:execution-id command)
+                                  :observed-basis (:observed-basis command))
+        record (resolution/command-record binding {:outcome :request/claimed :helper "helper-1"} "t1")
+        request-row (assoc before :status :claimed :revision 1 :updated-at "t1")
+        assignment-row {:xt/id "primary-r1" :request-id "r1" :helper "helper-1"
+                        :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}
+        after (coverage/observe-local-processed-retained-replay-inputs! node)
+        old (:replay-inputs prior) history (:replay-inputs after)
+        added (drop (count old) history)
+        puts (fn [tx table] (mapcat (fn [[op target & docs]] (when (and (= :put-docs op) (= table target)) docs)) (:ops tx)))
+        journal-txs (filter #(seq (puts % :gesso_commands)) added)]
+    (is (= (select-keys expected-action [:operation :arguments :observed-basis])
+           (select-keys command [:operation :arguments :observed-basis])))
+    (is (= [expected-invocation] @invocations))
+    (is (= :confirmed (:resolution settled)))
+    (is (= (:command-id command) (:command-id settled)))
+    (is (= (:execution-id command) (:execution-id settled)))
+    (is (= :request/claimed (:outcome settled)))
+    (is (= {:status :claimed :helper "helper-1"} (get-in settled [:authoritative :projection])))
+    (is (= [record] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
+    (is (= [request-row] (live-xtdb/q-from node "SELECT * FROM requests")))
+    (is (= [assignment-row] (live-xtdb/q-from node "SELECT * FROM request_assignments")))
+    (is (= :observed (:status prior) (:status after)))
+    (is (= old (vec (take (count old) history))))
+    (is (= 1 (count journal-txs)))
+    (when-let [tx (first journal-txs)]
+      (is (= [record] (vec (puts tx :gesso_commands))))
+      (is (= [request-row] (vec (puts tx :requests))))
+      (is (= [assignment-row] (vec (puts tx :request_assignments)))))))
+
+(defn- check-source-owned-boot! [options winner before invocations]
   (let [root (Files/createTempDirectory "gesso-miswired-claim-" (make-array FileAttribute 0))]
     (try
       (start-with-activation-probe! (assoc options :xtdb-config
@@ -905,11 +940,13 @@
               (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments")))))
           (is (= 403 (.statusCode (post! "no"))))
           (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
-          (let [response (post! "yes") settled (settlement! {:status (.statusCode response) :body (.body response)})]
-            (is (= :confirmed (:resolution settled)))
-            (is (= (:command-id winner) (:command-id settled)))
-            (is (= :request/claimed (:outcome settled)))
-            (is (= [{:helper "helper-1"}] (live-xtdb/q-from node "SELECT helper FROM request_assignments"))))))
+          (is (empty? @invocations))
+          (let [prior (coverage/observe-local-processed-retained-replay-inputs! node)
+                result (if *source-owned-claim-browser-submit*
+                         (*source-owned-claim-browser-submit* base (:artifact-path options) action)
+                         (let [response (post! "yes")]
+                           {:command command :settlement (settlement! {:status (.statusCode response) :body (.body response)})}))]
+            (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result)))))
       (finally (boot/stop! running)))
     (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))))
 
@@ -937,6 +974,7 @@
         snapshots (atom {}) recovered (atom 0)
         handler* (atom nil) winner-response (atom nil)
         submission-mode (atom :submit) construction-count (atom 0)
+        boot-invocations (atom [])
         projection-observations (atom [])
         disclosure-observations (atom [])
         revoked-principals (atom #{})
@@ -1003,6 +1041,8 @@
                              :outcome (get-in result [:outcome :outcome])
                              :authoritative (protocol/authoritative {:presence :present :basis basis :projection (first rows)})}))}
         construct (fn [invocation]
+                    (when boot-artifact
+                      (swap! boot-invocations conj (select-keys invocation [:command-id :execution-id :principal :operation :arguments :observed-basis])))
                     (swap! construction-count inc)
                     (let [helper (actor invocation)]
                       (prepare! invocation :accept)
@@ -1120,7 +1160,7 @@
                                     ((get-in host-config [:assembled-operations :authorize-request?]) %))
           :mapped-source mapped-source :admission admit :initializer seed :xtdb-config config
           :source-id source-id :worker-options (:worker-options host-config)
-          :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before)
+          :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before boot-invocations)
         (fixture/with-surfaced-application
         {:operations assembled-operations :route-capabilities (fixture/route-capabilities assembled-operations)
          :rendered-surfaces {:board surface} :principal-fn principal-fn}

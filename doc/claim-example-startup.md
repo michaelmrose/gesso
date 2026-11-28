@@ -102,3 +102,22 @@ regression still exercises its separate HTTP-only command test.
 An unavailable browser, navigation error, missing bridge or failed assertion
 fails the lane; the HTTP-only regression is not a substitute. This test does
 not qualify production authentication or actual browser command submission.
+
+## Explicit Chromium command submission
+
+Use the same compiled artifact, with the additional mode argument:
+
+```bash
+clojure -M:outbox-browser -m gesso.assurance.example.claim-browser-observation /tmp/claim.js submit
+```
+
+This separate lane clicks the actual helper's button, captures the POST and
+decodes its command and execution identities, then checks the returned
+settlement and final browser projection. It replaces the successful emulated
+HTTP submission rather than performing both. The installed mapped constructor
+observes the actual invocation. Exact journal, Request and Assignment records
+and their retained transaction are compared to the captured command; the
+ordinary JVM gate exercises that same server-side comparison with its
+HTTP-only client. Successful navigation, bridge attachment and browser
+adoption are mandatory for the Chromium lane. A navigation restriction is
+a failed browser gate, not successful HTTP-only qualification.

@@ -11830,3 +11830,40 @@ requirement remains blocked. Next: v2928 actual browser Claim
 submission and correlation; successful navigation remains a prerequisite
 for either browser qualification. Do not count an unexecuted browser
 assertion as positive evidence.
+
+* v2928 — correlate the actual browser command with the physical Claim
+
+Extend the explicit Chromium lane with a separate submit mode. Require
+the helper's loaded artifact, attached bridge and enabled action before
+clicking the actual button. Capture the POST response and decode the
+actual request form and settlement; do not manufacture browser command
+or execution identities. Require exact operation, arguments, observed
+basis and correlation identities, confirmed settlement, claimed helper
+in the DOM, removal of the Claim control, no active optimistic
+executions and exactly one captured command response. Replace the
+successful emulated HTTP submission in this lane, not supplement it.
+
+Capture the invocation at the installed mapped constructor. Both the
+ordinary HTTP-only startup regression and the browser submission lane
+now compare this invocation, the returned settlement, exact durable
+command record, Request and Assignment, and their shared retained
+transaction. Require the original retained history prefix and exactly
+one newly retained journal-writing transaction. The rejected HTTP
+control must not have invoked construction.
+
+Focused JVM gate: 6 tests, 209 assertions, exit 0, zero failures or
+errors. Both ordinary and previously compiled artifact startup pairs
+passed the new server-side correlation, with the existing network and
+writer-classification regressions. Explicit Chromium submission was
+attempted using the previously compiled artifact: 1 test, 57 assertions,
+zero assertion failures, one error, exit 1. Navigation failed with
+net::ERR_BLOCKED_BY_ADMINISTRATOR before the click. No actual browser
+submission, adoption or browser-generated identity correspondence is
+established. The final mode-selection guard was corrected after the
+browser attempt to preserve the default observation mode; the submit
+mode semantics are unchanged. No environment restriction was bypassed.
+Test and documentation changes only; full project suite not rerun.
+All 39 general CLM-R2 conditions remain open.
+
+Next: competing browser sessions on the same declared application;
+both v2927 and v2928 browser qualification requirements remain blocked.
