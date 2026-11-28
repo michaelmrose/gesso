@@ -12257,3 +12257,32 @@ and its dedicated regressions isolate debug callbacks. Investigate that
 contract in v2939; do not weaken the transaction safety boundary. Browser
 and missing formal dependency lanes remain unqualified. All 39 general
 CLM-R2 conditions remain open; feature roadmap still suspended.
+
+* v2939 — repair submission/outcome debug regression
+
+The v2938 parent independently reproduces the reported correlation test
+failure: 19 tests / 641 assertions, two failures, zero errors. The old
+negative control expects a debug callback exception after API return to
+escape submission, contrary to the current adapter's explicit diagnostic
+isolation contract and existing dedicated submission-boundary regressions.
+Preserve the stronger contract without changing production code. Check
+one API invocation, the actual success callback invocation, unchanged
+returned submission identity, submission-id-only status and no authority.
+Retain the original outer-result divergence negative control using a real
+caller exception after submission; require the identical exception, known
+API return and no ledger confirmation or authority.
+
+Separate direct OpenJDK 21 JVM runs with ordinary offline dependencies:
+submission-outcome correlation 20 tests / 666 assertions; XTDB submission
+boundary 31 / 357. Both exit 0, zero failures/errors. Separately retest
+reference historical cut (1 / 56) and retained acquisition (3 / 42):
+both exit 0, no source changes to either. Three additional reported jobs
+now pass independently (17 of 53 cumulatively); this is not qualification
+under Ygg persistent sessions. No production code change, full suite or
+browser rerun. The two missing Recife lanes remain blocked. All 39 general
+CLM-R2 conditions remain open.
+
+Next v2940: independently retest reference manifest replay and mapped
+execution/envelope consumers; reproduce remaining failures and repair their
+shared cause rather than change valid evidence requirements. Feature
+roadmap remains suspended.

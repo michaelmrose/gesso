@@ -254,21 +254,45 @@
        (is (= :returned (:thunk-outcome d)))
        (assert-no-authority d))))
 
-(deftest debug-exception-after-api-return-does-not-confirm-transaction-test
-  (with-adapter '*submit-tx* (fn [_ _ _] {:tx-id 47})
-    #(let [r (c/observe-one-submission! :fake
-                (fn [] (live/submit-tx! :fake ops
-                         {:debug-fn (fn [event]
-                                      (when (= :gesso.live.xtdb/submit-tx-succeeded
-                                               (:event event))
-                                        (throw (ex-info "debug after return" {}))))})))
-           d (:diagnostic r)]
-       (is (= :threw (get-in r [:execution :outcome])))
-       (is (= :outer-result-diverges-from-api-return (:status d)))
-       (is (= :returned (:api-completion d)))
-       (is (= 47 (:reported-tx-id d)))
-       (is (= :not-applicable (get-in d [:ledger-observation :status])))
-       (assert-no-authority d))))
+(deftest debug-exception-after-api-return-preserves-submission-diagnostic-test
+  (let [calls (atom 0)
+        events (atom [])]
+    (with-adapter '*submit-tx* (fn [_ _ _] (swap! calls inc) {:tx-id 47})
+      #(let [r (c/observe-one-submission! :fake
+                  (fn [] (live/submit-tx! :fake ops
+                           {:debug-fn (fn [event]
+                                        (swap! events conj (:event event))
+                                        (when (= :gesso.live.xtdb/submit-tx-succeeded
+                                                 (:event event))
+                                          (throw (ex-info "debug after return" {}))))})))
+             d (:diagnostic r)]
+         (is (= 1 @calls))
+         (is (= [:gesso.live.xtdb/submit-tx-started
+                 :gesso.live.xtdb/submit-tx-succeeded] @events))
+         (is (= :returned (get-in r [:execution :outcome])))
+         (is (= {:tx-id 47} (get-in r [:execution :result :tx-result])))
+         (is (= :submission-id-only (:status d)))
+         (is (= :returned (:api-completion d)))
+         (is (= 47 (:reported-tx-id d)))
+         (is (= :not-applicable (get-in d [:ledger-observation :status])))
+         (assert-no-authority d)))))
+
+(deftest caller-exception-after-api-return-does-not-confirm-transaction-test
+  ;; Unlike a debug callback, the caller's own failure still escapes the
+  ;; adapter. Preserve the original negative control for outer divergence.
+  (let [failure (ex-info "caller after return" {})]
+    (with-adapter '*submit-tx* (fn [_ _ _] {:tx-id 48})
+      #(let [r (c/observe-one-submission! :fake
+                  (fn [] (live/submit-tx! :fake ops)
+                         (throw failure)))
+             d (:diagnostic r)]
+         (is (= :threw (get-in r [:execution :outcome])))
+         (is (identical? failure (get-in r [:execution :error])))
+         (is (= :outer-result-diverges-from-api-return (:status d)))
+         (is (= :returned (:api-completion d)))
+         (is (= 48 (:reported-tx-id d)))
+         (is (= :not-applicable (get-in d [:ledger-observation :status])))
+         (assert-no-authority d)))))
 
 (deftest unrecognized-execute-key-remains-unverified-test
   (with-adapter '*execute-tx* (fn [_ _ _] nil)
