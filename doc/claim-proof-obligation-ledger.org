@@ -11908,3 +11908,65 @@ All 39 general CLM-R2 conditions remain open.
 Next: consolidate clean application qualification and its explicit
 unobserved browser requirements. The v2927–v2929 browser requirements
 remain blocked, despite successful physical HTTP observations.
+
+* v2930 — consolidate clean-build selected application qualification
+
+Reconstruct the executable checkout from the retained v2912 Git archive
+and subsequent source/test changes, restoring baseline tracked files
+without old compiler caches or generated output. The reconstructed index
+tree, accounting for the two remotely maintained documentation blobs by
+their exact remote hashes, matches v2929 tree
+45f5004a9952c43bc723ad8522ae9ddc32aaad3d. The local documentation copies
+were not fully current: this is a verified executable-tree reconstruction,
+not a fresh remote clone. Run the new candidate through the offline JVM
+classpath without Ygg. Fresh owned advanced CLJS compilation passed.
+
+Add a diagnostic paired startup qualification entry point. It records
+actual Ring GET and POST and loopback HTTP page and runtime responses
+at the real pre-traffic gate, the expected/actual source marker,
+the miswired host's refusal and cleanup, and the valid host's installed
+route and exact served assets. The wrong-source and valid runs use
+separate persistent stores but the same original model and newly built
+artifact. Require the actual four observations and passing test counters
+before reporting a passed selected HTTP startup. Leave all browser
+requirements unobserved and application qualification incomplete.
+The report is not an issued certificate or admission mechanism.
+
+Observed source fingerprint:
+sha256:1a2672bef68b4864e1b6f5d18e28fd970d67aab154c93af547ba2fb1d8cc6604
+Selected operation plan digest:
+45fa918dcc21e3072bffd18c8c103f3834cb8141cc22e42ed1d48c4a9f76a75c
+Actual runtime asset: 607904 bytes, SHA-256
+d2a0ee7238744b9fcc4fc65758def956689f91d24c3dc470b602092f6dcdccaa
+HTMX asset: 51076 bytes, SHA-256
+60231ae6ba9db3825eb15a261122d5f55921c4d53b66bf637dc18b4ee27c79f9
+HTMX SSE extension asset: 8921 bytes, SHA-256
+3b5992a541619babefc4c169505af474df5c3039da51e59b96ccf9241ecd61d2
+The runtime build size and plan digest match v2925; the asset digest
+differs. No byte-for-byte compiler reproducibility claim is made.
+
+The expected source was assembled-recovery. The miswired initialization
+used assembled-recovery-wrong. Both closed-gate probes returned 503 for
+all four requests; the miswired marker was present but the expected
+marker absent. The original checker refused with initializer-not-
+observed, the retained handler remained at 503, listener drained,
+Live closed and worker stopped. No runtime asset was served by the
+miswired case. The valid marker matched, admission subsequently opened,
+the declared POST route was served, all three assets matched the
+expected bytes, unauthorized submission was refused, and the physical
+Claim and exact retained transaction correspondence passed.
+
+Focused fresh-build JVM gate: 1 paired startup test, 77 assertions,
+zero failures or errors, exit 0; observation-complete true, selected
+HTTP startup passed, application qualification incomplete. The three
+Chromium lanes remain blocked by the previously observed administrator
+navigation restriction; they were not rerun in this revision. The full
+project suite and compiler correctness remain unqualified. Test and
+documentation changes only. All 39 general CLM-R2 conditions remain open.
+
+The v2921-v2930 implementation tranche is complete with the three
+explicit browser requirements still outstanding. Next v2931: observe
+provisional pending Claim presentation through the actual generated
+browser plan while the authoritative response is held; retain the
+browser prerequisite and report a blocked lane rather than a pass
+if navigation cannot execute.

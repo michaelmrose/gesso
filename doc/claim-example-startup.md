@@ -144,3 +144,30 @@ fixture barrier and physical comparison but does not qualify browser
 execution or convergence. The fixed winner is a test scheduling choice,
 not a business priority rule. The Chromium lane requires successful
 navigation and does not substitute the HTTP test.
+
+## Paired clean-build startup qualification
+
+From a clean checkout, build a new artifact with `claim/build-browser!`
+rather than reusing a previous build. Then run:
+
+```bash
+clojure -M:outbox-browser -m gesso.assurance.example.claim-qualification /tmp/claim.js
+```
+
+This emits an EDN diagnostic with the original application fingerprint,
+artifact receipt and plan manifest, test counters, and four observations
+from the same paired test: the miswired host's closed admission probe and
+refusal, and the valid host's closed admission probe and served assets.
+The miswired case changes the initialized source ID at the host boundary
+while retaining the original expected source and compiled artifact. Both
+cases must refuse Ring GET/POST and HTTP page/runtime GET before activation.
+The valid case must subsequently serve the exact runtime and pinned HTMX
+and SSE extension bytes and execute the physical Claim.
+
+Exit zero means only that the selected HTTP startup test and complete
+observation comparison passed. Missing observations or test failures fail
+that lane. The diagnostic always leaves browser authorization, submission
+and competition unobserved; use the three explicit Chromium lanes for
+those requirements. It is neither an issued certificate nor profile
+admission, and a recorded opaque test artifact is not evidence of a
+compiler run.

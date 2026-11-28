@@ -58,7 +58,8 @@
            [java.net URI]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
            [java.time Duration]
-           [java.util Arrays]))
+           [java.util Arrays HexFormat]
+           [java.security MessageDigest]))
 
 (defn- settlement! [response]
   (when-not (= 200 (:status response))
@@ -774,10 +775,21 @@
     (is (not (contains? anomaly :sql)))
     (is (not (contains? anomaly :arg-idx)))))
 
+(def ^:dynamic *source-owned-claim-qualification-events* nil)
+
+(defn- qualification-event! [event]
+  (when *source-owned-claim-qualification-events*
+    (swap! *source-owned-claim-qualification-events* conj event)))
+
+(defn- boot-byte-descriptor [^bytes bytes]
+  {:algorithm :sha-256 :size (alength bytes)
+   :digest (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") bytes))})
+
 (defn- start-with-activation-probe! [options wrong-source?]
   (let [start host/start!
         observed (atom nil)
         checks (atom 0)
+        probe (atom nil)
         expected (:source-id options)
         actual (if wrong-source? (str expected "-wrong") expected)
         running (with-redefs [host/start!
@@ -792,16 +804,25 @@
                                                         node (:xtdb/connectable system)
                                                         checked (induction/check-mapped-initialization! (:admission options) (:initializer options))
                                                         request {:request-method :get :uri "/claim-observer" :headers {"fixture-principal" "helper-1"}}]
-                                                    (is (= 503 (:status ((:biff.ring/handler system) request))))
-                                                    (is (= 503 (:status ((:biff.ring/handler system) (assoc request :request-method :post :uri "/operations/request/claim")))))
+                                                    (let [get-status (:status ((:biff.ring/handler system) request))
+                                                          post-status (:status ((:biff.ring/handler system) (assoc request :request-method :post :uri "/operations/request/claim")))]
+                                                      (is (= 503 get-status post-status))
+                                                      (reset! probe {:ring-get get-status :ring-post post-status}))
                                                     (with-open [client (HttpClient/newHttpClient)]
                                                       (let [builder (-> (HttpRequest/newBuilder (URI/create (str (:base-url listener) "/claim-observer")))
                                                                         (.header "fixture-principal" "helper-1") (.timeout (Duration/ofSeconds 5)))
-                                                            response (.send client (.build builder) (HttpResponse$BodyHandlers/ofString))]
-                                                        (is (= 503 (.statusCode response)))
-                                                        (is (= "Gesso host is not accepting requests." (.body response)))))
-                                                    (is (initialization/initialized? node actual checked))
-                                                    (is (= (not wrong-source?) (initialization/initialized? node expected checked)))
+                                                            response (.send client (.build builder) (HttpResponse$BodyHandlers/ofString))
+                                                            asset (.send client (-> (HttpRequest/newBuilder (URI/create (str (:base-url listener) "/claim-assets/runtime.js")))
+                                                                                   (.timeout (Duration/ofSeconds 5)) .build)
+                                                                         (HttpResponse$BodyHandlers/ofString))]
+                                                        (is (= 503 (.statusCode response) (.statusCode asset)))
+                                                        (is (= "Gesso host is not accepting requests." (.body response) (.body asset)))
+                                                        (swap! probe assoc :http-get (.statusCode response) :http-runtime (.statusCode asset))))
+                                                    (let [actual? (initialization/initialized? node actual checked)
+                                                          expected? (initialization/initialized? node expected checked)]
+                                                      (is actual?)
+                                                      (is (= (not wrong-source?) expected?))
+                                                      (swap! probe assoc :actual-marker actual? :expected-marker expected?))
                                                     (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
                                                     (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments"))))
                                                   (check! system))))))]
@@ -810,16 +831,28 @@
                          (if wrong-source? error (throw error)))))]
     (is (= 1 @checks))
     (is (some? @observed))
+    (qualification-event! {:case (if wrong-source? :miswired :valid)
+                           :boundary :pre-traffic-check :expected-source-id expected :actual-source-id actual
+                           :source-fingerprint (:source-fingerprint (requirements/describe! (example-model/model-source)))
+                           :candidate-artifact (boot-byte-descriptor (Files/readAllBytes (.toPath (io/file (:artifact-path options)))))
+                           :probe @probe})
     (if wrong-source?
       (do
         (when (map? running) (boot/stop! running))
         (is (instance? clojure.lang.ExceptionInfo running))
         (is (= :initializer-not-observed (:reason (ex-data running))))
         (let [system @observed listener (get system host/listener-key)]
-          (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
-          (is ((:drained? listener)))
-          (is (live/closed? (:gesso.live/system system)))
-          (is (= :stopped (:status (lifecycle/status (get system managed/handle-key)))))
+          (let [ring-status (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))
+                drained? ((:drained? listener))
+                closed? (live/closed? (:gesso.live/system system))
+                worker-status (:status (lifecycle/status (get system managed/handle-key)))]
+            (is (= 503 ring-status))
+            (is drained?)
+            (is closed?)
+            (is (= :stopped worker-status))
+            (qualification-event! {:case :miswired :boundary :startup-refusal
+                                   :reason (:reason (ex-data running)) :ring-status ring-status
+                                   :listener-drained? drained? :live-closed? closed? :worker-status worker-status}))
           (with-open [client (HttpClient/newHttpClient)]
             (is (thrown? java.io.IOException
                          (.send client (-> (HttpRequest/newBuilder (URI/create (str (:base-url listener) "/claim-observer")))
@@ -970,6 +1003,18 @@
           (is (.contains body "/claim-assets/runtime.js"))
           (is (Arrays/equals ^bytes (.body js) ^bytes (Files/readAllBytes (.toPath (io/file (:artifact-path options))))))
           (is (= (:artifact (:browser-receipt running)) (:artifact install)))
+          (let [assets (into {"/claim-assets/runtime.js" (boot-byte-descriptor (.body js))}
+                             (for [[path resource] [["/claim-assets/htmx.js" "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"]
+                                                    ["/claim-assets/sse.js" "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js"]]
+                                   :let [response (.send client (.build (request path "reader")) (HttpResponse$BodyHandlers/ofByteArray))
+                                         expected (.getBytes (slurp (io/resource resource)) StandardCharsets/UTF_8)]]
+                               (do (is (= 200 (.statusCode response)))
+                                   (is (Arrays/equals ^bytes expected ^bytes (.body response)))
+                                   (is (.contains body path))
+                                   [path (boot-byte-descriptor (.body response))])))]
+            (qualification-event! {:case :valid :boundary :served-assets :assets assets
+                                   :source-fingerprint (:source-fingerprint install)
+                                   :route (:hx-post attrs) :activation (:activation install)}))
           (let [helper-fragment (get! "/fragments/request-list?scope=l1" "helper-1")
                 reader-fragment (get! "/fragments/request-list?scope=l1" "reader")]
             (is (= 200 (.statusCode helper-fragment) (.statusCode reader-fragment)))
