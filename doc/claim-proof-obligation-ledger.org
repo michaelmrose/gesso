@@ -11514,3 +11514,43 @@ All 39 general CLM-R2 conditions remain open.
 Next: qualify persistent recovery after reopening the store, including
 the declared independent-copy controls, to close the losing-command
 recovery work package.
+
+* v2920 — qualify lost-response recovery after reopening and copying
+
+Use the installed Claim route on a persistent worker-interleaved history.
+Discard both client settlements at the Ring handoff, retain the original
+issued server observation, derive the historical cut from an issued
+acquisition, and independently match the original local recovery. Stop
+the original host, check its retired handler and worker, and copy the
+closed store into physically separate files. Start distinct fresh hosts
+on the original store and the independent copy. Require an empty initial
+maintenance cycle, unchanged retained history and all eight declared
+tables, and a fresh writer token and command authority installation.
+
+For both targets require exact historical cut content and a matching
+historical abort/refusal comparison, but reject the original acquisition
+and submission observation as local target provenance. Recovery of both
+original logical commands in server-selected reconciliation mode with
+fresh execution IDs must return the exact durable outcomes and current
+projection, without adapter calls, consumed frames, policy calls,
+construction, recovery writes, or changes to retained rows and history.
+A byte copy is not expected to refuse legitimate journal retrieval under
+the selected trusted configuration: equal historical content does not
+authenticate storage identity or authorized historical lineage.
+
+Focused JVM gate: 6 tests, 496 assertions, exit 0, zero failures or errors.
+Includes the new worker-interleaved reopen/copy regression, competing
+physical aborts and configured recovery inventory. Test-only revision;
+no production implementation changes. Host restart is in the same JVM;
+loss is simulated at the Ring handoff. The selected fixture authority
+and disclosure policy remain trusted. No durable authentication,
+cross-process observation transfer, actual browser/network failure,
+or universal refinement is established. Earlier replay/conflict/
+revocation tests and full project gates were not rerun on this candidate.
+All 39 general CLM-R2 conditions remain open.
+
+This closes the selected v2911–v2920 recovery tranche, not the complete
+CLM-R2 obligation. Next: identify the public Claim application's
+operation, role, row, outcome, reader, route, publication and browser
+requirements independently of installed actions; demonstrate that
+removing an action leaves its original requirement visible.

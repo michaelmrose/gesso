@@ -763,7 +763,7 @@
     (is (not (contains? anomaly :sql)))
     (is (not (contains? anomaly :arg-idx)))))
 
-(defn- check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss? exact-replay? binding-conflict? revoked-recovery?]]
+(defn- check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery?]]
   (let [root (Files/createTempDirectory "gesso-claim-recovery-" (make-array FileAttribute 0))
         config {:log [:local {:path (str root "/log")}] :storage [:local {:path (str root "/storage")}]}
         source-id "assembled-recovery"
@@ -843,7 +843,7 @@
                                                 {:required-post-state-values v :allowed-post-state-values v}))
               :outcome-contract! (fn [_ b] {:expected-outcome (accepted (actor b))})
               :project! (fn [{:keys [ctx command-id execution-id]} result]
-                          (when (or response-loss? exact-replay? revoked-recovery?)
+                          (when (or response-loss? exact-replay? revoked-recovery? persistent-recovery?)
                             (swap! projection-observations conj {:command-id command-id :execution-id execution-id
                                                                  :status (:status result) :outcome (:outcome result)}))
                           (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ? AND a._id = ?" "r1" "primary-r1"])]
@@ -989,11 +989,13 @@
               (is (= 403 (:status (request! loser false))))
               (is (empty? @snapshots))
               (let [{:keys [observation capture]} (publication/capture-framed-submissions! admit node #(request! loser true))
-                    losing (settlement! (:result capture))
+                    losing (when-not persistent-recovery? (settlement! (:result capture)))
                     sample (coverage/observe-local-processed-retained-replay-inputs! node)
                     history (:replay-inputs sample)
                     winning
-                    (if response-loss?
+                    (cond
+                      persistent-recovery? nil
+                      response-loss?
                       (let [execution (identity/execution-id "recovery-claim-1")
                             record (resolution/command-record winner (accepted "helper-1") "t1")
                             journal-query ["SELECT * FROM gesso_commands WHERE _id = ?" (resolution/record-id winner)]
@@ -1031,7 +1033,7 @@
                           (is (= snapshots-before @snapshots))
                           (is (= 1 recovered-before @recovered))
                           settled))
-                      (settlement! @winner-response))]
+                      :else (settlement! @winner-response))]
                 (is (= :returned (:outcome capture)))
                 (is (= :matched-local-policy-window (:policy-window capture)))
                 (let [claims (:claims (publication/read-framed-submission-observation! admit observation))
@@ -1043,12 +1045,17 @@
                   (is (= (mapv expected [winner loser loser]) (mapv :command-origin claims)))
                   (is (= (mapv resolution/record-id [winner loser loser])
                          (mapv #(get-in % [:checked :identity :command-id]) claims))))
-                (is (= (if response-loss? :already-incorporated :confirmed) (:resolution winning)))
-                (is (= :rejected (:resolution losing)))
-                (is (= (:command-id winner) (:command-id winning)))
-                (is (= (:command-id loser) (:command-id losing)))
-                (is (= :request/claimed (:outcome winning)))
-                (is (= :request/not-claimable (:outcome losing)))
+                (if persistent-recovery?
+                  (do (is (= :response-lost @winner-response))
+                      (is (= 200 (get-in capture [:result :status])))
+                      (is (nil? winning)) (is (nil? losing)))
+                  (do
+                    (is (= (if response-loss? :already-incorporated :confirmed) (:resolution winning)))
+                    (is (= :rejected (:resolution losing)))
+                    (is (= (:command-id winner) (:command-id winning)))
+                    (is (= (:command-id loser) (:command-id losing)))
+                    (is (= :request/claimed (:outcome winning)))
+                    (is (= :request/not-claimable (:outcome losing)))))
                 (is (= 1 @recovered))
                 (is (= (if interleaved?
                          [:manifest :initializer :mapped-operation :worker :worker :worker :worker :mapped-operation :mapped-operation]
@@ -1060,6 +1067,20 @@
                 (is (= :observed (:status sample)))
                 (is (= (if interleaved? 9 5) (count history)))
                 (check-selected-invocation-boundary! node capture (mapv #(nth history %) (if interleaved? [2 7 8] [2 3 4])))
+                (when persistent-recovery?
+                  (let [issued (:acquisition (acquisition/capture! node))
+                        required (:historical-cut (cut/derive-cut! node issued))
+                        steps (recovery-steps history)
+                        local (observed-recovery/compare-local-activated!
+                               node tables admit mapped-source outcome-declarations steps observation issued true)]
+                    (is (some? required))
+                    (is (= :matched (:status local)) (pr-str (select-keys local [:status :reason])))
+                    (is (= :matched-issued-origin-and-retained-sample (:local-acquisition-binding local)))
+                    (is (= :not-established (:observation-storage-identity local)))
+                    (is (= :not-established (:authorized-historical-lineage local)))
+                    (reset! restart* {:issued issued :required required :steps steps :observation observation
+                                      :sample sample :rows (selected-rows node tables) :events @policy-events
+                                      :token (live-xtdb/current-submission-policy-token node)})))
                 (when exact-replay?
                   (let [rows-before (selected-rows node tables)
                         events-before @policy-events
@@ -1912,7 +1933,83 @@
             (when-not (or interleaved? invocation-only?)
               (is (= :storage-trust-host-retired
                      (trust-problem #(host/adopt-storage-trust! started (:trust-handle @restart*))))))
-            (when interleaved?
+            (when persistent-recovery?
+              (let [{:keys [issued required steps observation sample rows events token]} @restart*
+                    copy-root (Files/createTempDirectory "gesso-command-recovery-copy-" (make-array FileAttribute 0))
+                    old-handler @handler*
+                    check! (fn [target-config label]
+                             (let [fresh (host/start! assembly (fn [_] (g/html-response surface)) target-config)
+                                   fresh-node (:xtdb/connectable fresh)
+                                   fresh-worker (get fresh managed/handle-key)]
+                               (try
+                                 (reset! handler* (:biff.ring/handler fresh))
+                                 (is (not (identical? node fresh-node)))
+                                 (is (not (identical? token (live-xtdb/current-submission-policy-token fresh-node))))
+                                 (is (= :idle (:status (await-empty-cycle! fresh-worker))))
+                                 (is (= sample (coverage/observe-local-processed-retained-replay-inputs! fresh-node)))
+                                 (is (= rows (selected-rows fresh-node tables)))
+                                 (is (= events @policy-events))
+                                 (is (not (publication/framed-submission-origin-matches? admit observation fresh-node)))
+                                 (is (nil? (acquisition/read-acquisition! fresh-node issued)))
+                                 (let [target (:acquisition (acquisition/capture! fresh-node))
+                                       content (cut/compare-prefix-cut! required fresh-node target)
+                                       local (observed-recovery/compare-local-activated!
+                                              fresh-node tables admit mapped-source outcome-declarations steps observation target true)
+                                       historical (observed-recovery/compare-activated-worker-interleaved!
+                                                   fresh-node tables admit mapped-source outcome-declarations steps observation)]
+                                   (is (= :exact-content (:cut-correspondence content)))
+                                   (is (= :unsupported (:status local)))
+                                   (is (= :submission-origin-mismatch (:reason local)))
+                                   (is (= :matched (:status historical)) (pr-str (select-keys historical [:status :reason])))
+                                   (is (= :not-established (:observation-storage-identity historical)))
+                                   (is (= :not-established (:aborted-receipt-identity historical)))
+                                   (is (= :issued-exception-key-retained-row (get-in historical [:aborted-attempt-association :association])))
+                                   (is (= (:command-id loser) (get-in historical [:refusal-command-linkage :command-id]))))
+                                 (let [binding (host/read-command-authority-binding! fresh)]
+                                   (is (= (:policy authority-binding) (:policy binding)))
+                                   (is (not= (:installation-ref authority-binding) (:installation-ref binding))))
+                                 (reset! submission-mode :reconcile)
+                                 (doseq [[b outcome now expected] [[winner (accepted "helper-1") "t1" :already-incorporated]
+                                                                  [loser refused "t2" :rejected]]]
+                                   (let [execution (identity/execution-id (str "reopened-" label "-" (resolution/record-id b)))
+                                         record (resolution/command-record b outcome now)
+                                         window (live-xtdb/capture-policy-outcomes! fresh-node 8
+                                                 #(publication/capture-framed-submissions! admit fresh-node
+                                                    (fn [] (request! b true execution))))
+                                         {:keys [observation capture]} (:result window)
+                                         readback (publication/read-framed-submission-observation! admit observation)
+                                         settlement (settlement! (:result capture))]
+                                     (is (= :returned (:outcome window) (:outcome capture)))
+                                     (is (= :matched-local-policy-outcome-window (:policy-window window)))
+                                     (is (= :matched-local-policy-window (:policy-window capture)))
+                                     (is (live-xtdb/policy-capture-origin-matches? window fresh-node))
+                                     (is (publication/framed-submission-origin-matches? admit observation fresh-node))
+                                     (is (= capture (:capture readback)))
+                                     (is (= [] (:calls window) (:events capture) (:claims readback)))
+                                     (is (= expected (:resolution settlement)))
+                                     (is (= execution (:execution-id settlement)))
+                                     (is (= (:command-id b) (:command-id settlement)))
+                                     (is (= (:outcome outcome) (:outcome settlement)))
+                                     (is (= {:status :claimed :helper "helper-1"} (get-in settlement [:authoritative :projection])))
+                                     (is (= {:command-id (:command-id b) :execution-id execution :status :replay :outcome outcome}
+                                            (peek @projection-observations)))
+                                     (is (= [record] (live-xtdb/q-from fresh-node ["SELECT * FROM gesso_commands WHERE _id = ?" (resolution/record-id b)])))
+                                     (is (= sample (coverage/observe-local-processed-retained-replay-inputs! fresh-node)))
+                                     (is (= rows (selected-rows fresh-node tables)))
+                                     (is (= events @policy-events))
+                                     (is (= 2 @construction-count))
+                                     (is (= 1 @recovered))))
+                                 (finally (host/stop! fresh)))))]
+                (try
+                  (is (= 503 (:status (old-handler {:uri "/"}))))
+                  (is (= :stopped (:status (lifecycle/status worker))))
+                  (copy-closed-store! root copy-root)
+                  (check! host-config "original")
+                  (check! (assoc host-config :xtdb-config
+                                 {:log [:local {:path (str copy-root "/log")}]
+                                  :storage [:local {:path (str copy-root "/storage")}]}) "copy")
+                  (finally (doseq [f (reverse (file-seq (.toFile copy-root)))] (io/delete-file f true))))))
+            (when (and interleaved? (not persistent-recovery?))
               (is (= :worker-capture-host-retired
                      (trust-problem #(host/capture-worker-outcomes! started 1 (constantly nil)))))
               (is (host/worker-outcome-capture-matches? started (:worker-capture @restart*)))
@@ -1954,6 +2051,9 @@
 
 (deftest assembled-command-transport-denies-revoked-disclosure-without-submission
   (check-assembled-recovery! false false true false false false true))
+
+(deftest assembled-command-transport-recovers-after-reopen-and-copy
+  (check-assembled-recovery! true false true true false false false true))
 
 (deftest assembled-command-transport-observed-recovery
   (check-assembled-recovery! false false))
