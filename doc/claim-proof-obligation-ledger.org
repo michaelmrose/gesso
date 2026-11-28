@@ -12225,3 +12225,35 @@ its acquisition/report/replay contract next, then continue the failure
 inventory. Browser and formal lanes remain unqualified, and all 39
 general CLM-R2 conditions remain open. Resume the feature roadmap only
 after regression triage and repair.
+
+* v2938 — repair transaction-bound evidence acquisition
+
+The v2937 parent independently reproduces the v2930 acquisition failure:
+44 tests / 249 assertions, one error in the real embedded XTDB Claim case.
+The separate acquisition observer still expects the older closed physical
+outcome event. Admit the two optional producer acknowledgment metadata
+fields only on ordinary committed acknowledgments. Exclude them from exact
+prepared/outcome identity comparison; retain all original plan, record,
+operation, binding and attempt checks. Neither field is promoted into the
+replayable report or evidence. Verify identical diagnostic reports with and
+without these fields, reject unknown and phase-inappropriate fields and
+changed attempts, and observe both fields on a genuine committed event.
+
+Four complete namespaces pass in separate direct OpenJDK 21 JVMs with
+ordinary offline dependencies: transaction-bound evidence acquisition
+46 tests / 318 assertions; transaction-submission correspondence 44 / 249;
+transaction-outcome state provenance 17 / 318; transaction-outcome
+progression correspondence 22 / 982. Total 129 tests / 1867 assertions,
+zero failures/errors, each exit 0. The acquisition before/after runs shared
+an output filename briefly; distinct summary counts and exit receipts
+identify the runs. The first submission test runner was edited while live,
+invalidating its receipt; a clean independent rerun passed. No report
+schema changes, authority promotion, full suite or Ygg rerun.
+
+Separately reproduce XTDB submission-outcome correlation: 19 tests / 641
+assertions, two failures, zero errors. The older debug-exception test expects
+a thrown outcome after a successful API return, whereas the current adapter
+and its dedicated regressions isolate debug callbacks. Investigate that
+contract in v2939; do not weaken the transaction safety boundary. Browser
+and missing formal dependency lanes remain unqualified. All 39 general
+CLM-R2 conditions remain open; feature roadmap still suspended.

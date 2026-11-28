@@ -205,6 +205,35 @@
     (is (= :committed (:captured-physical-status r)))
     (is (uuid? (:attempt-id r)))))
 
+(deftest acknowledgment-metadata-is-optional-and-not-report-evidence
+  (let [p (event)
+        baseline (report! (sess) p (outcome p))]
+    (doseq [metadata [{:physical/consistency {:untrusted true}}
+                      {:physical/progression nil}
+                      {:physical/consistency nil :physical/progression {:untrusted true}}]]
+      (is (= baseline (report! (sess) p (merge (outcome p) metadata)))))
+    (no-authority! baseline)))
+
+(deftest acknowledgment-metadata-does-not-open-event-or-pair-shapes
+  (doseq [corrupt [(fn [p] (assoc p :physical/progression nil))
+                   (fn [p] (assoc (outcome p) :physical/consistency nil :extra true))
+                   (fn [p] (assoc (outcome p :rejected :xtdb-explicit-assertion-failure)
+                                  :physical/consistency nil))
+                   (fn [p] (assoc (outcome p :committed :gesso-live-classified-post-commit-failure)
+                                  :physical/progression nil))
+                   (fn [p] (assoc (outcome p :indeterminate :unrecognized-transaction-response)
+                                  :physical/progression nil))]]
+    (let [s (sess) p (event) bad (corrupt p)]
+      (when (= :physical-outcome (:phase bad)) ((:observe! s) p))
+      (is (= :invalid-source-shape (reason #((:observe! s) bad))))
+      (is (= :observer-failure-poisoned-session (reason #((:complete! s)))))))
+  (let [s (sess) p (event)]
+    ((:observe! s) p)
+    (is (= :event-pair-mismatch
+           (reason #((:observe! s) (assoc (outcome p) :physical/progression nil
+                                          :attempt-id (random-uuid))))))
+    (is (= :observer-failure-poisoned-session (reason #((:complete! s)))))))
+
 (deftest captured-source-identities-are-current-but-not-equivalence
   (let [s (sess) p (event) r (report! s p (outcome p))
         ledger (writers/derive-executable-writer-obligations! (:writer-source (req)))
@@ -422,6 +451,7 @@
           req' (req)
           binding (:binding req')
           session (acq/start-acquisition! req')
+          events (atom [])
           env (claim/new-claim-environment!
                {:request-id id
                 :actor :helper/alice
@@ -434,11 +464,16 @@
       (xt/execute-tx database [[:put-docs :requests before]])
       (let [result ((:executor env)
                     {:biff.xtdb/node database
-                     resolved/observation-context-key (:observe! session)}
+                     resolved/observation-context-key (fn [event]
+                                                        (swap! events conj event)
+                                                        ((:observe! session) event))}
                     {:binding binding :mode :submit})
             report ((:complete! session))
             after (acquired)
             record (read-one :gesso_commands (resolution/record-id binding))]
+        (is (= [:prepared :physical-outcome] (mapv :phase @events)))
+        (is (contains? (second @events) :physical/consistency))
+        (is (contains? (second @events) :physical/progression))
         (is (= :incorporated (:status result)))
         (is (= :committed (get-in result [:transaction :commit/status])))
         (is (= :committed (:captured-physical-status report)))

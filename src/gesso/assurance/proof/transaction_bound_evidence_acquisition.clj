@@ -34,6 +34,10 @@
   #{:scope :phase :attempt-id :operation :binding :record :plan})
 (def ^:private outcome-keys
   (conj prepared-keys :physical/status :physical/source))
+;; Ordinary acknowledgments carry optional producer diagnostics. They do not
+;; participate in the attempt identity or the replayable acquisition report.
+(def ^:private ack-metadata-keys
+  #{:physical/consistency :physical/progression})
 (def ^:private allowed-physical
   #{[:committed :gesso-model-transaction-ack]
     [:committed :gesso-live-classified-post-commit-failure]
@@ -108,9 +112,14 @@
   (let [phase (:phase event)
         expected (case phase
                    :prepared prepared-keys
-                   :physical-outcome (if (contains? event :physical/receipt)
-                                       (conj outcome-keys :physical/receipt)
-                                       outcome-keys)
+                   :physical-outcome
+                   (cond-> outcome-keys
+                     (contains? event :physical/receipt)
+                     (conj :physical/receipt)
+
+                     (= [:committed :gesso-model-transaction-ack]
+                        [(:physical/status event) (:physical/source event)])
+                     (into (filter #(contains? event %) ack-metadata-keys)))
                    (reject! :unexpected-event-phase [:event :phase]))]
     (exact! event expected [:event])
     (when-not (and (= resolved/execution-observation-scope (:scope event))
@@ -178,9 +187,9 @@
                              (when-not (= :awaiting-outcome phase)
                                (reject! :outcome-without-prepared [:event]))
                              (when-not (= (dissoc prepared :phase)
-                                          (apply dissoc event
-                                                 [:phase :physical/status
-                                                  :physical/source :physical/receipt]))
+                                          (apply dissoc event :phase :physical/status
+                                                 :physical/source :physical/receipt
+                                                 ack-metadata-keys))
                                (reject! :event-pair-mismatch [:event]))
                              (reset! state {:phase :ready
                                             :prepared prepared :outcome event})))))
