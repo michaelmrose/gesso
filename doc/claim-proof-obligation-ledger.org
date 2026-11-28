@@ -11451,3 +11451,32 @@ suite were not rerun. All 39 general CLM-R2 conditions remain open.
 
 Next: retry an existing command ID with changed arguments or principal;
 verify disclosure behavior and no additional submission or journal write.
+
+* v2918 — deny conflicting retries without outcome disclosure or submission
+
+Exercise the same installed mapped Claim route with a fixture-owned
+owner-only disclosure predicate. Replay both exact original commands in
+both server-selected execution modes as positive controls. Then reuse
+each command ID with changed request arguments under the original
+principal, or with its original arguments under the other principal,
+in both modes. The trusted disclosure callback must observe the exact
+original record and changed binding, permitting disclosure evaluation
+for the same principal but denying the other principal. All eight
+conflicting requests must return the same generic non-cacheable 403
+response, without a settlement or projection. Check empty issued
+policy and submission windows, unchanged command records and all eight
+declared tables, unchanged retained history, and no further construction
+or abort recovery. No production implementation changes were required.
+
+Focused JVM gate: 8 tests, 883 assertions, exit 0, zero failures or errors.
+Includes the new conflicting-binding regression, exact replay and lost
+response regressions, competing physical aborts and configured recovery
+inventory. The observed denial is relative to the fixture-owned
+principal resolver and disclosure policy; it is not an authentication
+proof, a timing noninterference theorem, or universal writer exclusion.
+Full recovery variants, browser and project gates were not rerun.
+All 39 general CLM-R2 conditions remain open.
+
+Next: revoke permission between command submission and outcome retrieval;
+preserve the original journal while refusing disclosure to the now
+ineligible requester.
