@@ -121,3 +121,26 @@ ordinary JVM gate exercises that same server-side comparison with its
 HTTP-only client. Successful navigation, bridge attachment and browser
 adoption are mandatory for the Chromium lane. A navigation restriction is
 a failed browser gate, not successful HTTP-only qualification.
+
+## Explicit competing Chromium sessions
+
+```bash
+clojure -M:outbox-browser -m gesso.assurance.example.claim-browser-observation /tmp/claim.js compete
+```
+
+Two isolated helper contexts must load the same declared open action before
+either clicks. The trusted fixture constructor holds helper 2's prepared
+attempt until helper 1 has committed and projected its result; both attempts
+therefore use the original open state. Each click uses the actual browser
+bridge and the test captures its own command, execution and settlement.
+Both pages must converge to helper 1's assignment, remove the Claim button
+and retire their optimistic executions. The shared server-side comparison
+checks the two distinct bindings and journal records, one durable primary,
+and the retained committed/aborted/committed transaction sequence.
+
+The separate JVM competing-session test submits two actual concurrent HTTP
+requests built from independently served annotations. It uses the same
+fixture barrier and physical comparison but does not qualify browser
+execution or convergence. The fixed winner is a test scheduling choice,
+not a business priority rule. The Chromium lane requires successful
+navigation and does not substitute the HTTP test.

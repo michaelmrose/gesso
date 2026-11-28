@@ -829,6 +829,50 @@
 
 (def ^:dynamic *source-owned-claim-browser-observer* nil)
 (def ^:dynamic *source-owned-claim-browser-submit* nil)
+(def ^:dynamic *source-owned-claim-compete* nil)
+
+(defn- check-boot-race! [node prior before action invocations results]
+  (let [[winner loser] (mapv :command results)
+        settlements (mapv :settlement results)
+        binding (fn [c helper] (resolution/require-binding
+                               (assoc (select-keys c [:command-id :operation :arguments])
+                                      :principal (identity/principal helper))))
+        bindings [(binding winner "helper-1") (binding loser "helper-2")]
+        accepted {:outcome :request/claimed :helper "helper-1"}
+        refused {:outcome :request/not-claimable :reason :already-claimed}
+        records [(resolution/command-record (first bindings) accepted "t1")
+                 (resolution/command-record (second bindings) refused "t2")]
+        request-row (assoc before :status :claimed :revision 1 :updated-at "t1")
+        assignment-row {:xt/id "primary-r1" :request-id "r1" :helper "helper-1"
+                        :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}
+        after (coverage/observe-local-processed-retained-replay-inputs! node)
+        old (:replay-inputs prior) history (:replay-inputs after)
+        puts (fn [tx table] (vec (mapcat (fn [[op target & docs]] (when (and (= :put-docs op) (= table target)) docs)) (:ops tx))))
+        journal-txs (filterv #(seq (puts % :gesso_commands)) (drop (count old) history))]
+    (is (= 2 (count results) (count @invocations)))
+    (is (= 2 (count (set (map :command-id [winner loser])))))
+    (is (= 2 (count (set (map :execution-id [winner loser])))))
+    (doseq [[c b settled] (map vector [winner loser] bindings settlements)]
+      (is (= (select-keys action [:operation :arguments :observed-basis])
+             (select-keys c [:operation :arguments :observed-basis])))
+      (is (some #{(assoc b :execution-id (:execution-id c) :observed-basis (:observed-basis c))} @invocations))
+      (is (= (:command-id c) (:command-id settled)))
+      (is (= (:execution-id c) (:execution-id settled)))
+      (is (= {:status :claimed :helper "helper-1"} (get-in settled [:authoritative :projection]))))
+    (is (= [:confirmed :rejected] (mapv :resolution settlements)))
+    (is (= [:request/claimed :request/not-claimable] (mapv :outcome settlements)))
+    (is (= (set records) (set (live-xtdb/q-from node "SELECT * FROM gesso_commands"))))
+    (is (= [request-row] (live-xtdb/q-from node "SELECT * FROM requests")))
+    (is (= [assignment-row] (live-xtdb/q-from node "SELECT * FROM request_assignments")))
+    (is (= :observed (:status prior) (:status after)))
+    (is (= old (vec (take (count old) history))))
+    (is (= 3 (count journal-txs)))
+    (is (= [true false true]
+           (mapv #(-> (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id %)]) first :committed) journal-txs)))
+    (is (= [(first records) (resolution/command-record (second bindings) {:outcome :request/claimed :helper "helper-2"} "t1") (second records)]
+           (mapv #(first (puts % :gesso_commands)) journal-txs)))
+    (is (= [[request-row] [request-row] []] (mapv #(puts % :requests) journal-txs)))
+    (is (= [[assignment-row] [(assoc assignment-row :helper "helper-2")] []] (mapv #(puts % :request_assignments) journal-txs)))))
 
 (defn- check-boot-claim-correlation! [node prior before expected-action invocations command settled]
   (let [binding (resolution/require-binding
@@ -896,7 +940,7 @@
                                                          :execution-assembly :server :operations :request/claim :execute!])))
       (with-open [client (HttpClient/newHttpClient)]
         (let [request (fn [path principal] (-> (HttpRequest/newBuilder (URI/create (str base path)))
-                                               (.timeout (Duration/ofSeconds 10))
+                                               (.timeout (Duration/ofSeconds 30))
                                                (.header "fixture-principal" principal)))
               get! (fn [path principal] (.send client (.build (request path principal)) (HttpResponse$BodyHandlers/ofString)))
               helper (get! "/claim-observer" "helper-1")
@@ -909,7 +953,7 @@
               action (edn/read-string (:data-gesso-live-optimistic attrs))
               command (protocol/command (assoc (select-keys action [:operation :arguments :observed-basis])
                                          :command-id (:command-id winner) :execution-id (identity/execution-id "boot-claim")))
-              post! (fn [gate] (.send client (.build (-> (request (:hx-post attrs) "helper-1")
+              post! (fn [gate principal command] (.send client (.build (-> (request (:hx-post attrs) principal)
                                                          (.header "fixture-gate" gate)
                                                          (.header "x-gesso-proving-csrf" "boot-csrf")
                                                          (.header "content-type" "application/x-www-form-urlencoded")
@@ -938,15 +982,33 @@
               (is (= sample (coverage/observe-local-processed-retained-replay-inputs! node)))
               (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
               (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments")))))
-          (is (= 403 (.statusCode (post! "no"))))
+          (is (= 403 (.statusCode (post! "no" "helper-1" command))))
           (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
           (is (empty? @invocations))
           (let [prior (coverage/observe-local-processed-retained-replay-inputs! node)
-                result (if *source-owned-claim-browser-submit*
-                         (*source-owned-claim-browser-submit* base (:artifact-path options) action)
-                         (let [response (post! "yes")]
-                           {:command command :settlement (settlement! {:status (.statusCode response) :body (.body response)})}))]
-            (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result)))))
+                submit-http! (fn [principal c]
+                               (let [response (post! "yes" principal c)]
+                                 {:command c :settlement (settlement! {:status (.statusCode response) :body (.body response)})}))]
+            (if *source-owned-claim-compete*
+              (let [results (if (= :http *source-owned-claim-compete*)
+                              (let [other (get! "/claim-observer" "helper-2")
+                                    other-action (-> (re-find #"<button\b[^>]*id=\"claim-request\"[^>]*>.*?</button>" (.body other))
+                                                     (.getBytes StandardCharsets/UTF_8) ByteArrayInputStream. xml/parse :attrs
+                                                     :data-gesso-live-optimistic edn/read-string)
+                                    other-command (protocol/command (assoc (select-keys other-action [:operation :arguments :observed-basis])
+                                                                      :command-id (identity/command-id "boot-competitor")
+                                                                      :execution-id (identity/execution-id "boot-competitor-execution")))
+                                    _ (is (= 200 (.statusCode other)))
+                                    _ (is (= action other-action))
+                                    a (future (submit-http! "helper-1" command))
+                                    b (future (submit-http! "helper-2" other-command))]
+                                [@a @b])
+                              (*source-owned-claim-compete* base (:artifact-path options) action))]
+                (check-boot-race! node prior before action invocations results))
+              (let [result (if *source-owned-claim-browser-submit*
+                             (*source-owned-claim-browser-submit* base (:artifact-path options) action)
+                             (submit-http! "helper-1" command))]
+                (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result)))))))
       (finally (boot/stop! running)))
     (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))))
 
@@ -975,6 +1037,10 @@
         handler* (atom nil) winner-response (atom nil)
         submission-mode (atom :submit) construction-count (atom 0)
         boot-invocations (atom [])
+        boot-race? (and boot-artifact *source-owned-claim-compete*)
+        loser-prepared (promise) winner-projected (promise)
+        await-race! (fn [p] (when-not (= true (deref p 15000 ::timeout))
+                               (throw (ex-info "Selected Claim race barrier timed out" {}))))
         projection-observations (atom [])
         disclosure-observations (atom [])
         revoked-principals (atom #{})
@@ -1035,6 +1101,8 @@
                             (swap! projection-observations conj {:command-id command-id :execution-id execution-id
                                                                  :status (:status result) :outcome (:outcome result)}))
                           (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ? AND a._id = ?" "r1" "primary-r1"])]
+                            (when (and boot-race? (= (accepted "helper-1") (:outcome result)))
+                              (deliver winner-projected true))
                             {:resolution (cond (= refused (:outcome result)) :rejected
                                                (= :replay (:status result)) :already-incorporated
                                                :else :confirmed)
@@ -1083,7 +1151,11 @@
                   (assoc opts :abort-contract refusal-contract
                          :construct! (fn [invocation]
                                        (let [candidate (construct invocation)]
-                                         (when (= "helper-2" (actor invocation))
+                                         (when boot-race?
+                                           (if (= "helper-2" (actor invocation))
+                                             (do (deliver loser-prepared true) (await-race! winner-projected))
+                                             (await-race! loser-prepared)))
+                                         (when (and (not boot-race?) (= "helper-2" (actor invocation)))
                                            (if response-loss?
                                              ;; The server completes its installed Ring invocation.
                                              ;; Drop the response before the simulated caller can
@@ -2256,6 +2328,10 @@
          (browser-build/record-generated-artifact!
           (browser-entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
          (run-source-owned-claim-startup! path))))))
+
+(deftest source-owned-claim-competing-http-sessions
+  (binding [*source-owned-claim-compete* :http]
+    (source-owned-claim-startup-with-recorded-artifact)))
 
 (deftest assembled-stale-claim-invocation-boundary
   (check-assembled-recovery! false false true))

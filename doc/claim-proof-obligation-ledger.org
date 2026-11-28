@@ -11867,3 +11867,44 @@ All 39 general CLM-R2 conditions remain open.
 
 Next: competing browser sessions on the same declared application;
 both v2927 and v2928 browser qualification requirements remain blocked.
+
+* v2929 — qualify competing Claim commands on the source-owned host
+
+Add a selected competing-session lane to the same source-owned Claim
+startup. Use two independently served open actions and distinct command
+and execution identities. A bounded fixture constructor barrier holds
+helper 2's prepared candidate until helper 1 has prepared, committed
+and projected its result. This is a controlled stale-preparation race,
+not a priority rule or exhaustive scheduler. For the ordinary JVM lane
+submit two concurrent HTTP requests from the separately served
+annotations. The shared physical check correlates both actual
+constructor bindings, both settlements and complete original command
+records, one Request update and one durable primary Assignment. Compare
+the retained prefix and three journal-writing inputs against actual
+xt.txs commitments [true false true], including the losing attempted
+acceptance and subsequent refusal. The refusal has no Request or
+Assignment puts. Both returned projections identify the same winner.
+
+Add the strict Chromium compete mode: retain two isolated helper
+contexts, observe their actual loaded artifacts and enabled controls
+before either click, capture each POST and decode its own identities
+and settlement, and require both pages to adopt the winning assignment,
+remove their controls and retire optimistic executions. Reuse the
+shared physical comparison; do not submit extra emulated commands in
+this lane. Document the separate command.
+
+Focused JVM gate: 5 clojure.test test counts (including two nested
+deftest calls), 241 assertions, exit 0, zero failures or errors. Two
+HTTP race runs (opaque recorded bytes and the previously compiled
+artifact) and one ordinary compiled-artifact startup passed.
+The strict Chromium compete attempt used the previously compiled
+artifact: 1 test, 57 assertions, zero assertion failures, one error,
+exit 1. First navigation failed with net::ERR_BLOCKED_BY_ADMINISTRATOR
+before either click. Browser-generated identity, DOM convergence and
+actual browser competition remain unobserved. No restriction bypassed.
+Test and documentation changes only; full project suite not rerun.
+All 39 general CLM-R2 conditions remain open.
+
+Next: consolidate clean application qualification and its explicit
+unobserved browser requirements. The v2927–v2929 browser requirements
+remain blocked, despite successful physical HTTP observations.
