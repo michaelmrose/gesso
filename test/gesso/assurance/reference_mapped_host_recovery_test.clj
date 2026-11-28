@@ -4,6 +4,11 @@
             [clojure.xml :as xml]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.assumption :as assumption]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-model :as example-model]
+            [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.live.browser.build :as browser-build]
+            [gesso.live.browser.entrypoint :as browser-entrypoint]
             [gesso.assurance.reference-mapped-observed-recovery :as observed-recovery]
             [gesso.assurance.reference-mapped-submission :as submission]
             [gesso.assurance.reference-clm-r2-condition-inventory :as condition-inventory]
@@ -47,7 +52,11 @@
   (:import [java.io ByteArrayInputStream]
            [java.nio.charset StandardCharsets]
            [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]))
+           [java.nio.file.attribute FileAttribute]
+           [java.net URI]
+           [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
+           [java.time Duration]
+           [java.util Arrays]))
 
 (defn- settlement! [response]
   (when-not (= 200 (:status response))
@@ -763,7 +772,77 @@
     (is (not (contains? anomaly :sql)))
     (is (not (contains? anomaly :arg-idx)))))
 
-(defn- check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery?]]
+(defn- check-source-owned-boot! [options winner before]
+  (let [running (boot/start! options)
+        system (:system running)
+        node (:xtdb/connectable system)
+        install (:installation running)
+        worker (get system managed/handle-key)
+        base (get-in system [host/listener-key :base-url])]
+    (try
+      (is (= :idle (:status (await-empty-cycle! worker))))
+      (is (= (:source-fingerprint (requirements/describe! (example-model/model-source)))
+             (:source-fingerprint install)))
+      (is (= :matched-current-owned-generation (:writer install)))
+      (is (= :matched-durable-marker (:initializer install)))
+      (is (= :none (:authority install)))
+      (is (= :not-issued (:certificate install)))
+      (is (= [before] (live-xtdb/q-from node "SELECT * FROM requests")))
+      (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
+      (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments")))
+      (is (= [{:method :post :path "/operations/request/claim" :route-id :request/claim}]
+             (mapv #(select-keys % [:method :path :route-id])
+                   (get-in install [:operation-summary :request/claim :routes]))))
+      (is (identical? (:executor options) (get-in running [:assembly :operation-acquisition-assembly
+                                                         :execution-assembly :server :operations :request/claim :execute!])))
+      (with-open [client (HttpClient/newHttpClient)]
+        (let [request (fn [path principal] (-> (HttpRequest/newBuilder (URI/create (str base path)))
+                                               (.timeout (Duration/ofSeconds 10))
+                                               (.header "fixture-principal" principal)))
+              get! (fn [path principal] (.send client (.build (request path principal)) (HttpResponse$BodyHandlers/ofString)))
+              helper (get! "/claim-observer" "helper-1")
+              reader (get! "/claim-observer" "reader")
+              denied (get! "/claim-observer" "other")
+              js (.send client (.build (request "/claim-assets/runtime.js" "reader")) (HttpResponse$BodyHandlers/ofByteArray))
+              body (.body helper)
+              attrs (-> (re-find #"<button\b[^>]*id=\"claim-request\"[^>]*>.*?</button>" body)
+                        (.getBytes StandardCharsets/UTF_8) ByteArrayInputStream. xml/parse :attrs)
+              action (edn/read-string (:data-gesso-live-optimistic attrs))
+              command (protocol/command (assoc (select-keys action [:operation :arguments :observed-basis])
+                                         :command-id (:command-id winner) :execution-id (identity/execution-id "boot-claim")))
+              post! (fn [gate] (.send client (.build (-> (request (:hx-post attrs) "helper-1")
+                                                         (.header "fixture-gate" gate)
+                                                         (.header "x-gesso-proving-csrf" "boot-csrf")
+                                                         (.header "content-type" "application/x-www-form-urlencoded")
+                                                         (.POST (HttpRequest$BodyPublishers/ofString
+                                                                  (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))))
+                                       (HttpResponse$BodyHandlers/ofString)))]
+          (is (= 200 (.statusCode helper) (.statusCode reader) (.statusCode js)))
+          (is (= 403 (.statusCode denied)))
+          (is (= "/operations/request/claim" (:hx-post attrs)))
+          (is (= :request/claim (:operation action)))
+          (is (= {:request-id "r1"} (:arguments action)))
+          (is (= "request-list-l1" (:target-id action)))
+          (is (not (.contains (.body reader) "id=\"claim-request\"")))
+          (is (.contains body "/claim-assets/runtime.js"))
+          (is (Arrays/equals ^bytes (.body js) ^bytes (Files/readAllBytes (.toPath (io/file (:artifact-path options))))))
+          (is (= (:artifact (:browser-receipt running)) (:artifact install)))
+          (let [helper-fragment (get! "/fragments/request-list?scope=l1" "helper-1")
+                reader-fragment (get! "/fragments/request-list?scope=l1" "reader")]
+            (is (= 200 (.statusCode helper-fragment) (.statusCode reader-fragment)))
+            (is (.contains (.body helper-fragment) "id=\"claim-request\""))
+            (is (not (.contains (.body reader-fragment) "id=\"claim-request\""))))
+          (is (= 403 (.statusCode (post! "no"))))
+          (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
+          (let [response (post! "yes") settled (settlement! {:status (.statusCode response) :body (.body response)})]
+            (is (= :confirmed (:resolution settled)))
+            (is (= (:command-id winner) (:command-id settled)))
+            (is (= :request/claimed (:outcome settled)))
+            (is (= [{:helper "helper-1"}] (live-xtdb/q-from node "SELECT helper FROM request_assignments"))))))
+      (finally (boot/stop! running)))
+    (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))))
+
+(defn- check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery? boot-artifact]]
   (let [root (Files/createTempDirectory "gesso-claim-recovery-" (make-array FileAttribute 0))
         config {:log [:local {:path (str root "/log")}] :storage [:local {:path (str root "/storage")}]}
         source-id "assembled-recovery"
@@ -961,7 +1040,17 @@
                                                         (when (= :worker (:kind event))
                                                           (swap! policy-maintenance conj event)))}}]
     (try
-      (fixture/with-surfaced-application
+      (if boot-artifact
+        (check-source-owned-boot!
+         {:artifact-path boot-artifact :executor executor :principal-fn principal-fn
+          :may-read? #(contains? #{"helper-1" "helper-2" "reader"} (get-in % [:headers "fixture-principal"]))
+          :may-claim? (comp some? principal-fn) :csrf-for (constantly "boot-csrf")
+          :authorize-request? #(and (= "boot-csrf" (get-in % [:headers "x-gesso-proving-csrf"]))
+                                    ((get-in host-config [:assembled-operations :authorize-request?]) %))
+          :mapped-source mapped-source :admission admit :initializer seed :xtdb-config config
+          :source-id source-id :worker-options (:worker-options host-config)
+          :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before)
+        (fixture/with-surfaced-application
         {:operations assembled-operations :route-capabilities (fixture/route-capabilities assembled-operations)
          :rendered-surfaces {:board surface} :principal-fn principal-fn}
         (fn [{:keys [assembly report]}]
@@ -2034,8 +2123,28 @@
                 ;; The copy selects lineage, never same-incarnation trust.
                 (check-substituted-store! root assembly (fn [_] (g/html-response surface)) host-config
                                           tables admit mapped-source outcome-declarations policy-events
-                                          (update @restart* :foreign-comparisons conj reopened-handle)))))))
+                                          (update @restart* :foreign-comparisons conj reopened-handle))))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
+
+(defn run-source-owned-claim-startup! [artifact-path]
+  (check-assembled-recovery! false false true false false false false false artifact-path))
+
+(def ^:dynamic *source-owned-claim-artifact* nil)
+
+(deftest source-owned-claim-startup-with-recorded-artifact
+  ;; The ordinary JVM lane does not require the optional CLJS compiler.
+  ;; With no externally built artifact this exercises only the receipt-to-
+  ;; served-byte relation, never the compiler. The documented strict lane
+  ;; binds the output of boot/build-browser! instead.
+  (if *source-owned-claim-artifact*
+    (run-source-owned-claim-startup! *source-owned-claim-artifact*)
+    (fixture/with-temp-dir
+     (fn [dir]
+       (let [path (fixture/child-path dir "claim.js")]
+         (spit path "/* opaque JVM test artifact, not a browser build */")
+         (browser-build/record-generated-artifact!
+          (browser-entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
+         (run-source-owned-claim-startup! path))))))
 
 (deftest assembled-stale-claim-invocation-boundary
   (check-assembled-recovery! false false true))

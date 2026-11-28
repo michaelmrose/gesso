@@ -1,0 +1,73 @@
+# Selected Claim application startup
+
+`gesso.assurance.example.claim-boot` owns the example's one canonical Biff
+startup path. It derives the browser manifest, operation registry, POST route,
+Live reader and publication profile from the public Claim model and surface.
+It uses the managed single-node outbox host with a loopback JDK HTTP listener.
+This is not a completed assurance-profile admission or a deployment guide for
+an authenticated public service.
+
+## Build and start
+
+Build the browser asset with the existing Gesso-owned CLJS compiler path:
+
+```clojure
+(require '[gesso.assurance.example.claim-boot :as claim])
+(claim/build-browser! "/tmp/claim.js")
+```
+
+The compiler must be present (the `:dev` alias). The adjacent artifact receipt
+is required at startup. The host snapshots and checks the bytes to serve; the
+page loads the generated bootstrap at `/claim-assets/runtime.js`, not a separate
+unrelated framework runtime. HTMX and its SSE extension use pinned WebJars.
+
+Pass the trusted deployment inputs to `(claim/start! options)`:
+
+| Input | Responsibility |
+| --- | --- |
+| `:artifact-path` | Built JavaScript path, with the adjacent receipt |
+| `:executor` | Registered mapped publication executor for Claim |
+| `:mapped-source`, `:admission` | Original checked mapped source and its exact issued admission |
+| `:initializer` | Seed vector checked against the catalog's Init |
+| `:principal-fn`, `:authorize-request?` | Trusted principal acquisition and command request gate |
+| `:may-read?`, `:may-claim?`, `:csrf-for` | Trusted read/control decisions and token acquisition |
+| `:source-id`, `:xtdb-config`, `:worker-options` | Selected source, storage and worker configuration |
+| `:observe!` | Trusted mapped writer observer |
+
+Use a persistent XTDB configuration for durable restart. Read the selected
+listener base URL at `[:system :gesso.live.outbox.host/listener :base-url]` and
+open `/claim-observer` with the deployment's authorized credentials. Stop the
+exact returned owner with `(claim/stop! running)`; do not start a second Biff
+module chain or independently close the node. The installation report is a
+snapshot, not a lease or a certificate.
+
+## Reproducible compiled-artifact qualification
+
+From the repository root, with Java 21+ and the dev and outbox-browser dependencies:
+
+```bash
+clojure -M:dev:outbox-browser -e '
+(require (quote [clojure.test :as t])
+         (quote [gesso.assurance.example.claim-boot :as boot])
+         (quote [gesso.live.application-preflight.fixture :as fixture])
+         (quote [gesso.assurance.reference-mapped-host-recovery-test :as tests]))
+(let [counts (ref t/*initial-report-counters*)]
+  (fixture/with-temp-dir
+    (fn [dir]
+      (let [path (fixture/child-path dir "claim.js")]
+        (boot/build-browser! path)
+        (binding [t/*report-counters* counts
+                  tests/*source-owned-claim-artifact* path]
+          (t/test-vars [(var tests/source-owned-claim-startup-with-recorded-artifact)])))))
+  (t/do-report (assoc @counts :type :summary))
+  (shutdown-agents)
+  (System/exit (if (zero? (+ (:fail @counts) (:error @counts))) 0 1)))'
+```
+
+The ordinary JVM regression deliberately records opaque test bytes when no
+compiled artifact is supplied. Only the explicit compiler lane qualifies the
+actual generated JavaScript build and served byte correspondence. Both lanes
+use the existing trusted physical Claim fixture for the executor and access
+callbacks, a fresh persistent local XTDB store, and the same source-owned
+startup. The HTTP client reproduces command form construction from the served
+annotation; Chromium execution and real browser adoption are separate gates.

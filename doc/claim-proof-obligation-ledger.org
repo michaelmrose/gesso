@@ -11709,3 +11709,43 @@ browser qualification. All 39 general CLM-R2 conditions remain open.
 Next: install the source-owned example through a documented Biff
 startup entry, identifying the actual route, prepared server, writer,
 initializer and served browser asset for that build.
+
+* v2925 — construct the selected source-owned Claim Biff host
+
+Add the canonical selected example startup and owned browser build
+entry points. Derive the browser manifest, operation registry, POST
+route, Live acquisition and publication profile from the public Claim
+model and surface. Check the supplied mapped catalog, document effects,
+publication and residual derivations against that source, require its
+current issued admission and checked initializer, and use the managed
+Biff-owned outbox host. Read back the durable initialization marker and
+current owned writer generation. Page and fragment use the same
+authorized control; serve the exact snapshotted, receipt-checked browser
+artifact, rather than an unrelated framework runtime. The returned
+installation observation carries no authority or certificate.
+
+The ordinary startup regression uses explicitly opaque recorded bytes.
+The strict compiler lane runs the owned advanced CLJS build, with the
+manifest and selected realization options, producing 607904 bytes
+(SHA-256 a168cf6a6c4eba2a8033f4c656f5ebd2ccee27de1f3178a6be4721dfb90b6668).
+Both lanes exercised the final source-owned startup on fresh persistent
+XTDB, checked the initializer, installed executor and route, fetched
+helper and reader pages and fragments, checked exact served asset bytes,
+denied an unauthorized POST and executed the admitted Claim over actual
+loopback HTTP, observing the resulting physical Assignment. The retired
+handler refuses traffic. Focused JVM gate: 2 tests, 62 assertions, exit
+0, zero failures or errors. The documented tools.deps invocation is
+provided for reproduction; actual validation used the offline direct
+JVM toolchain.
+
+The physical mapped executor, admission, initializer and principal,
+authorization, CSRF and observation callbacks remain trusted deployment
+inputs, supplied by the existing fixture in this test. The post-start
+installation checks do not constitute a pre-traffic profile activation
+gate. Actual Chromium/HTMX execution, browser adoption, compiler
+soundness, a standalone authenticated deployment and the full project
+suite were not established by these runs. All 39 general CLM-R2
+conditions remain open.
+
+Next: exercise a deliberately miswired application and a valid cold
+start, observing the actual pre-public-traffic activation boundary.
