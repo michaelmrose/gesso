@@ -11395,3 +11395,31 @@ CLM-R2 conditions remain open.
 
 Next: lose the HTTP response after authoritative submission and recover
 through the installed command-resolution path using the original ID.
+
+* v2916 — recover a discarded command response through the installed route
+
+Exercise the actual assembled Claim Ring handler with persistent XTDB.
+Allow the winning submission to finish, but discard its response before
+simulated client settlement. Complete the competing stale attempt and
+its guarded refusal. Recover the winning logical command through the
+same installed operation route, using a fresh execution ID and a
+fixture-owned server selector of :reconcile, not a wire-selected mode.
+The projector observes :replay with the exact durable business outcome
+and emits :already-incorporated with a current authoritative projection.
+Check the entire command record against its original binding, unchanged
+retained history and all eight declared tables, unchanged writer-policy
+events, unchanged preparations, and no additional constructor or abort
+recovery invocation. Retain the preceding ordinary invocation test.
+
+Focused JVM gate: 6 tests, 393 assertions, exit 0, zero failures or errors.
+Includes the new response-loss regression, competing physical aborts and
+configured recovery inventory. Test-only change: the existing runtime
+supports this case. The loss is simulated at the installed Ring response
+handoff, not a real network disconnection; the trusted recovery-mode
+selector and disclosure policy are fixture-owned. The preceding complete
+row-effect regression, worker-interleaved/successor variants, browser and
+full project gates were not rerun. All 39 general CLM-R2 conditions remain
+open; no new proof premise is discharged.
+
+Next: exercise exact replay of both recorded winner and loser and verify
+that neither retry submits another attributed physical transaction.
