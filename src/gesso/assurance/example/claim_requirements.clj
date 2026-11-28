@@ -1,0 +1,97 @@
+(ns gesso.assurance.example.claim-requirements
+  "Selected Claim requirement inventory, independent of prepared actions.
+   Model declarations supply mapped targets, alternatives and publications;
+   the application owns its public surface. Diagnostic only."
+  (:require [gesso.assurance.subject :as subject]
+            [gesso.live.optimistic.execution-preflight :as execution]))
+
+(def application-id :example/two-helper-claim)
+
+(def surface-declaration
+  {:operation :request/claim
+   :roles {:browser-role :browser :authority-role :authority}
+   :access {:helpers #{"helper-1" "helper-2"} :reader :fixture/reader}
+   :reader {:fragment :request-list :scope "l1" :target-id "request-list-l1"
+            :page "/claim-observer" :fragment-route "/fragments/request-list"
+            :stream-route "/streams/request-list"}
+   :route {:method :post :path "/operations/request/claim" :transport :htmx}
+   :control {:id "claim-request" :operation :request/claim
+             :arguments {:request-id "r1"} :target-id "request-list-l1"}})
+
+(defn- require! [condition reason]
+  (when-not condition
+    (throw (ex-info "Invalid selected Claim requirement source."
+                    {:error/type ::invalid-source :reason reason}))))
+
+(defn describe!
+  "Derive the original subject without consulting a prepared registry."
+  [{:keys [catalog target-map outcome-declarations publication-derivations] :as model}]
+  (let [{:keys [operation roles access reader route control]} surface-declaration
+        alternatives (:declared-operation-ids catalog)
+        entries (mapv :id (:operations catalog))
+        journal-targets (filter #(= :journal-slot (first %)) (vals target-map))
+        row-targets (into #{} (comp (filter #(#{:document :nullable-document} (first %)))
+                                    (map #(subvec % 1 3))) (vals target-map))
+        publications (mapcat :contributions (vals publication-derivations))
+        topics (into #{} (map :topic) publications)
+        outcomes (into #{} (map (comp :outcome :outcome val)) outcome-declarations)]
+    (require! (= #{:catalog :target-map :outcome-declarations :publication-derivations}
+                 (set (keys model))) :invalid-model-owner-input)
+    (require! (and (seq alternatives) (= alternatives (set entries))
+                   (= (count alternatives) (count entries))
+                   (= alternatives (set (keys publication-derivations))))
+              :catalog-alternative-inventory-mismatch)
+    (require! (and (= #{operation} (set (map #(nth % 2) journal-targets)))
+                   (= (:helpers access) (set (map second journal-targets)))
+                   (= (count (:helpers access)) (count journal-targets)))
+              :journal-operation-or-helper-mismatch)
+    (require! (and (seq row-targets) (seq topics)
+                   (every? #(contains? row-targets (subvec (:target %) 1 3)) publications)
+                   (= #{:request/claimed :request/not-claimable} outcomes)
+                   (every? alternatives (keys outcome-declarations))
+                   (every? #(= (:arguments control) (:arguments %)) (vals outcome-declarations)))
+              :mapped-outcome-or-publication-mismatch)
+    (let [requirements {:claim/operation operation :claim/roles roles :claim/access access
+                        :claim/alternatives alternatives :claim/protected-rows row-targets
+                        :claim/journal-slots (set journal-targets) :claim/outcomes outcome-declarations
+                        :claim/reader reader :claim/route route :claim/publication-topics topics
+                        :claim/browser-control control}
+          identity (subject/describe-subject
+                    {:kind :application :id application-id
+                     :interface {:version 1 :model model :surface surface-declaration}})]
+      {:type ::original-requirements :version 1 :application-id application-id
+       :source-fingerprint (:fingerprint identity) :requirements requirements
+       :authority :none :certificate :not-issued})))
+
+(defn compare-prepared!
+  "Recompute original requirements; compare a current execution assembly.
+   Missing actions remain required even when a smaller assembly is valid.
+   All lanes not observed by this comparison remain explicitly unobserved."
+  [model prepared]
+  (let [original (describe! model)
+        required (:requirements original)
+        operation (:claim/operation required)
+        current? (execution/execution-assembly? prepared)
+        action (when current? (get-in prepared [:server :operations operation]))
+        realization (when current? (get-in prepared [:route-assembly :operation-assembly :operations operation]))
+        routes (when current? (vals (get-in prepared [:route-assembly :routes])))
+        route (:claim/route required)
+        matched-route? (some #(and (= operation (:operation %))
+                                  (= (:method route) (:method %))
+                                  (= (:path route) (:path %))
+                                  (= (:transport route) (:required-transport %))) routes)
+        check (fn [present? matches?]
+                (cond (not current?) :unobserved (not present?) :missing
+                      matches? :matched-prepared :else :mismatch))
+        dispositions (merge (zipmap (keys required) (repeat :unobserved))
+                            {:claim/operation (check (and action realization)
+                                                     (= operation (:operation action) (:operation realization)))
+                             :claim/roles (check action (= (:claim/roles required)
+                                                          (select-keys action [:browser-role :authority-role])))
+                             :claim/route (check (some #(= operation (:operation %)) routes) matched-route?)
+                             :claim/publication-topics (check action (= (:claim/publication-topics required)
+                                                                        (:published-change-topics action)))})]
+    (assoc original :prepared-assembly (if current? :current :invalid-or-unavailable)
+           :dispositions dispositions
+           :missing (into #{} (keep (fn [[id status]] (when (= :missing status) id))) dispositions)
+           :status :diagnostic-only)))

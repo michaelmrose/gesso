@@ -11554,3 +11554,39 @@ CLM-R2 obligation. Next: identify the public Claim application's
 operation, role, row, outcome, reader, route, publication and browser
 requirements independently of installed actions; demonstrate that
 removing an action leaves its original requirement visible.
+
+* v2921 — preserve the original Claim application requirement inventory
+
+Introduce the selected Gesso-owned Claim surface declaration in
+gesso.assurance.example.claim-requirements. Derive eleven requirement
+families from that declaration and the existing semantic fixture's
+catalog, mapped targets, outcome declarations and publication
+derivations, before consulting any prepared execution registry.
+Retain the eight alternatives, four declared command outcomes,
+four mapped document identities, journal slots, choreography roles,
+helper/reader access, fragment and stream endpoints, POST route,
+publication topics and browser control. Compute a structural subject
+fingerprint of the original declarative inputs.
+
+Compare the original requirements to a current prepared execution
+assembly. Operation, choreography roles, route and declared publication
+topics have separate matched/missing/mismatch dispositions. All other
+requirements remain unobserved. An invalid assembly cannot erase the
+original inventory or produce a positive comparison. Remove Claim from
+a two-operation preparation and rebuild the remaining operation through
+ordinary preflight: the smaller internally valid assembly retains
+the original Claim inventory and fingerprint, with four missing
+requirements. Also detect an independently prepared wrong route and
+incomplete publication topics, and inconsistent original declarations.
+
+Focused JVM gate: 2 tests, 41 assertions, exit 0, zero failures or errors.
+The comparison is diagnostic and source-relative, not actual installation,
+writer mediation, physical effects, browser realization, or activation
+evidence. The original surface declaration is selected example data;
+the existing browser and host fixtures have not yet been migrated to it.
+No full project or physical recovery rerun. All 39 general CLM-R2
+conditions remain open.
+
+Next: move the reusable Claim business model from the test fixture into
+a runnable Gesso-owned example, retaining the existing semantic
+alternatives and independent expected outcomes.

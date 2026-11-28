@@ -1,0 +1,73 @@
+(ns gesso.assurance.example.claim-requirements-test
+  (:require [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.live.application-preflight.fixture :as fixture]
+            [gesso.live.optimistic.execution-preflight :as execution]
+            [gesso.live.outbox.claim-semantic-fixture :as claim]))
+
+(defn- model-source []
+  (let [catalog (claim/catalog)]
+    {:catalog catalog :target-map claim/target-map
+     :outcome-declarations (claim/outcome-declarations)
+     :publication-derivations (:publication-derivations
+                               (claim/publication-mapped-admission-source {:catalog catalog}))}))
+
+(deftest original-requirements-survive-a-smaller-prepared-application
+  (let [model (model-source)
+        original (requirements/describe! model)
+        claim-op (fixture/trusted-operation :request/claim {:published-change-topics #{:request :request-assignment}})
+        other (fixture/trusted-operation :request/cancel {})
+        operations {:request/claim claim-op :request/cancel other}
+        full (fixture/execution-assembly operations)
+        smaller (fixture/execution-assembly (dissoc operations :request/claim))
+        good (requirements/compare-prepared! model full)
+        missing (requirements/compare-prepared! model smaller)
+        required (:requirements original)]
+    (is (execution/execution-assembly? full))
+    (is (execution/execution-assembly? smaller))
+    (is (= :request/claim (:claim/operation required)))
+    (is (= 8 (count (:claim/alternatives required))))
+    (is (= #{[:requests "r1"] [:request_assignments "primary-r1"]
+             [:memberships "helper-1"] [:memberships "helper-2"]} (:claim/protected-rows required)))
+    (is (= 4 (count (:claim/outcomes required))))
+    (is (= #{:request :request-assignment} (:claim/publication-topics required)))
+    (is (= "/operations/request/claim" (get-in required [:claim/route :path])))
+    (is (= "request-list-l1" (get-in required [:claim/reader :target-id])
+           (get-in required [:claim/browser-control :target-id])))
+    (is (= :fixture/reader (get-in required [:claim/access :reader])))
+    (is (= required (:requirements good) (:requirements missing)))
+    (is (= (:source-fingerprint original) (:source-fingerprint good) (:source-fingerprint missing)))
+    (is (= #{} (:missing good)))
+    (is (= #{:claim/operation :claim/roles :claim/route :claim/publication-topics} (:missing missing)))
+    (doseq [id (:missing missing)]
+      (is (= :matched-prepared (get-in good [:dispositions id])))
+      (is (= :missing (get-in missing [:dispositions id]))))
+    (doseq [id (remove (:missing missing) (keys required))]
+      (is (= :unobserved (get-in good [:dispositions id]) (get-in missing [:dispositions id]))))
+    (is (= :none (:authority good) (:authority missing)))
+    (is (= :not-issued (:certificate good) (:certificate missing)))
+    (is (= :diagnostic-only (:status good) (:status missing)))
+    (let [bad (requirements/compare-prepared! model (assoc-in full [:server :operations] {}))]
+      (is (= :invalid-or-unavailable (:prepared-assembly bad)))
+      (is (= required (:requirements bad)))
+      (is (every? #{:unobserved} (vals (:dispositions bad)))))
+    (let [wrong (fixture/execution-assembly
+                 {:request/claim (fixture/trusted-operation :request/claim {:published-change-topics #{:request}})})]
+      (is (= :mismatch (get-in (requirements/compare-prepared! model wrong) [:dispositions :claim/publication-topics]))))
+    (let [wrong (#'fixture/execution-assembly-with-routes
+                 {:request/claim claim-op}
+                 (fixture/custom-route-capabilities
+                  {:request/claim {:operation :request/claim :path "/operations/wrong"}})
+                 (constantly fixture/trusted-principal))]
+      (is (execution/execution-assembly? wrong))
+      (is (= :mismatch (get-in (requirements/compare-prepared! model wrong) [:dispositions :claim/route]))))))
+
+(deftest malformed-original-source-is-not-a-smaller-valid-inventory
+  (let [model (model-source)
+        one (first (get-in model [:catalog :declared-operation-ids]))]
+    (doseq [bad [(update-in model [:catalog :operations] #(filterv (fn [entry] (not= one (:id entry))) %))
+                 (update model :publication-derivations dissoc one)
+                 (assoc-in model [:target-map :journal/one] [:journal-slot "helper-1" :request/cancel])]]
+      (is (= ::requirements/invalid-source
+             (try (requirements/describe! bad) nil
+                  (catch clojure.lang.ExceptionInfo e (:error/type (ex-data e)))))))))
