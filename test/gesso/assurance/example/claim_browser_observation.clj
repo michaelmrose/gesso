@@ -49,6 +49,21 @@
     (.click (.locator page "#claim-request"))
     (finish-claim! page responses expected-action :confirmed)))
 
+(defn- pending-claim! [^Page page base expected-action check-held! release!]
+  (let [responses (capture-claim! page base)
+        pending-js "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'pending' && document.querySelector('#request-list-l1 [data-field=helper]')?.textContent === 'unassigned' && window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length === 1"]
+    (try
+      (.click (.locator page "#claim-request"))
+      (chromium/wait-for-js! page pending-js)
+      (is (empty? @responses))
+      ;; The server independently observes the unchanged physical state
+      ;; while the actual browser execution is visibly provisional.
+      (check-held!)
+      (is (true? (chromium/evaluate page pending-js)))
+      (is (empty? @responses))
+      (finally (release!)))
+    (finish-claim! page responses expected-action :confirmed)))
+
 (defn- observe-page! [harness base bytes expected-action principal eligible? & [act!]]
   (let [context (chromium/new-context! harness)
         responses (atom [])]
@@ -101,6 +116,14 @@
       (observe-page! harness base bytes expected-action "helper-1" true #(click-claim! % base expected-action))
       (finally (chromium/stop! harness)))))
 
+(defn pending! [base artifact-path expected-action check-held! release!]
+  (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
+        harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})]
+    (try
+      (observe-page! harness base bytes expected-action "helper-1" true
+                     #(pending-claim! % base expected-action check-held! release!))
+      (finally (release!) (chromium/stop! harness)))))
+
 (defn compete! [base artifact-path expected-action]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
         harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})]
@@ -119,7 +142,7 @@
       (finally (chromium/stop! harness)))))
 
 (defn -main [& [artifact-path mode]]
-  (when-not (contains? #{nil "submit" "compete"} mode)
+  (when-not (contains? #{nil "submit" "compete" "pending"} mode)
     (throw (ex-info "Unknown browser qualification mode." {:mode mode})))
   (when-not (and artifact-path (.isFile (io/file artifact-path)))
     (throw (ex-info "Supply the actual compiled Claim browser artifact and its adjacent receipt." {})))
@@ -128,7 +151,8 @@
               recovery/*source-owned-claim-artifact* artifact-path
               recovery/*source-owned-claim-browser-observer* (when (nil? mode) observe!)
               recovery/*source-owned-claim-browser-submit* (when (= "submit" mode) submit!)
-              recovery/*source-owned-claim-compete* (when (= "compete" mode) compete!)]
+              recovery/*source-owned-claim-compete* (when (= "compete" mode) compete!)
+              recovery/*source-owned-claim-pending* (when (= "pending" mode) pending!)]
       (t/test-vars [#'recovery/source-owned-claim-startup-with-recorded-artifact]))
     (t/do-report (assoc @counts :type :summary))
     (shutdown-agents)

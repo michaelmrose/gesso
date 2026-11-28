@@ -171,3 +171,27 @@ and competition unobserved; use the three explicit Chromium lanes for
 those requirements. It is neither an issued certificate nor profile
 admission, and a recorded opaque test artifact is not evidence of a
 compiler run.
+
+## Explicit pending Claim observation
+
+```bash
+clojure -M:outbox-browser -m gesso.assurance.example.claim-browser-observation /tmp/claim.js pending
+```
+
+The same source-owned host holds the prepared command at a bounded fixture
+barrier before physical submission. The browser must execute the generated
+Claim plan from a real click, display pending with no assigned helper, and
+report one active optimistic execution without a command response. The
+independent server observation checks that the constructor has run once,
+the Request remains open, Assignment and journal tables remain empty, and
+retained history is unchanged. While the barrier is still held, the browser
+must remain pending with no command response. Release the barrier and
+require a correlated confirmed settlement, authoritative claimed projection
+and retirement of the optimistic execution. The shared physical comparison
+checks the exact committed rows and retained transaction.
+
+The separate JVM held-submission regression exercises the same server
+barrier with actual HTTP and checks that the client has not received a
+response before release. It does not establish browser provisional rendering.
+The barrier and its timeouts are test scheduling, not application policy.
+Neither lane replaces a failed browser observation with HTTP evidence.

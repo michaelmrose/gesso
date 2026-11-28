@@ -863,6 +863,11 @@
 (def ^:dynamic *source-owned-claim-browser-observer* nil)
 (def ^:dynamic *source-owned-claim-browser-submit* nil)
 (def ^:dynamic *source-owned-claim-compete* nil)
+(def ^:dynamic *source-owned-claim-pending* nil)
+
+(defn- await-pending-preparation! [prepared]
+  (when-not (= true (deref prepared 15000 ::timeout))
+    (throw (ex-info "Claim did not reach the held preparation boundary." {}))))
 
 (defn- check-boot-race! [node prior before action invocations results]
   (let [[winner loser] (mapv :command results)
@@ -941,7 +946,7 @@
       (is (= [request-row] (vec (puts tx :requests))))
       (is (= [assignment-row] (vec (puts tx :request_assignments)))))))
 
-(defn- check-source-owned-boot! [options winner before invocations]
+(defn- check-source-owned-boot! [options winner before invocations pending-gate]
   (let [root (Files/createTempDirectory "gesso-miswired-claim-" (make-array FileAttribute 0))]
     (try
       (start-with-activation-probe! (assoc options :xtdb-config
@@ -1050,9 +1055,38 @@
                                 [@a @b])
                               (*source-owned-claim-compete* base (:artifact-path options) action))]
                 (check-boot-race! node prior before action invocations results))
-              (let [result (if *source-owned-claim-browser-submit*
+              (let [result (cond
+                             *source-owned-claim-pending*
+                             (let [{:keys [prepared release]} pending-gate
+                                   checked (atom 0)
+                                   check-held! (fn []
+                                                 (await-pending-preparation! prepared)
+                                                 (is (not (realized? release)))
+                                                 (is (= 1 (count @invocations)))
+                                                 (is (= prior (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                                 (is (= [before] (live-xtdb/q-from node "SELECT * FROM requests")))
+                                                 (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments")))
+                                                 (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
+                                                 (swap! checked inc))
+                                   release! #(deliver release true)
+                                   result (try
+                                            (if (= :http *source-owned-claim-pending*)
+                                              (let [pending (future (submit-http! "helper-1" command))]
+                                                (try
+                                                  (check-held!)
+                                                  (is (not (realized? pending)))
+                                                  (finally (release!)))
+                                                (let [settled (deref pending 20000 ::timeout)]
+                                                  (when (= ::timeout settled)
+                                                    (throw (ex-info "Held Claim did not settle after release." {})))
+                                                  settled))
+                                              (*source-owned-claim-pending* base (:artifact-path options) action check-held! release!))
+                                            (finally (release!)))]
+                               (is (= 1 @checked))
+                               result)
+                             *source-owned-claim-browser-submit*
                              (*source-owned-claim-browser-submit* base (:artifact-path options) action)
-                             (submit-http! "helper-1" command))]
+                             :else (submit-http! "helper-1" command))]
                 (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result)))))))
       (finally (boot/stop! running)))
     (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))))
@@ -1083,6 +1117,8 @@
         submission-mode (atom :submit) construction-count (atom 0)
         boot-invocations (atom [])
         boot-race? (and boot-artifact *source-owned-claim-compete*)
+        pending-gate (when (and boot-artifact *source-owned-claim-pending*)
+                       {:prepared (promise) :release (promise)})
         loser-prepared (promise) winner-projected (promise)
         await-race! (fn [p] (when-not (= true (deref p 15000 ::timeout))
                                (throw (ex-info "Selected Claim race barrier timed out" {}))))
@@ -1196,6 +1232,11 @@
                   (assoc opts :abort-contract refusal-contract
                          :construct! (fn [invocation]
                                        (let [candidate (construct invocation)]
+                                         ;; Hold after preparation but before any submission.
+                                         (when pending-gate
+                                           (deliver (:prepared pending-gate) true)
+                                           (when-not (= true (deref (:release pending-gate) 20000 ::timeout))
+                                             (throw (ex-info "Held Claim release timed out." {}))))
                                          (when boot-race?
                                            (if (= "helper-2" (actor invocation))
                                              (do (deliver loser-prepared true) (await-race! winner-projected))
@@ -1277,7 +1318,7 @@
                                     ((get-in host-config [:assembled-operations :authorize-request?]) %))
           :mapped-source mapped-source :admission admit :initializer seed :xtdb-config config
           :source-id source-id :worker-options (:worker-options host-config)
-          :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before boot-invocations)
+          :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before boot-invocations pending-gate)
         (fixture/with-surfaced-application
         {:operations assembled-operations :route-capabilities (fixture/route-capabilities assembled-operations)
          :rendered-surfaces {:board surface} :principal-fn principal-fn}
@@ -2373,6 +2414,10 @@
          (browser-build/record-generated-artifact!
           (browser-entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
          (run-source-owned-claim-startup! path))))))
+
+(deftest source-owned-claim-held-http-submission
+  (binding [*source-owned-claim-pending* :http]
+    (source-owned-claim-startup-with-recorded-artifact)))
 
 (deftest source-owned-claim-competing-http-sessions
   (binding [*source-owned-claim-compete* :http]

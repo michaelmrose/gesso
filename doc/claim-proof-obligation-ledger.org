@@ -11970,3 +11970,41 @@ provisional pending Claim presentation through the actual generated
 browser plan while the authoritative response is held; retain the
 browser prerequisite and report a blocked lane rather than a pass
 if navigation cannot execute.
+
+* v2931 — hold the initiating Claim before authoritative submission
+
+Extend the same source-owned Claim fixture with a bounded preparation
+barrier. The mapped constructor prepares the candidate and signals
+readiness, then waits for explicit release before physical submission.
+Independently observe one invocation, unchanged retained history, the
+original open Request and empty Assignment and command journal while
+release remains unrealized. The ordinary HTTP test uses a concurrent
+client and requires its response future to remain unresolved at the
+held boundary. Release in finally and require the existing exact
+settlement, record and retained transaction correspondence.
+
+Add the strict Chromium pending mode using the actual generated browser
+plan and clicked Claim control. Require pending status, unassigned helper,
+one active optimistic execution and no command response. Observe the
+held server state, then recheck pending presentation and absence of a
+response before release. The existing final browser checks require the
+correlated confirmed settlement, claimed projection, removal of the
+control and retirement of the optimistic execution. The test does not
+manufacture a browser command or inject provisional DOM. Timeouts bound
+the fixture barrier; it is not a production delay policy.
+
+Focused JVM gate: 5 test counts (including two nested deftest calls),
+247 assertions, exit 0, zero failures or errors. Two held HTTP runs
+(opaque recorded bytes and the v2930 compiled artifact) and one ordinary
+compiled-artifact startup passed. Explicit Chromium pending attempt:
+1 test, 61 assertions, zero assertion failures, one error, exit 1.
+Navigation to the real Claim host failed with
+net::ERR_BLOCKED_BY_ADMINISTRATOR before the click. No actual browser
+pending or adoption evidence was obtained. No restriction bypassed.
+Test and documentation changes only, previously compiled runtime reused,
+full project suite not rerun. All 39 general CLM-R2 conditions remain
+open. The v2927-v2929 browser requirements also remain outstanding.
+
+Next v2932: drop the winning response after commit in the actual browser
+case, reload and recover the original command by ID. Keep separate the
+durable recovery evidence and the unobserved browser recovery.
