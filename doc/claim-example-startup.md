@@ -248,3 +248,19 @@ is recorded by the portable adapter without issuing an acquisition effect.
 The previously returned open/unassigned HTML is retained by the HTTP fixture;
 this is not evidence that a live browser preserved its DOM. Explicit user
 Refresh and browser adoption remain separate observations.
+
+## Explicit reader Refresh regression
+
+`source-owned-claim-reader-explicit-refresh` continues the installed reader
+advisory scenario. Derive the GET URL, target and swap mode from the original
+rendered panel. Consume one normalized Refresh intent and carry its exact
+retained progression through the canonical HTTP header. The unauthorized
+GET is refused before projection. Observe the actual authorized projection
+basis and rows, compare the complete returned target with the initial one,
+and exercise correlated portable swap and request completion. Completion
+without adoption preserves the retained requirement; a busy Refresh cannot
+schedule a successor.
+
+The test observes actual HTTP, XTDB and complete rendered target content,
+not physical browser activation or DOM replacement. It supplies normalized
+Refresh and HTMX lifecycle events to the portable adapter itself.

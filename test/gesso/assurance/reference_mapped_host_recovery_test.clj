@@ -11,6 +11,7 @@
             [gesso.live.browser.build :as browser-build]
             [gesso.live.browser.adapter :as adapter]
             [gesso.live.progression :as progression]
+            [gesso.live.progression.http :as progression-http]
             [gesso.live.source :as live-source]
             [gesso.live.browser.entrypoint :as browser-entrypoint]
             [gesso.assurance.reference-mapped-observed-recovery :as observed-recovery]
@@ -978,6 +979,74 @@
               (edn/read-string (subs data 6))))
           (recur))))))
 
+(defn- check-reader-refresh! [client request reader state requirement]
+  (let [id "request-list-l1"
+        parse (fn [s] (xml/parse (ByteArrayInputStream. (.getBytes ^String s StandardCharsets/UTF_8))))
+        root (-> (re-find #"<div\b[^>]*data-gesso-live-fragment=\"request-list-l1\"[^>]*>" (.body reader))
+                 (str/replace #">$" "/>") parse :attrs)
+        prior (parse (re-find #"<section\b[^>]*id=\"request-list-l1\"[^>]*>.*?</section>" (.body reader)))
+        [started effects] (adapter/step state {:event :fragment/refresh-requested :fragment-id id})
+        [kind {:keys [fragment-id request-generation requirements]}] (first effects)
+        correlation {:fragment-id id :request-generation request-generation :request-id "reader-refresh"}
+        [bound bind-effects] (adapter/step started (assoc correlation :event :htmx/before-request))
+        [busy busy-effects] (adapter/step bound {:event :fragment/refresh-requested :fragment-id id})
+        minimum (apply progression/compose requirements)
+        header (progression-http/encode-request-progression minimum)
+        send! (fn [principal]
+                (.send client (.build (.header (request (:hx-get root) principal)
+                                               progression-http/request-header-name header))
+                       (HttpResponse$BodyHandlers/ofString)))
+        observations (atom [])
+        original frontier/q-with-basis!
+        response (with-redefs [frontier/q-with-basis!
+                               (fn [ctx query]
+                                 (let [result (original ctx query)]
+                                   (when (= "/fragments/request-list" (:uri ctx))
+                                     (swap! observations conj {:minimum (live/progression ctx) :result result}))
+                                   result))]
+                   (is (= 403 (.statusCode (send! "other"))))
+                   (is (empty? @observations))
+                   (send! "reader"))
+        [{observed :minimum {:keys [basis rows]} :result}] @observations
+        replacement (parse (.body response))
+        terminal (assoc correlation :event :htmx/after-request)
+        [unadopted unadopted-effects] (adapter/step bound terminal)
+        [admitted swap-effects] (adapter/step bound (assoc correlation :event :htmx/before-swap))
+        [adopted _] (adapter/step admitted (assoc correlation :event :htmx/after-swap))
+        [finished finish-effects] (adapter/step adopted terminal)]
+    (is (= "/fragments/request-list?scope=l1" (:hx-get root)))
+    (is (= "#request-list-l1" (:hx-target root)))
+    (is (str/starts-with? (:hx-swap root) "outerHTML"))
+    (is (= {:tag :section :attrs {:id id}
+            :content [{:tag :span :attrs {:data-field "status"} :content ["open"]}
+                      {:tag :span :attrs {:data-field "helper"} :content ["unassigned"]}]} prior))
+    (is (= 1 (count effects)))
+    (is (= :fragment/refresh kind))
+    (is (= id fragment-id))
+    (is (= #{requirement} requirements))
+    (is (= requirement minimum (progression-http/decode-request-progression header)))
+    (is (= [:htmx/allow-request] (mapv first bind-effects)))
+    (is (= bound busy))
+    (is (not-any? #(= :fragment/refresh (first %)) busy-effects))
+    (is (= 200 (.statusCode response)))
+    (is (= 1 (count @observations)))
+    (is (progression/covers? observed minimum))
+    (is (progression/satisfied-by? basis minimum
+                                  (keep #(live-xtdb/progression-witness % basis)
+                                        (progression/required-bases minimum))))
+    (is (= [{:status :claimed :helper "helper-1"}] rows))
+    (is (= {:tag :section :attrs {:id id}
+            :content [{:tag :span :attrs {:data-field "status"} :content ["claimed"]}
+                      {:tag :span :attrs {:data-field "helper"} :content ["helper-1"]}]} replacement))
+    (is (not= prior replacement))
+    (is (= #{requirement} (get-in unadopted [:fragments id :queued-requirements])))
+    (is (empty? unadopted-effects))
+    (is (some #(= :htmx/allow-swap (first %)) swap-effects))
+    (is (true? (get-in adopted [:fragments id :inflight :adopted?])))
+    (is (nil? (get-in finished [:fragments id :inflight])))
+    (is (empty? (get-in finished [:fragments id :queued-requirements])))
+    (is (empty? finish-effects))))
+
 (defn- check-reader-advisory! [client request get! reader system worker command submit-http!]
   (let [path "/streams/request-list?scope=l1"
         unauthorized (get! path "other")
@@ -1002,7 +1071,9 @@
                                                  :fragment-id "request-list-l1" :requirement requirement})]
               (is (empty? effects))
               (is (nil? (get-in state [:fragments "request-list-l1" :inflight])))
-              (is (= #{requirement} (get-in state [:fragments "request-list-l1" :queued-requirements]))))
+              (is (= #{requirement} (get-in state [:fragments "request-list-l1" :queued-requirements])))
+              (when (= :refresh *source-owned-claim-advisory*)
+                (check-reader-refresh! client request reader state requirement)))
             ;; The retained HTML is a fixture observation, not a live DOM.
             (is (.contains (.body reader) "data-field=\"status\">open<"))
             (is (.contains (.body reader) "data-field=\"helper\">unassigned<"))
@@ -2575,6 +2646,10 @@
 
 (deftest source-owned-claim-reader-receives-advisory
   (binding [*source-owned-claim-advisory* true]
+    (source-owned-claim-startup-with-recorded-artifact)))
+
+(deftest source-owned-claim-reader-explicit-refresh
+  (binding [*source-owned-claim-advisory* :refresh]
     (source-owned-claim-startup-with-recorded-artifact)))
 
 (deftest source-owned-claim-competing-http-sessions

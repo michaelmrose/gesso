@@ -12117,3 +12117,36 @@ remain open. This is scoped source/HTTP/portable semantic evidence.
 Next v2935: exercise explicit Refresh against the retained progression and
 check covering fragment acquisition and complete target adoption, retaining
 unobserved physical browser requirements.
+
+* v2935 — qualify explicit reader Refresh acquisition
+
+Extend the original installed reader advisory regression using its actual
+worker-delivered progression requirement. Consume one normalized Refresh
+intent, bind the generated request and verify that another intent while
+busy cannot schedule a successor. Derive the GET path from the original
+rendered managed root and encode the retained requirement with the canonical
+progression HTTP codec. Refuse an unauthorized GET before projection.
+Observe the actual authorized projection by delegating to the original
+frontier query and recording its returned basis, rows and bound minimum.
+Require exact minimum containment and coverage by equality or the existing
+XTDB advancement witnesses, not merely the presence of a claimed row.
+
+Compare the complete parsed original target and returned target: same
+section identity, open/unassigned becomes claimed/helper-1, no additional
+children. Require the declared outerHTML target. Exercise correlated
+portable before-request, before-swap, after-swap and after-request events;
+completion without adoption retains the exact debt, whereas modeled adoption
+clears it without a successor acquisition. The fixture supplies normalized
+intent and lifecycle events; no physical browser click or swap was observed.
+
+Focused direct JVM gate: explicit Refresh, advisory-only and ordinary
+source-owned startup vars (two nested invocations), complete portable browser
+adapter and XTDB read-frontier namespaces. 74 test counts, 783 assertions,
+zero failures/errors, exit 0. OpenJDK 21, ordinary offline dependencies,
+persistent selected HTTP/XTDB host, opaque recorded browser artifacts. No
+production change, fresh Chromium run or full suite. Actual trusted browser
+intent, request binding, complete DOM replacement and settled presentation
+remain open. All 39 general CLM-R2 conditions remain open.
+
+Next v2936: insert a write between initial board read and interest
+registration, then recover the missed coverage on the selected node.
