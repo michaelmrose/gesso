@@ -11630,3 +11630,43 @@ All 39 general CLM-R2 conditions remain open.
 Next: derive the Choreo command and recovery branches from the public
 declaration, retaining the original operation requirement when a branch
 is omitted.
+
+* v2923 — derive selected Claim choreography and recovery construction
+
+Derive the direct optimistic command options and the authoritative
+reread supersession options from the original public model and surface,
+not the prepared execution registry. Verify both choreographies and
+project canonical browser and authority command plans and the browser
+supersession plan using the existing Choreo compiler. Retain the
+original operation, requirement fingerprint, route, arguments, and
+the model's accepted and refused alternative identities. Relate
+the selected business outcomes to their permitted generic settlement
+classes without introducing a new wire settlement.
+
+Commit-unknown is not a terminal settlement. Declare its recovery
+requirement as a fresh correlated execution of the same command
+binding through the original command plan, with trusted server-selected
+reconciliation and an unresolved disposition when no record is found.
+Keep authoritative reread/supersession separate as presentation recovery,
+not proof of the command's durable outcome. This is a construction
+requirement, not an installed mode selector or browser retry mechanism.
+
+Recompute the original construction independently of the supplied
+candidate. Compare the precise outcome branches, recovery declarations
+and their required graph/plan products. A smaller choreography with
+the rejected branch removed independently verifies and projects, but
+the original-source check names the missing refusal and its two model
+alternatives. Reject missing commit-unknown policy, substitution of
+submit mode or failed-without-record semantics, and missing command
+or supersession plans. Every blocker names the original public operation.
+
+Focused JVM gate: 22 tests, 242 assertions, exit 0, no failures or errors.
+Includes new construction tests, the public model and requirements tests,
+and the existing optimistic Choreo namespace. The existing protocol
+and compiler were reused. No installed host, browser recovery execution,
+physical effects or startup admission is established by this check.
+Full project gates not rerun. All 39 general CLM-R2 conditions remain open.
+
+Next: render the Claim button from the declared operation and authorized
+view, binding its arguments, target and observed basis to the actual
+HTMX submission.
