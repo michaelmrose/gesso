@@ -12286,3 +12286,36 @@ Next v2940: independently retest reference manifest replay and mapped
 execution/envelope consumers; reproduce remaining failures and repair their
 shared cause rather than change valid evidence requirements. Feature
 roadmap remains suspended.
+
+* v2940 — qualify reference replay and isolate recovery regression
+
+On the exact v2939 source tree, run ten complete reference namespaces
+in separate direct OpenJDK 21 JVMs with ordinary offline dependencies
+(two processes concurrently, no shared JVM state). Nine exit 0:
+manifest replay 1 test / 63 assertions; mapped envelope 1 / 67;
+mapped retained execution 1 / 83; mapped evidence 2 / 100; mapped
+publication 2 / 99; mapped retained prestate 1 / 53; mapped writes
+2 / 71; partitioned replay 1 / 66; publication replay 1 / 60.
+Total passing runs: 12 tests / 662 assertions, zero failures/errors.
+No production or test code changes were needed in these namespaces.
+Their v2930 failures are not reproduced in isolation; no claim of
+persistent-session correctness or a demonstrated shared root cause.
+
+Mapped recovery exits 1: 7 tests / 197 assertions, 16 failures, zero
+errors, all in activated-worker-interleaved-composes-observations-and-root.
+The fixture replaces read-framed-submission-observation! and then expects
+an issued observation to pass. The v2811 command-origin comparison
+boundary instead correctly rejects replaced readers for matched results
+(:command-origin-comparison-boundary-replaced). Several downstream
+assertions consequently see absent evidence or fewer acquisitions.
+The existing real issued-observation negative control in
+reference-claim-recovery-test explicitly requires this refusal. Do not
+remove the boundary or relabel fabricated observations as issued.
+Next v2941: restructure the stale fixture around the actual issued
+observation path or separate non-authoritative composition checks from
+issued-boundary refusal; retain the positive and mutation controls.
+
+Cumulative inventory: 26 of the 53 reported v2930 jobs independently
+pass; one reproduced failure, two missing Recife dependency lanes and
+24 awaiting independent testing. No full-suite, Ygg or Chromium rerun.
+All 39 general CLM-R2 conditions remain open. Feature roadmap suspended.
