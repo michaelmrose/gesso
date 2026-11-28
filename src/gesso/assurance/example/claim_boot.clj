@@ -169,7 +169,14 @@
                          (descriptor (.getBytes (String. bytes StandardCharsets/UTF_8) StandardCharsets/UTF_8))) :served-artifact-mismatch)
         scope (get-in prepared [:original :requirements :claim/reader :scope])
         resolve-id (fn [ctx _] (when (= (str "scope=" scope) (:query-string ctx)) scope))
-        config {:xtdb-config xtdb-config :source-id source-id :rules-context {} :live-options {}
+        check-installation! (fn [system]
+                              (let [node (:xtdb/connectable system) token (:gesso.live.outbox.host/mapped-policy-token system)]
+                                (require! (and (identical? admission (:gesso.live.outbox.host/mapped-admission system))
+                                               (identical? token (xtdb/current-submission-policy-token node))
+                                               (= :open (:phase (xtdb/owned-submission-policy-state node token)))) :writer-installation-mismatch)
+                                (require! (initialization/initialized? node source-id checked) :initializer-not-observed)
+                                true))
+        config {:pre-traffic-check! check-installation! :xtdb-config xtdb-config :source-id source-id :rules-context {} :live-options {}
                 :worker-options worker-options :http-jdk {}
                 :mapped-writer-policy {:admission admission :initializer initializer :observe! observe!}
                 :assembled-publication publication
@@ -177,19 +184,11 @@
                 :assembled-fragments {:resolve-id resolve-id}
                 :assembled-sse {:resolve-id resolve-id :session-authorized? may-read? :sse-options {:keepalive-ms 50} :max-connections 6}}
         system (host/start! assembly (shell prepared may-read? may-claim? csrf-for bytes) config)]
-    (try
-      (let [node (:xtdb/connectable system) token (:gesso.live.outbox.host/mapped-policy-token system)]
-        (require! (and (identical? admission (:gesso.live.outbox.host/mapped-admission system))
-                       (identical? token (xtdb/current-submission-policy-token node))
-                       (= :open (:phase (xtdb/owned-submission-policy-state node token)))) :writer-installation-mismatch)
-        (require! (initialization/initialized? node source-id checked) :initializer-not-observed)
-        {:system system :assembly assembly :browser-receipt receipt
-         :installation {:source-fingerprint (get-in prepared [:original :source-fingerprint])
-                        :operation-summary (application/operation-summary (:operation-acquisition-assembly assembly))
-                        :writer :matched-current-owned-generation :initializer :matched-durable-marker
-                        :artifact (:artifact receipt) :authority :none :certificate :not-issued}})
-      (catch Throwable error
-        (try (host/stop! system) (catch Throwable cleanup (.addSuppressed error cleanup)))
-        (throw error)))))
+    {:system system :assembly assembly :browser-receipt receipt
+     :installation {:source-fingerprint (get-in prepared [:original :source-fingerprint])
+                    :operation-summary (application/operation-summary (:operation-acquisition-assembly assembly))
+                    :activation :checked-before-request-admission
+                    :writer :matched-current-owned-generation :initializer :matched-durable-marker
+                    :artifact (:artifact receipt) :authority :none :certificate :not-issued}}))
 
 (defn stop! [running] (host/stop! (:system running)))

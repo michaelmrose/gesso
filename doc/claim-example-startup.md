@@ -41,6 +41,13 @@ exact returned owner with `(claim/stop! running)`; do not start a second Biff
 module chain or independently close the node. The installation report is a
 snapshot, not a lease or a certificate.
 
+The host keeps its actual Ring and HTTP request admission closed while
+checking the selected current writer generation and durable initializer
+marker. The listener may already be bound, but requests receive HTTP 503.
+Only a successful pre-traffic check permits activation; a failed check
+retires the managed host through its owned cleanup path. This does not
+prevent trusted startup writes or establish full profile admission.
+
 ## Reproducible compiled-artifact qualification
 
 From the repository root, with Java 21+ and the dev and outbox-browser dependencies:

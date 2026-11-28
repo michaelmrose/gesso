@@ -38,6 +38,8 @@
             [gesso.live.outbox.claim-semantic-fixture :as claim]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.history-coverage :as history-coverage]
+            [gesso.live.outbox.initialization :as initialization]
+            [gesso.live.core :as live]
             [gesso.live.outbox.http-operation :as transport]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.model-publication :as publication]
@@ -772,8 +774,67 @@
     (is (not (contains? anomaly :sql)))
     (is (not (contains? anomaly :arg-idx)))))
 
+(defn- start-with-activation-probe! [options wrong-source?]
+  (let [start host/start!
+        observed (atom nil)
+        checks (atom 0)
+        expected (:source-id options)
+        actual (if wrong-source? (str expected "-wrong") expected)
+        running (with-redefs [host/start!
+                              (fn [assembly handler config]
+                                (let [check! (:pre-traffic-check! config)]
+                                  (start assembly handler
+                                         (assoc config :source-id actual :pre-traffic-check!
+                                                (fn [system]
+                                                  (reset! observed system)
+                                                  (swap! checks inc)
+                                                  (let [listener (get system host/listener-key)
+                                                        node (:xtdb/connectable system)
+                                                        checked (induction/check-mapped-initialization! (:admission options) (:initializer options))
+                                                        request {:request-method :get :uri "/claim-observer" :headers {"fixture-principal" "helper-1"}}]
+                                                    (is (= 503 (:status ((:biff.ring/handler system) request))))
+                                                    (is (= 503 (:status ((:biff.ring/handler system) (assoc request :request-method :post :uri "/operations/request/claim")))))
+                                                    (with-open [client (HttpClient/newHttpClient)]
+                                                      (let [builder (-> (HttpRequest/newBuilder (URI/create (str (:base-url listener) "/claim-observer")))
+                                                                        (.header "fixture-principal" "helper-1") (.timeout (Duration/ofSeconds 5)))
+                                                            response (.send client (.build builder) (HttpResponse$BodyHandlers/ofString))]
+                                                        (is (= 503 (.statusCode response)))
+                                                        (is (= "Gesso host is not accepting requests." (.body response)))))
+                                                    (is (initialization/initialized? node actual checked))
+                                                    (is (= (not wrong-source?) (initialization/initialized? node expected checked)))
+                                                    (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
+                                                    (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments"))))
+                                                  (check! system))))))]
+                  (try (boot/start! options)
+                       (catch clojure.lang.ExceptionInfo error
+                         (if wrong-source? error (throw error)))))]
+    (is (= 1 @checks))
+    (is (some? @observed))
+    (if wrong-source?
+      (do
+        (when (map? running) (boot/stop! running))
+        (is (instance? clojure.lang.ExceptionInfo running))
+        (is (= :initializer-not-observed (:reason (ex-data running))))
+        (let [system @observed listener (get system host/listener-key)]
+          (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
+          (is ((:drained? listener)))
+          (is (live/closed? (:gesso.live/system system)))
+          (is (= :stopped (:status (lifecycle/status (get system managed/handle-key)))))
+          (with-open [client (HttpClient/newHttpClient)]
+            (is (thrown? java.io.IOException
+                         (.send client (-> (HttpRequest/newBuilder (URI/create (str (:base-url listener) "/claim-observer")))
+                                          (.timeout (Duration/ofSeconds 5)) .build)
+                                (HttpResponse$BodyHandlers/ofString)))))))
+      (do (is (identical? @observed (:system running))) running))))
+
 (defn- check-source-owned-boot! [options winner before]
-  (let [running (boot/start! options)
+  (let [root (Files/createTempDirectory "gesso-miswired-claim-" (make-array FileAttribute 0))]
+    (try
+      (start-with-activation-probe! (assoc options :xtdb-config
+                                           {:log [:local {:path (str root "/log")}]
+                                            :storage [:local {:path (str root "/storage")}]}) true)
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true)))))
+  (let [running (start-with-activation-probe! options false)
         system (:system running)
         node (:xtdb/connectable system)
         install (:installation running)
@@ -783,6 +844,7 @@
       (is (= :idle (:status (await-empty-cycle! worker))))
       (is (= (:source-fingerprint (requirements/describe! (example-model/model-source)))
              (:source-fingerprint install)))
+      (is (= :checked-before-request-admission (:activation install)))
       (is (= :matched-current-owned-generation (:writer install)))
       (is (= :matched-durable-marker (:initializer install)))
       (is (= :none (:authority install)))

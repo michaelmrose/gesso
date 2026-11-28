@@ -71,7 +71,7 @@
 
 (def ^:private allowed-config
   #{:xtdb-config :xtdb-submission-policy! :mapped-writer-policy :history-audit :live-options :source-id :worker-options :rules-context
-    :stop-timeout-ms :http-jdk :authorized-sse :sse-recovery :assembled-operations :assembled-fragments :assembled-sse :assembled-publication :storage-trust :writer-isolation :provider-trust :worker-authority})
+    :pre-traffic-check! :stop-timeout-ms :http-jdk :authorized-sse :sse-recovery :assembled-operations :assembled-fragments :assembled-sse :assembled-publication :storage-trust :writer-isolation :provider-trust :worker-authority})
 (def ^:private allowed-live-options
   #{:rules :source-options :dispatch-options})
 
@@ -267,6 +267,9 @@
     (reject! :invalid-config {}))
   (when-let [unknown (seq (remove allowed-config (keys config)))]
     (reject! :unknown-config-fields {:fields (vec unknown)}))
+  (when (and (contains? config :pre-traffic-check!)
+             (not (fn? (:pre-traffic-check! config))))
+    (reject! :invalid-pre-traffic-check {}))
   (when (and (contains? config :http-jdk) (not (map? (:http-jdk config))))
     (reject! :invalid-http-jdk-options {}))
   (when (and (contains? config :authorized-sse)
@@ -589,8 +592,10 @@
    overriding request-supplied provider aliases. The mapped writer profile
    exposes an opaque Gesso adapter handle instead of the raw XTDB node;
    application queries must use Gesso adapters, not direct XTDB/Biff JDBC.
-   The returned owner system still holds the raw node. Admission opens only after
-   checked startup returns. Both stop! and native Biff stop fence new calls
+   The returned owner system still holds the raw node. Optional trusted
+   :pre-traffic-check! receives that started system while admission is closed
+   to requests; it must return literal true or startup rolls back. Admission
+   opens only after checked startup, owner registrations and this check. Both stop! and native Biff stop fence new calls
    and drain synchronous invocations before retiring the worker/providers.
    A timed-out or interrupted request drain leaves providers open for retry.
    Returned asynchronous response bodies are outside this drain guarantee.
@@ -713,7 +718,6 @@
                             (http/wrap-authorized-sse owned (:authorized-sse config)))))
           (reset! recovery* (recovery/start-scheduled!
                              @route* (get config :sse-recovery {}))))
-        ((:open! admission) started)
         (let [system (cond-> (assoc started :biff.core/stop-system stop-owned!)
           @route* (assoc sse-status-key
                          (select-keys @route* [:active-count :occupied-count
@@ -735,9 +739,13 @@
             (register-writer-isolation! system isolation-token stop-lock trust-active trust))
           (when-let [trust (:provider-trust config)]
             (register-provider-trust! system provider-trust-token stop-lock trust-active trust))
-          (if-let [trust (:storage-trust config)]
-            (register-storage-trust! system trust-token stop-lock trust-active trust)
-            system))
+          (when-let [trust (:storage-trust config)]
+            (register-storage-trust! system trust-token stop-lock trust-active trust))
+          (when-let [check! (:pre-traffic-check! config)]
+            (when-not (true? (check! system))
+              (reject! :pre-traffic-check-not-accepted {})))
+          ((:open! admission) system)
+          system)
         (catch Throwable startup-error
           ;; No traffic has been handed to the caller. Keep the original
           ;; error when cleanup also fails; retain the native owner for retry.

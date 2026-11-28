@@ -11749,3 +11749,48 @@ conditions remain open.
 
 Next: exercise a deliberately miswired application and a valid cold
 start, observing the actual pre-public-traffic activation boundary.
+
+* v2926 — enforce selected Claim installation checks before request admission
+
+Move the selected current mapped writer and durable initializer checks
+into the canonical managed host's closed-admission startup sequence.
+The optional trusted pre-traffic-check! receives the exact started
+owner after SSE setup and owner registrations and must return literal
+true. The actual request-admission open transition now follows those
+checks and registrations; false or an exception follows the existing
+owned startup cleanup path. The Claim entry always installs its check.
+The listener may bind earlier, but its canonical handler refuses
+requests while the gate is closed. Startup initialization and framework
+maintenance are not prohibited by this public request fence.
+
+Pair each valid cold start with a separate real persistent XTDB store
+deliberately wired at the host configuration boundary to the wrong
+source ID. The actual initialized marker exists for that source and
+not the application's expected source. Probe the exact installed Ring
+GET and POST and actual HTTP GET at the pre-traffic callback: all
+receive 503, with empty command and assignment tables. The original
+checker refuses the wrong-source installation with initializer-not-
+observed, not a substituted diagnostic result. After refusal, the
+retained Ring handler remains closed, the listener is drained and
+unreachable, Live closed and worker stopped. The valid pair checks
+the same gate before opening, then serves the declared application,
+denies unauthorized submission and successfully executes physical Claim.
+
+Review and repin the changed host source in the conditional writer
+classification: the public request ordering changes, not the declared
+mapped writer-policy branches. The optional owner callback is trusted;
+it is not a new independently proven writer exclusion boundary.
+Update startup documentation to distinguish socket binding from public
+admission and selected installation checks from profile admission.
+
+Focused JVM gate: 6 tests, 183 assertions, exit 0, zero failures or
+errors. Includes both miswired/valid pairs (opaque recorded test bytes
+and the actual v2925 compiled artifact), two existing network host
+startup/rollback tests, and both writer-classification tests. The
+compiled artifact was reused, not recompiled; browser source is
+unchanged. No actual Chromium/HTMX execution, full host/project suite,
+universal traffic or writer exclusion, or full assurance-profile
+activation established. All 39 general CLM-R2 conditions remain open.
+
+Next: exercise the same source-owned build in the existing Chromium
+harness, observing the authorized helper control and reader-only page.
