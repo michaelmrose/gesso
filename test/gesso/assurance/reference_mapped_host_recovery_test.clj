@@ -763,7 +763,7 @@
     (is (not (contains? anomaly :sql)))
     (is (not (contains? anomaly :arg-idx)))))
 
-(defn- check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss?]]
+(defn- check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss? exact-replay?]]
   (let [root (Files/createTempDirectory "gesso-claim-recovery-" (make-array FileAttribute 0))
         config {:log [:local {:path (str root "/log")}] :storage [:local {:path (str root "/storage")}]}
         source-id "assembled-recovery"
@@ -834,7 +834,7 @@
                                                 {:required-post-state-values v :allowed-post-state-values v}))
               :outcome-contract! (fn [_ b] {:expected-outcome (accepted (actor b))})
               :project! (fn [{:keys [ctx command-id execution-id]} result]
-                          (when response-loss?
+                          (when (or response-loss? exact-replay?)
                             (swap! projection-observations conj {:command-id command-id :execution-id execution-id
                                                                  :status (:status result) :outcome (:outcome result)}))
                           (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ? AND a._id = ?" "r1" "primary-r1"])]
@@ -1051,7 +1051,58 @@
                 (is (= :observed (:status sample)))
                 (is (= (if interleaved? 9 5) (count history)))
                 (check-selected-invocation-boundary! node capture (mapv #(nth history %) (if interleaved? [2 7 8] [2 3 4])))
-                (when (and invocation-only? (not response-loss?))
+                (when exact-replay?
+                  (let [rows-before (selected-rows node tables)
+                        events-before @policy-events
+                        snapshots-before @snapshots
+                        records (mapv (fn [[b outcome now]] (resolution/command-record b outcome now))
+                                      [[winner (accepted "helper-1") "t1"] [loser refused "t2"]])]
+                    (is (= 2 @construction-count))
+                    (is (= 1 @recovered))
+                    (doseq [mode [:submit :reconcile]
+                            [b record expected-resolution] [[winner (first records) :already-incorporated]
+                                                            [loser (second records) :rejected]]]
+                      (reset! submission-mode mode)
+                      (let [execution (identity/execution-id (str "replay-" (name mode) "-" (resolution/record-id b)))
+                            projections-before (count @projection-observations)
+                            ;; Observe the actual adapter calls and consumed frames,
+                            ;; not just the absence of a newly committed row.
+                            window (live-xtdb/capture-policy-outcomes!
+                                    node 8 #(publication/capture-framed-submissions!
+                                             admit node (fn [] (request! b true execution))))
+                            {:keys [observation capture]} (:result window)
+                            issued (publication/read-framed-submission-observation! admit observation)
+                            settled (settlement! (:result capture))
+                            sample-after (coverage/observe-local-processed-retained-replay-inputs! node)]
+                        (is (= :returned (:outcome window)))
+                        (is (= :matched-local-policy-outcome-window (:policy-window window)))
+                        (is (live-xtdb/policy-capture-origin-matches? window node))
+                        (is (= [] (:calls window)))
+                        (is (= :returned (:outcome capture)))
+                        (is (= :matched-local-policy-window (:policy-window capture)))
+                        (is (publication/framed-submission-origin-matches? admit observation node))
+                        (is (= capture (:capture issued)))
+                        (is (= [] (:claims issued)))
+                        (is (= [] (:events capture)))
+                        (is (= expected-resolution (:resolution settled)))
+                        (is (= (:command-id b) (:command-id settled)))
+                        (is (= execution (:execution-id settled)))
+                        (is (= (get-in record [:gesso.command/outcome :outcome]) (:outcome settled)))
+                        (is (= {:status :claimed :helper "helper-1"} (get-in settled [:authoritative :projection])))
+                        (is (= (inc projections-before) (count @projection-observations)))
+                        (is (= {:command-id (:command-id b) :execution-id execution
+                                :status :replay :outcome (:gesso.command/outcome record)}
+                               (peek @projection-observations)))
+                        (is (= [record] (live-xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?"
+                                                               (resolution/record-id b)])))
+                        (is (= :observed (:status sample-after)))
+                        (is (= history (:replay-inputs sample-after)))
+                        (is (= rows-before (selected-rows node tables)))
+                        (is (= events-before @policy-events))
+                        (is (= snapshots-before @snapshots))
+                        (is (= 2 @construction-count))
+                        (is (= 1 @recovered))))))
+                (when (and invocation-only? (not response-loss?) (not exact-replay?))
                   (let [steps (recovery-steps history)
                         compare! #(observed-recovery/compare-activated! node tables admit mapped-source outcome-declarations steps observation)
                         direct (submission/compare-observed-abort! node admit steps observation)
@@ -1814,6 +1865,9 @@
 
 (deftest assembled-command-transport-recovers-lost-response
   (check-assembled-recovery! false false true true))
+
+(deftest assembled-command-transport-replays-both-outcomes-without-submission
+  (check-assembled-recovery! false false true false true))
 
 (deftest assembled-command-transport-observed-recovery
   (check-assembled-recovery! false false))

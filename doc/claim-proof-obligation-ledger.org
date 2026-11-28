@@ -11423,3 +11423,31 @@ open; no new proof premise is discharged.
 
 Next: exercise exact replay of both recorded winner and loser and verify
 that neither retry submits another attributed physical transaction.
+
+* v2917 — replay both settled commands without another submission
+
+Use the original installed Claim route and the same persistent XTDB
+history containing the committed winner, aborted stale attempt and
+committed guarded refusal. Replay both exact logical bindings under
+each of the server-selected :submit and :reconcile modes, each with a
+fresh execution identity. Require the replay projector to receive the
+exact durable outcome and emit the appropriate settlement and current
+authoritative projection. Require intact issued local policy-outcome
+and framed-submission capture windows with no policy calls, no adapter
+transaction events and no consumed frames. Independently compare the
+original command records, retained transaction history and all eight
+declared tables after each replay. Construction counts, preparation
+snapshots, abort recovery counts and policy events must not change.
+
+Focused JVM gate: 7 tests, 550 assertions, exit 0, zero failures or errors.
+Includes four exact replays in the installed persistent Claim fixture,
+the preceding lost-response regression, competing physical aborts and
+configured recovery inventory. Test-only change; existing production
+execution supports all four cases. Observed absence of adapter calls
+is scoped to the installed policy and captured windows, not universal
+writer exclusion. The fixture uses trusted mode and disclosure policy.
+Full recovery variants, actual network/browser loss and full project
+suite were not rerun. All 39 general CLM-R2 conditions remain open.
+
+Next: retry an existing command ID with changed arguments or principal;
+verify disclosure behavior and no additional submission or journal write.
