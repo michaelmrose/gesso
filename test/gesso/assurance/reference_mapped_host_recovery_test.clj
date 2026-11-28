@@ -1009,6 +1009,35 @@
                     (is (= (get-in steps [1 :expectation :tx-id]) (:selected-tx-id direct)
                            (get-in joined [:aborted-attempt-association :selected-tx-id])))
                     (is (= :not-established (:aborted-receipt-identity direct) (:aborted-receipt-identity joined)))
+                    (is (= {:record-correspondence :matched-selected-command-records
+                            :command-id (:command-id loser)
+                            :aborted-tx-id (get-in steps [1 :expectation :tx-id])
+                            :refusal-tx-id (get-in steps [2 :expectation :tx-id])
+                            :execution-relation :same-observed-execution}
+                           (:refusal-command-linkage joined)))
+                    ;; Keep the refusal outcome identical while changing the
+                    ;; record's owner, and even its supplied specification.
+                    (let [refusal (resolution/command-record winner refused "t2")
+                          transplanted (update-in steps [2 :expectation :ops]
+                                                (fn [ops] (mapv #(if (= [:put-docs :gesso_commands] (vec (take 2 %)))
+                                                                   [:put-docs :gesso_commands refusal] %) ops)))
+                          coherent (assoc-in transplanted [2 :spec :binding] winner)
+                          link! #'submission/compare-refusal-records!
+                          reason (fn [s] (try (link! s :same-observed-execution) nil
+                                              (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+                      (is (= refused (:gesso.command/outcome refusal)))
+                      (is (= :mapped-refusal-record-mismatch (reason transplanted)))
+                      (is (= :mapped-refusal-command-linkage-mismatch (reason coherent)))
+                      (is (= :mapped-refusal-record-missing-or-ambiguous
+                             (reason (update-in steps [2 :expectation :ops] conj [:put-docs :gesso_commands refusal]))))
+                      (doseq [s [transplanted coherent]]
+                        (let [bad (observed-recovery/compare-activated! node tables admit mapped-source outcome-declarations s observation)]
+                          (is (= :mismatch (:status bad)) (pr-str bad))
+                          (is (not (contains? bad :refusal-command-linkage))))))
+                    (let [supplied (submission/compare-observed! admit steps observation)
+                          bad (with-redefs [submission/compare-observed! (constantly supplied)] (compare!))]
+                      (is (= :observed-submission-comparison-boundary-replaced (:reason bad)))
+                      (is (not (contains? bad :refusal-command-linkage))))
                     (doseq [bad [(submission/compare-observed-abort! node admit steps capture)
                                  (submission/compare-observed-abort! node admit
                                    (assoc-in steps [1 :expectation :tx-id] -1) observation)

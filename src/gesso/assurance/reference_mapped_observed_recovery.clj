@@ -24,6 +24,7 @@
 (def interleaved-profile :selected-issued-observed-mapped-worker-interleaved-recovery-v1)
 
 (def ^:private original-abort-comparison submission/compare-observed-abort!)
+(def ^:private original-submission-comparison submission/compare-observed!)
 
 (defn- compare-selected*
   [node tables admission source outcome-declarations steps handle interleaved?]
@@ -38,15 +39,23 @@
                  (every? #(and (map? %) (nil? (meta %)) (= required (set (keys %)))
                                (map? (:expectation %)) (map? (:spec %))) steps))
       (fail :unsupported :invalid-observed-recovery-source)
-      (let [observed (submission/compare-observed! admission steps handle)]
+      (let [observed (original-submission-comparison admission steps handle)]
         (cond
+          (not (identical? original-submission-comparison submission/compare-observed!))
+          (fail :unsupported :observed-submission-comparison-boundary-replaced)
           (not= :matched (:status observed)) (fail (:status observed) (:reason observed))
           (not (and (= submission/observed-profile (:observed-profile observed))
                     (= :matched-local-issued-policy-window (:observation-origin observed))
                     (= :matched-observed-checked-candidates (:framed-handoffs observed))
                     (= :matched-selected-retained-operations (:adapter-payloads observed))
                     (= :matched-selected-commit-identities (:returned-transaction-keys observed))
-                    (= :observed-throw-without-transaction-key (:aborted-call observed))))
+                    (= :observed-throw-without-transaction-key (:aborted-call observed))
+                    (= {:record-correspondence :matched-selected-command-records
+                        :command-id (get-in steps [1 :spec :binding :command-id])
+                        :aborted-tx-id (get-in steps [1 :expectation :tx-id])
+                        :refusal-tx-id (get-in steps [2 :expectation :tx-id])
+                        :execution-relation (:abort-recovery-execution observed)}
+                       (:refusal-command-linkage observed))))
           (fail :unsupported :invalid-observed-recovery-submission-comparison)
           :else
           (let [retained ((if interleaved?
@@ -86,7 +95,7 @@
                            (select-keys observed [:observed-profile :observation-origin :framed-handoffs
                                                  :adapter-payloads :returned-transaction-keys :aborted-call
                                                  :command-origin-correspondence :selected-command-origins
-                                                 :abort-recovery-execution :command-authentication])
+                                                 :abort-recovery-execution :command-authentication :refusal-command-linkage])
                            base {:status :matched :submission-recovery-linkage :matched-local-observed-retained-steps
                                  :aborted-attempt-association (select-keys abort [:association :selected-tx-id :candidate-count :candidate-window-completeness])}
                            (when interleaved? {:worker-observation-provenance :not-established}))))))))))))
@@ -257,7 +266,7 @@
    :recovery-linkage :provider-refinement :source-provenance :outcome-provenance
    :submission-provenance :aborted-receipt-identity :worker-observation-provenance
    :aborted-attempt-association :command-origin-correspondence :selected-command-origins :abort-recovery-execution
-   :command-authentication :intervening-maintenance :worker-correspondence])
+   :command-authentication :refusal-command-linkage :intervening-maintenance :worker-correspondence])
 
 (defn- checked-abstract-induction [admission]
   ;; Reports are descriptive data. Only the captured checker over the exact
@@ -738,7 +747,7 @@
                                                :recovery-linkage :provider-refinement :source-provenance
                                                :outcome-provenance :submission-provenance
                                                :aborted-receipt-identity :aborted-attempt-association :command-origin-correspondence
-                                               :worker-observation-provenance])}
+                                               :refusal-command-linkage :worker-observation-provenance])}
         describe (fn [premise propositions boundary dependencies]
                    (original-assumption-description
                     {:id premise :subject {:kind :runtime :id id :interface interface}

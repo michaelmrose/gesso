@@ -11333,3 +11333,31 @@ not rerun. No proof premise was discharged.
 
 Next: bind the recorded refusal to its own command identity and execution
 relationship; reject a transplanted refusal even with an identical result.
+
+* v2914 — bind the selected refusal to its command
+
+Independently check the three exact command record constructions in the
+observed submission envelopes. Require one journal put per step, the
+complete original binding/outcome/time record, the same full binding for
+abort and refusal, a distinct competing winner, and different attempted
+and recovered outcomes. The retained replay check remains a separate
+required comparison. Preserve the exact losing command ID, selected abort
+and refusal transaction IDs, and observed execution relationship in the
+joined recovery and original physical premise subject. Reject a substituted
+submission comparator even if it returns a plausible matching report.
+
+The assembled HTTP regression uses the real observed Claim envelopes and
+transplants a refusal belonging to the other helper with the identical
+visible outcome; changing the supplied specification to match the
+transplant also fails the cross-step linkage. Duplicate journal puts are
+rejected. No new command authentication, durable receipt identity or
+general physical refinement is established. Distinct or absent observed
+execution identities remain distinguishable from a same-execution result.
+
+Focused JVM gate: 6 tests, 399 assertions, exit 0, zero failures or errors.
+Includes installed HTTP Claim invocation, competing physical aborts and
+configured inventory. Full recovery variants and project suite not rerun.
+All 39 general CLM-R2 conditions remain open.
+
+Next: project each selected step at its own read basis, and independently
+check abort preservation and the guarded journal-only refusal effect.

@@ -80,6 +80,32 @@
                                  :not-observed)
      :command-authentication :not-established}))
 
+(defn- compare-refusal-records! [steps execution-relation]
+  (let [records (mapv (fn [{:keys [spec expectation]}]
+                        (let [puts (filterv #(and (vector? %) (= [:put-docs :gesso_commands]
+                                                                (vec (take 2 %)))) (:ops expectation))]
+                          (when-not (and (= 1 (count puts)) (= 3 (count (first puts))))
+                            (reject! :mapped-refusal-record-missing-or-ambiguous))
+                          (let [record (nth (first puts) 2)]
+                            (when-not (= (resolution/command-record (:binding spec) (:outcome spec) (:now spec))
+                                         record)
+                              (reject! :mapped-refusal-record-mismatch))
+                            (resolution/require-record record)))) steps)
+        [winner aborted refusal] records
+        binding (:gesso.command/binding aborted)]
+    (when-not (and (= binding (:gesso.command/binding refusal))
+                   (not= (:xt/id winner) (:xt/id aborted))
+                   (not= (:principal (:gesso.command/binding winner)) (:principal binding))
+                   (= (select-keys (:gesso.command/binding winner) [:operation :arguments])
+                      (select-keys binding [:operation :arguments]))
+                   (not= (:gesso.command/outcome aborted) (:gesso.command/outcome refusal)))
+      (reject! :mapped-refusal-command-linkage-mismatch))
+    {:record-correspondence :matched-selected-command-records
+     :command-id (:command-id binding)
+     :aborted-tx-id (get-in steps [1 :expectation :tx-id])
+     :refusal-tx-id (get-in steps [2 :expectation :tx-id])
+     :execution-relation execution-relation}))
+
 (defn compare-selected!
   "Compare three supplied policy-claim observations and one adapter capture
    to the same three selected recovery steps. Reconstruct the checked
@@ -140,12 +166,14 @@
                   (when-not (and (= :returned (:phase finished))
                                  (receipt-matches? expectation (:tx-result finished)))
                     (reject! :mapped-submission-receipt-mismatch)))))
-            (merge base (compare-command-origins! steps claims)
+            (let [origins (compare-command-origins! steps claims)]
+              (merge base origins
                    {:status :matched
+                    :refusal-command-linkage (compare-refusal-records! steps (:abort-recovery-execution origins))
                     :framed-handoffs :matched-observed-checked-candidates
                     :adapter-payloads :matched-selected-retained-operations
                     :returned-transaction-keys :matched-selected-commit-identities
-                    :aborted-call :observed-throw-without-transaction-key}))))
+                    :aborted-call :observed-throw-without-transaction-key})))))
       (catch clojure.lang.ExceptionInfo e
         (fail :mismatch (or (:reason (ex-data e)) :invalid-mapped-submission-handoff))))))
 
@@ -163,7 +191,6 @@
   (if-let [{:keys [claims capture]} (publication/read-framed-submission-observation! admission handle)]
     (let [result (assoc (compare-selected! admission steps claims capture) :observed-profile observed-profile)]
       (if (and (= :matched (:status result))
-               (not= :not-observed (:command-origin-correspondence result))
                (not (and (identical? original-observation-reader publication/read-framed-submission-observation!)
                          (identical? original-selected-comparison compare-selected!))))
         {:status :unsupported :reason :command-origin-comparison-boundary-replaced
