@@ -82,6 +82,38 @@
               :physical-envelope-readback-mismatch)
     physical))
 
+(defn- checked-row-effects!
+  "Compare complete images at each selected transaction's own valid instant.
+   Only the already matched, closed default-valid-time puts may change rows.
+   The abort is checked against its actual predecessor, not its preparation."
+  [tables priors selected images]
+  (require! (and (= 3 (count priors) (count selected) (count images))
+                 (every? #(and (= tables (set (keys (:pre %))))
+                               (= tables (set (keys (:post %))))) images))
+            :physical-envelope-complete-image-scope-mismatch)
+  (mapv (fn [prior tx {:keys [pre post]} committed?]
+          (let [writes (vec (mapcat (fn [[op table & docs :as put]]
+                                      (when (= :put-docs op)
+                                        (require! (and (vector? put) (contains? tables table)
+                                                       (seq docs)
+                                                       (every? #(and (map? %) (some? (:xt/id %))) docs))
+                                                  :physical-envelope-complete-put-scope-mismatch)
+                                        (map (fn [doc] [[table (:xt/id doc)] doc]) docs))) (:ops tx)))
+                _ (require! (= (count writes) (count (set (map first writes))))
+                            :physical-envelope-duplicate-complete-put-target)
+                expected (if committed?
+                           (reduce (fn [image [address row]] (assoc-in image address row)) pre writes)
+                           pre)]
+            (require! (= expected post) (if committed? :physical-envelope-complete-commit-effect-mismatch
+                                                      :physical-envelope-complete-abort-effect-mismatch))
+            {:tx-id (:tx-id tx) :predecessor-tx-id (:tx-id prior)
+             :prestate {:system-time (:system-time prior) :valid-time (:system-time tx)}
+             :poststate {:system-time (:system-time tx) :valid-time (:system-time tx)}
+             :committed? committed?
+             :effect (if committed? :matched-exact-declared-row-replacements :matched-complete-row-stutter)
+             :changed-tables (into #{} (filter #(not= (get pre %) (get post %))) tables)}))
+        priors selected images [true false true]))
+
 (defn- checked-projections! [source local steps selected images]
   (let [catalog (get-in source [:inductive-source :catalog])
         coordinates (:target-map source)
@@ -222,7 +254,7 @@
 
 (defn- compare-recovery*
   "Selected local three-attempt recovery only. Match issued envelopes and
-   retained history, then pin historical reads of mapped documents and journal.
+   retained history, then pin historical reads of all declared tables, including mapped documents and journal.
    Match stale preparation to an earlier image without claiming acquisition
    provenance. No receipt for the throw, proof discharge or cross-restart authority."
   [node tables admission source declarations steps handle worker-scope]
@@ -247,7 +279,7 @@
                        (= positions (vec (range (first positions) (+ 3 (first positions))))))
                      (= (mapv :expectation steps) (mapv #(nth inputs %) positions))
                      (set? tables) (every? tables mapped-tables)
-                     (every? #(and (simple-keyword? %) (re-matches #"[a-z][a-z0-9_]*" (name %))) mapped-tables))
+                     (every? #(and (simple-keyword? %) (re-matches #"[a-z][a-z0-9_]*" (name %))) tables))
                 :unqualified-physical-envelope-history)
       (let [local (issued/compare-recovery! node admission source declarations steps handle)
             retained ((if worker-scope recovery/compare-worker-interleaved! recovery/compare-selected!)
@@ -281,10 +313,14 @@
                                          :physical-envelope-ledger-mismatch)
                                {:tx-id (:tx-id tx) :system-time (:system-time tx) :committed? expected}))
                            selected [true false true])
-              images (mapv (fn [prior tx]
-                             (let [system (:system-time prior) valid (:system-time tx)]
-                               {:pre (read-point! node opts replay mapped-tables system valid)
-                                :post (read-point! node opts replay mapped-tables valid valid)})) priors selected)
+              complete-images (mapv (fn [prior tx]
+                                      (let [system (:system-time prior) valid (:system-time tx)]
+                                        {:pre (read-point! node opts replay tables system valid)
+                                         :post (read-point! node opts replay tables valid valid)})) priors selected)
+              complete-effects (checked-row-effects! tables priors selected complete-images)
+              images (mapv (fn [{:keys [pre post]}]
+                             {:pre (select-keys pre mapped-tables) :post (select-keys post mapped-tables)})
+                           complete-images)
               [winner abort refusal] images
               preparations (mapv #(prepared! % mapped-tables) steps)]
           (require! (= preparations [(:pre winner) (:pre winner) (:pre refusal)])
@@ -303,6 +339,8 @@
                  :induction-identity (:induction-identity local) :selected-tx-ids ids :ledger ledger
                  :snapshot-system-time point :token-echo :matched-before-and-after
                  :physical-rows :matched-independent-retained-replay
+                 :selected-row-effects {:scope :declared-tables-at-selected-transaction-coordinates
+                                        :tables tables :steps complete-effects}
                  :preparation-images [:matched-predecessor :matched-earlier-selected-image :matched-predecessor]
                  :aborted-prestate :distinct-from-stale-preparation
                  :aborted-effect :matched-physical-stutter

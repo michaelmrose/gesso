@@ -11361,3 +11361,37 @@ All 39 general CLM-R2 conditions remain open.
 
 Next: project each selected step at its own read basis, and independently
 check abort preservation and the guarded journal-only refusal effect.
+
+* v2915 — compare complete selected row effects at their own bases
+
+Extend the physical source-envelope comparison from mapped business rows
+and the command journal to every declared observation table. At each
+selected transaction use the immediate retained predecessor's system time
+and the transaction's own valid time, with the poststate at that
+transaction's system and valid time. Independently compare the complete
+pinned row images to the retained replay and to the exact replacement
+image of the already qualified ordinary put envelope, or complete
+stuttering on abort. Reject out-of-scope and duplicate put targets.
+Retain the selected transaction and predecessor IDs, both coordinates,
+commitment, effect classification and changed-table inventory, without
+publishing the row images. Mapped projections and the prior general
+argument remain separately checked.
+
+The adjacent assembled HTTP Claim regression observes all eight declared
+tables: the winner changes Request, Assignment, journal, outbox and
+transition evidence; the abort changes none; the refusal changes only
+the journal and its transition evidence. Its business effect remains
+journal-only, not a claim that no framework witness is written. Exercise
+adverse images with an altered aborted outbox, absent refusal evidence,
+changed refusal domain state and omitted table scope. These are supplied
+image mutations, not injected physical provider faults.
+
+Focused JVM gate: 6 tests, 415 assertions, exit 0, zero failures or errors.
+Includes installed HTTP Claim invocation and competing physical aborts.
+The complete worker-interleaved/successor variants and project suite were
+not rerun. This is finite selected-coordinate evidence, not full temporal
+coverage, provider authentication or universal refinement. All 39 general
+CLM-R2 conditions remain open.
+
+Next: lose the HTTP response after authoritative submission and recover
+through the installed command-resolution path using the original ID.

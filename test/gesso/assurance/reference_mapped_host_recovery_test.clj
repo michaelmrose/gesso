@@ -1015,6 +1015,45 @@
                             :refusal-tx-id (get-in steps [2 :expectation :tx-id])
                             :execution-relation :same-observed-execution}
                            (:refusal-command-linkage joined)))
+                    (let [result (physical-envelope/compare-recovery! node tables admit mapped-source outcome-declarations steps observation)
+                          effects (:selected-row-effects result)
+                          selected (mapv :expectation steps)
+                          priors (mapv #(nth history %) [1 2 3])]
+                      (is (= :conditional-physical-source-envelope-recovery (:status result)) (pr-str (select-keys result [:status :reason])))
+                      (is (= :declared-tables-at-selected-transaction-coordinates (:scope effects)))
+                      (is (= tables (:tables effects)))
+                      (is (= (mapv :tx-id selected) (mapv :tx-id (:steps effects))))
+                      (is (= (mapv :tx-id priors) (mapv :predecessor-tx-id (:steps effects))))
+                      (is (= (mapv (fn [prior tx] {:system-time (:system-time prior) :valid-time (:system-time tx)}) priors selected)
+                             (mapv :prestate (:steps effects))))
+                      (is (= (mapv (fn [tx] {:system-time (:system-time tx) :valid-time (:system-time tx)}) selected)
+                             (mapv :poststate (:steps effects))))
+                      (is (= [true false true] (mapv :committed? (:steps effects))))
+                      (is (= [:matched-exact-declared-row-replacements :matched-complete-row-stutter :matched-exact-declared-row-replacements]
+                             (mapv :effect (:steps effects))))
+                      (is (= [#{:requests :request_assignments :gesso_commands :gesso_live_outbox :gesso_transition_evidence}
+                              #{} #{:gesso_commands :gesso_transition_evidence}]
+                             (mapv :changed-tables (:steps effects))))
+                      (is (= :matched-journal-only-mapped-effect (:refusal-effect result)))
+                      ;; Exercise the independent complete-effect checker with the
+                      ;; same selected retained operations and actual replay images.
+                      (let [replay (temporal/replay (mapv #(dissoc % :tx-id) history))
+                            image (fn [system valid] (let [visible (temporal/visible-at replay system valid)]
+                                                       (into {} (map (fn [table] [table (get visible table {})])) tables)))
+                            images (mapv (fn [prior tx] {:pre (image (:system-time prior) (:system-time tx))
+                                                          :post (image (:system-time tx) (:system-time tx))}) priors selected)
+                            check! #'physical-envelope/checked-row-effects!
+                            reason (fn [candidate] (try (check! tables priors selected candidate) nil
+                                                        (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+                        (is (= (:steps effects) (check! tables priors selected images)))
+                        (is (= :physical-envelope-complete-abort-effect-mismatch
+                               (reason (assoc-in images [1 :post :gesso_live_outbox] {}))))
+                        (is (= :physical-envelope-complete-commit-effect-mismatch
+                               (reason (assoc-in images [2 :post :gesso_transition_evidence] {}))))
+                        (is (= :physical-envelope-complete-commit-effect-mismatch
+                               (reason (assoc-in images [2 :post :requests "r1" :status] :open))))
+                        (is (= :physical-envelope-complete-image-scope-mismatch
+                               (reason (update-in images [1 :pre] dissoc :gesso_live_outbox))))))
                     ;; Keep the refusal outcome identical while changing the
                     ;; record's owner, and even its supplied specification.
                     (let [refusal (resolution/command-record winner refused "t2")
