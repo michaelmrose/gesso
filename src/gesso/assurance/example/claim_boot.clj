@@ -140,7 +140,7 @@
                   node (render-fragment source capabilities observed)
                   panel (live/model-fragment-panel compiled fragment scope
                           {:fragment-url (str fragment-route "?scope=" scope) :stream-url (str stream-route "?scope=" scope) :event "live-update"})]
-              (assoc-in (http/html-response [:html [:head [:meta {:charset "utf-8"}] [:title "Claim example"]]
+              (assoc-in (http/html-response [:html [:head [:meta {:charset "utf-8"}] [:title "Claim example"] [:link {:rel "icon" :href "data:,"}]]
                                 [:body (assoc panel 3 node) [:script {:src "/claim-assets/htmx.js"}]
                                  [:script {:src "/claim-assets/sse.js"}] (ui/live-script {:src "/claim-assets/runtime.js"})]])
                         [:headers "cache-control"] "no-store"))

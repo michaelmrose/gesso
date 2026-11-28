@@ -11794,3 +11794,39 @@ activation established. All 39 general CLM-R2 conditions remain open.
 
 Next: exercise the same source-owned build in the existing Chromium
 harness, observing the authorized helper control and reader-only page.
+
+* v2927 — connect explicit Chromium observation to the source-owned host
+
+Add an opt-in Playwright observer to the existing source-owned startup
+regression. Require a supplied artifact and adjacent receipt, and use
+the actual persistent host and listener after admission. Separate
+Chromium contexts exercise the trusted helper and reader fixture
+principals. Require successful page navigation, actual browser response
+bytes equal to the supplied runtime artifact, an attached optimistic
+HTMX bridge, open/unassigned state, the visible and enabled helper
+control with exact serialized action, and no optimistic control or
+Claim CSRF token for the reader. Check browser diagnostics. Compare
+retained history and empty command/assignment tables before and after
+observation. The surrounding JVM HTTP command regression remains
+separate. Add the explicit data favicon to avoid incidental requests.
+
+The Chromium lane was attempted with the actual v2925 advanced-built
+artifact. Chromium launched but its first navigation to the actual
+loopback Claim listener failed with net::ERR_BLOCKED_BY_ADMINISTRATOR.
+Result: 1 test, 55 assertions, zero assertion failures, one error,
+exit 1. The browser assertions were not reached; no helper/reader DOM
+or runtime attachment evidence is established. Do not bypass the
+environment restriction or substitute the HTTP regression. The ordinary
+focused JVM gate separately passed 6 tests, 183 assertions, zero
+failures or errors, exit 0, including both recorded and compiled-artifact
+startup pairs, existing network tests and writer classification.
+Document the strict opt-in command. The previously built JavaScript
+was reused, not recompiled. No production authentication, full project
+gate or browser qualification is claimed. All 39 general CLM-R2
+conditions remain open.
+
+The v2927 implementation is present but its browser observation
+requirement remains blocked. Next: v2928 actual browser Claim
+submission and correlation; successful navigation remains a prerequisite
+for either browser qualification. Do not count an unexecuted browser
+assertion as positive evidence.

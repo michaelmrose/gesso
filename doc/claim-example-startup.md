@@ -78,3 +78,27 @@ use the existing trusted physical Claim fixture for the executor and access
 callbacks, a fresh persistent local XTDB store, and the same source-owned
 startup. The HTTP client reproduces command form construction from the served
 annotation; Chromium execution and real browser adoption are separate gates.
+
+## Explicit Chromium authorization observation
+
+Build a real artifact and keep its adjacent receipt using the above
+`claim/build-browser!` entry point. Run the opt-in Playwright lane from the
+repository root with a system Chromium available (or set `GESSO_CHROMIUM`
+to its executable):
+
+```bash
+clojure -M:outbox-browser -m gesso.assurance.example.claim-browser-observation /tmp/claim.js
+```
+
+This invokes the same persistent source-owned host and startup fence.
+Separate Chromium contexts use the fixture's trusted principal headers to
+observe the authorized helper and reader. The observer checks the actual
+browser response bytes, attached HTMX bridge, visible and enabled Claim
+control, exact action annotation, and absence of any optimistic command
+control or Claim CSRF token for the reader. The observation itself must not
+submit a command or change retained history. The surrounding startup
+regression still exercises its separate HTTP-only command test.
+
+An unavailable browser, navigation error, missing bridge or failed assertion
+fails the lane; the HTTP-only regression is not a substitute. This test does
+not qualify production authentication or actual browser command submission.

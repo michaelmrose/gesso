@@ -827,6 +827,8 @@
                                 (HttpResponse$BodyHandlers/ofString)))))))
       (do (is (identical? @observed (:system running))) running))))
 
+(def ^:dynamic *source-owned-claim-browser-observer* nil)
+
 (defn- check-source-owned-boot! [options winner before]
   (let [root (Files/createTempDirectory "gesso-miswired-claim-" (make-array FileAttribute 0))]
     (try
@@ -894,6 +896,13 @@
             (is (= 200 (.statusCode helper-fragment) (.statusCode reader-fragment)))
             (is (.contains (.body helper-fragment) "id=\"claim-request\""))
             (is (not (.contains (.body reader-fragment) "id=\"claim-request\""))))
+          (when *source-owned-claim-browser-observer*
+            (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)]
+              (is (= :observed (:status sample)))
+              (*source-owned-claim-browser-observer* base (:artifact-path options) action)
+              (is (= sample (coverage/observe-local-processed-retained-replay-inputs! node)))
+              (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
+              (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments")))))
           (is (= 403 (.statusCode (post! "no"))))
           (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
           (let [response (post! "yes") settled (settlement! {:status (.statusCode response) :body (.body response)})]
