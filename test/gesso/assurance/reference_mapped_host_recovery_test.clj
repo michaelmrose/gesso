@@ -864,6 +864,7 @@
 (def ^:dynamic *source-owned-claim-browser-submit* nil)
 (def ^:dynamic *source-owned-claim-compete* nil)
 (def ^:dynamic *source-owned-claim-pending* nil)
+(def ^:dynamic *source-owned-claim-response-loss* false)
 
 (defn- await-pending-preparation! [prepared]
   (when-not (= true (deref prepared 15000 ::timeout))
@@ -912,7 +913,7 @@
     (is (= [[request-row] [request-row] []] (mapv #(puts % :requests) journal-txs)))
     (is (= [[assignment-row] [(assoc assignment-row :helper "helper-2")] []] (mapv #(puts % :request_assignments) journal-txs)))))
 
-(defn- check-boot-claim-correlation! [node prior before expected-action invocations command settled]
+(defn- check-boot-claim-correlation! [node prior before expected-action invocations command settled recovery-command]
   (let [binding (resolution/require-binding
                  (assoc (select-keys command [:command-id :operation :arguments])
                         :principal (identity/principal "helper-1")))
@@ -930,9 +931,9 @@
     (is (= (select-keys expected-action [:operation :arguments :observed-basis])
            (select-keys command [:operation :arguments :observed-basis])))
     (is (= [expected-invocation] @invocations))
-    (is (= :confirmed (:resolution settled)))
+    (is (= (if recovery-command :already-incorporated :confirmed) (:resolution settled)))
     (is (= (:command-id command) (:command-id settled)))
-    (is (= (:execution-id command) (:execution-id settled)))
+    (is (= (:execution-id (or recovery-command command)) (:execution-id settled)))
     (is (= :request/claimed (:outcome settled)))
     (is (= {:status :claimed :helper "helper-1"} (get-in settled [:authoritative :projection])))
     (is (= [record] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
@@ -946,7 +947,7 @@
       (is (= [request-row] (vec (puts tx :requests))))
       (is (= [assignment-row] (vec (puts tx :request_assignments)))))))
 
-(defn- check-source-owned-boot! [options winner before invocations pending-gate]
+(defn- check-source-owned-boot! [options winner before invocations pending-gate submission-mode response-gate]
   (let [root (Files/createTempDirectory "gesso-miswired-claim-" (make-array FileAttribute 0))]
     (try
       (start-with-activation-probe! (assoc options :xtdb-config
@@ -991,13 +992,16 @@
               action (edn/read-string (:data-gesso-live-optimistic attrs))
               command (protocol/command (assoc (select-keys action [:operation :arguments :observed-basis])
                                          :command-id (:command-id winner) :execution-id (identity/execution-id "boot-claim")))
-              post! (fn [gate principal command] (.send client (.build (-> (request (:hx-post attrs) principal)
-                                                         (.header "fixture-gate" gate)
-                                                         (.header "x-gesso-proving-csrf" "boot-csrf")
-                                                         (.header "content-type" "application/x-www-form-urlencoded")
-                                                         (.POST (HttpRequest$BodyPublishers/ofString
-                                                                  (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))))
-                                       (HttpResponse$BodyHandlers/ofString)))]
+              post! (fn [gate principal command & [async?]]
+                      (let [req (.build (-> (request (:hx-post attrs) principal)
+                                           (.header "fixture-gate" gate)
+                                           (.header "x-gesso-proving-csrf" "boot-csrf")
+                                           (.header "content-type" "application/x-www-form-urlencoded")
+                                           (.POST (HttpRequest$BodyPublishers/ofString
+                                                    (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))))]
+                        (if async?
+                          (.sendAsync client req (HttpResponse$BodyHandlers/ofString))
+                          (.send client req (HttpResponse$BodyHandlers/ofString)))))]
           (is (= 200 (.statusCode helper) (.statusCode reader) (.statusCode js)))
           (is (= 403 (.statusCode denied)))
           (is (= "/operations/request/claim" (:hx-post attrs)))
@@ -1056,6 +1060,44 @@
                               (*source-owned-claim-compete* base (:artifact-path options) action))]
                 (check-boot-race! node prior before action invocations results))
               (let [result (cond
+                             *source-owned-claim-response-loss*
+                             (let [{:keys [projected release]} response-gate
+                                   pending (post! "yes" "helper-1" command true)
+                                   [committed rows]
+                                   (try
+                                     (when-not (= true (deref projected 20000 ::timeout))
+                                       (throw (ex-info "Committed Claim did not reach the response barrier." {})))
+                                     (is (not (.isDone pending)))
+                                     (is (= 1 (count @invocations)))
+                                     (is (= 1 (count (live-xtdb/q-from node "SELECT * FROM request_assignments"))))
+                                     (is (= 1 (count (live-xtdb/q-from node "SELECT * FROM gesso_commands"))))
+                                     (let [committed (coverage/observe-local-processed-retained-replay-inputs! node)
+                                           rows (selected-rows node #{:requests :request_assignments :gesso_commands})]
+                                       (is (= :observed (:status committed)))
+                                       ;; Cancel the real HTTP request after commitment but before the
+                                       ;; held projector can return a settlement to the HTTP handler.
+                                       (is (.cancel pending true))
+                                       (is (.isCompletedExceptionally pending))
+                                       (is (instance? java.util.concurrent.CancellationException
+                                                      (try (.join pending)
+                                                           (catch java.util.concurrent.CancellationException e e)
+                                                           (catch java.util.concurrent.CompletionException e (.getCause e)))))
+                                       [committed rows])
+                                     (finally (deliver release true)))
+                                   recovery-command (assoc command :execution-id (identity/execution-id "boot-claim-recovery"))]
+                               (is (not= (:execution-id command) (:execution-id recovery-command)))
+                               (let [reloaded (get! "/claim-observer" "helper-1")]
+                                 (is (= 200 (.statusCode reloaded)))
+                                 (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
+                                 (is (.contains (.body reloaded) "data-field=\"helper\">helper-1<"))
+                                 (is (not (.contains (.body reloaded) "id=\"claim-request\""))))
+                               (reset! submission-mode :reconcile)
+                               (is (= 403 (.statusCode (post! "no" "helper-1" recovery-command))))
+                               (let [result (submit-http! "helper-1" recovery-command)]
+                                 (is (= rows (selected-rows node #{:requests :request_assignments :gesso_commands})))
+                                 (is (= committed (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                 (is (= 1 (count @invocations)))
+                                 (assoc result :command command :recovery-command recovery-command)))
                              *source-owned-claim-pending*
                              (let [{:keys [prepared release]} pending-gate
                                    checked (atom 0)
@@ -1087,7 +1129,7 @@
                              *source-owned-claim-browser-submit*
                              (*source-owned-claim-browser-submit* base (:artifact-path options) action)
                              :else (submit-http! "helper-1" command))]
-                (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result)))))))
+                (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result) (:recovery-command result)))))))
       (finally (boot/stop! running)))
     (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))))
 
@@ -1119,6 +1161,8 @@
         boot-race? (and boot-artifact *source-owned-claim-compete*)
         pending-gate (when (and boot-artifact *source-owned-claim-pending*)
                        {:prepared (promise) :release (promise)})
+        response-gate (when (and boot-artifact *source-owned-claim-response-loss*)
+                        {:projected (promise) :release (promise)})
         loser-prepared (promise) winner-projected (promise)
         await-race! (fn [p] (when-not (= true (deref p 15000 ::timeout))
                                (throw (ex-info "Selected Claim race barrier timed out" {}))))
@@ -1182,6 +1226,10 @@
                             (swap! projection-observations conj {:command-id command-id :execution-id execution-id
                                                                  :status (:status result) :outcome (:outcome result)}))
                           (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ? AND a._id = ?" "r1" "primary-r1"])]
+                            (when (and response-gate (= :incorporated (:status result)))
+                              (deliver (:projected response-gate) true)
+                              (when-not (= true (deref (:release response-gate) 30000 ::timeout))
+                                (throw (ex-info "Committed Claim response barrier timed out." {}))))
                             (when (and boot-race? (= (accepted "helper-1") (:outcome result)))
                               (deliver winner-projected true))
                             {:resolution (cond (= refused (:outcome result)) :rejected
@@ -1318,7 +1366,7 @@
                                     ((get-in host-config [:assembled-operations :authorize-request?]) %))
           :mapped-source mapped-source :admission admit :initializer seed :xtdb-config config
           :source-id source-id :worker-options (:worker-options host-config)
-          :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before boot-invocations pending-gate)
+          :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before boot-invocations pending-gate submission-mode response-gate)
         (fixture/with-surfaced-application
         {:operations assembled-operations :route-capabilities (fixture/route-capabilities assembled-operations)
          :rendered-surfaces {:board surface} :principal-fn principal-fn}
@@ -2417,6 +2465,10 @@
 
 (deftest source-owned-claim-held-http-submission
   (binding [*source-owned-claim-pending* :http]
+    (source-owned-claim-startup-with-recorded-artifact)))
+
+(deftest source-owned-claim-recovers-cancelled-http-response
+  (binding [*source-owned-claim-response-loss* true]
     (source-owned-claim-startup-with-recorded-artifact)))
 
 (deftest source-owned-claim-competing-http-sessions

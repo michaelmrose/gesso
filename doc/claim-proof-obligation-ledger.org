@@ -12008,3 +12008,41 @@ open. The v2927-v2929 browser requirements also remain outstanding.
 Next v2932: drop the winning response after commit in the actual browser
 case, reload and recover the original command by ID. Keep separate the
 durable recovery evidence and the unobserved browser recovery.
+
+* v2932 — recover a winning Claim after HTTP cancellation
+
+Extend the source-owned installed Claim host with a bounded test-only
+response barrier in the authoritative projector, after incorporation
+and the covering read, before the settlement can be returned. Send the
+actual authorized HTTP POST asynchronously; observe the committed journal,
+assignment, retained history and one constructor invocation while the
+HTTP future remains unresolved. Cancel the HTTP request before releasing
+the barrier in finally. Require cancellation (including the Java HTTP
+client's wrapped CancellationException), not an arbitrary failure.
+
+A subsequent authorized page GET shows the claimed Request, helper-1
+and absence of the Claim control. Select read-only reconciliation at the
+trusted server boundary, preserve the original command binding and use a
+fresh execution ID. Refuse a recovery with the request gate closed and
+then recover the exact original outcome as already-incorporated. Compare
+protected rows, including system time, and processed retained history
+before and after recovery. The original constructor is still invoked
+exactly once; the shared correlation checks the exact original journal,
+Request, Assignment and single journal-bearing retained transaction.
+
+Focused direct JVM gate on the v2931 parent: cancellation recovery,
+ordinary startup and held-submission test vars, 5 test counts (including
+two nested calls), 256 assertions, zero failures/errors, exit 0. The
+first cancellation run exposed Java 21's wrapped cancellation and the
+corrected candidate passed. Opaque recorded JVM artifact only; no fresh
+browser build or full project suite. A separate Chromium navigation
+probe timed out without loading its local page. No application browser
+response-loss or DOM recovery run was performed. The harness retains the
+original command and chooses the trusted recovery mode; this is not
+proof of browser command identity persistence or automatic recovery on
+reload. The actual browser response loss, original identity recovery and
+settled initiating DOM remain open. No production code changes and all
+39 general CLM-R2 conditions remain open.
+
+Next v2933: qualify the losing command's response-loss recovery through
+the installed host, retaining the outstanding strict browser duties.

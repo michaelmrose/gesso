@@ -195,3 +195,23 @@ barrier with actual HTTP and checks that the client has not received a
 response before release. It does not establish browser provisional rendering.
 The barrier and its timeouts are test scheduling, not application policy.
 Neither lane replaces a failed browser observation with HTTP evidence.
+
+## Winning Claim response-loss regression
+
+`source-owned-claim-recovers-cancelled-http-response` in
+`gesso.assurance.reference-mapped-host-recovery-test` uses the installed
+HTTP route and persistent XTDB store. A bounded fixture barrier holds the
+authoritative projector after commitment and before response handoff.
+The client cancels its unresolved HTTP request, releases the barrier,
+reloads the authorized HTML and recovers the original command with a
+fresh execution ID under the server-selected read-only reconciliation
+mode. It checks the gate refusal, exact journal binding, claimed owner,
+absence of the Claim control, unchanged retained history and protected
+rows, and one construction of the mutation. The cancellation is checked
+by its actual exception type, including the Java client's wrapped form.
+
+This is HTTP and persistence evidence, not a browser reload test. The
+fixture retains the command identity and selects recovery mode; the
+browser must still demonstrate its own command identity continuity,
+response loss and settled initiating DOM. The ordinary JVM lane uses
+opaque recorded artifact bytes rather than a compiled browser runtime.
