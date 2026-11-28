@@ -233,3 +233,18 @@ competing attempt and one committed journal-only refusal.
 This exercises HTTP cancellation and durable recovery. The fixture
 retains the command and selects reconciliation; it does not demonstrate
 browser identity persistence, provisional owner removal or DOM adoption.
+
+## Read-only advisory adoption
+
+The original Claim surface now declares two acquisition policies. Claim-capable
+sessions retain automatic acquisition; authorized read-only sessions receive
+an explicit-Refresh panel over the same fragment and stream routes. The stable
+Refresh control comes from the managed panel, not an independent HTMX trigger.
+
+`source-owned-claim-reader-receives-advisory` opens the installed reader SSE
+route before the helper's real Claim POST, checks unauthorized stream refusal,
+and receives the worker-dispatched progression. The actual decoded requirement
+is recorded by the portable adapter without issuing an acquisition effect.
+The previously returned open/unassigned HTML is retained by the HTTP fixture;
+this is not evidence that a live browser preserved its DOM. Explicit user
+Refresh and browser adoption remain separate observations.

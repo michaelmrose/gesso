@@ -125,7 +125,7 @@
 
 (defn- shell [prepared may-read? may-claim? csrf-for artifact]
   (let [{:keys [source compiled capabilities]} prepared
-        {:keys [page fragment scope target-id fragment-route stream-route]} (get-in prepared [:original :requirements :claim/reader])
+        {:keys [page fragment scope target-id fragment-route stream-route acquisition-policies]} (get-in prepared [:original :requirements :claim/reader])
         assets {"/claim-assets/htmx.js" (slurp (io/resource "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"))
                 "/claim-assets/sse.js" (slurp (io/resource "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js"))
                 "/claim-assets/runtime.js" (String. ^bytes artifact StandardCharsets/UTF_8)}]
@@ -139,7 +139,11 @@
             (let [observed (assoc (read-view! ctx may-claim? csrf-for) :id target-id)
                   node (render-fragment source capabilities observed)
                   panel (live/model-fragment-panel compiled fragment scope
-                          {:fragment-url (str fragment-route "?scope=" scope) :stream-url (str stream-route "?scope=" scope) :event "live-update"})]
+                          {:fragment-url (str fragment-route "?scope=" scope)
+                           :stream-url (str stream-route "?scope=" scope)
+                           :event "live-update"
+                           :acquisition-policy (get acquisition-policies
+                                                    (if (true? (may-claim? ctx)) :claim-capable :read-only))})]
               (assoc-in (http/html-response [:html [:head [:meta {:charset "utf-8"}] [:title "Claim example"] [:link {:rel "icon" :href "data:,"}]]
                                 [:body (assoc panel 3 node) [:script {:src "/claim-assets/htmx.js"}]
                                  [:script {:src "/claim-assets/sse.js"}] (ui/live-script {:src "/claim-assets/runtime.js"})]])

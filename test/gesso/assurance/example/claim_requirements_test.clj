@@ -28,6 +28,8 @@
     (is (= "request-list-l1" (get-in required [:claim/reader :target-id])
            (get-in required [:claim/browser-control :target-id])))
     (is (= :fixture/reader (get-in required [:claim/access :reader])))
+    (is (= {:claim-capable :automatic :read-only :explicit-refresh}
+           (get-in required [:claim/reader :acquisition-policies])))
     (is (= required (:requirements good) (:requirements missing)))
     (is (= (:source-fingerprint original) (:source-fingerprint good) (:source-fingerprint missing)))
     (is (= #{} (:missing good)))

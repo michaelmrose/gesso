@@ -12082,3 +12082,38 @@ remain unqualified. All 39 general CLM-R2 conditions remain open.
 
 Next v2934: configure remote advisory adoption on the same source and
 check that the authorized reader retains its previously adopted board.
+
+* v2934 — declare read-only advisory acquisition for Claim
+
+Extend the original reader surface with distinct acquisition policies:
+claim-capable sessions remain automatic, authorized read-only sessions use
+explicit-refresh. Select the policy through the trusted session's Claim
+capability and render the existing managed panel, including its stable Refresh
+control. The policy is in the original source fingerprint, not a fixture-only
+DOM override. Keep the same scope, fragment route and SSE route; neither the
+notice nor the Refresh control conveys authorization to read protected data.
+
+The source-owned HTTP regression obtains the open/unassigned reader page,
+refuses an unauthorized stream, registers one authorized reader subscription,
+then sends the actual helper Claim POST. With the fixture's bounded 5-second
+worker polling interval, observe the worker-dispatched live-update and its
+exact scope and matching progression wire copies. Decode the delivered
+requirement and pass it to the portable adapter as an advisory observation.
+Require no effects, no in-flight acquisition and the exact retained progression
+requirement. Check the initial returned HTML and the distinct helper and reader
+policy/control markup, then retain the existing durable Claim correlation.
+
+Focused direct JVM gate: three selected source-owned startup, reader advisory
+and winning cancellation vars (two nested calls), plus complete Claim
+requirements, Claim choreography and portable browser adapter namespaces.
+77 test counts, 837 assertions, zero failures/errors, exit 0. OpenJDK 21,
+ordinary offline dependencies, real HTTP, persistent XTDB and installed worker.
+Opaque recorded browser artifact only. The test normalizes the actual SSE
+payload into the advisory event itself; it does not observe the browser's
+normalization, physical GET scheduling, DOM retention or Refresh activation.
+No fresh Chromium run or full project gate. All 39 general CLM-R2 conditions
+remain open. This is scoped source/HTTP/portable semantic evidence.
+
+Next v2935: exercise explicit Refresh against the retained progression and
+check covering fragment acquisition and complete target adoption, retaining
+unobserved physical browser requirements.

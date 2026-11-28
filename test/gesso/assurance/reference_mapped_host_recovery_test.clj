@@ -2,12 +2,16 @@
   (:require [clojure.java.io :as io]
             [clojure.edn :as edn]
             [clojure.xml :as xml]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.assumption :as assumption]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-model :as example-model]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.live.browser.build :as browser-build]
+            [gesso.live.browser.adapter :as adapter]
+            [gesso.live.progression :as progression]
+            [gesso.live.source :as live-source]
             [gesso.live.browser.entrypoint :as browser-entrypoint]
             [gesso.assurance.reference-mapped-observed-recovery :as observed-recovery]
             [gesso.assurance.reference-mapped-submission :as submission]
@@ -51,7 +55,7 @@
             [gesso.model.inductive-plan :as induction]
             [gesso.model.mapped-frame :as frame]
             [ring.util.codec :as codec])
-  (:import [java.io ByteArrayInputStream]
+  (:import [java.io ByteArrayInputStream BufferedReader InputStreamReader]
            [java.nio.charset StandardCharsets]
            [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]
@@ -865,6 +869,7 @@
 (def ^:dynamic *source-owned-claim-compete* nil)
 (def ^:dynamic *source-owned-claim-pending* nil)
 (def ^:dynamic *source-owned-claim-response-loss* false)
+(def ^:dynamic *source-owned-claim-advisory* false)
 
 (defn- await-pending-preparation! [prepared]
   (when-not (= true (deref prepared 15000 ::timeout))
@@ -963,6 +968,50 @@
         observed)
       (finally (deliver release true)))))
 
+(defn- read-claim-advisory! [input]
+  (let [reader (BufferedReader. (InputStreamReader. input StandardCharsets/UTF_8))]
+    (loop []
+      (when-let [line (.readLine reader)]
+        (if (= "event: live-update" line)
+          (let [data (.readLine reader)]
+            (when (and data (str/starts-with? data "data: "))
+              (edn/read-string (subs data 6))))
+          (recur))))))
+
+(defn- check-reader-advisory! [client request get! reader system worker command submit-http!]
+  (let [path "/streams/request-list?scope=l1"
+        unauthorized (get! path "other")
+        response (.send client (.build (request path "reader")) (HttpResponse$BodyHandlers/ofInputStream))]
+    (with-open [input (.body response)]
+      (is (= 403 (.statusCode unauthorized)))
+      (is (= 200 (.statusCode response)))
+      (is (= 1 (:subscription-count (live-source/stats (:source (:gesso.live/system system))))))
+      (let [pending (future (read-claim-advisory! input))]
+        (try
+          (let [result (submit-http! "helper-1" command)
+                payload (deref pending 25000 ::timeout)]
+            (when-not (map? payload)
+              (throw (ex-info "Reader did not receive the Claim advisory." {:payload payload})))
+            (is (= {:topic :example/request-list :id "l1"}
+                   (select-keys (:invalidation payload) [:topic :id])))
+            (is (some? (:progression payload)))
+            (is (= (:progression payload) (get-in payload [:invalidation :progression])))
+            (let [requirement (progression/wire->requirement (:progression payload))
+                  [state effects] (adapter/step (adapter/initial-state)
+                                                {:event :live/advisory-observed
+                                                 :fragment-id "request-list-l1" :requirement requirement})]
+              (is (empty? effects))
+              (is (nil? (get-in state [:fragments "request-list-l1" :inflight])))
+              (is (= #{requirement} (get-in state [:fragments "request-list-l1" :queued-requirements]))))
+            ;; The retained HTML is a fixture observation, not a live DOM.
+            (is (.contains (.body reader) "data-field=\"status\">open<"))
+            (is (.contains (.body reader) "data-field=\"helper\">unassigned<"))
+            (is (= :claimed (get-in result [:settlement :authoritative :projection :status])))
+            (let [done (await-worker-state! worker #(pos? (:total-dispatch-accepted %)))]
+              (is (pos? (:total-dispatch-accepted done))))
+            result)
+          (finally (future-cancel pending)))))))
+
 (defn- check-source-owned-boot! [options winner before invocations pending-gate submission-mode response-gate]
   (let [root (Files/createTempDirectory "gesso-miswired-claim-" (make-array FileAttribute 0))]
     (try
@@ -1025,6 +1074,10 @@
           (is (= {:request-id "r1"} (:arguments action)))
           (is (= "request-list-l1" (:target-id action)))
           (is (not (.contains (.body reader) "id=\"claim-request\"")))
+          (is (.contains body "data-gesso-live-acquisition-policy=\"automatic\""))
+          (is (not (.contains body "data-gesso-live-refresh=")))
+          (is (.contains (.body reader) "data-gesso-live-acquisition-policy=\"explicit-refresh\""))
+          (is (.contains (.body reader) "data-gesso-live-refresh=\"request-list-l1\""))
           (is (.contains body "/claim-assets/runtime.js"))
           (is (Arrays/equals ^bytes (.body js) ^bytes (Files/readAllBytes (.toPath (io/file (:artifact-path options))))))
           (is (= (:artifact (:browser-receipt running)) (:artifact install)))
@@ -1165,6 +1218,8 @@
                                             (finally (release!)))]
                                (is (= 1 @checked))
                                result)
+                             *source-owned-claim-advisory*
+                             (check-reader-advisory! client request get! reader system worker command submit-http!)
                              *source-owned-claim-browser-submit*
                              (*source-owned-claim-browser-submit* base (:artifact-path options) action)
                              :else (submit-http! "helper-1" command))]
@@ -1406,7 +1461,8 @@
           :authorize-request? #(and (= "boot-csrf" (get-in % [:headers "x-gesso-proving-csrf"]))
                                     ((get-in host-config [:assembled-operations :authorize-request?]) %))
           :mapped-source mapped-source :admission admit :initializer seed :xtdb-config config
-          :source-id source-id :worker-options (:worker-options host-config)
+          :source-id source-id :worker-options (cond-> (:worker-options host-config)
+                                               *source-owned-claim-advisory* (assoc :poll-ms 5000))
           :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before boot-invocations pending-gate submission-mode response-gate)
         (fixture/with-surfaced-application
         {:operations assembled-operations :route-capabilities (fixture/route-capabilities assembled-operations)
@@ -2515,6 +2571,10 @@
 (deftest source-owned-claim-recovers-cancelled-loser-response
   (binding [*source-owned-claim-compete* :http
             *source-owned-claim-response-loss* :loser]
+    (source-owned-claim-startup-with-recorded-artifact)))
+
+(deftest source-owned-claim-reader-receives-advisory
+  (binding [*source-owned-claim-advisory* true]
     (source-owned-claim-startup-with-recorded-artifact)))
 
 (deftest source-owned-claim-competing-http-sessions

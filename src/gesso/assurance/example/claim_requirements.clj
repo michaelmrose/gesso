@@ -13,7 +13,8 @@
    :access {:helpers #{"helper-1" "helper-2"} :reader :fixture/reader}
    :reader {:fragment :request-list :scope "l1" :target-id "request-list-l1"
             :page "/claim-observer" :fragment-route "/fragments/request-list"
-            :stream-route "/streams/request-list"}
+            :stream-route "/streams/request-list"
+            :acquisition-policies {:claim-capable :automatic :read-only :explicit-refresh}}
    :route {:method :post :path "/operations/request/claim" :transport :htmx}
    :control {:id "claim-request" :operation :request/claim
              :arguments {:request-id "r1"} :target-id "request-list-l1"}})
