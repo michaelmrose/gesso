@@ -125,8 +125,14 @@
 (deftest acknowledged-xtdb-commit-produces-physical-correspondence-test
   (let [e (fixture!)
         s (session e)
-        result (submit! e s)
+        events (atom [])
+        result (submit! e {:observe! (fn [event]
+                                      (swap! events conj event)
+                                      ((:observe! s) event))})
         checked ((:complete! s))]
+    (is (= [:prepared :physical-outcome] (mapv :phase @events)))
+    (is (contains? (second @events) :physical/consistency))
+    (is (contains? (second @events) :physical/progression))
     (is (= :incorporated (:status result)))
     (is (= :consistent (get-in checked [:evidence :status])))
     (is (= [:committed] (get-in checked [:observations :statuses])))
@@ -276,6 +282,32 @@
       (is (some? (error-kind #((:observe! s)
                                (corrupt (physical-event p :committed :gesso-model-transaction-ack))))))
       (is (poisoned? s)))))
+
+(deftest ack-metadata-does-not-open-the-event-or-attempt-contract-test
+  (doseq [corrupt [(fn [p] (assoc (physical-event p :committed :gesso-model-transaction-ack)
+                                 :physical/consistency {} :physical/progression nil :extra true))
+                   (fn [p] (assoc (physical-event p :rejected :xtdb-explicit-assertion-failure)
+                                 :physical/consistency {}))
+                   (fn [p] (assoc (physical-event p :committed :gesso-live-classified-post-commit-failure)
+                                 :physical/progression nil))
+                   (fn [p] (assoc (physical-event p :indeterminate :unclassified-transaction-exception)
+                                 :physical/progression nil))]]
+    (let [e (fixture!) s (session e) p (prepare-event e)]
+      ((:observe! s) p)
+      (is (= :invalid-outcome-event (error-kind #((:observe! s) (corrupt p)))))
+      (is (poisoned? s))))
+  (let [e (fixture!) s (session e)]
+    (is (= :invalid-prepared-event
+           (error-kind #((:observe! s) (assoc (prepare-event e) :physical/consistency {})))))
+    (is (poisoned? s)))
+  (let [e (fixture!) s (session e) p (prepare-event e)]
+    ((:observe! s) p)
+    (is (= :attempt-mismatch
+           (error-kind #((:observe! s)
+                         (assoc (physical-event p :committed :gesso-model-transaction-ack)
+                                :physical/consistency {} :physical/progression nil
+                                :attempt-id (random-uuid))))))
+    (is (poisoned? s))))
 
 (deftest duplicate-prepared-events-are-not-a-second-attempt-test
   (let [e (fixture!)

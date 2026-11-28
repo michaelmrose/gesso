@@ -12187,3 +12187,41 @@ behavior remains open. All 39 general CLM-R2 conditions remain open.
 
 Next v2937: disconnect an existing reader after publication and reconnect
 only after the worker acknowledges, without depending on message replay.
+
+* v2937 — repair closed physical outcome observation contract
+
+Suspend the planned reader reconnection work for the regression-repair
+tranche. The v2930 Ygg report lists 53 unsuccessful jobs. At v2936 the
+isolated XTDB refinement-executor namespace reproduced five errors;
+instrumenting the observer identified the closed event shape as the
+cause. The resolved-operation producer already emits optional physical
+consistency and progression on ordinary acknowledged commits.
+
+Align the passive resolution-event observer with those two optional
+acknowledgment fields only. Keep the prepared event closed; reject
+unknown outcome fields and the new metadata on explicit rejection,
+classified post-commit failure or an indeterminate outcome. Exclude
+only known outcome-specific fields from the prepared/outcome identity
+comparison. The metadata is not promoted to authenticated evidence,
+and the existing bounded document-correspondence verdict and output
+shape are unchanged. Exercise a real emitted commit event and adversarial
+phase, source, extra-field and attempt mismatches. Do not change the
+producer or transaction execution.
+
+Five complete namespaces run separately with direct OpenJDK 21 JVMs
+and ordinary offline dependencies, all exit 0: model resolution-event
+observation 23 tests / 121 assertions; preflight refinement-executor XTDB
+5 / 31; model resolution-family correspondence 20 / 83; optimistic
+resolution-assurance 19 / 152; relational predecessor-witness 12 / 69.
+Total 79 tests / 456 assertions, zero failures/errors. The five
+namespaces were reported failed at v2930; only the refinement executor
+was independently reproduced before this repair. Execution-evidence
+could not load Recife (missing from the supplied ordinary classpath),
+so remains blocked. No Ygg persistent-session or full-suite rerun.
+
+The separate transaction-bound evidence acquisition observer still
+uses the older closed outcome shape. Repair and independently test
+its acquisition/report/replay contract next, then continue the failure
+inventory. Browser and formal lanes remain unqualified, and all 39
+general CLM-R2 conditions remain open. Resume the feature roadmap only
+after regression triage and repair.

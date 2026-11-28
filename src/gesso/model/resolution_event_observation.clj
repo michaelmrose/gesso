@@ -41,6 +41,12 @@
   #{:phase :attempt-id :operation :binding :record :plan :scope})
 (def ^:private outcome-keys
   (conj event-base-keys :physical/status :physical/source))
+;; The producer attaches these optional diagnostic values only on an ordinary
+;; transaction acknowledgment. This bridge checks document correspondence,
+;; not consistency/progression authenticity; it does not promote them to
+;; evidence or include them in the prepared-attempt identity.
+(def ^:private ack-metadata-keys
+  #{:physical/consistency :physical/progression})
 
 (def observation-scope
   {:bridge :gesso.model.resolution-event-observation/single-attempt-v1
@@ -92,9 +98,13 @@
     (exact-map! event event-base-keys :invalid-prepared-event)
 
     :physical-outcome
-    (let [allowed (if (contains? event :physical/receipt)
-                    (conj outcome-keys :physical/receipt)
-                    outcome-keys)]
+    (let [allowed (cond-> outcome-keys
+                    (contains? event :physical/receipt)
+                    (conj :physical/receipt)
+
+                    (= [:committed :gesso-model-transaction-ack]
+                       [(:physical/status event) (:physical/source event)])
+                    (into (filter #(contains? event %) ack-metadata-keys)))]
       (exact-map! event allowed :invalid-outcome-event))
 
     (fail! :invalid-phase "Expected a prepared or physical-outcome event."
@@ -171,8 +181,9 @@
                       (when-not (= :awaiting-outcome phase)
                         (fail! :unexpected-outcome
                                "Physical outcome must follow exactly one prepared event." {}))
-                      (when-not (= (dissoc event :phase :physical/status
-                                             :physical/source :physical/receipt)
+                      (when-not (= (apply dissoc event :phase :physical/status
+                                            :physical/source :physical/receipt
+                                            ack-metadata-keys)
                                    (dissoc prepared :phase))
                         (fail! :attempt-mismatch
                                "Physical outcome must match the exact submitted attempt, record and plan."
