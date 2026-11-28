@@ -979,7 +979,7 @@
               (edn/read-string (subs data 6))))
           (recur))))))
 
-(defn- check-reader-refresh! [client request reader state requirement]
+(defn- check-reader-refresh! [client request reader state requirement & [missed]]
   (let [id "request-list-l1"
         parse (fn [s] (xml/parse (ByteArrayInputStream. (.getBytes ^String s StandardCharsets/UTF_8))))
         root (-> (re-find #"<div\b[^>]*data-gesso-live-fragment=\"request-list-l1\"[^>]*>" (.body reader))
@@ -993,8 +993,8 @@
         minimum (apply progression/compose requirements)
         header (progression-http/encode-request-progression minimum)
         send! (fn [principal]
-                (.send client (.build (.header (request (:hx-get root) principal)
-                                               progression-http/request-header-name header))
+                (.send client (.build (cond-> (request (:hx-get root) principal)
+                                        header (.header progression-http/request-header-name header)))
                        (HttpResponse$BodyHandlers/ofString)))
         observations (atom [])
         original frontier/q-with-basis!
@@ -1023,7 +1023,7 @@
     (is (= 1 (count effects)))
     (is (= :fragment/refresh kind))
     (is (= id fragment-id))
-    (is (= #{requirement} requirements))
+    (is (= (if requirement #{requirement} #{}) requirements))
     (is (= requirement minimum (progression-http/decode-request-progression header)))
     (is (= [:htmx/allow-request] (mapv first bind-effects)))
     (is (= bound busy))
@@ -1039,13 +1039,66 @@
             :content [{:tag :span :attrs {:data-field "status"} :content ["claimed"]}
                       {:tag :span :attrs {:data-field "helper"} :content ["helper-1"]}]} replacement))
     (is (not= prior replacement))
-    (is (= #{requirement} (get-in unadopted [:fragments id :queued-requirements])))
+    (is (= requirements (get-in unadopted [:fragments id :queued-requirements])))
+    (when missed
+      ;; The test oracle knows the missed write; the reader does not. The
+      ;; headerless acquisition must cover it through the selected-node read.
+      (is (nil? header))
+      (is (true? (get-in bound [:fragments id :inflight :advisory?])))
+      (is (true? (get-in unadopted [:fragments id :queued-advisory?])))
+      (is (progression/satisfied-by? basis missed
+                                    (keep #(live-xtdb/progression-witness % basis)
+                                          (progression/required-bases missed)))))
     (is (empty? unadopted-effects))
     (is (some #(= :htmx/allow-swap (first %)) swap-effects))
     (is (true? (get-in adopted [:fragments id :inflight :adopted?])))
     (is (nil? (get-in finished [:fragments id :inflight])))
     (is (empty? (get-in finished [:fragments id :queued-requirements])))
+    (is (false? (get-in finished [:fragments id :queued-advisory?])))
     (is (empty? finish-effects))))
+
+(defn- check-late-reader-interest! [client request get! reader initial system worker command submit-http!]
+  (let [source (:source (:gesso.live/system system))
+        before (live-source/stats source)
+        path (second (re-find #"sse-connect=\"([^\"]+)\"" (.body reader)))]
+    (is (= "/streams/request-list?scope=l1" path))
+    (is (= [{:status :open}] (:rows initial)))
+    (is (zero? (:active-consumer-count before)))
+    ;; No reader interest exists until the write and its dispatch are finished.
+    (let [result (submit-http! "helper-1" command)
+          done (await-worker-state! worker #(pos? (:total-dispatch-accepted %)))
+          dispatched (filter #(= :dispatch-accepted (:status %))
+                             (get-in done [:last-cycle :results]))
+          missed (apply progression/compose (map :progression dispatched))
+          after (live-source/stats source)
+          committed (get-in result [:settlement :authoritative :basis])]
+      (is (seq dispatched))
+      (is (some? missed))
+      (is (some? committed))
+      (is (neg? (live-xtdb/compare-bases (:basis initial) committed)))
+      (is (not (progression/satisfied-by? (:basis initial) missed)))
+      (is (zero? (:active-consumer-count after)))
+      (is (< (:fanout-count before) (:fanout-count after)))
+      (is (= (:attempted-count before) (:attempted-count after)))
+      (is (zero? (:pending-count after)))
+      (is (= 403 (.statusCode (get! path "other"))))
+      (let [response (.send client (.build (request path "reader"))
+                            (HttpResponse$BodyHandlers/ofInputStream))]
+        (with-open [input (.body response)]
+          (is (= 200 (.statusCode response)))
+          (is (= 1 (:subscription-count (live-source/stats source))))
+          ;; A successful stream open is a headerless observation, not a
+          ;; replay of the missed event or authority to fetch automatically.
+          (let [[state effects] (adapter/step (adapter/initial-state)
+                                             {:event :live/advisory-observed
+                                              :fragment-id "request-list-l1"})]
+            (is (empty? effects))
+            (is (true? (get-in state [:fragments "request-list-l1" :queued-advisory?])))
+            (is (empty? (get-in state [:fragments "request-list-l1" :queued-requirements])))
+            (is (nil? (get-in state [:fragments "request-list-l1" :inflight])))
+            (check-reader-refresh! client request reader state nil
+                                   (progression/compose missed (progression/requirement committed))))))
+      result)))
 
 (defn- check-reader-advisory! [client request get! reader system worker command submit-http!]
   (let [path "/streams/request-list?scope=l1"
@@ -1119,7 +1172,17 @@
                                                (.header "fixture-principal" principal)))
               get! (fn [path principal] (.send client (.build (request path principal)) (HttpResponse$BodyHandlers/ofString)))
               helper (get! "/claim-observer" "helper-1")
-              reader (get! "/claim-observer" "reader")
+              initial (atom [])
+              reader (if (= :late-interest *source-owned-claim-advisory*)
+                       (let [original frontier/q-with-basis!]
+                         (with-redefs [frontier/q-with-basis!
+                                       (fn [ctx query]
+                                         (let [result (original ctx query)]
+                                           (when (= "/claim-observer" (:uri ctx))
+                                             (swap! initial conj result))
+                                           result))]
+                           (get! "/claim-observer" "reader")))
+                       (get! "/claim-observer" "reader"))
               denied (get! "/claim-observer" "other")
               js (.send client (.build (request "/claim-assets/runtime.js" "reader")) (HttpResponse$BodyHandlers/ofByteArray))
               body (.body helper)
@@ -1289,6 +1352,10 @@
                                             (finally (release!)))]
                                (is (= 1 @checked))
                                result)
+                             (= :late-interest *source-owned-claim-advisory*)
+                             (do (is (= 1 (count @initial)))
+                                 (check-late-reader-interest! client request get! reader (first @initial)
+                                                              system worker command submit-http!))
                              *source-owned-claim-advisory*
                              (check-reader-advisory! client request get! reader system worker command submit-http!)
                              *source-owned-claim-browser-submit*
@@ -2650,6 +2717,10 @@
 
 (deftest source-owned-claim-reader-explicit-refresh
   (binding [*source-owned-claim-advisory* :refresh]
+    (source-owned-claim-startup-with-recorded-artifact)))
+
+(deftest source-owned-claim-recovers-before-interest-registration
+  (binding [*source-owned-claim-advisory* :late-interest]
     (source-owned-claim-startup-with-recorded-artifact)))
 
 (deftest source-owned-claim-competing-http-sessions

@@ -12150,3 +12150,40 @@ remain open. All 39 general CLM-R2 conditions remain open.
 
 Next v2936: insert a write between initial board read and interest
 registration, then recover the missed coverage on the selected node.
+
+* v2936 — recover Claim committed before reader interest registration
+
+Observe the original authorized reader projection by delegating to the
+actual frontier query. Require an open, unassigned target and zero active
+source consumers. Commit the real helper Claim, then await an acknowledged
+worker dispatch before admitting any reader interest. Require a strictly
+newer committed basis, a nonempty worker progression not satisfied by the
+initial basis, an increased physical fanout count, no additional recipient
+attempts and no pending source delivery. Refuse the unauthorized stream and
+open the actual authorized stream using its original rendered URL.
+
+Model the successful stream open as a headerless advisory observation, as
+browser core does for explicit-refresh roots. Require debt without effects,
+no in-flight acquisition and no invented minimum-read requirement. Reuse
+the selected explicit Refresh path with the header absent; independently
+compare the actual projection basis to the missed worker progression and
+committed settlement basis using XTDB advancement witnesses. The missed
+requirement is a test oracle, not a client header. Require the complete
+claimed target, continued authorization, busy-intent refusal and debt
+retention on completion without adoption; correlated modeled adoption
+clears the debt. No replay of the missed event is consumed by the fixture.
+
+Focused direct JVM gate: late interest, explicit Refresh, advisory-only and
+ordinary startup vars (three nested invocations), complete portable browser
+adapter and XTDB read-frontier namespaces. 76 test counts, 918 assertions,
+zero failures/errors, exit 0. The initial run had two test expectation
+failures: XTDB omits the null helper field and fanout counts dispatches,
+not recipients. Corrected the row shape and checked the attempted-recipient
+counter and pending source work. OpenJDK 21, ordinary offline dependencies,
+actual persistent selected HTTP/XTDB host, opaque recorded browser artifacts.
+No production code change, Chromium rerun or full project suite. The fixture
+supplies normalized stream-open, Refresh and swap events; physical browser
+behavior remains open. All 39 general CLM-R2 conditions remain open.
+
+Next v2937: disconnect an existing reader after publication and reconnect
+only after the worker acknowledges, without depending on message replay.

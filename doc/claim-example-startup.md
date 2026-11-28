@@ -264,3 +264,19 @@ schedule a successor.
 The test observes actual HTTP, XTDB and complete rendered target content,
 not physical browser activation or DOM replacement. It supplies normalized
 Refresh and HTMX lifecycle events to the portable adapter itself.
+
+## Reader registration after a missed write
+
+`source-owned-claim-recovers-before-interest-registration` observes the
+original reader projection, then commits Claim and waits for the installed
+worker's acknowledged dispatch before registering the reader's stream.
+There are no active consumers or recipient puts during that dispatch. The
+successful stream open is modeled as headerless advisory debt, not as a
+replayed event or a grant of automatic acquisition. The subsequent explicit
+Refresh has no client progression header. Its observed selected-node
+projection covers the independently recorded missed progression and returns
+the complete claimed target. The portable adapter retains debt on completion
+without adoption and clears it on correlated modeled adoption.
+
+This is selected HTTP, worker, XTDB and portable lifecycle evidence. No
+actual browser stream-open normalization, trusted click or DOM was observed.
