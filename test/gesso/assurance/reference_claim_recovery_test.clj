@@ -173,6 +173,20 @@
                    (is (= :matched-selected-commit-identities (:returned-transaction-keys trajectory)))
                    (is (= :not-established (:observation-storage-identity trajectory)))
                    (is (= :not-established (:aborted-receipt-identity trajectory)))
+                   (is (= :issued-exception-key-retained-row
+                          (get-in trajectory [:aborted-attempt-association :association])))
+                   (is (= (get-in steps [1 :expectation :tx-id])
+                          (get-in trajectory [:aborted-attempt-association :selected-tx-id])))
+                   (let [r (submission/compare-observed-abort! node admit steps @observation-handle)]
+                     (is (= :matched (:status r)))
+                     (is (= :not-established (:aborted-receipt-identity r))))
+                   (doseq [bad [(submission/compare-observed-abort! node admit steps @captured)
+                                (submission/compare-observed-abort! node admit
+                                  (assoc-in steps [1 :expectation :tx-id] -1) @observation-handle)
+                                (with-redefs [xt/q (constantly [])]
+                                  (submission/compare-observed-abort! node admit steps @observation-handle))]]
+                     (is (#{:unsupported :mismatch} (:status bad)) (pr-str bad))
+                     (is (not (contains? bad :association))))
                    (is (= :not-established (:submission-provenance trajectory)))
                    (doseq [[r reason] [[(combined! tables steps @captured) :unissued-framed-submission-observation]
                                        [(combined! tables (assoc-in steps [1 :expectation :ops] []) @observation-handle)

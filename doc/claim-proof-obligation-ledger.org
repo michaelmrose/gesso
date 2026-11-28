@@ -11304,3 +11304,32 @@ conditions remain open.
 Next: integrate the strongest justified exception-key association with the
 original issued mapped submission and retained trajectory, preserving the
 explicit ambiguous/unresolved cases and original open obligations.
+
+* v2913 — associate the issued aborted invocation
+
+Require the original mapped recovery join to match the middle issued adapter
+throw to independently decoded retained operations and the retained xt.txs
+error row. Compare the exact exception key, normalized row time, attempted
+operations, commitment, error category/code and operation index. Do not
+choose a keyless candidate by ordering. Keep ambiguous and unresolved
+matcher dispositions fail closed. Require the selected transaction ID and
+time to agree with the original trajectory. Reject substituted observation,
+retained readers and comparison functions; preserve the selected association
+in the original recovery cut and physical premise subject.
+
+The old missing-return field still describes the absence of a returned key,
+not the absence of exception metadata. The earlier conditional command
+attribution argument remains conservative; repin its reviewed sources.
+Neither authenticated receipt identity, candidate-window completeness,
+submission provenance nor general provider refinement is established.
+All 39 general CLM-R2 conditions remain open.
+
+Focused JVM gate: 6 tests, 388 assertions, exit 0, zero failures or errors.
+Includes competing physical aborts, configured inventory and the installed
+HTTP Claim invocation with the new positive recovery and adverse controls.
+An earlier wider recovery run was stopped for boundary hardening after its
+initial new checks; the final full recovery variants and project suite were
+not rerun. No proof premise was discharged.
+
+Next: bind the recorded refusal to its own command identity and execution
+relationship; reject a transplanted refusal even with an identical result.

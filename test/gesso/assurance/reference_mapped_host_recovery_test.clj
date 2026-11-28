@@ -5,6 +5,7 @@
             [clojure.test :refer [deftest is]]
             [gesso.assurance.assumption :as assumption]
             [gesso.assurance.reference-mapped-observed-recovery :as observed-recovery]
+            [gesso.assurance.reference-mapped-submission :as submission]
             [gesso.assurance.reference-clm-r2-condition-inventory :as condition-inventory]
             [gesso.assurance.reference-writer-isolation :as isolation]
             [gesso.assurance.reference-xtdb-provider-contract :as provider-contract]
@@ -996,6 +997,28 @@
                 (is (= :observed (:status sample)))
                 (is (= (if interleaved? 9 5) (count history)))
                 (check-selected-invocation-boundary! node capture (mapv #(nth history %) (if interleaved? [2 7 8] [2 3 4])))
+                (when invocation-only?
+                  (let [steps (recovery-steps history)
+                        compare! #(observed-recovery/compare-activated! node tables admit mapped-source outcome-declarations steps observation)
+                        direct (submission/compare-observed-abort! node admit steps observation)
+                        joined (compare!)]
+                    (is (= :matched (:status direct)) (pr-str direct))
+                    (is (= :matched (:status joined)) (pr-str joined))
+                    (is (= :issued-exception-key-retained-row (:association direct)
+                           (get-in joined [:aborted-attempt-association :association])))
+                    (is (= (get-in steps [1 :expectation :tx-id]) (:selected-tx-id direct)
+                           (get-in joined [:aborted-attempt-association :selected-tx-id])))
+                    (is (= :not-established (:aborted-receipt-identity direct) (:aborted-receipt-identity joined)))
+                    (doseq [bad [(submission/compare-observed-abort! node admit steps capture)
+                                 (submission/compare-observed-abort! node admit
+                                   (assoc-in steps [1 :expectation :tx-id] -1) observation)
+                                 (submission/compare-observed-abort! node admit
+                                   (assoc-in steps [1 :expectation :system-time] java.time.Instant/EPOCH) observation)]]
+                      (is (#{:unsupported :mismatch} (:status bad)) (pr-str bad))
+                      (is (not (contains? bad :association))))
+                    (let [bad (with-redefs [submission/compare-observed-abort! (constantly direct)] (compare!))]
+                      (is (= :aborted-attempt-comparison-boundary-replaced (:reason bad)))
+                      (is (not (contains? bad :aborted-attempt-association))))))
                 (when-not invocation-only?
                 (let [steps (recovery-steps history)
                       handle (:acquisition (acquisition/capture! node))
