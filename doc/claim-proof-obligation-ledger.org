@@ -12348,3 +12348,27 @@ Cumulative original inventory: 28 of 53 jobs independently passing,
 one incomplete host run and 21 other untested jobs). Browser lanes
 remain open. All 39 general CLM-R2 conditions remain open. Feature
 roadmap suspended; next v2942 repair installed writer history.
+
+* v2942 — repair installed writer history lineage fixture
+
+The v2941 isolated installed writer history run reported eight failures
+and two errors because the private partition fixture omitted the required
+managed-worker lineage correspondence. Align the synthetic checked-report
+fixture with the issued worker envelope's current contract, and retain
+all original partition and derivation-boundary controls. Add explicit
+negative cases for absent and unqualified lineage. This is private
+partition testing, not a claim that a supplied report has issued authority.
+No production change or relaxation of the issued history boundary.
+
+Four complete namespaces pass in separate direct OpenJDK 21 JVMs:
+installed writer history 2 tests / 23 assertions; worker replay 1 / 68;
+residual replay 1 / 56; transition evidence replay 1 / 70. Total 5 tests /
+217 assertions, zero failures/errors, all exit 0. The three replay
+namespaces pass unchanged. Cumulative inventory: 32 of 53 original
+unsuccessful jobs independently passing, 21 unresolved (two missing
+Recife lanes, one incomplete selected host run and 18 other jobs).
+No full suite, Ygg or Chromium rerun. All 39 general CLM-R2 conditions
+remain open. Feature roadmap remains suspended.
+
+Next v2943: independently test reference replay input, provider and
+physical cycle; investigate any reproduced failures before proceeding.

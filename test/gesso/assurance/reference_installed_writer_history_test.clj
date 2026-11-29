@@ -26,6 +26,7 @@
                   :selected-tx-ids [7 17 21] :selected-commitments [:committed :aborted :committed]
                   :intervening-maintenance maintenance
                   :worker-correspondence {:maintenance-correspondence :matched-issued-worker-retained-transactions
+                                          :worker-lineage-correspondence :matched-issued-managed-lineage
                                           :retained-payload-fingerprint "p" :selected-tx-ids [7 17 21]
                                           :selected-maintenance (mapv #(assoc % :committed? true :worker-origin {:source-id "s"}) maintenance)}}
         cut {:transaction-ids [1 3 7 9 13 17 21] :payload-fingerprint "p"}]
@@ -45,6 +46,11 @@
     (is (= :installed-history-evidence-mismatch (run c s (assoc r :initialization-tx-id 2) cut)))
     (is (= :installed-history-evidence-mismatch (run c s (assoc r :selected-commitments [:committed :committed :committed]) cut)))
     (is (= :installed-history-evidence-mismatch (run c s (assoc-in r [:worker-correspondence :selected-tx-ids] [7 17 22]) cut)))
+    ;; This private partition fixture models a previously checked report;
+    ;; derive! must still obtain actual issued evidence at its boundary.
+    (doseq [worker [(dissoc (:worker-correspondence r) :worker-lineage-correspondence)
+                    (assoc (:worker-correspondence r) :worker-lineage-correspondence :not-established)]]
+      (is (= :installed-history-evidence-mismatch (run c s (assoc r :worker-correspondence worker) cut))))
     (is (= :installed-history-maintenance-mismatch (run c s (assoc-in r [:worker-correspondence :selected-maintenance 0 :committed?] false) cut)))
     (is (= :installed-history-maintenance-mismatch (run c s (assoc-in r [:worker-correspondence :selected-maintenance 0 :worker-origin :source-id] "other") cut)))
     (is (= :installed-history-alternative-mismatch (run c (assoc-in s [0 :original :writes] #{}) r cut)))
