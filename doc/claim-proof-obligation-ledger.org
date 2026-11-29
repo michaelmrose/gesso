@@ -12694,3 +12694,33 @@ a complete independent single-process namespace pass. Inventory remains
 passes. No production or test changes. Six browser/Recife jobs, full
 Ygg qualification and all 39 general CLM-R2 conditions remain open.
 Feature roadmap remains suspended.
+
+* v2955 — extend independent correspondence regression coverage
+
+The exact v2954 executable tree matches bf658777cd46d1839f39368cad34404a7f154273.
+Use the external reader harness from v2953, extending the unchanged
+operation-family-correspondence test prefix to all 58 vars before the
+first TLC-dependent test. Preserve the original once-fixture and real
+XTDB execution, omitting only the eager formal-check require. Run from
+genuine-live-handle-comparison-test through
+v884-assurance-scope-explicitly-bounds-local-check-test. The direct
+OpenJDK 21 run reports 58 tests / 297 assertions, zero failures or errors;
+process terminated after the summary, but shell exit status was not retained.
+This adds 48 test vars to v2953's ten. Correction: the tenth var in that
+earlier run was modified-metadata-clone-does-not-keep-construction-identity-test;
+argument-not-in-admitted-finite-domain-test is the eleventh, covered now.
+
+Independently evaluate the unchanged
+tampered-detached-executor-observation-must-not-verify-test
+from formal-observation-event-formal-test, with the original registered
+executor and XTDB fixture. An external reader omits only the Recife
+requires, checker-specific declarations and two unselected TLC tests;
+no mock or replacement checker. Result: 1 test / 6 assertions, zero
+failures or errors, exit 0. No production or test namespace edits.
+
+These are partial regressions, not full namespace or TLC qualification.
+Inventory remains 47 of 53 original jobs independently passing; three
+browser and three Recife jobs, full Ygg and all 39 general CLM-R2
+conditions remain open. Feature roadmap remains suspended. Obtain the
+separate formal dependency bundle and original browser failure results
+for the remaining execution lanes.
