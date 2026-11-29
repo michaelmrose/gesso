@@ -10,7 +10,10 @@
    claim of crash consistency for every environment or browser delivery."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.test :refer [deftest is testing]])
+            [clojure.test :refer [deftest is testing]]
+            [xtdb.api :as xt]
+            [xtdb.error :as xt-error]
+            [xtdb.node :as xtn])
   (:import [java.nio.file Files Path]
            [java.util.concurrent TimeUnit]))
 
@@ -146,3 +149,39 @@
                         (set (map #(get-in % [:report :pid])
                                   [crash recovery verification]))))))))))
       (finally (clean! root)))))
+
+(deftest restart-observation-replans-after-physical-receipt-column-appears-test
+  ;; Force the same real JDBC prepared-plan transition as the failed
+  ;; post-dispatch recovery poll, without relying on worker timing.
+  (let [row (requiring-resolve 'gesso.live.outbox.restart-child/row)]
+    (with-open [node (xtn/start-node {})]
+      (let [id (random-uuid)
+            leased {:xt/id id :gesso.live.outbox/status :leased
+                    :gesso.live.outbox/lease-id (random-uuid)}
+            accepted (assoc leased :gesso.live.outbox/status :dispatch-accepted
+                            :gesso.live.outbox/dispatch-receipt-id (random-uuid))]
+        (xt/execute-tx node [[:put-docs :gesso_live_outbox leased]])
+        (with-open [conn (.getConnection ^javax.sql.DataSource node)]
+          (.setPrepareThreshold (.unwrap conn org.postgresql.PGConnection) 1)
+          (dotimes [_ 8] (is (= leased (row conn id))))
+          (xt/execute-tx node [[:put-docs :gesso_live_outbox accepted]])
+          (let [original xt/q
+                conflicts (atom [])]
+            (with-redefs [xt/q (fn [connectable query]
+                                 (try (original connectable query {})
+                                      (catch xtdb.error.Conflict e
+                                        (swap! conflicts conj (:xtdb.error/code (ex-data e)))
+                                        (throw e))))]
+              (is (= accepted (row conn id)))
+              (is (= [:prepared-query-out-of-date] @conflicts)))))))))
+
+(deftest restart-observation-retries-only-bounded-replan-conflicts-test
+  (let [row (requiring-resolve 'gesso.live.outbox.restart-child/row)
+        id (random-uuid)]
+    (doseq [[code expected-attempts] [[:other-conflict 1] [:prepared-query-out-of-date 9]]]
+      (let [calls (atom 0)
+            failure (xt-error/conflict code "read failed")]
+        (with-redefs [xt/q (fn [& _] (swap! calls inc) (throw failure))]
+          (is (identical? failure (try (row nil id)
+                                       (catch xtdb.error.Conflict e e))))
+          (is (= expected-attempts @calls)))))))

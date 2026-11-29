@@ -13198,3 +13198,26 @@ browser navigation remain unqualified locally; the existing strict test is
 unchanged. Inventory remains 25 of 31 v2973 unsuccessful jobs independently
 passing, with the browser startup failure mechanism repaired and six full
 jobs outstanding. No feature work resumed.
+
+* v2978 — replan the physical restart observation query
+
+The v2973 Ygg restart-child/post-dispatch-recover! stack identifies the
+fixture's row query at restart_child.clj:38 as the source of XTDB's cached
+plan must not change result type conflict. The pinned beta1 pgwire source
+identifies :prepared-query-out-of-date. Reproduce the exact typed error
+on JDK 25.0.2 and real XTDB by preparing SELECT * on a leased row, then
+adding a dispatch receipt column in another committed transaction. The
+next query succeeds. Retry only that typed conflict in the test fixture's
+read, up to eight retries with 30ms delay; unrelated failures and exhausted
+retries propagate. No production mutation, lease or evidence change.
+Before repair the full original restart namespace passed 2 tests / 41
+assertions once (timing-dependent failure). The two new focused tests on
+original code produce 12 passes, 1 failure and 1 error; on candidate code
+14 passes, zero failures/errors. An intermediate full run had one assertion
+failure from counting both q arities in the instrumentation; correct the
+wrapper and rerun the exact final namespace. Final run on supplied JDK
+25.0.2 with Pacific host TZ and UTC test options: 4 tests / 55 assertions,
+zero failures/errors, exit 0. Both original three-JVM crash scenarios
+remain intact. 26 of 31 v2973 unsuccessful jobs now independently pass.
+Five full jobs, physical browser navigation, and full Ygg remain open.
+Feature roadmap remains suspended.
