@@ -12810,3 +12810,21 @@ required namespaces. No TLC execution or Ygg run claimed.
 Inventory remains 47 of 53 original jobs independently passing. Three
 browser and three Recife jobs, full Ygg and all 39 general CLM-R2
 conditions remain open. Feature roadmap remains suspended.
+
+* v2960 — retain restart-fixture cleanup after owner failures
+
+The strict browser restart fixture performed sequential cleanup in finally:
+a thrown context close skipped browser stop, child JVM termination, HTTP
+client shutdown and temporary storage deletion. Extract that sequential
+behavior and exercise two deliberately throwing cleanup callbacks; the new
+regression fails two assertions (one pass, exit 1). Attempt each cleanup
+step independently, rethrow the first failure and retain subsequent distinct
+failures as suppressed exceptions. Apply the helper to both restart paths;
+retain the existing normal replacement-host shutdown assertions.
+
+Direct cleanup regression: 1 test / 3 assertions, zero failures or errors,
+exit 0. Actual HTTP/SSE/XTDB persistent restart: 1 test / 77 assertions,
+zero failures or errors, exit 0. No production changes; physical Chromium
+failure not reproduced or qualified. The six outstanding original jobs,
+full Ygg and all 39 general CLM-R2 conditions remain open; 47 of 53 original
+jobs independently passing. Feature roadmap remains suspended.

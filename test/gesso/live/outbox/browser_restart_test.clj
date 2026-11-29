@@ -197,6 +197,39 @@
   (doseq [f (reverse (file-seq (.toFile root)))]
     (io/delete-file f true)))
 
+(defn- run-cleanups! [steps]
+  ;; A failed browser close must not leave child JVMs or HTTP clients alive.
+  (when-let [failure
+             (reduce (fn [first-error step]
+                       (try
+                         (step)
+                         first-error
+                         (catch Throwable error
+                           (if first-error
+                             (do
+                               (when-not (identical? first-error error)
+                                 (.addSuppressed ^Throwable first-error error))
+                               first-error)
+                             error))))
+                     nil steps)]
+    (throw failure)))
+
+(deftest cleanup-attempts-all-owners-after-failure-test
+  (let [observed (atom [])
+        first-error (ex-info "context close failed" {})
+        second-error (ex-info "child cleanup failed" {})
+        caught (try
+                 (run-cleanups! [(fn [] (swap! observed conj :context) (throw first-error))
+                                 (fn [] (swap! observed conj :browser))
+                                 (fn [] (swap! observed conj :child) (throw second-error))
+                                 (fn [] (swap! observed conj :client))
+                                 (fn [] (swap! observed conj :storage))])
+                 nil
+                 (catch Throwable error error))]
+    (is (identical? first-error caught))
+    (is (= [:context :browser :child :client :storage] @observed))
+    (is (= [second-error] (vec (.getSuppressed ^Throwable caught))))))
+
 (defn- open-http-interest! [^HttpClient client base]
   ;; Response headers may be delayed until the first event is written.
   (let [request (-> (HttpRequest/newBuilder (URI/create (str base "/live/events")))
@@ -298,9 +331,9 @@
             (is (= 0 (.exitValue process))
                 (slurp (.toFile (:log reopened)))))))
       (finally
-        (stop-child! @child*)
-        (.shutdownNow ^HttpClient client)
-        (delete-root! root)))))
+        (run-cleanups! [#(stop-child! @child*)
+                        #(.shutdownNow ^HttpClient client)
+                        #(delete-root! root)])))))
 
 (deftest browser-survives-physical-host-jvm-kill-and-reopens-persistent-xtdb-test
   (let [root (Files/createTempDirectory
@@ -417,19 +450,21 @@
                 (is (= :done (:domain (http! client base "/control/status"))))
                 (is (true? (chromium/assert-clean! ctx))))))))
       (finally
-        (when-let [ctx @context*] (chromium/close-context! ctx))
-        (when-let [harness @harness*] (chromium/stop! harness))
-        (when @reopened*
-          (try (http! client base "/control/stop")
-               (catch Throwable _ nil))
-          (let [^Process proc (:process @reopened*)]
-            (is (.waitFor proc 30 TimeUnit/SECONDS)
-                "Replacement host must shut down normally")
-            (when-not (.isAlive proc)
-              (is (zero? (.exitValue proc))
-                  (str "Replacement host shutdown log: "
-                       (slurp (.toFile (:log @reopened*))))))))
-        (stop-child! @initial*)
-        (stop-child! @reopened*)
-        (.shutdownNow ^HttpClient client)
-        (delete-root! root)))))
+        (run-cleanups!
+         [(fn [] (when-let [ctx @context*] (chromium/close-context! ctx)))
+          (fn [] (when-let [harness @harness*] (chromium/stop! harness)))
+          (fn []
+            (when @reopened*
+              (try (http! client base "/control/stop")
+                   (catch Throwable _ nil))
+              (let [^Process proc (:process @reopened*)]
+                (is (.waitFor proc 30 TimeUnit/SECONDS)
+                    "Replacement host must shut down normally")
+                (when-not (.isAlive proc)
+                  (is (zero? (.exitValue proc))
+                      (str "Replacement host shutdown log: "
+                           (slurp (.toFile (:log @reopened*)))))))))
+          #(stop-child! @initial*)
+          #(stop-child! @reopened*)
+          #(.shutdownNow ^HttpClient client)
+          #(delete-root! root)])))))
