@@ -24,10 +24,11 @@
             [manifold.stream :as stream]
             [xtdb.api :as xt])
   (:import [com.sun.net.httpserver HttpServer HttpHandler HttpExchange]
-           [java.io BufferedReader InputStreamReader]
+           [java.io BufferedReader InputStreamReader StringReader]
            [java.net InetSocketAddress URI]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpClient$Version HttpResponse$BodyHandlers]
            [java.nio.charset StandardCharsets]
+           [java.time Duration]
            [java.util.concurrent Executors TimeUnit]))
 
 (def ^:private scope {:topic :request :id "http-client-request"})
@@ -87,6 +88,9 @@
         (.sendResponseHeaders exchange status 0)
         (try
           (with-open [out (.getResponseBody exchange)]
+            ;; As in the production JDK adapter, expose headers even if the
+            ;; first producer frame depends on the client receiving them.
+            (.flush out)
             (loop [pending (stream/take! body)]
               ;; IMPORTANT: deref timeout must never abandon an outstanding
               ;; Manifold take! -- an orphaned take silently eats the frame.
@@ -133,23 +137,45 @@
                (.shutdownNow executor))}))
 
 (defn- request [^HttpClient client base path method token]
-  (let [builder (HttpRequest/newBuilder (URI/create (str base path)))
+  (let [builder (-> (HttpRequest/newBuilder (URI/create (str base path)))
+                    (.timeout (Duration/ofSeconds 15)))
         builder (if token (.header builder "authorization" token) builder)
         req (.build (.method builder method
                              (HttpRequest$BodyPublishers/noBody)))]
     (.send client req (HttpResponse$BodyHandlers/ofInputStream))))
 
-(defn- frame-lines [^BufferedReader reader]
-  (let [runner (future
-                 (loop [acc []]
-                   (let [line (.readLine reader)]
-                     (cond
-                       (nil? line) acc
-                       (empty? line) (if (seq acc) acc (recur []))
-                       :else (recur (conj acc line))))))
-        result (deref runner 10000 ::timeout)]
-    (when (= ::timeout result) (future-cancel runner))
-    result))
+(defn- frame-lines
+  ([reader] (frame-lines reader false))
+  ([^BufferedReader reader skip-comments?]
+   (let [runner (future
+                  (loop [acc []]
+                    (let [line (.readLine reader)]
+                      (cond
+                        (nil? line) acc
+                        (empty? line)
+                        (if (or (empty? acc)
+                                (and skip-comments?
+                                     (every? #(str/starts-with? % ":") acc)))
+                          (recur [])
+                          acc)
+                        :else (recur (conj acc line))))))
+         result (deref runner 10000 ::timeout)]
+     (when (= ::timeout result) (future-cancel runner))
+     result)))
+
+(deftest sse-frame-reader-distinguishes-keepalive-from-event-test
+  ;; Keepalive-only frames are legal before the application event. Skip
+  ;; only those frames, within one bounded read, not unexpected event data.
+  (let [wire ": ping\n\n: another ping\n\nevent: live-update\ndata: {}\n\n"]
+    (with-open [reader (BufferedReader. (StringReader. wire))]
+      (is (= [": ping"] (frame-lines reader)))
+      (is (= ["event: live-update" "data: {}"] (frame-lines reader true))))
+    (with-open [reader (BufferedReader. (StringReader. wire))]
+      (is (= ["event: live-update" "data: {}"] (frame-lines reader true))))
+    (with-open [reader (BufferedReader. (StringReader. ": ping\n\n: ping\n\n"))]
+      (is (= [] (frame-lines reader true))))
+    (with-open [reader (BufferedReader. (StringReader. ": ping\n\nevent: unexpected\n\n"))]
+      (is (= ["event: unexpected"] (frame-lines reader true))))))
 
 (deftest invalid-route-configuration-fails-before-subscription-test
   (setup-host
@@ -1082,7 +1108,7 @@
                                     (lifecycle/status work)))))
              (with-open [body (.body reply)]
                (let [reader (BufferedReader. (InputStreamReader. body StandardCharsets/UTF_8))
-                     lines (frame-lines reader)
+                     lines (frame-lines reader true)
                      payload-line (first (filter #(str/starts-with? % "data: ") lines))
                      event-line (first (filter #(str/starts-with? % "event: ") lines))
                      payload (when payload-line (edn/read-string (subs payload-line 6)))]
@@ -3029,7 +3055,7 @@
                                 :change/kind :updated})
              (with-open [reader (BufferedReader.
                                 (InputStreamReader. body StandardCharsets/UTF_8))]
-               (let [frame (frame-lines reader)]
+               (let [frame (frame-lines reader true)]
                  (is (vector? frame))
                  (is (some #(= "event: live-update" %) frame)))))
            (is (eventually #(zero? (:subscription-count

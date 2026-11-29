@@ -13221,3 +13221,29 @@ zero failures/errors, exit 0. Both original three-JVM crash scenarios
 remain intact. 26 of 31 v2973 unsuccessful jobs now independently pass.
 Five full jobs, physical browser navigation, and full Ygg remain open.
 Feature roadmap remains suspended.
+
+* v2979 — repair loopback HTTP header and event observations
+
+The v2973 Ygg host-restart failure timed out in the third JVM after XTDB
+startup, without a child stack trace. Rerun the unchanged complete namespace
+on supplied JDK 25.0.2 with Pacific host TZ and UTC test options: 1 test /
+31 assertions, exit 0. Do not extend its deadline or claim the original
+intermittent cause established. The complete unchanged host-test namespace
+also passes 24 tests / 255 assertions, exit 0; its logged quiet-stream
+failure is consistent with the v2974 production flush repair.
+The independent http-test loopback bridge still fails to flush streaming
+headers before waiting for a producer frame. Its event consumers also assume
+that the first frame is an application event, even when a keepalive comment
+arrives earlier. On the same JDK, reproduce all three original HTTP failing
+vars with 42 passes, 5 failures and 1 error, exit 1. Flush before the first
+stream take; bound test request waits to 15 seconds. For event observations
+skip only complete comment-only frames within one existing 10-second read
+budget; leave explicit keepalive observations unchanged and do not skip
+unexpected event data. Add a deterministic frame-reader regression. All four
+focused tests pass 56 assertions, exit 0. Final full http-test namespace
+passes 85 tests / 1264 assertions, zero failures/errors, exit 0. Across the
+three complete namespaces: 110 tests / 1550 assertions, zero failures/errors.
+No production changes or weaker application-event assertions. 29 of 31
+v2973 unsuccessful jobs independently pass locally. Mapped host recovery,
+physical browser restart, and full Ygg remain unqualified; the historical
+host-restart timeout has not been causally resolved. Feature work suspended.
