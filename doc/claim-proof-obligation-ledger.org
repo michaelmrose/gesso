@@ -12478,3 +12478,32 @@ No full-suite, Ygg or Chromium rerun. All 39 general CLM-R2 conditions
 remain open. Feature roadmap suspended. Next v2948: independently retest
 the full mapped host recovery namespace, allowing for its expensive
 assurance checks; distinguish timeout from completed test failure.
+
+* v2948 — qualify selected mapped host recovery cases
+
+On the exact v2947 tree, run the complete mapped host recovery namespace
+in a direct OpenJDK 21 JVM with ordinary offline dependencies, larger heap
+and extended process limit. The runner advanced past managed successor
+recovery to the worker-interleaved case with no FAIL or ERROR entries.
+Terminate the still incomplete run explicitly after 504 seconds (exit
+143), before its configured 1500-second limit; no completed namespace
+summary, no namespace qualification. Thread samples show active repeated
+canonical subject encoding and evidence fingerprint checks, as well as
+actual worker scheduling and reopened-store checks, not a demonstrated
+deadlock. Do not reduce the checks or change fingerprint semantics.
+
+A separate direct JVM completes four selected test vars with independent
+per-var counters: command authentication premises 1 test / 59 assertions;
+worker deadline projection 1 / 5; worker authentication premises 1 / 162;
+assembled command transport observed recovery 1 / 1810. Total 4 tests /
+2036 assertions, zero failures/errors, exit 0 (255 seconds). The observed
+recovery case exercises the real persistent host. No production or test
+changes. The whole mapped host namespace remains unresolved; the selected
+run does not substitute for the full result.
+
+Cumulative inventory unchanged: 46 of 53 originally unsuccessful jobs
+independently passing, seven unresolved. No Ygg or Chromium rerun. All 39
+general CLM-R2 conditions remain open. Feature roadmap suspended.
+Next v2949: continue host recovery qualification with separate measured
+test groups and per-var receipts; investigate the canonical-encoding
+hotspot only with byte-for-byte identity preservation.
