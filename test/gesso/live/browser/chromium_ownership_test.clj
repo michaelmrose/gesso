@@ -199,3 +199,29 @@
     (is (empty? (.getSuppressed ^Throwable error)))
     (is (nil? (chromium/stop! {:browser browser})))
     (is (= [:browser :playwright :browser] @calls))))
+
+(deftest timeout-diagnostics-belong-to-exact-page-identity-test
+  (let [timeout (com.microsoft.playwright.TimeoutError. "predicate timed out")
+        page (fn [url]
+               (interface-double Page
+                                 {"hashCode" (constantly (int 41))
+                                  "equals" (constantly true)
+                                  "onCrash" (constantly nil)
+                                  "url" (constantly url)
+                                  "evaluate" (constantly {})
+                                  "waitForFunction" (fn [& _] (throw timeout))}))
+        a (page "http://example.invalid/a")
+        b (page "http://example.invalid/b")
+        a-state (atom {:instrumented-pages [] :page-crashes [{:page-url "a"}]})
+        b-state (atom {:instrumented-pages [] :page-crashes [{:page-url "b"}]})
+        instrument! (ns-resolve 'gesso.live.browser.chromium 'instrument-page!)]
+    (instrument! a-state a)
+    (instrument! b-state b)
+    (doseq [[p state url] [[a a-state "http://example.invalid/a"]
+                           [b b-state "http://example.invalid/b"]]]
+      (let [error (thrown-by #(chromium/wait-for-js! p "false"))]
+        (is (identical? timeout (ex-cause error)))
+        (is (= :wait-for-js-timeout (:error/kind (ex-data error))))
+        (is (= url (get-in (ex-data error) [:page :url])))
+        (is (= (:page-crashes @state)
+               (get-in (ex-data error) [:diagnostics :page-crashes])))))))

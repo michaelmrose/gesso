@@ -27,7 +27,6 @@
     WebErrorLocation)
    (java.io File)
    (java.lang.ref WeakReference)
-   (java.util Collections WeakHashMap)
    (java.util.function Consumer)))
 
 (def ^:private error-type
@@ -46,11 +45,19 @@
 (def ^:private unhandled-rejection-prefix
   "[gesso-browser-harness:unhandled-rejection] ")
 
-(defonce ^:private page-diagnostic-states
-  ;; Page objects are physical browser resources. Keep only weak keys so test
-  ;; diagnostics never become another owner that can prolong a page/context
-  ;; lifetime after Playwright cleanup.
-  (Collections/synchronizedMap (WeakHashMap.)))
+(defonce ^:private page-diagnostic-entries
+  ;; Weak referents, compared by exact identity rather than Java equality.
+  ;; Diagnostics must not own pages or attribute another context's errors.
+  (atom []))
+
+(defn- remember-page-diagnostic-state! [page state]
+  (swap! page-diagnostic-entries
+         (fn [entries]
+           (conj (filterv (fn [[reference _]]
+                            (let [live (.get ^WeakReference reference)]
+                              (and (some? live) (not (identical? page live)))))
+                          entries)
+                 [(WeakReference. page) state]))))
 
 (def ^:private browser-init-script
   (str
@@ -320,8 +327,7 @@
                      :page-crashes
                      {:page-url (safe-page-url crashed-page)}))))
         (swap! state update :instrumented-pages conj (WeakReference. page)))))
-  ;; Weak keys prevent the timeout diagnostic registry from owning pages.
-  (.put page-diagnostic-states page state)
+  (remember-page-diagnostic-state! page state)
   page)
 
 (defn- close-context-after-failure! [^BrowserContext context ^Throwable failure]
@@ -446,7 +452,12 @@
 
 (defn- page-diagnostic-state
   [^Page page]
-  (.get page-diagnostic-states page))
+  (some (fn [[reference state]]
+          (when (identical? page (.get ^WeakReference reference)) state))
+        (swap! page-diagnostic-entries
+               (fn [entries]
+                 (filterv (fn [[reference _]] (.get ^WeakReference reference))
+                          entries)))))
 
 (defn- safe-page-snapshot
   [^Page page]

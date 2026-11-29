@@ -12962,3 +12962,23 @@ not qualification of the original physical browser failures. Inventory
 remains 47 of 53 original jobs independently passing; three browser and
 three Recife jobs, full Ygg and all 39 general CLM-R2 conditions remain
 open. Feature roadmap remains suspended.
+
+* v2968 — attribute timeout diagnostics to exact weak page identities
+
+The timeout diagnostic registry still used WeakHashMap equality even
+though crash listener tracking used exact identity. Exercise two distinct
+Playwright interface doubles that compare equal and have separate context
+histories. Before repair, the first page's timeout reports the second
+context's crash history: 12 tests / 53 assertions, 1 failure, zero errors,
+exit 1. Replace the equality-keyed registry with weak referent entries,
+exact identity lookup and pruning on lookup/registration. Preserve timeout
+cause, page snapshot and owning context diagnostics.
+
+Final direct JVM chromium-ownership-test and browser-gate-test together:
+21 tests / 109 assertions, zero failures or errors, exit 0. The regression
+uses interface doubles; no claim that actual pinned Playwright pages
+compare equal or that the original Chromium failures arise from this
+boundary. No production changes. Inventory remains 47 of 53 original
+jobs independently passing; three Chromium and three Recife jobs, full
+Ygg and all 39 general CLM-R2 conditions remain open. Feature roadmap
+remains suspended.
