@@ -98,6 +98,7 @@
                           (subvec ops (count prefix)))
                         ops)))
         execute-adapter xtdb/execute-tx!
+        execute-api @#'xtdb/*execute-tx*
         execute xtdb/execute-tx-from!
         observed (atom [])
         projected (atom [])
@@ -261,14 +262,16 @@
       (is (= :abort-contract-requires-guarded-journal-only
              (reason (assoc-in opts [:abort-contract :construction-contract :allowed-write-tables]
                                #{:requests :gesso_commands})))))
-    (with-redefs [xtdb/execute-tx!
-                  (fn [node ops & [options]]
+    ;; Observe the actual provider call below admission. Replacing the public
+    ;; adapter would invalidate the scheduled worker maintenance handoff.
+    (with-redefs [xtdb/*execute-tx*
+                  (fn [node ops options]
                     (let [kind (try (classify! seed ops)
                                     (catch Exception e
                                       (swap! writers conj {:kind :unclassified :ops ops})
                                       (throw e)))]
                       (try
-                        (let [result (execute-adapter node ops options)]
+                        (let [result (execute-api node ops options)]
                           (swap! writers conj (assoc kind :result :committed :ops ops))
                           result)
                         (catch Exception e
@@ -611,7 +614,7 @@
                        (is (= (:alternative identity) (semantics/alternative-id actor alternative)))
                        (is (= (if (= :accept alternative) 11 14) extra))
                        (is (= :checked-exact-prefix (:status report)))
-                       (is (= 4 (:version report)))
+                       (is (= 5 (:version report)))
                        (is (= (count prefix) (:assertion-count report)))
                        (is (= :not-established (:sql-refinement report)))
                        (is (= :not-issued (:certificate report)))
@@ -785,7 +788,22 @@
                    (is (refused? (conj worker-ops ["DELETE FROM requests"])))
                    (is (refused? (assoc-in worker-ops [(dec (count worker-ops)) 2 :gesso.live.outbox/source-id] "other")))
                    (is (refused? (assoc-in seed [0 2 :status] :claimed)))
-                   (is (= (frequencies @policy-admissions)
+                   (let [maintenance (filter #(= :worker (:kind %)) @policy-admissions)]
+                     (is (= 4 (count maintenance)))
+                     (doseq [{:keys [status worker-origin local-dispatch-receipt local-source-acceptance]} maintenance]
+                       (is (= :matched-scheduled-maintenance (:call-chain worker-origin)))
+                       (is (= "v2480-claim" (:source-id worker-origin)))
+                       (is (= "v2480" (:worker-id worker-origin)))
+                       (is (uuid? (:lifecycle-ref worker-origin)))
+                       (is (= (case status :leased :lease-acquisition :dispatch-accepted :dispatch-acknowledgment)
+                              (:maintenance worker-origin)))
+                       (if (= :dispatch-accepted status)
+                         (do (is (= :matched-local-delivery-handoff (:evidence local-dispatch-receipt)))
+                             (is (some? local-source-acceptance)))
+                         (is (nil? local-dispatch-receipt))))
+                     (is (= 1 (count (set (map #(get-in % [:worker-origin :lifecycle-ref]) maintenance))))))
+                   (is (= (frequencies (map #(dissoc % :worker-origin :local-dispatch-receipt :local-source-acceptance)
+                                             @policy-admissions))
                           (frequencies (map #(dissoc % :result :ops) entries))))
                    ;; Direct adapter callers cannot repeat initialization or
                    ;; use the asynchronous API to bypass the installed policy.

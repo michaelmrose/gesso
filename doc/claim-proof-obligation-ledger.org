@@ -12431,3 +12431,30 @@ passing, 11 unresolved (three Recife-blocked, one incomplete host run,
 seven other jobs). No full-suite, persistent Ygg or Chromium rerun.
 All 39 general CLM-R2 conditions remain open. Feature roadmap suspended.
 Next v2946: independently retest outbox host and Claim physical tests.
+
+* v2946 — repair physical Claim worker observation fixture
+
+On the exact v2945 tree, outbox host passes 24 tests / 255 assertions
+unchanged. Physical Claim reproduces 48 failures, zero errors, in 3 tests /
+1055 assertions. The fixture replaces the public execute-tx! adapter,
+invalidating the original scheduled maintenance handoff and preventing
+worker acquisition, delivery and acknowledgment. Move the test-only
+write inventory capture below admission to the actual XTDB API seam,
+delegating each invocation to the original provider API. Preserve the
+public adapter, exact write accounting, actual CAS, HTTP/SSE delivery,
+retained history and direct unauthorized submission controls. The mapped
+prestate lowering diagnostic is version 5; the recorded witness profile
+remains version 4. Verify the added worker provenance separately (scheduled
+call chain, source, worker, common lifecycle reference, maintenance phase
+and local dispatch handoff) before comparing the footprint inventory.
+This is local fixture observation, not independent provider attestation.
+
+The complete repaired physical Claim namespace passes 3 tests / 1193
+assertions, zero failures/errors, exit 0. Both complete namespaces ran
+in separate direct OpenJDK 21 JVMs with ordinary offline dependencies:
+27 tests / 1448 assertions total. No production change. Cumulative inventory:
+44 of 53 original unsuccessful jobs independently passing, 9 unresolved
+(three Recife-blocked, one incomplete host run, five other jobs). No full
+suite, Ygg or Chromium rerun. All 39 general CLM-R2 conditions remain open.
+Feature roadmap suspended. Next v2947: independently retest reference
+Claim recovery and mapped host lifecycle.
