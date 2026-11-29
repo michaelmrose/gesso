@@ -13367,3 +13367,23 @@ qualification. The previously reported intermittent host-restart timeout
 remains without a demonstrated causal repair. Inventory remains 30 of 31
 v2973 unsuccessful jobs independently passing. Fresh full Ygg results
 are needed to direct further regression repair; feature work suspended.
+
+* v2986 — preserve timed-out host restart child stacks
+
+The original v2973 host-restart verification phase timed out after XTDB
+startup, without a stack from the child. It has not reproduced in local
+qualification; do not claim a causal repair. Preserve the existing 100s
+child completion deadline and attempt bounded jcmd Thread.print -l before
+forced termination. Include capture status and the full diagnostic in the
+failure report rather than losing it to tail truncation and root cleanup.
+Unavailable attach is diagnostic only; the original timeout remains a
+failure, and child teardown runs in finally. A deterministic real-child
+test verifies the capture attempt precedes termination even when attach is
+unavailable. A separate local probe of the actual capture path on supplied
+OpenJDK 25.0.2 confirms exit 0 from jcmd, a full dump containing Thread.sleep,
+timed-out classification and terminated child (four checks). The complete
+host-restart-test namespace passes 2 tests / 34 assertions, zero failures
+or errors, exit 0, with Pacific host TZ and UTC JVM options. No production
+changes, deadline relaxation, or new recovered Ygg job. Inventory remains
+30 of 31 original unsuccessful jobs independently passing; strict browser
+restart and fresh full Ygg qualification remain outstanding.

@@ -16,10 +16,44 @@
 
 (def ^:private child-timeout-seconds 100)
 
+(defn- capture-thread-dump! [^Process process ^Path log]
+  ;; Preserve a live stack before forcibly terminating a timed-out child.
+  ;; Attach can be unavailable in an isolated worker; failure to capture
+  ;; diagnostics must not conceal the original timeout or prevent cleanup.
+  (try
+    (let [jcmd (str (System/getProperty "java.home") "/bin/jcmd")
+          builder (ProcessBuilder.
+                   (into-array String [jcmd (str (.pid process)) "Thread.print" "-l"]))]
+      (.redirectErrorStream builder true)
+      (.redirectOutput builder (.toFile log))
+      (let [diagnostic (.start builder)]
+        (try
+          (if (.waitFor diagnostic 5 TimeUnit/SECONDS)
+            {:exit (.exitValue diagnostic)}
+            {:exit :timed-out})
+          (finally
+            (when (.isAlive diagnostic)
+              (.destroyForcibly diagnostic)
+              (.waitFor diagnostic 2 TimeUnit/SECONDS))))))
+    (catch java.io.IOException error
+      {:exit :unavailable :message (.getMessage error)})))
+
+(defn- await-child! [^Process process timeout-seconds ^Path thread-log]
+  (try
+    (if (.waitFor process timeout-seconds TimeUnit/SECONDS)
+      {:exit (.exitValue process)}
+      {:exit :timed-out
+       :thread-dump (capture-thread-dump! process thread-log)})
+    (finally
+      (when (.isAlive process)
+        (.destroyForcibly process)
+        (.waitFor process 5 TimeUnit/SECONDS)))))
+
 (defn- child! [^Path root phase]
   (let [java (str (System/getProperty "java.home") "/bin/java")
         output (.resolve root (str phase ".edn"))
         log (.resolve root (str phase ".log"))
+        thread-log (.resolve root (str phase ".threads.log"))
         cmd [java "-Xmx1024m" "-Duser.timezone=UTC"
              "--add-opens=java.base/java.nio=ALL-UNNAMED"
              "--enable-native-access=ALL-UNNAMED"
@@ -32,11 +66,7 @@
     (.redirectErrorStream builder true)
     (.redirectOutput builder (.toFile log))
     (let [process (.start builder)
-          finished? (.waitFor process child-timeout-seconds TimeUnit/SECONDS)
-          _ (when-not finished?
-              (.destroyForcibly process)
-              (.waitFor process 5 TimeUnit/SECONDS))
-          exit (if finished? (.exitValue process) :timed-out)
+          {:keys [exit thread-dump]} (await-child! process child-timeout-seconds thread-log)
           report (when (Files/exists output
                                      (make-array java.nio.file.LinkOption 0))
                    (edn/read-string (slurp (.toFile output))))]
@@ -44,11 +74,41 @@
        :report report
        :log (when-not (= 0 exit)
               (let [contents (slurp (.toFile log))]
-                (subs contents (max 0 (- (count contents) 6000)))))})))
+                (str (subs contents (max 0 (- (count contents) 6000)))
+                     (when thread-dump
+                       (str "\nTimed-out child thread dump: " (pr-str thread-dump) "\n"
+                            (when (Files/exists thread-log (make-array java.nio.file.LinkOption 0))
+                              (slurp (.toFile thread-log))))))))})))
 
 (defn- cleanup! [^Path root]
   (doseq [entry (reverse (file-seq (.toFile root)))]
     (io/delete-file entry true)))
+
+(deftest timed-out-child-is-inspected-before-termination-test
+  (let [root (Files/createTempDirectory
+              "gesso-host-timeout-"
+              (make-array java.nio.file.attribute.FileAttribute 0))
+        log (.resolve root "child.log")
+        thread-log (.resolve root "child.threads.log")
+        java (str (System/getProperty "java.home") "/bin/java")
+        builder (ProcessBuilder.
+                 (into-array String [java "-cp" (System/getProperty "java.class.path")
+                                     "clojure.main" "-e" "(Thread/sleep 60000)"]))]
+    (.redirectErrorStream builder true)
+    (.redirectOutput builder (.toFile log))
+    (try
+      (let [process (.start builder)
+            observed (atom nil)]
+        ;; Exercise the timeout and teardown even where JDK attach is forbidden.
+        (with-redefs [capture-thread-dump!
+                      (fn [child path]
+                        (reset! observed [(.pid ^Process child) (.isAlive ^Process child) path])
+                        {:exit :unavailable})]
+          (is (= {:exit :timed-out :thread-dump {:exit :unavailable}}
+                 (await-child! process 0 thread-log))))
+        (is (= [(.pid process) true thread-log] @observed))
+        (is (not (.isAlive process))))
+      (finally (cleanup! root)))))
 
 (deftest concrete-host-crash-reclaim-and-terminal-reopen-across-jvms-test
   (let [root (Files/createTempDirectory
