@@ -48,7 +48,7 @@
         last-system (atom (:system-time (peek prefix)))
         calls (atom []) pages (atom []) transactions (atom [])
         lost (ex-info "Lost physical acknowledgment response" {:test/outcome :unknown})
-        attempt! (fn [node worker-id source-id lease-millis {:keys [intent-id action]}]
+        attempt! (fn [node _opts worker-id source-id lease-millis {:keys [intent-id action]}]
                    (reset! phase :acquisition)
                    (let [{:keys [scan-time lease-id]} @current
                          claim {:intent-id intent-id :worker-id worker-id :source-id source-id

@@ -12372,3 +12372,26 @@ remain open. Feature roadmap remains suspended.
 
 Next v2943: independently test reference replay input, provider and
 physical cycle; investigate any reproduced failures before proceeding.
+
+* v2943 — repair physical-cycle worker fixture arity
+
+Independently retest three originally unsuccessful reference namespaces
+on the verified v2942 source. Replay input (13 tests / 1034 assertions)
+and provider (15 / 779) pass unchanged. Physical cycle initially fails
+with 93 assertion failures, zero errors, in 4 tests / 236 assertions.
+The deterministic private attempt! substitution still takes five arguments;
+the current worker passes its sweep options as an additional argument.
+The mismatch interrupts acquisition before the fixture's physical CAS,
+causing downstream cycle, history, inspection and recovery discrepancies.
+Accept the options argument without changing the existing controlled
+clock, lease generation, real acquisition/acknowledgment or history oracle.
+The full physical cycle namespace then passes 4 tests / 266 assertions.
+No production or reference prediction changes; all assertions retained.
+
+Three separate direct OpenJDK 21 JVM runs pass: 32 tests / 2079 assertions,
+zero failures/errors, exit 0 each. Cumulative inventory: 35 of 53 original
+unsuccessful jobs independently passing, 18 unresolved (two missing Recife
+lanes, one incomplete selected host run and 15 other jobs). No full suite,
+Ygg or Chromium rerun. All 39 general CLM-R2 conditions remain open.
+Feature roadmap remains suspended. Next v2944: independently retest
+relational captured history, local step, root poststate and sequence.
