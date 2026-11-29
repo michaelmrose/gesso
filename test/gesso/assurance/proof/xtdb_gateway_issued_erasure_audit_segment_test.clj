@@ -1,5 +1,6 @@
 (ns gesso.assurance.proof.xtdb-gateway-issued-erasure-audit-segment-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [gesso.assurance.proof.issued-history-signing-fixture :as signing]
+            [clojure.test :refer [is testing]]
             [gesso.assurance.proof.xtdb-gateway-issued-erasure-audit-segment :as segment]
             [gesso.assurance.proof.xtdb-gateway-issued-history-discharge-boundary :as boundary])
   (:import [java.security KeyFactory Signature]
@@ -83,7 +84,7 @@
      :records records
      :auditor-signature-base64 (sign-checkpoint checkpoint :auditor)}))
 
-(deftest v1881-auditor-sealed-erase-records-are-not-xtdb-enforcement-proof
+(signing/deftest-with-signing v1881-auditor-sealed-erase-records-are-not-xtdb-enforcement-proof [:configured :absent]
   (let [keyed? (and (test-key :operator) (test-key :auditor))
         supplied (sample [[:erase-attempt-reported "selected-request-9"]
                           [:erase-commit-reported "selected-request-9"]])

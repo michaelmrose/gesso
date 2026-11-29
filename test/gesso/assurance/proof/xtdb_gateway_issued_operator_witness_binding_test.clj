@@ -1,7 +1,8 @@
 (ns gesso.assurance.proof.xtdb-gateway-issued-operator-witness-binding-test
   "v1879: Real-XTDB original and later pinned witness binding to an operator-
    pinned Ed25519 statement; independently rejects wrong signed identities."
-  (:require [clojure.test :refer [deftest is use-fixtures]]
+  (:require [gesso.assurance.proof.issued-history-signing-fixture :as signing]
+            [clojure.test :refer [is use-fixtures]]
             [gesso.assurance.proof.xtdb-gateway-issued-application-observation
              :as application-observation]
             [gesso.assurance.proof.xtdb-gateway-issued-application-observation-test]
@@ -28,7 +29,10 @@
 (defn- seed! [& xs] (apply (original 'seed!) xs))
 (defn- read-command [id] ((original 'read-command) id))
 (defn- reason [f] ((original 'reason) f))
-(use-fixtures :once (original 'parent-fixture))
+(use-fixtures :once (fn [run]
+                      (if (signing/child?)
+                        ((original 'parent-fixture) run)
+                        (run))))
 
 (defn- pinned-test-point []
   (let [tokens (xt/q (db) "SHOW SNAPSHOT_TOKEN")]
@@ -47,7 +51,7 @@
     {:claim claim
      :signature-base64 (.encodeToString (Base64/getEncoder) (.sign signer))}))
 
-(deftest v1879-signed-operator-claim-binds-private-original-and-later-pinned-reads
+(signing/deftest-with-signing v1879-signed-operator-claim-binds-private-original-and-later-pinned-reads [:configured :absent]
   ;; The collector does NOT accept an expected source binding. The test
   ;; reconstructs an externally signed statement from the database's reported
   ;; points and PUBLIC source proof fingerprints, never from the collector's
@@ -186,7 +190,7 @@
            :auditor-signature-base64
            (.encodeToString (Base64/getEncoder) (.sign signer)))))
 
-(deftest v1880-collector-binds-two-signers-to-private-original-and-later-xtdb
+(signing/deftest-with-signing v1880-collector-binds-two-signers-to-private-original-and-later-xtdb [:configured]
   ;; The caller supplies only the operation ID and dual-signed envelope;
   ;; the collector creates the expected source/row/basis internally from the
   ;; original checked executor and a separate actual pinned XTDB read.

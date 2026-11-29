@@ -1,7 +1,8 @@
 (ns gesso.assurance.proof.xtdb-gateway-issued-operator-audit-cosign-test
   "v1880: Separate Ed25519 issuer and auditor keys/cosignature; cryptographic
    role separation is NOT evidence that retention/erasure controls worked."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [gesso.assurance.proof.issued-history-signing-fixture :as signing]
+            [clojure.test :refer [is testing]]
             [gesso.assurance.proof.xtdb-gateway-issued-operator-claim-intake
              :as intake]
             [gesso.assurance.proof.xtdb-gateway-issued-operator-audit-cosign
@@ -62,7 +63,7 @@
                     :signed-at now :expires-at (.plusSeconds now 600)
                     :nonce (UUID/randomUUID)})}))
 
-(deftest v1880-distinct-signers-must-cosign-exact-operator-signature
+(signing/deftest-with-signing v1880-distinct-signers-must-cosign-exact-operator-signature [:configured :absent]
   (let [{:keys [expected claim]} (fixture-claim)
         inspect! cosign/inspect-independent-auditor-cosign!
         op-key? (some? (private-key :operator))

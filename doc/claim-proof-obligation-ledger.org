@@ -13153,3 +13153,27 @@ of 31 now pass locally. Remaining eight require qualification; the
 changed restart child launchers and full Ygg execution have not been
 re-run in this revision. Do not treat local selected runs as a full-suite
 verdict. Feature roadmap remains suspended.
+
+* v2976 — provision isolated issued-history signing identities
+
+The v2973 raw Ygg logs report null Base64 inputs in the physical operator
+witness and erasure audit binding tests. Production intake intentionally
+reads independently configured public keys from the process environment.
+Do not introduce an alternate trust-root path or mutate the persistent
+worker environment. Test-only fixture launches the selected original test
+var in a bounded child JVM, generating distinct Ed25519 role keypairs or
+explicitly clearing all four variables for absent-key controls. Reuse the
+original real XTDB fixture in the child. No production verifier changes;
+no key bytes committed. Adjacent cosign and audit-segment tests now exercise
+both configured positive and missing-key branches. On the supplied JDK
+25.0.2, four physical erasure tests pass 102 assertions, two configured
+physical operator tests pass 50, and the absent-key witness passes 14.
+Final operator namespace rerun passes all three child executions (64
+assertions) and both parent test vars. Four adjacent child executions pass
+51 assertions, repeated successfully with deliberately invalid inherited
+keys. Total distinct child cases: 11, 217 assertions, zero failures/errors.
+Parent test counters record subprocess verdicts; child counters are logged
+separately. Extra child JVM startup cost is deliberate to preserve the real
+process-pinned verification boundary. All final selected runners exit 0.
+25 of the 31 v2973 unsuccessful jobs now independently pass locally;
+remaining six and full Ygg qualification remain open. No feature work.

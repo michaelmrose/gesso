@@ -2,7 +2,8 @@
   "v1882: Real XTDB: auditor-sealed segments derive expected bindings from
    the collector's genuine original executor and later pinned read, not caller
    supplied source/row/basis identity. No event producer is authenticated."
-  (:require [clojure.test :refer [deftest is use-fixtures]]
+  (:require [gesso.assurance.proof.issued-history-signing-fixture :as signing]
+            [clojure.test :refer [is use-fixtures]]
             [gesso.assurance.proof.xtdb-gateway-issued-application-observation
              :as observation]
             [gesso.assurance.proof.xtdb-gateway-issued-application-observation-test]
@@ -28,7 +29,10 @@
 (defn- seed! [& values] (apply (original 'seed!) values))
 (defn- read-command [id] ((original 'read-command) id))
 (defn- reason [f] ((original 'reason) f))
-(use-fixtures :once (original 'parent-fixture))
+(use-fixtures :once (fn [run]
+                      (if (signing/child?)
+                        ((original 'parent-fixture) run)
+                        (run))))
 
 (defn- test-point []
   (let [rows (xt/q (db) "SHOW SNAPSHOT_TOKEN")]
@@ -72,7 +76,7 @@
      :records [{:event event :digest-sha256 digest}]
      :auditor-signature-base64 (sign-checkpoint checkpoint)}))
 
-(deftest v1882-sealed-erasure-segment-is-bound-to-private-original-xtdb-witness
+(signing/deftest-with-signing v1882-sealed-erasure-segment-is-bound-to-private-original-xtdb-witness [:configured]
   (let [operation :request/claim
         {:keys [data] :as env} (environment)
         collector (observation/issue-current-issued-application-observer!
@@ -229,7 +233,7 @@
                                  :erase-commit-reported (:system-to expected))]
     [first-part second-part]))
 
-(deftest v1883-multiple-sealed-audit-parts-bind-to-private-original-witness
+(signing/deftest-with-signing v1883-multiple-sealed-audit-parts-bind-to-private-original-witness [:configured]
   ;; Signed log continuity is a strictly bounded *supplied-range* guarantee.
   ;; Even an intact 2-part audit that asserts an ERASE without a physical
   ;; operation must not grant history discharge or transaction authority.
@@ -374,7 +378,7 @@
         (is (= 1 @(:constructs (:environment env))))
         (is (nil? (read-command (resolution/record-id (:binding data)))))))))
 
-(deftest v1884-signed-erase-claim-with-absent-row-still-does-not-prove-erase
+(signing/deftest-with-signing v1884-signed-erase-claim-with-absent-row-still-does-not-prove-erase [:configured]
   ;; The REAL physical transition here is DELETE, not ERASE. The independently
   ;; signed event lies about an ERASE; an absent row after this transaction
   ;; therefore cannot be elevated into erase-correspondence evidence.
@@ -430,7 +434,7 @@
                  (:transaction-authority summary) (:authority summary)))
           (is (= :not-issued (:certificate summary))))))))
 
-(deftest v1885-real-erase-with-signed-claim-remains-noncausal
+(signing/deftest-with-signing v1885-real-erase-with-signed-claim-remains-noncausal [:configured]
   ;; The physical ERASE here is genuinely issued to XTDB in the test, but
   ;; the externally signed audit envelope is STILL manufactured separately.
   ;; A matching absence of all visible row history cannot prove the signed
