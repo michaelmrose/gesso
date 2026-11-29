@@ -12458,3 +12458,23 @@ in separate direct OpenJDK 21 JVMs with ordinary offline dependencies:
 suite, Ygg or Chromium rerun. All 39 general CLM-R2 conditions remain open.
 Feature roadmap suspended. Next v2947: independently retest reference
 Claim recovery and mapped host lifecycle.
+
+* v2947 — qualify Claim recovery and mapped host lifecycle
+
+On the exact v2946 tree, independently run the two complete namespaces
+in separate direct OpenJDK 21 JVMs with ordinary offline dependencies.
+Reference Claim recovery passes 1 test / 650 assertions, exit 0 (148s);
+mapped host lifecycle passes 2 tests / 225 assertions, exit 0 (177s).
+Total 3 tests / 875 assertions, zero failures/errors. Both exercise their
+actual persistent XTDB stores, including reopening; no production or test
+changes required. The v2930 failures do not reproduce in these isolated
+runs; no claim of persistent-session correctness or demonstrated cause
+for the original failures.
+
+Cumulative inventory: 46 of 53 original unsuccessful jobs independently
+passing, seven unresolved (three Recife-blocked, mapped host recovery,
+outbox browser restart, Chromium runtime and Chromium integration).
+No full-suite, Ygg or Chromium rerun. All 39 general CLM-R2 conditions
+remain open. Feature roadmap suspended. Next v2948: independently retest
+the full mapped host recovery namespace, allowing for its expensive
+assurance checks; distinguish timeout from completed test failure.
