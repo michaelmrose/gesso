@@ -12945,3 +12945,20 @@ or errors, exit 0. No physical Chromium execution or production changes.
 Inventory remains 47 of 53 original unsuccessful jobs independently
 passing; three Chromium and three Recife jobs, full Ygg and all 39
 CLM-R2 conditions remain open. Feature roadmap remains suspended.
+
+* v2967 — preserve secondary Chromium shutdown failures
+
+The shared stop! attempts both Browser and Playwright closure, but its
+structured exception discarded the second cause when both closures failed.
+Exercise simultaneous failure and ordinary single-failure/success paths
+with Playwright interface doubles. Before repair: 11 tests / 45 assertions,
+1 failure, zero errors, exit 1. Retain the first cause and resource labels
+and attach distinct secondary failures to the reported exception.
+
+Final direct JVM chromium-ownership-test and browser-gate-test together:
+20 tests / 101 assertions, zero failures or errors, exit 0. No production
+changes or physical Chromium execution. This improves failure diagnostics,
+not qualification of the original physical browser failures. Inventory
+remains 47 of 53 original jobs independently passing; three browser and
+three Recife jobs, full Ygg and all 39 general CLM-R2 conditions remain
+open. Feature roadmap remains suspended.

@@ -1,7 +1,7 @@
 (ns gesso.live.browser.chromium-ownership-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.live.browser.chromium :as chromium])
-  (:import [com.microsoft.playwright Browser BrowserContext JSHandle Page Tracing]
+  (:import [com.microsoft.playwright Browser BrowserContext JSHandle Page Playwright Tracing]
            [java.lang.ref WeakReference]
            [java.lang.reflect InvocationHandler Proxy]))
 
@@ -170,3 +170,32 @@
         (is (identical? a (.get ^WeakReference (first refs))))
         (is (identical? b (.get ^WeakReference (second refs))))))
     (is (not (contains? (chromium/diagnostics {:state state}) :instrumented-pages)))))
+
+(deftest stop-reports-all-resource-cleanup-failures-test
+  (let [calls (atom [])
+        browser-error (ex-info "browser close failed" {})
+        playwright-error (ex-info "driver close failed" {})
+        browser (interface-double Browser
+                                  {"close" (fn [] (swap! calls conj :browser) (throw browser-error))})
+        playwright (interface-double Playwright
+                                     {"close" (fn [] (swap! calls conj :playwright) (throw playwright-error))})
+        error (thrown-by #(chromium/stop! {:browser browser :playwright playwright}))]
+    (is (= [:browser :playwright] @calls))
+    (is (= :cleanup-failed (:error/kind (ex-data error))))
+    (is (= [:browser :playwright] (:resources (ex-data error))))
+    (is (identical? browser-error (ex-cause error)))
+    (is (= [playwright-error] (vec (.getSuppressed ^Throwable error))))))
+
+(deftest stop-preserves-single-failure-and-success-test
+  (let [calls (atom [])
+        failure (ex-info "driver close failed" {})
+        browser (interface-double Browser {"close" (fn [] (swap! calls conj :browser) nil)})
+        playwright (interface-double Playwright
+                                     {"close" (fn [] (swap! calls conj :playwright) (throw failure))})
+        error (thrown-by #(chromium/stop! {:browser browser :playwright playwright}))]
+    (is (= [:browser :playwright] @calls))
+    (is (= [:playwright] (:resources (ex-data error))))
+    (is (identical? failure (ex-cause error)))
+    (is (empty? (.getSuppressed ^Throwable error)))
+    (is (nil? (chromium/stop! {:browser browser})))
+    (is (= [:browser :playwright :browser] @calls))))

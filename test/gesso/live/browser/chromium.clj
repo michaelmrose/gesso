@@ -233,15 +233,18 @@
         (catch Throwable cause
           (swap! errors conj [:playwright cause]))))
     (when (seq @errors)
-      (let [[resource cause] (first @errors)]
-        (throw
-         (ex-info
-          (str "Gesso Chromium cleanup failed for " (count @errors)
-               " resource(s); first failure was " (name resource) ".")
-          {:error/type error-type
-           :error/kind :cleanup-failed
-           :resources (mapv first @errors)}
-          cause))))
+      (let [[resource cause] (first @errors)
+            failure (ex-info
+                     (str "Gesso Chromium cleanup failed for " (count @errors)
+                          " resource(s); first failure was " (name resource) ".")
+                     {:error/type error-type
+                      :error/kind :cleanup-failed
+                      :resources (mapv first @errors)}
+                     cause)]
+        (doseq [[_ secondary] (rest @errors)]
+          (when-not (identical? cause secondary)
+            (.addSuppressed ^Throwable failure secondary)))
+        (throw failure)))
     nil))
 
 (defn- consumer
