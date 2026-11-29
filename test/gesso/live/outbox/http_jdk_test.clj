@@ -3,7 +3,9 @@
             [gesso.live.outbox.http :as http]
             [gesso.live.outbox.http-jdk :as jdk]
             [manifold.stream :as stream])
-  (:import [java.net URI]
+  (:import [com.sun.net.httpserver Headers HttpExchange]
+           [java.io ByteArrayOutputStream]
+           [java.net URI]
            [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
            [java.nio.charset StandardCharsets]))
 
@@ -14,7 +16,9 @@
           :else (do (Thread/sleep 20) (recur (inc tries))))))
 
 (defn- request [base path]
-  (.build (HttpRequest/newBuilder (URI/create (str base path)))))
+  (-> (HttpRequest/newBuilder (URI/create (str base path)))
+      (.timeout (java.time.Duration/ofSeconds 10))
+      (.build)))
 
 (defn- cause [f]
   (try (f) nil
@@ -83,6 +87,37 @@
         (deliver release true)
         (.cancel response true)
         ((:stop! adapter) 2000)))))
+
+(deftest streaming-headers-are-flushed-before-first-producer-frame-test
+  ;; JDK 25 can buffer response headers until the output is flushed. Observe
+  ;; the adapter's explicit flush while the producer is still open and quiet.
+  (let [calls (atom [])
+        body (stream/stream 1)
+        flushed (promise)
+        headers (Headers.)
+        out (proxy [ByteArrayOutputStream] []
+              (flush []
+                (swap! calls conj :flush)
+                (deliver flushed true)))
+        exchange (proxy [HttpExchange] []
+                   (getRequestMethod [] "GET")
+                   (getResponseHeaders [] headers)
+                   (sendResponseHeaders [status length]
+                     (swap! calls conj [:headers status length]))
+                   (getResponseBody [] out))
+        writer (future (#'jdk/write-response! exchange
+                                             {:status 200 :headers {"content-type" "text/event-stream"}
+                                              :body body}
+                                             (atom false)))]
+    (try
+      (is (= true (deref flushed 2000 ::timeout)))
+      (is (= [[:headers 200 0] :flush] @calls))
+      (is (not (realized? writer)))
+      (is (not (stream/closed? body)))
+      (finally
+        (stream/close! body)
+        (when (= ::timeout (deref writer 3000 ::timeout))
+          (future-cancel writer))))))
 
 (deftest physical-jdk-stream-remains-active-until-response-source-closes-test
   (let [stream-body (stream/stream 4)

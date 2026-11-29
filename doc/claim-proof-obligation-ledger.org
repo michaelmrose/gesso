@@ -13108,3 +13108,24 @@ TLC regression added, unrun. No substitute backend used. This transport defect
 is not established as the cause of the original six failed jobs. Their physical
 TLC and Chromium qualification remains open, as do all 39 general CLM-R2
 conditions; no feature work resumed.
+
+* v2974 — flush quiet JDK streaming response headers
+
+User's OpenJDK 25.0.2 thread dump identifies a circular wait: the main
+thread is in HttpClient.send at http_jdk_test.clj:96, and the listener
+writer waits for the first producer frame at http_jdk.clj:68. The test
+publishes that frame only after receiving the response. Upstream JDK
+25.0.2 GA ExchangeImpl.sendResponseHeaders flushes only no-content
+responses; ServerImpl buffers raw output, and ChunkedOutputStream.flush
+flushes the underlying output even with no pending body bytes. Explicitly
+flush the streaming response after sending headers and before taking
+frames; do not introduce synthetic events or change ownership semantics.
+Add bounded test request deadlines and a quiet-producer regression that
+observes the actual adapter's explicit flush independently of the JDK.
+Before repair the new regression failed 2 of 4 assertions. After repair,
+http-jdk-test and http-listener-test passed together twice, 21 tests /
+228 assertions, zero failures/errors, OpenJDK 21, including the rerun
+on the exact reconstructed v2973 parent tree plus candidate changes.
+Physical JDK 25.0.2 and full Ygg execution still require confirmation.
+This addresses the reported hang directly; no unrelated qualification
+claims are advanced.

@@ -107,6 +107,9 @@
         (do
           (.sendResponseHeaders exchange status 0)
           (with-open [out (.getResponseBody exchange)]
+            ;; JDK 25 buffers response headers. Publish them before waiting
+            ;; for the first frame, which may depend on client connection.
+            (.flush out)
             (write-stream! body out stopping?)))
         :else
         (let [bytes (cond
