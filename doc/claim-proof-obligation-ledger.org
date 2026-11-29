@@ -12671,3 +12671,26 @@ host recovery, full Ygg and all 39 general CLM-R2 conditions remain open.
 Next: obtain a separate strict :dev:test:formal dependency archive and
 original browser results before attempting to qualify the blocked lanes.
 Feature roadmap remains suspended.
+
+* v2954 — qualify complete mapped-host recovery in one JVM
+
+The executable candidate tree matches published v2953 (tree
+ef317bf677fe3fc82a606eeb2070d16df74cb34d). Run the entire
+gesso.assurance.reference-mapped-host-recovery-test namespace with
+clojure.test/run-tests in a single OpenJDK 21.0.12.1 process, ordinary
+offline classpath, -Xmx1800m and -Xss2m. A temporary external timing
+wrapper delegates every test-var invocation to the original function;
+no test selection, fixture modification or timeout reduction.
+
+All 20 top-level test vars complete, with 27 reported test invocations
+(including nested invocations), 7150 passing assertions, zero failures
+or errors, exit 0. Managed successor recovery takes 170.5s, worker
+interleaved recovery 153.1s, observed recovery 104.9s, and reopen/copy
+recovery 70.5s. Actual configured worker polling is retained.
+
+This replaces the previous grouped-only mapped-host qualification with
+a complete independent single-process namespace pass. Inventory remains
+47 of 53 original unsuccessful jobs, now all 47 complete namespace
+passes. No production or test changes. Six browser/Recife jobs, full
+Ygg qualification and all 39 general CLM-R2 conditions remain open.
+Feature roadmap remains suspended.
