@@ -12547,3 +12547,36 @@ outstanding. All 39 general CLM-R2 conditions remain open. Feature roadmap
 suspended. Next v2950: investigate browser continuity-slot regression
 and independently retest the available browser-related lanes without
 bypassing the browser execution restrictions.
+
+* v2950 — align continuity fixture with managed acquisition
+
+The v2930 browser runtime report aborts with a missing beforeSwap slot
+and nil request generation. Inspect the adapter-backed DOM integration
+fixture: its replaceable child id is not the logical fragment id required
+by primary-target, its events omit the physical target and send observation,
+and its HTMX seam predates exact managed trigger grants. Preserve the
+production checks. Use a canonical direct-child primary with explicit
+innerHTML mode and a nested continuity target whose tag can change.
+Dispatch the actual generated trigger detail, carry its target and grant
+through configuration and binding, observe beforeSend, and provide passive
+response headers, serverResponse and the same primary identity at swap.
+Retain the real DOM continuity focus/value/caret and nonmonotone-authority
+checks, assert that a foreign physical swap target creates no slot, and
+check that completion without adoption retains all unsatisfied progression
+requirements while modeled adoption clears debt. No production changes.
+
+Direct OpenJDK 21 CLJS compilation of the modified integration namespace
+and a selected browser runner with Closure simple optimizations exits 0
+(27 seconds, preload warning). Fresh Node CLJS compilation and execution
+of complete browser core, adapter and shell namespaces exits 0: 175 tests /
+1963 assertions, zero failures/errors. The official Chromium navigation
+preflight exits 1 with :managed-navigation-block (ERR_BLOCKED_BY_ADMINISTRATOR).
+No policy bypass, real browser test execution or claim that the reported
+continuity failure has been experimentally eliminated. The corrected DOM
+fixture is compiled but its physical behavior remains unqualified.
+
+Inventory unchanged: 47 of 53 original jobs covered independently (mapped
+host recovery in groups); six remain unqualified, including three Recife
+and three browser jobs. Full Ygg and all 39 general CLM-R2 obligations remain
+open. Next v2951: inspect the competing automatic acquisition regression;
+preserve unadopted progression debt and exact coordinator-grant checks.

@@ -72,6 +72,7 @@
          value (js-obj)]
      (aset value "id" id)
      (aset value "status" status)
+     (aset value "getAllResponseHeaders" (constantly ""))
      (aset value "abort"
            (fn []
              (reset! aborted? true)
@@ -109,6 +110,10 @@
                (element
                 "section"
                 {core/fragment-attribute fragment-id
+                 :hx-get "/fragment"
+                 :hx-trigger core/refresh-event-name
+                 :hx-target (str "#" fragment-id)
+                 :hx-swap "innerHTML"
                  continuity/continuity-attr "true"
                  continuity/continuity-fragment-attr-key target-id
                  continuity/continuity-config-attr-key
@@ -117,12 +122,18 @@
                    :preserve {:inputs true
                               :focus true}
                    :boxes [{:type "details-open"}]})}))
-         target (append! root (element target-tag {:id target-id}))
+         ;; The canonical direct child survives innerHTML replacement. The
+         ;; continuity target is its replaceable descendant, whose tag may
+         ;; change without changing the primary acquisition target identity.
+         primary (append! root (element "div" {:id fragment-id}))
+         target (append! primary (element target-tag {:id target-id}))
          summary (append! target (text! (element "summary") "old server"))
          input (append! target (element "input" {:id (str target-id "-input")
-                                                 :type "text"}))]
+                                                 :type "text"
+                                                 :value "server old"}))]
      (set! (.-value input) "server old")
      {:root root
+      :primary primary
       :fragment-id fragment-id
       :target-id target-id
       :target target
@@ -135,7 +146,8 @@
         summary (append! target (text! (element "summary") text))
         input (append! target (element "input"
                                        {:id (str (:target-id fixture) "-input")
-                                        :type "text"}))]
+                                        :type "text"
+                                        :value value}))]
     (set! (.-value input) value)
     {:target target
      :summary summary
@@ -191,22 +203,26 @@
                      request (assoc (xhr (str "xhr-" request-number))
                                     :headers (js-obj))
                      fragment-id (core/fragment-id-from-root root)
-                     config-event
-                     (lifecycle-event!
-                      root
-                      "htmx:configRequest"
-                      #js {:elt root
-                           :headers (:headers request)})]
+                     primary (.getElementById js/document fragment-id)
+                     trigger (lifecycle-event! root name detail)
+                     config #js {:elt root
+                                 :target primary
+                                 :triggeringEvent trigger
+                                 :headers (:headers request)}
+                     request-detail #js {:elt root
+                                         :target primary
+                                         :requestConfig config
+                                         :xhr (:xhr request)}]
                  (swap! current-xhrs assoc fragment-id request)
-                 ;; HTMX configures the physical request before beforeRequest.
-                 ;; If Gesso fails that last configuration boundary closed, the
-                 ;; fixture must not fabricate a later network lifecycle event.
-                 (when-not (.-defaultPrevented config-event)
-                   (lifecycle-event!
-                    root
-                    "htmx:beforeRequest"
-                    #js {:elt root
-                         :xhr (:xhr request)}))))
+                 ;; Preserve the real trigger's exact adapter-issued grant,
+                 ;; target and synchronous send observation. Cancelled lifecycle
+                 ;; stages cannot be followed by fabricated physical callbacks.
+                 (when-not (.-defaultPrevented trigger)
+                   (let [configured (lifecycle-event! root "htmx:configRequest" config)]
+                     (when-not (.-defaultPrevented configured)
+                       (let [bound (lifecycle-event! root "htmx:beforeRequest" request-detail)]
+                         (when-not (.-defaultPrevented bound)
+                           (lifecycle-event! root "htmx:beforeSend" request-detail))))))))
              true))
      (let [core-runtime
            (core/create
@@ -346,11 +362,16 @@
   ([host fixture]
    (before-swap! host fixture nil))
   ([host fixture authoritative]
+   (before-swap! host fixture authoritative (.-innerHTML (:primary fixture))))
+  ([host fixture authoritative response]
    (let [xhr (current-xhr host (:fragment-id fixture))
-         detail (js-obj)]
-     (aset detail "elt" (:root fixture))
-     (aset detail "xhr" xhr)
-     (aset detail "shouldSwap" true)
+         detail #js {:elt (:root fixture)
+                     :target (:primary fixture)
+                     :xhr xhr
+                     :shouldSwap true
+                     :serverResponse response}]
+     (is (false? (.-defaultPrevented
+                  (lifecycle-event! (:root fixture) "htmx:beforeOnLoad" detail))))
      (when authoritative
        (aset detail "authoritative" (clj->js authoritative)))
      {:detail detail
@@ -365,6 +386,7 @@
      (:root fixture)
      "htmx:afterSwap"
      #js {:elt (:root fixture)
+          :target (:primary fixture)
           :xhr xhr})))
 
 (defn- local-once
@@ -474,16 +496,17 @@
                 (progression.http/decode-request-progression
                  (aget headers-a progression.http/request-header-name))))
 
-         ;; Completing A synchronously promotes one new refresh generation.
-         ;; host-fixture then drives configRequest before beforeRequest for B.
+         ;; Transport completion without a swap does not discharge A. The
+         ;; queued successor must retain A as well as B and C.
          (complete-request! host fixture)
-         (let [expected (progression/compose requirement-b requirement-c)
+         (let [expected (progression/compose requirement-a requirement-b requirement-c)
                request-b (request-record host (:root fixture))]
            (is (= "request-2" (:request-id request-b)))
-           (is (= #{requirement-b requirement-c}
+           (is (= #{requirement-a requirement-b requirement-c}
                   (:requirements request-b)))
            (is (= expected (current-progression host "fragment-a")))
-           (is (= (into (:bases requirement-b) (:bases requirement-c))
+           (is (= (into (:bases requirement-a)
+                        (concat (:bases requirement-b) (:bases requirement-c)))
                   (:bases expected)))
            (is (invariant-clean? host))))))))
 
@@ -514,7 +537,8 @@
                       [:queued-requirements])))
        (complete-request! host fixture)
        (is (= 2 (count @(:triggers host))))
-       (is (= #{(requirement :basis/b)
+       (is (= #{(requirement :basis/a)
+                (requirement :basis/b)
                 (requirement :basis/c)}
               (:requirements (request-record host (:root fixture)))))
        (is (= #{}
@@ -546,6 +570,25 @@
 ;; Actual DOM replacement + continuity + authority
 ;; =============================================================================
 
+(deftest managed-swap-requires-the-exact-physical-primary-target-test
+  (with-host*
+   (fn [host]
+     (let [fixture (fragment-tree! (:sandbox host) "fragment-a")]
+       (core/notify-fragment! (:core host) "fragment-a" (requirement :basis/a))
+       (let [record (request-record host (:root fixture))
+             detail #js {:elt (:root fixture)
+                         :target (:target fixture)
+                         :xhr (current-xhr host "fragment-a")
+                         :shouldSwap true
+                         :serverResponse (.-innerHTML (:primary fixture))}
+             event (lifecycle-event! (:root fixture) "htmx:beforeSwap" detail)]
+         (is (some? (:request-generation record)))
+         (is (true? (.-defaultPrevented event)))
+         (is (false? (aget detail "shouldSwap")))
+         (is (= record (request-record host (:root fixture))))
+         (is (empty? (:continuity (core/state (:core host)))))
+         (is (invariant-clean? host)))))))
+
 (deftest authoritative-swap-can-change-target-root-tag-and-preserve-local-state-test
   (async done
     (let [host (host-fixture!)
@@ -555,12 +598,13 @@
       (.focus (:input fixture))
       (.setSelectionRange (:input fixture) 2 6 "forward")
       (core/notify-fragment! (:core host) "fragment-a" (requirement :basis/a))
-      (let [{:keys [event detail]}
+      (let [replacement (replacement-target fixture "article" "new server" "server new")
+            {:keys [event detail]}
             (before-swap!
              host fixture
              {:scope "request/a"
-              :basis "basis/a"})
-            replacement (replacement-target fixture "article" "new server" "server new")
+              :basis "basis/a"}
+             (.-outerHTML (:target replacement)))
             slot-token (continuity-slot-token host fixture)
             completion
             (await-transition!
@@ -568,7 +612,9 @@
              #(continuity-completed-transition? slot-token %))]
         (is (false? (.-defaultPrevented event)))
         (is (true? (aget detail "shouldSwap")))
-        (.replaceWith (:target fixture) (:target replacement))
+        ;; The response is admitted as innerHTML of the canonical primary.
+        ;; Install that exact child while preserving the owning target object.
+        (.replaceChildren (:primary fixture) (:target replacement))
         (after-swap! host fixture)
         (complete-request! host fixture)
         (.then
@@ -581,12 +627,15 @@
                      :slot-id (:slot-id slot-token)
                      :slot-generation (:slot-generation slot-token)}
                     (:event transition)))
+             (is (identical? (:primary fixture)
+                             (.getElementById js/document "fragment-a")))
              (is (= "ARTICLE" (.-tagName (:target replacement))))
              (is (= "new server" (.-textContent (:summary replacement))))
              (is (= "user edit" (.-value (:input replacement))))
              (is (identical? (:input replacement) (.-activeElement js/document)))
              (is (= 2 (.-selectionStart (:input replacement))))
              (is (= 6 (.-selectionEnd (:input replacement))))
+             (is (empty? (:queued-requirements (fragment-state host "fragment-a"))))
              (is (= {:basis "basis/a"}
                     (adapter/authoritative-frontier
                      (core/state (:core host))
@@ -618,6 +667,7 @@
             (await-transition!
              host
              #(continuity-completed-transition? slot-token %))]
+        (set! (.-innerHTML (:primary fixture)) (.-innerHTML (:primary fixture)))
         (after-swap! host fixture)
         (complete-request! host fixture)
         (.then
