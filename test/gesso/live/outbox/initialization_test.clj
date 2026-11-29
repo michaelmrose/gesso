@@ -651,19 +651,22 @@
 (deftest history-refuses-a-valid-time-discontinuity-between-transactions
   (let [admission (admission!)
         seed [[:put-docs :requests {:xt/id "r1" :item-count 0}]]
-        config {:admission admission :initializer seed :observe! identity}]
-    (with-open [node (xtn/start-node {})]
+        config {:admission admission :initializer seed :observe! identity}
+        t (java.time.Instant/parse "2026-01-01T00:00:00Z")
+        clock (java.time.Clock/fixed t java.time.ZoneOffset/UTC)]
+    (with-open [node (xtn/start-node {:log [:in-memory {:instant-src clock}]})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
           (policy/activate-policy! writer)
           (let [handle (xtdb/adapter-connectable! node)
-                scheduled (.plusSeconds (java.time.Instant/now) 5)
+                scheduled (.plusSeconds t 5)
                 key (byte-array 32)]
             ;; Deliberate raw writer bypass. At the first ledger sample the
             ;; scheduled row is not yet valid, but its retained write is refused.
             (xt/execute-tx node [[:put-docs {:into :requests :valid-from scheduled}
-                                 {:xt/id "r1" :item-count -1}]])
+                                 {:xt/id "r1" :item-count -1}]]
+                           {:system-time (.plusSeconds t 1)})
             (let [prefix (history/audit-chunk! handle admission 8)
                   sealed (history/seal-checkpoint! handle admission (:checkpoint prefix) key "sampled-v2")
                   cursor (history/restore-checkpoint! handle admission sealed key "sampled-v2")
@@ -677,9 +680,7 @@
               (is (= :historical-stutter-contains-write (get-in prefix [:first-unclassified :reason])))
               ;; An unrelated transaction does not change the selected rows
               ;; at its own clock, but valid-time advancement changed them.
-              (let [remaining (.toMillis (java.time.Duration/between (java.time.Instant/now) scheduled))]
-                (when (>= remaining 0) (Thread/sleep (+ 100 remaining))))
-              (xt/execute-tx node [["ASSERT TRUE"]])
+              (xt/execute-tx node [["ASSERT TRUE"]] {:system-time (.plusSeconds t 10)})
               (let [extended (history/audit-chunk! handle admission 8 cursor)
                     whole (history/audit! handle admission 8)]
                 (is (= :unclassified-steps (:status extended)))
@@ -692,26 +693,27 @@
 (deftest history-refuses-transient-valid-time-changes-with-equal-endpoints
   (let [admission (admission!)
         seed [[:put-docs :requests {:xt/id "r1" :item-count 0}]]
-        config {:admission admission :initializer seed :observe! identity}]
-    (with-open [node (xtn/start-node {})]
+        config {:admission admission :initializer seed :observe! identity}
+        t (java.time.Instant/parse "2026-01-01T00:00:00Z")
+        clock (java.time.Clock/fixed t java.time.ZoneOffset/UTC)]
+    (with-open [node (xtn/start-node {:log [:in-memory {:instant-src clock}]})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
           (policy/activate-policy! writer)
           (let [handle (xtdb/adapter-connectable! node)
-                start (.plusSeconds (java.time.Instant/now) 5)
+                start (.plusSeconds t 5)
                 end (.plusSeconds start 1)]
             (xt/execute-tx node [[:put-docs {:into :requests :valid-from start :valid-to end}
-                                 {:xt/id "r1" :item-count -1}]])
+                                 {:xt/id "r1" :item-count -1}]]
+                           {:system-time (.plusSeconds t 1)})
             (let [prefix (history/audit-chunk! handle admission 8)
                   key (byte-array 32)
                   sealed (history/seal-checkpoint! handle admission (:checkpoint prefix) key "interior-v3")
                   cursor (history/restore-checkpoint! handle admission sealed key "interior-v3")]
               (is (= [:unclassified] (mapv :classification (:steps prefix))))
               (is (= :historical-stutter-contains-write (get-in prefix [:first-unclassified :reason])))
-              (let [remaining (.toMillis (java.time.Duration/between (java.time.Instant/now) end))]
-                (when (>= remaining 0) (Thread/sleep (+ 100 remaining))))
-              (xt/execute-tx node [["ASSERT TRUE"]])
+              (xt/execute-tx node [["ASSERT TRUE"]] {:system-time (.plusSeconds t 10)})
               (let [extended (history/audit-chunk! handle admission 8 cursor)
                     whole (history/audit! handle admission 8)]
                 (is (= :unclassified-steps (:status extended)))

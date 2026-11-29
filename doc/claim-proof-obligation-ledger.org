@@ -13524,3 +13524,24 @@ remains unreplicated; no speculative repair or proof promotion. No
 production changes. Strict browser, issued history signing and full Ygg
 qualification remain outstanding; intermittent host timeout cause remains
 unidentified.
+
+* v2993 — remove wall-clock races from valid-time history fixtures
+
+The two initialization history regressions schedule a valid-time boundary
+five seconds after Instant/now and require the preceding physical write
+to arrive before it. A delayed submission under load can invalidate that
+fixture premise; sleeping until the boundary also adds unnecessary test
+latency. Use the pinned XTDB in-memory log's instant-src with a fixed
+clock for initialization, explicit absolute system times at t+1 and t+10
+for the two physical writes, and unchanged valid-time boundaries at t+5
+(and t+6 for the transient case). Keep real XTDB execution, installed
+writer policy, retained history, authenticated cursor restoration, and all
+original refusal and composition assertions. No global timezone override,
+production changes or extended deadlines. On supplied OpenJDK 25.0.2,
+Pacific parent TZ, both affected test vars pass 2 tests / 16 assertions,
+zero failures/errors, exit 0. An initial var-only runner invocation loaded
+unrelated Recife namespaces and stopped on the missing optional dependency;
+namespace plus var selection ran the intended tests. The complete namespace
+was not rerun. This is a source-established fixture race repair, not a
+reproduction or causal diagnosis of the prior intermittent initialization
+error. Full Ygg and other outstanding qualification remain open.
