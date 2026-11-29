@@ -14,6 +14,7 @@
     BrowserContext
     BrowserType$LaunchOptions
     ConsoleMessage
+    JSHandle
     Page
     Playwright
     Playwright$CreateOptions
@@ -492,17 +493,19 @@
    already captured by the page's BrowserContext. This prevents a real runtime
    failure from degrading into an opaque downstream wait timeout."
   ([^Page page expression]
-   (try
-     (.waitForFunction page (str expression))
-     page
-     (catch TimeoutError cause
-       (wait-timeout! page expression cause))))
+   (let [handle (try
+                  (.waitForFunction page (str expression))
+                  (catch TimeoutError cause
+                    (wait-timeout! page expression cause)))]
+     (.dispose ^JSHandle handle)
+     page))
   ([^Page page expression argument]
-   (try
-     (.waitForFunction page (str expression) argument)
-     page
-     (catch TimeoutError cause
-       (wait-timeout! page expression cause)))))
+   (let [handle (try
+                  (.waitForFunction page (str expression) argument)
+                  (catch TimeoutError cause
+                    (wait-timeout! page expression cause)))]
+     (.dispose ^JSHandle handle)
+     page)))
 
 (defn diagnostics
   "Returns observable diagnostics while hiding harness bookkeeping."

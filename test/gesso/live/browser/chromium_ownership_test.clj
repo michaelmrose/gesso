@@ -1,7 +1,7 @@
 (ns gesso.live.browser.chromium-ownership-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.live.browser.chromium :as chromium])
-  (:import [com.microsoft.playwright Browser BrowserContext Page Tracing]
+  (:import [com.microsoft.playwright Browser BrowserContext JSHandle Page Tracing]
            [java.lang.reflect InvocationHandler Proxy]))
 
 (defn- interface-double [^Class interface dispatch]
@@ -96,3 +96,26 @@
     (is (= [:crash] @calls))
     (.close ^Page page)
     (is (= [:crash :close] @calls))))
+
+(deftest successful-waits-release-returned-js-handles-test
+  (let [calls (atom [])
+        handles (atom 0)
+        page (interface-double
+              Page
+              {"waitForFunction" (fn [& args]
+                                   (let [id (swap! handles inc)]
+                                     (swap! calls conj [:wait id (vec args)])
+                                     (interface-double
+                                      JSHandle
+                                      {"dispose" (fn [] (swap! calls conj [:dispose id]) nil)})))})]
+    (is (identical? page (chromium/wait-for-js! page "() => true")))
+    (is (identical? page (chromium/wait-for-js! page "x => x" "value")))
+    (is (= [[:wait 1 ["() => true"]] [:dispose 1]
+            [:wait 2 ["x => x" "value"]] [:dispose 2]] @calls))))
+
+(deftest wait-handle-disposal-failure-is-not-silenced-test
+  (let [failure (ex-info "handle disposal failed" {})
+        handle (interface-double JSHandle {"dispose" (fn [] (throw failure))})
+        page (interface-double Page {"waitForFunction" (constantly handle)})]
+    (is (identical? failure (thrown-by #(chromium/wait-for-js! page "true"))))
+    (is (identical? failure (thrown-by #(chromium/wait-for-js! page "x => x" true))))))

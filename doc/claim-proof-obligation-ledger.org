@@ -12886,3 +12886,19 @@ itself. No production changes or physical browser qualification. Inventory
 remains 47 of 53 original unsuccessful jobs independently passing; three
 browser and three Recife jobs, full Ygg and all 39 general CLM-R2 conditions
 remain open. Feature roadmap remains suspended.
+
+* v2964 — release Playwright wait result handles
+
+Both wait-for-js! arities discarded the JSHandle returned by
+Page.waitForFunction. Add interface-level regressions for disposal of
+both handles and propagation of disposal failures: before repair,
+7 tests / 22 assertions, 3 failures, zero errors, exit 1. Dispose each
+successful result before returning the page. Keep the existing predicate
+timeout diagnostic boundary around the wait itself, not disposal.
+
+Direct JVM chromium-ownership-test and browser-gate-test together:
+16 tests / 78 assertions, zero failures or errors, exit 0. No physical
+Chromium execution or production changes. Inventory remains 47 of 53
+original jobs independently passing; three browser and three Recife
+jobs, full Ygg and all 39 general CLM-R2 conditions remain open.
+Feature roadmap remains suspended.
