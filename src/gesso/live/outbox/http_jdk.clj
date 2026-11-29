@@ -68,8 +68,10 @@
             frame (deref pending 500 ::pending)]
         (when-not @stopping?
           (cond
-            (= ::pending frame) (when-not (stream/closed? body)
-                                  (recur pending))
+            ;; A closed sink can still have a delivered or buffered frame,
+            ;; and a source-only view has no sink-side closed? operation.
+            ;; Only the take's terminal value establishes end of stream.
+            (= ::pending frame) (recur pending)
             (nil? frame) nil
             :else (do
                     (let [bytes (if (bytes? frame)

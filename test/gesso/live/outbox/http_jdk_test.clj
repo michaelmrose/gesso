@@ -151,6 +151,64 @@
         (stream/close! stream-body)
         ((:stop! adapter) 2000)))))
 
+(deftest quiet-source-only-response-delivers-next-frame-test
+  ;; Ring can return a source-only Manifold view. It is a valid response
+  ;; stream, but it has no sink-side isClosed method.
+  (let [body (stream/stream 1)
+        adapter (jdk/start!
+                 (fn [_] {:status 200 :headers {"content-type" "text/event-stream"}
+                          :body (stream/source-only body)}) {})
+        client (HttpClient/newHttpClient)
+        pending (.sendAsync client (request (:base-url adapter) "/sse")
+                            (HttpResponse$BodyHandlers/ofString))
+        frame "event: live-update\ndata: after-idle\n\n"]
+    (try
+      (is (eventual #(pos? (:pending-takes (stream/description body)))))
+      (Thread/sleep 750) ; longer than the adapter's 500ms quiet poll
+      (is (not (stream/closed? body)))
+      (is (= 1 (:pending-takes (stream/description body))))
+      (is (true? (deref (stream/put! body frame) 2000 false)))
+      (stream/close! body)
+      (let [response (.get pending 5 java.util.concurrent.TimeUnit/SECONDS)]
+        (is (= 200 (.statusCode response)))
+        (is (= frame (.body response))))
+      (is (eventual #(zero? ((:active-count adapter)))))
+      (finally
+        (stream/close! body)
+        (.cancel pending true)
+        ((:stop! adapter) 2000)
+        (.shutdownNow client)))))
+
+(deftest final-frame-racing-quiet-poll-is-not-discarded-test
+  ;; Force a legal interleaving: a real Manifold take times out, then a
+  ;; producer satisfies it and closes before the writer processes timeout.
+  (let [body (stream/stream 1)
+        frame "event: live-update\ndata: final\n\n"
+        output (ByteArrayOutputStream.)
+        accepted (atom nil)
+        injected? (atom false)
+        controlled (reify
+                     manifold.stream.core.IEventSource
+                     (take [_ default-val _blocking?]
+                       (let [pending (stream/take! body default-val)]
+                         (reify clojure.lang.IBlockingDeref
+                           (deref [_ millis timeout-value]
+                             (let [result (deref pending millis timeout-value)]
+                               (when (and (= timeout-value result)
+                                          (compare-and-set! injected? false true))
+                                 (reset! accepted (deref (stream/put! body frame) 1000 false))
+                                 (stream/close! body))
+                               result)))))
+                     manifold.stream.core.IEventSink
+                     (isClosed [_] (stream/closed? body)))]
+    (try
+      (#'jdk/write-stream! controlled output (atom false))
+      (is @injected?)
+      (is (true? @accepted))
+      (is (stream/closed? body))
+      (is (= frame (.toString output StandardCharsets/UTF_8)))
+      (finally (stream/close! body)))))
+
 (deftest physical-jdk-validates-before-opening-listener-test
   (doseq [[options expected] [[{:port -1} :invalid-port]
                               [{:port 65536} :invalid-port]

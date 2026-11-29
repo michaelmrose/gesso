@@ -13330,3 +13330,24 @@ This is a related reproduced fixture defect, not an additional v2973
 unsuccessful job. Inventory remains 30 of 31 independently passing;
 strict browser restart and full Ygg remain outstanding. Feature work
 remains suspended.
+
+* v2984 — retain pending JDK response reads until terminal completion
+
+The production JDK writer already retains its pending Manifold take, but
+checks sink closure after deref timeout. A source-only view has no sink
+isClosed operation; a producer can also satisfy the pending take and
+close after the timeout but before the writer checks closure. Reproduce
+both cases on the exact v2983 tree and supplied JDK 25.0.2: a real loopback
+source-only response closes during idle polling, and a controlled legal
+interleaving with an actual Manifold take loses the accepted final frame.
+Before repair: 2 tests, 11 assertions, 5 failures, zero errors, exit 1.
+Retain the pending take on timeout irrespective of sink closure; only its
+terminal result or explicit listener cancellation retires the writer.
+The production change preserves stop checks and stream ownership.
+On the final candidate, complete http-jdk-test and http-listener-test
+namespaces pass 23 tests / 239 assertions, zero failures/errors, exit 0,
+with Pacific host TZ and UTC JVM settings. No production receipt or
+browser convergence claim. This is a separately reproduced defect, not
+an additional qualified v2973 job. Inventory remains 30 of 31 original
+unsuccessful jobs independently passing; physical browser restart and
+full Ygg remain outstanding. Feature work remains suspended.
