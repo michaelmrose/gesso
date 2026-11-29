@@ -82,7 +82,8 @@
 
 (defn- report! [output phase fields]
   (spit output (pr-str (assoc fields :phase phase
-                                    :pid (.pid (java.lang.ProcessHandle/current))))))
+                                    :pid (.pid (java.lang.ProcessHandle/current))
+                                    :default-zone (str (java.time.ZoneId/systemDefault))))))
 
 (defn- crash! [root output]
   (session/with-session-policy!
@@ -193,7 +194,7 @@
       (.printStackTrace e)
       (System/exit 1))))
 
-(defn- child! [^Path root phase expected-exit]
+(defn- child! [^Path root phase expected-exit zone]
   (let [output (.resolve root (str phase ".edn"))
         log (.resolve root (str phase ".log"))
         cmd [(str (System/getProperty "java.home") "/bin/java") "-Xmx1024m"
@@ -204,6 +205,7 @@
              phase (str root) (str output)]
         builder (doto (ProcessBuilder. (into-array String cmd))
                   (.redirectErrorStream true) (.redirectOutput (.toFile log)))
+        _ (.put (.environment builder) "TZ" zone)
         child (.start builder)]
     (try
       (let [finished? (.waitFor child 100 TimeUnit/SECONDS)
@@ -223,10 +225,12 @@
   (let [root (Files/createTempDirectory "gesso-reservation-hard-restart-"
                                        (make-array java.nio.file.attribute.FileAttribute 0))]
     (try
-      (let [a (child! root "crash" halt-code)
-            b (child! root "recover" 0)
-            c (child! root "verify" 0)]
+      (let [a (child! root "crash" halt-code "America/Los_Angeles")
+            b (child! root "recover" 0 "Asia/Kolkata")
+            c (child! root "verify" 0 "Asia/Tokyo")]
         (is (= [:crash :recover :verify] (mapv :phase [a b c])))
+        (is (= ["America/Los_Angeles" "Asia/Kolkata" "Asia/Tokyo"]
+               (mapv :default-zone [a b c])))
         (is (every? integer? (map :pid [a b c])))
         (is (= 3 (count (set (map :pid [a b c])))))
         (is (uuid? (:intent-id a)))

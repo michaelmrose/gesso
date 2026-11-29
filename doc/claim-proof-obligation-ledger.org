@@ -13505,3 +13505,22 @@ promotion. This selected successful run does not establish the cause
 or absence of intermittent host timeout or initialization failures.
 Strict browser, other restart launchers and full Ygg qualification
 remain outstanding.
+
+* v2992 — qualify protected Reservation restart across JVM timezones
+
+Extend the existing Reservation proving application hard-halt regression
+through its real protected HTTP command, synchronous Live SSE frame,
+managed recovery and terminal reopen. Reuse one durable XTDB store across
+Los Angeles, Kolkata and Tokyo child JVMs; set TZ per child and assert the
+actual reported ZoneId for all phases. Preserve the original distinct PID,
+intent identity, lease replacement, receipt, revision, frame and no-resend
+assertions. On supplied OpenJDK 25.0.2 with Pacific parent TZ and no
+user.timezone override, the physical-single-node-restart-test namespace
+passes 1 test / 14 assertions, zero failures or errors, exit 0. Independently
+rerun the complete outbox initialization-test namespace at the exact v2991
+baseline in the same parent timezone: 26 tests / 699 assertions, zero
+failures or errors, exit 0. The previously reported intermittent error
+remains unreplicated; no speculative repair or proof promotion. No
+production changes. Strict browser, issued history signing and full Ygg
+qualification remain outstanding; intermittent host timeout cause remains
+unidentified.
