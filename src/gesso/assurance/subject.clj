@@ -22,7 +22,8 @@
   (:require [clojure.set :as set]
             [gesso.assurance.claim :as claim])
   (:import (java.nio.charset StandardCharsets)
-           (java.security MessageDigest)))
+           (java.security MessageDigest)
+           (java.util HashMap HexFormat)))
 
 (def identity-type :gesso.assurance.subject/unadmitted-identity)
 (def identity-version 1)
@@ -64,13 +65,22 @@
     (.append out ";")
     (.toString out)))
 
+(defn- keyword-token [^HashMap tokens value]
+  ;; This cache lives for one encoding only. Every occurrence still consumes
+  ;; its own node budget and is subject to the same depth and collision checks.
+  (or (.get tokens value)
+      (let [encoded (str "K" (if-let [ns (namespace value)] (text-token ns) "n;")
+                         (text-token (name value)))]
+        (.put tokens value encoded)
+        encoded)))
+
 (defn- encode-value
   "Encode a narrowly defined EDN value; never invoke application callbacks.
-   An atom budget and depth bound prevent unbounded accidental structures."
-  [value path depth budget]
+   A local budget and depth bound prevent unbounded accidental structures."
+  [value path depth budget tokens]
   (when (> depth max-depth)
     (subject-error! :depth-limit {:at path :maximum max-depth}))
-  (when (> (swap! budget inc) max-nodes)
+  (when (> (vswap! budget inc) max-nodes)
     (subject-error! :size-limit {:at path :maximum max-nodes}))
   (cond
     (nil? value) "n;"
@@ -79,17 +89,20 @@
     (integer? value) (str "i" (bigint value) ";")
     (string? value) (str "S" (text-token value))
     (keyword? value)
-    (str "K" (if-let [ns (namespace value)] (text-token ns) "n;")
-         (text-token (name value)))
+    (keyword-token tokens value)
     (vector? value)
-    (str "V" (count value) "["
-         (apply str (map-indexed
-                     (fn [index item]
-                       (encode-value item (conj path index) (inc depth) budget))
-                     value))
-         "]")
+    (let [out (StringBuilder.)]
+      (.append out "V")
+      (.append out (int (count value)))
+      (.append out "[")
+      (reduce-kv (fn [^StringBuilder acc index item]
+                   (.append acc ^String (encode-value item (conj path index)
+                                                      (inc depth) budget tokens)))
+                 out value)
+      (.append out "]")
+      (.toString out))
     (set? value)
-    (let [items (mapv #(encode-value % (conj path :set-element) (inc depth) budget)
+    (let [items (mapv #(encode-value % (conj path :set-element) (inc depth) budget tokens)
                       value)
           ordered (sort items)]
       (when-not (= (count items) (count (distinct ordered)))
@@ -97,25 +110,30 @@
       (str "T" (count items) "[" (apply str ordered) "]"))
     (and (map? value) (not (record? value)))
     (let [items (mapv (fn [[k v]]
-                        [(encode-value k (conj path :map-key) (inc depth) budget)
-                         (encode-value v (conj path k) (inc depth) budget)])
+                        [(encode-value k (conj path :map-key) (inc depth) budget tokens)
+                         (encode-value v (conj path k) (inc depth) budget tokens)])
                       value)
           ordered (sort-by first items)
           keys* (map first ordered)]
       (when-not (= (count items) (count (distinct keys*)))
         (subject-error! :normalized-collision {:at path :collection :map}))
       (str "M" (count items) "["
-           (apply str (map (fn [[k v]] (str k v)) ordered)) "]"))
+           (let [out (StringBuilder.)]
+             (doseq [[k v] ordered]
+               (.append out ^String k)
+               (.append out ^String v))
+             (.toString out)) "]"))
     :else
     (subject-error! :unsupported-interface-value
                     {:at path :value-type (some-> value class str)})))
 
 (defn- canonical-string
   [subject]
-  (let [budget (atom 0)
+  (let [budget (volatile! 0)
+        tokens (HashMap.)
         result (str "GESSO-ASSURANCE-SUBJECT-IDENTITY-V1:"
                     (encode-value {:format canonical-format :subject subject}
-                                  [] 0 budget))]
+                                  [] 0 budget tokens))]
     (when (> (count result) max-canonical-chars)
       (subject-error! :canonical-size-limit
                       {:size (count result) :maximum max-canonical-chars}))
@@ -125,7 +143,7 @@
   [^String canonical]
   (let [digest (.digest (MessageDigest/getInstance "SHA-256")
                         (.getBytes canonical StandardCharsets/US_ASCII))]
-    (apply str (map #(format "%02x" (bit-and (int %) 0xff)) digest))))
+    (.formatHex (HexFormat/of) digest)))
 
 (defn describe-subject
   "Build an UNADMITTED semantic-subject identity.

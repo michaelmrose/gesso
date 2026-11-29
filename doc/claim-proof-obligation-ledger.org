@@ -13610,3 +13610,28 @@ argument correspondence, not real Shard option parsing or native Ygg.
 The other unsuccessful v2992 job, mapped-host recovery, timed out at
 900000ms; its captured stack indicates active assurance computation.
 That timeout remains open; feature work suspended pending its repair.
+
+* v2997 — reduce canonical subject encoding allocation
+
+The v2992 mapped-host timeout dump sampled active canonical subject
+encoding during proof revalidation. Profile the v2996 explicit Refresh
+scenario on supplied OpenJDK 25.0.2 with JFR profile settings: 191 of
+2551 main-thread execution samples include subject encoding functions.
+Reuse immutable keyword tokens only within one canonicalization, use a
+local volatile node budget, append vector elements and sorted map pairs
+without intermediate concatenation, and use lowercase JDK HexFormat for
+the SHA-256 digest. No change to canonical-v1 bytes, sorting, collision
+rejection, depth/node/size limits, authority checks or proof revalidation.
+A 100-row mixed subject agrees with the previous encoder, with a fixed
+fingerprint regression and repeated-keyword limit controls. Three warmed
+250-description batches in one JVM: old 0.550/0.500/0.473s, new
+0.244/0.249/0.241s. Subject namespace 17 tests / 181 assertions; adjacent
+admission, dependency, induction-dependency and transition namespaces
+92 / 2303. Actual source-owned explicit Refresh before and after each
+pass 1 / 123. JFR wall time 58.03s before, 68.37s after with concurrent
+local tests, 53.88s after in isolation. All these runs exit 0 with no
+failures/errors. The microbenchmark shows reduced encoding cost; the
+single isolated scenario comparison does not establish a general speedup.
+The complete mapped-host namespace and Ygg timeout remain unqualified.
+No admission caching, proof promotion or increased timeout. Next inspect
+scenario partitioning and repeated semantic revalidation costs.

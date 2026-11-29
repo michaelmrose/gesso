@@ -273,3 +273,19 @@
     (let [sample (assoc-in base [:interface :all-units] all-units)
           actual (fingerprint sample)]
       (is (= actual (with-redefs-fn {encode legacy} #(fingerprint sample)))))))
+
+(deftest canonical-v1-repeated-keyword-collection-encoding
+  ;; The v2996 encoder's canonical fingerprint for a mixed, repeated-keyword
+  ;; subject. This exercises nested maps, vectors, sets and repeated keyword tags.
+  (let [sample {:kind :operation :id :example/claim
+                :interface {:rows (mapv (fn [i]
+                                         {:id i :status :request/open
+                                          :guards [[:and [:= :request/status :request/open]
+                                                    [:in :request/actor #{:user/member :user/admin}]]]
+                                          :effects [[:set :request/status :request/claimed]]})
+                                       (range 100))}}]
+    (is (= "sha256:1d97a702eca5b6f261666d746c3107d94424a952b834c4e27c0cf308690dbf1c" (fingerprint sample))))
+  (let [repeated (vec (repeat 100001 :request/open))]
+    (is (= :size-limit (invalid-reason (changed [:interface :repeated] repeated)))))
+  (let [deep (nth (iterate vector :request/open) 70)]
+    (is (= :depth-limit (invalid-reason (changed [:interface :deep-keyword] deep))))))
