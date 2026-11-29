@@ -13746,3 +13746,34 @@ promotion. Exact v3000 baseline tree verified; Pacific JVM default.
 The independent S0 tranche can proceed while the browser matrix,
 post-handoff revocation, other actual browser histories, all 39 general
 CLM-R2 conditions and full Ygg requalification remain open.
+
+* v3002 — introduce independent formal formula syntax and valuation
+
+Resume deferred v2941 with a separate Lean 4 candidate model in
+formal/PropositionalV1.lean. Formula and ordered Tail are mutually
+inductive; conjunction/disjunction require two leading children and
+preserve the ordered finite remainder including repeated children.
+Nominal natural-number atoms receive arbitrary total Boolean valuations;
+constants, negation, implication and tail conjunction/disjunction have
+explicit structural interpretations. The abstract language deliberately
+includes tails beyond the production arity cap, so a future universal
+S0 theorem can cover a superset. The raw-source fixture generator uses
+the independent v1331 reference semantics to enforce source shapes
+(including 2–127 children) and exact valuation support; its explicit
+nominal table preserves distinct entire raw atom declarations without
+interpolating them as Lean code. This is not yet a decoder of normalized
+production atoms, a typing proof or S2 correspondence.
+Generate 52 distinct closed reduction examples across 18 formulas,
+including maximum arity, implication order and repeated atom controls;
+the model also contains five hand-written reduction controls. Generate
+with clojure -M:test -m gesso.assurance.proof.formal-formula-v1-fixture
+redirected to a temporary .lean file for later checking by Lean. On the
+exact v3001 tree (19336d13f8eff5b08bc88e13d595e6f89dfb3301), supplied
+OpenJDK 25.0.2 and Pacific TZ, the generator exits 0 (57 example lines);
+fixture tests plus rule-schema and normalization audits pass 62 tests /
+507 assertions, zero failures/errors, exit 0. The environment lacks both
+Lean and pinned Ansatz 0.2.617. The Lean source and generated reductions
+are UNCHECKED by an independent kernel, no new toolchain pin or dependency
+substitution is asserted. Formal source elaboration/termination and
+reduction qualification remain open, as do S0–S4, browser matrix and full
+Ygg qualification. No production or admission changes; no proof promotion.
