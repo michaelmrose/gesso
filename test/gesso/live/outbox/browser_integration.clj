@@ -167,6 +167,8 @@
         (.sendResponseHeaders exchange status 0)
         (try
           (with-open [out (.getResponseBody exchange)]
+            ;; JDK 25 buffers headers; EventSource must open before mutation.
+            (.flush out)
             (loop [pending (stream/take! body)]
               ;; Never abandon an unresolved take! on timeout: the orphan
               ;; would consume the NEXT SSE frame unseen by the HTTP client.
@@ -208,6 +210,26 @@
     {:url (str "http://127.0.0.1:" (.getPort (.getAddress server)))
      :close! (fn [] (.stop server 0)
                (.shutdownNow executor))}))
+
+(deftest quiet-loopback-stream-exposes-headers-before-first-frame-test
+  (let [body (stream/stream 1)
+        server (start-loopback! (fn [_] {:status 200
+                                         :headers {"content-type" "text/event-stream"}
+                                         :body body}))
+        client (HttpClient/newHttpClient)
+        request (-> (HttpRequest/newBuilder (URI/create (str (:url server) "/live/events")))
+                    .GET .build)
+        pending (.sendAsync client request (HttpResponse$BodyHandlers/ofInputStream))]
+    (try
+      (let [response (.get pending 5 TimeUnit/SECONDS)]
+        (with-open [input (.body response)]
+          (is (= 200 (.statusCode response)))
+          (is (not (stream/closed? body)))))
+      (finally
+        (stream/close! body)
+        (.cancel pending true)
+        ((:close! server))
+        (.shutdownNow client)))))
 
 (defn- eventually [predicate]
   (loop [n 0]
@@ -1079,10 +1101,11 @@
                   response-future (future
                                     (.send client req
                                            (HttpResponse$BodyHandlers/ofInputStream)))]
-              ;; HttpServer/JDK streaming responses can defer client headers
-              ;; until the first body bytes. Establish server-side interest
-              ;; and publish before awaiting the HTTP response on the client.
+              ;; Both server interest and client response headers must be
+              ;; established before publishing the first invalidation.
               (is (eventually #(= 1 ((:active-count route)))))
+              (is (not= ::response-timeout (deref response-future 10000 ::response-timeout))
+                  "SSE headers must arrive before mutation")
               (let [id (random-uuid)
                       plan (outbox/prepare!
                             {:intent-ids [id] :source-id source-id
@@ -1207,8 +1230,10 @@
                   incoming (future (.send client req
                                           (HttpResponse$BodyHandlers/ofInputStream)))]
               (reset! read-future* incoming)
-              ;; The bridge may defer SSE HTTP headers until first event.
+              ;; The same quiet connection must be ready before either write.
               (is (eventually #(= 1 ((:active-count route)))))
+              (is (not= ::response-timeout (deref incoming 10000 ::response-timeout))
+                  "SSE headers must arrive before mutation")
               (let [requirements (atom [])]
                 (doseq [status [:claimed :done]]
                   (let [id (random-uuid)
@@ -1301,7 +1326,8 @@
                  (binding [test/*report-counters*
                            (ref test/*initial-report-counters*)]
                    (test/test-vars
-                    [#'canonical-browser-page-and-authoritative-fragment-over-loopback-test
+                    [#'quiet-loopback-stream-exposes-headers-before-first-frame-test
+                     #'canonical-browser-page-and-authoritative-fragment-over-loopback-test
                      #'actual-http-fragment-read-honors-source-progression-test
                      #'physical-sse-frame-progresses-exact-authoritative-fragment-http-test
                      #'two-source-events-refresh-one-http-sse-connection-test])

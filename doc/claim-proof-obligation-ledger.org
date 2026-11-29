@@ -13290,3 +13290,21 @@ No production changes. 30 of 31 original v2973 unsuccessful jobs pass
 independently; the remaining browser restart has two repaired mechanisms
 but still requires strict qualification on the user's machine. Full Ygg
 remains outstanding; feature work remains suspended.
+
+* v2982 — flush the concrete-host browser integration loopback bridge
+
+Audit the remaining JDK streaming writers after v2981. The separate
+browser-integration fixture still waits for a producer frame before flushing
+response headers; its HTTP readiness cases explicitly permit publication
+before response acquisition. A new real quiet-stream regression on the v2981
+writer reproduces CompletableFuture TimeoutException on supplied JDK 25.0.2
+(1 test, 1 error, exit 1). Flush before the first stream take, require quiet
+response headers before mutation in both existing physical SSE readiness
+cases, and include the new regression in --readiness. The exact candidate
+passes all five HTTP readiness tests, 70 assertions, zero failures/errors,
+exit 0, with Pacific host TZ and UTC JVM configuration. No production changes
+or weakened physical browser assertions. This is a directly reproduced
+related fixture defect, not an additional v2973 failed job or physical
+browser qualification. The v2973 recovery count remains 30 of 31 original
+unsuccessful jobs independently passing; strict browser restart and full
+Ygg remain outstanding. Feature work remains suspended.
