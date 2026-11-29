@@ -13387,3 +13387,24 @@ or errors, exit 0, with Pacific host TZ and UTC JVM options. No production
 changes, deadline relaxation, or new recovered Ygg job. Inventory remains
 30 of 31 original unsuccessful jobs independently passing; strict browser
 restart and fresh full Ygg qualification remain outstanding.
+
+* v2987 — retain pending loopback reads through closure
+
+The browser-restart child, concrete-host browser-integration bridge and
+HTTP integration bridge retain their pending Manifold take but still
+consult sink closure on idle timeout, the same defective criterion
+removed from production in v2984. Reproduce with real HTTP on all three
+writers using source-only response views: after an idle poll each stream
+closes prematurely, rejects the next frame and returns an empty body.
+Before repair the new regression records 1 test / 18 assertions, 12
+failures, zero errors, exit 1. Retain the pending read unconditionally
+on timeout and stop on the read's terminal value. On supplied OpenJDK
+25.0.2 with Pacific host TZ and UTC JVM settings, all five browser-
+independent browser-restart-test vars pass 107 assertions, zero failures
+or errors, exit 0. This includes the new three-writer regression, quiet
+header delivery, ownership cleanup and persistent two-JVM XTDB recovery.
+No production changes or weaker browser assertions. The full separate
+HTTP integration namespace and browser integration readiness suite were
+not rerun in this revision. Inventory remains 30 of 31 original v2973
+unsuccessful jobs independently passing; strict physical browser restart
+and fresh full Ygg qualification remain outstanding. No feature work.

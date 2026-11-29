@@ -174,7 +174,7 @@
               ;; would consume the NEXT SSE frame unseen by the HTTP client.
               (let [value (deref pending 500 ::timeout)]
                 (cond (= ::timeout value)
-                      (when-not (stream/closed? body) (recur pending))
+                      (recur pending)
                       (nil? value) nil
                       :else (do (.write out (.getBytes (str value) StandardCharsets/UTF_8))
                                 (.flush out)

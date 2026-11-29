@@ -97,7 +97,7 @@
               (let [next (deref pending 500 ::timeout)]
                 (cond
                   (= ::timeout next)
-                  (when-not (stream/closed? body) (recur pending))
+                  (recur pending)
 
                   (nil? next) nil
 

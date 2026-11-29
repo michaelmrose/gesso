@@ -365,6 +365,45 @@
                         #((:stop! server))
                         #(.shutdownNow ^HttpClient client)])))))
 
+(deftest loopback-writers-preserve-quiet-source-only-response-test
+  ;; Exercise each real loopback writer, including the exact restart child.
+  (doseq [[label start] [[:restart (fn [handler]
+                                    (let [port (random-loopback-port)
+                                          server ((requiring-resolve 'gesso.live.outbox.browser-restart-child/start-http!)
+                                                  port handler (fn [] nil))]
+                                      {:base (str "http://127.0.0.1:" port)
+                                       :close! (:stop! server)}))]
+                         [:integration (fn [handler]
+                                         (let [server ((requiring-resolve 'gesso.live.outbox.browser-integration/start-loopback!) handler)]
+                                           {:base (:url server) :close! (:close! server)}))]
+                         [:http (fn [handler]
+                                  ((requiring-resolve 'gesso.live.outbox.http-test/start-http!) handler))]]]
+    (let [body (stream/stream 1)
+          server (start (fn [_] {:status 200
+                                 :headers {"content-type" "text/event-stream"}
+                                 :body (stream/source-only body)}))
+          client (HttpClient/newHttpClient)
+          request (-> (HttpRequest/newBuilder (URI/create (str (:base server) "/live/events")))
+                      (.timeout (Duration/ofSeconds 10)) .GET .build)
+          pending (.sendAsync client request (HttpResponse$BodyHandlers/ofString))
+          frame "event: live-update\ndata: after-idle\n\n"]
+      (try
+        (is (true? (eventual! #(pos? (:pending-takes (stream/description body))) 5000))
+            (str label " starts a pending take"))
+        (Thread/sleep 750)
+        (is (not (stream/closed? body)) (str label " remains open after polling"))
+        (is (= 1 (:pending-takes (stream/description body))) (str label " retains one take"))
+        (is (true? (deref (stream/put! body frame) 2000 false)) (str label " accepts frame"))
+        (stream/close! body)
+        (let [response (.get pending 5 TimeUnit/SECONDS)]
+          (is (= 200 (.statusCode response)) (str label " status"))
+          (is (= frame (.body response)) (str label " delivers frame")))
+        (finally
+          (run-cleanups! [#(stream/close! body)
+                          #(.cancel pending true)
+                          #((:close! server))
+                          #(.shutdownNow client)]))))))
+
 (deftest http-sse-reopens-persistent-xtdb-after-host-kill-test
   ;; Independently qualify the exact child used by the strict browser test.
   ;; These are JDK HTTP clients, not browser tabs or automatic reconnection.
