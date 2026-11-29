@@ -13590,3 +13590,23 @@ or errors, exit 0, supplied OpenJDK 25.0.2, Pacific TZ. No production
 changes. The JVM uses an opaque recorded test artifact and modeled adapter
 adoption, not Chromium. Strict browser, intermittent initialization/host
 failure diagnosis and full Ygg remain outstanding; no proof promotion.
+
+* v2996 — align Shard dispatcher regressions with option forwarding
+
+The v2992 full Ygg run reported 24 assertion failures in shard-integration.
+Reproduce exactly 36 tests / 19853 assertions, 24 failures, zero errors
+on the supplied JDK 25.0.2 archive baseline. The failures are obsolete
+expectations that trailing arguments after a valid worker count must be
+rejected, contrary to the intervening Shard-options commit. Retain all
+invalid worker-count and invocation-prefix controls. Exercise exact argv
+forwarding for the timeout, soft-timeout and timeout-factor options and
+an opaque unknown option with a spaced argument, across all 11 test
+tasks; assert simulated downstream acceptance/rejection propagation.
+No dispatcher or production changes. On the exact reconstructed v2995
+parent tree plus candidate, the complete shard-integration-test namespace
+passes 37 tests / 19873 assertions, zero failures/errors, exit 0, in 20s
+on supplied OpenJDK 25.0.2 and Babashka 1.12.215. Child stubs establish
+argument correspondence, not real Shard option parsing or native Ygg.
+The other unsuccessful v2992 job, mapped-host recovery, timed out at
+900000ms; its captured stack indicates active assurance computation.
+That timeout remains open; feature work suspended pending its repair.

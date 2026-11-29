@@ -269,7 +269,7 @@
     (fn [temp]
       (let [fx (prepare-dispatch-fixture! temp)]
         (doseq [args [["-n" "0"] ["-n" "257"] ["-n" "abc"]
-                      ["-n"] ["-n" "8" "extra"] ["--workers" "8"]]]
+                      ["-n"] ["--workers" "8"]]]
           (testing (pr-str args)
             (let [result (dispatch! fx args 0)]
               (is (not= 0 (:exit result)) (:out result))
@@ -655,11 +655,29 @@
       (let [fx (prepare-dispatch-fixture! temp)]
         (doseq [task (sort (keys selected-test-tasks))
                 args [["-n" "0"] ["-n" "257"] ["-n" "abc"]
-                      ["-n"] ["-n" "4" "extra"] ["--workers" "8"]]]
+                      ["-n"] ["--workers" "8"]]]
           (let [r (dispatch! fx task args 0)]
             (is (not= 0 (:exit r)) (str task " " args " " (:out r)))
             (is (nil? (:invoked r))
                 (str "Unexpected child command: " task " " args))))))))
+
+(deftest scoped-bb-tasks-forward-shard-options-without-local-validation
+  (with-temp-repo
+    (fn [temp]
+      (let [fx (prepare-dispatch-fixture! temp)]
+        (doseq [[task scope] (sort-by key selected-test-tasks)
+                [options exit-code] [[["--timeout" "15m" "--soft-timeout" "5m"
+                                        "--timeout-factor" "2"] 0]
+                                     [["--unknown-shard-option" "opaque value"] 27]]]
+          (testing (str task " " options)
+            (let [r (dispatch! fx task (into ["-n" "6"] options) exit-code)
+                  expected (into (cond-> ["shard" "run" "--workers" "6"]
+                                   (not= "all" scope) (into ["--scope" scope]))
+                                 options)]
+              ;; The stub simulates Shard's own acceptance or rejection;
+              ;; Gesso must forward the exact argv and propagate the result.
+              (is (= (zero? exit-code) (zero? (:exit r))) (:out r))
+              (is (= expected (:invoked r))))))))))
 
 (deftest scoped-bb-tasks-propagate-command-failures
   (with-temp-repo
