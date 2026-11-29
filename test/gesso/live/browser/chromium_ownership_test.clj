@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.live.browser.chromium :as chromium])
   (:import [com.microsoft.playwright Browser BrowserContext JSHandle Page Tracing]
+           [java.lang.ref WeakReference]
            [java.lang.reflect InvocationHandler Proxy]))
 
 (defn- interface-double [^Class interface dispatch]
@@ -78,7 +79,7 @@
                                 "onCrash" (fn [_] (swap! calls conj :crash) (throw failure))
                                 "close" (fn [] (swap! calls conj :close) (throw close-error))})
         context (interface-double BrowserContext {"newPage" (constantly page)})
-        state (atom {:instrumented-pages #{}})
+        state (atom {:instrumented-pages []})
         error (thrown-by #(chromium/new-page! {:context context :state state}))]
     (is (identical? failure error))
     (is (= [:crash :close] @calls))
@@ -91,7 +92,7 @@
                                 "onCrash" (fn [_] (swap! calls conj :crash) nil)
                                 "close" (fn [] (swap! calls conj :close) nil)})
         context (interface-double BrowserContext {"newPage" (constantly page)})
-        state (atom {:instrumented-pages #{}})]
+        state (atom {:instrumented-pages []})]
     (is (identical? page (chromium/new-page! {:context context :state state})))
     (is (= [:crash] @calls))
     (.close ^Page page)
@@ -133,7 +134,7 @@
                              (reset! listener callback))
                            nil)
                "url" (constantly "http://example.invalid/crashed")})
-        state (atom {:instrumented-pages #{} :page-crashes []})
+        state (atom {:instrumented-pages [] :page-crashes []})
         instrument! (ns-resolve 'gesso.live.browser.chromium 'instrument-page!)]
     (is (identical? failure (thrown-by #(instrument! state page))))
     (is (empty? (:instrumented-pages @state)))
@@ -144,3 +145,28 @@
       (.accept ^java.util.function.Consumer callback page))
     (is (= [{:kind :page-crash :page-url "http://example.invalid/crashed"}]
            (chromium/browser-errors {:state state})))))
+
+(deftest instrumentation-tracks-exact-weak-page-identities-test
+  (let [calls (atom [])
+        page (fn [label]
+               (interface-double Page
+                                 {"hashCode" (constantly (int 31))
+                                  "equals" (constantly false)
+                                  "onCrash" (fn [_] (swap! calls conj label) nil)}))
+        a (page :a)
+        b (page :b)
+        cleared (doto (WeakReference. (Object.)) .clear)
+        state (atom {:instrumented-pages [cleared]})
+        instrument! (ns-resolve 'gesso.live.browser.chromium 'instrument-page!)]
+    (instrument! state a)
+    (instrument! state b)
+    (instrument! state a)
+    (instrument! state b)
+    (is (= [:a :b] @calls))
+    (let [refs (:instrumented-pages @state)]
+      (is (= 2 (count refs)))
+      (is (every? #(instance? WeakReference %) refs))
+      (when (every? #(instance? WeakReference %) refs)
+        (is (identical? a (.get ^WeakReference (first refs))))
+        (is (identical? b (.get ^WeakReference (second refs))))))
+    (is (not (contains? (chromium/diagnostics {:state state}) :instrumented-pages)))))

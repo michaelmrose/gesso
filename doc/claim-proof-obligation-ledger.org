@@ -12921,3 +12921,27 @@ underlying identity-hash representation or ambiguous partial remote success.
 Inventory remains 47 of 53 original unsuccessful jobs independently passing;
 three browser and three Recife jobs, full Ygg and all 39 general CLM-R2
 conditions remain open. Feature roadmap remains suspended.
+
+* v2966 — track exact weak page identities in Chromium instrumentation
+
+The context diagnostic state used System/identityHashCode as a unique
+page identity. A bounded temporary HotSpot probe finds two distinct
+Playwright Page interface doubles with equal identity hashes; repeated
+instrumentation registers only one crash listener before repair. After
+correcting a probe printing error, the original implementation fails
+1 of 32 assertions (9 tests, zero errors, exit 1). Replace integer
+identities with weak references and compare their live referents by
+identical?, pruning cleared references. Keep registration under the
+state lock and record it only after success; avoid strong page ownership
+through the existing weak-key diagnostic registry.
+
+The same collision probe passes 9 tests / 32 assertions, exit 0 after
+repair. Keep a deterministic regression for exact weak referents,
+distinct same-hashCode pages, repeated registration and pruning a
+manually cleared reference, rather than depending on collision search
+or garbage collection in ordinary tests. Final direct JVM ownership
+and browser gate namespaces: 18 tests / 90 assertions, zero failures
+or errors, exit 0. No physical Chromium execution or production changes.
+Inventory remains 47 of 53 original unsuccessful jobs independently
+passing; three Chromium and three Recife jobs, full Ygg and all 39
+CLM-R2 conditions remain open. Feature roadmap remains suspended.

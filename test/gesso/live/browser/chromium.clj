@@ -26,6 +26,7 @@
    (com.microsoft.playwright.options
     WebErrorLocation)
    (java.io File)
+   (java.lang.ref WeakReference)
    (java.util Collections WeakHashMap)
    (java.util.function Consumer)))
 
@@ -302,12 +303,12 @@
 
 (defn- instrument-page!
   [state ^Page page]
-  (let [identity (System/identityHashCode page)]
-    ;; Only a successfully installed listener satisfies the bookkeeping.
-    ;; Keep registration and the recorded success together so a failed
-    ;; installation can be retried rather than silently losing diagnostics.
-    (locking state
-      (when-not (contains? (:instrumented-pages @state) identity)
+  ;; Identity hashes can collide. Track exact live page identities without
+  ;; retaining closed pages through the diagnostic state's weak-key registry.
+  (locking state
+    (let [live (filterv #(.get ^WeakReference %) (:instrumented-pages @state))]
+      (swap! state assoc :instrumented-pages live)
+      (when-not (some #(identical? page (.get ^WeakReference %)) live)
         (.onCrash
          page
          (consumer
@@ -315,10 +316,10 @@
             (record! state
                      :page-crashes
                      {:page-url (safe-page-url crashed-page)}))))
-        (swap! state update :instrumented-pages conj identity)))
-    ;; Weak keys prevent the timeout diagnostic registry from owning pages.
-    (.put page-diagnostic-states page state)
-    page))
+        (swap! state update :instrumented-pages conj (WeakReference. page)))))
+  ;; Weak keys prevent the timeout diagnostic registry from owning pages.
+  (.put page-diagnostic-states page state)
+  page)
 
 (defn- close-context-after-failure! [^BrowserContext context ^Throwable failure]
   (try
@@ -346,7 +347,7 @@
                       :web-errors []
                       :request-failures []
                       :page-crashes []
-                      :instrumented-pages #{}
+                      :instrumented-pages []
                       :trace-active? false})]
      (try
        (.setDefaultTimeout ^BrowserContext context (double timeout-ms))
