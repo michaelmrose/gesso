@@ -12395,3 +12395,21 @@ lanes, one incomplete selected host run and 15 other jobs). No full suite,
 Ygg or Chromium rerun. All 39 general CLM-R2 conditions remain open.
 Feature roadmap remains suspended. Next v2944: independently retest
 relational captured history, local step, root poststate and sequence.
+
+* v2944 — qualify relational-definition regressions
+
+On the verified v2943 tree run four complete relational-definition
+namespaces in separate direct OpenJDK 21 JVMs with ordinary offline
+dependencies (at most two concurrent processes). Captured history:
+36 tests / 207 assertions; local step: 11 / 58; root poststate: 20 / 122;
+sequence: 10 / 74. Total 77 tests / 461 assertions, zero failures/errors,
+each exit 0. All pass unchanged. Their v2930 failures do not reproduce
+in these isolated runs; no claim of persistent-session correctness or
+of a demonstrated cause for each original failure.
+
+Cumulative inventory: 39 of 53 originally unsuccessful jobs independently
+passing, 14 unresolved (two missing Recife lanes, one incomplete host
+run and 11 other jobs). No production or test changes, full suite, Ygg
+or Chromium rerun. All 39 general CLM-R2 conditions remain open.
+Feature roadmap suspended. Next v2945: independently retest relational
+rule coverage and operation-family correspondence.
