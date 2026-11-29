@@ -109,4 +109,49 @@ theorem atom_not_unconditional (id : Nat) :
   change false = true at impossible
   cases impossible
 
+-- These are the first two local S0 obligations. The premise proof
+-- consumes precisely the named lookup witness; it does not prove p
+-- independently of the environment or discharge that assumption.
+theorem premise_introduction_sound (Γ : PremiseEnv) (id : Nat)
+    (p : Formula) (found : Γ id = some p) : Entails Γ [] p :=
+  fun v satisfied _ => satisfied id p found
+
+-- A missing or differently bound name cannot supply that witness, even
+-- if the same formula occurs at some other name in the environment.
+theorem absent_premise_lookup (Γ : PremiseEnv) (id : Nat) (p : Formula)
+    (absent : Γ id = none) : ¬ (Γ id = some p) := by
+  intro found
+  rw [absent] at found
+  cases found
+
+theorem different_premise_lookup (Γ : PremiseEnv) (id : Nat) (p q : Formula)
+    (bound : Γ id = some q) (different : p ≠ q) : ¬ (Γ id = some p) := by
+  intro found
+  exact different (Option.some.inj (found.symm.trans bound))
+
+-- Truth needs neither a named premise nor a preceding formula. Keep
+-- this stronger pointwise lemma explicit rather than using a vacuous
+-- entailment from an inconsistent environment.
+theorem truth_at (v : Valuation) : eval v .top = true := by
+  simp [eval]
+
+theorem truth_introduction_sound (Γ : PremiseEnv) : Entails Γ [] .top :=
+  fun v _ _ => truth_at v
+
+-- Concrete witnesses retain the difference between names and formulas.
+example : Entails (fun i => if i = 1 then some (.atom 0) else none) [] (.atom 0) :=
+  premise_introduction_sound (fun i => if i = 1 then some (.atom 0) else none)
+    1 (.atom 0) rfl
+
+example : ¬ ((fun i : Nat => if i = 1 then some (Formula.atom 0) else none) 0 =
+    some (Formula.atom 0)) :=
+  absent_premise_lookup (fun i => if i = 1 then some (.atom 0) else none)
+    0 (.atom 0) rfl
+
+example : ¬ ((fun _ : Nat => some Formula.bot) 0 = some Formula.top) :=
+  different_premise_lookup (fun _ => some .bot) 0 .top .bot rfl
+    (by intro h; cases h)
+
+example : Entails (fun _ => none) [] .top := truth_introduction_sound (fun _ => none)
+
 end Gesso.PropositionalV1

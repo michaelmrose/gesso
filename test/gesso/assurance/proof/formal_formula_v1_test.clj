@@ -2,6 +2,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.proof.formal-formula-v1-fixture :as fixture]
+            [gesso.assurance.proof.kernel :as kernel]
             [gesso.assurance.proof.propositional-semantics :as reference]))
 
 (def ^:private p fixture/p)
@@ -101,3 +102,39 @@
     (is (= 10 (count (re-seq #"(?m)^example : Step " document))))
     (is (= 2 (count (re-seq #"⟨0, by decide⟩" document))))
     (is (= 2 (count (re-seq #"⟨2, by decide⟩" document))))))
+
+(deftest named-premise-witness-is-not-interchangeable-with-semantic-entailment
+  (let [source {:subject {:kind :operation :id :example/premise
+                          :interface {:operation :example/premise}}
+                :variables {:result/a {:type :integer}}
+                :premises {:premise/selected a}
+                :steps [{:id :step/p :rule :premise :premise :premise/selected
+                         :conclusion a}]
+                :goal a}
+        checked (kernel/check-derivation! source)
+        rejection (fn [candidate]
+                    (try (kernel/check-derivation! candidate) nil
+                         (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+    (is (= #{:premise/selected} (:open-premises checked)))
+    (is (= :conditional-on-open-premises (:conclusion-status checked)))
+    (is (= :none (:authority checked)))
+    ;; The renamed premise still entails a semantically, but cannot witness
+    ;; this rule's selected name in the executable derivation.
+    (is (= :entails (:result (reference/enumerate-entailment! {:premise/other a} a))))
+    (is (= :unknown-premise (rejection (assoc source :premises {:premise/other a}))))
+    (is (= :unknown-premise (rejection (assoc source :premises {}))))
+    (is (= :wrong-premise-conclusion (rejection (-> source
+                                                      (assoc :premises {:premise/selected b})
+                                                      (assoc-in [:variables :result/b] {:type :integer})))))
+    (is (= :counterexample (:result (reference/enumerate-entailment! {:premise/selected b} a))))))
+
+(deftest truth-needs-no-premise-even-in-the-presence-of-opaque-atoms
+  (let [truth (reference/enumerate-entailment! {} [:true])
+        false-assumption (reference/enumerate-entailment! {:premise/false [:false]} [:false])]
+    (is (= :entails (:result truth)))
+    (is (= 1 (:premise-satisfying-valuations truth)))
+    (is (= :vacuously-entails (:result false-assumption)))
+    (doseq [valuation [{p false} {p true}]]
+      (is (true? (reference/entailment-at! {:premise/opaque a} [:true] valuation))))
+    (doseq [formula [a b [:false]]]
+      (is (= :counterexample (:result (reference/enumerate-entailment! {} formula)))))))

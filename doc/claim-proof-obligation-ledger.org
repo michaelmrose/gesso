@@ -13810,3 +13810,28 @@ Neither Lean nor pinned Ansatz is available locally; formal source,
 constructor elaboration and the candidate negative theorem are unchecked.
 No production or admission changes, no S0–S4 proof promotion. Full Ygg
 and physical browser qualification remain open.
+
+* v3004 — construct premise and truth introduction soundness terms
+
+Resume deferred v2943. The independent Lean model now contains candidate
+universal premise_introduction_sound and truth_introduction_sound terms.
+The former consumes exactly the selected named lookup equality and the
+valuation's satisfaction of the open environment, without discharging
+that premise. The latter uses truth_at for arbitrary valuations, ignoring
+both premise satisfaction and source satisfaction. Candidate absent and
+wrong lookup lemmas and four concrete controls distinguish exact naming
+from semantic implication and unconditional truth from vacuity.
+Add JVM correspondence controls: a renamed identical premise semantically
+entails the conclusion but the executable selected-name step rejects it;
+missing and differently bound premises also reject. Empty-premise truth
+is nonvacuous; opaque atoms and falsity have countervaluations. The first
+run exposed an unused variable in the new positive fixture; correct the
+exact variable inventory, including the differently bound negative case.
+On exact v3003 tree 603b3eb30d96129efcdd8bda831930e07897367b, supplied
+OpenJDK 25.0.2 and Pacific TZ, fixture, kernel, normalization and rule
+schema audit suites pass 88 tests / 1777 assertions, zero failures/errors,
+exit 0. Neither Lean nor pinned Ansatz is available locally; the terms
+and concrete formal controls remain unchecked by an independent kernel.
+No new production behavior, admission change, axiom or proof promotion.
+The other five rule proofs, combined S0, S1–S4, physical browser and full
+Ygg qualification remain open.
