@@ -407,7 +407,17 @@
   (when-not context
     (fail! :missing-context
            "Cannot create a Chromium page without a browser context."))
-  (instrument-page! state (.newPage ^BrowserContext context)))
+  (let [page (.newPage ^BrowserContext context)]
+    (try
+      (instrument-page! state page)
+      (catch Throwable failure
+        ;; Until instrumentation succeeds, the page has no caller owner.
+        (try
+          (.close ^Page page)
+          (catch Throwable cleanup-error
+            (when-not (identical? failure cleanup-error)
+              (.addSuppressed failure cleanup-error))))
+        (throw failure)))))
 
 (defn navigate!
   "Navigates to an absolute URL and returns the Page."

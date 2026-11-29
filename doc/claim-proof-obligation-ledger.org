@@ -12868,3 +12868,21 @@ production changes or weakened assurance conditions. Inventory remains
 47 of 53 original unsuccessful jobs independently passing; three browser
 and three Recife jobs, full Ygg and all 39 general CLM-R2 conditions
 remain open. Feature roadmap remains suspended.
+
+* v2963 — reclaim unpublished Chromium pages after instrumentation failure
+
+A page allocated by new-page! could remain open if subsequent crash
+listener installation threw before the caller received the page. Exercise
+that boundary with Playwright interface doubles, including a throwing
+page close and successful ownership transfer. Before repair, ownership
+namespace: 5 tests / 17 assertions, 2 failures, zero errors, exit 1.
+Close the allocated page on instrumentation failure and preserve the
+original exception with distinct cleanup errors suppressed.
+
+After repair, chromium-ownership-test and browser-gate-test together:
+14 tests / 73 assertions, zero failures or errors, exit 0. This covers
+failure after newPage returns, not failures within Playwright's allocation
+itself. No production changes or physical browser qualification. Inventory
+remains 47 of 53 original unsuccessful jobs independently passing; three
+browser and three Recife jobs, full Ygg and all 39 general CLM-R2 conditions
+remain open. Feature roadmap remains suspended.

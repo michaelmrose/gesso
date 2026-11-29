@@ -1,7 +1,7 @@
 (ns gesso.live.browser.chromium-ownership-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.live.browser.chromium :as chromium])
-  (:import [com.microsoft.playwright Browser BrowserContext Tracing]
+  (:import [com.microsoft.playwright Browser BrowserContext Page Tracing]
            [java.lang.reflect InvocationHandler Proxy]))
 
 (defn- interface-double [^Class interface dispatch]
@@ -68,3 +68,31 @@
     (is (nil? (chromium/close-context! owner)))
     (is (= [:timeout :navigation :init :console :web-error :request-failed :page :stop :close] @calls))
     (is (false? (:trace-active? @(:state owner))))))
+
+(deftest page-instrumentation-failure-reclaims-unpublished-page-test
+  (let [calls (atom [])
+        failure (ex-info "page crash listener failed" {})
+        close-error (ex-info "page close failed" {})
+        page (interface-double Page
+                               {"hashCode" (constantly (int 17))
+                                "onCrash" (fn [_] (swap! calls conj :crash) (throw failure))
+                                "close" (fn [] (swap! calls conj :close) (throw close-error))})
+        context (interface-double BrowserContext {"newPage" (constantly page)})
+        state (atom {:instrumented-pages #{}})
+        error (thrown-by #(chromium/new-page! {:context context :state state}))]
+    (is (identical? failure error))
+    (is (= [:crash :close] @calls))
+    (is (= [close-error] (vec (.getSuppressed ^Throwable error))))))
+
+(deftest successful-page-transfers-ownership-test
+  (let [calls (atom [])
+        page (interface-double Page
+                               {"hashCode" (constantly (int 19))
+                                "onCrash" (fn [_] (swap! calls conj :crash) nil)
+                                "close" (fn [] (swap! calls conj :close) nil)})
+        context (interface-double BrowserContext {"newPage" (constantly page)})
+        state (atom {:instrumented-pages #{}})]
+    (is (identical? page (chromium/new-page! {:context context :state state})))
+    (is (= [:crash] @calls))
+    (.close ^Page page)
+    (is (= [:crash :close] @calls))))
