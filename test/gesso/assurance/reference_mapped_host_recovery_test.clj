@@ -1130,7 +1130,44 @@
         (check-reader-refresh! client request reader state nil requirement))
       (is (= accepted (:total-dispatch-accepted (lifecycle/status worker)))))))
 
-(defn- check-reader-advisory! [client request get! reader system worker command submit-http!]
+(defn- check-reader-revoked-refresh! [client request state requirement revoked?]
+  (let [id "request-list-l1"
+        [started effects] (adapter/step state {:event :fragment/refresh-requested :fragment-id id})
+        [kind {:keys [request-generation requirements]}] (first effects)
+        correlation {:fragment-id id :request-generation request-generation :request-id "revoked-refresh"}
+        [bound bind-effects] (adapter/step started (assoc correlation :event :htmx/before-request))
+        header (progression-http/encode-request-progression (apply progression/compose requirements))
+        send! (fn [] (.send client (.build (-> (request "/fragments/request-list?scope=l1" "reader")
+                                               (.header progression-http/request-header-name header)))
+                            (HttpResponse$BodyHandlers/ofString)))
+        observed (atom [])
+        original frontier/q-with-basis!]
+    (is (= :fragment/refresh kind))
+    (is (= #{requirement} requirements))
+    (is (= [:htmx/allow-request] (mapv first bind-effects)))
+    (with-redefs [frontier/q-with-basis! (fn [ctx query]
+                                         (let [result (original ctx query)]
+                                           (when (= "/fragments/request-list" (:uri ctx))
+                                             (swap! observed conj result)
+                                             ;; Revoke after the protected read, before serialization/handoff.
+                                             (reset! revoked? true))
+                                           result))]
+      (let [response (send!)
+            [finished failure-effects] (adapter/step bound (assoc correlation :event :http/failed :reason :http-status))]
+        (is (= 1 (count @observed)))
+        (is (= [{:status :claimed :helper "helper-1"}] (:rows (first @observed))))
+        (is @revoked?)
+        (is (= 403 (.statusCode response)))
+        (is (= "Fragment request not admitted." (.body response)))
+        (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") "")))
+        (is (= [:fragment/request-failed] (mapv first failure-effects)))
+        (is (nil? (get-in finished [:fragments id :inflight])))
+        (is (= #{requirement} (get-in finished [:fragments id :queued-requirements])))
+        (is (empty? (:continuity finished)))
+        (is (= 403 (.statusCode (send!))))
+        (is (= 1 (count @observed)))))))
+
+(defn- check-reader-advisory! [client request get! reader system worker command submit-http! revoked?]
   (let [path "/streams/request-list?scope=l1"
         unauthorized (get! path "other")
         response (.send client (.build (request path "reader")) (HttpResponse$BodyHandlers/ofInputStream))]
@@ -1157,6 +1194,7 @@
               (is (= #{requirement} (get-in state [:fragments "request-list-l1" :queued-requirements])))
               (case *source-owned-claim-advisory*
                 :refresh (check-reader-refresh! client request reader state requirement)
+                :revoked-refresh (check-reader-revoked-refresh! client request state requirement revoked?)
                 :reconnect (check-reader-reconnect! client request reader
                                                      (:source (:gesso.live/system system))
                                                      worker input requirement)
@@ -1391,7 +1429,8 @@
                                  (check-late-reader-interest! client request get! reader (first @initial)
                                                               system worker command submit-http!))
                              *source-owned-claim-advisory*
-                             (check-reader-advisory! client request get! reader system worker command submit-http!)
+                             (check-reader-advisory! client request get! reader system worker command submit-http!
+                                                     (:fixture-reader-revoked? options))
                              *source-owned-claim-browser-submit*
                              (*source-owned-claim-browser-submit* base (:artifact-path options) action)
                              :else (submit-http! "helper-1" command))]
@@ -1424,6 +1463,7 @@
         handler* (atom nil) winner-response (atom nil)
         submission-mode (atom :submit) construction-count (atom 0)
         boot-invocations (atom [])
+        reader-revoked? (atom false)
         boot-race? (and boot-artifact *source-owned-claim-compete*)
         pending-gate (when (and boot-artifact *source-owned-claim-pending*)
                        {:prepared (promise) :release (promise)})
@@ -1628,7 +1668,11 @@
       (if boot-artifact
         (check-source-owned-boot!
          {:artifact-path boot-artifact :executor executor :principal-fn principal-fn
-          :may-read? #(contains? #{"helper-1" "helper-2" "reader"} (get-in % [:headers "fixture-principal"]))
+          :fixture-reader-revoked? reader-revoked?
+          :may-read? (fn [ctx]
+                       (let [principal (get-in ctx [:headers "fixture-principal"])]
+                         (and (contains? #{"helper-1" "helper-2" "reader"} principal)
+                              (not (and (= "reader" principal) @reader-revoked?)))))
           :may-claim? (comp some? principal-fn) :csrf-for (constantly "boot-csrf")
           :authorize-request? #(and (= "boot-csrf" (get-in % [:headers "x-gesso-proving-csrf"]))
                                     ((get-in host-config [:assembled-operations :authorize-request?]) %))

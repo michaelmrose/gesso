@@ -391,23 +391,23 @@
                                (zero? (:subscription-count (source/stats (:source system))))) true
                           (zero? remaining) false
                           :else (do (Thread/sleep 20) (recur (dec remaining))))))
-              (is (= (vec (repeat 2 [:request-list (assoc expected :id nil)])) @resolutions))
-              (is (= [expected expected] @authorizations))
+              (is (= (vec (repeat 3 [:request-list (assoc expected :id nil)])) @resolutions))
+              (is (= [expected expected expected] @authorizations))
               (is (= [expected] @queries))
               ;; Valid progression cannot replace a missing principal.
               (doseq [path [fragment-path stream-path]]
                 (let [response (send! path (dissoc request :principal))]
                   (try (is (= 403 (:status response)))
                        (finally (when (= 200 (:status response)) (stream/close! (:body response)))))))
-              (is (= 4 (count @authorizations)))
-              (is (= 4 (count @resolutions)))
+              (is (= 5 (count @authorizations)))
+              (is (= 5 (count @resolutions)))
               (doseq [[path expected-status] [[fragment-path 400] [stream-path 403]]
                       headers [{header "%not-valid"}
                                {header (progression-http/encode-request-progression browser)
                                 "GESSO-LIVE-PROGRESSION" "%not-valid"}]]
                 (is (= expected-status (:status (send! path (assoc request :headers headers))))))
-              (is (= 4 (count @resolutions)))
-              (is (= 4 (count @authorizations)))
+              (is (= 5 (count @resolutions)))
+              (is (= 5 (count @authorizations)))
               (is (= [expected] @queries))
               (is (zero? ((:occupied-count status))))
               (is (zero? (:subscription-count (source/stats (:source system)))))
@@ -470,13 +470,17 @@
               (is (= 200 (:status (handler request))))
               (is (= 200 (:status (handler request))))
               (is (some? (:progression (peek @observations))))
-              (is (= 2 (count @observations) (count @queries)))
-              (is (= @observations @queries))
+              (is (= 4 (count @observations)))
+              (is (= 2 (count @queries)))
+              (is (= (vec (take-nth 2 @observations)) @queries))
+              (is (every? (fn [[initial final]]
+                            (.isAfter ^java.time.Instant (:clock final) (:clock initial)))
+                          (partition 2 @observations)))
               (doseq [{:keys [clock sql plan override plan-override]} @observations]
                 (is (instance? java.time.Instant clock))
                 (is (= sql plan))
                 (is (= :conflicting-selected-read-clock override plan-override)))
-              (is (not= (:clock (first @observations)) (:clock (second @observations))))
+              (is (not= (:clock (first @queries)) (:clock (second @queries))))
               (let [response (handler stream-request)]
                 (try
                   (is (= 200 (:status response)))
@@ -532,15 +536,19 @@
                     body (:body response)]
                 (is (= 200 (:status response)))
                 (try
-                  ;; Without a browser carrier, authorization and rendering
-                  ;; must still read one server-observed snapshot.
+                  ;; Authorization and rendering share their initial snapshot,
+                  ;; but the response handoff must observe the intervening
+                  ;; revocation at a newly selected frontier.
                   (reset! intervene? true)
                   (let [response (get! {})]
-                    (is (= 200 (:status response)))
-                    (is (str/includes? (:body response) ">open<")))
+                    (is (= 403 (:status response)))
+                    (is (= "Fragment request not admitted." (:body response)))
+                    (is (= "no-store" (get-in response [:headers "cache-control"]))))
                   (is (= [{:allowed false :status :revoked}]
                          (xt/q node ["SELECT allowed, status FROM requests WHERE _id = ?" "r1"])))
-                  (is (= (peek @observations) (peek @queries)))
+                  (is (= (nth @observations 1) (peek @queries)))
+                  (is (= {:allowed true :status :open} (first (peek @queries))))
+                  (is (= {:allowed false :status :revoked} (first (peek @observations))))
                   (is (= requirement (second (peek @queries))))
                   (is (string? (nth (peek @queries) 2)))
                   ;; The same old browser carrier cannot choose the historical
@@ -614,10 +622,61 @@
                 (is (= ["r1"] @queries))
                 (is (zero? ((:occupied-count status))))
                 (is (zero? (:subscription-count (source/stats (:source system))))))
-              (is (= (vec (repeat 9 [[fragment-path "r1"] [stream-path "r1"]]))
-                     (mapv vec (partition 2 @authorizations))))
+              (is (= (into [[fragment-path "r1"] [fragment-path "r1"] [stream-path "r1"]]
+                           (mapcat identity (repeat 8 [[fragment-path "r1"] [stream-path "r1"]])))
+                     @authorizations))
               (is (zero? @fallback))
               (finally (host/stop! started)))))))))
+
+(deftest selected-fragment-handoff-rechecks-scope-and-affirmative-authority
+  (let [resolved (atom "r1")
+        decision (atom true)
+        change! (atom (constantly nil))
+        queries (atom [])
+        checks (atom [])
+        fallback (atom 0)]
+    (with-redefs [fixture/allow? (fn [_ id]
+                                   (swap! checks conj id)
+                                   @decision)
+                  fixture/generic-query (fn [_ id]
+                                          (swap! queries conj id)
+                                          {:fragment/id id})
+                  fixture/generic-render (fn [{:keys [fragment/id]}]
+                                           (@change!)
+                                           [:section {:id id} "protected"])]
+      (with-assembly
+        (fn [assembly]
+          (let [handler (fragment/wrap-handler assembly
+                                               (fn [_] (swap! fallback inc) {:status 418})
+                                               {:resolve-id (fn [_ _] @resolved)})
+                request {:request-method :get :uri "/fragments/request-list/r1"}]
+            (doseq [[intervene expected-checks]
+                    [[#(reset! decision false) ["r1" "r1"]]
+                     [#(reset! decision {:allowed? true}) ["r1" "r1"]]
+                     [#(reset! resolved "r2") ["r1"]]
+                     [#(reset! resolved nil) ["r1"]]]]
+              (reset! resolved "r1")
+              (reset! decision true)
+              (reset! checks [])
+              (reset! queries [])
+              (reset! change! intervene)
+              (let [response (handler request)]
+                (is (= 403 (:status response)))
+                (is (= "Fragment request not admitted." (:body response)))
+                (is (= "no-store" (get-in response [:headers "cache-control"])))
+                (is (= ["r1"] @queries))
+                (is (= expected-checks @checks))))
+            (reset! resolved "r1")
+            (reset! decision true)
+            (reset! checks [])
+            (reset! queries [])
+            (reset! change! (constantly nil))
+            (let [response (handler request)]
+              (is (= 200 (:status response)))
+              (is (= "<section id=\"r1\">protected</section>" (:body response)))
+              (is (= ["r1"] @queries))
+              (is (= ["r1" "r1"] @checks)))
+            (is (zero? @fallback))))))))
 
 (deftest selected-fragment-response-rejects-inline-script-test
   (let [rendered (atom [:section "ordinary"])

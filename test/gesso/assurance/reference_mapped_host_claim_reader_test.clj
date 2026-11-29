@@ -17,3 +17,7 @@
 (deftest source-owned-claim-reader-reconnects-after-publication
   (binding [recovery/*source-owned-claim-advisory* :reconnect]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-refuses-revoked-reader-response
+  (binding [recovery/*source-owned-claim-advisory* :revoked-refresh]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

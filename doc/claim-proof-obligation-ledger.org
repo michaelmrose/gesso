@@ -13659,3 +13659,34 @@ large shared fixture remains; this change partitions execution, not all
 fixture source. No deadlines raised or proof checks weakened. Remaining
 13 test vars, full partition timings and native Ygg verdict are unrun
 in this revision; the original timeout is not yet conclusively resolved.
+
+* v2999 — reauthorize selected fragments before response handoff
+
+Resume the deferred v2938 recovery objective without waiting for the
+next full Ygg verdict. The canonical installed fragment route now
+re-resolves and authorizes the original scope after checked HTML
+serialization, using a new selected read context from the original
+request rather than the initial admitted snapshot. A missing context,
+changed scope or non-affirmative policy result refuses disclosure with
+403/no-store and no protected bytes. Initial policy and query still
+share their admitted frontier and clock; no repeated fragment query or
+fallback. Existing XTDB intervening-revocation history now requires the
+old authorized read to remain coherent while refusing its response.
+Retain earlier SSE/current-frontier and malformed-carrier controls.
+Provider-neutral render-time mutations test false, truthy non-Boolean,
+changed and missing scope with an unchanged positive control.
+The installed source-owned Claim test receives real worker publication,
+acquires the committed projection via actual HTTP, revokes the fixture
+reader after the query and before response handoff, observes 403/no-store
+without the fragment, and rejects a repeated request before another
+query. Its modeled correlated failure retains progression debt without
+adoption; the successful explicit Refresh scenario is the paired control.
+Supplied OpenJDK 25.0.2, Pacific TZ, exact v2998 archive parent: complete
+http-fragment-test 26 tests / 732 assertions; two selected Claim reader
+vars 2 / 232; both exit 0 with zero failures/errors. An initial unqualified
+var-filter invocation stopped before tests; the qualified rerun succeeded.
+Fixture session policy is trusted, not a production identity registry.
+The final check observes a selected frontier, not an atomic authorization
+lock spanning network transfer or browser installation. Revocation after
+handoff, actual DOM adoption and full Ygg requalification remain open.
+No proof promotion or universal disclosure guarantee.

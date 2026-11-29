@@ -47,6 +47,9 @@
    request to a scope instance (e.g. authenticated session or URI captures).
    It selects identity, not authority. The original compiled scope policy
    still authorizes every read with progression bound before query/render.
+   After serialization, resolve and authorize the same scope again at a
+   freshly selected read frontier before returning any protected bytes.
+   This is a server handoff check, not atomic with later browser adoption.
    Use canonical checked HTML serialization rather than arbitrary response
    builders. No automatic request authentication or universal read coverage
    is implied. Other routes retain the existing trusted fallback."
@@ -70,10 +73,21 @@
               (if-not (valid-id? id)
                 (denied 400)
                 (try
-                  (update (live/render-fragment-response
-                           (:live-app selected) context (:fragment selected) id
-                           {:response managed-html/html-response})
-                          :headers assoc "cache-control" "no-store")
+                  (let [{:keys [live-app fragment]} selected
+                        response (live/render-fragment-response
+                                  live-app context fragment id
+                                  {:response managed-html/html-response})]
+                    ;; The initial query retains its admitted snapshot. Do not
+                    ;; reuse that snapshot to decide whether disclosure is
+                    ;; still permitted, or resolve a different scope for it.
+                    (if-let [current (route/selected-read-context selected request)]
+                      (if (and (= id (resolve-id current fragment))
+                               (live/authorized-for-scope?
+                                live-app current
+                                (live/fragment-scope-name live-app fragment) id))
+                        (update response :headers assoc "cache-control" "no-store")
+                        (denied 403))
+                      (denied 403)))
                   (catch clojure.lang.ExceptionInfo e
                     (if (= :gesso.live/not-authorized (:error/type (ex-data e)))
                       (denied 403)
