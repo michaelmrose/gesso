@@ -159,6 +159,7 @@
     #'installed/assembled-streams-share-capacity-and-use-original-model-policy
     #'installed/installed-model-command-recovers-submitted-transaction-without-replay-write
     #'frontier/submitted-receipt-survives-cycle-interruption-and-rescan-test
+    #'restart/http-sse-reopens-persistent-xtdb-after-host-kill-test
     #'session/actual-jetty-requests-require-server-issued-session-and-csrf
     #'durable/managed-worker-delivers-protected-http-writes-without-manual-processing
     #'durable/managed-worker-scope-retirement-precedes-provider-close-on-exception

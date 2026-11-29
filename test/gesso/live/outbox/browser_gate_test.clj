@@ -89,16 +89,17 @@
                                                                  (str (:name (meta %)))) vars))
                                (doseq [_ vars] (count-test!)))]
       (let [result (gate/run-readiness!)]
-        (is (= 12 (:test result)))
-        (is (= 12 (:pass result)))
+        (is (= 13 (:test result)))
+        (is (= 13 (:pass result)))
         (is (= @observed (mapv :case (:cases result))))
         (is (every? #(= {:test 1 :pass 1 :fail 0 :error 0}
                         (dissoc % :case)) (:cases result))))
-      (is (= 12 (count (distinct @observed))))
+      (is (= 13 (count (distinct @observed))))
       (is (every? (set @observed)
                   '[gesso.live.outbox.http-fragment-test/assembled-streams-share-capacity-and-use-original-model-policy
                     gesso.live.outbox.http-fragment-test/installed-model-command-recovers-submitted-transaction-without-replay-write
                     gesso.live.outbox.frontier-recovery-test/submitted-receipt-survives-cycle-interruption-and-rescan-test
+                    gesso.live.outbox.browser-restart-test/http-sse-reopens-persistent-xtdb-after-host-kill-test
                     gesso.assurance.example.physical-single-node-session-test/actual-jetty-requests-require-server-issued-session-and-csrf
                     gesso.assurance.example.physical-single-node-durable-live-test/managed-worker-delivers-protected-http-writes-without-manual-processing
                     gesso.assurance.example.physical-single-node-durable-live-test/managed-worker-scope-retirement-precedes-provider-close-on-exception
@@ -143,7 +144,7 @@
       (let [http (binding [claim/*claim-browser-observer?* true] (gate/run-readiness!))
             browser (binding [claim/*claim-browser-observer?* false] (gate/run-browser!))]
         (is (= [false true] @modes))
-        (is (= 12 (:test http)))
+        (is (= 13 (:test http)))
         (is (= 5 (:test browser)))
         (is (= 1 (count (filter #(= case-id (:case %)) (:cases http)))))
         (is (= 1 (count (filter #(= case-id (:case %)) (:cases browser)))))))
@@ -155,4 +156,30 @@
         (let [data (try (run) nil (catch clojure.lang.ExceptionInfo e (ex-data e)))]
           (is (= :assertion-failure (:reason data)))
           (is (= case-id (:case data)))
+          (is (= {:test 0 :pass 0 :fail 0 :error 0} (:results data))))))))
+
+(deftest restart-selection-retains-independent-physical-browser-obligation-test
+  (let [http-id 'gesso.live.outbox.browser-restart-test/http-sse-reopens-persistent-xtdb-after-host-kill-test
+        browser-id 'gesso.live.outbox.browser-restart-test/browser-survives-physical-host-jvm-kill-and-reopens-persistent-xtdb-test
+        case-id (fn [v] (symbol (str (ns-name (:ns (meta v))))
+                                (str (:name (meta v)))))]
+    (with-redefs [t/test-vars (fn [vars]
+                               (doseq [_ vars]
+                                 (t/inc-report-counter :test)
+                                 (t/inc-report-counter :pass)))]
+      (let [http (mapv :case (:cases (gate/run-readiness!)))
+            browser (mapv :case (:cases (gate/run-browser!)))]
+        (is (= 1 (count (filter #{http-id} http))))
+        (is (not-any? #{browser-id} http))
+        (is (= 1 (count (filter #{browser-id} browser))))
+        (is (not-any? #{http-id} browser))))
+    (doseq [[run missing] [[gate/run-readiness! http-id]
+                           [gate/run-browser! browser-id]]]
+      (with-redefs [t/test-vars (fn [vars]
+                                 (doseq [v vars :when (not= missing (case-id v))]
+                                   (t/inc-report-counter :test)
+                                   (t/inc-report-counter :pass)))]
+        (let [data (try (run) nil (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+          (is (= :assertion-failure (:reason data)))
+          (is (= missing (:case data)))
           (is (= {:test 0 :pass 0 :fail 0 :error 0} (:results data))))))))

@@ -12749,3 +12749,26 @@ independently passing. Three browser and three Recife jobs, full Ygg
 and all 39 general CLM-R2 conditions remain open. The next meaningful
 step requires the pinned formal dependency archive and original browser
 failure logs; feature development remains suspended.
+
+* v2957 — require independent physical restart readiness
+
+Add the v2952 physical HTTP/SSE/XTDB restart regression to the explicit
+HTTP readiness selection (13 cases instead of 12). Retain the separate
+strict Chromium restart scenario. Test exact independent selection and
+fail-closed rejection when either mode's required restart test produces
+no result. No production changes or weakening of browser obligations.
+
+Direct JVM gate unit namespace: 9 tests / 56 assertions, zero failures
+or errors, exit 0. Direct real HTTP restart var: 1 test / 77 assertions,
+zero failures or errors, exit 0. The complete readiness gate was not
+rerun; physical Chromium remains blocked.
+
+Also retain the preceding uncommitted v2956-tree diagnostic result:
+15 of 17 execution-evidence test vars, 295 assertions, zero failures or
+errors, exit 0, using original deliberate fault injections and an
+external harness leaving the checker unbound outside those injections.
+Two actual TLC test vars remain unexecuted. This is not a full namespace
+pass. Inventory remains 47 of 53 independently passing; all six original
+outstanding jobs, full Ygg and all 39 general CLM-R2 conditions remain
+open. Feature roadmap remains suspended pending the formal dependency
+bundle and authorized browser results.
