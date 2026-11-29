@@ -120,7 +120,9 @@
                    (conj (vec (:guard-ops foreign)) (:tx-op foreign)))))
 
 (defn- write-result! [file m]
-  (spit file (pr-str (assoc m :pid (.pid (java.lang.ProcessHandle/current)))))
+  (spit file (pr-str (assoc m
+                           :pid (.pid (java.lang.ProcessHandle/current))
+                           :default-zone (str (java.time.ZoneId/systemDefault)))))
   (flush))
 
 (def ^:private crash-context (atom {}))

@@ -13487,3 +13487,21 @@ This is selected physical outbox restart evidence, not universal timezone
 independence. Other child launchers, strict browser and full Ygg remain
 unqualified; intermittent initialization and host timeout causes remain
 unidentified. Preserve the intervening unnumbered Shard-options commit.
+
+* v2991 — qualify concrete managed-host restart across JVM timezones
+
+Extend the assembled Biff/XTDB/Live host's physical hard-halt, reclaim
+and terminal-reopen regression to use Los Angeles, Kolkata and Tokyo
+respectively over the same persistent store. Set TZ per child, report
+and assert the observed JVM ZoneId, and retain the original module
+inventory, distinct PID, lease, receipt, progression, foreign-record,
+logical-event and no-resend assertions. This exercises the installed
+managed worker rather than only the lower-level outbox path of v2990.
+On supplied OpenJDK 25.0.2 with Pacific parent TZ and no user.timezone
+override, the complete host-restart-test namespace passes 2 tests / 37
+assertions, zero failures or errors, exit 0, including the timed-out
+child inspection and cleanup control. No production changes or proof
+promotion. This selected successful run does not establish the cause
+or absence of intermittent host timeout or initialization failures.
+Strict browser, other restart launchers and full Ygg qualification
+remain outstanding.

@@ -6,6 +6,7 @@
    with real persistent XTDB/Live providers and managed outbox lifecycle.
    The first host hard-halts AFTER source acceptance, BEFORE acknowledgment.
    The second reclaims and re-emits; the third verifies terminal durability.
+   Each phase uses a distinct JVM default timezone over the same store.
    This demonstrates at-least-once-compatible source acceptance, NOT browser
    receipt, exactly-once execution, or arbitrary storage-failure tolerance."
   (:require [clojure.edn :as edn]
@@ -49,7 +50,7 @@
         (.destroyForcibly process)
         (.waitFor process 5 TimeUnit/SECONDS)))))
 
-(defn- child! [^Path root phase]
+(defn- child! [^Path root phase zone]
   (let [java (str (System/getProperty "java.home") "/bin/java")
         output (.resolve root (str phase ".edn"))
         log (.resolve root (str phase ".log"))
@@ -63,6 +64,7 @@
              "clojure.main" "-m" "gesso.live.outbox.host-restart-child"
              phase (str root) (str output)]
         builder (ProcessBuilder. (into-array String cmd))]
+    (.put (.environment builder) "TZ" zone)
     (.redirectErrorStream builder true)
     (.redirectOutput builder (.toFile log))
     (let [process (.start builder)
@@ -115,8 +117,9 @@
               "gesso-v2107-host-restart-"
               (make-array java.nio.file.attribute.FileAttribute 0))]
     (try
-      (let [crash (child! root "crash")]
+      (let [crash (child! root "crash" "America/Los_Angeles")]
         (is (= 0 (:exit crash)) (:log crash))
+        (is (= "America/Los_Angeles" (get-in crash [:report :default-zone])))
         (is (= :crash (get-in crash [:report :phase])))
         (is (true? (get-in crash [:report :source-accepted?])))
         (is (= :leased (get-in crash [:report :pre-ack-status])))
@@ -127,8 +130,9 @@
         (is (integer? (get-in crash [:report :pid])))
         (is (= 4 (count (get-in crash [:report :module-ids]))))
         (when (and (= 0 (:exit crash)) (:report crash))
-          (let [recovery (child! root "recover")]
+          (let [recovery (child! root "recover" "Asia/Kolkata")]
             (is (= 0 (:exit recovery)) (:log recovery))
+            (is (= "Asia/Kolkata" (get-in recovery [:report :default-zone])))
             (is (= :recover (get-in recovery [:report :phase])))
             (is (true? (get-in recovery [:report :recovered?])))
             (is (= :leased (get-in recovery [:report :before-status])))
@@ -146,8 +150,9 @@
             (is (not= (get-in crash [:report :pid])
                       (get-in recovery [:report :pid])))
             (when (and (= 0 (:exit recovery)) (:report recovery))
-              (let [verification (child! root "verify")]
+              (let [verification (child! root "verify" "Asia/Tokyo")]
                 (is (= 0 (:exit verification)) (:log verification))
+                (is (= "Asia/Tokyo" (get-in verification [:report :default-zone])))
                 (is (= :verify (get-in verification [:report :phase])))
                 (is (true? (get-in verification [:report :verified?])))
                 (is (= :dispatch-accepted
