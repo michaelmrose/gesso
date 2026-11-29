@@ -122,7 +122,7 @@
         (with-open [out (.getResponseBody exchange)]
           (.write out bytes))))))
 
-(defn- start-http! [port ring-handler]
+(defn- start-http! [port ring-handler on-stop!]
   (let [server (HttpServer/create (InetSocketAddress. "127.0.0.1" port) 0)
         pool (Executors/newCachedThreadPool)]
     (.setExecutor server pool)
@@ -138,7 +138,14 @@
                                          (map (fn [[key values]]
                                                 [(str/lower-case key) (first values)]))
                                          (.entrySet (.getRequestHeaders exchange)))}]
-             (write-response! exchange (ring-handler request)))
+             (let [response (ring-handler request)]
+               (write-response! exchange response)
+               ;; The control reply must finish before the owner closes the
+               ;; HTTP listener. Delivering quit from the handler races the
+               ;; response writer and truncates the fixed-length body.
+               (when (and (= "/control/stop" (:uri request))
+                          (= 200 (:status response)))
+                 (on-stop!))))
            (catch Throwable ex
              (binding [*out* *err*]
                (println "v2117 child HTTP failure" (.getMessage ex))
@@ -241,10 +248,10 @@
                                 {:status 200 :body (pr-str (mutate! node tap :done))}
 
                                 (= uri "/control/stop")
-                                (do (deliver quit :stop)
-                                    {:status 200 :body "stopping"})
+                                {:status 200 :body "stopping"}
 
-                                :else ((:handler route) request)))))]
+                                :else ((:handler route) request))))
+                          #(deliver quit :stop))]
               (try
                 ;; Readiness is emitted only after the real HTTP port is bound
                 ;; and the canonical host has initialized all providers.

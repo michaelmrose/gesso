@@ -14,12 +14,16 @@
    not an entire machine, disk, or network partition."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [gesso.live.browser.chromium :as chromium]
+            [gesso.live.progression :as progression]
             [gesso.live.progression.http :as progression.http])
-  (:import [java.net InetSocketAddress ServerSocket URI]
+  (:import [java.io BufferedReader InputStreamReader]
+           [java.net InetSocketAddress ServerSocket URI]
            [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
            [java.nio.file Files Path]
+           [java.nio.charset StandardCharsets]
            [java.time Duration]
            [java.util.concurrent TimeUnit]))
 
@@ -113,7 +117,10 @@
                       {:path path :status (.statusCode resp)
                        :body (.body resp)})))
     (if (= path "/control/stop")
-      {:status :stopping}
+      (do
+        (when-not (= "stopping" (.body resp))
+          (throw (ex-info "Incomplete child shutdown response" {:body (.body resp)})))
+        {:status :stopping})
       (edn/read-string (.body resp)))))
 
 (def ^:private denied-session-probes
@@ -139,9 +146,9 @@
     (is (= "Forbidden" (.body response))
         (str "Denied SSE probe must not become an SSE stream: " label))))
 
-(defn- verify-denials-with-two-live-tabs! [^HttpClient client base]
+(defn- verify-denials-with-two-interests! [^HttpClient client base]
   (is (= 2 (:active (http! client base "/control/status")))
-      "Both authorized EventSource connections must be present beforehand")
+      "Both authorized SSE connections must be present beforehand")
   (doseq [probe denied-session-probes]
     (probe-sse-denial! client base probe))
   (is (= 2 (:active (http! client base "/control/status")))
@@ -190,6 +197,111 @@
   (doseq [f (reverse (file-seq (.toFile root)))]
     (io/delete-file f true)))
 
+(defn- open-http-interest! [^HttpClient client base]
+  ;; Response headers may be delayed until the first event is written.
+  (let [request (-> (HttpRequest/newBuilder (URI/create (str base "/live/events")))
+                    (.header "Cookie" "v2109-test-session=1") .GET .build)]
+    (.sendAsync client request (HttpResponse$BodyHandlers/ofInputStream))))
+
+(defn- observe-http-invalidation! [response-future]
+  (let [response (.get ^java.util.concurrent.CompletableFuture response-future
+                       15 TimeUnit/SECONDS)]
+    (with-open [body (.body response)
+                reader (BufferedReader.
+                        (InputStreamReader. body StandardCharsets/UTF_8))]
+      (is (= 200 (.statusCode response)))
+      (let [task (future
+                   (loop [lines []]
+                     (let [line (.readLine reader)]
+                       (cond
+                         (nil? line) (throw (ex-info "SSE ended before invalidation" {}))
+                         (empty? line) (if (some #(str/starts-with? % "data: ") lines)
+                                         lines (recur []))
+                         :else (recur (conj lines line))))))
+            lines (try (deref task 10000 ::timeout)
+                       (finally (future-cancel task)))]
+        (when (= ::timeout lines)
+          (throw (ex-info "SSE invalidation timed out" {})))
+        (is (some #{"event: live-update"} lines))
+        (let [data (first (filter #(str/starts-with? % "data: ") lines))
+              payload (edn/read-string (subs data 6))
+              requirement (progression/wire->requirement (:progression payload))]
+          (is (= "v2109-browser-request" (get-in payload [:invalidation :id])))
+          (is (= :request (get-in payload [:invalidation :topic])))
+          (is (some? requirement))
+          (is (= requirement (progression/wire->requirement
+                              (get-in payload [:invalidation :progression]))))
+          (progression.http/encode-request-progression requirement))))))
+
+(defn- verify-http-phase! [^HttpClient client base path status tab-ids]
+  (let [interests (mapv (fn [_] (open-http-interest! client base)) tab-ids)]
+    (try
+      (is (true? (eventual! #(= 2 (:active (http! client base "/control/status")))
+                            10000)))
+      (verify-denials-with-two-interests! client base)
+      (let [mutation (http! client base path)]
+        (is (= status (:status mutation)))
+        (doseq [[interest tab-id] (map vector interests tab-ids)]
+          (let [header (observe-http-invalidation! interest)
+                request (-> (HttpRequest/newBuilder (URI/create (str base "/fragment")))
+                            (.timeout (Duration/ofSeconds 20))
+                            (.header progression.http/request-header-name header)
+                            (.header "X-Gesso-Test-Tab" tab-id) .GET .build)
+                response (.send client request (HttpResponse$BodyHandlers/ofString))]
+            (is (= (:expected-header mutation) header))
+            (is (= 200 (.statusCode response)))
+            (is (str/includes? (.body response)
+                               (str "data-authoritative-status=\"" (name status) "\"")))))
+        (let [observed (http! client base "/control/status")]
+          (is (= status (:domain observed)))
+          (is (independent-tab-fragment-reads? (:fragments observed) status
+                                               (:expected-header mutation) tab-ids)))
+        mutation)
+      (finally
+        ;; Also cancel unresolved responses if admission or mutation failed.
+        (doseq [interest interests]
+          (if (and (.isDone interest) (not (.isCompletedExceptionally interest)))
+            (.close ^java.io.InputStream (.body (.getNow interest nil)))
+            (.cancel interest true)))))))
+
+(deftest http-sse-reopens-persistent-xtdb-after-host-kill-test
+  ;; Independently qualify the exact child used by the strict browser test.
+  ;; These are JDK HTTP clients, not browser tabs or automatic reconnection.
+  (let [root (Files/createTempDirectory
+              "gesso-http-restart-"
+              (make-array java.nio.file.attribute.FileAttribute 0))
+        port (random-loopback-port)
+        base (str "http://127.0.0.1:" port)
+        client (HttpClient/newHttpClient)
+        child* (atom nil)
+        tab-ids (mapv (fn [_] (str (random-uuid))) (range 2))]
+    (try
+      (let [initial (start-child! root port "initial")
+            _ (reset! child* initial)
+            first-status (http! client base "/control/status")
+            _ (is (= :pending (:domain first-status)))
+            claim (verify-http-phase! client base "/control/claim" :claimed tab-ids)
+            process ^Process (:process initial)]
+        (.destroyForcibly process)
+        (is (.waitFor process 20 TimeUnit/SECONDS))
+        (is (not= 0 (.exitValue process)))
+        (let [reopened (start-child! root port "reopened")
+              _ (reset! child* reopened)
+              recovered (http! client base "/control/status")]
+          (is (not= (:pid first-status) (:pid recovered)))
+          (is (= :claimed (:domain recovered)))
+          (let [done (verify-http-phase! client base "/control/done" :done tab-ids)]
+            (is (not= (:expected-header claim) (:expected-header done))))
+          (is (= {:status :stopping} (http! client base "/control/stop")))
+          (let [process ^Process (:process reopened)]
+            (is (.waitFor process 30 TimeUnit/SECONDS))
+            (is (= 0 (.exitValue process))
+                (slurp (.toFile (:log reopened)))))))
+      (finally
+        (stop-child! @child*)
+        (.shutdownNow ^HttpClient client)
+        (delete-root! root)))))
+
 (deftest browser-survives-physical-host-jvm-kill-and-reopens-persistent-xtdb-test
   (let [root (Files/createTempDirectory
               "gesso-v2122-denied-sse-restart-"
@@ -229,7 +341,7 @@
               #(= 2 (:active (http! client base "/control/status")))
               10000))
             "Both independent EventSource subscriptions must be active")
-        (verify-denials-with-two-live-tabs! client base)
+        (verify-denials-with-two-interests! client base)
         (let [claim (http! client base "/control/claim")]
           (is (= :claimed (:status claim)))
           (is (string? (:expected-header claim)))
@@ -268,7 +380,7 @@
                     #(= 2 (:active (http! client base "/control/status")))
                     10000))
                   "Both EventSource sessions must reconnect to the new JVM")
-              (verify-denials-with-two-live-tabs! client base)
+              (verify-denials-with-two-interests! client base)
               ;; Clear only diagnostics caused by the intentionally lost host,
               ;; after BOTH independent EventSource connections are reopened.
               (chromium/clear-diagnostics! ctx)

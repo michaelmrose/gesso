@@ -12620,3 +12620,28 @@ browser and three Recife jobs remain unqualified; full Ygg and all 39
 CLM-R2 obligations remain open. Next v2952: inspect outbox browser restart
 and determine which assertions can be independently reproduced without
 physical Chromium, leaving the physical job unqualified.
+
+* v2952 — qualify physical HTTP restart and repair shutdown reply
+
+Exercise the exact child JVM fixture independently of Chromium using two
+real JDK HTTP SSE subscriptions, five denial probes per phase, source
+progression decoded from the received frames, distinct client markers,
+and authoritative fragment reads. Kill the first process and reopen the
+same persistent XTDB storage and HTTP port; require persisted Claim,
+new Done progression, full shutdown reply and normal child termination.
+No browser automation, automatic EventSource reconnect or DOM claim.
+
+The first direct run reproduced a fixture shutdown race: 1 test / 74
+passing assertions / 1 error (fixed content-length 8, bytes received 0).
+Deliver the stop signal only after the HTTP response writer closes the
+body, and require the exact stopping response. Repeat with OpenJDK 21
+and ordinary offline classpath: 1 test / 77 assertions, zero failures
+or errors, exit 0. The strict browser test retains its original browser
+assertions. No production changes, no claim of fixing the physical
+Chromium failure. The new test can be selected independently by var.
+
+Inventory remains 47 of 53 covered independently (mapped host recovery
+in groups). Three browser jobs, three Recife jobs, full Ygg and all 39
+general CLM-R2 conditions remain open. Feature roadmap remains suspended.
+Next: qualify outstanding failures using their original execution lanes;
+obtain the pinned Recife dependencies and authorized browser results.
