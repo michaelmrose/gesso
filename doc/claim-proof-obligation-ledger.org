@@ -13351,3 +13351,19 @@ browser convergence claim. This is a separately reproduced defect, not
 an additional qualified v2973 job. Inventory remains 30 of 31 original
 unsuccessful jobs independently passing; physical browser restart and
 full Ygg remain outstanding. Feature work remains suspended.
+
+* v2985 — requalify the concrete host after JDK stream correction
+
+Re-run the complete unchanged gesso.live.outbox.host-test namespace on
+exact v2984 tree 9c3a68955134a213da613113eddfb27aa6374ef7, using the
+supplied OpenJDK 25.0.2 Void build and offline dependency classpath,
+Pacific host TZ and UTC JVM configuration. The assembled Gesso/Biff/XTDB
+host and its actual JDK listener pass 24 tests / 255 assertions, zero
+failures/errors, exit 0. Together with v2984's 23 adapter/listener tests
+and 239 assertions, this qualifies the changed adapter in both isolated
+and assembled-host lanes. No new source or test changes, no additional
+v2973 job promoted, and no claim of physical Chromium or full Ygg
+qualification. The previously reported intermittent host-restart timeout
+remains without a demonstrated causal repair. Inventory remains 30 of 31
+v2973 unsuccessful jobs independently passing. Fresh full Ygg results
+are needed to direct further regression repair; feature work suspended.
