@@ -21,3 +21,7 @@
 (deftest source-owned-claim-refuses-revoked-reader-response
   (binding [recovery/*source-owned-claim-advisory* :revoked-refresh]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-reader-rejects-obsolete-response-across-refreshes
+  (binding [recovery/*source-owned-claim-advisory* :ordered-refresh]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

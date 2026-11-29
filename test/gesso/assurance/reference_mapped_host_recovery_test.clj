@@ -8,6 +8,7 @@
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-model :as example-model]
             [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.assurance.claim-reader-ordering-fixture :as reader-ordering]
             [gesso.live.browser.build :as browser-build]
             [gesso.live.browser.adapter :as adapter]
             [gesso.live.progression :as progression]
@@ -1177,7 +1178,9 @@
       (is (= 1 (:subscription-count (live-source/stats (:source (:gesso.live/system system))))))
       (let [pending (future (read-claim-advisory! input))]
         (try
-          (let [result (submit-http! "helper-1" command)
+          (let [older (when (= :ordered-refresh *source-owned-claim-advisory*)
+                        (reader-ordering/prepare! client request reader))
+                result (submit-http! "helper-1" command)
                 payload (deref pending 25000 ::timeout)]
             (when-not (map? payload)
               (throw (ex-info "Reader did not receive the Claim advisory." {:payload payload})))
@@ -1195,6 +1198,7 @@
               (case *source-owned-claim-advisory*
                 :refresh (check-reader-refresh! client request reader state requirement)
                 :revoked-refresh (check-reader-revoked-refresh! client request state requirement revoked?)
+                :ordered-refresh (reader-ordering/check! client request older requirement)
                 :reconnect (check-reader-reconnect! client request reader
                                                      (:source (:gesso.live/system system))
                                                      worker input requirement)

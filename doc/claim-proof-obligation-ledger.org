@@ -13690,3 +13690,32 @@ The final check observes a selected frontier, not an atomic authorization
 lock spanning network transfer or browser installation. Revocation after
 handoff, actual DOM adoption and full Ygg requalification remain open.
 No proof promotion or universal disclosure guarantee.
+
+* v3000 — exercise duplicate Claim notices and obsolete response generations
+
+Continue the deferred v2939 objective using the installed source-owned
+Claim host. Retain a real authorized pre-Claim fragment response and its
+observed XTDB basis without adopting it; then obtain the actual worker
+notice after Claim. Replay that same requirement at the portable adapter
+while the old read is bound and again while a covering read is bound.
+Verify no implicit acquisition or duplicate debt, busy Refresh refusal,
+no-swap termination retaining debt, and explicit successor permission.
+Require the real covering HTTP read to satisfy the notice and reject the
+old response generation at the modeled beforeSwap boundary. The old
+terminal callback cannot retire the adopted successor. A further explicit
+Refresh returns the same claimed/helper-1 fragment at a nonregressing
+physical basis and revokes the preceding continuity slot before capture
+and swap permission; a late completion of the old slot is powerless.
+The original rendered owner and Refresh control remain outside the
+returned inner target by construction. Basis observations are test-oracle
+measurements; the default browser authoritative parser still returns nil.
+Duplicate and late lifecycle delivery and continuity restoration are
+modeled, not physical browser/network scheduling or DOM selection evidence.
+Use the exact reconstructed v2999 tree (35867bda588ec41a0ccc25850957ce1e94737242),
+supplied OpenJDK 25.0.2, Pacific TZ. Initial local invocation was interrupted
+before a verdict; separate bounded-heap retry passes 1 test / 155 assertions,
+exit 0. Complete portable adapter namespace passes 67 / 475, exit 0.
+Zero failures/errors in the completed runs. No production changes, proof
+promotion or relaxed checks. Browser-side revocation after handoff, actual
+selection preservation and successive physical swaps remain open, as do
+all 39 general CLM-R2 conditions and full Ygg requalification.
