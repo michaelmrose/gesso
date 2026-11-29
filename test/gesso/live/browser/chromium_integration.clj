@@ -789,6 +789,24 @@
       (throw error)
       @result*)))
 
+(deftest repeated-chromium-launches-survive-prior-root-cleanup-test
+  ;; Playwright's cached driver environment must outlive individual browser
+  ;; owners. Exercise two actual launches and normal cleanup in one JVM.
+  (let [roots (atom [])]
+    (dotimes [_ 2]
+      (let [harness (chromium/start!)
+            root (:temp-root harness)]
+        (try
+          (is (.isConnected ^com.microsoft.playwright.Browser (:browser harness)))
+          (when root
+            (is (.exists (.toFile ^java.nio.file.Path root)))
+            (swap! roots conj root))
+          (finally (chromium/stop! harness)))
+        (when root
+          (is (not (.exists (.toFile ^java.nio.file.Path root)))))))
+    (when (= "Linux" (System/getProperty "os.name"))
+      (is (= 2 (count (distinct @roots)))))))
+
 (deftest queued-progression-survives-real-htmx-sse-single-flight-test
   (with-real-browser
     (fn [{:keys [server context page]}]

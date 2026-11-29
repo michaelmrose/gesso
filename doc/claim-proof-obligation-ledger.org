@@ -13408,3 +13408,29 @@ HTTP integration namespace and browser integration readiness suite were
 not rerun in this revision. Inventory remains 30 of 31 original v2973
 unsuccessful jobs independently passing; strict physical browser restart
 and fresh full Ygg qualification remain outstanding. No feature work.
+
+* v2988 — separate cached Playwright driver and browser launch lifetimes
+
+The user's v2983 full Ygg report has one unsuccessful job, standalone
+Chromium integration, with 20 reported launch errors. The previously
+unsuccessful physical browser restart job is no longer listed. The
+complete new launch log is not yet available; reproduce a matching
+repeated-launch failure locally on supplied OpenJDK 25.0.2, Playwright
+1.61.0 and Chromium 144, with a long inherited TMPDIR. The first launch
+and owned-root cleanup succeed; the second fails ENOENT when the Node
+server attempts mkdtemp under the deleted first root. Inspection of the
+pinned Java Driver bytecode confirms that ensureDriverInstalled caches
+its first environment for the JVM lifetime. Use stable /tmp for the
+Linux driver environment, whose own mkdtemp directories remain private,
+and retain distinct owned short roots in Chromium's launch environment.
+Do not reset the cached driver, weaken browser assertions, or revert the
+socket-length correction. Three consecutive real launches and root
+reclamations pass in one JVM under long inherited TMPDIR. Add an actual
+repeated-launch regression to the strict browser integration namespace;
+selected regression passes 1 test / 7 assertions and ownership namespace
+passes 15 tests / 76 assertions, zero failures/errors. The full separate
+HTTP integration and readiness suites also passed on v2987 (85 tests /
+1264 assertions and 5 tests / 70 assertions respectively). No production
+changes. The reproduced defect is consistent with the user's report,
+but exact remote exception and full strict browser convergence still
+require the user's log or rerun. Do not claim full latest Ygg success.

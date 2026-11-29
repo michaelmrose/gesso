@@ -188,11 +188,16 @@
                     requested-executable)
                {:chromium-executable (str requested-executable)}))
           (chromium-executable))
-        playwright-env
-        (browser-env (into {} (System/getenv)) temp-root)
+        inherited-env (into {} (System/getenv))
+        ;; Playwright Java caches the first driver's environment for the
+        ;; JVM lifetime, even after Playwright.close. Its own mkdtemp roots
+        ;; must therefore live under a stable base, not an owned launch root
+        ;; which stop! deletes. Chromium still gets its private short root.
+        driver-env (browser-env inherited-env (when temp-root "/tmp"))
+        chromium-env (browser-env inherited-env temp-root)
         create-options
         (doto (Playwright$CreateOptions.)
-          (.setEnv playwright-env))
+          (.setEnv driver-env))
         playwright
         (try
           (Playwright/create create-options)
@@ -213,7 +218,7 @@
               (.setHeadless (boolean headless?))
               (.setTimeout (double launch-timeout-ms))
               (.setArgs args)
-              (.setEnv playwright-env))
+              (.setEnv chromium-env))
             browser (.launch (.chromium ^Playwright playwright)
                              launch-options)]
         {:playwright playwright
