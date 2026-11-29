@@ -12413,3 +12413,21 @@ run and 11 other jobs). No production or test changes, full suite, Ygg
 or Chromium rerun. All 39 general CLM-R2 conditions remain open.
 Feature roadmap suspended. Next v2945: independently retest relational
 rule coverage and operation-family correspondence.
+
+* v2945 — qualify rule coverage and outbox regressions
+
+On the exact v2944 tree, independently run complete namespaces using
+OpenJDK 21 and ordinary offline dependencies, in separate JVMs with at
+most two concurrent processes. Relational rule coverage passes 26 tests /
+95 assertions; outbox initialization passes 26 / 699; outbox HTTP passes
+84 / 1259. All three exit 0, total 136 tests / 2053 assertions, zero
+failures/errors. No source or test changes required. Operation-family
+correspondence exits 1 while loading gesso.model.formal-check because
+recife/core is absent from the supplied classpath. No tests execute;
+this is a dependency blocker, not a qualified or reproduced test failure.
+
+Cumulative inventory: 42 of 53 original unsuccessful jobs independently
+passing, 11 unresolved (three Recife-blocked, one incomplete host run,
+seven other jobs). No full-suite, persistent Ygg or Chromium rerun.
+All 39 general CLM-R2 conditions remain open. Feature roadmap suspended.
+Next v2946: independently retest outbox host and Claim physical tests.
