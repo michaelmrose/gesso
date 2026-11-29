@@ -18,7 +18,8 @@
             [clojure.test :refer [deftest is]]
             [gesso.live.browser.chromium :as chromium]
             [gesso.live.progression :as progression]
-            [gesso.live.progression.http :as progression.http])
+            [gesso.live.progression.http :as progression.http]
+            [manifold.stream :as stream])
   (:import [java.io BufferedReader InputStreamReader]
            [java.net InetSocketAddress ServerSocket URI]
            [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
@@ -270,7 +271,8 @@
                           #(delete-root! root)]))))))
 
 (defn- open-http-interest! [^HttpClient client base]
-  ;; Response headers may be delayed until the first event is written.
+  ;; Keep the body open across the subsequent mutation, but require
+  ;; response headers before publishing the first invalidation.
   (let [request (-> (HttpRequest/newBuilder (URI/create (str base "/live/events")))
                     (.header "Cookie" "v2109-test-session=1") .GET .build)]
     (.sendAsync client request (HttpResponse$BodyHandlers/ofInputStream))))
@@ -310,6 +312,10 @@
     (try
       (is (true? (eventual! #(= 2 (:active (http! client base "/control/status")))
                             10000)))
+      (doseq [interest interests]
+        (is (= 200 (.statusCode (.get ^java.util.concurrent.CompletableFuture interest
+                                     10 TimeUnit/SECONDS)))
+            "Quiet SSE headers must arrive before the mutation"))
       (verify-denials-with-two-interests! client base)
       (let [mutation (http! client base path)]
         (is (= status (:status mutation)))
@@ -335,6 +341,29 @@
           (if (and (.isDone interest) (not (.isCompletedExceptionally interest)))
             (.close ^java.io.InputStream (.body (.getNow interest nil)))
             (.cancel interest true)))))))
+
+(deftest quiet-restart-child-stream-flushes-headers-before-first-frame-test
+  (let [start-http! (requiring-resolve 'gesso.live.outbox.browser-restart-child/start-http!)
+        port (random-loopback-port)
+        base (str "http://127.0.0.1:" port)
+        body (stream/stream 1)
+        server (start-http! port (fn [_] {:status 200
+                                          :headers {"content-type" "text/event-stream"}
+                                          :body body}) (fn [] nil))
+        client (HttpClient/newHttpClient)
+        response (open-http-interest! client base)]
+    (try
+      (let [received (.get ^java.util.concurrent.CompletableFuture response
+                           5 TimeUnit/SECONDS)]
+        (with-open [in (.body received)]
+          (is (= 200 (.statusCode received)))
+          (is (not (stream/closed? body))
+              "The producer is still quiet and open when headers arrive")))
+      (finally
+        (run-cleanups! [#(stream/close! body)
+                        #(.cancel response true)
+                        #((:stop! server))
+                        #(.shutdownNow ^HttpClient client)])))))
 
 (deftest http-sse-reopens-persistent-xtdb-after-host-kill-test
   ;; Independently qualify the exact child used by the strict browser test.

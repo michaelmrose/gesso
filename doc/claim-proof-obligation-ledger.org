@@ -13268,3 +13268,25 @@ the existing v2975 correction, not a new repair or full Ygg result.
 physical browser-restart job remains unqualified locally despite v2977's
 startup repair; full Ygg and intermittent host restart confirmation remain
 outstanding. Feature roadmap remains suspended.
+
+* v2981 — flush quiet SSE headers in the physical restart fixture
+
+The browser-restart child has an independent JDK HTTP response writer
+which still waits for the first stream frame before flushing headers.
+The HTTP-only readiness test previously permitted this delay, whereas
+actual EventSource startup must precede application mutation. On supplied
+JDK 25.0.2, a new real loopback quiet-stream test on the v2980 writer
+fails with CompletableFuture TimeoutException (1 test, 1 error, exit 1).
+Flush the response before taking producer frames, and require both SSE
+responses to deliver headers before each mutation in the physical HTTP
+restart test. Four selected non-browser tests pass 89 assertions, zero
+failures/errors, exit 0, with Pacific host TZ and UTC JVM settings;
+this includes real persistent XTDB recovery after forced child JVM death.
+The strict browser test is unchanged and was attempted on the candidate
+using the repository browser asset: Chromium launches, but first page
+navigation fails with ERR_BLOCKED_BY_ADMINISTRATOR (1 test, 3 assertions,
+1 error, exit 1). No physical browser convergence claim or policy bypass.
+No production changes. 30 of 31 original v2973 unsuccessful jobs pass
+independently; the remaining browser restart has two repaired mechanisms
+but still requires strict qualification on the user's machine. Full Ygg
+remains outstanding; feature work remains suspended.

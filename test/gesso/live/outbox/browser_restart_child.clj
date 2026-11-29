@@ -105,6 +105,9 @@
         (.sendResponseHeaders exchange status 0)
         (try
           (with-open [out (.getResponseBody exchange)]
+            ;; EventSource must open while the producer is still quiet.
+            ;; JDK 25 buffers streaming response headers until flushed.
+            (.flush out)
             (loop [pending (stream/take! body)]
               ;; Preserve the outstanding take on timeout. Discarding the
               ;; deferred consumes later SSE frames invisibly.
