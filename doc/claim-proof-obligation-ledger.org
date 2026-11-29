@@ -12319,3 +12319,32 @@ Cumulative inventory: 26 of the 53 reported v2930 jobs independently
 pass; one reproduced failure, two missing Recife dependency lanes and
 24 awaiting independent testing. No full-suite, Ygg or Chromium rerun.
 All 39 general CLM-R2 conditions remain open. Feature roadmap suspended.
+
+* v2941 — preserve issued recovery authority in mapped fixture
+
+Repair the stale synthetic interleaved recovery fixture without changing
+production comparison boundaries. Supplied observations retain matched
+submission diagnostics with no provenance, authority or certificate.
+Retained-root comparison still checks selected transactions [2 4 6],
+maintenance [3 5], seven replayed transactions and ten acquisitions.
+Require all three issued comparison modes to refuse the replaced reader
+and expose no issued-result fields. Retain the envelope, activation root,
+observation inventory, changed history and nonadjacency negative controls.
+The genuine worker-interleaved host case is the separate positive path.
+
+Independent OpenJDK 21 JVM runs on the exact v2940 parent plus the test
+repair: mapped recovery 7 tests / 232 assertions, zero failures/errors,
+exit 0 (formerly 16 failures); installed Claim 2 / 107, zero failures/
+errors, exit 0, unchanged. Selected genuine host interleaved test ran
+for its 300-second limit, exit 124, no completed test summary; not a
+pass. An initial host test discovery invocation selected no test and is
+not evidence. Installed writer history 2 tests / 21 assertions, eight
+failures and two errors, exit 1. Its stale fixture lacks the required
+managed-worker lineage correspondence; investigate next without weakening
+the classifier. No production changes or full-suite/Ygg rerun.
+
+Cumulative original inventory: 28 of 53 jobs independently passing,
+25 unresolved (one reproduced namespace failure, two Recife-blocked,
+one incomplete host run and 21 other untested jobs). Browser lanes
+remain open. All 39 general CLM-R2 conditions remain open. Feature
+roadmap suspended; next v2942 repair installed writer history.

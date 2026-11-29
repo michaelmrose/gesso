@@ -8,6 +8,7 @@
             [gesso.assurance.reference-mapped-writes :as writes]
             [gesso.assurance.reference-mapped-decoder :as decoder]
             [gesso.assurance.reference-mapped-observed-recovery :as observed-recovery]
+            [gesso.assurance.reference-mapped-submission :as submission]
             [gesso.live.consistency.xtdb :as live]
             [gesso.live.outbox.initialization :as initialization]
             [gesso.live.outbox.model-publication :as model-publication]
@@ -441,7 +442,7 @@
       (is (= :nonadjacent-recovery-selection (:reason bad)))
       (is (not (contains? bad :issued-admission-binding))))))
 
-(deftest activated-worker-interleaved-composes-observations-and-root
+(deftest supplied-worker-interleaved-observations-cannot-be-promoted-to-issued-recovery
   (let [{:keys [steps history tables source concrete description]} (issued-worker-example)
         admission (Object.) handle (Object.)
         source-id (:source-id (first steps))
@@ -501,33 +502,58 @@
                                 #'xt/q (fn [_ query] (if (= 4 (last query))
                                                       [{:committed false :error (ex-info "abort" {:xtdb.error/code :xtdb/assert-failed :tx-op-idx failure-index})}]
                                                       [{:committed true}]))}
-                 #((case mode
-                     :activated observed-recovery/compare-activated-worker-interleaved!
-                     :adjacent observed-recovery/compare-activated!
-                     :observed observed-recovery/compare-worker-interleaved!)
-                   nil tables admission source concrete s h)))
+                 #(case mode
+                    :supplied (submission/compare-selected! admission s (:claims o) (:capture o))
+                    :retained-root (provider/compare-with-retained-root!
+                                    nil (select-keys manifest [:tx-id :ops]) seed
+                                    (get-in s [0 :expectation :tx-id])
+                                    (fn [] (evidence/compare-local-processed-retained-issued-executor-worker-interleaved-recovery!
+                                            nil tables admission source concrete s)))
+                    :retained-adjacent (provider/compare-with-retained-root!
+                                        nil (select-keys manifest [:tx-id :ops]) seed
+                                        (get-in s [0 :expectation :tx-id])
+                                        (fn [] (evidence/compare-local-processed-retained-issued-executor-recovery!
+                                                nil tables admission source concrete s)))
+                    ((case mode
+                       :activated observed-recovery/compare-activated-worker-interleaved!
+                       :adjacent observed-recovery/compare-activated!
+                       :observed observed-recovery/compare-worker-interleaved!)
+                     nil tables admission source concrete s h))))
         stable (vec (repeat 12 sample))
-        r (run! steps handle observation stable :activated)]
-    (is (= :matched (:status r)) (pr-str r))
-    (is (= observed-recovery/activated-interleaved-profile (:activated-recovery-profile r)))
-    (is (= observed-recovery/interleaved-profile (:observed-recovery-profile r)))
-    (is (= :matched-local-activated-retained-root (:activation-root-binding r)))
-    (is (= :matched-local-observed-retained-steps (:submission-recovery-linkage r)))
-    (is (= :matched-local-issued-policy-window (:observation-origin r)))
-    (is (= :matched-selected-commit-identities (:returned-transaction-keys r)))
-    (is (= [2 4 6] (:selected-tx-ids r)))
-    (is (= [3 5] (mapv :tx-id (:intervening-maintenance r))))
-    (is (= 7 (:replayed-transaction-count r)))
-    (is (= (vec (repeat 3 [history tables])) @compared))
-    (is (= 10 @acquired))
-    (is (= :not-established (:worker-observation-provenance r) (:submission-provenance r)
-           (:aborted-receipt-identity r) (:observation-storage-identity r) (:provider-refinement r)))
-    (is (= :none (:authority r)))
-    (is (= :not-issued (:certificate r)))
-    (let [r (run! steps handle (dissoc observation :activation-root) stable :observed)]
+        no-issued-result! (fn [r]
+                            (is (not-any? #(contains? r %)
+                                          [:activation-root-binding :submission-recovery-linkage :observation-origin
+                                           :issued-admission-binding :intervening-maintenance :selected-tx-ids]))
+                            (is (= :none (:authority r)))
+                            (is (= :not-issued (:certificate r))))]
+    ;; Supplied handoffs and captures are useful diagnostic inputs, not an
+    ;; issued observation. The real positive composition is exercised by
+    ;; assembled-command-transport-worker-interleaved-recovery in the host test.
+    (let [r (run! steps handle observation stable :supplied)]
       (is (= :matched (:status r)) (pr-str r))
-      (is (= 8 @acquired))
-      (is (not (contains? r :activation-root-binding))))
+      (is (= :matched-selected-commit-identities (:returned-transaction-keys r)))
+      (is (= :not-established (:submission-provenance r) (:aborted-receipt-identity r) (:provider-refinement r)))
+      (no-issued-result! r)
+      (is (zero? @acquired)))
+    ;; The retained root and full interleaved sample still compose at the
+    ;; diagnostic boundary, without pretending the replaced reader is real.
+    (let [r (run! steps handle observation stable :retained-root)]
+      (is (= :matched (:status r)) (pr-str r))
+      (is (= [2 4 6] (:selected-tx-ids r)))
+      (is (= [3 5] (mapv :tx-id (:intervening-maintenance r))))
+      (is (= 7 (:replayed-transaction-count r)))
+      (is (= (vec (repeat 3 [history tables])) @compared))
+      (is (= 10 @acquired))
+      (is (= :none (:authority r)))
+      (is (= :not-issued (:certificate r)))
+      (is (not-any? #(contains? r %) [:activation-root-binding :submission-recovery-linkage :observation-origin])))
+    (doseq [mode [:activated :adjacent :observed]]
+      (let [r (run! steps handle observation stable mode)]
+        (is (= :unsupported (:status r)))
+        (is (= :command-origin-comparison-boundary-replaced (:reason r)) (pr-str r))
+        (is (= (if (= :observed mode) 0 2) @acquired))
+        (is (empty? @compared))
+        (no-issued-result! r)))
     (doseq [[s h o samples mode reason]
             [[steps (Object.) observation stable :activated :unissued-framed-submission-observation]
              [steps handle (dissoc observation :activation-root) stable :activated :missing-selected-activation-root]
@@ -535,9 +561,8 @@
              [steps handle (update-in observation [:capture :events] conj (first events)) stable :activated :invalid-mapped-submission-observations]
              [steps handle (assoc-in observation [:activation-root :root :descriptor] "changed") stable :activated :selected-activation-root-mismatch]
              [steps handle observation (assoc stable 1 (assoc sample :changed true)) :activated :source-log-changed-during-recovery-comparison]
-             [steps handle observation (assoc stable 9 (assoc sample :changed true)) :activated :source-log-changed-during-recovery-comparison]
-             [steps handle observation stable :adjacent :nonadjacent-recovery-selection]]]
+             [steps handle observation (assoc stable 9 (assoc sample :changed true)) :retained-root :source-log-changed-during-recovery-comparison]
+             [steps handle observation stable :retained-adjacent :nonadjacent-recovery-selection]]]
       (let [bad (run! s h o samples mode)]
         (is (= reason (:reason bad)) (pr-str bad))
-        (is (not-any? #(contains? bad %) [:activation-root-binding :submission-recovery-linkage :observation-origin
-                                          :issued-admission-binding :intervening-maintenance :selected-tx-ids]))))))
+        (no-issued-result! bad)))))
