@@ -717,3 +717,27 @@
     (is (= :checked-finite-model (:status checked)))
     (is (= 2 (:distinct-states checked)))
     (is (empty? (sessions)))))
+
+(defn- wide-integer-subject []
+  (let [before (assoc (document :unit) :value
+                      {2147483648 Long/MAX_VALUE -2147483649 Long/MIN_VALUE})]
+    (formal/prepared-subject {[:items :unit] before}
+                             [(replace-plan before :items :updated)])))
+
+(deftest wide-integers-are-escaped-in-generic-checker-test
+  (let [subject (wide-integer-subject)
+        {:keys [encode decode]} ((ns-resolve 'gesso.model.formal-check 'codec-for) subject)
+        value (get-in (formal/initial-state subject) [::formal/documents [:items :unit] :value])
+        encoded (encode value)]
+    (is (every? keyword? (keys encoded)))
+    (is (every? keyword? (vals encoded)))
+    (is (= value (decode encoded)))
+    (is (= 2 (count encoded)))
+    (is (= 2147483647 (encode 2147483647)))
+    (is (= -2147483648 (encode -2147483648)))))
+
+(deftest wide-integers-survive-real-tlc-test
+  (let [checked (check/check-prepared! (wide-integer-subject))]
+    (is (= :checked-finite-model (:status checked)))
+    (is (= 2 (:distinct-states checked)))
+    (is (empty? (sessions)))))

@@ -55,6 +55,12 @@
     (walk/postwalk (fn [x] (when (pred x) (vswap! found conj x)) x) data)
     (sort-by pr-str @found)))
 
+(defn- wide-integer? [x]
+  ;; TLC IntValue carries signed 32-bit integers; domain numbers are decoded
+  ;; before any reference transition or comparison needs their arithmetic.
+  (and (integer? x)
+       (not (<= Integer/MIN_VALUE x Integer/MAX_VALUE))))
+
 (defn- lossy-keyword? [x]
   ;; Recife's initial-state lowering treats :recife.core/type as a
   ;; model-choice discriminator; its TLC decoders reserve the null and
@@ -88,7 +94,10 @@
         string-tokens (allocate strings "string" used)
         keyword-tokens (allocate keywords "keyword"
                                  (into used (vals string-tokens)))
-        forward (merge nil-tokens string-tokens keyword-tokens)]
+        integer-tokens (allocate (values-of-kind wide-integer? values) "integer"
+                                 (into used (concat (vals string-tokens)
+                                                    (vals keyword-tokens))))
+        forward (merge nil-tokens string-tokens keyword-tokens integer-tokens)]
     {:forward forward
      :backward (into {} (map (fn [[source token]] [token source])) forward)}))
 
@@ -103,6 +112,11 @@
                                       (fail! :unknown-checker-string
                                              "String not admitted to finite checker vocabulary."
                                              {:string x}))
+                                  (wide-integer? x)
+                                  (or (get forward x)
+                                      (fail! :unknown-checker-wide-integer
+                                             "Wide integer not admitted to finite checker vocabulary."
+                                             {}))
                                   (keyword? x) (get forward x x)
                                   :else x)) value))
      :decode (fn [value]

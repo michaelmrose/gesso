@@ -13072,3 +13072,20 @@ formal-obligation namespace load, and original TLC jobs remain blocked by
 absent Recife. The marker defect is not established as the cause of the
 original failures. Inventory remains 47 of 53; physical browser jobs, full
 Ygg and 39 general CLM-R2 conditions remain open. No feature work resumed.
+
+* v2972 — preserve wide integers across finite checker transport
+
+The two codecs now reserve reversible tokens for admitted integers outside
+TLC's signed 32-bit IntValue range, including nested map keys and values.
+Release-era Recife source ca276e99805cc273ca081e1cf0f0a18ac6c8fb45 routes
+Long values through IntValue/gen; the pinned 0.22.0 artifact is unavailable.
+Keep in-range integers native and fail closed on unadmitted wide integers.
+Transitions still execute on original decoded domain values. Before repair,
+observation codec 5 tests / 31 assertions, 2 failures; source-selected generic
+codec 3 tests / 12 assertions, 2 failures. After repair, observation codec and
+resolution-event-observation 28 tests / 152 assertions, zero failures/errors;
+source-selected generic codec 3 tests / 12 assertions, zero failures/errors.
+Both final JVM runs exited 0. Permanent real-TLC regression added but unrun.
+This transport defect is not established as the cause of the original jobs.
+47 of 53 original jobs independently passed; remaining TLC and browser
+qualification and all 39 general CLM-R2 conditions remain open.
