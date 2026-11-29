@@ -31,9 +31,9 @@
   (let [bytes (read-bytes node)
         decode! #(input/decode-replay-input % (get bytes %))
         reports (mapv #(decode! (:tx-id %)) expected)]
-    ;; Test runtime must produce admitted UTC envelopes, not merely a UTC
-    ;; timestamp in a transaction whose default zone is still host-dependent.
-    (is (every? #{(ZoneId/of "Z") (ZoneId/of "UTC") (ZoneId/of "Etc/UTC")}
+    ;; The physical envelope retains the actual session zone. Its selected
+    ;; operations have the same projection without a UTC JVM override.
+    (is (every? #{(ZoneId/systemDefault)}
                 (map #(get-in (payload/decode-payload (get bytes (:tx-id %)))
                               [:message :default-tz]) expected)))
     (is (= expected (mapv :transaction reports)) (pr-str reports))
@@ -47,7 +47,7 @@
         (is (= :unsupported (:status r)) (pr-str r))
         (is (not (contains? r :transaction)))))
     (let [id (:tx-id (first expected)) decode-payload payload/decode-payload]
-      (doseq [[k v] [[:system-time nil] [:default-tz (ZoneId/of "Asia/Tokyo")] [:user "other"]
+      (doseq [[k v] [[:system-time nil] [:default-tz nil] [:user "other"]
                      [:user-metadata (byte-array [1])]]]
         (with-redefs [payload/decode-payload #(assoc-in (decode-payload %) [:message k] v)]
           (let [r (decode! id)]
@@ -82,8 +82,7 @@
         (with-open [node (xtn/start-node config)]
           (.awaitSourceBlocking (db/primary-db node) non-utc (Duration/ofSeconds 15))
           (check-inputs! node expected rejected)
-          ;; Explicitly non-UTC physical transactions remain outside the
-          ;; supported replay profile even when the JVM defaults to UTC.
+          ;; Non-UTC physical transactions still require a resolved clock.
           (let [bytes (get (read-bytes node) non-utc)
                 report (input/decode-replay-input non-utc bytes)]
             (is (= (ZoneId/of "Asia/Tokyo")
@@ -982,4 +981,42 @@
           (with-open [node (xtn/start-node config)]
             (.awaitSourceBlocking (db/primary-db node) (:tx-id (peek expected)) (Duration/ofSeconds 15))
             (check! node expected)))
+        (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true)))))))
+
+(deftest retained-instant-operations-independent-of-session-zone-test
+  (doseq [zone ["UTC" "America/Los_Angeles" "Asia/Tokyo" "Asia/Kolkata"]]
+    (let [root (Files/createTempDirectory "gesso-replay-zone-" (make-array FileAttribute 0))
+          config {:log [:local {:path (str root "/log")}] :storage [:local {:path (str root "/storage")}]}]
+      (try
+        (with-open [node (xtn/start-node config)]
+          (let [zone (ZoneId/of zone)
+                times (mapv #(Instant/parse %) ["2026-03-08T09:58:00Z" "2026-03-08T09:58:01Z"
+                                                "2026-11-01T08:58:00Z" "2026-11-01T08:58:01Z"])
+                cases (mapv (fn [i t]
+                              {:system-time t
+                               :ops [["ASSERT CURRENT_TIMESTAMP < ?" (.plusSeconds t 60)]
+                                     ["ASSERT CURRENT_TIMESTAMP + INTERVAL '5' MINUTE >= ?"
+                                      (.plusSeconds t (if (even? i) 300 301))]
+                                     [:put-docs {:into :probe :valid-from t :valid-to (.plusSeconds t 600)}
+                                      {:xt/id (str i) :value i}]]}) (range) times)
+                ids (mapv (fn [{:keys [ops system-time]}]
+                                (let [id (:tx-id (xt/submit-tx node ops {:system-time system-time :default-tz zone}))]
+                                  (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
+                                  id)) cases)
+                _ (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
+                bodies (read-bytes node)
+                projected (mapv #(input/decode-replay-input % (get bodies %)) ids)
+                prediction (temporal/replay (mapv #(dissoc (:transaction %) :tx-id) projected))
+                rows (xt/q node ["SELECT _id, _valid_from, _valid_to FROM probe FOR VALID_TIME ALL ORDER BY _id"])]
+            (is (= [true false true false] (mapv :committed? (#'reference/read-clocked-outcomes! node ids))) (str zone))
+            (is (= (repeat 4 zone) (map #(get-in (payload/decode-payload (get bodies %))
+                                                [:message :default-tz]) ids)))
+            (is (= (mapv #(assoc %1 :tx-id %2) cases ids) (mapv :transaction projected)))
+            (is (= :predicted (:status prediction)))
+            (is (= [true false true false] (mapv :committed? (:history prediction))))
+            (is (= [["0" (nth times 0) (.plusSeconds (nth times 0) 600)]
+                    ["2" (nth times 2) (.plusSeconds (nth times 2) 600)]]
+                   (mapv (fn [{:keys [xt/id xt/valid-from xt/valid-to]}]
+                           [id (.toInstant ^java.time.ZonedDateTime valid-from)
+                            (.toInstant ^java.time.ZonedDateTime valid-to)]) rows)))))
         (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true)))))))

@@ -123,7 +123,8 @@
     (doseq [[kind field value id]
             [[:transaction :tx-ops (wire [1 2 3]) (nth ids 1)]
              [:transaction :system-time Instant/EPOCH (nth ids 1)]
-             [:transaction :default-tz (ZoneId/of "Asia/Tokyo") (nth ids 1)]
+             [:transaction :default-tz (if (= (ZoneId/systemDefault) (ZoneId/of "Asia/Tokyo"))
+                                         (ZoneId/of "UTC") (ZoneId/of "Asia/Tokyo")) (nth ids 1)]
              [:transaction :user "unexpected" (nth ids 1)]
              [:transaction :user-metadata (wire [1]) (nth ids 1)]
              [:transaction :kind :flush-block (nth ids 1)]

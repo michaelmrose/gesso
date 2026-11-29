@@ -54,7 +54,7 @@
         output (.resolve root (str phase ".edn"))
         log (.resolve root (str phase ".log"))
         thread-log (.resolve root (str phase ".threads.log"))
-        cmd [java "-Xmx1024m" "-Duser.timezone=UTC"
+        cmd [java "-Xmx1024m"
              "--add-opens=java.base/java.nio=ALL-UNNAMED"
              "--enable-native-access=ALL-UNNAMED"
              "-Dio.netty.tryReflectionSetAccessible=true"

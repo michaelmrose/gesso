@@ -196,7 +196,7 @@
 (defn- child! [^Path root phase expected-exit]
   (let [output (.resolve root (str phase ".edn"))
         log (.resolve root (str phase ".log"))
-        cmd [(str (System/getProperty "java.home") "/bin/java") "-Xmx1024m" "-Duser.timezone=UTC"
+        cmd [(str (System/getProperty "java.home") "/bin/java") "-Xmx1024m"
              "--add-opens=java.base/java.nio=ALL-UNNAMED" "--enable-native-access=ALL-UNNAMED"
              "-Dio.netty.tryReflectionSetAccessible=true" "-Dio.netty.noUnsafe=false"
              "-cp" (System/getProperty "java.class.path")

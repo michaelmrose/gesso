@@ -8,7 +8,7 @@
             [gesso.assurance.reference-transaction :as current])
   (:import (java.time Instant ZoneId ZonedDateTime)))
 
-(def profile :selected-retained-replay-input-v20)
+(def profile :selected-retained-replay-input-v21)
 (def ^:private base {:profile profile :authority :none :certificate :not-issued})
 
 (defn- project-put [table documents]
@@ -206,7 +206,10 @@
         (cond
           (not= :decoded (:status r)) (fail :unsupported-replay-envelope)
           (not (and (= :transaction kind)
-                    (#{(ZoneId/of "Z") (ZoneId/of "UTC") (ZoneId/of "Etc/UTC")} default-tz)
+                    ;; The selected grammar admits only scalar operations and
+                    ;; absolute instants, never session-local temporal casts.
+                    ;; Preserve the physical zone in payload correspondence.
+                    (instance? ZoneId default-tz)
                     (or (not (contains? message :user)) (= "xtdb" (:user message)))
                     (not (contains? message :user-metadata))))
           (fail :unsupported-replay-envelope-context)

@@ -36,7 +36,7 @@
   (let [log (Files/createTempFile "gesso-issued-history-" ".log"
                                   (make-array FileAttribute 0))
         cmd [(str (System/getProperty "java.home") "/bin/java")
-             "-Xmx1024m" "-Xss2m" "-Duser.timezone=UTC"
+             "-Xmx1024m" "-Xss2m"
              "--add-opens=java.base/java.nio=ALL-UNNAMED"
              "--enable-native-access=ALL-UNNAMED"
              "-Dio.netty.tryReflectionSetAccessible=true" "-Dio.netty.noUnsafe=false"

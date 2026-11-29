@@ -13434,3 +13434,39 @@ HTTP integration and readiness suites also passed on v2987 (85 tests /
 changes. The reproduced defect is consistent with the user's report,
 but exact remote exception and full strict browser convergence still
 require the user's log or rerun. Do not claim full latest Ygg success.
+
+* v2989 — qualify selected retained replay independently of host timezone
+
+The v2975 UTC JVM workaround admitted only three default-tz labels in
+retained replay, even for selected operations whose semantics use absolute
+instants or timezone-independent scalar values. Remove that artificial
+restriction for decoded ZoneId values in the exact selected operation
+grammar. Retain all Arrow timestamp-label, operation-shape, precision,
+identity, clock and source-correspondence checks; do not generalize SQL
+or local-time semantics. The retained physical zone still participates in
+payload correspondence and raw evidence identity. Advance the retained
+replay-input and clocked-input profiles. Remove the global UTC override
+from both test aliases and the five child launchers that imposed it.
+Make the payload mismatch control select a different valid zone even
+when the host is in Tokyo. The new real local-log regression checks
+actual commit/abort outcomes, decoded operations, independent temporal
+predictions and valid-time bounds across UTC, Los Angeles, Tokyo and
+Kolkata, including five-minute instant arithmetic across both LA DST
+transitions. Initial test construction incorrectly used execute-tx for
+intentional assertion aborts, and attempted general provider comparison
+of a synthetic worker shape outside its selected profile; correct the
+fixture without widening that comparison gate. The final focused test
+passes 24 assertions on supplied JDK 25.0.2. Four separate JVM defaults
+(TZ=America/Los_Angeles, Asia/Tokyo, Asia/Kolkata, UTC; no user.timezone
+flag) each pass the complete reference-replay-input, reference-worker-
+replay, reference-retained-acquisition and reference-source-payload test
+namespaces: 21 tests / 1377 assertions each, 84 executions / 5508
+assertions total, zero failures/errors, exit 0. This is qualification of
+the selected fragment, not arbitrary timezone-sensitive SQL, bytewise
+identity of distinct physical envelopes, or universal provider refinement.
+Other test namespaces and modified child launchers require qualification;
+full Ygg remains pending. v2987 user report has the repeated Chromium
+launch failure repaired in v2988 and one initialization error whose
+underlying worker stack is not yet available; the standalone v2988
+initialization rerun passed 26 tests / 699 assertions. Do not infer its
+cause from the timezone repair or declare the entire suite green.

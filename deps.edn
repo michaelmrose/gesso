@@ -121,9 +121,7 @@
      :git/sha "dfb30dd"}}
 
    :jvm-opts
-   [;; The selected retained-replay profile admits only UTC envelopes.
-    "-Duser.timezone=UTC"
-    "--add-opens=java.base/java.nio=ALL-UNNAMED"
+   ["--add-opens=java.base/java.nio=ALL-UNNAMED"
     "--enable-native-access=ALL-UNNAMED"
     "-Dio.netty.tryReflectionSetAccessible=true"
     "-Dio.netty.noUnsafe=false"]
@@ -153,9 +151,7 @@
     {:mvn/version "1.1.2"}}
 
    :jvm-opts
-   [;; The selected retained-replay profile admits only UTC envelopes.
-    "-Duser.timezone=UTC"
-    "--add-opens=java.base/java.nio=ALL-UNNAMED"
+   ["--add-opens=java.base/java.nio=ALL-UNNAMED"
     "--enable-native-access=ALL-UNNAMED"
     "-Dio.netty.tryReflectionSetAccessible=true"
     "-Dio.netty.noUnsafe=false"]}
