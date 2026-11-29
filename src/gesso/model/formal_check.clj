@@ -15,8 +15,8 @@
    assurance merely because a returned map has :status :checked.
 
    Recife 0.22.0 does not faithfully transport arbitrary Clojure strings or
-   underscores in keyword names, or nil document values. A reversible finite
-   token codec is therefore applied only at the TLC boundary; the real
+   underscores in keyword names, or nil document values. Backend control
+   marker keywords also need escaping. A reversible finite token codec is therefore applied only at the TLC boundary; the real
    transition and predicates always receive decoded Clojure values. Model
    checks are serialized because Recife controls process-wide model-checking
    machinery. Session data is removed on
@@ -94,8 +94,13 @@
     (sort-by pr-str @found)))
 
 (defn- lossy-keyword? [x]
+  ;; Recife's initial-state lowering treats :recife.core/type as a
+  ;; model-choice discriminator; its TLC decoders reserve the null and
+  ;; empty-record markers. Escape literal domain occurrences just as we
+  ;; escape keywords whose underscores cannot survive transport.
   (and (keyword? x)
-       (or (some-> (namespace x) (.contains "_"))
+       (or (contains? #{:recife.core/type :recife/null :tla-edn.record/empty?} x)
+           (some-> (namespace x) (.contains "_"))
            (.contains (name x) "_"))))
 
 (defn- codec-for [subject]

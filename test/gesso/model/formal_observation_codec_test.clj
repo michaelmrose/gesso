@@ -85,3 +85,24 @@
     (is (= :corresponds (:status (observation/observed-path-report case))))
     (is (= final ((get-in case [:codec :decode]) (::formal/documents advanced))))
     (is (= advanced (observation/advance case advanced 0)))))
+
+(deftest recife-control-keywords-are-ordinary-document-data-test
+  ;; Recife interprets these literals while generating the initial TLA
+  ;; expression or reconstructing a StringValue/RecordValue. They must not
+  ;; reach the backend unescaped when they originate in domain documents.
+  (let [reserved #{:recife/null :recife.core/type :tla-edn.record/empty?}
+        value [nil :recife/null {} {:tla-edn.record/empty? true}
+               {:recife.core/type :recife.core/one-of
+                :recife.core/possible-values [:first :second]}]
+        case (fixture value)
+        {:keys [encode decode]} (:codec case)
+        encoded (encode value)
+        state (observation/initial-state case)
+        advanced (observation/advance case state 0)]
+    (is (not-any? reserved (tree-seq coll? seq encoded)))
+    (is (not= (encode nil) (encode :recife/null)))
+    (is (not= (encode {}) (encode {:tla-edn.record/empty? true})))
+    (is (= value (decode encoded)))
+    (is (not-any? reserved (tree-seq coll? seq (::formal/documents state))))
+    (is (not-any? reserved (tree-seq coll? seq (::formal/observations advanced))))
+    (is (= :corresponds (:status (observation/observed-path-report case))))))

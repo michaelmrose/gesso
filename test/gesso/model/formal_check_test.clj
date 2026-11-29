@@ -691,3 +691,29 @@
     (is (= :checked-finite-model (:status checked)))
     (is (= 2 (:distinct-states checked)))
     (is (empty? (sessions)))))
+
+(defn- recife-control-keyword-subject []
+  (let [before (assoc (document :unit) :value
+                      [nil :recife/null {} {:tla-edn.record/empty? true}
+                       {:recife.core/type :recife.core/one-of
+                        :recife.core/possible-values [:first :second]}])]
+    (formal/prepared-subject {[:items :unit] before}
+                             [(replace-plan before :items :updated)])))
+
+(deftest recife-control-keywords-are-escaped-in-generic-checker-test
+  (let [subject (recife-control-keyword-subject)
+        codec ((ns-resolve 'gesso.model.formal-check 'codec-for) subject)
+        reserved #{:recife/null :recife.core/type :tla-edn.record/empty?}
+        state (formal/initial-state subject)
+        encoded ((:encode codec) (::formal/documents state))]
+    (is (not-any? reserved (tree-seq coll? seq encoded)))
+    (is (= (::formal/documents state) ((:decode codec) encoded)))
+    (is (not= ((:encode codec) nil) ((:encode codec) :recife/null)))
+    (is (not= ((:encode codec) {})
+              ((:encode codec) {:tla-edn.record/empty? true})))))
+
+(deftest recife-control-keywords-survive-real-tlc-test
+  (let [checked (check/check-prepared! (recife-control-keyword-subject))]
+    (is (= :checked-finite-model (:status checked)))
+    (is (= 2 (:distinct-states checked)))
+    (is (empty? (sessions)))))

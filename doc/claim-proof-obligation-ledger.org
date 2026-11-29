@@ -13049,3 +13049,26 @@ original-test execution, not a TLC verdict. Pinned Recife remains absent.
 Inventory remains 47 of 53 original jobs independently passing; all six
 outstanding jobs, full Ygg and all 39 general CLM-R2 conditions remain open.
 Feature roadmap remains suspended.
+
+* v2971 — escape literal Recife control markers
+
+Both finite transport codecs previously left ordinary domain keywords that
+Recife interprets as backend controls unescaped. Inspect release-era upstream
+source ca276e99805cc273ca081e1cf0f0a18ac6c8fb45 (2025-12-29), not the
+installed pinned artifact: module-template recognizes :recife.core/type for
+one-of; the StringValue and RecordValue decoders recognize :recife/null and
+:tla-edn.record/empty?. Reserve tokens for all three keywords when present in
+admitted data. Preserve actual nil, empty maps, and literal marker-shaped
+maps as distinct original values; do not change transition admission or
+invariants. Ordinary regression reproduces unescaped keywords in the initial
+and advanced observation state: 4 tests / 23 assertions, 3 failures, exit 1.
+After repair, observation codec and actual resolution-event-observation
+namespaces pass 27 tests / 144 assertions, zero failures/errors, exit 0.
+Source-selected generic codec and v2970 field-alias regressions: before,
+2 tests / 6 assertions, 1 failure; after, 2 tests / 6 assertions, zero
+failures/errors, exit 0. No backend substitute used. Add permanent actual
+TLC regression for the marker-shaped subject. Its execution, the attempted
+formal-obligation namespace load, and original TLC jobs remain blocked by
+absent Recife. The marker defect is not established as the cause of the
+original failures. Inventory remains 47 of 53; physical browser jobs, full
+Ygg and 39 general CLM-R2 conditions remain open. No feature work resumed.

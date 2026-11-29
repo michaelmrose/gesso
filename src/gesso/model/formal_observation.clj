@@ -56,9 +56,13 @@
     (sort-by pr-str @found)))
 
 (defn- lossy-keyword? [x]
-  ;; Recife 0.22.0 canonicalizes underscores in keywords crossing TLC.
+  ;; Recife's initial-state lowering treats :recife.core/type as a
+  ;; model-choice discriminator; its TLC decoders reserve the null and
+  ;; empty-record markers. Escape literal domain occurrences just as we
+  ;; escape keywords whose underscores cannot survive transport.
   (and (keyword? x)
-       (or (some-> (namespace x) (.contains "_"))
+       (or (contains? #{:recife.core/type :recife/null :tla-edn.record/empty?} x)
+           (some-> (namespace x) (.contains "_"))
            (.contains (name x) "_"))))
 
 (defn- token-map [values]
