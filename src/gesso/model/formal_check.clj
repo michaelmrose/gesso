@@ -16,8 +16,8 @@
 
    Recife 0.22.0 does not faithfully transport arbitrary Clojure strings or
    underscores in keyword names, or nil document values. Backend control
-   marker keywords and wide integers also need escaping. A reversible finite
-   token codec is therefore applied only at the TLC boundary; the real
+   marker keywords, wide integers, UUIDs and Instants also need escaping.
+   A reversible finite token codec is therefore applied only at the TLC boundary; the real
    transition and predicates always receive decoded Clojure values. Model
    checks are serialized because Recife controls process-wide model-checking
    machinery. Session data is removed on
@@ -100,6 +100,11 @@
   (and (integer? x)
        (not (<= Integer/MIN_VALUE x Integer/MAX_VALUE))))
 
+(defn- opaque-scalar? [x]
+  ;; Preserve admitted identifiers and exact timestamps as original values;
+  ;; neither has a native Recife/TLC transport representation.
+  (or (uuid? x) (instance? java.time.Instant x)))
+
 (defn- lossy-keyword? [x]
   ;; Recife's initial-state lowering treats :recife.core/type as a
   ;; model-choice discriminator; its TLC decoders reserve the null and
@@ -120,7 +125,8 @@
         originals (concat [nil]
                           (values-matching string? values)
                           (values-matching lossy-keyword? values)
-                          (values-matching wide-integer? values))
+                          (values-matching wide-integer? values)
+                          (values-matching opaque-scalar? values))
         forward
         (loop [xs (seq originals) next-index 0 taken all-keywords mapping {}]
           (if (seq xs)
@@ -143,6 +149,9 @@
                     (wide-integer? x) (or (get forward x)
                                           (fail! :unadmitted-wide-integer
                                                  "A model transition produced an unadmitted wide integer."))
+                    (opaque-scalar? x) (or (get forward x)
+                                           (fail! :unadmitted-scalar
+                                                  "A model transition produced an unadmitted scalar."))
                     (keyword? x) (get forward x x)
                     :else x))
                 value))

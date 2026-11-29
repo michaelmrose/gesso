@@ -741,3 +741,31 @@
     (is (= :checked-finite-model (:status checked)))
     (is (= 2 (:distinct-states checked)))
     (is (empty? (sessions)))))
+
+(defn- uuid-instant-subject []
+  (let [id #uuid "00000000-0000-0000-0000-000000000001"
+        instant (java.time.Instant/parse "2026-11-28T20:00:00.123456789Z")
+        before (assoc (document id) :created-at instant :updated-at instant
+                      :value {id instant :gessoformalcodec/v1 id})]
+    (formal/prepared-subject {[:items id] before}
+                             [(replace-plan before :items :updated)])))
+
+(deftest uuid-and-instant-are-escaped-in-generic-checker-test
+  (let [subject (uuid-instant-subject)
+        {:keys [encode decode]} ((ns-resolve 'gesso.model.formal-check 'codec-for) subject)
+        documents (::formal/documents (formal/initial-state subject))
+        id (second (ffirst documents))
+        instant (:created-at (first (vals documents)))
+        encoded (encode documents)]
+    (is (keyword? (encode id)))
+    (is (keyword? (encode instant)))
+    (is (not= (encode id) (encode :gessoformalcodec/v1)))
+    (is (not-any? #(or (uuid? %) (instance? java.time.Instant %))
+                  (tree-seq coll? seq encoded)))
+    (is (= documents (decode encoded)))))
+
+(deftest uuid-and-instant-survive-real-tlc-test
+  (let [checked (check/check-prepared! (uuid-instant-subject))]
+    (is (= :checked-finite-model (:status checked)))
+    (is (= 2 (:distinct-states checked)))
+    (is (empty? (sessions)))))

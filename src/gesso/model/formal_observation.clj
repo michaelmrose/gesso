@@ -61,6 +61,11 @@
   (and (integer? x)
        (not (<= Integer/MIN_VALUE x Integer/MAX_VALUE))))
 
+(defn- opaque-scalar? [x]
+  ;; Preserve admitted identifiers and exact timestamps as original values;
+  ;; neither has a native Recife/TLC transport representation.
+  (or (uuid? x) (instance? java.time.Instant x)))
+
 (defn- lossy-keyword? [x]
   ;; Recife's initial-state lowering treats :recife.core/type as a
   ;; model-choice discriminator; its TLC decoders reserve the null and
@@ -97,7 +102,11 @@
         integer-tokens (allocate (values-of-kind wide-integer? values) "integer"
                                  (into used (concat (vals string-tokens)
                                                     (vals keyword-tokens))))
-        forward (merge nil-tokens string-tokens keyword-tokens integer-tokens)]
+        scalar-tokens (allocate (values-of-kind opaque-scalar? values) "scalar"
+                                (into used (concat (vals string-tokens)
+                                                   (vals keyword-tokens)
+                                                   (vals integer-tokens))))
+        forward (merge nil-tokens string-tokens keyword-tokens integer-tokens scalar-tokens)]
     {:forward forward
      :backward (into {} (map (fn [[source token]] [token source])) forward)}))
 
@@ -116,6 +125,11 @@
                                   (or (get forward x)
                                       (fail! :unknown-checker-wide-integer
                                              "Wide integer not admitted to finite checker vocabulary."
+                                             {}))
+                                  (opaque-scalar? x)
+                                  (or (get forward x)
+                                      (fail! :unknown-checker-scalar
+                                             "Scalar not admitted to finite checker vocabulary."
                                              {}))
                                   (keyword? x) (get forward x x)
                                   :else x)) value))

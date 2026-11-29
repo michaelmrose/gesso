@@ -123,3 +123,19 @@
     (is (= :corresponds (:status (observation/observed-path-report case))))
     (is (= value (get-in (decode (::formal/observations final))
                          [0 :before [:formal_units "unit"] :value])))))
+
+(deftest uuid-and-instant-document-values-survive-transport-test
+  (let [id #uuid "00000000-0000-0000-0000-000000000001"
+        instant (java.time.Instant/parse "2026-11-28T20:00:00.123456789Z")
+        value {id instant :gessoformalcodec/scalar0 id}
+        case (fixture value)
+        {:keys [encode decode]} (:codec case)
+        encoded (encode value)
+        final (observation/advance case (observation/initial-state case) 0)]
+    (is (every? keyword? (keys encoded)))
+    (is (every? keyword? (vals encoded)))
+    (is (not= (encode id) (encode :gessoformalcodec/scalar0)))
+    (is (= value (decode encoded)))
+    (is (= :corresponds (:status (observation/observed-path-report case))))
+    (is (= value (get-in (decode (::formal/observations final))
+                         [0 :before [:formal_units "unit"] :value])))))

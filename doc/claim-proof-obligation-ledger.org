@@ -13089,3 +13089,22 @@ Both final JVM runs exited 0. Permanent real-TLC regression added but unrun.
 This transport defect is not established as the cause of the original jobs.
 47 of 53 original jobs independently passed; remaining TLC and browser
 qualification and all 39 general CLM-R2 conditions remain open.
+
+* v2973 — preserve UUID and Instant formal values
+
+Both finite transport codecs now allocate reversible tokens for UUID and
+java.time.Instant values, including nested keys and document identities.
+These values are admitted by Gesso's model contracts; the inspected release-era
+Recife conversion protocol lacks native conversions for these classes. Exact
+pinned 0.22.0 backend execution remains unavailable. Reject unadmitted scalar
+values rather than silently handing them to TLC. Reference transitions and
+comparisons continue using the original values, including nanosecond precision.
+Before repair, observation codec 6 tests / 37 assertions, 2 failures;
+source-selected generic codec 4 tests / 17 assertions, 3 failures. After,
+observation codec and actual resolution-event-observation namespaces 29 tests /
+158 assertions, zero failures/errors; source-selected generic codec 4 tests /
+17 assertions, zero failures/errors. Both final runs exited 0. Permanent real
+TLC regression added, unrun. No substitute backend used. This transport defect
+is not established as the cause of the original six failed jobs. Their physical
+TLC and Chromium qualification remains open, as do all 39 general CLM-R2
+conditions; no feature work resumed.
