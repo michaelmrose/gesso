@@ -12772,3 +12772,22 @@ pass. Inventory remains 47 of 53 independently passing; all six original
 outstanding jobs, full Ygg and all 39 general CLM-R2 conditions remain
 open. Feature roadmap remains suspended pending the formal dependency
 bundle and authorized browser results.
+
+* v2958 — qualify complete HTTP readiness selection
+
+On the exact published v2957 executable tree
+8ada78bf57d4dc56db7251838fed4b3deb65587b, invoke the actual
+gesso.live.outbox.browser-gate --readiness entry point in one OpenJDK
+21 JVM with the ordinary offline classpath, -Xmx1800m and -Xss2m.
+All 13 required cases pass: 1679 assertions, zero failures or errors,
+exit 0. The gate reports :http-readiness-passed and explicitly false
+:browser-convergence-verified?. Persistent restart passes 77 assertions
+in the integrated selection; competing Claim passes 1164 assertions.
+Every case reports one test invocation and positive assertion counts.
+No production or test changes; no assertion or scheduling changes.
+
+This establishes integrated HTTP readiness after v2957's selection
+repair, not physical browser or full Ygg qualification. Inventory
+remains 47 of 53 original unsuccessful jobs independently passing;
+three browser jobs and three Recife jobs remain open, as do full Ygg
+and all 39 general CLM-R2 conditions. Feature roadmap remains suspended.
