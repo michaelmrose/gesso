@@ -13719,3 +13719,30 @@ Zero failures/errors in the completed runs. No production changes, proof
 promotion or relaxed checks. Browser-side revocation after handoff, actual
 selection preservation and successive physical swaps remain open, as do
 all 39 general CLM-R2 conditions and full Ygg requalification.
+
+* v3001 — expose three-session physical Claim matrix and first missing boundary
+
+Resume deferred v2940: add the opt-in matrix mode to the actual Claim
+Chromium observer, retaining the installed host's contention barrier,
+command settlement, retained transaction and journal comparison. Keep
+three separate contexts open, require three physical source subscriptions,
+observe both competing settlements and worker acknowledgment, then require
+reader SSE progression with no pre-click fragment GET. A trusted Refresh
+must carry the observed requirement, adopt the claimed/helper-1 fragment
+and retain the stable owner and control. The new diagnostic requires the
+exact ordered observation inventory and nonempty passing test counters;
+it preserves the first missing boundary and never issues admission.
+Three focused diagnostic tests / 38 assertions pass with zero failures
+or errors (exit 0); these are report/guard checks, not browser adoption.
+Fresh advanced CLJS compilation on supplied OpenJDK 25.0.2 succeeds;
+607904 bytes, SHA-256 5bb4016e5db74a9341426e1cc32021cb53ba5e4a417e6458fad03b44de730a91.
+Both real matrix attempts reach Chromium launch but fail navigation to
+/claim-observer with net::ERR_BLOCKED_BY_ADMINISTRATOR. Final run: one
+test, 64 passing assertions, zero assertion failures, one error, exit 1;
+completed [:chromium-launch], first missing [:page-ready "helper-1"],
+status :incomplete. The subsequent browser stages are not observed.
+No substitution of HTTP-only evidence; no production changes or proof
+promotion. Exact v3000 baseline tree verified; Pacific JVM default.
+The independent S0 tranche can proceed while the browser matrix,
+post-handoff revocation, other actual browser histories, all 39 general
+CLM-R2 conditions and full Ygg requalification remain open.

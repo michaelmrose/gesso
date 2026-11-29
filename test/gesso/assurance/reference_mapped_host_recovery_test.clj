@@ -1370,7 +1370,9 @@
                                       [winning (assoc result :command other-command :recovery-command recovery-command)]))
                                   (let [b (future (submit-http! "helper-2" other-command))]
                                     [@a @b])))
-                              (*source-owned-claim-compete* base (:artifact-path options) action))]
+                              (*source-owned-claim-compete* base (:artifact-path options) action
+                                {:subscription-count #(-> system :gesso.live/system :source live-source/stats :subscription-count)
+                                 :await-worker-ack! #(await-worker-state! worker (fn [s] (pos? (:total-dispatch-accepted s))))}))]
                 (check-boot-race! node prior before action invocations results))
               (let [result (cond
                              *source-owned-claim-response-loss*

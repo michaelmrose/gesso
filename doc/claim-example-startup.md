@@ -295,3 +295,24 @@ scenarios are scheduled in five additional namespaces:
 
 Run all six namespaces for the complete former mapped-host regression
 selection. The strict compiler and Chromium entry points are unchanged.
+
+## Three-session Chromium acceptance matrix
+
+Build a fresh artifact and run the explicit physical matrix:
+
+```bash
+clojure -M:outbox-browser -m gesso.assurance.example.claim-browser-observation /tmp/claim.js matrix
+```
+
+The helper, competing helper and read-only reader occupy separate browser
+contexts on one installed host. The fixture waits for all three subscriptions
+before either helper clicks. It retains the existing deterministic contention
+barrier and physical journal comparison, observes worker acknowledgment and
+requires the reader's actual SSE notice without an implicit fragment GET.
+The reader's trusted Refresh must carry the observed progression requirement,
+replace the inner target with the claimed assignment and retain the outer
+owner and Refresh button. The EDN diagnostic lists ordered completed
+observations and the first missing observation; an incomplete, failed or
+empty run exits nonzero. It issues no certificate or admission. The matrix
+is opt-in, and does not by itself qualify response-loss/reload, revocation
+after server handoff, selection restoration or every browser history.
