@@ -13247,3 +13247,24 @@ No production changes or weaker application-event assertions. 29 of 31
 v2973 unsuccessful jobs independently pass locally. Mapped host recovery,
 physical browser restart, and full Ygg remain unqualified; the historical
 host-restart timeout has not been causally resolved. Feature work suspended.
+
+* v2980 — qualify mapped host recovery on the UTC test profile
+
+Re-run the complete unchanged reference-mapped-host-recovery-test namespace
+on the exact v2979 Git tree, supplied OpenJDK 25.0.2 Void build and pinned
+XTDB, with TZ=America/Los_Angeles and the :test alias JVM options selecting
+UTC (offline classpath). The original v2973 Ygg job recorded 27 tests, 2240
+passes, 326 failures and 23 errors; unsupported replay envelope contexts
+preceded cascading missing retained observations and invalid evidence.
+The corrected execution completes 31 XTDB leader startups, including
+physical database reopenings, and passes 27 tests / 7150 assertions,
+zero failures/errors, exit 0. The higher assertion count reflects reaching
+previously blocked evidence checks. No production or test code changes,
+no shortened worker intervals, and no relaxation of replay admission.
+The ordinary JVM lane uses its recorded opaque browser artifact fixture,
+not the strict compiled-browser lane. This is qualification evidence for
+the existing v2975 correction, not a new repair or full Ygg result.
+30 of 31 v2973 unsuccessful jobs independently pass locally. The complete
+physical browser-restart job remains unqualified locally despite v2977's
+startup repair; full Ygg and intermittent host restart confirmation remain
+outstanding. Feature roadmap remains suspended.
