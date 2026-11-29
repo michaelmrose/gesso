@@ -12645,3 +12645,29 @@ in groups). Three browser jobs, three Recife jobs, full Ygg and all 39
 general CLM-R2 conditions remain open. Feature roadmap remains suspended.
 Next: qualify outstanding failures using their original execution lanes;
 obtain the pinned Recife dependencies and authorized browser results.
+
+* v2953 — isolate ordinary evidence regressions from blocked TLC lane
+
+Confirm the exact v2952 executable tree against the published tree. The
+ordinary offline bundle does not include pinned pfeodrippe/recife 0.22.0;
+Clojars cannot be resolved from the local environment. Do not substitute
+compiled override remnants, a mock checker or a different Recife version.
+
+Use a temporary direct JVM reader harness, outside the repository, to
+load the original namespace declarations with only the eager formal-check
+require omitted, then evaluate unchanged source forms through the selected
+ordinary test prefix, including the original once-fixture. Execute the first
+seven execution-evidence test vars (through source-derived-correspondence-
+fails-closed-test): 7 tests / 104 assertions, zero failures or errors.
+Execute the first ten operation-family-correspondence test vars (through
+argument-not-in-admitted-finite-domain-test): 10 tests / 39 assertions,
+zero failures or errors. Both direct OpenJDK 21 runs exit 0; no checker
+substitute, no edits to the production or test namespaces. These are
+partial ordinary regression results, not full namespace or TLC passes.
+
+Inventory remains 47 of 53 original jobs independently covered (mapped
+host recovery in groups). All six unresolved jobs, single-process mapped
+host recovery, full Ygg and all 39 general CLM-R2 conditions remain open.
+Next: obtain a separate strict :dev:test:formal dependency archive and
+original browser results before attempting to qualify the blocked lanes.
+Feature roadmap remains suspended.
