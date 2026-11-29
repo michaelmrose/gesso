@@ -20,7 +20,7 @@
 (def ^:private child-timeout-seconds 85)
 
 (defn- child!
-  [^Path root mode]
+  [^Path root mode & [zone]]
   (let [java (str (System/getProperty "java.home") "/bin/java")
         classpath (System/getProperty "java.class.path")
         output (.resolve root (str mode ".edn"))
@@ -34,6 +34,8 @@
                  "clojure.main" "-m" "gesso.live.outbox.restart-child"
                  mode (str root) (str output)]
         builder (ProcessBuilder. (into-array String command))]
+    (when zone
+      (.put (.environment builder) "TZ" zone))
     (.redirectErrorStream builder true)
     (.redirectOutput builder (.toFile log))
     (let [child (.start builder)
@@ -102,12 +104,15 @@
   ;; must re-emit after expiry and physically record acceptance; third JVM
   ;; must observe a terminal record without re-emission. Thus the same
   ;; logical invalidation was accepted twice, NOT delivered exactly once.
+  ;; Change the real JVM default across the durable crash/recovery boundary;
+  ;; the ordinary seed/recovery test above still inherits the host zone.
   (let [root (Files/createTempDirectory
               "gesso-live-v2101-"
               (make-array java.nio.file.attribute.FileAttribute 0))]
     (try
-      (let [crash (child! root "post-dispatch-crash")]
+      (let [crash (child! root "post-dispatch-crash" "America/Los_Angeles")]
         (is (= 0 (:exit crash)) (:log crash))
+        (is (= "America/Los_Angeles" (get-in crash [:report :default-zone])))
         (is (true? (get-in crash [:report :source-accepted-before-crash?]))
             (pr-str crash))
         (is (= :leased (get-in crash [:report :pre-ack-status])))
@@ -115,8 +120,9 @@
         (is (true? (get-in crash [:report :progression-present?])))
         (is (uuid? (get-in crash [:report :lease-id])))
         (when (and (= 0 (:exit crash)) (:report crash))
-          (let [recovery (child! root "post-dispatch-recover")]
+          (let [recovery (child! root "post-dispatch-recover" "Asia/Kolkata")]
             (is (= 0 (:exit recovery)) (:log recovery))
+            (is (= "Asia/Kolkata" (get-in recovery [:report :default-zone])))
             (is (true?
                  (get-in recovery [:report :recovered-after-source-acceptance?]))
                 (pr-str recovery))
@@ -136,8 +142,9 @@
             (is (not= (get-in crash [:report :pid])
                       (get-in recovery [:report :pid])))
             (when (and (= 0 (:exit recovery)) (:report recovery))
-              (let [verification (child! root "post-dispatch-verify")]
+              (let [verification (child! root "post-dispatch-verify" "Asia/Tokyo")]
                 (is (= 0 (:exit verification)) (:log verification))
+                (is (= "Asia/Tokyo" (get-in verification [:report :default-zone])))
                 (is (true? (get-in verification
                                    [:report :terminal-state-survived?]))
                     (pr-str verification))

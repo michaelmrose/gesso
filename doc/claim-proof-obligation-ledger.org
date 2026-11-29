@@ -13470,3 +13470,20 @@ launch failure repaired in v2988 and one initialization error whose
 underlying worker stack is not yet available; the standalone v2988
 initialization rerun passed 26 tests / 699 assertions. Do not infer its
 cause from the timezone repair or declare the entire suite green.
+
+* v2990 — qualify physical outbox restart across JVM timezones
+
+Extend the existing post-source-acceptance hard-halt regression to reopen
+one durable XTDB store across Los Angeles, Kolkata and Tokyo JVM defaults.
+Set TZ only for those deliberately varied child launches; report each
+child's actual ZoneId and assert it rather than assuming the environment
+was honored. The ordinary seed/recovery/verification scenario continues to
+inherit the host environment. Preserve all previous durable lease,
+logical-event, receipt and terminal non-replay assertions. On supplied
+OpenJDK 25.0.2 with Pacific host TZ and no user.timezone override, the
+complete outbox restart-test namespace passes 4 tests / 58 assertions,
+zero failures or errors, exit 0. No production changes or proof promotion.
+This is selected physical outbox restart evidence, not universal timezone
+independence. Other child launchers, strict browser and full Ygg remain
+unqualified; intermittent initialization and host timeout causes remain
+unidentified. Preserve the intervening unnumbered Shard-options commit.

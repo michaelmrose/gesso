@@ -205,7 +205,8 @@
         (finally (live/close! system))))))
 
 (defn- write-result! [path result]
-  (spit path (pr-str result)))
+  (spit path (pr-str (assoc result :default-zone
+                           (str (java.time.ZoneId/systemDefault))))))
 
 (def ^:private interrupted-source "gesso/restart-after-source-acceptance")
 (def ^:private interrupted-id
