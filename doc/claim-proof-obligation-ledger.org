@@ -13545,3 +13545,23 @@ namespace plus var selection ran the intended tests. The complete namespace
 was not rerun. This is a source-established fixture race repair, not a
 reproduction or causal diagnosis of the prior intermittent initialization
 error. Full Ygg and other outstanding qualification remain open.
+
+* v2994 — stabilize worker-lineage status observations
+
+The initialization worker-lineage fixture polls SELECT * while actual
+lease acquisition and acknowledgment add columns to its outbox rows.
+The same prepared-query-out-of-date mechanism was reproduced on the
+pinned physical provider in v2978. Use an explicit status-only projection
+for the original and successor worker polls and the reopened authority
+poll. No retries, production changes or relaxed evidence assertions.
+Add a real XTDB/JDBC regression with prepareThreshold=1 and eight pending
+reads, then committed lease and receipt column additions; both subsequent
+status reads must succeed. On supplied OpenJDK 25.0.2, Pacific TZ, the
+new regression passes 1 test / 10 assertions (exit 0); the complete
+installed-profile-requires-original-managed-worker-lineage var passes
+1 test / 173 assertions, zero failures/errors in both runs. Two earlier
+combined or lineage invocations hit the local execution deadline before
+a verdict; a separately launched bounded-heap run completed with the
+reported passing summary. No whole-namespace or full Ygg verdict. This
+addresses a plausible fixture failure mechanism but does not establish
+the cause of the originally reported intermittent initialization error.

@@ -1098,6 +1098,29 @@
             (finally (release))))))))
 
 
+(defn- outbox-status [node id]
+  ;; Poll only the stable status column. Lease and receipt writes can change
+  ;; the result shape of a prepared SELECT * while the worker is active.
+  (:outbox-status
+   (first (xt/q node ["SELECT gesso$live$outbox$status AS outbox_status FROM gesso_live_outbox WHERE _id = ?" id]))))
+
+(deftest worker-status-projection-survives-physical-schema-expansion
+  (with-open [node (xtn/start-node {})]
+    (let [id (random-uuid)
+          pending {:xt/id id :gesso.live.outbox/status :pending}
+          leased (assoc pending :gesso.live.outbox/status :leased
+                        :gesso.live.outbox/lease-id (random-uuid))
+          accepted (assoc leased :gesso.live.outbox/status :dispatch-accepted
+                          :gesso.live.outbox/dispatch-receipt-id (random-uuid))]
+      (xt/execute-tx node [[:put-docs :gesso_live_outbox pending]])
+      (with-open [conn (.getConnection ^javax.sql.DataSource node)]
+        (.setPrepareThreshold (.unwrap conn org.postgresql.PGConnection) 1)
+        (dotimes [_ 8] (is (= :pending (outbox-status conn id))))
+        (xt/execute-tx node [[:put-docs :gesso_live_outbox leased]])
+        (is (= :leased (outbox-status conn id)))
+        (xt/execute-tx node [[:put-docs :gesso_live_outbox accepted]])
+        (is (= :dispatch-accepted (outbox-status conn id)))))))
+
 (defn- check-reopened-worker-authority!
   [provider-config config scope {:keys [owner report origins historical-cut old-binding]}]
   (let [sys (live/create {:rules [{:when-topic :request
@@ -1145,8 +1168,8 @@
                                       ;; Fixture-only raw seeding, as in the original history.
                                       (xt/execute-tx node (conj (vec (:guard-ops plan)) (:tx-op plan)))
                                       (let [accepted? (loop [n 0]
-                                                        (let [row (first (xt/q node ["SELECT gesso$live$outbox$status AS outbox_status FROM gesso_live_outbox WHERE _id = ?" id]))]
-                                                          (cond (= :dispatch-accepted (:outbox-status row)) true
+                                                        (let [status (outbox-status node id)]
+                                                          (cond (= :dispatch-accepted status) true
                                                                 (>= n 400) false
                                                                 :else (do (Thread/sleep 25) (recur (inc n))))))]
                                         (is (= :drained (:outcome (lifecycle/stop! root 10000))))
@@ -1196,7 +1219,7 @@
                           (acquisition/acquire-pending! node {:intent-id id :source-id "s" :worker-id "w"
                                                               :lease-id (random-uuid) :now now
                                                               :lease-until (.plusSeconds now 60)}))
-              row #(first (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" id]))
+              status #(outbox-status node id)
               original discovery/discover-eligible!
               callback-result (promise)
               root* (atom nil)
@@ -1211,14 +1234,14 @@
             ;; Fixture-only bypass to seed valid pending work.
             (xt/execute-tx node (conj (vec (:guard-ops plan)) (:tx-op plan)))
             (is (= :submission-policy-refused (reason acquire!)))
-            (is (= :pending (:gesso.live.outbox/status (row))))
+            (is (= :pending (status)))
             (is (= [:initializer] (mapv :kind @seen)))
             ;; A real but independently started scheduler with identical names
             ;; has the complete call chain but not this policy's lineage.
             (let [foreign (lifecycle/start! node sys {} "s" {:worker-id "w" :poll-ms 30})]
               (try
                 (is (eventually #(= :failed (:status (lifecycle/status foreign)))))
-                (is (= :pending (:gesso.live.outbox/status (row))))
+                (is (= :pending (status)))
                 (is (= [:initializer] (mapv :kind @seen)))
                 (finally (is (= :failed (:outcome (lifecycle/retire! foreign 10000)))))))
             (try
@@ -1248,7 +1271,7 @@
                                 owner 4
                                 (fn []
                                   (deliver continue-root :go)
-                                  (is (eventually #(= :dispatch-accepted (:gesso.live.outbox/status (row)))))
+                                  (is (eventually #(= :dispatch-accepted (status))))
                                   (reset! fail-next? true)
                                   (is (eventually #(= :failed (:status (lifecycle/status root)))))
                                   (is (= :failed (:outcome (lifecycle/stop! root 10000))))
@@ -1262,8 +1285,7 @@
                                     (reset! fail-next? false)
                                     (let [child (:handle (lifecycle/restart-after-acquisition! root {:worker-id "successor" :poll-ms 30}))]
                                       (reset! child* child)
-                                      (is (eventually #(= :dispatch-accepted (:gesso.live.outbox/status
-                                                                           (first (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" next-id]))))))
+                                      (is (eventually #(= :dispatch-accepted (outbox-status node next-id))))
                                       (is (= :drained (:outcome (lifecycle/stop! child 10000))))))))
                         calls (:calls report)
                         origins (mapv #(get-in % [:admission :worker-origin]) calls)
