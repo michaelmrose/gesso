@@ -324,6 +324,14 @@
                    {:page-url (safe-page-url crashed-page)})))))
     page))
 
+(defn- close-context-after-failure! [^BrowserContext context ^Throwable failure]
+  (try
+    (.close context)
+    (catch Throwable cleanup-error
+      (when-not (identical? failure cleanup-error)
+        (.addSuppressed failure cleanup-error))))
+  (throw failure))
+
 (defn new-context!
   "Creates an isolated browser context with diagnostics installed.
 
@@ -344,45 +352,51 @@
                       :page-crashes []
                       :instrumented-pages #{}
                       :trace-active? false})]
-     (.setDefaultTimeout ^BrowserContext context (double timeout-ms))
-     (.setDefaultNavigationTimeout ^BrowserContext context
-                                   (double navigation-timeout-ms))
+     (try
+       (.setDefaultTimeout ^BrowserContext context (double timeout-ms))
+       (.setDefaultNavigationTimeout ^BrowserContext context
+                                     (double navigation-timeout-ms))
 
-     ;; Playwright's WebError event gives us unhandled synchronous page
-     ;; exceptions. Install one independent browser-side listener as well so
-     ;; an unhandled Promise rejection cannot disappear merely because the
-     ;; browser/Playwright version reports it only through console machinery.
-     ;; The listener observes and reports; it does not preventDefault or alter
-     ;; application semantics.
-     (.addInitScript ^BrowserContext context browser-init-script)
+       ;; Playwright's WebError event gives us unhandled synchronous page
+       ;; exceptions. Install one independent browser-side listener as well so
+       ;; an unhandled Promise rejection cannot disappear merely because the
+       ;; browser/Playwright version reports it only through console machinery.
+       ;; The listener observes and reports; it does not preventDefault or alter
+       ;; application semantics.
+       (.addInitScript ^BrowserContext context browser-init-script)
 
-     (.onConsoleMessage
-      ^BrowserContext context
-      (consumer #(record! state :console (console-entry %))))
-     (.onWebError
-      ^BrowserContext context
-      (consumer #(record! state :web-errors (web-error-entry %))))
-     (.onRequestFailed
-      ^BrowserContext context
-      (consumer #(record! state :request-failures
-                          (request-failure-entry %))))
-     (.onPage
-      ^BrowserContext context
-      (consumer #(instrument-page! state %)))
-     {:context context
-      :state state
-      :timeout-ms timeout-ms
-      :navigation-timeout-ms navigation-timeout-ms})))
+       (.onConsoleMessage
+        ^BrowserContext context
+        (consumer #(record! state :console (console-entry %))))
+       (.onWebError
+        ^BrowserContext context
+        (consumer #(record! state :web-errors (web-error-entry %))))
+       (.onRequestFailed
+        ^BrowserContext context
+        (consumer #(record! state :request-failures
+                            (request-failure-entry %))))
+       (.onPage
+        ^BrowserContext context
+        (consumer #(instrument-page! state %)))
+       {:context context
+        :state state
+        :timeout-ms timeout-ms
+        :navigation-timeout-ms navigation-timeout-ms}
+       (catch Throwable failure
+         (close-context-after-failure! context failure))))))
 
 (defn close-context!
   "Closes a context. Active tracing is stopped and discarded unless stop-trace!
    was called first with an output path."
   [{:keys [context state]}]
-  (when (and context state (:trace-active? @state))
-    (try
-      (.stop (.tracing ^BrowserContext context))
-      (finally
-        (swap! state assoc :trace-active? false))))
+  (try
+    (when (and context state (:trace-active? @state))
+      (try
+        (.stop (.tracing ^BrowserContext context))
+        (finally
+          (swap! state assoc :trace-active? false))))
+    (catch Throwable failure
+      (close-context-after-failure! context failure)))
   (when context
     (.close ^BrowserContext context))
   nil)

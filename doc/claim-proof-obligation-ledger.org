@@ -12848,3 +12848,23 @@ No production change, no physical Chromium qualification. Inventory
 remains 47 of 53 independently passing; six original outstanding jobs,
 full Ygg and all 39 general CLM-R2 conditions remain open. Feature
 roadmap remains suspended.
+
+* v2962 — reclaim Chromium contexts on initialization and trace failure
+
+The shared Playwright test harness could lose ownership of a newly
+allocated context if diagnostic initialization failed, and skip context
+closure if trace termination threw. Exercise both original paths using
+Java interface doubles with deliberate failures: 2 tests / 6 assertions,
+3 failures, zero errors, exit 1. Close the context before rethrowing the
+original failure, retaining a distinct cleanup error as suppressed.
+Preserve successful initialization, explicit ownership transfer and
+normal trace/close ordering.
+
+Direct JVM chromium-ownership-test and browser-gate-test together:
+12 tests / 67 assertions, zero failures or errors, exit 0. The new
+ownership namespace is part of ordinary JVM discovery. These are
+interface-level regressions, not physical Chromium execution. No
+production changes or weakened assurance conditions. Inventory remains
+47 of 53 original unsuccessful jobs independently passing; three browser
+and three Recife jobs, full Ygg and all 39 general CLM-R2 conditions
+remain open. Feature roadmap remains suspended.
