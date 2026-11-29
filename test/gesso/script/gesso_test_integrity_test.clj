@@ -42,6 +42,8 @@
      prepared-inventory-scopes
      fail! gate-failure! gate-failure? gate-failure-key
      jvm-test-file-pattern jvm-namespace-declaration-pattern
+     formal-test-file-pattern required-mixed-formal-test-namespaces
+     formal-test-namespaces
      test-namespace cljs-test-namespaces jvm-test-namespaces
      portable-choreo-test-namespace? node-test-plan
      node-runner-name node-runner-namespace require-lines quoted-test-args
@@ -78,7 +80,7 @@
         ;; imported from Babashka or executed as a CLI entry point.
         (doseq [name '[cljs-test-sdeps run-command-captured-with-timeout!
                        delete-tree-if-exists! cljs-main-command run-command!
-                       formal-test-namespaces quick-test-namespaces]]
+                       quick-test-namespaces]]
           (intern isolated name (fn [& _] (throw (ex-info "Unstubbed test seam" {:name name})))))
         (doseq [form forms
                 :when (contains? exercised-definitions (declared-name form))]
@@ -343,3 +345,23 @@
                  'gesso.script.gesso-test-integrity-test))
   (is (= :node:browser (-> (gate 'shard-prepared-inventory "node:browser")
                            :jobs first :gate))))
+
+(deftest focused-formal-gate-includes-mixed-tlc-namespaces
+  (let [selected (gate 'formal-test-namespaces)
+        mixed '#{gesso.live.application-preflight.execution-evidence-test
+                 gesso.live.application-preflight.operation-family-correspondence-test}
+        observation 'gesso.model.formal-observation-event-formal-test
+        jobs (:jobs (gate 'shard-prepared-inventory "formal"))]
+    (is (every? (set selected) mixed))
+    (is (contains? (set selected) observation))
+    (is (not (contains? (set selected) 'gesso.script.gesso-test-integrity-test)))
+    (is (= (vec (sort (distinct selected))) selected))
+    (is (every? (set (gate 'jvm-test-namespaces)) selected))
+    (is (= (mapv str selected) (mapv #(get-in % [:unit :name]) jobs)))
+    (is (every? #(= :formal (:gate %)) jobs))
+    (is (= (count jobs) (count (distinct (map :id jobs)))))
+    (doseq [target mixed]
+      (let [available (gate 'jvm-test-namespaces)
+            failure (stubbed {'jvm-test-namespaces (fn [] (remove #{target} available))}
+                             #(rejected (fn [] (gate 'formal-test-namespaces))))]
+        (is (= [target] (:missing-namespaces failure)))))))

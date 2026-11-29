@@ -293,13 +293,15 @@
        "-")
       symbol))
 
-;; Formal-backend tests are still ordinary JVM tests, and so are always
-;; included in the full `clojure -M:test:formal` discovery. This narrower selector
-;; exists for rapid proof work without introducing a second, optional suite.
-;; Keep the convention engine-neutral: test names containing a separate
-;; `recife` or `formal` segment are eligible, not just one pilot namespace.
+;; Formal-backend tests are also included in the full JVM discovery.
+;; The focused selector includes the naming convention and explicitly required
+;; mixed ordinary/TLC namespaces whose names predate that convention.
 (def formal-test-file-pattern
   #"(?:^|[_-])(?:recife|formal)(?:[_-]|\.)")
+
+(def required-mixed-formal-test-namespaces
+  '#{gesso.live.application-preflight.execution-evidence-test
+     gesso.live.application-preflight.operation-family-correspondence-test})
 
 ;; Sequential JVM execution remains a full-suite gate. Parallel JVM execution
 ;; expands it into individual namespaces. Only *_test.clj and *_test.cljc files are
@@ -559,23 +561,19 @@
 
 (defn formal-test-namespaces
   []
-  (let [namespaces
-        (->> (concat
-              (fs/glob "test" "**/*_test.clj")
-              (fs/glob "test" "**/*_test.cljc"))
-             (filter
-              (fn [path]
-                (re-find formal-test-file-pattern
-                         (str (fs/file-name path)))))
-             (map test-namespace)
-             distinct
-             sort
-             vec)]
-    (when (empty? namespaces)
-      (gate-failure!
-       "No formal-verification test namespaces were discovered."
-       {:expected "test/**/*recife*_test.clj or test/**/*formal*_test.clj (also .cljc)"}))
-    namespaces))
+  (let [available (jvm-test-namespaces)
+        missing (vec (sort (remove (set available)
+                                   required-mixed-formal-test-namespaces)))
+        named (filter #(re-find formal-test-file-pattern
+                                (last (str/split (str %) #"\.")))
+                      available)]
+    (when (seq missing)
+      (gate-failure! "Required mixed formal test namespaces are missing."
+                     {:missing-namespaces missing}))
+    (when (empty? named)
+      (gate-failure! "No named formal-verification test namespaces were discovered."
+                     {:expected "recife or formal segment in test filename"}))
+    (vec (sort (distinct (concat named required-mixed-formal-test-namespaces))))))
 
 (defn cljs-test-namespaces
   []
@@ -2500,7 +2498,7 @@
       (fail! "Unknown or empty Shard inventory scope."
              {:scope scope}))
     ;; `formal` is a subset of the authoritative JVM namespace corpus; no
-    ;; separate manually maintained namespace list or repeated integrity gate.
+    ;; separate execution corpus or repeated integrity gate.
     (let [selected-gates (if (= scope "browser:integration")
                            [:browser:integration]
                            (rest gates))

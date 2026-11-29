@@ -12791,3 +12791,22 @@ repair, not physical browser or full Ygg qualification. Inventory
 remains 47 of 53 original unsuccessful jobs independently passing;
 three browser jobs and three Recife jobs remain open, as do full Ygg
 and all 39 general CLM-R2 conditions. Feature roadmap remains suspended.
+
+* v2959 — include mixed TLC namespaces in focused formal discovery
+
+The filename-based focused formal selector omitted execution-evidence
+and operation-family-correspondence despite their real TLC test vars.
+Select from the validated JVM inventory, retaining the formal/recife
+name convention and requiring both mixed namespaces. Reject absence of
+either. The sequential formal command and prepared parallel inventory
+share the selector; the full JVM corpus is unchanged.
+
+Direct JVM harness integrity namespace: 22 tests / 133 assertions,
+zero failures or errors, exit 0. Actual Babashka inventory:prepared
+formal before/after comparison: 9 -> 11 jobs, exactly the two omitted
+namespaces added and no removals. Negative controls exercise missing
+required namespaces. No TLC execution or Ygg run claimed.
+
+Inventory remains 47 of 53 original jobs independently passing. Three
+browser and three Recife jobs, full Ygg and all 39 general CLM-R2
+conditions remain open. Feature roadmap remains suspended.
