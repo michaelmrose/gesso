@@ -258,3 +258,18 @@
     (doseq [candidate [forged unknown]]
       (is (thrown? clojure.lang.ExceptionInfo
                    (subject/same-interface? base candidate))))))
+
+
+(deftest canonical-v1-text-token-preserves-every-utf16-unit
+  ;; Independent reference: the previous formatter-based implementation.
+  ;; One string contains every code unit, including unpaired surrogates.
+  (let [all-units (String. (char-array (map char (range 65536))))
+        legacy (fn [^String value]
+                 (str "s" (.length value) ":"
+                      (apply str (map #(format "%04x" (int %)) value)) ";"))
+        encode #'subject/text-token]
+    (doseq [sample ["" "a:b;" "\u0000" "\ud800" "\udc00" "𝄞" all-units]]
+      (is (= (legacy sample) (encode sample))))
+    (let [sample (assoc-in base [:interface :all-units] all-units)
+          actual (fingerprint sample)]
+      (is (= actual (with-redefs-fn {encode legacy} #(fingerprint sample)))))))

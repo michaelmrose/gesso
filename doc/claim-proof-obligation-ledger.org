@@ -12507,3 +12507,43 @@ general CLM-R2 conditions remain open. Feature roadmap suspended.
 Next v2949: continue host recovery qualification with separate measured
 test groups and per-var receipts; investigate the canonical-encoding
 hotspot only with byte-for-byte identity preservation.
+
+* v2949 — preserve canonical identity while reducing encoding cost
+
+Thread samples from v2948 identify the subject encoder's per-UTF-16-unit
+String.format call as a hot path. Replace that formatting and lazy string
+concatenation with direct four-digit lowercase hexadecimal emission to a
+StringBuilder. Preserve the length prefix, delimiters, surrogate handling,
+collection order, collision rejection, bounds, digest and canonical-v1
+format; do not cache or bypass any identity validation. Compare the new
+text token with the old formatter over a string containing all 65536 UTF-16
+code units, empty and delimiter-containing strings, lone surrogates and a
+supplementary character. Compare full subject fingerprints with the old
+token implementation. The existing identity and rejection tests remain.
+A representative local microbenchmark (100 descriptions of a 100-row
+subject after 30 warmups, separate JVMs) yields identical fingerprints and
+0.583s before / 0.272s after. This is a small workload measurement, not a
+claim about overall application or assurance speedup.
+
+Direct OpenJDK 21 tests with ordinary offline dependencies: subject
+16 tests / 178 assertions; admission, dependency, induction-dependency
+and mapped envelope 71 / 1526. All twenty mapped host recovery test vars
+also pass on this candidate across four measured JVM groups, each exit 0:
+worker-interleaved and managed successor 2 / 3208 (170s and 154s per var);
+five invocation and replay cases 5 / 909; eight source-owned startup
+cases and reopen/copy 16 / 997 (includes seven nested invocations);
+three authentication/deadline cases and observed recovery 4 / 2036.
+The latter observed recovery takes 115s per var. Total 114 test counts /
+8854 assertions, zero failures/errors. This qualifies all mapped host
+vars in isolated groups, not their execution in one persistent JVM.
+The source-owned browser artifact remains opaque; no real Chromium run.
+
+Cumulative inventory: 46 of 53 original jobs pass complete namespace
+runs, plus mapped host recovery passes all vars in groups (47 of 53
+covered independently). Six remain unqualified: three Recife-blocked,
+outbox browser restart, Chromium runtime and Chromium integration.
+Single-process mapped host recovery and full Ygg qualification remain
+outstanding. All 39 general CLM-R2 conditions remain open. Feature roadmap
+suspended. Next v2950: investigate browser continuity-slot regression
+and independently retest the available browser-related lanes without
+bypassing the browser execution restrictions.

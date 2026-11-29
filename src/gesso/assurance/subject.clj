@@ -44,15 +44,25 @@
   [x]
   (and (keyword? x) (some? (namespace x))))
 
-(defn- hex-unit
-  [c]
-  (format "%04x" (int c)))
+(def ^:private ^String hex-digits "0123456789abcdef")
 
 (defn- text-token
   "A reversible, length-delimited UTF-16 encoding, including lone surrogates.
    The output uses ASCII only, so digest encoding cannot replace characters."
   [^String value]
-  (str "s" (.length value) ":" (apply str (map hex-unit value)) ";"))
+  (let [n (.length value)
+        out (StringBuilder.)]
+    (.append out "s")
+    (.append out n)
+    (.append out ":")
+    (dotimes [i n]
+      (let [unit (int (.charAt value i))]
+        (.append out (.charAt hex-digits (bit-and 15 (unsigned-bit-shift-right unit 12))))
+        (.append out (.charAt hex-digits (bit-and 15 (unsigned-bit-shift-right unit 8))))
+        (.append out (.charAt hex-digits (bit-and 15 (unsigned-bit-shift-right unit 4))))
+        (.append out (.charAt hex-digits (bit-and 15 unit)))))
+    (.append out ";")
+    (.toString out)))
 
 (defn- encode-value
   "Encode a narrowly defined EDN value; never invoke application callbacks.
