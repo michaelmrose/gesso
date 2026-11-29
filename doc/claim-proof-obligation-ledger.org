@@ -13308,3 +13308,25 @@ related fixture defect, not an additional v2973 failed job or physical
 browser qualification. The v2973 recovery count remains 30 of 31 original
 unsuccessful jobs independently passing; strict browser restart and full
 Ygg remain outstanding. Feature work remains suspended.
+
+* v2983 — retain pending physical proving SSE reads across quiet polls
+
+The physical-single-node-live-chromium-integration bridge abandons a
+Manifold take on deref timeout, although deref does not cancel the take.
+An abandoned consumer can swallow the next application invalidation.
+Add a real loopback regression on supplied JDK 25.0.2 with a shortened
+50ms poll interval only in that test. Initial instrumentation using
+with-redefs on stream/take! was ineffective because the function inlines;
+replace it with the real stream description pending-takes count. On v2982
+there are six pending takes after the quiet period instead of one, and the
+accepted producer frame never reaches the client (1 test, 11 assertions,
+4 failures, 0 errors, exit 1). Retain one pending take across polls and
+replace it only after consuming a frame. On the final candidate the new
+regression and both existing browser-independent real HTTP proving
+application tests pass 3 tests / 46 assertions, zero failures/errors,
+exit 0, with Pacific host TZ and UTC JVM options. No production changes,
+no weakened browser assertions, and no physical Chromium qualification.
+This is a related reproduced fixture defect, not an additional v2973
+unsuccessful job. Inventory remains 30 of 31 independently passing;
+strict browser restart and full Ygg remain outstanding. Feature work
+remains suspended.

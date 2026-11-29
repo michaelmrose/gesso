@@ -82,17 +82,18 @@
       ;; any mutation. Comments are not application invalidations.
       (.write out (.getBytes ": connected\n\n" StandardCharsets/UTF_8))
       (.flush out)
-      (loop []
-        (let [frame (deref (stream/take! (:body response) ::closed)
-                           network-timeout-ms ::timeout)]
+      (loop [pending (stream/take! (:body response) ::closed)]
+        (let [frame (deref pending network-timeout-ms ::timeout)]
           (cond
             (= frame ::closed) nil
-            (= frame ::timeout) (recur)
+            ;; Deref timeout does not cancel the take. Reuse it so that an
+            ;; orphaned consumer cannot swallow the next invalidation.
+            (= frame ::timeout) (recur pending)
             :else
             (do
               (.write out (.getBytes ^String (str frame) StandardCharsets/UTF_8))
               (.flush out)
-              (recur))))))
+              (recur (stream/take! (:body response) ::closed)))))))
     (catch IOException _
       ;; A browser-initiated EventSource close is a normal socket teardown.
       nil)
@@ -274,6 +275,46 @@
                  "")})
       (finally
         (.disconnect connection)))))
+
+(deftest quiet-loopback-polling-preserves-next-sse-frame-test
+  ;; A timed-out deref does not cancel a Manifold take. Leaving that take
+  ;; behind can silently consume the next event after a quiet connection.
+  (let [body (stream/stream 1)
+        bridge (start-bridge! (fn [_] {:status 200
+                                       :headers {"content-type" "text/event-stream"}
+                                       :body body}))
+        ^HttpURLConnection sse (.openConnection
+                                 (URL. (url bridge proving/events-uri)))]
+    (try
+      (with-redefs [network-timeout-ms 50]
+        (.setConnectTimeout sse 5000)
+        (.setReadTimeout sse 5000)
+        (is (= 200 (.getResponseCode sse)))
+        (with-open [reader (BufferedReader.
+                           (InputStreamReader. (.getInputStream sse)
+                                               StandardCharsets/UTF_8))]
+          (is (= ": connected" (.readLine reader)))
+          (is (= "" (.readLine reader)))
+          (is (loop [remaining 500]
+                (cond
+                  (pos? (:pending-takes (stream/description body))) true
+                  (zero? remaining) false
+                  :else (do (Thread/sleep 10) (recur (dec remaining))))))
+          (Thread/sleep 250)
+          (is (= 1 (:pending-takes (stream/description body)))
+              "Quiet polls must retain the original pending take")
+          (is (= true (deref (stream/put! body "event: live-update\ndata: first\n\n")
+                             5000 ::timeout)))
+          (stream/close! body)
+          (is (= "event: live-update" (.readLine reader)))
+          (is (= "data: first" (.readLine reader)))
+          (is (= "" (.readLine reader)))
+          (is (nil? (.readLine reader)))))
+      (is (empty? @(:errors bridge)))
+      (finally
+        (stream/close! body)
+        (.disconnect sse)
+        (stop-bridge! bridge)))))
 
 (deftest loopback-http-and-sse-transport-smoke-test
   ;; This is intentionally browser-independent, so the real HTTP bridge and
