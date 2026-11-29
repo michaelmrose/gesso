@@ -27,6 +27,8 @@
     WebErrorLocation)
    (java.io File)
    (java.lang.ref WeakReference)
+   (java.nio.file Files FileVisitOption LinkOption Path)
+   (java.nio.file.attribute FileAttribute)
    (java.util.function Consumer)))
 
 (def ^:private error-type
@@ -150,84 +152,110 @@
                  (str/join ", " candidates) ".")
             {:checked-commands (vec candidates)}))))))
 
-(defn start!
-  "Starts Playwright and launches system Chromium.
+(defn- short-temp-root! []
+  ;; The Linux AF_UNIX pathname budget is only 107 bytes. Shard's nested
+  ;; worker TMPDIR can already exhaust it before Chromium appends its
+  ;; SingletonSocket suffix. Allocate a private, per-launch directory in
+  ;; the worker's /tmp mount instead of modifying the worker environment.
+  (when (= "Linux" (System/getProperty "os.name"))
+    (Files/createTempDirectory (.toPath (io/file "/tmp")) "gs-browser-"
+                               (make-array FileAttribute 0))))
 
-   Options:
-   - :chromium-executable  explicit executable path/command
-   - :headless?            defaults true
-   - :launch-timeout-ms    defaults 20 seconds
-   - :args                 additional Chromium arguments"
-  ([]
-   (start! {}))
+(defn- delete-temp-root! [^Path root]
+  (when (and root (Files/exists root (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])))
+    ;; Never follow Chromium's profile/socket symlinks out of the owned root.
+    (with-open [paths (Files/walk root (make-array FileVisitOption 0))]
+      (doseq [path (reverse (sort-by #(.getNameCount ^Path %)
+                                     (iterator-seq (.iterator paths))))]
+        (Files/deleteIfExists ^Path path)))))
+
+(defn- browser-env [env root]
+  (cond-> (assoc env "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD" "1")
+    root (assoc "TMPDIR" (str root) "TMP" (str root) "TEMP" (str root))))
+
+(defn- start-in-root! [opts temp-root]
+  (let [requested-executable (:chromium-executable opts)
+        headless? (get opts :headless? true)
+        launch-timeout-ms (get opts :launch-timeout-ms
+                               default-launch-timeout-ms)
+        args (vec (get opts :args []))
+        chromium-path
+        (if requested-executable
+          (or (resolve-executable requested-executable)
+              (fail!
+               :invalid-chromium-executable
+               (str "Requested Chromium executable is unavailable: "
+                    requested-executable)
+               {:chromium-executable (str requested-executable)}))
+          (chromium-executable))
+        playwright-env
+        (browser-env (into {} (System/getenv)) temp-root)
+        create-options
+        (doto (Playwright$CreateOptions.)
+          (.setEnv playwright-env))
+        playwright
+        (try
+          (Playwright/create create-options)
+          (catch Throwable cause
+            (throw
+             (ex-info
+              (str "Playwright could not start for Gesso browser tests. "
+                   "Gesso suppresses Playwright-managed browser downloads because "
+                   "these tests launch the resolved system Chromium executable. "
+                   "Ensure the Playwright test dependency and driver bundle are available.")
+              {:error/type error-type
+               :error/kind :playwright-start-failed}
+              cause))))]
+    (try
+      (let [launch-options
+            (doto (BrowserType$LaunchOptions.)
+              (.setExecutablePath chromium-path)
+              (.setHeadless (boolean headless?))
+              (.setTimeout (double launch-timeout-ms))
+              (.setArgs args)
+              (.setEnv playwright-env))
+            browser (.launch (.chromium ^Playwright playwright)
+                             launch-options)]
+        {:playwright playwright
+         :browser browser
+         :chromium-executable chromium-path
+         :headless? (boolean headless?)
+         :temp-root temp-root})
+      (catch Throwable cause
+        (try
+          (.close ^Playwright playwright)
+          (catch Throwable _))
+        (throw
+         (ex-info
+          (str "Playwright failed to launch Chromium at " chromium-path ". "
+               "If the installed browser is incompatible with Playwright, "
+               "set GESSO_CHROMIUM to the intended executable explicitly.")
+          {:error/type error-type
+           :error/kind :chromium-launch-failed
+           :chromium-executable (str chromium-path)
+           :headless? (boolean headless?)}
+          cause))))))
+
+(defn start!
+  "Starts Playwright and launches system Chromium with an owned short Linux
+   temporary directory. Options: :chromium-executable, :headless? (true),
+   :launch-timeout-ms (20000), and :args (additional Chromium arguments)."
+  ([] (start! {}))
   ([opts]
-   (let [requested-executable (:chromium-executable opts)
-         headless? (get opts :headless? true)
-         launch-timeout-ms (get opts :launch-timeout-ms
-                                default-launch-timeout-ms)
-         args (vec (get opts :args []))
-         chromium-path
-         (if requested-executable
-           (or (resolve-executable requested-executable)
-               (fail!
-                :invalid-chromium-executable
-                (str "Requested Chromium executable is unavailable: "
-                     requested-executable)
-                {:chromium-executable (str requested-executable)}))
-           (chromium-executable))
-         playwright-env
-         (assoc
-          (into {} (System/getenv))
-          "PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD"
-          "1")
-         create-options
-         (doto (Playwright$CreateOptions.)
-           (.setEnv playwright-env))
-         playwright
-         (try
-           (Playwright/create create-options)
-           (catch Throwable cause
-             (throw
-              (ex-info
-               (str "Playwright could not start for Gesso browser tests. "
-                    "Gesso suppresses Playwright-managed browser downloads because "
-                    "these tests launch the resolved system Chromium executable. "
-                    "Ensure the Playwright test dependency and driver bundle are available.")
-               {:error/type error-type
-                :error/kind :playwright-start-failed}
-               cause))))]
+   (let [root (short-temp-root!)]
      (try
-       (let [launch-options
-             (doto (BrowserType$LaunchOptions.)
-               (.setExecutablePath chromium-path)
-               (.setHeadless (boolean headless?))
-               (.setTimeout (double launch-timeout-ms))
-               (.setArgs args))
-             browser (.launch (.chromium ^Playwright playwright)
-                              launch-options)]
-         {:playwright playwright
-          :browser browser
-          :chromium-executable chromium-path
-          :headless? (boolean headless?)})
+       (start-in-root! opts root)
        (catch Throwable cause
-         (try
-           (.close ^Playwright playwright)
-           (catch Throwable _))
-         (throw
-          (ex-info
-           (str "Playwright failed to launch Chromium at " chromium-path ". "
-                "If the installed browser is incompatible with Playwright, "
-                "set GESSO_CHROMIUM to the intended executable explicitly.")
-           {:error/type error-type
-            :error/kind :chromium-launch-failed
-            :chromium-executable (str chromium-path)
-            :headless? (boolean headless?)}
-           cause)))))))
+         (try (delete-temp-root! root)
+              (catch Throwable cleanup
+                (when-not (identical? cause cleanup)
+                  (.addSuppressed cause cleanup))))
+         (throw cause))))))
 
 (defn stop!
   "Closes Chromium and Playwright. Cleanup failures are reported because leaked
    browser processes can make later integration tests misleading."
-  [{:keys [browser playwright]}]
+  [{:keys [browser playwright temp-root]}]
   (let [errors (atom [])]
     (when browser
       (try
@@ -239,6 +267,11 @@
         (.close ^Playwright playwright)
         (catch Throwable cause
           (swap! errors conj [:playwright cause]))))
+    (when temp-root
+      (try
+        (delete-temp-root! temp-root)
+        (catch Throwable cause
+          (swap! errors conj [:temp-root cause]))))
     (when (seq @errors)
       (let [[resource cause] (first @errors)
             failure (ex-info

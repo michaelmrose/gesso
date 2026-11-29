@@ -3,7 +3,9 @@
             [gesso.live.browser.chromium :as chromium])
   (:import [com.microsoft.playwright Browser BrowserContext JSHandle Page Playwright Tracing]
            [java.lang.ref WeakReference]
-           [java.lang.reflect InvocationHandler Proxy]))
+           [java.lang.reflect InvocationHandler Proxy]
+           [java.nio.file Files LinkOption Path]
+           [java.nio.file.attribute FileAttribute]))
 
 (defn- interface-double [^Class interface dispatch]
   (Proxy/newProxyInstance
@@ -225,3 +227,70 @@
         (is (= url (get-in (ex-data error) [:page :url])))
         (is (= (:page-crashes @state)
                (get-in (ex-data error) [:diagnostics :page-crashes])))))))
+
+(deftest linux-browser-temp-root-is-short-private-and-owned-test
+  (when (= "Linux" (System/getProperty "os.name"))
+    (let [start-var (ns-resolve 'gesso.live.browser.chromium 'start-in-root!)
+          env-fn (ns-resolve 'gesso.live.browser.chromium 'browser-env)
+          inherited (str "/tmp/" (apply str (repeat 120 "x")))
+          observed (atom [])
+          launch (fn [_ root]
+                   (swap! observed conj root)
+                   {:temp-root root})
+          a (with-redefs-fn {start-var launch} #(chromium/start!))
+          b (with-redefs-fn {start-var launch} #(chromium/start!))
+          ^Path outside (Files/createTempFile "gs-outside-" ".txt"
+                                              (make-array FileAttribute 0))
+          no-follow (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])]
+      (try
+        (is (= [(:temp-root a) (:temp-root b)] @observed))
+        (is (not= (:temp-root a) (:temp-root b)))
+        (doseq [^Path root @observed]
+          (let [env (env-fn {"TMPDIR" inherited "TMP" inherited "TEMP" inherited
+                             "PATH" "unchanged"} root)]
+            (is (= "/tmp" (str (.getParent root))))
+            (is (< (count (.getBytes (str root "/org.chromium.Chromium.XXXXXX/SingletonSocket")
+                                     java.nio.charset.StandardCharsets/UTF_8)) 108))
+            (is (= #{java.nio.file.attribute.PosixFilePermission/OWNER_READ
+                     java.nio.file.attribute.PosixFilePermission/OWNER_WRITE
+                     java.nio.file.attribute.PosixFilePermission/OWNER_EXECUTE}
+                   (set (Files/getPosixFilePermissions root no-follow))))
+            (is (= (repeat 3 (str root)) (map env ["TMPDIR" "TMP" "TEMP"])))
+            (is (= "unchanged" (get env "PATH")))))
+        (Files/createSymbolicLink (.resolve ^Path (:temp-root a) "profile-link") outside
+                                  (make-array FileAttribute 0))
+        (is (nil? (chromium/stop! a)))
+        (is (not (Files/exists (:temp-root a) no-follow)))
+        (is (Files/exists (:temp-root b) no-follow))
+        (is (Files/exists outside no-follow))
+        (finally
+          (chromium/stop! a)
+          (chromium/stop! b)
+          (Files/deleteIfExists outside)))
+      (is (not (Files/exists (:temp-root b) no-follow))))))
+
+(deftest linux-browser-start-failure-reclaims-temp-root-test
+  (when (= "Linux" (System/getProperty "os.name"))
+    (let [start-var (ns-resolve 'gesso.live.browser.chromium 'start-in-root!)
+          observed (atom nil)
+          failure (ex-info "launch failed" {})
+          launch (fn [_ root]
+                   (reset! observed root)
+                   (throw failure))]
+      (is (identical? failure
+                      (with-redefs-fn {start-var launch}
+                        #(thrown-by chromium/start!))))
+      (is (some? @observed))
+      (is (not (Files/exists @observed (make-array LinkOption 0)))))))
+
+(deftest linux-browser-stop-reclaims-temp-root-after-close-error-test
+  (when (= "Linux" (System/getProperty "os.name"))
+    (let [root ((ns-resolve 'gesso.live.browser.chromium 'short-temp-root!))
+          failure (ex-info "close failed" {})
+          browser (interface-double Browser {"close" #(throw failure)})]
+      (try
+        (let [error (thrown-by #(chromium/stop! {:browser browser :temp-root root}))]
+          (is (= [:browser] (:resources (ex-data error))))
+          (is (identical? failure (ex-cause error)))
+          (is (not (Files/exists root (make-array LinkOption 0)))))
+        (finally (chromium/stop! {:temp-root root}))))))

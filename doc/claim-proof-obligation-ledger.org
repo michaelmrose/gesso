@@ -13177,3 +13177,24 @@ separately. Extra child JVM startup cost is deliberate to preserve the real
 process-pinned verification boundary. All final selected runners exit 0.
 25 of the 31 v2973 unsuccessful jobs now independently pass locally;
 remaining six and full Ygg qualification remain open. No feature work.
+
+* v2977 — own short Chromium temporary paths on Linux
+
+The v2973 Ygg browser-restart log records Chromium's fatal SingletonSocket
+pathname overflow (146 bytes). The nested Shard TMPDIR alone is 101 bytes.
+Use a private unique /tmp/gs-browser-* directory per Playwright harness on
+Linux; pass TMPDIR, TMP and TEMP to the driver and Chromium child only.
+Keep the original browser executable selection and strict restart assertions.
+Own the directory through launch and shutdown, including failed launch and
+failed browser close; recursively delete without following symlinks.
+The representative longest new SingletonSocket path is 81 bytes. On the
+supplied JDK 25.0.2 with local Chromium 144 and Playwright 1.61.0, launching
+under an artificially long inherited TMPDIR failed before the change
+(exit 1, Chromium SIGTRAP; local diagnostic is not the exact user fatal
+message), and succeeded afterward (exit 0), reclaiming the owned directory.
+The chromium-ownership-test namespace passes 15 tests / 76 assertions,
+zero failures/errors. Full physical browser restart, Shard isolation and
+browser navigation remain unqualified locally; the existing strict test is
+unchanged. Inventory remains 25 of 31 v2973 unsuccessful jobs independently
+passing, with the browser startup failure mechanism repaired and six full
+jobs outstanding. No feature work resumed.
