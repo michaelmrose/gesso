@@ -154,6 +154,39 @@
   (is (= 2 (:active (http! client base "/control/status")))
       "Denied HTTP attempts must not acquire a Live SSE interest"))
 
+(defn- stop-child! [child]
+  (when-let [^Process p (:process child)]
+    (when (.isAlive p)
+      (.destroyForcibly p)
+      (when-not (.waitFor p 15 TimeUnit/SECONDS)
+        (throw (ex-info "Child JVM did not terminate after forced shutdown"
+                        {:pid (.pid p)}))))))
+
+(defn- await-child! [^Process proc ^Path ready ^Path log phase]
+  ;; Startup owns the process until a ready handle is returned to the caller.
+  (try
+    (let [running? (eventual!
+                    #(or (and (Files/exists ready
+                                             (make-array java.nio.file.LinkOption 0))
+                              (.isAlive proc))
+                         (when-not (.isAlive proc)
+                           (throw (ex-info "Child JVM terminated before HTTP readiness"
+                                           {:phase phase
+                                            :exit (.exitValue proc)
+                                            :log (slurp (.toFile log))}))))
+                    105000)]
+      (when-not running?
+        (throw (ex-info "Child JVM startup timeout" {:phase phase
+                                                      :log (slurp (.toFile log))})))
+      {:process proc :log log :phase phase})
+    (catch Throwable failure
+      (try
+        (stop-child! {:process proc})
+        (catch Throwable cleanup-error
+          (when-not (identical? failure cleanup-error)
+            (.addSuppressed failure cleanup-error))))
+      (throw failure))))
+
 (defn- start-child! [^Path root port phase]
   (let [java (str (System/getProperty "java.home") "/bin/java")
         ready (.resolve root (str phase ".ready.edn"))
@@ -170,28 +203,7 @@
         pb (ProcessBuilder. (into-array String cmd))]
     (.redirectErrorStream pb true)
     (.redirectOutput pb (.toFile log))
-    (let [proc (.start pb)
-          running? (eventual!
-                    #(or (and (Files/exists ready
-                                             (make-array java.nio.file.LinkOption 0))
-                              (.isAlive proc))
-                         (when-not (.isAlive proc)
-                           (throw (ex-info "Child JVM terminated before HTTP readiness"
-                                           {:phase phase
-                                            :exit (.exitValue proc)
-                                            :log (slurp (.toFile log))}))))
-                    105000)]
-      (when-not running?
-        (.destroyForcibly proc)
-        (throw (ex-info "Child JVM startup timeout" {:phase phase
-                                                      :log (slurp (.toFile log))})))
-      {:process proc :log log :phase phase})))
-
-(defn- stop-child! [child]
-  (when-let [^Process p (:process child)]
-    (when (.isAlive p)
-      (.destroyForcibly p)
-      (.waitFor p 15 TimeUnit/SECONDS))))
+    (await-child! (.start pb) ready log phase)))
 
 (defn- delete-root! [^Path root]
   (doseq [f (reverse (file-seq (.toFile root)))]
@@ -229,6 +241,33 @@
     (is (identical? first-error caught))
     (is (= [:context :browser :child :client :storage] @observed))
     (is (= [second-error] (vec (.getSuppressed ^Throwable caught))))))
+
+(deftest readiness-failure-reclaims-unpublished-child-test
+  (let [root (Files/createTempDirectory
+              "gesso-child-readiness-failure-"
+              (make-array java.nio.file.attribute.FileAttribute 0))
+        log (.resolve root "child.log")
+        ready (.resolve root "child.ready.edn")
+        java (str (System/getProperty "java.home") "/bin/java")
+        pb (ProcessBuilder.
+            (into-array String [java "-cp" (System/getProperty "java.class.path")
+                                "clojure.main" "-e" "(Thread/sleep 120000)"]))
+        failure (InterruptedException. "readiness polling interrupted")]
+    (.redirectErrorStream pb true)
+    (.redirectOutput pb (.toFile log))
+    (let [proc (.start pb)]
+      (try
+        (is (.isAlive proc))
+        (let [caught (with-redefs [eventual! (fn [& _] (throw failure))]
+                       (try (await-child! proc ready log "interrupted")
+                            nil
+                            (catch Throwable error error)))]
+          (is (identical? failure caught))
+          (is (not (.isAlive proc))
+              "A child not returned to its caller must be reclaimed by startup"))
+        (finally
+          (run-cleanups! [#(stop-child! {:process proc})
+                          #(delete-root! root)]))))))
 
 (defn- open-http-interest! [^HttpClient client base]
   ;; Response headers may be delayed until the first event is written.

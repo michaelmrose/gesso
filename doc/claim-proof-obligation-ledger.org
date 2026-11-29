@@ -12828,3 +12828,23 @@ zero failures or errors, exit 0. No production changes; physical Chromium
 failure not reproduced or qualified. The six outstanding original jobs,
 full Ygg and all 39 general CLM-R2 conditions remain open; 47 of 53 original
 jobs independently passing. Feature roadmap remains suspended.
+
+* v2961 — reclaim child JVM on startup failure
+
+The restart fixture transferred a process handle only after readiness,
+leaving an unowned live child if polling threw before return. Extract
+startup readiness without changing behavior and inject a polling
+InterruptedException while a real child JVM is alive: 1 test, 2 passes,
+1 failure, exit 1. Retain process ownership until successful readiness;
+force termination and require exit on cleanup, preserving the original
+exception and attaching any distinct cleanup failure.
+
+Direct startup failure regression and prior cleanup regression each
+pass 1 test / 3 assertions, exit 0. Actual persistent HTTP/SSE/XTDB
+restart retry passes 1 test / 77 assertions, zero failures or errors,
+exit 0. An earlier restart attempt exceeded the tool execution limit
+while reopening the second child; no test result inferred from it.
+No production change, no physical Chromium qualification. Inventory
+remains 47 of 53 independently passing; six original outstanding jobs,
+full Ygg and all 39 general CLM-R2 conditions remain open. Feature
+roadmap remains suspended.
