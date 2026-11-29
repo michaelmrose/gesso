@@ -12580,3 +12580,43 @@ host recovery in groups); six remain unqualified, including three Recife
 and three browser jobs. Full Ygg and all 39 general CLM-R2 obligations remain
 open. Next v2951: inspect the competing automatic acquisition regression;
 preserve unadopted progression debt and exact coordinator-grant checks.
+
+* v2951 — separate automatic adoption and cancelled-swap debt
+
+The v2930 competing real HTMX acquisition report carries A+B in the
+successor where the test expects B, then times out on final adoption.
+A+B is required if A was not adopted, not evidence that B-only is a
+stale expectation. Inspect the pinned HTMX 2.0.7 implementation:
+outerHTML afterSwap is emitted from the replacement but retains the
+original responseInfo.target. Preserve the production correlation and
+progression contract; do not accept A+B in the successful adoption case.
+
+Add a portable browser-core regression with the exact coordinator grant,
+competing ungranted configRequest, physical XHR binding and send, queued
+B, passive response metadata, and two cases: admitted A swap followed by
+modeled replacement and correlated afterSwap, or admitted but abandoned
+A swap. Verify respectively B and A+B in the successor's encoded header,
+reject the replayed A grant, and require late A callbacks to leave B
+unchanged. Complete B and check no retained requirements or active XHR.
+The modeled DOM/XHR are not physical HTMX or browser evidence.
+
+Retain the original real-browser test's B-only assertion and factor a
+second independently runnable scenario with deliberate cancellation of A.
+Record lifecycle stage, cancellation, original target identity and visible
+content for actual XHRs. Before releasing the successor require successful
+admission of A and the appropriate physical adoption/nonadoption; require
+B or A+B respectively, final content, and the original grant replay and
+exact request-count checks. No production change and no claim of a
+reproduced or fixed physical failure; the new trace is intended to localize
+it on the authorized browser host.
+
+Fresh CLJS compilation and Node execution of complete browser core,
+adapter and shell suites: 176 tests / 2003 assertions, zero failures/errors,
+exit 0. Final JVM load of the actual chromium-integration namespace exits
+0. Browser navigation remains blocked by the v2950 administrator policy;
+no attempt to bypass it or claim physical qualification. Inventory remains
+47 of 53 covered independently (mapped host recovery in groups). Three
+browser and three Recife jobs remain unqualified; full Ygg and all 39
+CLM-R2 obligations remain open. Next v2952: inspect outbox browser restart
+and determine which assertions can be independently reproduced without
+physical Chromium, leaving the physical job unqualified.

@@ -1522,6 +1522,84 @@
           (swap! attrs dissoc "hx-trigger" core/acquisition-policy-attribute)
           (is (refused? (request root nil))))))))
 
+(deftest automatic-grant-successor-carries-only-unadopted-progression-test
+  ;; Match HTMX 2.0.7: afterSwap is emitted by the new element but its
+  ;; responseInfo.target is the original, now detached, physical target.
+  (doseq [adopt? [true false]]
+    (let [root (make-managed-root "panel")
+          doc (make-document [root])
+          htmx (make-htmx)
+          runtime (core/create {:document (:document doc) :htmx (:htmx htmx)})
+          a (progression/requirement {:tx-id 1701 :system-time "2026-08-29T05:00:01Z"})
+          b (progression/requirement {:tx-id 1702 :system-time "2026-08-29T05:00:02Z"})
+          trigger! (fn [] #js {:type core/refresh-event-name :target root
+                               :detail (:detail (last @(:calls htmx)))})
+          config! (fn [trigger target]
+                    (let [headers #js {}
+                          config (make-event "htmx:configRequest"
+                                             {:elt root :target target
+                                              :extra-detail {:headers headers :triggeringEvent trigger}})]
+                      (core/on-config-request! runtime (:event config))
+                      {:refused? @(:prevented? config)
+                       :requirement (some-> (aget headers progression.http/request-header-name)
+                                            progression.http/decode-request-progression)}))
+          bind! (fn [trigger target]
+                  (let [xhr (:xhr (make-xhr 200))
+                        detail {:elt root :target target :xhr xhr
+                                :extra-detail {:requestConfig #js {:elt root :triggeringEvent trigger}}}
+                        before (make-event "htmx:beforeRequest" detail)]
+                    (aset xhr "getAllResponseHeaders" (constantly "Content-Type: text/html"))
+                    (core/on-before-request! runtime (:event before))
+                    (is (not @(:prevented? before)))
+                    (core/on-before-send! runtime (:event (make-event "htmx:beforeSend" detail)))
+                    xhr))
+          original (.-testPrimaryTarget root)]
+      (is (= {:refused? true :requirement nil} (config! nil original)))
+      (begin-refresh! runtime "panel" a)
+      (let [trigger-a (trigger!)
+            pending (core/pending-refresh runtime root)]
+        (is (= {:refused? true :requirement nil} (config! nil original)))
+        (is (= pending (core/pending-refresh runtime root)))
+        (is (= {:refused? false :requirement a} (config! trigger-a original)))
+        (let [xhr-a (bind! trigger-a original)]
+          (begin-refresh! runtime "panel" b)
+          (is (= 1 (count @(:calls htmx))))
+          (is (= #{b} (get-in (core/state runtime) [:fragments "panel" :queued-requirements])))
+          (let [load (make-event "htmx:beforeOnLoad" {:elt root :target original :xhr xhr-a})
+                _ (core/on-before-on-load! runtime (:event load))
+                swap (before-swap! runtime root xhr-a)]
+            (is (not @(:prevented? load)))
+            (is (not @(:prevented? swap)))
+            (when adopt?
+              (let [replacement (.-testPrimaryTarget (make-root "panel"))]
+                (aset original "parentElement" nil)
+                (aset replacement "parentElement" root)
+                (aset root "children" #js [replacement])
+                (aset root "testPrimaryTarget" replacement)
+                (core/on-after-swap! runtime (:event (make-event "htmx:afterSwap"
+                                                                 {:elt replacement :target original :xhr xhr-a})))))
+            (is (= adopt? (get-in (core/state runtime) [:fragments "panel" :inflight :adopted?])))
+            (after-request! runtime root xhr-a true)
+            (let [trigger-b (trigger!)
+                  primary (.-testPrimaryTarget root)
+                  expected (if adopt? b (progression/compose a b))]
+              (is (= 2 (count @(:calls htmx))))
+              (is (= {:refused? true :requirement nil} (config! trigger-a primary)))
+              (is (= {:refused? false :requirement expected} (config! trigger-b primary)))
+              (let [xhr-b (bind! trigger-b primary)
+                    active (core/active-request runtime root)]
+                (core/on-after-swap! runtime (:event (make-event "htmx:afterSwap"
+                                                                 {:elt primary :target original :xhr xhr-a})))
+                (after-request! runtime root xhr-a true)
+                (is (= active (core/active-request runtime root)))
+                (is (= {:refused? true :requirement nil} (config! trigger-a primary)))
+                (is (not @(:prevented? (before-swap! runtime root xhr-b))))
+                (after-swap! runtime root xhr-b)
+                (after-request! runtime root xhr-b true)
+                (is (empty? (get-in (core/state runtime) [:fragments "panel" :queued-requirements])))
+                (is (nil? (core/active-request runtime root)))
+                (is (= 2 (count @(:calls htmx))))))))))))
+
 (deftest managed-before-request-consumes-pending-and-binds-exact-physical-request-test
   (let [{:keys [runtime root]}
         (runtime-fixture "fragment-1")

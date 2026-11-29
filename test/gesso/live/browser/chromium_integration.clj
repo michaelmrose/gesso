@@ -4340,7 +4340,8 @@
         (is (empty? (fixture/pending-request-ids server)))
         (is (true? (chromium/assert-clean! context)))))))
 
-(deftest automatic-acquisition-grant-survives-competing-real-htmx-requests-test
+(defn- check-competing-automatic-acquisition!
+  [cancel-a?]
   (with-real-browser
     (fn [{:keys [server context page]}]
       (let [a (progression/requirement {:tx-id 1701 :system-time "2026-08-29T05:00:01Z"})
@@ -4349,11 +4350,12 @@
             carried (fn [request]
                       (some-> (request-header request progression.http/request-header-name)
                               progression.http/decode-request-progression))
-            text! (fn [] (chromium/evaluate page "() => document.getElementById('fixture-fragment').textContent"))]
+            text! (fn [] (chromium/evaluate page "() => document.getElementById('fixture-fragment').textContent"))
+            final-label (if cancel-a? "adopted-A+B" "adopted-B")]
         (fixture/script! server :get fragment-path
                          [(fixture/hold (fragment-response "opened"))
                           (fixture/hold (fragment-response "adopted-A"))
-                          (fixture/hold (fragment-response "adopted-B"))
+                          (fixture/hold (fragment-response final-label))
                           (fixture/hold (fragment-response "UNEXPECTED"))])
         (chromium/navigate! page (fixture/url server page-path))
         (chromium/wait-for-js! page "() => window.__gessoFixture && window.__gessoFixture.runtimeStarted")
@@ -4370,6 +4372,20 @@
             const f = window.__gessoFixture;
             const root = document.querySelector('[data-gesso-live-fragment]');
             f.grantConfigs = [];
+            f.acquisitionLifecycle = [];
+            f.cancelledA = false;
+            const originals = new WeakMap();
+            for (const name of ['beforeRequest','beforeOnLoad','beforeSwap','afterSwap','afterRequest']) {
+              document.addEventListener('htmx:' + name, event => {
+                const d = event.detail;
+                if (!d.xhr || (d.elt !== root && !originals.has(d.xhr))) return;
+                if (name === 'beforeRequest') originals.set(d.xhr, d.target);
+                f.acquisitionLifecycle.push({name, cancelled: event.defaultPrevented,
+                  sameTarget: originals.get(d.xhr) === d.target,
+                  installed: document.getElementById('fixture-fragment').textContent,
+                  shouldSwap: d.shouldSwap ?? null});
+              });
+            }
             f.directRead = () => htmx.ajax('GET', root.getAttribute('hx-get'), {
               source: root, target: document.getElementById('fixture-fragment')
             });
@@ -4403,20 +4419,46 @@
           (chromium/wait-for-js! page "() => window.__gessoFixture.sseMessages === 2")
           (is (= 2 (count (fragment-requests server))))
           (is (= "opened" (text!)))
+          (when cancel-a?
+            ;; Cancel after the runtime's admission, preserving the request's
+            ;; actual receipt and ensuring that A is not physically adopted.
+            (chromium/evaluate page "() => document.addEventListener('htmx:beforeSwap', function cancelA(event) { if (event.detail.target.id !== 'fixture-fragment') return; document.removeEventListener('htmx:beforeSwap', cancelA); window.__gessoFixture.cancelledA = true; event.detail.shouldSwap = false; event.preventDefault(); })"))
           (fixture/release! server (:request-id first-read)))
+        (chromium/wait-for-js! page "() => window.__gessoFixture.fragmentAfterRequests === 2")
+        ;; Inspect A before releasing the held successor. Do not infer adoption
+        ;; from HTTP success, or accept A+B in the successful adoption branch.
+        (let [trace (chromium/evaluate page "() => window.__gessoFixture.acquisitionLifecycle")]
+          (is (= cancel-a? (chromium/evaluate page "() => window.__gessoFixture.cancelledA"))
+              (pr-str trace))
+          (is (true? (chromium/evaluate page
+                       "() => ['beforeOnLoad','beforeSwap'].every(name => window.__gessoFixture.acquisitionLifecycle.some(x => x.name === name && x.sameTarget && !x.cancelled && (name !== 'beforeSwap' || x.shouldSwap === true)))"))
+              (pr-str trace))
+          (is (= (if cancel-a? "opened" "adopted-A") (text!)) (pr-str trace))
+          (is (true? (chromium/evaluate page
+                       (if cancel-a?
+                         "() => !window.__gessoFixture.acquisitionLifecycle.some(x => x.name === 'afterSwap')"
+                         "() => window.__gessoFixture.acquisitionLifecycle.some(x => x.name === 'afterSwap' && x.sameTarget && x.installed === 'adopted-A')")))
+              (pr-str trace)))
         (let [second-read (request!)]
-          (is (= b (carried second-read)))
+          (is (= (if cancel-a? (progression/compose a b) b) (carried second-read))
+              (pr-str (chromium/evaluate page "() => window.__gessoFixture.acquisitionLifecycle")))
           (fixture/release! server (:request-id second-read)))
-        (chromium/wait-for-js! page "() => window.__gessoFixture.fragmentAfterRequests === 3 && document.getElementById('fixture-fragment').textContent === 'adopted-B'")
+        (chromium/wait-for-js! page (str "() => window.__gessoFixture.fragmentAfterRequests === 3 && document.getElementById('fixture-fragment').textContent === '" final-label "'"))
         ;; Replay the actual previously issued detail, not merely a guessed
         ;; generation. HTMX may process the event, but must not send a GET.
         (chromium/evaluate page "() => htmx.trigger(document.querySelector('[data-gesso-live-fragment]'), 'gesso:live-refresh', window.__gessoFixture.savedGrant)")
         (is (true? (chromium/evaluate page "() => { const c = window.__gessoFixture.grantConfigs; return c.length === 5 && !c[3].cancelled && c[4].cancelled && c[4].trigger === 'gesso:live-refresh'; }")))
         (is (= 3 (count (fragment-requests server))))
         (is (= 3 (chromium/evaluate page "() => window.__gessoFixture.fragmentBeforeRequests")))
-        (is (= "adopted-B" (text!)))
+        (is (= final-label (text!)))
         (is (empty? (fixture/pending-request-ids server)))
         (is (true? (chromium/assert-clean! context)))))))
+
+(deftest automatic-acquisition-grant-survives-competing-real-htmx-requests-test
+  (check-competing-automatic-acquisition! false))
+
+(deftest automatic-acquisition-grant-preserves-debt-after-cancelled-real-htmx-swap-test
+  (check-competing-automatic-acquisition! true))
 
 (defn -main
   [& _]
