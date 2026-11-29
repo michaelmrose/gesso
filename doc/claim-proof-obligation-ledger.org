@@ -13565,3 +13565,28 @@ a verdict; a separately launched bounded-heap run completed with the
 reported passing summary. No whole-namespace or full Ygg verdict. This
 addresses a plausible fixture failure mechanism but does not establish
 the cause of the originally reported intermittent initialization error.
+
+* v2995 — qualify Claim reader reconnect without notice replay
+
+Resume the deferred v2937 roadmap objective while full Ygg runs remain
+pending. Observe the real worker-published Claim SSE frame, discard the
+first HTTP connection before adopting a replacement, await removal of its
+source interest and durable worker acknowledgment, and reopen the original
+reader stream. The discarded progression is only an independent oracle;
+model the reconnect as a headerless advisory and exercise the existing
+explicit Refresh through the real authorized GET and frontier projection.
+Require complete claimed/helper-1 replacement, coverage of the discarded
+requirement, no automatic acquisition, and unchanged dispatch count.
+The test does not require acknowledgment to occur after disconnection.
+A focused Cognitect invocation initially reported one test and zero
+assertions because the selected wrapper invoked another deftest. A direct
+invocation exercised both nested test counts with 134 passing assertions;
+its exit guard expected one count and returned 1. Extract the common
+startup scenario into an ordinary helper so all eight wrapper variants
+execute independently under filtered discovery; retain the existing public
+startup test var for strict qualification consumers. Final filtered run
+of reconnect and explicit Refresh: 2 tests / 257 assertions, zero failures
+or errors, exit 0, supplied OpenJDK 25.0.2, Pacific TZ. No production
+changes. The JVM uses an opaque recorded test artifact and modeled adapter
+adoption, not Chromium. Strict browser, intermittent initialization/host
+failure diagnosis and full Ygg remain outstanding; no proof promotion.

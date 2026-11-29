@@ -1100,6 +1100,36 @@
                                    (progression/compose missed (progression/requirement committed))))))
       result)))
 
+(defn- check-reader-reconnect! [client request reader source worker input requirement]
+  ;; Discard the first connection after observing publication, but before
+  ;; adopting any replacement. The old notice is only the test oracle.
+  (.close input)
+  (let [deadline (+ (System/nanoTime) 10000000000)]
+    (loop []
+      (when-not (zero? (:subscription-count (live-source/stats source)))
+        (when (> (System/nanoTime) deadline)
+          (throw (ex-info "Reader disconnect did not release interest" {})))
+        (Thread/sleep 25)
+        (recur))))
+  (is (zero? (:active-consumer-count (live-source/stats source))))
+  (let [done (await-worker-state! worker #(pos? (:total-dispatch-accepted %)))
+        accepted (:total-dispatch-accepted done)
+        response (.send client (.build (request "/streams/request-list?scope=l1" "reader"))
+                        (HttpResponse$BodyHandlers/ofInputStream))]
+    (with-open [reconnected (.body response)]
+      (is (= 200 (.statusCode response)))
+      (is (= 1 (:subscription-count (live-source/stats source))))
+      ;; The successful reconnect produces a headerless advisory. Do not
+      ;; inject the discarded progression or read a replayed SSE frame.
+      (let [[state effects] (adapter/step (adapter/initial-state)
+                                         {:event :live/advisory-observed
+                                          :fragment-id "request-list-l1"})]
+        (is (empty? effects))
+        (is (empty? (get-in state [:fragments "request-list-l1" :queued-requirements])))
+        (is (true? (get-in state [:fragments "request-list-l1" :queued-advisory?])))
+        (check-reader-refresh! client request reader state nil requirement))
+      (is (= accepted (:total-dispatch-accepted (lifecycle/status worker)))))))
+
 (defn- check-reader-advisory! [client request get! reader system worker command submit-http!]
   (let [path "/streams/request-list?scope=l1"
         unauthorized (get! path "other")
@@ -1125,8 +1155,12 @@
               (is (empty? effects))
               (is (nil? (get-in state [:fragments "request-list-l1" :inflight])))
               (is (= #{requirement} (get-in state [:fragments "request-list-l1" :queued-requirements])))
-              (when (= :refresh *source-owned-claim-advisory*)
-                (check-reader-refresh! client request reader state requirement)))
+              (case *source-owned-claim-advisory*
+                :refresh (check-reader-refresh! client request reader state requirement)
+                :reconnect (check-reader-reconnect! client request reader
+                                                     (:source (:gesso.live/system system))
+                                                     worker input requirement)
+                nil))
             ;; The retained HTML is a fixture observation, not a live DOM.
             (is (.contains (.body reader) "data-field=\"status\">open<"))
             (is (.contains (.body reader) "data-field=\"helper\">unassigned<"))
@@ -2683,7 +2717,7 @@
 
 (def ^:dynamic *source-owned-claim-artifact* nil)
 
-(deftest source-owned-claim-startup-with-recorded-artifact
+(defn- check-source-owned-claim-startup-with-recorded-artifact! []
   ;; The ordinary JVM lane does not require the optional CLJS compiler.
   ;; With no externally built artifact this exercises only the receipt-to-
   ;; served-byte relation, never the compiler. The documented strict lane
@@ -2698,34 +2732,41 @@
           (browser-entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
          (run-source-owned-claim-startup! path))))))
 
+(deftest source-owned-claim-startup-with-recorded-artifact
+  (check-source-owned-claim-startup-with-recorded-artifact!))
+
 (deftest source-owned-claim-held-http-submission
   (binding [*source-owned-claim-pending* :http]
-    (source-owned-claim-startup-with-recorded-artifact)))
+    (check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest source-owned-claim-recovers-cancelled-http-response
   (binding [*source-owned-claim-response-loss* true]
-    (source-owned-claim-startup-with-recorded-artifact)))
+    (check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest source-owned-claim-recovers-cancelled-loser-response
   (binding [*source-owned-claim-compete* :http
             *source-owned-claim-response-loss* :loser]
-    (source-owned-claim-startup-with-recorded-artifact)))
+    (check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest source-owned-claim-reader-receives-advisory
   (binding [*source-owned-claim-advisory* true]
-    (source-owned-claim-startup-with-recorded-artifact)))
+    (check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest source-owned-claim-reader-explicit-refresh
   (binding [*source-owned-claim-advisory* :refresh]
-    (source-owned-claim-startup-with-recorded-artifact)))
+    (check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest source-owned-claim-recovers-before-interest-registration
   (binding [*source-owned-claim-advisory* :late-interest]
-    (source-owned-claim-startup-with-recorded-artifact)))
+    (check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-reader-reconnects-after-publication
+  (binding [*source-owned-claim-advisory* :reconnect]
+    (check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest source-owned-claim-competing-http-sessions
   (binding [*source-owned-claim-compete* :http]
-    (source-owned-claim-startup-with-recorded-artifact)))
+    (check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest assembled-stale-claim-invocation-boundary
   (check-assembled-recovery! false false true))
