@@ -12902,3 +12902,22 @@ Chromium execution or production changes. Inventory remains 47 of 53
 original jobs independently passing; three browser and three Recife
 jobs, full Ygg and all 39 general CLM-R2 conditions remain open.
 Feature roadmap remains suspended.
+
+* v2965 — record crash-listener installation only after success
+
+The shared Chromium harness marked a page instrumented before its crash
+listener registration succeeded. A later registration attempt could skip
+installation and silently miss crashes. Exercise a failed first registration,
+a successful retry, idempotent repeated instrumentation and actual diagnostic
+callback classification through the Playwright interfaces. Before repair:
+8 tests / 28 assertions, 3 failures, zero errors, exit 1.
+
+Serialize the registration and record success only after onCrash returns;
+associate the weak diagnostic registry after that step. Final direct JVM
+chromium-ownership-test and browser-gate-test together: 17 tests / 84
+assertions, zero failures or errors, exit 0. No physical Chromium execution
+or production changes. This fixes failed registration bookkeeping, not the
+underlying identity-hash representation or ambiguous partial remote success.
+Inventory remains 47 of 53 original unsuccessful jobs independently passing;
+three browser and three Recife jobs, full Ygg and all 39 general CLM-R2
+conditions remain open. Feature roadmap remains suspended.

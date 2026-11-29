@@ -302,27 +302,22 @@
 
 (defn- instrument-page!
   [state ^Page page]
-  ;; Associate the page with its context diagnostic atom for bounded-wait
-  ;; failure reporting. Weak keys prevent this registry from owning pages.
-  (.put page-diagnostic-states page state)
-  (let [identity (System/identityHashCode page)
-        install? (atom false)]
-    (swap!
-     state
-     (fn [current]
-       (if (contains? (:instrumented-pages current) identity)
-         current
-         (do
-           (reset! install? true)
-           (update current :instrumented-pages conj identity)))))
-    (when @install?
-      (.onCrash
-       page
-       (consumer
-        (fn [crashed-page]
-          (record! state
-                   :page-crashes
-                   {:page-url (safe-page-url crashed-page)})))))
+  (let [identity (System/identityHashCode page)]
+    ;; Only a successfully installed listener satisfies the bookkeeping.
+    ;; Keep registration and the recorded success together so a failed
+    ;; installation can be retried rather than silently losing diagnostics.
+    (locking state
+      (when-not (contains? (:instrumented-pages @state) identity)
+        (.onCrash
+         page
+         (consumer
+          (fn [crashed-page]
+            (record! state
+                     :page-crashes
+                     {:page-url (safe-page-url crashed-page)}))))
+        (swap! state update :instrumented-pages conj identity)))
+    ;; Weak keys prevent the timeout diagnostic registry from owning pages.
+    (.put page-diagnostic-states page state)
     page))
 
 (defn- close-context-after-failure! [^BrowserContext context ^Throwable failure]

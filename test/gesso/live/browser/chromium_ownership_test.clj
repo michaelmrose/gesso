@@ -119,3 +119,28 @@
         page (interface-double Page {"waitForFunction" (constantly handle)})]
     (is (identical? failure (thrown-by #(chromium/wait-for-js! page "true"))))
     (is (identical? failure (thrown-by #(chromium/wait-for-js! page "x => x" true))))))
+
+(deftest failed-crash-listener-installation-remains-retryable-test
+  (let [attempts (atom 0)
+        listener (atom nil)
+        failure (ex-info "first crash listener installation failed" {})
+        page (interface-double
+              Page
+              {"hashCode" (constantly (int 23))
+               "onCrash" (fn [callback]
+                           (if (= 1 (swap! attempts inc))
+                             (throw failure)
+                             (reset! listener callback))
+                           nil)
+               "url" (constantly "http://example.invalid/crashed")})
+        state (atom {:instrumented-pages #{} :page-crashes []})
+        instrument! (ns-resolve 'gesso.live.browser.chromium 'instrument-page!)]
+    (is (identical? failure (thrown-by #(instrument! state page))))
+    (is (empty? (:instrumented-pages @state)))
+    (is (identical? page (instrument! state page)))
+    (is (identical? page (instrument! state page)))
+    (is (= 2 @attempts) "Retry once; successful installation is idempotent")
+    (when-let [callback @listener]
+      (.accept ^java.util.function.Consumer callback page))
+    (is (= [{:kind :page-crash :page-url "http://example.invalid/crashed"}]
+           (chromium/browser-errors {:state state})))))
