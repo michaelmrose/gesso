@@ -12724,3 +12724,28 @@ browser and three Recife jobs, full Ygg and all 39 general CLM-R2
 conditions remain open. Feature roadmap remains suspended. Obtain the
 separate formal dependency bundle and original browser failure results
 for the remaining execution lanes.
+
+* v2956 — qualify all non-TLC operation-family tests together
+
+The local executable tree matches published v2955
+4db413a9300caa06adf8498d815df8e792469b57. Extend the external reader
+harness to load the entire original operation-family-correspondence
+namespace, omitting only its eager formal-check require and these
+three explicitly TLC-dependent test definitions:
+- v937-real-registered-claim-has-frozen-finite-tlc-subject-test
+- v939-shared-construction-real-executor-and-tlc-test
+- v946-executor-inputs-match-frozen-family-with-real-tlc-test
+
+Preserve every other source form and the original once-fixture. Execute
+all 149 remaining test vars in a single OpenJDK 21 JVM with the ordinary
+offline classpath, -Xmx1800m and -Xss2m. Result: 149 tests / 1282 passing
+assertions, zero failures or errors, exit 0. This adds 91 test vars to the
+v2955 prefix and supplies a retained exit status. No production or test
+namespace modifications, no checker substitution, no new defect found.
+
+The operation-family job remains unqualified as a whole until the three
+actual TLC tests execute. Inventory remains 47 of 53 original jobs
+independently passing. Three browser and three Recife jobs, full Ygg
+and all 39 general CLM-R2 conditions remain open. The next meaningful
+step requires the pinned formal dependency archive and original browser
+failure logs; feature development remains suspended.
