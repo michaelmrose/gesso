@@ -191,7 +191,7 @@
   (let [java (str (System/getProperty "java.home") "/bin/java")
         ready (.resolve root (str phase ".ready.edn"))
         log (.resolve root (str phase ".log"))
-        cmd [java "-Xmx1536m"
+        cmd [java "-Xmx1536m" "-Duser.timezone=UTC"
              "--add-opens=java.base/java.nio=ALL-UNNAMED"
              "--enable-native-access=ALL-UNNAMED"
              "-Dio.netty.tryReflectionSetAccessible=true"

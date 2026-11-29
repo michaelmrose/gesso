@@ -13129,3 +13129,27 @@ on the exact reconstructed v2973 parent tree plus candidate changes.
 Physical JDK 25.0.2 and full Ygg execution still require confirmation.
 This addresses the reported hang directly; no unrelated qualification
 claims are advanced.
+
+* v2975 — select UTC for retained replay test execution
+
+The v2973 Ygg result inventory records 31 unsuccessful jobs. Session logs
+identify unsupported-replay-envelope-context in retained replay across many
+namespaces. On the user's exact OpenJDK 25.0.2 Void build, the original
+reference-retained-acquisition-test produces 17 failures of 42 assertions
+with America/Los_Angeles, and passes all 42 with Etc/UTC. Physical XTDB
+transaction envelopes carry the JVM default zone. The selected replay
+profile admits UTC only; do not relax production admission or change
+production JVM defaults. Select -Duser.timezone=UTC in the :test and
+:outbox-browser aliases (the prepared Shard worker uses -M:test:formal),
+and explicitly select UTC in the four physical database-restart child
+launchers. Extend the real retained-byte regression to verify the recorded
+UTC context and reject an explicitly Asia/Tokyo transaction after reopen.
+Run two groups with TZ=America/Los_Angeles and JVM options read from the
+actual :test alias on OpenJDK 25.0.2, using the offline classpath. Both runs
+exit 0: 25 tests / 1559 assertions and 56 tests / 3015 assertions, zero
+failures/errors; 22 of the 31 original unsuccessful jobs independently
+pass. Together with v2974's independently qualified http-jdk-test, 23
+of 31 now pass locally. Remaining eight require qualification; the
+changed restart child launchers and full Ygg execution have not been
+re-run in this revision. Do not treat local selected runs as a full-suite
+verdict. Feature roadmap remains suspended.

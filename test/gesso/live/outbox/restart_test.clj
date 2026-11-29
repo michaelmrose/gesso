@@ -22,7 +22,7 @@
         classpath (System/getProperty "java.class.path")
         output (.resolve root (str mode ".edn"))
         log (.resolve root (str mode ".log"))
-        command [java "-Xmx1024m"
+        command [java "-Xmx1024m" "-Duser.timezone=UTC"
                  "--add-opens=java.base/java.nio=ALL-UNNAMED"
                  "--enable-native-access=ALL-UNNAMED"
                  "-Dio.netty.tryReflectionSetAccessible=true"

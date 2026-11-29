@@ -20,7 +20,7 @@
   (let [java (str (System/getProperty "java.home") "/bin/java")
         output (.resolve root (str phase ".edn"))
         log (.resolve root (str phase ".log"))
-        cmd [java "-Xmx1024m"
+        cmd [java "-Xmx1024m" "-Duser.timezone=UTC"
              "--add-opens=java.base/java.nio=ALL-UNNAMED"
              "--enable-native-access=ALL-UNNAMED"
              "-Dio.netty.tryReflectionSetAccessible=true"

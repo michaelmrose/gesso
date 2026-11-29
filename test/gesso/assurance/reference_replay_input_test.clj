@@ -31,6 +31,11 @@
   (let [bytes (read-bytes node)
         decode! #(input/decode-replay-input % (get bytes %))
         reports (mapv #(decode! (:tx-id %)) expected)]
+    ;; Test runtime must produce admitted UTC envelopes, not merely a UTC
+    ;; timestamp in a transaction whose default zone is still host-dependent.
+    (is (every? #{(ZoneId/of "Z") (ZoneId/of "UTC") (ZoneId/of "Etc/UTC")}
+                (map #(get-in (payload/decode-payload (get bytes (:tx-id %)))
+                              [:message :default-tz]) expected)))
     (is (= expected (mapv :transaction reports)) (pr-str reports))
     (is (every? #(= :decoded (:status %)) reports))
     (is (every? #(= :none (:authority %)) reports))
@@ -59,7 +64,7 @@
              [[:put-docs :probe {:xt/id "a" :value 2}] ["ASSERT FALSE"]]
              [["ASSERT ? = ?" 3 3] ["ASSERT TRUE"]]]]
     (try
-      (let [[expected rejected]
+      (let [[expected rejected non-utc]
             (with-open [node (xtn/start-node config)]
               (let [database (db/primary-db node)
                     submit! (fn [i ops] (:tx-id (xt/submit-tx node ops {:system-time (.plusSeconds t i)})))
@@ -68,13 +73,24 @@
                     rejected [(submit! 3 [["ASSERT ? IS NOT NULL" 1]])
                               (submit! 4 [[:put-docs :probe {:xt/id 5 :xt/valid-from t}
                                                    {:xt/id "c"}]])
-                              (:tx-id (xt/submit-tx node [["ASSERT TRUE"]]))]]
-                (.awaitSourceBlocking database (peek rejected) (Duration/ofSeconds 15))
+                              (:tx-id (xt/submit-tx node [["ASSERT TRUE"]]))]
+                    non-utc (:tx-id (xt/submit-tx node [["ASSERT TRUE"]]
+                                                  {:default-tz (ZoneId/of "Asia/Tokyo")}))]
+                (.awaitSourceBlocking database non-utc (Duration/ofSeconds 15))
                 (check-inputs! node expected rejected)
-                [expected rejected]))]
+                [expected rejected non-utc]))]
         (with-open [node (xtn/start-node config)]
-          (.awaitSourceBlocking (db/primary-db node) (peek rejected) (Duration/ofSeconds 15))
-          (check-inputs! node expected rejected)))
+          (.awaitSourceBlocking (db/primary-db node) non-utc (Duration/ofSeconds 15))
+          (check-inputs! node expected rejected)
+          ;; Explicitly non-UTC physical transactions remain outside the
+          ;; supported replay profile even when the JVM defaults to UTC.
+          (let [bytes (get (read-bytes node) non-utc)
+                report (input/decode-replay-input non-utc bytes)]
+            (is (= (ZoneId/of "Asia/Tokyo")
+                   (get-in (payload/decode-payload bytes) [:message :default-tz])))
+            (is (= :unsupported (:status report)))
+            (is (= :unsupported-replay-envelope-context (:reason report)))
+            (is (not (contains? report :transaction))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
 
 (defn- no-replay-sample! [r]
