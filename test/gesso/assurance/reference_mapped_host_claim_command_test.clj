@@ -1,0 +1,20 @@
+(ns gesso.assurance.reference-mapped-host-claim-command-test
+  (:require [clojure.test :refer [deftest]]
+            [gesso.assurance.reference-mapped-host-recovery-test :as recovery]))
+
+(deftest source-owned-claim-held-http-submission
+  (binding [recovery/*source-owned-claim-pending* :http]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-recovers-cancelled-http-response
+  (binding [recovery/*source-owned-claim-response-loss* true]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-recovers-cancelled-loser-response
+  (binding [recovery/*source-owned-claim-compete* :http
+            recovery/*source-owned-claim-response-loss* :loser]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-competing-http-sessions
+  (binding [recovery/*source-owned-claim-compete* :http]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

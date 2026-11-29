@@ -199,7 +199,7 @@ Neither lane replaces a failed browser observation with HTTP evidence.
 ## Winning Claim response-loss regression
 
 `source-owned-claim-recovers-cancelled-http-response` in
-`gesso.assurance.reference-mapped-host-recovery-test` uses the installed
+`gesso.assurance.reference-mapped-host-claim-command-test` uses the installed
 HTTP route and persistent XTDB store. A bounded fixture barrier holds the
 authoritative projector after commitment and before response handoff.
 The client cancels its unresolved HTTP request, releases the barrier,
@@ -280,3 +280,18 @@ without adoption and clears it on correlated modeled adoption.
 
 This is selected HTTP, worker, XTDB and portable lifecycle evidence. No
 actual browser stream-open normalization, trusted click or DOM was observed.
+
+## Mapped-host regression scheduling
+
+The shared fixture and strict compiled-artifact startup test remain in
+`gesso.assurance.reference-mapped-host-recovery-test`. Independent JVM
+scenarios are scheduled in five additional namespaces:
+
+- `gesso.assurance.reference-mapped-host-claim-command-test`
+- `gesso.assurance.reference-mapped-host-claim-reader-test`
+- `gesso.assurance.reference-mapped-host-command-transport-test`
+- `gesso.assurance.reference-mapped-host-worker-recovery-test`
+- `gesso.assurance.reference-mapped-host-worker-lineage-test`
+
+Run all six namespaces for the complete former mapped-host regression
+selection. The strict compiler and Chromium entry points are unchanged.

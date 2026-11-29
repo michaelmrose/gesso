@@ -1399,7 +1399,7 @@
       (finally (boot/stop! running)))
     (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))))
 
-(defn- check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery? boot-artifact]]
+(defn check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery? boot-artifact]]
   (let [root (Files/createTempDirectory "gesso-claim-recovery-" (make-array FileAttribute 0))
         config {:log [:local {:path (str root "/log")}] :storage [:local {:path (str root "/storage")}]}
         source-id "assembled-recovery"
@@ -2717,7 +2717,7 @@
 
 (def ^:dynamic *source-owned-claim-artifact* nil)
 
-(defn- check-source-owned-claim-startup-with-recorded-artifact! []
+(defn check-source-owned-claim-startup-with-recorded-artifact! []
   ;; The ordinary JVM lane does not require the optional CLJS compiler.
   ;; With no externally built artifact this exercises only the receipt-to-
   ;; served-byte relation, never the compiler. The documented strict lane
@@ -2734,66 +2734,6 @@
 
 (deftest source-owned-claim-startup-with-recorded-artifact
   (check-source-owned-claim-startup-with-recorded-artifact!))
-
-(deftest source-owned-claim-held-http-submission
-  (binding [*source-owned-claim-pending* :http]
-    (check-source-owned-claim-startup-with-recorded-artifact!)))
-
-(deftest source-owned-claim-recovers-cancelled-http-response
-  (binding [*source-owned-claim-response-loss* true]
-    (check-source-owned-claim-startup-with-recorded-artifact!)))
-
-(deftest source-owned-claim-recovers-cancelled-loser-response
-  (binding [*source-owned-claim-compete* :http
-            *source-owned-claim-response-loss* :loser]
-    (check-source-owned-claim-startup-with-recorded-artifact!)))
-
-(deftest source-owned-claim-reader-receives-advisory
-  (binding [*source-owned-claim-advisory* true]
-    (check-source-owned-claim-startup-with-recorded-artifact!)))
-
-(deftest source-owned-claim-reader-explicit-refresh
-  (binding [*source-owned-claim-advisory* :refresh]
-    (check-source-owned-claim-startup-with-recorded-artifact!)))
-
-(deftest source-owned-claim-recovers-before-interest-registration
-  (binding [*source-owned-claim-advisory* :late-interest]
-    (check-source-owned-claim-startup-with-recorded-artifact!)))
-
-(deftest source-owned-claim-reader-reconnects-after-publication
-  (binding [*source-owned-claim-advisory* :reconnect]
-    (check-source-owned-claim-startup-with-recorded-artifact!)))
-
-(deftest source-owned-claim-competing-http-sessions
-  (binding [*source-owned-claim-compete* :http]
-    (check-source-owned-claim-startup-with-recorded-artifact!)))
-
-(deftest assembled-stale-claim-invocation-boundary
-  (check-assembled-recovery! false false true))
-
-(deftest assembled-command-transport-recovers-lost-response
-  (check-assembled-recovery! false false true true))
-
-(deftest assembled-command-transport-replays-both-outcomes-without-submission
-  (check-assembled-recovery! false false true false true))
-
-(deftest assembled-command-transport-denies-changed-binding-without-submission
-  (check-assembled-recovery! false false true false true true))
-
-(deftest assembled-command-transport-denies-revoked-disclosure-without-submission
-  (check-assembled-recovery! false false true false false false true))
-
-(deftest assembled-command-transport-recovers-after-reopen-and-copy
-  (check-assembled-recovery! true false true true false false false true))
-
-(deftest assembled-command-transport-observed-recovery
-  (check-assembled-recovery! false false))
-
-(deftest assembled-command-transport-worker-interleaved-recovery
-  (check-assembled-recovery! true false))
-
-(deftest assembled-command-transport-managed-successor-recovery
-  (check-assembled-recovery! true true))
 
 (deftest command-authentication-premises-are-exact-and-unaccepted
   (let [describe #'observed-recovery/command-authentication-premises

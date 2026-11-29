@@ -13635,3 +13635,27 @@ single isolated scenario comparison does not establish a general speedup.
 The complete mapped-host namespace and Ygg timeout remain unqualified.
 No admission caching, proof promotion or increased timeout. Next inspect
 scenario partitioning and repeated semantic revalidation costs.
+
+* v2998 — partition mapped-host recovery jobs
+
+The user's v2992 prepared Ygg job exceeded its 900s deadline while
+performing assurance computations. Preserve the shared physical fixture,
+strict compiled-artifact startup test and dynamic browser bindings in the
+original namespace; expose its two ordinary test helpers to five new
+scenario namespaces (Claim command, Claim reader, command transport,
+worker recovery, worker lineage). All 21 original test forms match after
+undoing helper/dynamic-var namespace qualification; none duplicated or
+removed. The six job groups contain 4, 4, 4, 5, 2 and 2 test vars.
+Actual Babashka prepared all inventory succeeds with 548 jobs and each
+of the six partitions listed exactly once. Existing strict browser
+entry points and production code are unchanged. On supplied JDK 25.0.2,
+Pacific TZ, filtered tests across the original and four partitions pass
+7 tests / 2352 assertions; separately the worker-interleaved scenario in
+worker lineage passes 1 test / 1600 assertions. Both exit 0 with zero
+failures/errors. The local runs overlap and are not timing benchmarks.
+A local thread dump also observes the intentionally configured worker
+poll delay and active retained executor correspondence. The original
+large shared fixture remains; this change partitions execution, not all
+fixture source. No deadlines raised or proof checks weakened. Remaining
+13 test vars, full partition timings and native Ygg verdict are unrun
+in this revision; the original timeout is not yet conclusively resolved.
