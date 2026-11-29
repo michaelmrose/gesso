@@ -12982,3 +12982,31 @@ boundary. No production changes. Inventory remains 47 of 53 original
 jobs independently passing; three Chromium and three Recife jobs, full
 Ygg and all 39 general CLM-R2 conditions remain open. Feature roadmap
 remains suspended.
+
+* v2969 — encode nullable values in formal observation transport
+
+The observation backend retained raw nil values even though the generic
+Recife runner already reserves a nil token. The actual reference step
+introduces a nil failed-precondition on commitment, independently of
+whether input documents are nullable. This reaches the TLC boundary in
+formal-observation-event-formal-test. Add a backend-independent ordinary
+regression exercising real transition encoding, nested nullable documents,
+literal-token collision avoidance, exact decoding and false poststate
+rejection. Before repair: 2 tests / 13 assertions, 4 failures, zero
+errors, exit 1. Reserve a collision-free nil token unconditionally in
+formal-observation, preserving all other token allocation and semantics.
+
+After repair, formal-observation-codec-test and resolution-event-observation-test:
+25 tests / 134 assertions, zero failures or errors, exit 0. Independently
+load the actual formal-observation-event-formal-test fixture using an
+external reader that omits Recife declarations and unexecuted TLC tests;
+run the original tampering test plus a direct model boundary check on the
+real registered executor/XTDB observation: 2 tests / 13 assertions, zero
+failures or errors, exit 0. The state contains no raw nil; positive prefix
+and terminal correspondence hold and both reject the altered poststate.
+No TLC substitute or actual TLC execution. This is a reproduced transport
+contract defect and candidate repair for the two outstanding observation
+TLC tests, not confirmation of their original failure cause or full pass.
+Inventory remains 47 of 53 independently passing; six original jobs,
+full Ygg and all 39 general CLM-R2 conditions remain open. Continue direct
+investigation of outstanding functionality before requesting a rerun.

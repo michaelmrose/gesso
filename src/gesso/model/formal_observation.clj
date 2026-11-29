@@ -76,10 +76,15 @@
                            (recur (rest remaining) (inc index)
                                   (conj used candidate)
                                   (assoc result (first remaining) candidate)))))))
-        string-tokens (allocate strings "string" all-keywords)
+        ;; Successful reference transitions introduce a nil failed-precondition
+        ;; even when every supplied document and plan is non-null. Reserve a
+        ;; token before exploration, avoiding collisions with domain keywords.
+        nil-tokens (allocate [nil] "nil" all-keywords)
+        used (into all-keywords (vals nil-tokens))
+        string-tokens (allocate strings "string" used)
         keyword-tokens (allocate keywords "keyword"
-                                 (into all-keywords (vals string-tokens)))
-        forward (merge string-tokens keyword-tokens)]
+                                 (into used (vals string-tokens)))
+        forward (merge nil-tokens string-tokens keyword-tokens)]
     {:forward forward
      :backward (into {} (map (fn [[source token]] [token source])) forward)}))
 
@@ -88,6 +93,7 @@
     {:encode (fn [value]
                (walk/postwalk (fn [x]
                                 (cond
+                                  (nil? x) (get forward nil)
                                   (string? x)
                                   (or (get forward x)
                                       (fail! :unknown-checker-string
