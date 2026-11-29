@@ -13777,3 +13777,36 @@ are UNCHECKED by an independent kernel, no new toolchain pin or dependency
 substitution is asserted. Formal source elaboration/termination and
 reduction qualification remain open, as do S0–S4, browser matrix and full
 Ygg qualification. No production or admission changes; no proof promotion.
+
+* v3003 — define named entailment and indexed local inference steps
+
+Resume deferred v2942. Define a partial nominal premise environment
+(distinct from atom names), satisfaction of named bindings and ordered
+source formulas, and entailment for all total Boolean valuations. The
+indexed Step relation contains exactly the seven production rule shapes:
+premise lookup requires equality with the selected binding; truth and
+reflexivity have no local inputs; conjunction introduction preserves all
+ordered operands; both indexed rules use Fin over the actual operand
+length; implication elimination orders implication before antecedent.
+This is local rule syntax, not the S0 theorem, the exact inherited premise
+set, derivation checking or the production decoder. The candidate
+atom_not_unconditional theorem uses the all-false valuation with empty
+premises/sources. Its independent kernel checking remains outstanding.
+Extend the existing reference-obligation comparison generator with ten
+constructor examples covering the seven rules, distinct names for the
+same atom, repeated first/last children and ordered implication inputs.
+Refuse malformed rule inputs, missing/duplicate/unqualified premise names
+and missing atom identities. Finite reference controls find the false
+valuation for absent opaque premises and entailment when actually named.
+Preserve the 57 earlier reduction examples byte-for-byte. An initial
+export exposed replacement of Lean Unicode by the JVM stdout charset;
+write the document explicitly in UTF-8 and verify the exact model prefix
+and indexed syntax with a byte-output regression and LC_ALL=C invocation.
+On exact v3002 tree 01735941b144034a21a4b73c81628020635ab2b7, supplied
+OpenJDK 25.0.2, Pacific TZ: fixture, kernel, rule-schema and normalization
+suites pass 86 tests / 1761 assertions, zero failures/errors, exit 0.
+Generator emits 57 reduction and 10 constructor examples, exit 0.
+Neither Lean nor pinned Ansatz is available locally; formal source,
+constructor elaboration and the candidate negative theorem are unchecked.
+No production or admission changes, no S0–S4 proof promotion. Full Ygg
+and physical browser qualification remain open.

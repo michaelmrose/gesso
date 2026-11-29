@@ -55,4 +55,58 @@ example : eval (fun _ => false) (.impl .bot .top) = true := rfl
 example : eval (fun _ => false) (.conj .top .top (.cons .bot .nil)) = false := rfl
 example : eval (fun _ => false) (.disj .bot .bot (.cons .top .nil)) = true := rfl
 
+-- Premise names are independent of atom names. A partial environment
+-- distinguishes an absent name from a name bound to a false formula.
+abbrev PremiseEnv := Nat → Option Formula
+
+def tailList : Tail → List Formula
+  | .nil => []
+  | .cons p rest => p :: tailList rest
+
+def operands (p q : Formula) (rest : Tail) : List Formula :=
+  p :: q :: tailList rest
+
+def SatisfiesPremises (v : Valuation) (Γ : PremiseEnv) : Prop :=
+  ∀ id p, Γ id = some p → eval v p = true
+
+def SatisfiesSources (v : Valuation) (sources : List Formula) : Prop :=
+  ∀ p, p ∈ sources → eval v p = true
+
+def Entails (Γ : PremiseEnv) (sources : List Formula) (goal : Formula) : Prop :=
+  ∀ v : Valuation, SatisfiesPremises v Γ → SatisfiesSources v sources →
+    eval v goal = true
+
+-- A single local rule, not a derivation or an executable admission.
+-- Premise introduction selects a named open assumption. Other constructors
+-- express the ordered earlier-step formulas, not arbitrary extra premises.
+-- The future S1 layer must establish exact inherited names, reference order,
+-- reachability and the absence of unused declarations.
+inductive Step (Γ : PremiseEnv) : List Formula → Formula → Prop where
+  | premise (id : Nat) (p : Formula) (found : Γ id = some p) :
+      Step Γ [] p
+  | truthIntroduction : Step Γ [] .top
+  | implicationReflexivity (p : Formula) : Step Γ [] (.impl p p)
+  | conjunctionIntroduction (p q : Formula) (rest : Tail) :
+      Step Γ (operands p q rest) (.conj p q rest)
+  | conjunctionElimination (p q : Formula) (rest : Tail)
+      (i : Fin (operands p q rest).length) :
+      Step Γ [.conj p q rest] ((operands p q rest).get i)
+  | implicationElimination (p q : Formula) :
+      Step Γ [.impl p q, p] q
+  | disjunctionIntroduction (p q : Formula) (rest : Tail)
+      (i : Fin (operands p q rest).length) :
+      Step Γ [(operands p q rest).get i] (.disj p q rest)
+
+-- Candidate negative semantic control: every nominal atom has a valuation
+-- making it false, even when its opaque application payload is meaningful.
+-- The link from Step to Entails is the separate, still-open S0 theorem.
+theorem atom_not_unconditional (id : Nat) :
+    ¬ Entails (fun _ => none) [] (.atom id) := by
+  intro h
+  have impossible := h (fun _ => false)
+    (by intro name p found; cases found)
+    (by intro p member; cases member)
+  change false = true at impossible
+  cases impossible
+
 end Gesso.PropositionalV1

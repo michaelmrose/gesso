@@ -43,3 +43,61 @@
       (is (= 125 (count (re-seq #"Tail.cons" (fixture/reduction-example!
                                              [p q] formula
                                              (zipmap (reference/atoms! formula) (repeat true))))))))))
+
+(deftest seven-rule-constructors-preserve-names-order-and-indices
+  (let [examples (vec (fixture/step-examples))
+        [premise-p premise-q truth reflexivity intro elim-first elim-last mp or-first or-last] examples]
+    (is (= 10 (count examples) (count (distinct examples))))
+    (is (= #{:premise :truth-introduction :implication-reflexivity
+             :conjunction-introduction :conjunction-elimination
+             :implication-elimination :disjunction-introduction}
+           (set (map :rule fixture/rule-corpus))))
+    (is (= "example : Step (fun i => if i = 0 then some (Formula.atom 0) else none) [] (Formula.atom 0) := @Step.premise _ 0 (Formula.atom 0) rfl" premise-p))
+    (is (= "example : Step (fun i => if i = 1 then some (Formula.atom 0) else none) [] (Formula.atom 0) := @Step.premise _ 1 (Formula.atom 0) rfl" premise-q))
+    (is (= "example : Step (fun _ => none) [] Formula.top := @Step.truthIntroduction _" truth))
+    (is (= "example : Step (fun _ => none) [] (Formula.impl (Formula.atom 0) (Formula.atom 0)) := @Step.implicationReflexivity _ (Formula.atom 0)" reflexivity))
+    (is (= "example : Step (fun _ => none) [(Formula.atom 0), (Formula.atom 1), (Formula.atom 0)] (Formula.conj (Formula.atom 0) (Formula.atom 1) (Tail.cons (Formula.atom 0) Tail.nil)) := @Step.conjunctionIntroduction _ (Formula.atom 0) (Formula.atom 1) (Tail.cons (Formula.atom 0) Tail.nil)" intro))
+    (is (str/ends-with? elim-first "⟨0, by decide⟩"))
+    (is (= elim-last (str/replace elim-first "⟨0," "⟨2,")))
+    (is (= "example : Step (fun _ => none) [(Formula.impl (Formula.atom 0) (Formula.atom 1)), (Formula.atom 0)] (Formula.atom 1) := @Step.implicationElimination _ (Formula.atom 0) (Formula.atom 1)" mp))
+    (is (str/ends-with? or-first "⟨0, by decide⟩"))
+    (is (= or-last (str/replace or-first "⟨0," "⟨2,")))))
+
+(deftest malformed-rule-instances-cannot-export-constructors
+  (let [encode #(fixture/step-example! [p q] [:premise/p :premise/q] %)]
+    (doseq [source [{:rule :premise :premise-id :premise/missing :formula a}
+                    {:rule :truth-introduction :conclusion a}
+                    {:rule :implication-reflexivity :formula a :conclusion [:implies a b]}
+                    {:rule :conjunction-introduction :sources [a]}
+                    {:rule :conjunction-elimination :conjunction [:and a b] :index 2}
+                    {:rule :implication-elimination :implication [:implies a b] :antecedent b}
+                    {:rule :disjunction-introduction :source a :disjunction [:or a b] :index 1}]]
+      (is (thrown? clojure.lang.ExceptionInfo (encode source)) (:rule source)))
+    (doseq [names [[:premise/p :premise/p] [:p] []]]
+      (is (thrown? clojure.lang.ExceptionInfo
+                   (fixture/step-example! [p q] names (first fixture/rule-corpus)))))
+    (is (thrown? clojure.lang.ExceptionInfo
+                 (fixture/step-example! [p] [] {:rule :conjunction-introduction :sources [a b]})))))
+
+(deftest absent-named-premise-does-not-entail-an-opaque-atom
+  ;; Executed finite semantic control for the candidate Lean theorem.
+  ;; This does not establish the Step-to-Entails correspondence.
+  (doseq [[declaration atom] [[p a] [q b]]]
+    (let [absent (reference/enumerate-entailment! {} atom)
+          present (reference/enumerate-entailment! {:premise/selected atom} atom)]
+      (is (= :counterexample (:result absent)))
+      (is (= {declaration false} (:valuation absent)))
+      (is (false? (reference/entailment-at! {} atom (:valuation absent))))
+      (is (= :entails (:result present)))
+      (is (= 1 (:premise-satisfying-valuations present)))
+      (is (= :none (:authority present))))))
+
+(deftest generated-document-preserves-utf8-formal-syntax
+  (let [out (java.io.ByteArrayOutputStream.)
+        _ (fixture/write-examples! out)
+        document (.toString out "UTF-8")]
+    (is (str/starts-with? document (slurp "formal/PropositionalV1.lean" :encoding "UTF-8")))
+    (is (= 57 (count (re-seq #"(?m)^example : eval " document))))
+    (is (= 10 (count (re-seq #"(?m)^example : Step " document))))
+    (is (= 2 (count (re-seq #"⟨0, by decide⟩" document))))
+    (is (= 2 (count (re-seq #"⟨2, by decide⟩" document))))))
