@@ -61,3 +61,27 @@
     (is (= value (decode encoded)))
     (is (= (get-in case [:physical :initial-state]) (decode (::formal/documents state))))
     (is (= :corresponds (:status (observation/observed-path-report case))))))
+
+(deftest transition-validates-original-document-field-identities-test
+  ;; The original names address distinct XTDB columns. The codec's keyword0
+  ;; token for :under_score may normalize to the literal KEYWORD0 column;
+  ;; encoded names are transport data, not physical database identifiers.
+  (let [target [:items :unit]
+        before {:xt/id :unit :revision 0 :created-at :t0 :updated-at :t0
+                :under_score :initial :gessoformalcodec/KEYWORD0 :literal}
+        after (assoc before :revision 1 :updated-at :t1 :under_score :updated)
+        initial {target before}
+        final {target after}
+        plan {:commands [(command/update-command :items :update before after version)]
+              :guards [] :emit false}
+        physical {:initial-state initial :submission-order [0]
+                  :submission-trace [{:plan-index 0 :status :committed
+                                      :before initial :after final}]
+                  :observations {:inspected-targets #{target}
+                                 :statuses [:committed] :state final}}
+        case (observation/prepared-case physical [plan])
+        state (observation/initial-state case)
+        advanced (observation/advance case state 0)]
+    (is (= :corresponds (:status (observation/observed-path-report case))))
+    (is (= final ((get-in case [:codec :decode]) (::formal/documents advanced))))
+    (is (= advanced (observation/advance case advanced 0)))))

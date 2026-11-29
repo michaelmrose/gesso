@@ -145,11 +145,12 @@
 (defn- attempt [state index]
   (let [{:keys [subject codec]} (session! state)]
     (if (< index (count (:actions subject)))
-      (let [action (nth (:actions subject) index)]
-        (if (some #{action} (formal/enabled-actions subject state))
-          (-> (formal/transition subject
-                                (translate-state state (:decode codec))
-                                action)
+      (let [action (nth (:actions subject) index)
+            ;; Transport tokens are not XTDB field/table identities. Both
+            ;; admission of the enabled action and execution use decoded data.
+            decoded (translate-state state (:decode codec))]
+        (if (some #{action} (formal/enabled-actions subject decoded))
+          (-> (formal/transition subject decoded action)
               (translate-state (:encode codec)))
           state))
       state)))

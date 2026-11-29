@@ -155,12 +155,13 @@
     (when-not (and (integer? index) (<= 0 index)
                    (< index (count actions)))
       (fail! :unknown-action "Unknown formal plan index." {:index index}))
-    (let [action (nth actions index)]
-      (if (some #{action} (formal/enabled-actions subject state))
-        (-> (formal/transition subject
-                             (transform-model state (get-in case [:codec :decode]))
-                             action)
-          (transform-model (get-in case [:codec :encode]))
+    (let [action (nth actions index)
+          ;; Only original document/table identities belong to reference
+          ;; admission. Encoded transport tokens can alias physical names.
+          decoded (transform-model state (get-in case [:codec :decode]))]
+      (if (some #{action} (formal/enabled-actions subject decoded))
+        (-> (formal/transition subject decoded action)
+            (transform-model (get-in case [:codec :encode]))
             (update ::order conj index))
         state))))
 

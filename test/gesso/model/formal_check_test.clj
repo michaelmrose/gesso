@@ -656,3 +656,38 @@
               (is (identical? (.getCause error) (:backend-exception local)))
               (is (.contains (.getMessage (.getCause error)) secret))
               (is (empty? (sessions))))))))))
+
+(defn- token-field-alias-subject []
+  (let [before (assoc (document :unit)
+                      :under_score :initial :gessoformalcodec/V1 :literal)]
+    (formal/prepared-subject {[:items :unit] before}
+                            [(replace-plan before :items :updated)])))
+
+(deftest encoded-field-alias-does-not-invalidate-original-subject-test
+  ;; :under_score receives v1 after the reserved nil token. v1 and the
+  ;; literal V1 normalize to the same XTDB column, but the original fields
+  ;; do not. Validate decoded state, not its transient TLC representation.
+  (let [subject (token-field-alias-subject)
+        ns 'gesso.model.formal-check
+        codec ((ns-resolve ns 'codec-for) subject)
+        translate (ns-resolve ns 'translate-state)
+        attempt (ns-resolve ns 'attempt)
+        session-id :gesso.formal-check-test/field-alias
+        registry (var-get (ns-resolve ns 'sessions))
+        initial (assoc (translate (formal/initial-state subject) (:encode codec))
+                       :gesso.model.formal-check/session session-id)]
+    (swap! registry assoc session-id {:subject subject :codec codec})
+    (try
+      (let [advanced (attempt initial 0)
+            decoded (dissoc (translate advanced (:decode codec))
+                            :gesso.model.formal-check/session)]
+        (is (= (formal/transition subject (formal/initial-state subject)
+                                  (first (:actions subject))) decoded))
+        (is (= advanced (attempt advanced 0))))
+      (finally (swap! registry dissoc session-id)))))
+
+(deftest encoded-field-alias-survives-real-tlc-test
+  (let [checked (check/check-prepared! (token-field-alias-subject))]
+    (is (= :checked-finite-model (:status checked)))
+    (is (= 2 (:distinct-states checked)))
+    (is (empty? (sessions)))))
