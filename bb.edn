@@ -61,6 +61,16 @@
    :task
    (dispatch-gesso-test! "all" *command-line-args*)}
 
+  assurance:plan
+  {:doc "Freeze a Claim profile selection from request EDN (no execution)."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-selection" "plan" *command-line-args*)}
+
+  assurance:shard-config
+  {:doc "Export an unchanged Claim plan as a Shard enumeration config (no execution)."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-selection" "shard-config" *command-line-args*)}
+
   test:quick
   {:doc "Run the fixed high-value JVM smoke gate; use -n N to execute it with N Shard workers."
    :task (dispatch-gesso-test! "quick" *command-line-args*)}

@@ -1,0 +1,90 @@
+(ns gesso.assurance.example.claim-profile-selection
+  "Freeze a selected Claim profile and export Shard's existing config format.
+   Planning is descriptive only; no job is executed or admitted here."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
+            [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-profile-jobs :as jobs]
+            [gesso.assurance.subject :as subject])
+  (:import [java.io PushbackReader]))
+
+(defn- reject! [reason]
+  (throw (ex-info "Invalid Claim qualification selection."
+                  {:error/type ::invalid-selection :reason reason})))
+
+(defn- artifact-path? [path]
+  (and (string? path) (not (str/blank? path))
+       (not (.isAbsolute (io/file path)))
+       (every? #(not (contains? #{"" "." ".."} %)) (str/split path #"/" -1))
+       (not (str/includes? path "\\"))))
+
+(defn freeze!
+  "Request selects the versioned profile, optionally a subset of job IDs,
+   a checkout-relative artifact path and reported observer availability.
+   The complete original denominator is always retained."
+  [request]
+  (when-not (and (map? request)
+                 (every? #{:profile-id :selected-job-ids :artifact-path :observers} (keys request))
+                 (= profile/profile-id (:profile-id request)))
+    (reject! :unknown-profile-or-request-field))
+  (let [ids (get request :selected-job-ids (set (map :id (jobs/jobs))))
+        observers (get request :observers {})
+        artifact (:artifact-path request)
+        selected (jobs/selection! ids observers)]
+    (when (and (or artifact (some :artifact-required? (:jobs selected)))
+               (not (artifact-path? artifact)))
+      (reject! :checkout-relative-artifact-required))
+    (let [request {:profile-id profile/profile-id :selected-job-ids ids
+                   :observers observers :artifact-path artifact}
+          selection (update selected :jobs
+                            (fn [rows]
+                              (mapv #(-> % (update :namespace str)
+                                         (update :command (fn [argv] (mapv (fn [arg] (if (= :claim-artifact-path arg) artifact arg)) argv)))) rows)))
+          plan {:format :gesso.assurance/selection :version 1
+                :request request :selection selection :execution :not-started}
+          identity (subject/describe-subject {:kind :application :id profile/profile-id :interface plan})]
+      (assoc plan :plan-fingerprint (:fingerprint identity)))))
+
+(defn require-current! [plan]
+  (when-not (and (map? plan) (= plan (freeze! (:request plan))))
+    (reject! :stale-or-altered-plan))
+  plan)
+
+(defn shard-config!
+  "Project an unchanged plan into the existing `shard enumerate` config.
+   Runtime names are scheduling identities, not observed environments. No
+   Gesso preflight or worker execution is implied by enumeration."
+  [plan project-root]
+  (require-current! plan)
+  (let [selected (get-in plan [:selection :jobs])]
+    (when-not (seq selected) (reject! :empty-job-inventory))
+    (when-not (and (string? project-root) (.isAbsolute (io/file project-root)))
+      (reject! :absolute-project-root-required))
+    {:version 1 :project-root project-root
+     :runtimes (into {} (map (fn [lane] [lane {:identity (str "gesso-assurance-" (name lane) "-v1")
+                                               :execution :subprocess :capabilities #{}}]))
+                     (set (map :lane selected)))
+     :jobs (mapv (fn [{:keys [id lane command namespace]}]
+                   {:id (str (clojure.core/namespace id) "-" (name id))
+                    :gate lane :runtime lane :command command
+                    :unit {:type :gesso-assurance-job :name namespace :profile-job-id id
+                           :plan-fingerprint (:plan-fingerprint plan)}
+                    :depends-on [] :timeout-ms 1800000 :requires #{}}) selected)}))
+
+(defn- read-one! [path]
+  (with-open [reader (PushbackReader. (io/reader path))]
+    (let [end (Object.) options {:eof end}
+          value (edn/read options reader)]
+      (when (or (identical? end value) (not (identical? end (edn/read options reader))))
+        (reject! :expected-one-edn-form))
+      value)))
+
+(defn -main [& [mode path & extra]]
+  (when-not (and path (empty? extra) (#{"plan" "shard-config"} mode))
+    (reject! :usage-plan-or-shard-config-with-edn-file))
+  (let [value (read-one! path)]
+    (binding [*print-length* nil *print-level* nil]
+      (prn (case mode
+             "plan" (freeze! value)
+             "shard-config" (shard-config! value (.getCanonicalPath (io/file "."))))))))

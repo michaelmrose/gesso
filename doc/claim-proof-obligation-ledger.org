@@ -14547,3 +14547,27 @@ OpenJDK 25.0.2 and Pacific TZ, four focused namespaces pass 26 tests /
 Source paths and command templates checked; mapped jobs themselves,
 optional observers, full Ygg and independent proof not executed here.
 Next: original v2973, profile-selection entry through the Ygg interface.
+
+* v3034 — freeze selected Claim profile for Shard enumeration
+
+Original roadmap v2973. Add bb assurance:plan and assurance:shard-config
+using the existing mapped command entrypoints. Freeze the complete source
+and profile identity, controls, selected jobs and observer report, binding
+relative artifact arguments and a descriptive plan fingerprint. Recompute
+and compare the entire plan before exporting the existing Shard version-1
+config; reject altered commands, stale mappings, reduced denominator and
+empty execution inventory. The two missing Claim-specific controls remain
+visible. Subprocess runtime labels and a 30-minute deadline are scheduling
+choices, not environmental evidence. Inspect Ygg main e98f498419b6980411530748b99738e76ba0efbc:
+Shard enumerate accepts this config shape, while Gesso's managed run
+explicitly rejects generic --inventory to protect exactly-once preflight.
+Do not bypass that restriction. Actual managed dispatch, revision and
+environment correlation, artifact bytes and observers remain unqualified.
+
+On exact v3033 tree 6575c0dd102c2a5c75090c97850b7d868f2d4bec, supplied
+OpenJDK 25.0.2 and Pacific TZ, four focused namespaces pass 9 tests /
+228 assertions, zero failures or errors, explicit runner exit 0. Both
+CLI modes executed directly with offline classpath, and supplied bb lists
+both tasks. Shard/Ygg executables unavailable locally; actual enumeration
+and worker execution not run. No authority, evidence or proof promotion.
+Next: original v2974, managed dispatch and correlated job receipts.
