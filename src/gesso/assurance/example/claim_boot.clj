@@ -16,6 +16,7 @@
             [gesso.live.outbox.initialization :as initialization]
             [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.read-frontier :as frontier]
+            [gesso.live.outbox.writer-policy :as writer-policy]
             [gesso.live.ui :as ui]
             [gesso.model.inductive-plan :as induction])
   (:import [java.nio.charset StandardCharsets]
@@ -194,6 +195,24 @@
     {:prepared (assoc prepared :assembly assembly) :receipt receipt :bytes bytes
      :report (assoc @report :status :selected-checks-passed-only)}))
 
+(defn- require-initialization-root!
+  [node token admission source-id initializer checked publication-descriptor]
+  (let [{:keys [observation root]} (writer-policy/activated-policy-root node admission token)
+        {:keys [manifest-tx-id initialization-tx-id system-time]} observation
+        fingerprints [:catalog-fingerprint :case-fingerprint :initialization-fingerprint]]
+    (require! (and (= root {:initializer initializer :descriptor publication-descriptor})
+                   (= source-id (:source-id observation))
+                   (= (select-keys checked fingerprints) (select-keys observation fingerprints))
+                   (= :matched (:manifest-envelope observation) (:initialization-envelope observation))
+                   (= :checked-supplied-projection (:physical-correspondence observation))
+                   (= :none (:authority observation))
+                   (integer? manifest-tx-id) (integer? initialization-tx-id)
+                   (< manifest-tx-id initialization-tx-id)
+                   (instance? java.time.Instant system-time))
+              :initialization-root-mismatch)
+    (assoc observation :scope :selected-initialization-root
+           :subsequent-history :not-evaluated :certificate :not-issued)))
+
 (defn start!
   "Start the selected Biff-owned Claim host using a built artifact and trusted
    physical executor, mapped source, admission, seed and access callbacks.
@@ -223,6 +242,8 @@
                                 (require! (= [{:xt/id source-id :profile-version 1 :descriptor publication-descriptor}]
                                              (frontier/q-from! node ["SELECT _id, profile_version, descriptor FROM gesso_publication_manifests WHERE _id = ?" source-id]))
                                           :publication-installation-mismatch)
+                                (let [initial-root (require-initialization-root! node token admission source-id
+                                                                                initializer checked publication-descriptor)]
                                 ;; Invoke only the fixed static route on the exact selected
                                 ;; delegate, without providers. Public HTTP is still closed.
                                 (let [asset (delegate {:request-method :get :uri "/claim-assets/runtime.js"})
@@ -231,7 +252,8 @@
                                   (require! (and (= 200 (:status asset)) (= (:artifact receipt) actual)) :served-artifact-mismatch)
                                   (reset! observed {:handler :matched-installed-delegate-and-listener
                                                     :source-id source-id :publication :matched-durable-manifest
-                                                    :artifact actual :asset-observation :pre-traffic-static-delegate}))
+                                                    :artifact actual :asset-observation :pre-traffic-static-delegate
+                                                    :initialization-root initial-root})))
                                 true))
         config {:pre-traffic-check! check-installation! :xtdb-config xtdb-config :source-id source-id :rules-context {} :live-options {}
                 :worker-options worker-options :http-jdk {}

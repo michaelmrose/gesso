@@ -51,6 +51,7 @@
             [gesso.live.outbox.model-publication :as publication]
             [gesso.live.outbox.physical-correspondence :as correspondence]
             [gesso.live.outbox.read-frontier :as frontier]
+            [gesso.live.outbox.writer-policy :as writer-policy]
             [gesso.model.certified-plan :as plan]
             [gesso.model.command :as command]
             [gesso.model.command-resolution :as resolution]
@@ -849,7 +850,27 @@
                                                       (is (= (not wrong-source?) expected?))
                                                       (swap! probe assoc :actual-marker actual? :expected-marker expected?))
                                                     (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
-                                                    (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments"))))
+                                                    (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments")))
+                                                    (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_transition_evidence")))
+                                                    (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_live_outbox")))
+                                                    (doseq [[_ table & rows] (:initializer options)]
+                                                      (is (= (set rows) (set (live-xtdb/q-from node (str "SELECT * FROM " (name table)))))))
+                                                    (let [root (writer-policy/activated-policy-root node (:admission options)
+                                                                                                   (live-xtdb/current-submission-policy-token node))
+                                                          initial (:observation root)]
+                                                      (is (= actual (:source-id initial)))
+                                                      (is (= :matched (:manifest-envelope initial) (:initialization-envelope initial)))
+                                                      (is (< (:manifest-tx-id initial) (:initialization-tx-id initial)))
+                                                      (is (= (:initialization-fingerprint checked) (:initialization-fingerprint initial)))
+                                                      (when-not wrong-source?
+                                                        ;; Matching durable marker alone is insufficient: the
+                                                        ;; pre-traffic check needs the exact generation's checked root.
+                                                        (doseq [bad [nil (assoc-in root [:observation :manifest-envelope] :unavailable)
+                                                                     (assoc-in root [:observation :initialization-tx-id] (:manifest-tx-id initial))]]
+                                                          (with-redefs [writer-policy/activated-policy-root (constantly bad)]
+                                                            (is (= :initialization-root-mismatch
+                                                                   (try (check! system) nil
+                                                                        (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))))))
                                                   (check! system))))))]
                   (try (boot/start! options)
                        (catch clojure.lang.ExceptionInfo error
@@ -1251,6 +1272,12 @@
       (is (= :checked-before-request-admission (:activation install)))
       (is (= :matched-current-owned-generation (:writer install)))
       (is (= :matched-durable-marker (:initializer install)))
+      (let [root (:initialization-root install)]
+        (is (= :selected-initialization-root (:scope root)))
+        (is (= :not-evaluated (:subsequent-history root)))
+        (is (= :matched (:manifest-envelope root) (:initialization-envelope root)))
+        (is (= :none (:authority root)))
+        (is (= :not-issued (:certificate root))))
       (is (= :matched-installed-delegate-and-listener (:handler install)))
       (is (= (:source-id options) (:source-id install)))
       (is (= :matched-durable-manifest (:publication install)))

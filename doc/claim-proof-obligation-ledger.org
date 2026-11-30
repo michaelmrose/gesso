@@ -14912,3 +14912,34 @@ scheduler. The replacement-generation probe is local, not a second
 physical database installation. No fresh browser, Shard, formal or full
 suite qualification. Next: original v2985, eligible empty-store cold
 start and initializer/manifest qualification before protected work.
+
+* v3046 — qualify the cold-start initialization root before admission
+
+Original roadmap v2985. The runnable Claim pre-traffic check now requires
+its exact current mapped writer policy's activated root, not just the
+presence of a matching durable marker. Reuse the existing checked seed
+projection, retained initialization envelope and retained publication
+manifest establishment; require matching source, initializer, descriptor
+and original fingerprints, ordered committed transaction identities and
+pinned initialization time. Report the selected initialization root
+without granting authority or evaluating subsequent history. The same
+check can accept a compatible retained root on restart; it does not
+mistake that historical root for evidence of an empty current store.
+
+Exact v3045 parent tree 1b980649d0db7c026aabfc2bae90a428a97f6b63;
+supplied OpenJDK 25.0.2, Pacific TZ. Focused source-owned Claim startup
+via direct test-vars: 1 test / 136 assertions; adjacent candidate
+namespace: 1 / 25. Total 2 tests / 161 assertions, zero failures or errors,
+exit 0 for both. Both temporary-store installations observe the original
+seed rows and empty assignment, command, transition-evidence and outbox
+tables while HTTP and worker admission remain closed. Manifest and
+initializer envelope observations precede activation. Negative probes at
+the real pre-traffic check substitute a missing root, unavailable manifest
+envelope and unordered transaction identities despite a matching marker.
+These are substituted diagnostic inputs, not physically corrupted stores.
+The valid host then executes the existing positive Claim operation; later
+recovery observations remain separate from initialization evidence. Wrong
+source refusal and cleanup remain covered. No new browser compilation,
+strict browser, Shard, formal or full-suite qualification. Retain the
+existing recovery fixture despite its size. Next: original v2986, inject
+failure between installation and activation and demonstrate legitimate retry.
