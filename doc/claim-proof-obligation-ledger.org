@@ -15671,3 +15671,31 @@ present (historical planning references excluded). No production or test
 source changes. No fresh execution of every historical evidence lane.
 Next: original v3000, runnable handoff, first blockers and next concrete
 original acceptance requirement. No claim of completion at this review.
+
+* v3061 — publish runnable tranche handoff and next acceptance action
+
+Original roadmap v3000. See doc/single-node-tranche-handoff-v3061.md
+for the two installed example invocations, fresh artifact commands,
+passing and stopped cases, four diagnostic phase dispositions, S0/S1
+statements and first missing boundaries. Preserve the v3060 crosswalk,
+all 39 general CLM-R2 conditions, all 32 historical O packets and the
+unverified profile denominator. All 100 original roadmap objectives
+addressed, not 100 qualified obligations: whole-project v2998, actual
+browser/Ygg, independent Lean and transfer remain incomplete.
+
+Exact v3060 parent 337cd6552e0ad2ad4d52f069df6f8b0e28f5dff2, indexed
+tree b3866ad0afc8daad1c5e71dbe6eb044120de7450; supplied OpenJDK 25.0.2,
+Pacific TZ, ordinary dev/test classpath. Direct Cognitect namespace
+runs: claim-release-qualification-test 1 / 23 outer assertions (nested
+fixture counts separately checked); reservation-installed-test 1 / 61.
+Both exit 0, zero failures/errors. No new compiler, browser or formal
+run; documented earlier evidence stays at its original scope. No
+production or test code changes, release authority or proof discharge.
+
+First missing original browser join v2924/v2927-v2928: actual authorized
+HTMX submission, correlated physical outcome and adoption; v3059
+readiness blocked. While that observer is unavailable, next v3062
+addresses original v2975, actual paired startup observation contracts
+for current-installation and wrong-initializer with correlated positive
+and adverse controls. Retain earlier browser work and all original
+requirements; do not use this independent action to declare strict pass.
