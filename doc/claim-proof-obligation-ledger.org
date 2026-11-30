@@ -14475,3 +14475,31 @@ installed Reservation timed out before its final summary; no passing
 physical result is claimed. Recorded fixture artifacts only; fresh browser
 build, installed lifecycle requalification, independent proof and full
 Ygg remain open. Next: original v2970, downstream clean-checkout workflow.
+
+* v3031 — qualify downstream preparation and named rule diagnostics
+
+Original roadmap v2970. Preserve original rule syntax/type exceptions,
+local coordinates and causes when checking shared initial/invariant rules;
+add the named declaration path, source coordinate and repair hint. The
+installed Reservation regression changes the at-most-one-claim comparison
+literal from integer to string in the original catalog. Public preparation
+rejects it before a host is started, with both operand types and repair;
+no executor entry occurs. Restore the rule and exercise the existing Hiccup,
+source-bound assembly and host configuration, including actual HTTP and
+XTDB Reserve/Release, wrong-state and reader-only refusals. Additional
+obligation tests cover nested invariant and initial-condition coordinates.
+Document the selected workflow without implying production certification.
+
+On exact v3030 tree b7e16d2314ee26a019efca0889bbf04e1f514214, supplied
+OpenJDK 25.0.2 and Pacific TZ, export the candidate tracked Git tree into
+an empty directory and relocate the offline classpath to that export.
+This is a clean source export, not a fresh authenticated remote clone.
+Final four-namespace explicit clojure.test run: 92 tests / 1013 assertions,
+zero failures or errors, exit 0. An earlier Cognitect combined invocation
+reported the same counters but returned nonzero; not passing evidence.
+The earlier isolated installed run passed 1 test / 61 assertions, before
+the final diagnostic coordinate adjustment. Installed Reservation is now
+requalified after v3030 for the selected HTTP/XTDB execution. Recorded
+browser fixture bytes only; fresh compilation, actual browser execution,
+full Ygg and independent formal proof remain open. No proof promotion.
+Next: original v2971, versioned independent Claim profile requirement inventory.

@@ -8,6 +8,7 @@
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.example.reservation-view :as view]
             [gesso.assurance.example.reservation-transition :as transition]
+            [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.application-dependency :as dependency]
             [gesso.choreo.identity :as identity]
             [gesso.live.application-preflight.fixture :as fixture]
@@ -97,6 +98,23 @@
               _ (reset! caps capabilities)
               artifact (fixture/child-path dir "reservation.js")
               _ (fixture/record-artifact! backbone artifact)
+              ;; A downstream author edits one named rule, not the framework.
+              ;; Refuse before starting a host, then restore the integer literal.
+              broken (assoc-in catalog [:invariants :slot/at-most-one-claim :expression 2 1] "1")
+              rejected (with-redefs [pilot/reservation-catalog (constantly broken)]
+                         (try (reservation/prepare! (assoc inputs :artifact-path artifact))
+                              nil
+                              (catch clojure.lang.ExceptionInfo e e)))
+              _ (is (= :gesso.assurance.rule-type/invalid-rule-type (:error/type (ex-data rejected))))
+              _ (is (= :expected-nonnullable-integers (:reason (ex-data rejected))))
+              _ (is (= [:invariants :slot/at-most-one-claim :expression] (:source-path (ex-data rejected))))
+              _ (is (= [:invariants :slot/at-most-one-claim] (:rule-path (ex-data rejected))))
+              _ (is (= [:expression] (:at (ex-data rejected))))
+              _ (is (= :integer (:left-type (ex-data rejected))))
+              _ (is (= :string (:right-type (ex-data rejected))))
+              _ (is (some-> rejected ex-message (.contains ":slot/at-most-one-claim")))
+              _ (is (some-> (:repair (ex-data rejected)) (.contains "integer operands")))
+              _ (is (empty? @calls))
               {:keys [assembly]} (reservation/prepare! (assoc inputs :artifact-path artifact))
               system (host/start! assembly (constantly {:status 404 :body "Not found"})
                                   {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}

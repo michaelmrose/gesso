@@ -149,8 +149,30 @@
                  {:unexpected (set/difference readers state-fields)})))
     ;; This returns the FULL normalized typed semantic expression and its
     ;; normalized nominal reader types. No syntax/type semantics are duplicated.
-    (:semantics (rule-normalize/normalize-rule!
-                 declaration (select-keys state-types readers)))))
+    (try
+      (:semantics (rule-normalize/normalize-rule!
+                   declaration (select-keys state-types readers)))
+      (catch clojure.lang.ExceptionInfo e
+        (let [{:keys [reason] :as data} (ex-data e)]
+          ;; Preserve the checker classification and local coordinates.
+          (if (contains? #{:gesso.assurance.rule/invalid-rule
+                           :gesso.assurance.rule-type/invalid-rule-type}
+                         (:error/type data))
+            (let [type-path? (= :reader-types (first (:at data)))
+                  path (if type-path?
+                         (into [:construction :state-types] (rest (:at data)))
+                         (into at (:at data)))
+                  repair (case reason
+                           :expected-nonnullable-integers
+                           "Use non-null integer operands for the ordered comparison; correct the literal or establish the required reader type."
+                           (if type-path?
+                             "Correct the indicated state type declaration."
+                             "Correct the named rule at the indicated expression or reader declaration to satisfy the original syntax/type error."))]
+              (throw (ex-info (str "Invalid business rule " (pr-str at) ": "
+                                   (name reason) ". " repair)
+                              (assoc data :rule-path at :source-path path :repair repair)
+                              e)))
+            (throw e)))))))
 
 (defn- invariant-sources! [invariants]
   (when-not (plain-map? invariants)

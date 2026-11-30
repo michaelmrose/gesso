@@ -474,3 +474,19 @@
     (doseq [ob (get-in report [:obligations :preservation])]
       (is (= #{} (:source-write-fields ob)))
       (is (= (set (keys (:state-types claim))) (:source-frame-fields ob))))))
+
+(deftest shared-rule-errors-retain-original-coordinates
+  (let [id :request/nonnegative-version
+        broken (assoc-in baseline [:invariants id :expression]
+                         [:and [:>= [:read :request/version] [:literal 0]]
+                          [:<= [:read :request/version] [:literal "1"]]])
+        error (rejects! broken :gesso.assurance.rule-type/invalid-rule-type
+                        :expected-nonnullable-integers)
+        initial-error (rejects! (assoc-in baseline [:initial-condition :expression 0] :unknown)
+                                :gesso.assurance.rule/invalid-rule :unknown-operator)]
+    (is (= [:expression 2] (:at error)))
+    (is (= [:invariants id] (:rule-path error)))
+    (is (= [:invariants id :expression 2] (:source-path error)))
+    (is (= [:initial-condition] (:rule-path initial-error)))
+    (is (= [:initial-condition :expression] (:source-path initial-error)))
+    (is (= :all-obligations-open (:status (derive! baseline))))))
