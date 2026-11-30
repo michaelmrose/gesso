@@ -14420,3 +14420,33 @@ checker invocation fails loading typed/clojure, and Clojars DNS is
 unavailable. Static lane remains unqualified; no skipped checker is
 counted as passing. Full Ygg, independent proof and browser not run.
 Next: original v2968, bounded Recife/TLC source-derived counterexample.
+
+* v3029 — derive bounded Claim guard counterexample and replay
+
+Original roadmap v2968. Use the original Claim catalog because both
+Reservation literal replacements preserve its declared invariants even
+when guards are weakened. Select one initial open request with both
+memberships active for reachability. The finite oracle enumerates 432
+typed representatives and 3888 base/step cases (eight input-free
+operations). The keyword/string/integer domains are representative only.
+Remove the open-status, zero-revision and empty-assignment conjuncts
+from helper-2 acceptance, retaining its own journal and membership
+checks and exact read footprint. A reachable two-operation path accepts
+both helpers and violates ownership-and-journal. Replay the source-derived
+steps with both existing typed transition interpreters, carrying original
+operation ID, guard coordinate, catalog and transition fingerprints.
+Original source refuses the mutant path. Depth-two path enumeration
+finds seven original paths and eight mutant paths, one violating.
+Add opt-in Recife/TLC scheduler over those eight original operation
+indices with the same bound and require contiguous trace replay; this
+adapter has not been executed with Recife. No application proof or
+runtime authority is established.
+
+On exact v3028 tree 42344669544808fa152974b8859473f7431538c3, supplied
+OpenJDK 25.0.2 and Pacific TZ, three focused namespaces pass 62 tests /
+7754 assertions, zero failures or errors, exit 0. The first combined
+run revealed two wrong expected path counts, corrected and rerun.
+The opt-in Recife test fails at loading recife/core: pinned Recife 0.22.0
+is absent from the offline bundle. No TLC state counts or passing formal
+lane are claimed. Full Ygg, independent proof and browser remain open.
+Next: original v2969, shared authoring path and independent policies.
