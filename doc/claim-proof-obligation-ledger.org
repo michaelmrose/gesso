@@ -15126,3 +15126,48 @@ independent proof, complete qualification and Ygg/Shard remain open.
 Next: original v2991, adjacent, worker-interleaved and managed-successor
 recovery including independent-copy rejection, retaining per-variant
 observations.
+
+* v3052 — requalify the three assembled recovery variants
+
+Original roadmap v2991. The first adjacent run reached configured writer
+isolation but refused with :writer-isolation-host-scope-mismatch,
+:reason/detail :unqualified-isolation-classification (112 assertions
+passed, one error). The reviewed writer-classification source inventory
+still pinned host and lifecycle bytes preceding v3044/v3045. Review the
+changed owner-local handler identity, generation-bound activation,
+managed lineage cycle entry, retirement and cooperative drainage paths.
+Refresh those two exact digests and include activation, http_jdk and
+http_listener in the reviewed boundary. No branch, premise or obligation
+is removed; do not treat source digests as loaded-code attestation or
+proof of complete writer exclusion. Independently substitute a stale
+source digest for each of the five boundary files and require the existing
+fail-closed classification, no authority or certificate and no policy
+branch report. No host, lifecycle or transaction behavior changed.
+
+Against exact v3051 parent tree d79ee82436142ac8f0f446b0b420707338a0f427
+plus the reviewed-inventory correction, supplied OpenJDK 25.0.2 and
+Pacific TZ, run the original tests via clojure.test/test-vars with distinct
+counters in one JVM and independent temporary persistent XTDB stores:
+- reference-writer-classification-test: 3 tests, 75 assertions.
+- assembled-command-transport-observed-recovery (adjacent): 1 / 1810,
+  138364 ms. Original adjacent commitment/abort/refusal history, later
+  maintenance, conditional configured recovery and exact 39 conditions.
+- assembled-command-transport-worker-interleaved-recovery: 1 / 1600,
+  203607 ms. Intervening acquisition/acknowledgment attribution, configured
+  worker/source trust, retirement, reopen and independent-copy controls.
+- assembled-command-transport-managed-successor-recovery: 1 / 1608,
+  217707 ms. Interrupt after first acknowledgment, distinct issued
+  successor, retained maintenance origins and same reopen/copy controls.
+Total 6 tests / 5093 assertions, zero failures or errors, process exit 0.
+The initial failing run was stopped before remaining variants finished;
+none of its results count as passes. The original complete variants run
+unchanged, including the original 60-second poll schedule. Byte-identical
+independent copies can match historical content but cannot reuse the
+original local acquisition, owner or authority. This does not prove
+physical lineage or universal mediation. All 39 general CLM-R2 conditions
+remain open; no new certificate, independent proof or browser delivery
+claim. These are the existing assembled mapped-host fixtures on the
+candidate source, not a fresh advanced browser build or independent
+release binary. Ygg/full suite, Chromium and formal lanes not run.
+Next: original v2992, selected Aleph/HTMX/Chromium gates on served
+candidate, retaining distinct HTTP readiness and publication cases.

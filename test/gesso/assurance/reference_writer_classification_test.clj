@@ -66,3 +66,22 @@
       (is (= :classification-boundary-replaced (:reason (apply classification/derive! args)))))
     (with-redefs [classification/source-digest (constantly "foreign")]
       (is (= :unreviewed-writer-policy-source (:reason (apply classification/derive! args)))))))
+
+(deftest reviewed-host-activation-boundary-refuses-each-stale-source
+  (let [args (fixture)
+        sources ["gesso/live/outbox/host.clj" "gesso/live/outbox/lifecycle.clj"
+                 "gesso/live/outbox/activation.clj" "gesso/live/outbox/http_jdk.clj"
+                 "gesso/live/outbox/http_listener.clj"]
+        digest @#'classification/source-digest
+        original (apply classification/derive! args)]
+    (is (= :conditional-declared-writer-classification (:status original)))
+    (doseq [path sources]
+      (is (= (digest path) (get (:reviewed-sources original) path)))
+      (with-redefs [classification/source-digest
+                    (fn [p] (if (= p path) "stale-reviewed-source" (digest p)))]
+        (let [report (apply classification/derive! args)]
+          (is (= :not-established (:status report)))
+          (is (= :unreviewed-writer-policy-source (:reason report)))
+          (is (= :none (:authority report)))
+          (is (= :not-issued (:certificate report)))
+          (is (not (contains? report :reviewed-policy-branches))))))))
