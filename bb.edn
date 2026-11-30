@@ -91,6 +91,11 @@
    :task (apply shell "clojure" "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "collect" *command-line-args*)}
 
+  assurance:compare
+  {:doc "Compare two historical Claim gate reports or collected runs (diagnostic only)."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-compare" *command-line-args*)}
+
   test:quick
   {:doc "Run the fixed high-value JVM smoke gate; use -n N to execute it with N Shard workers."
    :task (dispatch-gesso-test! "quick" *command-line-args*)}

@@ -14681,3 +14681,32 @@ OpenJDK 25.0.2 and Pacific TZ, three focused namespaces pass 11 tests /
 browser observer, actual Shard/managed Ygg and independent formal lanes
 remain open. XTDB investigation unchanged. Next: original v2978, compare
 runs against original inventories without conflating repairs and omissions.
+
+* v3039 — compare historical Claim assurance runs
+
+Original roadmap v2978. Compare both historical v1 original inventories,
+recompute their profile and run fingerprints, retain the union of controls
+and both requirement declarations, and report changes without treating a
+smaller denominator as improvement. Distinguish a newly observed pass,
+observed repair after a failed control, regression, changed or added or
+removed control, skipped mapped job and stale prior evidence for reuse.
+Retain both original gate rows, premises and execution observations. A
+changed revision, environment, source or profile invalidates reuse; even
+unchanged scope leaves prior observations historical. Reject crossed run
+observations, missing inventory rows and altered original fingerprints.
+The comparison of trusted reports is diagnostic, not authentication,
+causal proof of a repair, proof applicability or release permission.
+The selected control reports contain tested observations, not proofs;
+actual stale proof adjudication remains open. Add bb assurance:compare
+for two saved gate reports or collected run outputs with matching binding.
+
+On v3038 parent tree f54f2e993fee644ce950b8de1bc314ea06bacd4b, supplied
+OpenJDK 25.0.2 and Pacific TZ, four focused namespaces completed with
+12 tests / 214 assertions, zero failures or errors (including nested
+admission observations). CLI file parsing and crossed-binding refusal
+exercised; supplied bb lists the task. Initial compilation error from a
+reserved symbol corrected; broader run timed out before summary and is
+not counted. Expanded historical inventory is a constructed regression,
+not a second production run. Actual Shard, browser and independent formal
+qualification remain open. XTDB investigation unchanged. Next: original
+v2979, retry and partial-run recovery without losing failed evidence.
