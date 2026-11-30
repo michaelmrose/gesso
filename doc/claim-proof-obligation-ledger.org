@@ -14371,3 +14371,28 @@ An earlier seven-namespace combined run timed out without a final test
 summary; it is not passing evidence. Full Ygg, independent formal
 verification and actual browser execution remain open. Next: original
 v2966, source-rule mutation and dependency-sensitive evidence rebuild.
+
+* v3027 — qualify Reservation source-rule rebuild and scoped reuse
+
+Original roadmap v2966. Temporarily strengthen the original public Release
+rule to require one active claim as well as Reserved, with its declared
+read footprint updated. Rebuild the original abstract assurance and public
+runtime backbone. The Release transition fingerprint changes, the old
+abstract witness and rendered affordance for Reserved with zero claims
+are refused, and the valid one-claim witness and affordance still match.
+Both generic role projections are unchanged but their catalog-bound command
+products require rebinding. Reject the old application closure, provenance
+and Release subject handle. Reuse original structural node handles only
+where the entire transitive source subgraph is unchanged, then recheck
+against the fresh catalog with the existing application dependency checker.
+Reserve's declared operation node, initial condition and invariant source
+nodes are retained; its catalog-wide conditional evidence is not. No
+production policy change, incremental proof cache, physical execution of
+mutated rules or proof promotion is established by this test.
+
+On exact v3026 tree 7b344ca86b0cddc7626e42433d7cb16076b8ab4d, supplied
+OpenJDK 25.0.2 and Pacific TZ, the new test passes 1 test / 27 assertions;
+six focused namespaces pass 22 tests / 337 assertions, zero failures or
+errors, exit 0. Full Ygg, independent formal checking, physical mutated
+writer and browser qualification are outside this run. Next: original
+v2967, shared Typed Clojure admission and dependency boundary.
