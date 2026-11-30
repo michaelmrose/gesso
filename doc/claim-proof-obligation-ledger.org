@@ -13835,3 +13835,25 @@ and concrete formal controls remain unchecked by an independent kernel.
 No new production behavior, admission change, axiom or proof promotion.
 The other five rule proofs, combined S0, S1–S4, physical browser and full
 Ygg qualification remain open.
+
+* v3005 — construct implication reflexivity soundness terms
+
+Resume deferred v2944. Add a pointwise candidate theorem for arbitrary
+formulas and valuations by splitting on the two Boolean evaluation
+outcomes, and lift it to entailment with no source formulas or required
+premises. A second candidate refutes implication between distinct nominal
+atoms using a valuation true exactly at the antecedent's identity.
+Concrete examples cover negation, falsity and the distinct-atom control.
+The JVM controls compare the executable rule against the finite reference
+for every existing corpus formula, including repeated children and
+maximum-arity connectives. A changed consequent is rejected even when
+semantically equivalent, because reflexivity is not a rewriting rule.
+The distinct-atom mutation has an explicit false countervaluation.
+On exact v3004 parent cc02c3f876c629723b740a3ee1f0f7c683f94829, supplied
+OpenJDK 25.0.2 and Pacific TZ, fixture, kernel, normalization and rule
+schema suites pass 90 tests / 1873 assertions, zero failures/errors,
+exit 0. Lean and pinned Ansatz remain unavailable; independent checking
+of these terms and formal examples is outstanding. No production or
+admission changes, axioms or S0–S4 proof promotion. Four local rule
+soundness candidates and combined S0 remain to be constructed; physical
+browser and full Ygg qualification are not established by this run.

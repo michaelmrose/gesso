@@ -154,4 +154,33 @@ example : ¬ ((fun _ : Nat => some Formula.bot) 0 = some Formula.top) :=
 
 example : Entails (fun _ => none) [] .top := truth_introduction_sound (fun _ => none)
 
+-- Reflexivity holds pointwise, independently of premises and sources.
+theorem implication_reflexivity_at (v : Valuation) (p : Formula) :
+    eval v (.impl p p) = true := by
+  cases h : eval v p <;> simp [eval, h]
+
+theorem implication_reflexivity_sound (Γ : PremiseEnv) (p : Formula) :
+    Entails Γ [] (.impl p p) :=
+  fun v _ _ => implication_reflexivity_at v p
+
+-- Distinct nominal atoms admit a countervaluation to the stronger goal.
+theorem distinct_atom_implication_not_unconditional (i j : Nat)
+    (different : i ≠ j) :
+    ¬ Entails (fun _ => none) [] (.impl (.atom i) (.atom j)) := by
+  intro h
+  have counter := h (fun k => if k = i then true else false)
+    (by intro name p found; cases found)
+    (by intro p member; cases member)
+  simp [eval, Ne.symm different] at counter
+
+example (v : Valuation) :
+    eval v (.impl (.neg (.atom 0)) (.neg (.atom 0))) = true :=
+  implication_reflexivity_at v (.neg (.atom 0))
+
+example : Entails (fun _ => none) [] (.impl .bot .bot) :=
+  implication_reflexivity_sound (fun _ => none) .bot
+
+example : ¬ Entails (fun _ => none) [] (.impl (.atom 0) (.atom 1)) :=
+  distinct_atom_implication_not_unconditional 0 1 (by decide)
+
 end Gesso.PropositionalV1

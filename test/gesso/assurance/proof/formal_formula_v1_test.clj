@@ -138,3 +138,51 @@
       (is (true? (reference/entailment-at! {:premise/opaque a} [:true] valuation))))
     (doseq [formula [a b [:false]]]
       (is (= :counterexample (:result (reference/enumerate-entailment! {} formula)))))))
+
+(deftest reflexivity-holds-without-premises-for-each-formula-shape
+  (doseq [formula fixture/corpus]
+    (let [goal [:implies formula formula]
+          atoms (reference/atoms! formula)
+          variables (into {} (for [atom atoms reader (:readers atom)]
+                              [reader {:type :integer}]))
+          source {:subject {:kind :operation :id :example/reflexivity
+                            :interface {:operation :example/reflexivity}}
+                  :variables variables :premises {}
+                  :steps [{:id :step/reflex :rule :implication-reflexivity
+                           :conclusion goal}]
+                  :goal goal}
+          checked (kernel/check-derivation! source)
+          finite (reference/enumerate-entailment! {} goal)]
+      (is (= :checked-without-premises (:conclusion-status checked)))
+      (is (= #{} (:open-premises checked)))
+      (is (= :none (:authority checked)))
+      (is (= :entails (:result finite)))
+      (is (= (bit-shift-left 1 (count atoms))
+             (:premise-satisfying-valuations finite))))))
+
+(deftest reflexivity-cannot-substitute-a-different-consequent
+  (let [goal [:implies a b]
+        source {:subject {:kind :operation :id :example/reflexivity
+                          :interface {:operation :example/reflexivity}}
+                :variables {:result/a {:type :integer}
+                            :result/b {:type :integer}}
+                :premises {}
+                :steps [{:id :step/reflex :rule :implication-reflexivity
+                         :conclusion goal}]
+                :goal goal}
+        rejection (fn [candidate]
+                    (try (kernel/check-derivation! candidate) nil
+                         (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
+        finite (reference/enumerate-entailment! {} goal)]
+    (is (= :invalid-implication-reflexivity (rejection source)))
+    (is (= :counterexample (:result finite)))
+    (is (= {p true q false} (:valuation finite)))
+    (is (false? (reference/truth-at! goal (:valuation finite))))
+    ;; Semantic equivalence is not an admitted rewriting rule.
+    (let [equivalent [:implies a [:and a a]]]
+      (is (= :entails (:result (reference/enumerate-entailment! {} equivalent))))
+      (is (= :invalid-implication-reflexivity
+             (rejection (-> source
+                            (update :variables dissoc :result/b)
+                            (assoc :goal equivalent)
+                            (assoc-in [:steps 0 :conclusion] equivalent))))))))
