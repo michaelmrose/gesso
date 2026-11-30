@@ -14062,3 +14062,26 @@ Independent Lean and pinned Ansatz checking remain unavailable; these
 lemmas and formal examples are unchecked. No new axioms, production or
 admission changes or proof promotion. S0 qualification, S1 induction,
 S2–S4, full Ygg and physical browser qualification remain open.
+
+* v3015 — construct whole-prefix inductive soundness
+
+Resume deferred v2954. Induct on CheckedTrackedPrefix rather than a
+bounded enumeration of derivations. The empty prefix has no member;
+old members retain their inductive soundness and the appended member
+uses prefix_extension_sound. Lift this candidate to accepted derivation
+members and to an actual checked line for every reached identifier using
+ExactReachability. Each line remains conditional on its own inherited
+premises; final-goal entailment is the next obligation. JVM controls
+exercise conditional and premise-free chains at seven lengths through
+the 256-step production limit, reject 257 steps and detect invalid or
+unreachable intermediate lines even when the final formula is entailed.
+The first invocation found an invalid numeric keyword literal in the
+new test; use named step identifiers and rerun. On reconstructed v3014
+tree 62b88ac54ffe5c5c2d7a2d1a7fbb46392e1ead7e, supplied OpenJDK 25.0.2
+and Pacific TZ, six namespaces (formal fixture, kernel, propositional
+kernel correspondence, normalization, rule schema and S0 qualification)
+pass 139 tests / 6766 assertions, zero failures/errors, exit 0.
+Independent Lean and pinned Ansatz checking remain unavailable; formal
+induction is an unchecked candidate, not established proof. No new
+axioms, production or admission changes or proof promotion. S0 and S1
+qualification, S2–S4, full Ygg and physical browser remain open.

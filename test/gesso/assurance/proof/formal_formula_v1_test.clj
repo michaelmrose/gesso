@@ -578,3 +578,55 @@
                                                    [first-line second-line final-line third-line]))))
     (is (= :invalid-conjunction-introduction
            (reject (assoc-in source [:steps 3 :from] [:step/or :step/or]))))))
+
+(defn- chained-derivation [formula premises n]
+  (let [id #(keyword "step" (str "line-" %))
+        implication [:implies formula formula]
+        first-line (if (seq premises)
+                     {:id (id 0) :rule :premise :premise :premise/initial :conclusion formula}
+                     {:id (id 0) :rule :truth-introduction :conclusion formula})
+        steps (if (= n 1)
+                [first-line]
+                (into [first-line {:id (id 1) :rule :implication-reflexivity
+                                   :conclusion implication}]
+                      (for [i (range 2 n)]
+                        {:id (id i) :rule :implication-elimination
+                         :from [(id 1) (id (if (= i 2) 0 (dec i)))]
+                         :conclusion formula})))]
+    {:subject {:kind :operation :id :example/inductive-derivation
+               :interface {:operation :example/inductive-derivation}}
+     :variables (if (seq premises) {:result/a {:type :integer}} {})
+     :premises premises :steps steps :goal formula}))
+
+(deftest checked-derivation-chains-retain-exact-assumptions-through-the-step-limit
+  (doseq [[formula premises] [[a {:premise/initial a}] [[:true] {}]]
+          n [1 3 4 16 64 128 256]]
+    (let [source (chained-derivation formula premises n)
+          checked (kernel/check-derivation! source)
+          finite (reference/enumerate-entailment! premises formula)]
+      (is (= n (:rule-count checked)) n)
+      (is (= (set (keys premises)) (:open-premises checked)) n)
+      (is (= (if (seq premises) :conditional-on-open-premises :checked-without-premises)
+             (:conclusion-status checked)) n)
+      (is (= :none (:authority checked)) n)
+      (is (= :entails (:result finite)) n)
+      (is (= 1 (:premise-satisfying-valuations finite)) n))))
+
+(deftest deep-derivation-does-not-hide-invalid-or-unreachable-intermediate-lines
+  (let [source (chained-derivation a {:premise/initial a} 256)
+        reject (fn [candidate]
+                 (try (kernel/check-derivation! candidate) nil
+                      (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+    (is (= :invalid-steps (:reason (reject (chained-derivation a {:premise/initial a} 257)))))
+    (doseq [i [2 128 255]]
+      (let [id (get-in source [:steps i :id])]
+        (is (= :unknown-or-forward-step
+               (:reason (reject (assoc-in source [:steps i :from 1] id)))) i)
+        (is (= :invalid-implication-elimination
+               (:reason (reject (assoc-in source [:steps i :from 1] :step/line-1)))) i)))
+    ;; The final formula is still entailed, but skipping one intermediate
+    ;; step must not allow a proof with an unreachable line to be accepted.
+    (let [result (reject (assoc-in source [:steps 128 :from 1] :step/line-126))]
+      (is (= :unused-proof-steps (:reason result)))
+      (is (= #{:step/line-127} (:unused result))))
+    (is (= :entails (:result (reference/enumerate-entailment! (:premises source) (:goal source)))))))

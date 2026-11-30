@@ -657,4 +657,40 @@ example : ¬ SatisfiesPremises (fun i => i == 0) splitEnv := by
   change false = true at impossible
   cases impossible
 
+-- S1 induction over the checked-prefix judgment, not a bounded list of
+-- derivations. Every old member keeps its own inherited assumptions;
+-- only the appended member needs the prefix extension lemma.
+theorem checked_tracked_prefix_sound (Γ : PremiseEnv) (lines : List TrackedLine)
+    (checked : CheckedTrackedPrefix Γ lines) :
+    ∀ entry ∈ lines, TrackedLineSound Γ entry := by
+  induction checked with
+  | empty =>
+    intro entry member
+    cases member
+  | extend prefix entry sources prior fresh resolved localStep inherited reached ih =>
+    intro candidate member
+    rcases List.mem_append.mp member with old | added
+    · exact ih candidate old
+    · have equal : candidate = entry := by simpa using added
+      subst candidate
+      exact prefix_extension_sound Γ prefix entry sources ih resolved localStep inherited
+
+-- Acceptance retains exact coverage, even though truth of a checked
+-- line does not need the stronger whole-derivation coverage conditions.
+theorem accepted_derivation_lines_sound (Γ : PremiseEnv) (lines : List TrackedLine)
+    (goal : Formula) (accepted : AcceptedDerivation Γ lines goal) :
+    ∀ entry ∈ lines, TrackedLineSound Γ entry := by
+  obtain ⟨prefix, final, equal, checked, goalEqual, coverage, reached⟩ := accepted
+  exact checked_tracked_prefix_sound Γ lines checked
+
+-- A reached identifier has an actual checked line and its inherited
+-- premise theorem; a reached list alone cannot establish this fact.
+theorem reached_line_sound (Γ : PremiseEnv) (lines : List TrackedLine)
+    (final : TrackedLine) (checked : CheckedTrackedPrefix Γ lines)
+    (reached : ExactReachability lines final) (id : Nat)
+    (member : id ∈ final.reached) :
+    ∃ entry ∈ lines, entry.line.id = id ∧ TrackedLineSound Γ entry := by
+  obtain ⟨entry, inLines, equal⟩ := (reached id).1 member
+  exact ⟨entry, inLines, equal, checked_tracked_prefix_sound Γ lines checked entry inLines⟩
+
 end Gesso.PropositionalV1
