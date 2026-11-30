@@ -786,6 +786,12 @@
 
 (def ^:dynamic *source-owned-claim-qualification-events* nil)
 
+(def ^:dynamic *source-owned-claim-release-events* nil)
+
+(defn- release-event! [event]
+  (when *source-owned-claim-release-events*
+    (swap! *source-owned-claim-release-events* conj event)))
+
 (defn- qualification-event! [event]
   (when *source-owned-claim-qualification-events*
     (swap! *source-owned-claim-qualification-events* conj event)))
@@ -801,7 +807,14 @@
         probe (atom nil)
         expected (:source-id options)
         actual (if wrong-source? (str expected "-wrong") expected)
-        running (with-redefs [host/start!
+        prepare boot/prepare-candidate!
+        running (with-redefs [boot/prepare-candidate!
+                              (fn [input]
+                                (let [prepared (prepare input)]
+                                  (release-event! {:case (if wrong-source? :miswired :valid)
+                                                   :boundary :candidate :report (:report prepared)})
+                                  prepared))
+                              host/start!
                               (fn [assembly handler config]
                                 (let [check! (:pre-traffic-check! config)]
                                   (start assembly handler
@@ -1335,7 +1348,28 @@
     (is (= :stopped (:status (lifecycle/status (get system managed/handle-key)))))
     (is (nil? (live-xtdb/current-submission-policy-token node)))))
 
+(defn- check-broken-candidate! [options]
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [path (fixture/child-path dir "broken-candidate.js")
+           starts (atom 0)]
+       (Files/copy (.toPath (io/file (:artifact-path options))) (.toPath (io/file path))
+                   (make-array java.nio.file.CopyOption 0))
+       (browser-build/record-generated-artifact!
+        (browser-entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
+       (spit path "/* deliberately altered candidate bytes */" :append true)
+       (let [error (with-redefs [host/start! (fn [& _] (swap! starts inc) (throw (ex-info "Unexpected startup" {})))]
+                     (try (boot/start! (assoc options :artifact-path path)) nil
+                          (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+         (is (= :candidate/browser-artifact (:candidate-requirement error)))
+         (is (= :generated-artifact-content-mismatch (:error/kind error)))
+         (is (zero? @starts))
+         (release-event! {:case :broken-artifact :boundary :candidate
+                          :report (:candidate-report error) :reason (:error/kind error)
+                          :provider-starts @starts}))))))
+
 (defn- check-source-owned-boot! [options winner before invocations pending-gate submission-mode response-gate]
+  (when *source-owned-claim-release-events* (check-broken-candidate! options))
   (let [root (Files/createTempDirectory "gesso-miswired-claim-" (make-array FileAttribute 0))]
     (try
       (start-with-activation-probe! (assoc options :xtdb-config
@@ -1369,6 +1403,7 @@
       (is (= :pre-traffic-static-delegate (:asset-observation install)))
       (is (= :none (:authority install)))
       (is (= :not-issued (:certificate install)))
+      (release-event! {:case :valid :boundary :installation :report install})
       (is (= [before] (live-xtdb/q-from node "SELECT * FROM requests")))
       (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
       (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments")))
@@ -1454,7 +1489,9 @@
                                    [path (boot-byte-descriptor (.body response))])))]
             (qualification-event! {:case :valid :boundary :served-assets :assets assets
                                    :source-fingerprint (:source-fingerprint install)
-                                   :route (:hx-post attrs) :activation (:activation install)}))
+                                   :route (:hx-post attrs) :activation (:activation install)
+                                   :http-statuses (mapv #(.statusCode %) [helper reader js])
+                                   :worker-cycles (:cycles (lifecycle/status worker))}))
           (let [helper-fragment (get! "/fragments/request-list?scope=l1" "helper-1")
                 reader-fragment (get! "/fragments/request-list?scope=l1" "reader")]
             (is (= 200 (.statusCode helper-fragment) (.statusCode reader-fragment)))
@@ -1467,14 +1504,24 @@
               (is (= sample (coverage/observe-local-processed-retained-replay-inputs! node)))
               (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
               (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments")))))
-          (is (= 403 (.statusCode (post! "no" "helper-1" command))))
+          (let [tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}
+                before-denial (when *source-owned-claim-release-events* (selected-rows node tables))
+                calls @invocations
+                response (post! "no" "helper-1" command)]
+            (is (= 403 (.statusCode response)))
+            (when *source-owned-claim-release-events*
+              (release-event! {:case :valid :boundary :operation-refusal
+                               :http-status (.statusCode response)
+                               :before before-denial :after (selected-rows node tables)
+                               :calls-before calls :calls-after @invocations})))
           (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
           (is (empty? @invocations))
           (when *source-owned-claim-incompatible-wire* (check-incompatible! command))
           (let [prior (coverage/observe-local-processed-retained-replay-inputs! node)
                 submit-http! (fn [principal c]
                                (let [response (post! "yes" principal c)]
-                                 {:command c :settlement (settlement! {:status (.statusCode response) :body (.body response)})}))]
+                                 {:command c :http-status (.statusCode response)
+                                  :settlement (settlement! {:status (.statusCode response) :body (.body response)})}))]
             (if *source-owned-claim-compete*
               (let [results (if (= :http *source-owned-claim-compete*)
                               (let [other (get! "/claim-observer" "helper-2")
@@ -1611,7 +1658,16 @@
                              (*source-owned-claim-browser-submit* base (:artifact-path options) action)
                              :else (submit-http! "helper-1" command))]
                 (when-not (:rollback-checked? result)
-                  (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result) (:recovery-command result))))))))
+                  (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result) (:recovery-command result))
+                  (when *source-owned-claim-release-events*
+                    (release-event! {:case :valid :boundary :operation-commit
+                                     :command (:command result) :settlement (:settlement result)
+                                     :http-status (:http-status result)
+                                     :request-before before
+                                     :requests (live-xtdb/q-from node "SELECT * FROM requests")
+                                     :assignments (live-xtdb/q-from node "SELECT * FROM request_assignments")
+                                     :commands (live-xtdb/q-from node "SELECT * FROM gesso_commands")
+                                     :invocations @invocations}))))))))
       (finally (boot/stop! running)))
     (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))
     (let [snapshot (lifecycle/status worker)]

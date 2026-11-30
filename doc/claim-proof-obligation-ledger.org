@@ -15080,3 +15080,49 @@ no independent release binary, Chromium, Shard, formal or full-suite
 qualification. Next: original v2990, four separately evidenced phase
 dispositions for good and broken builds with installed positive/adverse
 operation controls.
+
+* v3051 — report four selected physical Claim release phase dispositions
+
+Original roadmap v2990, selected historical diagnostic. Freeze the same
+five original selected release gates for three attempted cases before
+collecting observations, with separate attempt-local phase identities.
+Retain the full original Claim source requirements and exact selected
+artifact receipt separately from this smaller diagnostic inventory. The
+existing source-owned physical fixture records its actual candidate
+preparation, closed pre-traffic observations, installation report, served
+asset/status and worker observations. In the valid case, collect the
+installed HTTP refusal with unchanged protected rows and executor calls,
+then the confirmed operation settlement and exact request, primary
+assignment and command journal rows. The existing physical correlation
+assertions also check retained transaction history. No production code
+or admission semantics changed.
+
+Use the existing frozen four-phase evaluator to classify the trusted
+historical observations after host retirement. Valid case: all four
+phases checks-passed-only. Miswired source: candidate checks-passed-only,
+installation blocked, activation and completion not examined. Changed
+artifact bytes: stale candidate, no provider startup, later phases not
+examined. Missing either positive or adverse completion observation or
+changed adverse executor calls blocks completion without shrinking the
+five-gate inventory. Reject a crossed observation run ID. These are
+observations of a bounded fixture under an explicit trusted-observer
+premise; phase IDs identify historical attempt subjects, not live owner
+credentials. The evaluator cannot authorize traffic or authenticate a
+supplied report. Original open induction duties remain visible; overall
+application qualification remains incomplete and no certificate issues.
+
+Exact v3050 parent tree f88bea5e0af9debd8c56617577f022cbd0c30f2f;
+supplied OpenJDK 25.0.2, Pacific TZ. Focused
+claim-release-qualification-test: 1 reported test / 23 assertions, zero
+failures or errors, exit 0. The test executes the actual paired Biff/XTDB
+startup fixture with separately maintained and checked nested counters;
+those assertions are not included in the reported outer count. The
+initial compile failed on an extra closing parenthesis in the shared
+fixture; corrected before the passing run. The corrupt artifact and
+miswired installation are distinct bounded adverse cases, not different
+historical release binaries. Recorded fixture browser bytes, no fresh
+advanced compile or Chromium. General live release-profile integration,
+independent proof, complete qualification and Ygg/Shard remain open.
+Next: original v2991, adjacent, worker-interleaved and managed-successor
+recovery including independent-copy rejection, retaining per-variant
+observations.
