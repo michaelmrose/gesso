@@ -90,8 +90,8 @@ implemented observation contract is `:unsupported`. Implemented controls
 without observations remain incomplete (or missing if no receipt exists).
 A failed job or contradictory observation cannot qualify its control.
 
-The nine implemented contracts (two construction, two subject-admission,
-three physical authorization and two paired startup controls) can produce `:passed` only for their named observed
+The twelve implemented contracts (two construction, two subject-admission,
+three physical authorization, three transaction/recovery and two paired startup controls) can produce `:passed` only for their named observed
 scenarios, with evidence class `:tested`. The construction job checks the real Claim backbone and a valid smaller
 execution assembly at the same original-inventory preflight. Both reports
 retain the complete original inventory, including the explicitly unobserved
@@ -106,6 +106,15 @@ selected state and zero constructor/submission/projection/journal/outbox counts
 for the reader refusal, and the subscription count and positive same-reader
 scope control. These are selected fixture-session and HTTP observations, not
 production authentication, browser adoption or universal authorization proof.
+The commands job emits a paired winning/losing observation from the actual
+competing HTTP sessions and a separate canceled-response recovery observation.
+The collector checks installed source identity, selected command and execution
+identities, journal bindings and original outcomes, ordered retained transaction
+IDs, actual commit/abort flags and selected physical rows and writes. Recovery
+additionally requires observed cancellation, a new execution of the same
+command, an unchanged retained cut, no repeated invocation and unauthorized
+recovery refusal. This is a selected historical fixture, not arbitrary
+transaction refinement or a browser adoption trace.
 The startup job emits both
 controls from its actual paired fixture, only after a successful observed
 run. Collection rechecks the current original source and browser manifest,

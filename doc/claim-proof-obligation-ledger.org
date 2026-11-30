@@ -15811,3 +15811,40 @@ continuous mediation. No strict browser, new formal or full-suite
 qualification. All 39 general CLM-R2 conditions remain open. Next:
 original winning and losing Claim transaction and response-loss controls,
 using actual mapped command observations and exact correlation.
+
+* v3065 — connect selected transaction and response-loss controls
+
+Original v2975 follow-through. Capture observed installed source and
+initial request, action/invocation correspondence, command and execution
+identities, HTTP statuses and settlements, actual request/assignment and
+journal rows, retained replay prefix and ordered journal transaction IDs,
+commit flags and selected transaction writes from the existing physical
+competing HTTP sessions. The winning commit, losing attempted acceptance
+abort and committed loser refusal must match the original Claim outcomes
+and selected row effects; the refusal writes only its selected journal
+among the three inspected tables. Emit the two correlated controls from
+the same facts. Separate winning-response-loss fixture observes actual
+pending client cancellation and exceptional completion, same command with
+new recovery execution, denied recovery HTTP 403 and authorized recovery
+HTTP 200, same selected rows and retained history, one invocation and one
+journal transaction. Recheck source and the explicit fixture contract;
+reject altered transaction flags/IDs, effects, source, settlements, replay
+prefix, cancellation, recovery execution, invocation count, missing,
+duplicate, crossed or contradictory observations and failed receipts.
+Twelve of 21 original controls now have observation contracts. Strict
+report remains blocked and diagnostic only.
+
+Exact v3064 parent ad320daaefcaa379054635185f0c4b76a221b2b9, indexed
+parent tree 673df497d1783a56174a7a3422acd8653ba9d42b verified before edits.
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath, Cognitect runner:
+reference-mapped-host-claim-command-test, claim-profile-run-test,
+claim-profile-retry-test, claim-profile-jobs-test, claim-profile-selection-
+test, claim-profile-compare-test and claim-profile-test: 39 tests / 1672
+assertions, zero failures/errors, exit 0. The command namespace also
+exercises canceled loser, held submission, incompatible wire, rollback
+and retirement, without extra control emission. Actual HTTP and retained
+XTDB observations, synthetic correlated Shard receipts. No proof of
+complete writer coverage, arbitrary retry safety or universal refinement;
+no actual Shard, strict browser, new formal or whole-suite qualification.
+All 39 general CLM-R2 conditions remain open. Next: conflicting replay
+control at the existing mapped command transport refusal boundary.

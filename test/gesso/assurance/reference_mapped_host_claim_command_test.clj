@@ -1,14 +1,18 @@
 (ns gesso.assurance.reference-mapped-host-claim-command-test
   (:require [clojure.test :refer [deftest]]
-            [gesso.assurance.reference-mapped-host-recovery-test :as recovery]))
+            [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
+            [gesso.assurance.example.claim-command-control-fixture :as controls]))
 
 (deftest source-owned-claim-held-http-submission
   (binding [recovery/*source-owned-claim-pending* :http]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest source-owned-claim-recovers-cancelled-http-response
-  (binding [recovery/*source-owned-claim-response-loss* true]
-    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+  (let [facts (atom {})]
+    (binding [recovery/*source-owned-claim-response-loss* true
+              recovery/*command-control-facts* facts]
+      (recovery/check-source-owned-claim-startup-with-recorded-artifact!))
+    (controls/verify! @facts false)))
 
 (deftest source-owned-claim-recovers-cancelled-loser-response
   (binding [recovery/*source-owned-claim-compete* :http
@@ -16,8 +20,11 @@
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest source-owned-claim-competing-http-sessions
-  (binding [recovery/*source-owned-claim-compete* :http]
-    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+  (let [facts (atom {})]
+    (binding [recovery/*source-owned-claim-compete* :http
+              recovery/*command-control-facts* facts]
+      (recovery/check-source-owned-claim-startup-with-recorded-artifact!))
+    (controls/verify! @facts true)))
 
 (deftest source-owned-claim-incompatible-wire-preserves-pending-command
   (binding [recovery/*source-owned-claim-response-loss* true

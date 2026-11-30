@@ -5,6 +5,7 @@
             [gesso.assurance.example.claim-model :as claim]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.claim-physical-observation :as physical]
+            [gesso.assurance.example.claim-command-observation :as command]
             [gesso.assurance.example.claim-startup-observation :as startup]))
 
 (def marker-prefix "GESSO-ASSURANCE-CONTROL ")
@@ -49,6 +50,12 @@
       {:job-id :claim-job/physical :boundary :boundary/http-admission :outcome :refused}
       :claim-control/wrong-scope
       {:job-id :claim-job/physical :boundary :boundary/live-acquisition :outcome :refused}
+      :claim-control/winning-claim
+      {:job-id :claim-job/commands :boundary :boundary/transaction :outcome :accepted}
+      :claim-control/losing-claim
+      {:job-id :claim-job/commands :boundary :boundary/transaction :outcome :refused}
+      :claim-control/response-loss-recovery
+      {:job-id :claim-job/commands :boundary :boundary/command-admission :outcome :accepted}
       :claim-control/current-installation
       {:job-id :claim-job/startup :boundary :boundary/pre-traffic-check :outcome :accepted}
       :claim-control/wrong-initializer
@@ -105,6 +112,9 @@
           physical-match? (delay (and (seq physical-facts)
                                       (apply = physical-facts)
                                       (physical/matches? binding (first physical-facts))))
+          race-facts (map :facts (keep records command/race-controls))
+          race-match? (delay (and (seq race-facts) (apply = race-facts)
+                                  (command/race-matches? binding (first race-facts))))
           results
           (into {}
                 (map (fn [[id declaration]]
@@ -120,6 +130,11 @@
                                            :claim-job/physical
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 @physical-match?)
+                                           :claim-job/commands
+                                           (and (= expected (select-keys observed [:job-id :boundary :outcome]))
+                                                (if (= id command/recovery-control)
+                                                  (command/recovery-matches? binding (:facts observed))
+                                                  @race-match?))
                                            :claim-job/requirements
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 @construction-match?)

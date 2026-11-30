@@ -933,6 +933,33 @@
 (def ^:dynamic *source-owned-claim-rollback* false)
 (def ^:dynamic *source-owned-claim-retirement* false)
 (def ^:dynamic *source-owned-claim-advisory* false)
+(def ^:dynamic *command-control-facts* nil)
+
+(defn- observe-command-facts! [node prior after action invocations commands settlements puts journal-txs]
+  (when *command-control-facts*
+    (let [old (:replay-inputs prior)
+          history (:replay-inputs after)]
+      (swap! *command-control-facts* merge
+             {:commands (mapv #(select-keys % [:command-id :execution-id :operation :arguments]) commands)
+              :invocations (set (map #(dissoc % :observed-basis) @invocations))
+              :settlements (mapv #(assoc (select-keys % [:command-id :execution-id :resolution :outcome])
+                                         :projection (get-in % [:authoritative :projection])) settlements)
+              :journals (set (live-xtdb/q-from node "SELECT * FROM gesso_commands"))
+              :requests (live-xtdb/q-from node "SELECT * FROM requests")
+              :assignments (live-xtdb/q-from node "SELECT * FROM request_assignments")
+              :history-statuses [(:status prior) (:status after)]
+              :history-prefix? (= old (vec (take (count old) history)))
+              :action-matches? (and (every? #(= (select-keys action [:operation :arguments :observed-basis])
+                                                (select-keys % [:operation :arguments :observed-basis])) commands)
+                                    (= (count commands) (count @invocations))
+                                    (every? (fn [c] (some #(= (:observed-basis c) (:observed-basis %))
+                                                          (filter #(= (:command-id c) (:command-id %)) @invocations))) commands))
+              :transactions (mapv (fn [tx]
+                                    {:tx-id (:tx-id tx)
+                                     :committed (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))
+                                     :journals (vec (puts tx :gesso_commands))
+                                     :requests (vec (puts tx :requests))
+                                     :assignments (vec (puts tx :request_assignments))}) journal-txs)}))))
 
 (defn- await-pending-preparation! [prepared]
   (when-not (= true (deref prepared 15000 ::timeout))
@@ -956,6 +983,9 @@
         old (:replay-inputs prior) history (:replay-inputs after)
         puts (fn [tx table] (vec (mapcat (fn [[op target & docs]] (when (and (= :put-docs op) (= table target)) docs)) (:ops tx))))
         journal-txs (filterv #(seq (puts % :gesso_commands)) (drop (count old) history))]
+    (when *command-control-facts*
+      (swap! *command-control-facts* assoc :http-statuses (mapv :http-status results))
+      (observe-command-facts! node prior after action invocations [winner loser] settlements puts journal-txs))
     (is (= 2 (count results) (count @invocations)))
     (is (= 2 (count (set (map :command-id [winner loser])))))
     (is (= 2 (count (set (map :execution-id [winner loser])))))
@@ -996,6 +1026,8 @@
         added (drop (count old) history)
         puts (fn [tx table] (mapcat (fn [[op target & docs]] (when (and (= :put-docs op) (= table target)) docs)) (:ops tx)))
         journal-txs (filter #(seq (puts % :gesso_commands)) added)]
+    (when *command-control-facts*
+      (observe-command-facts! node prior after expected-action invocations [command] [settled] puts journal-txs))
     (is (= (select-keys expected-action [:operation :arguments :observed-basis])
            (select-keys command [:operation :arguments :observed-basis])))
     (is (= [expected-invocation] @invocations))
@@ -1020,14 +1052,22 @@
     (try
       (when-not (= true (deref projected 20000 ::timeout))
         (throw (ex-info "Committed Claim did not reach the response barrier." {})))
-      (is (not (.isDone pending)))
-      (let [observed (observe!)]
-        (is (.cancel pending true))
-        (is (.isCompletedExceptionally pending))
-        (is (instance? java.util.concurrent.CancellationException
-                       (try (.join pending)
-                            (catch java.util.concurrent.CancellationException e e)
-                            (catch java.util.concurrent.CompletionException e (.getCause e)))))
+      (let [pending-before? (not (.isDone pending))
+            observed (observe!)
+            cancel-return (.cancel pending true)
+            exceptional? (.isCompletedExceptionally pending)
+            cancellation-exception? (instance? java.util.concurrent.CancellationException
+                                                 (try (.join pending)
+                                                      (catch java.util.concurrent.CancellationException e e)
+                                                      (catch java.util.concurrent.CompletionException e (.getCause e))))]
+        (is pending-before?)
+        (is cancel-return)
+        (is exceptional?)
+        (is cancellation-exception?)
+        (when *command-control-facts*
+          (swap! *command-control-facts* assoc :cancellation
+                 {:pending-before? pending-before? :cancel-return cancel-return
+                  :exceptional? exceptional? :cancellation-exception? cancellation-exception?}))
         observed)
       (finally (deliver release true)))))
 
@@ -1406,6 +1446,9 @@
       (is (= :pre-traffic-static-delegate (:asset-observation install)))
       (is (= :none (:authority install)))
       (is (= :not-issued (:certificate install)))
+      (when *command-control-facts*
+        (swap! *command-control-facts* assoc :source-fingerprint (:source-fingerprint install)
+               :before (live-xtdb/q-from node "SELECT * FROM requests")))
       (release-event! {:case :valid :boundary :installation :report install})
       (is (= [before] (live-xtdb/q-from node "SELECT * FROM requests")))
       (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
@@ -1617,11 +1660,21 @@
                                      (is (.contains (.body reloaded) "data-field=\"helper\">helper-1<"))
                                      (is (not (.contains (.body reloaded) "id=\"claim-request\""))))
                                    (reset! submission-mode :reconcile)
-                                   (is (= 403 (.statusCode (post! "no" "helper-1" recovery-command))))
-                                   (let [result (submit-http! "helper-1" recovery-command)]
-                                     (is (= rows (selected-rows node #{:requests :request_assignments :gesso_commands})))
-                                     (is (= committed (coverage/observe-local-processed-retained-replay-inputs! node)))
-                                     (is (= 1 (count @invocations)))
+                                   (let [denied-status (.statusCode (post! "no" "helper-1" recovery-command))
+                                         result (submit-http! "helper-1" recovery-command)
+                                         same-rows? (= rows (selected-rows node #{:requests :request_assignments :gesso_commands}))
+                                         same-history? (= committed (coverage/observe-local-processed-retained-replay-inputs! node))
+                                         invocation-count (count @invocations)]
+                                     (is (= 403 denied-status))
+                                     (is same-rows?)
+                                     (is same-history?)
+                                     (is (= 1 invocation-count))
+                                     (when *command-control-facts*
+                                       (swap! *command-control-facts* assoc
+                                              :http-statuses [(:http-status result)]
+                                              :recovery-command (select-keys recovery-command [:command-id :execution-id :operation :arguments])
+                                              :recovery-cut {:same-rows? same-rows? :same-history? same-history?
+                                                             :invocation-count invocation-count :unauthorized-status denied-status}))
                                      (assoc result :command command :recovery-command recovery-command)))))
                              *source-owned-claim-pending*
                              (let [{:keys [prepared release]} pending-gate

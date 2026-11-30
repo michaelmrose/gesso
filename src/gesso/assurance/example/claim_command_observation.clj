@@ -1,0 +1,92 @@
+(ns gesso.assurance.example.claim-command-observation
+  "Selected installed Claim transaction and canceled-response evidence.
+   The observer and retained XTDB inputs are trusted premises, not proof."
+  (:require [gesso.assurance.example.claim-model :as model]
+            [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.choreo.identity :as identity]
+            [gesso.model.command-resolution :as resolution]))
+
+(def race-controls [:claim-control/winning-claim :claim-control/losing-claim])
+(def recovery-control :claim-control/response-loss-recovery)
+
+(defn- subject-matches? [binding facts]
+  (let [original (requirements/describe! (model/model-source))]
+    (and (= (:application-id original) (:application-id binding))
+         (= (:source-fingerprint original) (:source-fingerprint binding)
+            (:source-fingerprint facts)))))
+
+(defn- command [id execution]
+  {:command-id (identity/command-id id) :execution-id (identity/execution-id execution)
+   :operation :request/claim :arguments {:request-id "r1"}})
+
+(defn- journal [cmd helper alternative time]
+  (resolution/command-record
+   (assoc (dissoc cmd :execution-id) :principal (identity/principal helper))
+   (get-in (model/outcome-declarations) [(model/alternative-id helper alternative) :outcome]) time))
+
+(def ^:private winner (command "claim-1" "boot-claim"))
+(def ^:private loser (command "boot-competitor" "boot-competitor-execution"))
+(def ^:private recovery (command "claim-1" "boot-claim-recovery"))
+(def ^:private before {:xt/id "r1" :status :open :revision 0 :created-at "t0"
+                       :updated-at "t0" :request/location-id "l1"})
+(def ^:private after (assoc before :status :claimed :revision 1 :updated-at "t1"))
+(def ^:private assignment {:xt/id "primary-r1" :request-id "r1" :helper "helper-1"
+                          :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"})
+(def ^:private accepted (journal winner "helper-1" :accept "t1"))
+(def ^:private refused (journal loser "helper-2" :refuse "t2"))
+
+(defn- settlement [cmd status outcome]
+  (assoc (select-keys cmd [:command-id :execution-id])
+         :resolution status :outcome outcome :projection {:status :claimed :helper "helper-1"}))
+
+(defn- invocation [cmd helper]
+  (assoc cmd :principal (identity/principal helper)))
+
+(defn- tx [committed record requests assignments]
+  {:committed committed :journals [record] :requests requests :assignments assignments})
+
+(defn- history-matches? [actual expected]
+  (and (vector? actual) (= (count expected) (count actual))
+       (every? map? actual)
+       (every? integer? (map :tx-id actual))
+       (apply < (map :tx-id actual))
+       (= expected (mapv #(dissoc % :tx-id) actual))))
+
+(defn- common [facts commands invocations settlements journals statuses]
+  (and (= commands (:commands facts))
+       (= invocations (:invocations facts))
+       (= settlements (:settlements facts))
+       (= statuses (:http-statuses facts))
+       (= journals (:journals facts))
+       (= [before] (:before facts)) (= [after] (:requests facts))
+       (= [assignment] (:assignments facts))
+       (= [:observed :observed] (:history-statuses facts))
+       (true? (:history-prefix? facts)) (true? (:action-matches? facts))))
+
+(defn race-matches? [binding facts]
+  (and (subject-matches? binding facts)
+       (= #{:source-fingerprint :commands :invocations :settlements :http-statuses
+            :journals :before :requests :assignments :history-statuses :history-prefix?
+            :action-matches? :transactions} (set (keys facts)))
+       (common facts [winner loser] #{(invocation winner "helper-1") (invocation loser "helper-2")}
+               [(settlement winner :confirmed :request/claimed)
+                (settlement loser :rejected :request/not-claimable)] #{accepted refused} [200 200])
+       (history-matches? (:transactions facts)
+                         [(tx true accepted [after] [assignment])
+                          (tx false (journal loser "helper-2" :accept "t1") [after]
+                              [(assoc assignment :helper "helper-2")])
+                          (tx true refused [] [])])))
+
+(defn recovery-matches? [binding facts]
+  (and (subject-matches? binding facts)
+       (= #{:source-fingerprint :commands :invocations :settlements :http-statuses
+            :journals :before :requests :assignments :history-statuses :history-prefix?
+            :action-matches? :transactions :recovery-command :cancellation :recovery-cut} (set (keys facts)))
+       (common facts [winner] #{(invocation winner "helper-1")}
+               [(settlement recovery :already-incorporated :request/claimed)] #{accepted} [200])
+       (= recovery (:recovery-command facts))
+       (= {:pending-before? true :cancel-return true :exceptional? true :cancellation-exception? true}
+          (:cancellation facts))
+       (= {:same-rows? true :same-history? true :invocation-count 1 :unauthorized-status 403}
+          (:recovery-cut facts))
+       (history-matches? (:transactions facts) [(tx true accepted [after] [assignment])])))
