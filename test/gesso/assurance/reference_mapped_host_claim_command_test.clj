@@ -18,3 +18,8 @@
 (deftest source-owned-claim-competing-http-sessions
   (binding [recovery/*source-owned-claim-compete* :http]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-incompatible-wire-preserves-pending-command
+  (binding [recovery/*source-owned-claim-response-loss* true
+            recovery/*source-owned-claim-incompatible-wire* true]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

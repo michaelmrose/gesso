@@ -624,6 +624,41 @@
                           data)))))
                (done))))))
 
+(deftest unsupported-command-http-refusal-recovers-without-settlement-or-resend-test
+  (async done
+    (let [fixture (runtime-fixture)
+          x (:xhr (xhr 400))
+          _ (config-request! fixture)
+          _ (before-request! fixture x)
+          sent ((:wait-for! (:bus fixture)) transport-success?)]
+      (before-send! fixture x)
+      (.then sent
+             (fn [_]
+               ;; The canonical server rejects an incompatible command wire
+               ;; with HTTP 400, not a semantic rejection or settlement.
+               (set! (.-responseText x) "Command request not admitted.")
+               (bridge/on-request-failed!
+                (:bridge fixture)
+                (:event (event "htmx:responseError" #js {:elt (:source fixture) :xhr x})))
+               (after-request! fixture x false)
+               (let [transitions @(:transitions (:bus fixture))
+                     finishes (vec (for [transition transitions
+                                         [kind data] (:effects transition)
+                                         :when (= :optimistic/finish kind)] data))]
+                 (is (= 1 (count finishes)))
+                 (is (= command-id (:command-id (first finishes))))
+                 (is (= execution-id (:execution-id (first finishes))))
+                 (is (= :network-failed (:resolution (first finishes))))
+                 (is (= :rollback-and-refresh (:disposition (first finishes))))
+                 (is (= "canonical" (attr (:target fixture) "data-state")))
+                 (is (= [:rollback-and-refresh] (mapv :reason @(:refreshes fixture))))
+                 (is (= 1 (count (filter transport-success? transitions))))
+                 (is (not-any? #(= :optimistic/settlement-observed (get-in % [:event :event])) transitions))
+                 (is (= #{} (:active-executions (bridge/diagnostics (:bridge fixture)))))
+                 (is (nil? (adapter/optimistic-scope
+                            (shell/state (core/shell-runtime (:core fixture))) execution-id))))
+               (done))))))
+
 (deftest incompatible-settlement-protocol-retires-and-reconstructs-authority-test
   (async done
     (let [incompatible-wire

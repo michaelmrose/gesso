@@ -911,6 +911,7 @@
 (def ^:dynamic *source-owned-claim-compete* nil)
 (def ^:dynamic *source-owned-claim-pending* nil)
 (def ^:dynamic *source-owned-claim-response-loss* false)
+(def ^:dynamic *source-owned-claim-incompatible-wire* false)
 (def ^:dynamic *source-owned-claim-advisory* false)
 
 (defn- await-pending-preparation! [prepared]
@@ -1397,16 +1398,32 @@
               action (edn/read-string (:data-gesso-live-optimistic attrs))
               command (protocol/command (assoc (select-keys action [:operation :arguments :observed-basis])
                                          :command-id (:command-id winner) :execution-id (identity/execution-id "boot-claim")))
-              post! (fn [gate principal command & [async?]]
+              post-wire! (fn [gate principal wire & [async?]]
                       (let [req (.build (-> (request (:hx-post attrs) principal)
                                            (.header "fixture-gate" gate)
                                            (.header "x-gesso-proving-csrf" "boot-csrf")
                                            (.header "content-type" "application/x-www-form-urlencoded")
                                            (.POST (HttpRequest$BodyPublishers/ofString
-                                                    (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))))]
+                                                    (codec/form-encode {transport/command-parameter (pr-str wire)})))))]
                         (if async?
                           (.sendAsync client req (HttpResponse$BodyHandlers/ofString))
-                          (.send client req (HttpResponse$BodyHandlers/ofString)))))]
+                          (.send client req (HttpResponse$BodyHandlers/ofString)))))
+              post! (fn [gate principal command & [async?]]
+                      (post-wire! gate principal (protocol/command->wire command) async?))
+              check-incompatible! (fn [c]
+                                    (let [tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}
+                                          rows (selected-rows node tables)
+                                          calls @invocations]
+                                      ;; Same envelope shape, deliberately unsupported wire versions.
+                                      ;; No assertion about an actual historical binary.
+                                      (doseq [version ["2" "4"]]
+                                        (let [wire (assoc (protocol/command->wire c) :protocol-version version)
+                                              refused (post-wire! "yes" "helper-1" wire)]
+                                          (is (= 400 (.statusCode refused)))
+                                          (is (= "Command request not admitted." (.body refused)))
+                                          (is (= "no-store" (.orElse (.firstValue (.headers refused) "cache-control") "")))))
+                                      (is (= rows (selected-rows node tables)))
+                                      (is (= calls @invocations))))]
           (is (= 200 (.statusCode helper) (.statusCode reader) (.statusCode js)))
           (is (= 403 (.statusCode denied)))
           (is (= "/operations/request/claim" (:hx-post attrs)))
@@ -1449,6 +1466,7 @@
           (is (= 403 (.statusCode (post! "no" "helper-1" command))))
           (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
           (is (empty? @invocations))
+          (when *source-owned-claim-incompatible-wire* (check-incompatible! command))
           (let [prior (coverage/observe-local-processed-retained-replay-inputs! node)
                 submit-http! (fn [principal c]
                                (let [response (post! "yes" principal c)]
@@ -1521,6 +1539,8 @@
                                         [committed rows])))
                                    recovery-command (assoc command :execution-id (identity/execution-id "boot-claim-recovery"))]
                                (is (not= (:execution-id command) (:execution-id recovery-command)))
+                               (when *source-owned-claim-incompatible-wire*
+                                 (check-incompatible! recovery-command))
                                (let [reloaded (get! "/claim-observer" "helper-1")]
                                  (is (= 200 (.statusCode reloaded)))
                                  (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))

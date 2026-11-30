@@ -14976,3 +14976,41 @@ wrong-source refusal and valid physical Claim startup checks, with a
 third installation reopening the failed attempt's store. No new browser,
 Shard, independent formal or full-suite qualification. Next: original
 v2987, directional compatibility and recovery of an incompatible old action.
+
+* v3048 — qualify incompatible wire refusal and retained command recovery
+
+Original roadmap v2987, bounded wire/HTTP and browser-semantic portion.
+Exercise the original source-owned Claim host's installed POST route with
+current-shaped command envelopes carrying unsupported version labels 2
+and 4, both before a successful operation and after authoritative commit
+with its response cancelled. Require HTTP 400, non-settlement refusal and
+no-store; compare selected physical domain, journal and transition rows
+including system-from times, and the original executor invocation count.
+The current decoder then recovers the original immutable command ID with
+a distinct execution ID under the existing authorized reconciliation
+fixture. The one durable primary assignment and original journal binding
+remain unchanged; no extra mutation is observed. The existing denied
+recovery and authoritative page acquisition controls remain in the test.
+
+Separately compile the current browser bridge and exercise the HTTP 400
+responseError and subsequent afterRequest callbacks on a pending command.
+Require exactly one rollback-and-refresh, original command and execution
+IDs in the retirement record, no fabricated settlement or second send,
+canonical projection restored and active optimistic ownership retired.
+Retain the existing unsupported settlement decoder and malformed input
+controls. The command refusal is a generic transport failure at this
+bridge, not a newly invented semantic incompatibility settlement.
+
+Exact v3047 parent tree 10e06835632c6ed339d16b064605e0629019d070;
+supplied OpenJDK 25.0.2, Pacific TZ. Focused physical Claim command test:
+1 test / 169 assertions. Fresh unoptimized CLJS compile and Node execution
+of optimistic-htmx-test: 16 / 84. Adjacent JVM optimistic protocol and
+server namespaces: 69 / 475. Total 86 tests / 728 assertions, zero failures
+or errors, exit 0 in each lane. No production code changed. Version labels
+are synthetic inputs to the current decoder, not historical client builds;
+Node uses fixture HTMX events and elements, not real browser navigation.
+No actual old/new release pair, directional semantic compatibility registry,
+independent cross-release historical resolver, or Chromium overlap has
+been qualified. Preserve these remaining v2987 obligations; no new Shard,
+formal or full-suite result. Next: original v2988, rollback to a supported
+build against retained data with schema, assets, command and writer checks.
