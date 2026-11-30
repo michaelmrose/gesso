@@ -7,17 +7,9 @@
             [gesso.assurance.subject :as subject]
             [gesso.choreo.project :as project]
             [gesso.http :as http]
-            [gesso.live.acquisition-preflight :as acquisition]
-            [gesso.live.application-preflight :as application]
-            [gesso.live.browser.entrypoint :as entrypoint]
-            [gesso.live.model :as live-model]
-            [gesso.live.operation-acquisition-preflight :as operation-acquisition]
-            [gesso.live.optimistic.capability :as capability]
             [gesso.live.optimistic.choreo :as choreo]
             [gesso.live.optimistic.execution-preflight :as execution]
-            [gesso.live.optimistic.preflight :as operations]
-            [gesso.live.optimistic.route-preflight :as route]
-            [gesso.live.optimistic.server :as server]))
+            [gesso.live.application-authoring :as authoring]))
 
 (def application-id :example/reservation)
 (def surface
@@ -133,48 +125,28 @@
                       {:error/type ::invalid-preparation
                        :missing (set/difference operation-ids (or actual #{}))
                        :unexpected (set/difference (or actual #{}) operation-ids)})))
-    (let [browser (entrypoint/compile-browser-assembly! (browser-declaration))
-          caps (capability/operation-capabilities (get-in browser [:plan-registry :plans]))
-          trusted (into {} (map (fn [op]
-                                 [op (server/operation
-                                      (assoc (direct-options op) :execute! (get executors op)
-                                             :published-change-topics #{(:publication-topic surface)}))])) operation-ids)
-          ops (operations/require-operation-assembly!
-               {:name :example/reservation-operations :browser-assembly browser
-                :operation-capabilities caps :server-operations trusted})
-          routed (route/require-route-assembly!
-                  {:name :example/reservation-routes :operation-assembly ops
-                   :route-capabilities
-                   (into {} (map (fn [[op {:keys [method path transport]}]]
-                                   [op (route/route-capability {:operation op :method method :path path
-                                                               :transports #{transport}})])) routes)})
-          exec (execution/require-execution-assembly!
-                {:name :example/reservation-execution :route-assembly routed
-                 :server (server/server {:principal-fn principal-fn :operations trusted})})
-          report (require-coverage! exec)
-          {:keys [fragment publication-topic fragment-route stream-route]} surface
-          compiled (live-model/compile-live-app
-                    {:response http/html-response
-                     :scopes {fragment {:topic publication-topic :id-key :id :authorized? authorized?}}
-                     :graph {publication-topic [{:scope fragment :id-key :id}]}
-                     :fragments {fragment {:scope fragment :id-fn target-id
-                                           :query query :render render :swap :outerHTML}}})
-          realization (acquisition/require-acquisition-realization!
-                       {:name :example/reservation-reader :live-app compiled :fragment fragment
-                        :fragment-route (acquisition/fragment-route {:fragment fragment :path fragment-route})
-                        :stream-route (acquisition/stream-route {:fragment fragment :path stream-route})})
-          reads (acquisition/require-acquisition-assembly!
-                 {:name :example/reservation-acquisition :live-app compiled :realizations {fragment realization}})
-          backbone (operation-acquisition/require-operation-acquisition-assembly!
-                    {:name :example/reservation-backbone :execution-assembly exec :acquisition-assembly reads})]
-      {:original report :browser browser :compiled compiled :capabilities caps :backbone backbone})))
+    (let [{:keys [fragment publication-topic fragment-route stream-route]} surface
+          {:keys [backbone] :as prepared}
+          (authoring/prepare-backbone!
+           {:name :example/reservation :operation-ids operation-ids
+            :browser-declaration (browser-declaration)
+            :operation-options (into {} (map (fn [op]
+                                               [op (assoc (direct-options op) :execute! (get executors op)
+                                                          :published-change-topics #{publication-topic})])) operation-ids)
+            :routes routes :principal-fn principal-fn
+            :fragment fragment :fragment-route fragment-route :stream-route stream-route
+            :live-declaration
+            (fn [_]
+              {:response http/html-response
+               :scopes {fragment {:topic publication-topic :id-key :id :authorized? authorized?}}
+               :graph {publication-topic [{:scope fragment :id-key :id}]}
+               :fragments {fragment {:scope fragment :id-fn target-id
+                                     :query query :render render :swap :outerHTML}}})})]
+      (assoc prepared :original (require-coverage! (:execution-assembly backbone))))))
 
 (defn prepare!
   "Require the same final ApplicationAssembly as Claim, using supplied browser
    artifact and receipt. Does not start a physical application."
   [{:keys [artifact-path] :as inputs}]
   (let [{:keys [backbone] :as prepared} (prepare-backbone! inputs)]
-    (assoc prepared :assembly
-           (application/require-application-assembly!
-            {:name application-id :operation-acquisition-assembly backbone
-             :browser-artifact-path artifact-path}))))
+    (assoc prepared :assembly (authoring/require-application! application-id backbone artifact-path))))

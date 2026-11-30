@@ -7,19 +7,11 @@
             [gesso.assurance.example.claim-choreo :as choreo]
             [gesso.assurance.example.claim-view :as view]
             [gesso.http :as http]
-            [gesso.live.acquisition-preflight :as acquisition]
             [gesso.live.application-preflight :as application]
+            [gesso.live.application-authoring :as authoring]
             [gesso.live.browser.build :as build]
-            [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.core :as live]
-            [gesso.live.model :as live-model]
-            [gesso.live.operation-acquisition-preflight :as operation-acquisition]
-            [gesso.live.optimistic.capability :as capability]
-            [gesso.live.optimistic.execution-preflight :as execution]
-            [gesso.live.optimistic.preflight :as operation-preflight]
-            [gesso.live.optimistic.route-preflight :as route]
-            [gesso.live.optimistic.server :as server]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.initialization :as initialization]
             [gesso.live.outbox.read-frontier :as frontier]
@@ -74,50 +66,42 @@
     {:subject-keys subject-keys :model-entity-topics entities :require-derived-model? true
      :operation-model-entities {:request/claim (set (keys entities))}}))
 
-(defn prepare!
-  "Prepare the selected application; no provider or listener is started."
-  [{:keys [artifact-path executor principal-fn may-read? may-claim? csrf-for]}]
-  (require! (and (string? artifact-path) (every? fn? [executor principal-fn may-read? may-claim? csrf-for])) :invalid-preparation-input)
+(defn prepare-backbone!
+  "Prepare Claim's public construction with its own mapped policy."
+  [{:keys [executor principal-fn may-read? may-claim? csrf-for]}]
+  (require! (every? fn? [executor principal-fn may-read? may-claim? csrf-for]) :invalid-preparation-input)
   (let [source (model/model-source) original (requirements/describe! source) r (:requirements original)
         {:keys [fragment-route stream-route fragment scope target-id]} (:claim/reader r)
         op (:claim/operation r) derived (choreo/derive! source)
-        browser (entrypoint/compile-browser-assembly! (browser-declaration))
-        caps (capability/operation-capabilities (get-in browser [:plan-registry :plans]))
-        operation (server/operation (merge (:direct-options (:source derived))
-                                      {:execute! executor :published-change-topics (:claim/publication-topics r)}))
-        operations (operation-preflight/require-operation-assembly!
-                    {:name :example/claim-operations :browser-assembly browser
-                     :operation-capabilities caps :server-operations {op operation}})
-        routes (route/require-route-assembly!
-                {:name :example/claim-routes :operation-assembly operations
-                 :route-capabilities {op (route/route-capability
-                                          {:operation op :method (get-in r [:claim/route :method])
-                                           :path (get-in r [:claim/route :path]) :transports #{:htmx}})}})
-        prepared-server (server/server {:principal-fn principal-fn :operations {op operation}})
-        exec (execution/require-execution-assembly! {:name :example/claim-execution :route-assembly routes :server prepared-server})
         pub (publication-profile source)
-        compiled (live-model/compile-live-app
-                  {:response http/html-response
-                   :scopes {fragment {:topic :example/request-list :id-key :request/location-id
-                                      :authorized? (fn [ctx id] (and (= scope id) (true? (may-read? ctx))))}}
-                   :graph (into {} (map (fn [[topic field]] [topic [{:scope fragment :id-key field}]])) (:subject-keys pub))
-                   :fragments {fragment {:scope fragment :id-fn (constantly target-id)
-                                         :query (fn [ctx _] (assoc (read-view! ctx may-claim? csrf-for) :id target-id))
-                                         :render (partial render-fragment source caps) :swap :outerHTML}}})
-        realization (acquisition/require-acquisition-realization!
-                     {:name :example/claim-reader :live-app compiled :fragment fragment
-                      :fragment-route (acquisition/fragment-route {:fragment fragment :path fragment-route})
-                      :stream-route (acquisition/stream-route {:fragment fragment :path stream-route})})
-        reads (acquisition/require-acquisition-assembly! {:name :example/claim-acquisition :live-app compiled :realizations {fragment realization}})
-        backbone (operation-acquisition/require-operation-acquisition-assembly!
-                   {:name :example/claim-backbone :execution-assembly exec :acquisition-assembly reads})
-        report (requirements/compare-prepared! source exec)
-        assembly (application/require-application-assembly!
-                  {:name requirements/application-id :operation-acquisition-assembly backbone :browser-artifact-path artifact-path})]
+        {:keys [backbone] :as prepared}
+        (authoring/prepare-backbone!
+         {:name :example/claim :operation-ids #{op}
+          :browser-declaration (browser-declaration)
+          :operation-options {op (merge (:direct-options (:source derived))
+                                        {:execute! executor :published-change-topics (:claim/publication-topics r)})}
+          :routes {op (:claim/route r)} :principal-fn principal-fn
+          :fragment fragment :fragment-route fragment-route :stream-route stream-route
+          :live-declaration
+          (fn [caps]
+            {:response http/html-response
+             :scopes {fragment {:topic :example/request-list :id-key :request/location-id
+                                :authorized? (fn [ctx id] (and (= scope id) (true? (may-read? ctx))))}}
+             :graph (into {} (map (fn [[topic field]] [topic [{:scope fragment :id-key field}]])) (:subject-keys pub))
+             :fragments {fragment {:scope fragment :id-fn (constantly target-id)
+                                   :query (fn [ctx _] (assoc (read-view! ctx may-claim? csrf-for) :id target-id))
+                                   :render (partial render-fragment source caps) :swap :outerHTML}}})})
+        report (requirements/compare-prepared! source (:execution-assembly backbone))]
     (require! (every? #{:matched-prepared} (map (:dispositions report) [:claim/operation :claim/roles :claim/route :claim/publication-topics]))
               :original-requirements-not-covered)
-    {:source source :original original :assembly assembly :compiled compiled :capabilities caps
-     :browser browser :publication pub :prepared-server prepared-server}))
+    (assoc prepared :source source :original original :publication pub)))
+
+(defn prepare!
+  "Prepare the selected application; no provider or listener is started."
+  [{:keys [artifact-path] :as inputs}]
+  (require! (string? artifact-path) :invalid-preparation-input)
+  (let [{:keys [backbone] :as prepared} (prepare-backbone! inputs)]
+    (assoc prepared :assembly (authoring/require-application! requirements/application-id backbone artifact-path))))
 
 (defn- descriptor [^bytes bytes]
   {:algorithm :sha-256 :digest (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") bytes))

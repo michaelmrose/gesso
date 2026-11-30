@@ -14450,3 +14450,28 @@ The opt-in Recife test fails at loading recife/core: pinned Recife 0.22.0
 is absent from the offline bundle. No TLC state counts or passing formal
 lane are claimed. Full Ygg, independent proof and browser remain open.
 Next: original v2969, shared authoring path and independent policies.
+
+* v3030 — share the application authoring construction
+
+Original roadmap v2969. Extract the repeated public browser, operation,
+route, execution, Live acquisition and application-artifact assembly into
+one gesso.live.application-authoring entry. Both original examples use it;
+require exact source-supplied operation IDs across plans, executors and
+routes before invoking the Live declaration callback. Claim retains its
+mapped publication policy, distinct source requirements and fixed reader;
+Reservation retains its two operations, variable target and own policy.
+Both source owners still perform independent original-coverage checks.
+Paired tests rebuild each through the shared entry, compare distinct
+application identities, operation inventories, reader policies and targets,
+and reject crossed browser receipts and incomplete inventory. No executor
+is invoked by preparation. This is one-reader optimistic construction,
+not a new semantic checker or a proof of arbitrary application policy.
+
+On exact v3029 tree 7acc664b5965e053bdd762a3b98e9d81368d91ca, supplied
+OpenJDK 25.0.2 and Pacific TZ, three focused namespaces pass 7 tests /
+96 assertions and five adjacent namespaces pass 9 tests / 189 assertions,
+zero failures or errors, exit 0 for both. A combined run including
+installed Reservation timed out before its final summary; no passing
+physical result is claimed. Recorded fixture artifacts only; fresh browser
+build, installed lifecycle requalification, independent proof and full
+Ygg remain open. Next: original v2970, downstream clean-checkout workflow.

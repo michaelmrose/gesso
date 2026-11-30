@@ -1,0 +1,65 @@
+(ns gesso.live.application-authoring
+  "Compose a source-owned optimistic application and its Live reader. The
+   application supplies its own operation inventory, policy and rendering;
+   the existing preflights remain the enforcing construction boundaries."
+  (:require [gesso.live.acquisition-preflight :as acquisition]
+            [gesso.live.application-preflight :as application]
+            [gesso.live.browser.entrypoint :as entrypoint]
+            [gesso.live.model :as live-model]
+            [gesso.live.operation-acquisition-preflight :as operation-acquisition]
+            [gesso.live.optimistic.capability :as capability]
+            [gesso.live.optimistic.execution-preflight :as execution]
+            [gesso.live.optimistic.preflight :as operations]
+            [gesso.live.optimistic.route-preflight :as route]
+            [gesso.live.optimistic.server :as server]))
+
+(defn prepare-backbone!
+  "Prepare one declared Live reader and its optimistic operations. Supply
+   the original required operation set, not a set inferred from executors.
+   The live declaration function receives the derived browser capabilities.
+   Application-specific source correspondence and physical execution remain
+   the responsibility of the source owner and installed enforcing boundary."
+  [{:keys [name operation-ids browser-declaration operation-options routes
+           principal-fn live-declaration fragment fragment-route stream-route]}]
+  (when-not (and (qualified-keyword? name) (set? operation-ids) (seq operation-ids)
+                 (= operation-ids (set (keys operation-options))
+                    (set (keys routes)) (:required-plan-keys browser-declaration)
+                    (set (keys (:plans browser-declaration))))
+                 (every? (fn [[op options]] (= op (:operation options))) operation-options)
+                 (fn? principal-fn) (fn? live-declaration))
+    (throw (ex-info "Authoring inputs do not cover the declared operation inventory."
+                    {:error/type ::invalid-inventory :operation-ids operation-ids})))
+  (let [named #(keyword (namespace name) (str (clojure.core/name name) "-" %))
+        browser (entrypoint/compile-browser-assembly! browser-declaration)
+        caps (capability/operation-capabilities (get-in browser [:plan-registry :plans]))
+        trusted (into {} (map (fn [[op options]] [op (server/operation options)])) operation-options)
+        ops (operations/require-operation-assembly!
+             {:name (named "operations") :browser-assembly browser
+              :operation-capabilities caps :server-operations trusted})
+        routed (route/require-route-assembly!
+                {:name (named "routes") :operation-assembly ops
+                 :route-capabilities
+                 (into {} (map (fn [[op {:keys [method path transport]}]]
+                                 [op (route/route-capability {:operation op :method method :path path
+                                                             :transports #{transport}})])) routes)})
+        prepared-server (server/server {:principal-fn principal-fn :operations trusted})
+        exec (execution/require-execution-assembly!
+              {:name (named "execution") :route-assembly routed :server prepared-server})
+        compiled (live-model/compile-live-app (live-declaration caps))
+        realization (acquisition/require-acquisition-realization!
+                     {:name (named "reader") :live-app compiled :fragment fragment
+                      :fragment-route (acquisition/fragment-route {:fragment fragment :path fragment-route})
+                      :stream-route (acquisition/stream-route {:fragment fragment :path stream-route})})
+        reads (acquisition/require-acquisition-assembly!
+               {:name (named "acquisition") :live-app compiled :realizations {fragment realization}})
+        backbone (operation-acquisition/require-operation-acquisition-assembly!
+                  {:name (named "backbone") :execution-assembly exec :acquisition-assembly reads})]
+    {:browser browser :capabilities caps :compiled compiled :backbone backbone
+     :prepared-server prepared-server}))
+
+(defn require-application!
+  "Bind the prepared backbone to the selected application and current artifact."
+  [application-id backbone artifact-path]
+  (application/require-application-assembly!
+   {:name application-id :operation-acquisition-assembly backbone
+    :browser-artifact-path artifact-path}))
