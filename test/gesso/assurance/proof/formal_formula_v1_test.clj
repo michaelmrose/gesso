@@ -295,3 +295,70 @@
       (is (= :expected-conjunction (rejection changed)))
       (is (= :counterexample
              (:result (reference/enumerate-entailment! (:premises changed) a)))))))
+
+(defn- implication-application [antecedent consequent]
+  (let [implication [:implies antecedent consequent]
+        variables (into {} (for [atom (reference/atoms! implication)
+                                 reader (:readers atom)]
+                             [reader {:type :integer}]))]
+    {:subject {:kind :operation :id :example/implication-application
+               :interface {:operation :example/implication-application}}
+     :variables variables
+     :premises {:premise/implication implication :premise/antecedent antecedent}
+     :steps [{:id :step/implication :rule :premise :premise :premise/implication
+              :conclusion implication}
+             {:id :step/antecedent :rule :premise :premise :premise/antecedent
+              :conclusion antecedent}
+             {:id :step/apply :rule :implication-elimination
+              :from [:step/implication :step/antecedent] :conclusion consequent}]
+     :goal consequent}))
+
+(deftest implication-elimination-preserves-premises-across-formula-shapes
+  (doseq [[antecedent consequent] (concat (map vector fixture/corpus (reverse fixture/corpus))
+                                          (for [x [[:true] [:false]] y [[:true] [:false]]]
+                                            [x y]))]
+    (let [source (implication-application antecedent consequent)
+          premises (:premises source)
+          checked (kernel/check-derivation! source)
+          finite (reference/enumerate-entailment! premises consequent)
+          support (reference/atoms! [:implies antecedent consequent])
+          valuations (distinct (for [x [false true] y [false true]]
+                                 (select-keys {p x q y} support)))
+          satisfying (count (filter (fn [v] (every? #(reference/truth-at! % (select-keys v (reference/atoms! %)))
+                                                   (vals premises)))
+                                    valuations))]
+      (is (= (set (keys premises)) (:open-premises checked)))
+      (is (= :conditional-on-open-premises (:conclusion-status checked)))
+      (is (= :none (:authority checked)))
+      (is (= (if (zero? satisfying) :vacuously-entails :entails) (:result finite)))
+      (is (= satisfying (:premise-satisfying-valuations finite)))
+      (is (= (count valuations) (:valuations-checked finite))))))
+
+(deftest implication-elimination-requires-exact-ordered-sources
+  (let [source (implication-application a b)
+        rejection (fn [candidate]
+                    (try (kernel/check-derivation! candidate) nil
+                         (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
+        equivalent [:or a a]
+        wrong-antecedent (-> source
+                             (assoc-in [:premises :premise/antecedent] equivalent)
+                             (assoc-in [:steps 1 :conclusion] equivalent))]
+    (is (= :entails (:result (reference/enumerate-entailment! (:premises source) b))))
+    (is (= :invalid-implication-elimination
+           (rejection (assoc-in source [:steps 2 :from] [:step/antecedent :step/implication]))))
+    (is (= :invalid-sources
+           (rejection (assoc-in source [:steps 2 :from] [:step/implication]))))
+    (is (= :unknown-or-forward-step
+           (rejection (assoc-in source [:steps 2 :from] [:step/implication :step/apply]))))
+    ;; Semantic entailment cannot authorize a different antecedent or conclusion.
+    (is (= :entails (:result (reference/enumerate-entailment! (:premises wrong-antecedent) b))))
+    (is (= :invalid-implication-elimination (rejection wrong-antecedent)))
+    (is (= :entails (:result (reference/enumerate-entailment! (:premises source) a))))
+    (is (= :invalid-implication-elimination
+           (rejection (-> source (assoc :goal a) (assoc-in [:steps 2 :conclusion] a)))))
+    ;; Neither of the original sources independently entails the consequent.
+    (doseq [premise [:premise/implication :premise/antecedent]]
+      (let [premises (select-keys (:premises source) [premise])
+            finite (reference/enumerate-entailment! premises b)]
+        (is (= :counterexample (:result finite)))
+        (is (false? (reference/entailment-at! premises b (:valuation finite))))))))

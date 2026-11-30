@@ -279,4 +279,43 @@ example (Γ : PremiseEnv) (p q : Formula) :
     Entails Γ [.conj p q (.cons p .nil)] p :=
   conjunction_elimination_sound Γ p q (.cons p .nil) ⟨2, by decide⟩
 
+-- Modus ponens needs both the implication and its exact antecedent.
+-- No assumption on the structure of either formula is necessary.
+theorem implication_elimination_at (v : Valuation) (p q : Formula)
+    (implication : eval v (.impl p q) = true)
+    (antecedent : eval v p = true) : eval v q = true := by
+  simpa [eval, antecedent] using implication
+
+theorem implication_elimination_sound (Γ : PremiseEnv) (p q : Formula) :
+    Entails Γ [.impl p q, p] q := by
+  intro v _ satisfied
+  exact implication_elimination_at v p q
+    (satisfied (.impl p q) (by simp)) (satisfied p (by simp))
+
+-- Semantic entailment is insensitive to permutations of sources, but
+-- Step encodes the ordered implication and antecedent reference slots.
+example (Γ : PremiseEnv) (p q : Formula) : Entails Γ [p, .impl p q] q := by
+  intro v _ satisfied
+  exact implication_elimination_at v p q
+    (satisfied (.impl p q) (by simp)) (satisfied p (by simp))
+
+example : ¬ Step (fun _ => none)
+    [.atom 0, .impl (.atom 0) (.atom 1)] (.atom 1) := by
+  intro step
+  cases step
+
+-- The implication alone can hold when its consequent is false.
+theorem implication_without_antecedent_not_entailed :
+    ¬ Entails (fun _ => none) [.impl .bot .bot] .bot := by
+  intro h
+  have counter := h (fun _ => false)
+    (by intro name p found; cases found)
+    (by intro p member; simp at member; subst p; rfl)
+  change false = true at counter
+  cases counter
+
+example (Γ : PremiseEnv) (p : Formula) :
+    Entails Γ [.impl p (.neg p), p] (.neg p) :=
+  implication_elimination_sound Γ p (.neg p)
+
 end Gesso.PropositionalV1

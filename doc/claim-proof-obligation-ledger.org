@@ -13900,3 +13900,25 @@ exit 0. Independent Lean and pinned Ansatz checking remain unavailable;
 no production or admission changes, axioms or S0–S4 proof promotion.
 Two local rule candidates and combined S0 remain to be constructed.
 Full Ygg and physical browser qualification are not established here.
+
+* v3008 — construct implication elimination soundness terms
+
+Resume deferred v2947. Add pointwise and entailment candidate theorems
+for modus ponens over arbitrary antecedent and consequent formulas. Keep
+semantic source permutation distinct from the ordered Step constructor;
+add a concrete reversed-source rejection candidate and a counterexample
+candidate for implication without its antecedent. JVM tests cover 22
+formula pairs spanning the existing corpus and constant truth table,
+including vacuous cases, exact named-premise inheritance and all finite
+valuations. Reject reversed, missing and forward references, equivalent
+but structurally different antecedents and wrong conclusions. Each
+individual source admits a countervaluation to the consequent.
+On reconstructed v3007 tree 1cd4ee74347ea8668d7076c1daabb4bca20fbc24,
+supplied OpenJDK 25.0.2 and Pacific TZ, fixture, kernel, propositional
+kernel correspondence, normalization and rule schema suites pass 128
+tests / 4687 assertions, zero failures/errors. Independent Lean and
+pinned Ansatz checking remain unavailable locally; formal terms and
+examples are unchecked. No production or admission changes, axioms or
+S0–S4 proof promotion. Disjunction introduction and combined S0 remain
+to be constructed. Full Ygg and physical browser qualification remain
+outside this run.
