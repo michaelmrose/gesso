@@ -15171,3 +15171,65 @@ candidate source, not a fresh advanced browser build or independent
 release binary. Ygg/full suite, Chromium and formal lanes not run.
 Next: original v2992, selected Aleph/HTMX/Chromium gates on served
 candidate, retaining distinct HTTP readiness and publication cases.
+
+* v3053 — qualify served Claim artifact and HTTP/publication lanes
+
+Original roadmap v2992, locally executable portion. Exact v3052 source
+commit 0d7fbfd20096f767634da62ce0168a89bc3d46cb, staged tree
+3d646d2dddf6f390a3fd767959f14ce7384fdad7, no unstaged tracked changes.
+Supplied OpenJDK 25.0.2+-void-r1, Pacific TZ, supplied dev/test classpath
+with integration root for the Aleph attempt; Playwright 1.61.0 and
+system Chromium 144.0.7559.96. No production or test source changes.
+
+- Fresh owned Claim advanced build, boot/build-browser!, exit 0.
+  Receipt: 607904 bytes, SHA-256
+  c6c2d915d93017e97410082209a980e38054ca27be0c854d333a4ec7a52d786d.
+  Assembly :example/claim-browser, required :request/claim, optimistic
+  HTMX transport, plan digest
+  45fa918dcc21e3072bffd18c8c103f3834cb8141cc22e42ed1d48c4a9f76a75c.
+- claim-qualification main against that exact artifact and adjacent
+  receipt: exit 0, 1 test / 136 assertions, zero failures/errors.
+  Source fingerprint sha256:4f8e3c06c07edef62317f4a77c956811da9c892aa35cd5668f3b85c4de8dd49a.
+  All four observations complete: miswired pre-traffic and refusal,
+  valid pre-traffic and served assets. Actual HTTP runtime digest
+  equals receipt; served HTMX 51076 bytes, SHA-256
+  60231ae6ba9db3825eb15a261122d5f55921c4d53b66bf637dc18b4ee27c79f9;
+  SSE extension 8921 bytes, SHA-256
+  3b5992a541619babefc4c169505af474df5c3039da51e59b96ccf9241ecd61d2.
+  Selected HTTP startup passed; browser authorization, submission and
+  competition unobserved; application qualification incomplete.
+- Separate publication selection, direct test-vars, exit 0: 4 tests /
+  65 assertions. Real direct emitter acceptance 6; postcommit emission
+  exception preserves committed outcome 10; protected HTTP mutation
+  records durable intent before dispatch 29; managed worker dispatch 20.
+  These are supporting physical Reservation/Live fixtures, not Claim
+  browser adoption or real Aleph delivery.
+- Existing browser-gate --readiness, exit 0: :http-readiness-passed,
+  :browser-convergence-verified? false. All 13 selected cases passed
+  independently, 1685 assertions, zero failures/errors. In gate order:
+  canonical page/fragment 15; progression HTTP 11; SSE frame/progression
+  16; two-event SSE 26; assembled streams 137; installed command recovery
+  138; interrupted receipt rescan 21; fresh-process HTTP/SSE persistent
+  restart 81; Jetty session/CSRF 23; managed dispatch 20; scope retirement
+  8; durable Reservation reopen 25; physical Claim contention 1164.
+  The generic runtime served by supporting readiness fixtures is the
+  existing checked-in gesso-live.js (SHA-256
+  4e9edb9e1bee4d7c029876d47387ed4c684a09e77d4a7dbff64a0e3abaaa1f88),
+  not the fresh application-specific Claim artifact or a fresh generic build.
+- Real Aleph qualification main, exit 1 before tests: could not locate
+  aleph/http on the supplied classpath; pinned 0.9.11 absent. No fallback
+  or substitute listener is counted as Aleph evidence.
+- Real browser-gate --preflight, exit 1: :managed-navigation-block,
+  Playwright navigation to local probe returned ERR_BLOCKED_BY_ADMINISTRATOR.
+  No policy bypass. Strict browser matrix, strict framework and actual
+  direct/durable browser delivery cases not executed; none qualifies.
+
+Total 18 passing test executions / 1886 assertions across the three
+successful test lanes, including a repeated managed-dispatch case. Build
+is separate from test counts. Both blocked invocations remain nonzero
+exits; no assertion-free pass, no new authority or certificate. Retain
+v2992's real Aleph and Chromium obligations and distinguish compilation,
+HTTP readiness, source/dispatch acceptance and actual browser adoption.
+No full suite, Shard or independent formal qualification. Next: original
+v2993, fresh-process response loss, worker interruption and same-store
+restart; require convergence only under exercised assumptions.
