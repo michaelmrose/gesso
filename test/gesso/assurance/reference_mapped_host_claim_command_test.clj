@@ -28,3 +28,8 @@
   (binding [recovery/*source-owned-claim-response-loss* true
             recovery/*source-owned-claim-rollback* true]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-retires-in-flight-response-and-hands-off-work
+  (binding [recovery/*source-owned-claim-response-loss* true
+            recovery/*source-owned-claim-retirement* true]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

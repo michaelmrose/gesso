@@ -15048,3 +15048,35 @@ complete source-log lineage proof or Chromium execution. Those stronger
 compatibility and rollback obligations remain open. No production code
 changes, fresh advanced build, Shard, formal or full-suite qualification.
 Next: original v2989, retire an old host with response and worker handoff.
+
+* v3050 — retire Claim with a held response and pending worker handoff
+
+Original roadmap v2989. Hold the original committed Claim response inside
+its actual installed Ring projection. Attempt normal host stop and observe
+request-drain timeout, with the listener's admitted exchange still active
+and the original providers retained. Activation is terminally closed: late
+Ring and actual HTTP GET/POST return 503, with unchanged selected protected
+rows, outbox rows and executor calls. Release the already-admitted response
+and observe its HTTP 200 and original confirmed settlement against the
+physical command/assignment/journal state. Retry ordinary stop, observe
+listener drain, Live close, stopped worker and removed writer registration;
+refuse an attempted successor of the retired worker. Reopen the same store
+through ordinary Claim boot with a distinct node, writer token and worker
+ID. The replacement's first cycle acknowledges the exact retained pending
+outbox IDs without changing the protected rows or invoking the domain
+executor again. Retained old handler remains closed, and old worker
+snapshot remains unchanged. No production code changes were necessary.
+
+Exact v3049 parent tree 8db0f2026cff1f789602d3e65150dbf1e087f5bc;
+supplied OpenJDK 25.0.2, Pacific TZ. Direct test-vars of
+source-owned-claim-retires-in-flight-response-and-hands-off-work:
+1 test / 170 assertions, zero failures or errors, exit 0. The original
+wrong-source refusal and cold-start controls are also exercised. The old
+worker was idle after its initial empty cycle, so this demonstrates pending
+intent handoff, not transfer of an in-flight lease or a concurrent worker
+write. Dispatch acceptance is not downstream delivery or browser adoption.
+Same-JVM restart on retained local storage and recorded artifact bytes;
+no independent release binary, Chromium, Shard, formal or full-suite
+qualification. Next: original v2990, four separately evidenced phase
+dispositions for good and broken builds with installed positive/adverse
+operation controls.

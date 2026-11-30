@@ -10,6 +10,7 @@
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.claim-reader-ordering-fixture :as reader-ordering]
             [gesso.assurance.claim-rollback-fixture :as rollback]
+            [gesso.assurance.claim-retirement-fixture :as retirement]
             [gesso.live.browser.build :as browser-build]
             [gesso.live.browser.adapter :as adapter]
             [gesso.live.progression :as progression]
@@ -914,6 +915,7 @@
 (def ^:dynamic *source-owned-claim-response-loss* false)
 (def ^:dynamic *source-owned-claim-incompatible-wire* false)
 (def ^:dynamic *source-owned-claim-rollback* false)
+(def ^:dynamic *source-owned-claim-retirement* false)
 (def ^:dynamic *source-owned-claim-advisory* false)
 
 (defn- await-pending-preparation! [prepared]
@@ -1526,6 +1528,14 @@
                                  :await-worker-ack! #(await-worker-state! worker (fn [s] (pos? (:total-dispatch-accepted s))))}))]
                 (check-boot-race! node prior before action invocations results))
               (let [result (cond
+                             *source-owned-claim-retirement*
+                             (do (retirement/exercise! running options (post! "yes" "helper-1" command true)
+                                                       response-gate invocations get! post! command
+                                                       (fn [current-node response]
+                                                         (check-boot-claim-correlation!
+                                                          current-node prior before action invocations command
+                                                          (settlement! {:status (.statusCode response) :body (.body response)}) nil)))
+                                 {:rollback-checked? true})
                              *source-owned-claim-response-loss*
                              (let [pending (post! "yes" "helper-1" command true)
                                    [committed rows]
