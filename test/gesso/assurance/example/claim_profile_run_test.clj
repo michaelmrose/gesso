@@ -4,6 +4,8 @@
             [clojure.java.shell :as shell]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.shared-admission-boundary-test :as admission-test]
             [gesso.assurance.example.claim-profile-jobs :as jobs]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.example.claim-profile-selection :as selection]
@@ -135,3 +137,69 @@
          (emit! (marker r a 0))
          (spit result-file (pr-str (assoc ar :worker-id "newer")))
          (is (= :report-receipt-mismatch (reason #(run/collect! r root dir)))))))))
+
+(deftest evaluate-actual-admission-observations-not-process-success
+  (let [r (bound) m (manifest r) [a b] (:jobs m)
+        ;; Capture the genuine test's observation calls, not invented outcomes.
+        actual (atom [])
+        job-id :claim-job/subject-admission
+        context {:binding (:binding r) :job-id job-id}
+        _ (with-redefs [controls/emit! (fn [& args] (swap! actual conj (apply controls/observation context args)))]
+            (admission-test/observe-original-claim-subject-admission))
+        marks {(:id a) [(marker r a 0)] (:id b) [(marker r b 0)]}
+        corr (run/correlate! r root m [(receipt m a 0) (receipt m b 0)] marks)
+        status (fn [e id] (get-in e [:controls id :status]))
+        positive :claim-control/current-subject negative :claim-control/crossed-handle
+        job (:id b)
+        eval! #(controls/evaluate! r corr %)
+        unobserved (eval! {})
+        observed (eval! {job @actual})
+        [accepted refused] @actual]
+    (is (= job (str (namespace job-id) "-" (name job-id))))
+    (is (= 2 (count @actual)))
+    (is (= 21 (count (:controls observed))))
+    (is (= :unobserved (status unobserved positive) (status unobserved negative)))
+    (is (= :observed-match (status observed positive) (status observed negative)))
+    (is (= :unobserved (status (eval! {job [accepted]}) negative)))
+    (is (= :uncovered (status observed :claim-control/wrong-target)))
+    (is (= :unobserved (status observed :claim-control/missing-operation)))
+    (is (= :not-performed (:qualification observed)))
+    (is (= :none (:authority observed)))
+    (is (= :not-issued (:certificate observed)))
+    (doseq [wrong [(assoc refused :boundary :boundary/http-admission)
+                   (assoc refused :outcome :accepted)
+                   (assoc-in refused [:facts :reason] :unknown)
+                   (assoc-in refused [:facts :foreign-operation] :slot/reserve)]]
+      (is (= :contradicted (status (eval! {job [accepted wrong]}) negative))))
+    (doseq [wrong [(assoc-in refused [:binding :run-id] "stale")
+                   (assoc refused :control-id :claim-control/wrong-target)
+                   (assoc refused :job-id :claim-job/requirements)]]
+      (is (= :crossed-or-unsupported-observation (reason #(eval! {job [wrong]})))))
+    (is (= :duplicate-control-observation (reason #(eval! {job [refused refused]}))))
+    (is (= :unknown-observation-job (reason #(eval! {"foreign" [refused]}))))
+    (let [failed (run/correlate! r root m [(receipt m a 0) (receipt m b 1)]
+                                 (assoc marks job [(marker r b 1)]))
+          missing (run/correlate! r root m [(receipt m a 0) (receipt m b 0)] (dissoc marks job))]
+      (doseq [c [failed missing]]
+        (is (= :execution-unqualified (status (controls/evaluate! r c {job @actual}) negative)))))
+    (is (= :wrong-correlation (reason #(controls/evaluate! r (assoc-in corr [:binding :revision] "wrong") {}))))
+    (fixture/with-temp-dir
+     (fn [dir]
+       (.mkdir (io/file dir "results"))
+       (.mkdir (io/file dir "logs"))
+       (spit (io/file dir "jobs.edn") (pr-str m))
+       (let [receipts (mapv (fn [j] (merge (receipt m j 0)
+                                          {:worker-id "worker" :started-at "2026-09-01T00:00:00Z"
+                                           :completed-at "2026-09-01T00:00:01Z" :duration-ms 1000})) [a b])
+             report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                     :overall :pass :unpublished [] :jobs receipts}]
+         (doseq [[j receipt] (map vector [a b] receipts)]
+           (spit (io/file dir "results" (str (:id j) ".edn")) (pr-str receipt))
+           (spit (io/file dir (:log receipt)) (str "GESSO-ASSURANCE-EXECUTION " (pr-str (marker r j 0)) "\n")))
+         (with-redefs [shell/sh (constantly {:exit 0 :out (pr-str report) :err ""})]
+           (is (= :unobserved (status (:control-evaluation (run/collect! r root dir)) negative)))
+           (doseq [record @actual]
+             (spit (io/file dir (str "logs/" job ".log"))
+                   (str controls/marker-prefix (pr-str record) "\n") :append true))
+           (let [e (:control-evaluation (run/collect! r root dir))]
+             (is (= :observed-match (status e positive) (status e negative))))))))))

@@ -5,6 +5,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.assurance.admission :as admission]
             [gesso.assurance.example.claim-model :as claim]
+            [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.example.single-node-proving :as reservation]
             [gesso.assurance.proof.application-dependency :as application]
             [gesso.assurance.proof.operation-interface :as interface]))
@@ -70,3 +71,22 @@
             (is (= {:error/type :gesso.assurance.admission/invalid-admission :reason :wrong-subject}
                    (select-keys (rejection attempt) [:error/type :reason]))))
           (assert-current! app))))))
+
+(deftest observe-original-claim-subject-admission
+  (let [c (prepare (claim/catalog))
+        r (prepare (reservation/reservation-catalog))
+        op (claim/alternative-id "helper-1" :accept)
+        target (operation-node (:graph c) op)
+        foreign (operation-node (:graph r) :slot/release)
+        handle (:subject-handle target)
+        accepted (identical? handle (admission/require-admitted-subject! handle (:subject target)))
+        refused (select-keys (rejection #(admission/require-admitted-subject! (:subject-handle foreign) (:subject target)))
+                             [:error/type :reason])]
+    (is accepted)
+    (is (= {:error/type :gesso.assurance.admission/invalid-admission :reason :wrong-subject} refused))
+    (controls/emit! :claim-job/subject-admission :claim-control/current-subject
+                    :boundary/subject-admission (if accepted :accepted :mismatch)
+                    {:operation op :same-handle? accepted})
+    (controls/emit! :claim-job/subject-admission :claim-control/crossed-handle
+                    :boundary/subject-admission (if (seq refused) :refused :accepted)
+                    (merge {:operation op :foreign-operation :slot/release} refused))))

@@ -7,6 +7,7 @@
             [clojure.set :as set]
             [clojure.string :as str]
             [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.subject :as subject])
   (:import [java.io PushbackReader StringReader]
            [java.nio.file Files LinkOption]
@@ -119,6 +120,8 @@
     (verify-observation! binding root)
     (let [builder (doto (ProcessBuilder. ^java.util.List (:command job))
                     (.directory (io/file root)) (.inheritIO))
+          _ (.put (.environment builder) controls/context-variable
+                  (pr-str {:binding binding :job-id job-id}))
           exit (.waitFor (.start builder))]
       (verify-observation! binding root)
       {:format :gesso.assurance/job-exit :version 1 :binding binding
@@ -230,16 +233,23 @@
                                         (select-keys (receipt-rows id) [:status :runtime :worker-id :log :started-at :completed-at :duration-ms]))
                                      (not (contains? receipt-rows id)))) report-rows))
             (reject! :report-receipt-mismatch))
-        markers (into {} (map (fn [{:keys [id log]}]
-                                (when-not (= log (str "logs/" id ".log")) (reject! :wrong-log))
-                                (let [f (io/file dir log)]
-                                  (when-not (Files/isRegularFile (.toPath f) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
-                                    (reject! :unsafe-run-file {:file (str f)}))
-                                  (with-open [reader (io/reader f)]
-                                    [id (into [] (comp (filter #(str/starts-with? % marker-prefix))
-                                                       (map #(read-one! (subs % (count marker-prefix)))))
-                                              (line-seq reader))]))) receipts))]
-    (assoc (correlate! run root manifest receipts markers)
+        observations (into {} (map (fn [{:keys [id log]}]
+                                     (when-not (= log (str "logs/" id ".log")) (reject! :wrong-log))
+                                     (let [f (io/file dir log)]
+                                       (when-not (Files/isRegularFile (.toPath f) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
+                                         (reject! :unsafe-run-file {:file (str f)}))
+                                       (with-open [reader (io/reader f)]
+                                         [id (reduce (fn [acc line]
+                                                       (cond
+                                                         (str/starts-with? line marker-prefix)
+                                                         (update acc :exits conj (read-one! (subs line (count marker-prefix))))
+                                                         (str/starts-with? line controls/marker-prefix)
+                                                         (update acc :controls conj (read-one! (subs line (count controls/marker-prefix))))
+                                                         :else acc)) {:exits [] :controls []} (line-seq reader))]))) receipts))
+        markers (into {} (map (fn [[id row]] [id (:exits row)])) observations)
+        correlation (correlate! run root manifest receipts markers)
+        control-markers (into {} (map (fn [[id row]] [id (:controls row)])) observations)]
+    (assoc correlation :control-evaluation (controls/evaluate! run correlation control-markers)
            :shard-overall (:overall report) :shard-unpublished (:unpublished report))))
 
 (defn- process! [root argv]

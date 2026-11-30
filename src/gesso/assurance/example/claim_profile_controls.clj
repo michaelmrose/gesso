@@ -1,0 +1,110 @@
+(ns gesso.assurance.example.claim-profile-controls
+  "Evaluate explicit source-bound observations, never infer a control from
+   process success. Only implemented observation contracts can match."
+  (:require [clojure.edn :as edn]
+            [gesso.assurance.example.claim-model :as claim]))
+
+(def marker-prefix "GESSO-ASSURANCE-CONTROL ")
+(def context-variable "GESSO_ASSURANCE_CONTROL_CONTEXT")
+
+(defn observation
+  "Construct the wire envelope from a wrapper context and observed facts."
+  [context job-id control-id boundary outcome facts]
+  (when (= job-id (:job-id context))
+    {:format :gesso.assurance/control-observation :version 1
+     :binding (:binding context) :job-id job-id :control-id control-id
+     :boundary boundary :outcome outcome :facts facts}))
+
+(defn emit!
+  "Called at the actual observation site; ordinary tests emit nothing.
+   Trusted test code supplies facts, the wrapper supplies run identity.
+   The envelope is diagnostic, not authentication against malicious code."
+  [job-id control-id boundary outcome facts]
+  (when-let [raw (System/getenv context-variable)]
+    (when-let [record (observation (edn/read-string raw) job-id control-id boundary outcome facts)]
+      (binding [*print-length* nil *print-level* nil]
+        (println (str marker-prefix (pr-str record)))))))
+
+(defn- contract [id]
+  (let [operation (claim/alternative-id "helper-1" :accept)]
+    (case id
+      :claim-control/current-subject
+      {:job-id :claim-job/subject-admission :boundary :boundary/subject-admission
+       :outcome :accepted :facts {:operation operation :same-handle? true}}
+      :claim-control/crossed-handle
+      {:job-id :claim-job/subject-admission :boundary :boundary/subject-admission
+       :outcome :refused :facts {:operation operation :foreign-operation :slot/release
+                                 :error/type :gesso.assurance.admission/invalid-admission
+                                 :reason :wrong-subject}}
+      nil)))
+
+(defn- reject! [reason data]
+  (throw (ex-info "Invalid Claim control observation."
+                  (assoc data :error/type ::invalid-observation :reason reason))))
+
+(defn evaluate!
+  "Consume the already correlated execution from the current run collector.
+   No authority is issued. An explicit mismatch is contradictory; absence
+   is not a successful refusal. Uninstrumented mappings remain unobserved."
+  [run correlation observations]
+  (let [{:keys [controls jobs observers]} (get-in run [:plan :selection])
+        binding (:binding run)
+        job-map (into {} (map (juxt :id identity)) jobs)
+        shard-id #(str (namespace %) "-" (name %))]
+    (when-not (and (= binding (:binding correlation))
+                   (= :gesso.assurance/run-correlation (:format correlation))
+                   (= 1 (:version correlation))
+                   (= (set (map (comp shard-id :id) jobs)) (set (keys (:jobs correlation))))
+                   (map? observations) (every? vector? (vals observations)))
+      (reject! :wrong-correlation {}))
+    (let [records
+          (reduce-kv
+           (fn [acc id rows]
+             (when-not (contains? (:jobs correlation) id)
+               (reject! :unknown-observation-job {:job id}))
+             (reduce (fn [acc {:keys [job-id control-id] :as row}]
+                       (when-not (and (map? row)
+                                      (= #{:format :version :binding :job-id :control-id :boundary :outcome :facts} (set (keys row)))
+                                      (= :gesso.assurance/control-observation (:format row)) (= 1 (:version row))
+                                      (= binding (:binding row)) (qualified-keyword? job-id)
+                                      (= id (shard-id job-id))
+                                      (contains? (get-in job-map [job-id :controls] #{}) control-id)
+                                      (= job-id (:job-id (contract control-id)))
+                                      (keyword? (:boundary row)) (keyword? (:outcome row)) (map? (:facts row)))
+                         (reject! :crossed-or-unsupported-observation {:job id :control control-id}))
+                       (when (contains? acc control-id)
+                         (reject! :duplicate-control-observation {:control control-id}))
+                       (assoc acc control-id row)) acc rows)) {} observations)
+          results
+          (into {}
+                (map (fn [[id declaration]]
+                       (let [mapped (filterv #(contains? (:controls %) id) jobs)
+                             observed (records id)
+                             execution (when observed (get-in correlation [:jobs (shard-id (:job-id observed))]))
+                             expected (contract id)
+                             match? (and expected observed
+                                         (= expected (select-keys observed [:job-id :boundary :outcome :facts]))
+                                         (case (:kind declaration)
+                                           :positive (= :accepted (:outcome observed))
+                                           :negative (and (= :refused (:outcome observed))
+                                                          (= (:expected-boundary declaration) (:boundary observed)))
+                                           false))
+                             status (cond
+                                      (empty? mapped) :uncovered
+                                      (every? #(= :unavailable (get-in observers [(:lane %) :status])) mapped) :observer-unavailable
+                                      (and observed (not match?)) :contradicted
+                                      (and observed (= :correlated-exit (:status execution))
+                                           (= :passed (get-in execution [:receipt :status]))
+                                           (= 0 (get-in execution [:receipt :exit-code]))
+                                           (= binding (get-in execution [:observation :binding]))) :observed-match
+                                      observed :execution-unqualified
+                                      :else :unobserved)]
+                         [id {:status status :declaration declaration :mapped-jobs (set (map :id mapped))
+                              :observation observed :contract-implemented? (some? expected)
+                              :job-executions (into {} (map (fn [job]
+                                                             (let [e (get-in correlation [:jobs (shard-id (:id job))])]
+                                                               [(:id job) {:correlation (:status e)
+                                                                           :receipt-status (get-in e [:receipt :status])}]))) mapped)}]))) controls)]
+      {:format :gesso.assurance/control-evaluation :version 1 :binding binding
+       :controls results :counts (frequencies (map :status (vals results)))
+       :qualification :not-performed :authority :none :certificate :not-issued})))

@@ -14601,3 +14601,30 @@ CLI tasks. Shard, Bubblewrap and managed Ygg unavailable locally; actual
 standalone and managed runs not executed. XTDB intermittent lifecycle
 investigation explicitly deferred at the user's request; no lifecycle
 changes. Next: original v2975, evaluate observed positive/negative controls.
+
+* v3036 — evaluate explicit Claim control observations
+
+Original roadmap v2975. Supply run/job context to selected child commands
+and decode separate control observations from Shard job logs. Evaluate
+all twenty-one original mandatory controls against the selected mapping
+and correlated terminal receipts, never infer positive or negative evidence
+from process exit alone. Implement the first two observation contracts at
+the actual shared admission test: original Claim subject accepted with the
+identical admitted handle; genuine foreign Release handle refused with
+:wrong-subject at subject admission. Check exact operation, outcome, facts,
+boundary and run/job identity; reject duplicates and crossed/unsupported
+observations. Missing controls remain uncovered or unobserved; wrong
+facts contradict, and a matching observation in an unsuccessful or
+uncorrelated job cannot qualify. Other contracts remain unimplemented.
+These are diagnostic observations from trusted selected test code, not
+attestation, release qualification, proof or an admission credential.
+
+On exact v3035 tree d544554fddcec92523f0a5c1b73a961ed34038fd, supplied
+OpenJDK 25.0.2 and Pacific TZ, five focused namespaces pass 14 tests /
+314 assertions, zero failures or errors, explicit runner exit 0. Collector
+regression ingests real files with substituted Shard report and observations
+captured from genuine admission calls. Separate emitter smoke invocation
+with fixture context passes 2 tests / 57 assertions and emits both actual
+observations. Shard/managed Ygg and remaining observer contracts not
+qualified; no lifecycle change. Next: original v2976, machine-readable
+release gate statuses, assumptions and evidence strength.
