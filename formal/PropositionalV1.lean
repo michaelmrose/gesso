@@ -183,4 +183,44 @@ example : Entails (fun _ => none) [] (.impl .bot .bot) :=
 example : ¬ Entails (fun _ => none) [] (.impl (.atom 0) (.atom 1)) :=
   distinct_atom_implication_not_unconditional 0 1 (by decide)
 
+-- Every member of the ordered tail must be true. Structural recursion
+-- consumes one child at a time; the empty tail supplies the neutral true.
+theorem conjunction_tail_at (v : Valuation) : (rest : Tail) →
+    SatisfiesSources v (tailList rest) → (evalTail v rest).1 = true
+  | .nil, _ => rfl
+  | .cons p rest, satisfied => by
+    have hp : eval v p = true := satisfied p (by simp [tailList])
+    have hr := conjunction_tail_at v rest (fun q member =>
+      satisfied q (by simp [tailList, member]))
+    simp [evalTail, hp, hr]
+
+theorem conjunction_introduction_sound (Γ : PremiseEnv)
+    (p q : Formula) (rest : Tail) :
+    Entails Γ (operands p q rest) (.conj p q rest) := by
+  intro v _ satisfied
+  have hp : eval v p = true := satisfied p (by simp [operands])
+  have hq : eval v q = true := satisfied q (by simp [operands])
+  have hr := conjunction_tail_at v rest (fun r member =>
+    satisfied r (by simp [operands, member]))
+  simp [eval, hp, hq, hr]
+
+-- Leaving out even one tail child is not a sound generalization.
+theorem missing_conjunct_not_entailed :
+    ¬ Entails (fun _ => none) [.top, .top]
+      (.conj .top .top (.cons (.atom 0) .nil)) := by
+  intro h
+  have counter := h (fun _ => false)
+    (by intro name p found; cases found)
+    (by intro p member; simp at member; subst p; rfl)
+  change false = true at counter
+  cases counter
+
+example (Γ : PremiseEnv) (p q : Formula) :
+    Entails Γ [p, q] (.conj p q .nil) :=
+  conjunction_introduction_sound Γ p q .nil
+
+example (Γ : PremiseEnv) (p q : Formula) :
+    Entails Γ [p, q, p, q] (.conj p q (.cons p (.cons q .nil))) :=
+  conjunction_introduction_sound Γ p q (.cons p (.cons q .nil))
+
 end Gesso.PropositionalV1

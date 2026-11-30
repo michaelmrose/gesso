@@ -13857,3 +13857,25 @@ of these terms and formal examples is outstanding. No production or
 admission changes, axioms or S0–S4 proof promotion. Four local rule
 soundness candidates and combined S0 remain to be constructed; physical
 browser and full Ygg qualification are not established by this run.
+
+* v3006 — construct conjunction introduction soundness terms
+
+Resume deferred v2945. Add a candidate structurally recursive tail lemma
+and a universal conjunction introduction theorem for the exact ordered
+operand list, including empty tails and repeated formulas. The formal
+tail is unbounded; production syntax separately admits 2–127 operands.
+A candidate negative theorem supplies a false opaque tail atom despite
+both supplied source formulas being true. JVM controls exercise each of
+126 admitted arities with alternating repeated references, retain exact
+open premises and compare with the independent finite semantics. Missing
+children, insufficient references and reordered references reject; a
+countervaluation distinguishes missing-child unsoundness from semantic
+commutativity, which does not authorize rewriting the source list.
+On the reconstructed v3005 tree bbd7a8fce7eba4613e227f249ba74ed3218102d5,
+supplied OpenJDK 25.0.2 and Pacific TZ, fixture, kernel, normalization
+and rule schema suites pass 92 tests / 2511 assertions, zero failures or
+errors, exit 0. Lean and pinned Ansatz remain unavailable locally; the
+recursive theorem and formal controls remain independently unchecked.
+No production or admission changes, axioms or S0–S4 proof promotion.
+Three local rule candidates, combined S0 and subsequent qualification
+remain open. No full Ygg or physical browser qualification in this run.

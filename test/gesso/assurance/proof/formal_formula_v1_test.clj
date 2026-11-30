@@ -186,3 +186,59 @@
                             (update :variables dissoc :result/b)
                             (assoc :goal equivalent)
                             (assoc-in [:steps 0 :conclusion] equivalent))))))))
+
+(deftest conjunction-introduction-covers-every-admitted-arity
+  (doseq [arity (range 2 128)]
+    (let [children (vec (take arity (cycle [a b])))
+          goal (into [:and] children)
+          premises {:premise/p a :premise/q b}
+          source {:subject {:kind :operation :id :example/conjunction
+                            :interface {:operation :example/conjunction}}
+                  :variables {:result/a {:type :integer}
+                              :result/b {:type :integer}}
+                  :premises premises
+                  :steps [{:id :step/p :rule :premise :premise :premise/p :conclusion a}
+                          {:id :step/q :rule :premise :premise :premise/q :conclusion b}
+                          {:id :step/and :rule :conjunction-introduction
+                           :from (vec (take arity (cycle [:step/p :step/q])))
+                           :conclusion goal}]
+                  :goal goal}
+          checked (kernel/check-derivation! source)
+          finite (reference/enumerate-entailment! premises goal)]
+      (is (= (set (keys premises)) (:open-premises checked)) arity)
+      (is (= :conditional-on-open-premises (:conclusion-status checked)) arity)
+      (is (= :none (:authority checked)) arity)
+      (is (= :entails (:result finite)) arity)
+      (is (= 1 (:premise-satisfying-valuations finite)) arity))))
+
+(deftest conjunction-introduction-rejects-missing-and-reordered-children
+  (let [goal [:and a [:true] b]
+        premises {:premise/p a}
+        source {:subject {:kind :operation :id :example/conjunction
+                          :interface {:operation :example/conjunction}}
+                :variables {:result/a {:type :integer}
+                            :result/b {:type :integer}}
+                :premises premises
+                :steps [{:id :step/p :rule :premise :premise :premise/p :conclusion a}
+                        {:id :step/t :rule :truth-introduction :conclusion [:true]}
+                        {:id :step/and :rule :conjunction-introduction
+                         :from [:step/p :step/t] :conclusion goal}]
+                :goal goal}
+        rejection (fn [candidate]
+                    (try (kernel/check-derivation! candidate) nil
+                         (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
+        finite (reference/enumerate-entailment! premises goal)
+        valid (-> source
+                  (update :variables dissoc :result/b)
+                  (assoc :goal [:and a [:true]])
+                  (assoc-in [:steps 2 :conclusion] [:and a [:true]]))]
+    (is (= :invalid-conjunction-introduction (rejection source)))
+    (is (= :counterexample (:result finite)))
+    (is (= {p true q false} (:valuation finite)))
+    (is (false? (reference/entailment-at! premises goal (:valuation finite))))
+    (is (= :conditional-on-open-premises
+           (:conclusion-status (kernel/check-derivation! valid))))
+    (is (= :invalid-sources (rejection (assoc-in valid [:steps 2 :from] [:step/p]))))
+    (is (= :invalid-conjunction-introduction
+           (rejection (assoc-in valid [:steps 2 :from] [:step/t :step/p]))))
+    (is (= :entails (:result (reference/enumerate-entailment! premises [:and [:true] a]))))))
