@@ -9,6 +9,7 @@
             [gesso.assurance.example.claim-model :as example-model]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.claim-reader-ordering-fixture :as reader-ordering]
+            [gesso.assurance.claim-rollback-fixture :as rollback]
             [gesso.live.browser.build :as browser-build]
             [gesso.live.browser.adapter :as adapter]
             [gesso.live.progression :as progression]
@@ -912,6 +913,7 @@
 (def ^:dynamic *source-owned-claim-pending* nil)
 (def ^:dynamic *source-owned-claim-response-loss* false)
 (def ^:dynamic *source-owned-claim-incompatible-wire* false)
+(def ^:dynamic *source-owned-claim-rollback* false)
 (def ^:dynamic *source-owned-claim-advisory* false)
 
 (defn- await-pending-preparation! [prepared]
@@ -961,7 +963,7 @@
     (is (= [[request-row] [request-row] []] (mapv #(puts % :requests) journal-txs)))
     (is (= [[assignment-row] [(assoc assignment-row :helper "helper-2")] []] (mapv #(puts % :request_assignments) journal-txs)))))
 
-(defn- check-boot-claim-correlation! [node prior before expected-action invocations command settled recovery-command]
+(defn- check-boot-claim-correlation! [node prior before expected-action invocations command settled recovery-command & [retained-before-activation]]
   (let [binding (resolution/require-binding
                  (assoc (select-keys command [:command-id :operation :arguments])
                         :principal (identity/principal "helper-1")))
@@ -971,7 +973,7 @@
         request-row (assoc before :status :claimed :revision 1 :updated-at "t1")
         assignment-row {:xt/id "primary-r1" :request-id "r1" :helper "helper-1"
                         :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}
-        after (coverage/observe-local-processed-retained-replay-inputs! node)
+        after (or retained-before-activation (coverage/observe-local-processed-retained-replay-inputs! node))
         old (:replay-inputs prior) history (:replay-inputs after)
         added (drop (count old) history)
         puts (fn [tx table] (mapcat (fn [[op target & docs]] (when (and (= :put-docs op) (= table target)) docs)) (:ops tx)))
@@ -1539,20 +1541,27 @@
                                         [committed rows])))
                                    recovery-command (assoc command :execution-id (identity/execution-id "boot-claim-recovery"))]
                                (is (not= (:execution-id command) (:execution-id recovery-command)))
-                               (when *source-owned-claim-incompatible-wire*
-                                 (check-incompatible! recovery-command))
-                               (let [reloaded (get! "/claim-observer" "helper-1")]
-                                 (is (= 200 (.statusCode reloaded)))
-                                 (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
-                                 (is (.contains (.body reloaded) "data-field=\"helper\">helper-1<"))
-                                 (is (not (.contains (.body reloaded) "id=\"claim-request\""))))
-                               (reset! submission-mode :reconcile)
-                               (is (= 403 (.statusCode (post! "no" "helper-1" recovery-command))))
-                               (let [result (submit-http! "helper-1" recovery-command)]
-                                 (is (= rows (selected-rows node #{:requests :request_assignments :gesso_commands})))
-                                 (is (= committed (coverage/observe-local-processed-retained-replay-inputs! node)))
-                                 (is (= 1 (count @invocations)))
-                                 (assoc result :command command :recovery-command recovery-command)))
+                               (if *source-owned-claim-rollback*
+                                 (do (rollback/exercise! running options recovery-command invocations submission-mode
+                                       (fn [restored-node response retained]
+                                         (check-boot-claim-correlation! restored-node prior before action invocations
+                                                                       command (settlement! response) recovery-command retained)))
+                                     {:rollback-checked? true})
+                                 (do
+                                   (when *source-owned-claim-incompatible-wire*
+                                     (check-incompatible! recovery-command))
+                                   (let [reloaded (get! "/claim-observer" "helper-1")]
+                                     (is (= 200 (.statusCode reloaded)))
+                                     (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
+                                     (is (.contains (.body reloaded) "data-field=\"helper\">helper-1<"))
+                                     (is (not (.contains (.body reloaded) "id=\"claim-request\""))))
+                                   (reset! submission-mode :reconcile)
+                                   (is (= 403 (.statusCode (post! "no" "helper-1" recovery-command))))
+                                   (let [result (submit-http! "helper-1" recovery-command)]
+                                     (is (= rows (selected-rows node #{:requests :request_assignments :gesso_commands})))
+                                     (is (= committed (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                     (is (= 1 (count @invocations)))
+                                     (assoc result :command command :recovery-command recovery-command)))))
                              *source-owned-claim-pending*
                              (let [{:keys [prepared release]} pending-gate
                                    checked (atom 0)
@@ -1591,7 +1600,8 @@
                              *source-owned-claim-browser-submit*
                              (*source-owned-claim-browser-submit* base (:artifact-path options) action)
                              :else (submit-http! "helper-1" command))]
-                (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result) (:recovery-command result)))))))
+                (when-not (:rollback-checked? result)
+                  (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result) (:recovery-command result))))))))
       (finally (boot/stop! running)))
     (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))
     (let [snapshot (lifecycle/status worker)]

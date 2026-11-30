@@ -23,3 +23,8 @@
   (binding [recovery/*source-owned-claim-response-loss* true
             recovery/*source-owned-claim-incompatible-wire* true]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-rolls-back-failed-candidate-with-retained-command
+  (binding [recovery/*source-owned-claim-response-loss* true
+            recovery/*source-owned-claim-rollback* true]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

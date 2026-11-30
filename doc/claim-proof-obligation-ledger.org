@@ -15014,3 +15014,37 @@ independent cross-release historical resolver, or Chromium overlap has
 been qualified. Preserve these remaining v2987 obligations; no new Shard,
 formal or full-suite result. Next: original v2988, rollback to a supported
 build against retained data with schema, assets, command and writer checks.
+
+* v3049 — restore the supported Claim artifact on retained storage
+
+Original roadmap v2988, selected same-build artifact rollback. Exercise
+actual installed HTTP Claim with a cancelled response after commitment,
+stop the original host, and refuse a deliberately altered candidate's
+artifact before provider startup. Reopen the same storage paths with the
+previously accepted artifact, source, initializer and admission. Before
+traffic opens, require the original installation check, a fresh current
+writer generation, zero worker cycles, unchanged selected SQL schema
+(column names and types) and unchanged all-system-time protected rows.
+Independently observe the reopened retained log while worker admission
+remains closed. After activation, match actual served runtime bytes and
+claimed projection, reject unauthorized recovery, and recover the original
+command ID with a new execution ID without another executor invocation.
+Retain one original journal transaction and primary assignment, original
+initialization root, selected temporal rows and schema. The retired owner
+remains closed. Outbox maintenance is deliberately outside the unchanged
+protected-row snapshot; it may legitimately progress after activation.
+
+Exact v3048 parent tree 67c8a3b13072f127b86a2555737c37d7af0734a4;
+supplied OpenJDK 25.0.2, Pacific TZ. Focused rollback regression: 1 test /
+176 assertions. Adjacent incompatible-wire physical regression: 1 / 169.
+Total 2 tests / 345 assertions, zero failures or errors, both exit 0.
+The initial rollback run had 169 passes and three failed retained-log
+assertions after activation; move that fresh read to the pre-traffic
+phase, independently preserve the historical SQL rows, and rerun.
+No failed run is counted. The ordinary lane uses recorded fixture asset
+bytes and the same server implementation; this is not rollback between
+two independently built historical releases, actual schema migration,
+complete source-log lineage proof or Chromium execution. Those stronger
+compatibility and rollback obligations remain open. No production code
+changes, fresh advanced build, Shard, formal or full-suite qualification.
+Next: original v2989, retire an old host with response and worker handoff.
