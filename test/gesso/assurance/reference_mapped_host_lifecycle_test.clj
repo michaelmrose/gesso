@@ -1,5 +1,10 @@
 (ns gesso.assurance.reference-mapped-host-lifecycle-test
   (:require [clojure.java.io :as io]
+            [com.biffweb.xtdb :as biff]
+            [xtdb.api :as raw]
+            [gesso.live.outbox.history-coverage :as audit]
+            [gesso.live.outbox.initialization :as init]
+            [gesso.live.outbox.read-frontier :as frontier]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.assurance.reference-installed-writer-classification :as installed]
@@ -314,7 +319,50 @@
               (is (= (:initial first-run)
                      (get-in (publication/read-framed-submission-observation! admission (:observation first-run))
                              [:activation-root :observation])))
-              (is (= :invalid-adapter-connectable (reason #(xtdb/q (:adapter second-run) "SELECT 1"))))))))
+              (is (= :invalid-adapter-connectable (reason #(xtdb/q (:adapter second-run) "SELECT 1")))))
+            ;; Final disposable generation: deliberately misuse owner-only
+            ;; capabilities. Do not contaminate the positive restart checks.
+            (let [started (host/start! assembly handler config)]
+              (try
+                (let [node (:xtdb/connectable started)
+                      {:keys [adapter]} (inspect! started)
+                      checked (induction/check-mapped-initialization! admission seed)
+                      initializer (init/transaction source-id seed #{:requests :request_assignments :memberships} checked)
+                      read! #(frontier/q-from! node "SELECT * FROM requests")
+                      markers! #(frontier/q-from! node "SELECT * FROM gesso_initializations")
+                      markers (markers!)
+                      put (fn [n] [[:put-docs :requests (assoc request-row :revision n)]])]
+                  (is (= [(init/marker source-id checked)] markers))
+                  (doseq [ops [seed initializer (put 9)] provider [node adapter]]
+                    (is (= :submission-policy-refused (reason #(xtdb/execute-tx! provider ops)))))
+                  (is (thrown? Exception (raw/execute-tx adapter (put 9))))
+                  (is (= [request-row] (read!)))
+                  (is (= markers (markers!)))
+                  (is (empty? (:steps (audit/audit! node admission 16))))
+                  (is (some? (raw/execute-tx node (put 1))))
+                  (is (= [(assoc request-row :revision 1)] (read!)))
+                  (with-open [conn (.getConnection ^javax.sql.DataSource node)]
+                    (is (nil? (xtdb/current-submission-policy-token conn)))
+                    (is (some? (:tx-result (xtdb/execute-tx! conn (put 2)))))
+                    (is (= [(assoc request-row :revision 2)] (read!))))
+                  ;; SQL avoids Biff document validation, not mapped admission.
+                  (is (some? (:tx-id (biff/execute-tx {:biff.xtdb/node node}
+                                                     [["UPDATE requests SET revision = 3 WHERE _id = 'r1'"]]))))
+                  (is (= [(assoc request-row :revision 3)] (read!)))
+                  (is (some? (:tx-id (biff/submit-tx {:biff.xtdb/node node}
+                                                    [["UPDATE requests SET revision = 0 WHERE _id = 'r1'"]]))))
+                  (is (= [request-row] (read!)))
+                  (is (= markers (markers!)))
+                  (is (= [:manifest :initializer] @policy-events))
+                  (let [observed (audit/audit! node admission 16)
+                        classification (classify! node admission)]
+                    (is (= :unclassified-steps (:status observed)))
+                    (is (= (repeat 4 :unclassified) (map :classification (:steps observed))))
+                    (is (= :none (:authority observed)))
+                    (is (= :not-established (:writer-coverage classification)
+                           (:continuous-mediation classification) (:universal-refinement classification)))
+                    (is (= :not-performed (:proof-discharge classification)))))
+                (finally (host/stop! started)))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
 
 

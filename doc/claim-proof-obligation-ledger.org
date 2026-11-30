@@ -15326,3 +15326,40 @@ not arbitrary bitemporal queries, complete writer closure, universal
 refinement, browser adoption or a discharged theorem. All 39 general
 CLM-R2 conditions remain open. No full Ygg or independent formal lane.
 Next: original v2995, writer and initializer inventory challenges.
+
+* v3056 — challenge installed writer and initializer coverage
+
+Original roadmap v2995. Extend the persistent assembled mapped host
+lifecycle fixture with a final disposable generation after the positive
+restart and cleanup controls. Reuse its actual installation, issued
+admission, original initializer, classification and owner inspection.
+Both raw-node and issued request-handle adapter execution refuse the
+seed, guarded initializer envelope and unframed mapped write. Direct
+provider execution with the opaque handle fails. No retained step or
+marker change results from these refusals.
+
+Deliberately misuse owner-only capabilities: raw XTDB execute, adapter
+execute through a separate JDBC connection, pinned Biff 2.0.0 execute-tx
+and submit-tx (SQL updates, not document-validation tests). Observe
+request revision 0 -> 1 -> 2 -> 3 -> 0 using the submitted read frontier.
+The exact initial row and marker return/remain unchanged; the policy
+observer records only original manifest and initializer. Independent
+history audit returns four unclassified steps, authority none. The
+installed classification still cannot establish writer coverage,
+continuous mediation or universal refinement; no proof discharged.
+
+This extends the v2858 disposable-node witnesses to an installed host
+and exercises both previously source-reviewed Biff wrappers. Excluding
+raw owner capabilities, alternate connections, diagnostic writers,
+external clients and storage/log writers remains a deployment isolation
+requirement; the latter three were not independently exercised here.
+Detection is not prevention. No new production behavior or trust
+premise discharge. All 39 general CLM-R2 conditions remain open.
+
+Exact v3055 parent 8f329a0442f784445580883ef6c85c658eb03cf7, local
+indexed tree 71beb7f2becb3ce51ebbb1889dd23affac21aaa4 verified.
+Supplied OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath:
+reference-mapped-host-lifecycle-test, xtdb-adapter-handle-test and
+reference-writer-classification-test: 10 tests / 478 assertions,
+zero failures/errors, exit 0. No full Ygg or independent formal lane.
+Next: original v2996, clean artifact and formal qualification.
