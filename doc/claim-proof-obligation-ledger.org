@@ -15457,3 +15457,62 @@ No production changes. No combined installed HTTP backlog experiment,
 strict browser qualification, full Ygg suite or general proof discharge.
 All 39 general CLM-R2 conditions remain open. Next: original v2998,
 whole-project and selected opt-in qualification subject to actual gates.
+
+* v3059 — broad local regression and opt-in qualification
+
+Original roadmap v2998. Exact v3058 parent
+3e14d64383b9859ea62887fb94426c4cba6930ec, indexed tree
+b7cd5a63a5b895d0a35aa3ff63e48dfb8fda33ec verified before testing;
+no production or test source change. Supplied OpenJDK 25.0.2, Pacific TZ,
+fresh JVM processes, direct invocations rather than the full Ygg gate.
+Ordinary bundle for application tests and Chromium probe. Quick selection,
+Ansatz, typed and Aleph use reconstructed mixed offline dependency basis:
+267 ordinary entries plus 154 additional distinct artifact coordinates
+from comprehensive export, ordinary versions preferred on shared
+coordinates; integration path added for Aleph. Not a clean exact-alias
+resolution. No changes to dependency pins.
+
+Observed process exits and test counts:
+- Fixed quick-test-namespace-names selection from script/gesso_test.clj:
+  nine namespaces, 221 tests / 1651 assertions, exit 0. No claim of the
+  official integrity/Shard wrapper or entire JVM gate.
+- Ordinary selected application and assurance tests: 23 namespaces,
+  118 / 1690, exit 0. Claim bounded case, browser observation data,
+  choreography, model, view, requirements and six profile namespaces
+  (compare, jobs, retry, run, selection, profile); Reservation assembly,
+  transition and view; shared admission boundary and authoring;
+  single-node pilot checkpoint; application assurance invalidation,
+  certificate, induction certificate; reference Claim temporal boundary
+  and bounded outbox backlog. Browser observation data tests are not
+  observations of a real browser.
+- Ansatz mixed-induction, typed-read-induction and transition-
+  correspondence pilots with fresh initialized kernel: 16 / 672,
+  exit 0; selected mathematical obligations under their actual premises,
+  not official Lean verification or general physical refinement.
+- typed-dependency-graph-check: exit 0; three original graph source
+  bodies, six wrong-handle calls, six node-handoff and seven source-map/
+  return mutations, forged/copied/stale runtime rejection. No invented
+  clojure.test count for this checker.
+- Actual Aleph 0.9.11 http-aleph-qualification-main, integration root:
+  http-aleph-integration-test 10 / 179 and physical-single-node-aleph-
+  integration-test 2 / 41; exit 0. Netty common 4.2.9.Final from ordinary
+  bundle. Both selected namespaces ran completely. JVM retained an idle
+  non-daemon Clojure send-off pool thread after reporting, then exited
+  normally within the 110s invocation limit. No fallback transport.
+  This improves prior blocked Aleph evidence on the mixed basis only;
+  exact opt-in dependency resolution remains unqualified.
+- Actual browser-gate --preflight: exit 1, :managed-navigation-block,
+  explicit ERR_BLOCKED_BY_ADMINISTRATOR navigating the loopback probe.
+  Retain strict Chromium, managed session and DOM adoption requirements.
+  No attempt to bypass the installed browser policy.
+
+Successful clojure.test totals 367 tests / 4233 assertions, zero
+failures/errors, plus one typed main. 32 of 569 distinct ordinary JVM
+namespace paths executed in this revision, not a complete suite; no
+coverage percentage inferred from test counts. All completed successful
+runners exit 0. Full JVM/Ygg, Node/CLJS, theme, remaining opt-in and official
+Lean gates not run here. Earlier results remain separately scoped to
+their original inputs. v2998 whole-project objective remains incomplete;
+no general CLM-R2 condition discharged, all 39 remain open. Next:
+original v2999, reconcile original conditions and Operational packages
+against qualified evidence, with incomplete denominators retained.
