@@ -14628,3 +14628,34 @@ with fixture context passes 2 tests / 57 assertions and emits both actual
 observations. Shard/managed Ygg and remaining observer contracts not
 qualified; no lifecycle change. Next: original v2976, machine-readable
 release gate statuses, assumptions and evidence strength.
+
+* v3037 — report selected Claim gates and evidence strength
+
+Original roadmap v2976. Produce one machine-readable row for each of the
+21 mandatory controls and keep all nine original requirements. Re-evaluate
+observations through the existing control evaluator, using the release
+status vocabulary rather than declaring a new proof status. Distinguish
+missing mapping, skipped mapped job, unavailable observer, unsupported
+contract, missing receipt, incomplete observation, contradictory or failed
+execution and matching observation. Stale selections refuse; historical
+run observations are not current installation evidence. Preserve the
+original and selected job IDs, declaration, execution status and observed
+facts. Only an actual matched control receives evidence class :tested;
+otherwise :unknown. Explicit selected-test-code, Shard-collection and
+wrapper-runtime trust premises accompany interpreted observations even
+when contradicted or execution-unqualified, independent of evidence class.
+No premise is discharged. A passed row is scoped to that observed control,
+not absence of arbitrary forbidden effects or a four-phase release gate.
+Collector includes the report and dispatch exits unsuccessfully for any
+blocked mandatory gate even when all selected processes pass. No authority,
+proof or release eligibility issued.
+
+On exact v3036 tree 0448b5575f5e324a1327d9ad1482b89dfcc67a66, supplied
+OpenJDK 25.0.2 and Pacific TZ, six focused namespaces pass 35 tests / 1025
+assertions, zero failures or errors, explicit runner exit 0. Initial test
+source delimiter corrected; a subsequent short invocation timed out before
+summary and is excluded. Real admission observations and disk collector
+fixture exercised; only two of 21 contracts implemented. Actual Shard,
+managed Ygg, independent static/formal and browser observers not run.
+XTDB lifecycle investigation unchanged. Next: original v2977, business-
+readable blocker with exact wrong Claim target and refusing boundary.

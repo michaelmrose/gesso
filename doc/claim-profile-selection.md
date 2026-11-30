@@ -79,3 +79,26 @@ bytes or fully attest dependencies/child process environments. The wrapper
 JVM observation is not a browser, native toolchain, or static/model-checker
 observation. The local development environment cannot execute Shard's
 sandbox; actual standalone and managed execution remain to be qualified.
+
+## Selected gate report
+
+Collection includes `:gate-report`, using the existing release gate statuses
+for every mandatory control, independently of job selection. A known job
+omitted from the run is `:skipped`; an absent mapping is `:missing`; an
+unavailable mandatory observer is `:unavailable`; a mapped control with no
+implemented observation contract is `:unsupported`. Implemented controls
+without observations remain incomplete (or missing if no receipt exists).
+A failed job or contradictory observation cannot qualify its control.
+
+The two currently implemented admission contracts can produce `:passed`
+only for their named observed scenarios, with evidence class `:tested`.
+The report records the selected-test-code, Shard-collection and wrapper-
+runtime premises wherever observations are interpreted, separately from
+status and evidence strength. These are adopted trust premises, not
+proved propositions. A stale selection is rejected rather than rewritten.
+No gate result claims absence of arbitrary forbidden effects, a universal
+proof, current installation or activation. The report is historical and
+non-authoritative; the four-phase release evaluator is not invoked here.
+`assurance:run-shard` exits unsuccessfully if any mandatory gate remains
+blocked, even if all selected subprocesses exit successfully. `collect`
+remains a diagnostic reader of stopped runs.

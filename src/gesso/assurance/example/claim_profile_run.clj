@@ -8,6 +8,7 @@
             [clojure.string :as str]
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-profile-report :as report]
             [gesso.assurance.subject :as subject])
   (:import [java.io PushbackReader StringReader]
            [java.nio.file Files LinkOption]
@@ -250,6 +251,7 @@
         correlation (correlate! run root manifest receipts markers)
         control-markers (into {} (map (fn [[id row]] [id (:controls row)])) observations)]
     (assoc correlation :control-evaluation (controls/evaluate! run correlation control-markers)
+           :gate-report (report/report! run correlation control-markers)
            :shard-overall (:overall report) :shard-unpublished (:unpublished report))))
 
 (defn- process! [root argv]
@@ -302,7 +304,8 @@
                        (let [result (dispatch! (read-file! arg) root extra fourth)]
                          (prn result) (flush)
                          (when-not (and (= :pass (:shard-overall result))
-                                        (= :exits-correlated (:status result)))
+                                        (= :exits-correlated (:status result))
+                                        (= :selected-checks-passed-only (get-in result [:gate-report :status])))
                            (System/exit 1))))
         "collect" (do (when-not (and arg extra) (reject! :usage))
                       (prn (collect! (read-file! arg) root extra)))

@@ -5,6 +5,9 @@
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-profile-report :as report]
+            [gesso.assurance.release.decision :as release]
+            [gesso.assurance.claim :as claim]
             [gesso.assurance.example.shared-admission-boundary-test :as admission-test]
             [gesso.assurance.example.claim-profile-jobs :as jobs]
             [gesso.assurance.example.claim-profile-run :as run]
@@ -197,9 +200,63 @@
            (spit (io/file dir "results" (str (:id j) ".edn")) (pr-str receipt))
            (spit (io/file dir (:log receipt)) (str "GESSO-ASSURANCE-EXECUTION " (pr-str (marker r j 0)) "\n")))
          (with-redefs [shell/sh (constantly {:exit 0 :out (pr-str report) :err ""})]
-           (is (= :unobserved (status (:control-evaluation (run/collect! r root dir)) negative)))
+           (let [collected (run/collect! r root dir)]
+             (is (= :unobserved (status (:control-evaluation collected) negative)))
+             (is (= :incomplete (get-in collected [:gate-report :gates negative :status]))))
            (doseq [record @actual]
              (spit (io/file dir (str "logs/" job ".log"))
                    (str controls/marker-prefix (pr-str record) "\n") :append true))
            (let [e (:control-evaluation (run/collect! r root dir))]
              (is (= :observed-match (status e positive) (status e negative))))))))))
+
+(deftest selected-gate-report-keeps-strength-and-premises-independent
+  (let [r (bound) m (manifest r) [a b] (:jobs m)
+        actual (atom [])
+        context {:binding (:binding r) :job-id :claim-job/subject-admission}
+        _ (with-redefs [controls/emit! (fn [& args] (swap! actual conj (apply controls/observation context args)))]
+            (admission-test/observe-original-claim-subject-admission))
+        [accepted refused] @actual
+        corr (fn [exit] (run/correlate! r root m [(receipt m a 0) (receipt m b exit)]
+                                       {(:id a) [(marker r a 0)] (:id b) [(marker r b exit)]}))
+        positive :claim-control/current-subject negative :claim-control/crossed-handle
+        full (report/report! r (corr 0) {(:id b) @actual})
+        none (report/report! r (corr 0) {})
+        contradicted (report/report! r (corr 0) {(:id b) [accepted (assoc refused :boundary :boundary/http-admission)]})
+        failed (report/report! r (corr 1) {(:id b) @actual})
+        missing (report/report! r (run/correlate! r root m [] {}) {})]
+    (is (= full (edn/read-string (pr-str full))))
+    (is (= :blocked (:status full)))
+    (is (= 21 (count (:required-gates full)) (count (:gates full))))
+    (is (= (:required-gates full) (set (keys (:gates full)))))
+    (is (= 9 (count (:requirements full))))
+    (is (= 19 (count (:blockers full))))
+    (is (= 2 (get-in full [:counts :passed])))
+    (doseq [id [positive negative]]
+      (is (= :passed (get-in full [:gates id :status])))
+      (is (= :tested (get-in full [:gates id :evidence-class])))
+      (is (= :incomplete (get-in none [:gates id :status])))
+      (is (= :failed (get-in failed [:gates id :status])))
+      (is (= :unknown (get-in failed [:gates id :evidence-class])))
+      (is (= :missing (get-in missing [:gates id :status]))))
+    (is (= :failed (get-in contradicted [:gates negative :status])))
+    (is (= :unknown (get-in contradicted [:gates negative :evidence-class])))
+    (is (= :unsupported (get-in full [:gates :claim-control/original-assembly :status])))
+    (is (= :skipped (get-in full [:gates :claim-control/typed-source :status])))
+    (is (= :missing (get-in full [:gates :claim-control/wrong-target :status])))
+    (is (= #{} (:accepted-premises none)))
+    (is (false? (:conditional? none)))
+    (is (true? (:conditional? full)))
+    (is (= 3 (count (:accepted-premises full))))
+    (is (= (:accepted-premises full) (:accepted-premises failed) (:accepted-premises contradicted)))
+    (doseq [report [full none contradicted failed missing]]
+      (is (= :none (:release-authority report) (:runtime-effect-permission report)))
+      (is (= :not-issued (:certificate report)))
+      (is (= :not-performed (:qualification report)))
+      (is (every? release/gate-statuses (map :status (vals (:gates report)))))
+      (is (every? claim/evidence-class? (map :evidence-class (vals (:gates report))))))
+    (let [r (run/bind-run! (selection/freeze! (assoc request :observers {:jvm {:status :unavailable :reason "fixture"}}))
+                           run-id revision (run/environment))
+          m (manifest r)
+          c (run/correlate! r root m [] {})
+          report (report/report! r c {})]
+      (is (= :unavailable (get-in report [:gates positive :status]))))))
