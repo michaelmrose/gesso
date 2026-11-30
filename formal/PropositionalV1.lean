@@ -693,4 +693,77 @@ theorem reached_line_sound (Γ : PremiseEnv) (lines : List TrackedLine)
   obtain ⟨entry, inLines, equal⟩ := (reached id).1 member
   exact ⟨entry, inLines, equal, checked_tracked_prefix_sound Γ lines checked entry inLines⟩
 
+-- Exact coverage identifies the final inherited assumptions with the
+-- declared environment, without erasing names that share a formula.
+theorem exact_premise_satisfaction (Γ : PremiseEnv) (entry : TrackedLine)
+    (coverage : ExactPremiseCoverage Γ entry) (v : Valuation) :
+    SatisfiesInherited Γ v entry.inherited ↔ SatisfiesPremises v Γ := by
+  constructor
+  · intro inherited id p found
+    exact inherited id p ((coverage id).2 ⟨p, found⟩) found
+  · intro declared id p _ found
+    exact declared id p found
+
+-- S1: an arbitrary accepted finite derivation entails its selected goal
+-- under exactly the declared assumptions, with no external source lines.
+theorem accepted_derivation_sound (Γ : PremiseEnv) (lines : List TrackedLine)
+    (goal : Formula) (accepted : AcceptedDerivation Γ lines goal) :
+    Entails Γ [] goal := by
+  obtain ⟨prefix, final, equal, checked, goalEqual, coverage, reached⟩ := accepted
+  have member : final ∈ lines := by rw [equal]; simp
+  have sound := checked_tracked_prefix_sound Γ lines checked final member
+  intro v declared _
+  rw [← goalEqual]
+  exact sound v ((exact_premise_satisfaction Γ final coverage v).2 declared)
+
+-- Entailment does not imply the existence of a satisfying valuation.
+-- This separate predicate cannot be obtained from S1 alone.
+def HasPremiseWitness (Γ : PremiseEnv) : Prop :=
+  ∃ v, SatisfiesPremises v Γ
+
+theorem accepted_derivation_witness (Γ : PremiseEnv) (lines : List TrackedLine)
+    (goal : Formula) (accepted : AcceptedDerivation Γ lines goal)
+    (witness : HasPremiseWitness Γ) :
+    ∃ v, SatisfiesPremises v Γ ∧ eval v goal = true := by
+  obtain ⟨v, satisfied⟩ := witness
+  exact ⟨v, satisfied, accepted_derivation_sound Γ lines goal accepted v satisfied
+    (by intro p member; cases member)⟩
+
+-- Atom 0 abstracts the Claim guard, without interpreting its payload.
+private def guardEnv : PremiseEnv := fun id => if id = 4 then some (.atom 0) else none
+private def guardLine : TrackedLine := ⟨⟨9, [], .atom 0⟩, some 4, [4], [9]⟩
+
+example : HasPremiseWitness guardEnv := by
+  refine ⟨fun _ => true, ?_⟩
+  intro id p found
+  by_cases same : id = 4
+  · simp [guardEnv, same] at found
+    subst p
+    rfl
+  · simp [guardEnv, same] at found
+
+example : AcceptedDerivation guardEnv [guardLine] (.atom 0) := by
+  refine ⟨[], guardLine, rfl, ?_, rfl, ?_, ?_⟩
+  · exact CheckedTrackedPrefix.extend [] guardLine [] CheckedTrackedPrefix.empty
+      rfl rfl ⟨rfl, rfl⟩ rfl rfl
+  · intro id
+    by_cases same : id = 4 <;> simp [guardLine, guardEnv, same]
+  · intro id
+    simp [guardLine, eq_comm]
+
+private def contradictoryEnv : PremiseEnv := fun id =>
+  if id = 4 then some (.atom 0) else if id = 5 then some (.neg (.atom 0)) else none
+
+theorem contradictory_env_no_witness : ¬ HasPremiseWitness contradictoryEnv := by
+  intro witness
+  obtain ⟨v, satisfied⟩ := witness
+  have positive := satisfied 4 (.atom 0) rfl
+  have negative := satisfied 5 (.neg (.atom 0)) rfl
+  simp [eval, positive] at negative
+
+-- A contradictory environment entails a goal vacuously; this does not
+-- supply an application witness or discharge either premise.
+example : Entails contradictoryEnv [] (.atom 0) :=
+  fun v satisfied _ => satisfied 4 (.atom 0) rfl
+
 end Gesso.PropositionalV1

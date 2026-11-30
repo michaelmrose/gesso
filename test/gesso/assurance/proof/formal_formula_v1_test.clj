@@ -1,9 +1,11 @@
 (ns gesso.assurance.proof.formal-formula-v1-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-model :as claim]
             [gesso.assurance.proof.formal-formula-v1-fixture :as fixture]
             [gesso.assurance.proof.kernel :as kernel]
-            [gesso.assurance.proof.propositional-semantics :as reference]))
+            [gesso.assurance.proof.propositional-semantics :as reference]
+            [gesso.assurance.rule-eval :as rule-eval]))
 
 (def ^:private p fixture/p)
 (def ^:private q fixture/q)
@@ -630,3 +632,52 @@
       (is (= :unused-proof-steps (:reason result)))
       (is (= #{:step/line-127} (:unused result))))
     (is (= :entails (:result (reference/enumerate-entailment! (:premises source) (:goal source)))))))
+
+(deftest selected-claim-guard-goal-distinguishes-witness-from-vacuity
+  (let [{:keys [subject state-types guard]} (claim/source "helper-1" :accept)
+        atom-form [:atom guard]
+        variables (select-keys state-types (:readers guard))
+        bindings (select-keys (assoc claim/open-state :membership/one true) (:readers guard))
+        direct {:id :step/guard :rule :premise :premise :premise/guard :conclusion atom-form}
+        source {:subject subject :variables variables
+                :premises {:premise/guard atom-form}
+                :steps [direct] :goal atom-form}
+        negated [:not atom-form]
+        joined [:and atom-form negated]
+        contradictory (-> source
+                          (assoc-in [:premises :premise/negated] negated)
+                          (assoc :steps [direct
+                                         {:id :step/negated :rule :premise :premise :premise/negated
+                                          :conclusion negated}
+                                         {:id :step/join :rule :conjunction-introduction
+                                          :from [:step/guard :step/negated] :conclusion joined}
+                                         {:id :step/final :rule :conjunction-elimination
+                                          :from [:step/join] :index 0 :conclusion atom-form}]))
+        checked (kernel/check-derivation! source)
+        vacuous (kernel/check-derivation! contradictory)
+        positive-report (reference/enumerate-entailment! (:premises source) atom-form)
+        vacuous-report (reference/enumerate-entailment! (:premises contradictory) atom-form)
+        reject (fn [candidate]
+                 (try (kernel/check-derivation! candidate) nil
+                      (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+    ;; Use the actual selected Claim declaration, and separately observe a
+    ;; concrete open-state guard witness. Neither observation is admission.
+    (is (= (:readers guard) (set (keys bindings))))
+    (is (true? (:value (rule-eval/evaluate-rule! guard variables bindings))))
+    (is (false? (:value (rule-eval/evaluate-rule! guard variables
+                                                  (assoc bindings :membership/one false)))))
+    (is (= #{:premise/guard} (:open-premises checked)))
+    (is (= #{:premise/guard :premise/negated} (:open-premises vacuous)))
+    (doseq [report [checked vacuous]]
+      (is (= :conditional-on-open-premises (:conclusion-status report)))
+      (is (= :not-performed (:assumption-discharge report)))
+      (is (= :none (:authority report))))
+    (is (= :entails (:result positive-report)))
+    (is (= 1 (:premise-satisfying-valuations positive-report)))
+    (is (= :vacuously-entails (:result vacuous-report)))
+    (is (= 0 (:premise-satisfying-valuations vacuous-report)))
+    (is (= 2 (:valuations-checked positive-report) (:valuations-checked vacuous-report)))
+    (is (= :counterexample (:result (reference/enumerate-entailment! {} atom-form))))
+    (is (= :unknown-premise (reject (assoc source :premises {}))))
+    (is (= :unused-premises (reject (assoc source :premises (:premises contradictory)))))
+    (is (= :wrong-final-conclusion (reject (assoc source :goal negated))))))
