@@ -14245,3 +14245,28 @@ OpenJDK 25.0.2 and Pacific TZ, focused policy and Claim binding tests pass
 source changes, new axioms or proof promotion. Independent Lean and
 pinned Ansatz remain unavailable; full Ygg and physical browser remain
 outside this run. Next tranche: reservation assembly, not certification.
+
+* v3022 — assemble Reservation from the original public catalog
+
+Resume original roadmap v2961 after the bug-fixing/formal tranche. The
+existing reservation-catalog owns Reserve, Release and the typed business
+rules. Derive an independent Reservation application identity, inventory,
+routes and browser plan registry from that catalog. Use the same public
+browser, operation, route, execution, acquisition and application assembly
+boundaries as Claim. Require exact supplied executor IDs before preparation;
+compare the current execution assembly against the original requirements.
+A separately valid Reserve-only assembly still reports Release missing;
+foreign Claim operations, malformed catalog and invalid products reject.
+Neither the opaque executor callbacks nor the read/render policy are
+qualified by structural preparation. No business rule is duplicated or
+changed; no application, listener or physical transaction is started.
+The positive whole-application test uses recorded fixture bytes, not a
+fresh compiled browser artifact or observed DOM. No certificate, proof
+promotion, installed writer completeness or physical refinement claimed.
+
+On exact v3021 parent 71fa1e7d09f0b5f83998b5ac65b1a6f9cb8e61c9,
+supplied OpenJDK 25.0.2 and Pacific TZ, seven focused namespaces pass
+106 tests / 789 assertions, zero failures/errors, exit 0. Independent
+Lean/Ansatz, full Ygg, physical HTTP/XTDB and browser qualification are
+outside this run; all existing formal transfer obligations remain open.
+Next: original v2962, Release typed transition and foreign binding control.
