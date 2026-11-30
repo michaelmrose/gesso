@@ -14344,3 +14344,30 @@ assertions; seven focused namespaces pass 61 tests / 966 assertions,
 zero failures or errors, exit 0. Includes prior physical HTTP, guard and
 outcome correspondence tests. Full Ygg and independent formal proofs
 remain open. Next: original v2965, wrong-state and reader-only refusal.
+
+* v3026 — distinguish installed wrong-state and reader-only Release
+
+Original roadmap v2965. Extend the canonical installed Reservation test
+with the existing scoped session authority, distinct writer and reader
+cookies and session-bound CSRF tokens. Writer Release while Available
+reaches the executor and encounters the exact existing pre-plan guard
+refusal; only that selected exception becomes a correlated rejected
+settlement. Other exceptions escape. The submitted provider frontier,
+full observed bitemporal domain history and outbox IDs remain unchanged.
+After successful Reserve, the reader acquires the Reserved fragment but
+has no mutation affordance; its well-formed Release POST returns 403
+without settlement or executor entry. Compare physical domain history
+and outbox identity inventory, not worker-maintained intent status.
+The subsequent authorized Release still commits, preserving the audit
+frame; exactly two successful writes and two intent IDs are observed.
+This is test-only, using scoped fixture sessions, not a production
+identity policy, concurrent denial proof or browser qualification.
+
+On exact v3025 tree 57db9ecd498bebb27a45332bfe4dfe2b12cf06e0, supplied
+OpenJDK 25.0.2 and Pacific TZ, finalized installed test passes 1 test /
+51 assertions; three adjacent Reservation namespaces pass 7 tests / 115
+assertions, separately, zero failures or errors, exit 0 for both runs.
+An earlier seven-namespace combined run timed out without a final test
+summary; it is not passing evidence. Full Ygg, independent formal
+verification and actual browser execution remain open. Next: original
+v2966, source-rule mutation and dependency-sensitive evidence rebuild.

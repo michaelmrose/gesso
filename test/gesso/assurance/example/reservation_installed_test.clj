@@ -4,6 +4,7 @@
             [clojure.test :refer [deftest is]]
             [clojure.xml :as xml]
             [gesso.assurance.example.physical-single-node-proving :as physical]
+            [gesso.assurance.example.physical-single-node-session :as session]
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.example.reservation-view :as view]
             [gesso.assurance.example.reservation-transition :as transition]
@@ -28,91 +29,167 @@
     (when-not (= 1 (count rows)) (throw (ex-info "Expected one slot" {})))
     {:row (first rows) :basis basis :state (physical/physical->abstract (first rows))}))
 
+(defn- domain-history [ctx]
+  (frequencies (frontier/q-from! ctx
+                 ["SELECT *, _valid_from, _valid_to, _system_from, _system_to FROM gesso_v1494_reservation_slots FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"])))
+
+(defn- intent-ids [ctx]
+  (set (map :xt/id (frontier/q-from! ctx ["SELECT _id FROM gesso_live_outbox"]))))
+
+(defn- settlement-of [response]
+  (let [marker (xml/parse (ByteArrayInputStream. (.getBytes (.body response) StandardCharsets/UTF_8)))]
+    (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))))
+
 (deftest installed-reserve-release-preserves-original-frame
-  (fixture/with-temp-dir
-   (fn [dir]
-     (let [slot "s1" calls (atom []) caps (atom nil)
-           original (reservation/describe!)
-           catalog (:catalog original)
-           graph (dependency/build-application-dependency-graph! catalog)
-           closure (dependency/check-application-dependencies! catalog graph)
-           allowed? #(= "test-token" (get-in % [:headers "x-gesso-proving-csrf"]))
-           executor (fn [op]
-                      (fn [{:keys [ctx arguments]}]
-                        (when-not (= {:slot-id slot} arguments)
-                          (throw (ex-info "Unexpected slot locator" {})))
-                        (swap! calls conj op)
-                        (let [result (physical/execute-slot! ctx slot op :durable-outbox)
-                              {:keys [state basis]} (read-slot! (:ctx result) slot)]
-                          (when-not (= :committed (:commit/status result))
-                            (throw (ex-info "Missing commit" {})))
-                          {:resolution :confirmed :outcome op
-                           :authoritative (protocol/authoritative {:presence :present :basis basis :projection state})})))
-           inputs {:executors (into {} (map (fn [op] [op (executor op)])) (:operation-ids original))
-                   :principal-fn #(when (allowed? %) fixture/trusted-principal)
-                   :authorized? (fn [ctx id] (and (= slot id) (allowed? ctx)))
-                   :query (fn [ctx id] (assoc (read-slot! ctx id) :slot-id id :csrf "test-token"
-                                             :permitted-operations (:operation-ids original)))
-                   :render (fn [{:keys [slot-id state] :as observed}]
-                             (let [ctx (ui/with-optimistic-operation-capabilities {} @caps)]
-                               (into [:section {:id (reservation/target-id slot-id)}
-                                      [:span (name (:slot/status state))]]
-                                     (keep #(view/operation-control ctx % observed) (:operation-ids original)))))}
-           {:keys [backbone capabilities]} (reservation/prepare-backbone! inputs)
-           _ (reset! caps capabilities)
-           artifact (fixture/child-path dir "reservation.js")
-           _ (fixture/record-artifact! backbone artifact)
-           {:keys [assembly]} (reservation/prepare! (assoc inputs :artifact-path artifact))
-           system (host/start! assembly (constantly {:status 404 :body "Not found"})
-                               {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
-                                :worker-options {:worker-id "reservation-installed" :poll-ms 20}
-                                :live-options {:rules [{:when-topic :gesso-proving-reservation
-                                                        :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
-                                :pre-traffic-check! (fn [s]
-                                                      (let [ctx {:biff.xtdb/node (:xtdb/connectable s)}]
-                                                        (= :committed (:commit/status (physical/initialize-slot! ctx slot)))))
-                                :http-jdk {} :assembled-operations {:authorize-request? allowed?}
-                                :assembled-fragments {:resolve-id (fn [ctx _] (when (= "scope=s1" (:query-string ctx)) slot))}})
-           base (:base-url (get system host/listener-key))
-           client (HttpClient/newHttpClient)
-           ctx {:xtdb/connectable (:xtdb/connectable system)}
-           send! (fn [path body]
-                   (let [b (-> (HttpRequest/newBuilder (URI/create (str base path)))
-                               (.timeout (Duration/ofSeconds 15))
-                               (.header "x-gesso-proving-csrf" "test-token"))]
-                     (when body (.header b "content-type" "application/x-www-form-urlencoded")
-                           (.POST b (HttpRequest$BodyPublishers/ofString body)))
-                     (.send client (.build b) (HttpResponse$BodyHandlers/ofString))))
-           fragment! #(send! (str (get-in original [:surface :fragment-route]) "?scope=s1") nil)]
-       (try
-         (let [initial (read-slot! ctx slot)]
-           (is (= :available (get-in initial [:state :slot/status])))
-           (loop [before initial ops [:slot/reserve :slot/release]]
-             (when-let [op (first ops)]
-               (let [fragment (fragment!)
-                     command (protocol/command {:command-id (identity/command-id (str "installed-" (name op)))
-                                                :execution-id (identity/execution-id (str "execution-" (name op)))
-                                                :operation op :arguments {:slot-id slot} :observed-basis (:basis before)})
-                     path (get-in original [:routes op :path])]
-                 (is (= 200 (.statusCode fragment)))
-                 (is (.contains (.body fragment) (str "hx-post=\"" path "\"")))
-                 (let [response (send! path (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))}))
-                       marker (xml/parse (ByteArrayInputStream. (.getBytes (.body response) StandardCharsets/UTF_8)))
-                       settlement (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))
-                       after (read-slot! ctx slot)]
-                   (is (= 200 (.statusCode response)))
-                   (is (= :confirmed (:resolution settlement)))
-                   (is (= (:command-id command) (:command-id settlement)))
-                   (is (= (:execution-id command) (:execution-id settlement)))
-                   (is (= (:state after) (get-in settlement [:authoritative :projection])))
-                   (is (= :matched-abstract-transition (:status (transition/require-transition! graph closure op (:state before) {} (:state after)))))
-                   (is (= (inc (get-in before [:row :revision])) (get-in after [:row :revision])))
-                   (is (= (get-in before [:row :audit-tag]) (get-in after [:row :audit-tag])))
-                   (recur after (next ops))))))
-           (let [final (read-slot! ctx slot)]
-             (is (= (:state initial) (:state final)))
-             (is (= 2 (get-in final [:row :revision])))
-             (is (= 0 (get-in final [:row :claims])))
-             (is (= "preserved" (get-in final [:row :audit-tag])))
-             (is (= [:slot/reserve :slot/release] @calls))))
-         (finally (host/stop! system)))))))
+  (session/with-session-authority!
+   #{:actor/writer :actor/reader}
+   (fn [{:keys [source issue!]}]
+     (fixture/with-temp-dir
+      (fn [dir]
+        (let [slot "s1" calls (atom []) refusals (atom []) caps (atom nil)
+              writer (issue! :actor/writer) reader (issue! :actor/reader)
+              original (reservation/describe!)
+              catalog (:catalog original)
+              graph (dependency/build-application-dependency-graph! catalog)
+              closure (dependency/check-application-dependencies! catalog graph)
+              who (fn [request]
+                    (let [acquired ((:acquire-principal! source) request)]
+                      (when (= :authenticated (:status acquired)) (:principal-id acquired))))
+              allowed? #(= :actor/writer (who %))
+              executor (fn [op]
+                         (fn [{:keys [ctx arguments]}]
+                           (when-not (= {:slot-id slot} arguments)
+                             (throw (ex-info "Unexpected slot locator" {})))
+                           (swap! calls conj op)
+                           (let [attempt (try
+                                           {:result (physical/execute-slot! ctx slot op :durable-outbox)}
+                                           (catch clojure.lang.ExceptionInfo e
+                                             ;; Only the exact known pre-plan rejection is a
+                                             ;; semantic refusal. Never relabel an uncertain commit.
+                                             (if (= {:physical-single-node-proving/rejection true
+                                                     :reason :operation-precondition-not-met}
+                                                    (ex-data e))
+                                               {:refusal :operation-precondition-not-met}
+                                               (throw e))))]
+                             (if-let [refusal (:refusal attempt)]
+                               (do (swap! refusals conj [op refusal])
+                                   {:resolution :rejected :reason refusal})
+                               (let [result (:result attempt)
+                                     {:keys [state basis]} (read-slot! (:ctx result) slot)]
+                                 (when-not (= :committed (:commit/status result))
+                                   (throw (ex-info "Missing commit" {})))
+                                 {:resolution :confirmed :outcome op
+                                  :authoritative (protocol/authoritative {:presence :present :basis basis :projection state})})))))
+              inputs {:executors (into {} (map (fn [op] [op (executor op)])) (:operation-ids original))
+                      :principal-fn #(when (allowed? %) (identity/principal "actor/writer"))
+                      :authorized? (fn [ctx id] (and (= slot id) (contains? #{:actor/writer :actor/reader} (who ctx))))
+                      :query (fn [ctx id] (let [principal (who ctx)]
+                                            (assoc (read-slot! ctx id) :slot-id id
+                                                   :csrf ((:browser-csrf-token! source) ctx principal)
+                                                   :permitted-operations (if (= :actor/writer principal)
+                                                                           (:operation-ids original) #{}))))
+                      :render (fn [{:keys [slot-id state] :as observed}]
+                                (let [ctx (ui/with-optimistic-operation-capabilities {} @caps)]
+                                  (into [:section {:id (reservation/target-id slot-id)}
+                                         [:span (name (:slot/status state))]]
+                                        (keep #(view/operation-control ctx % observed) (:operation-ids original)))))}
+              {:keys [backbone capabilities]} (reservation/prepare-backbone! inputs)
+              _ (reset! caps capabilities)
+              artifact (fixture/child-path dir "reservation.js")
+              _ (fixture/record-artifact! backbone artifact)
+              {:keys [assembly]} (reservation/prepare! (assoc inputs :artifact-path artifact))
+              system (host/start! assembly (constantly {:status 404 :body "Not found"})
+                                  {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
+                                   :worker-options {:worker-id "reservation-installed" :poll-ms 20}
+                                   :live-options {:rules [{:when-topic :gesso-proving-reservation
+                                                           :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
+                                   :pre-traffic-check! (fn [s]
+                                                         (let [ctx {:biff.xtdb/node (:xtdb/connectable s)}]
+                                                           (= :committed (:commit/status (physical/initialize-slot! ctx slot)))))
+                                   :http-jdk {} :assembled-operations {:authorize-request? allowed?}
+                                   :assembled-fragments {:resolve-id (fn [ctx _] (when (= "scope=s1" (:query-string ctx)) slot))}})
+              base (:base-url (get system host/listener-key))
+              client (HttpClient/newHttpClient)
+              ctx {:xtdb/connectable (:xtdb/connectable system)}
+              send! (fn [credential path body]
+                      (let [b (-> (HttpRequest/newBuilder (URI/create (str base path)))
+                                  (.timeout (Duration/ofSeconds 15))
+                                  (.header "cookie" (:cookie credential))
+                                  (.header "x-gesso-proving-csrf" (:csrf-token credential)))]
+                        (when body (.header b "content-type" "application/x-www-form-urlencoded")
+                              (.POST b (HttpRequest$BodyPublishers/ofString body)))
+                        (.send client (.build b) (HttpResponse$BodyHandlers/ofString))))
+              fragment! #(send! % (str (get-in original [:surface :fragment-route]) "?scope=s1") nil)
+              command! (fn [op suffix basis]
+                         (protocol/command {:command-id (identity/command-id (str "installed-" suffix))
+                                            :execution-id (identity/execution-id (str "execution-" suffix))
+                                            :operation op :arguments {:slot-id slot} :observed-basis basis}))
+              post! (fn [credential op command]
+                      (send! credential (get-in original [:routes op :path])
+                             (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))]
+          (try
+            (let [initial (read-slot! ctx slot)]
+              (is (= :available (get-in initial [:state :slot/status])))
+              ;; Writer is admitted, but the current business prestate refuses Release.
+              (let [history (domain-history ctx) intents (intent-ids ctx)
+                    submitted (frontier/query-options! (:xtdb/connectable ctx))
+                    command (command! :slot/release "wrong-state" (:basis initial))
+                    response (post! writer :slot/release command)
+                    settlement (settlement-of response)]
+                (is (= 200 (.statusCode response)))
+                (is (= :rejected (:resolution settlement)))
+                (is (= "operation-precondition-not-met" (:reason settlement)))
+                (is (= (:command-id command) (:command-id settlement)))
+                (is (= (:execution-id command) (:execution-id settlement)))
+                (is (nil? (:authoritative settlement)))
+                (is (= [:slot/release] @calls))
+                (is (= [[:slot/release :operation-precondition-not-met]] @refusals))
+                (is (= (:row initial) (:row (read-slot! ctx slot))))
+                (is (= history (domain-history ctx)))
+                (is (= #{} intents (intent-ids ctx)))
+                (is (= submitted (frontier/query-options! (:xtdb/connectable ctx)))))
+              (loop [before initial ops [:slot/reserve :slot/release]]
+                (when-let [op (first ops)]
+                  (let [fragment (fragment! writer)
+                        command (command! op (name op) (:basis before))
+                        path (get-in original [:routes op :path])]
+                    (is (= 200 (.statusCode fragment)))
+                    (is (.contains (.body fragment) (str "hx-post=\"" path "\"")))
+                    ;; The reader can see the Reserved slot, but cannot submit Release
+                    ;; even when its business guard would permit the writer to do so.
+                    (when (= :slot/release op)
+                      (let [history (domain-history ctx) intents (intent-ids ctx)
+                            read-response (fragment! reader)
+                            denied (post! reader op (command! op "reader" (:basis before)))]
+                        (is (= :reserved (get-in before [:state :slot/status])))
+                        (is (= 200 (.statusCode read-response)))
+                        (is (.contains (.body read-response) "reserved"))
+                        (is (not (.contains (.body read-response) "hx-post=")))
+                        (is (= 403 (.statusCode denied)))
+                        (is (= "Command request not admitted." (.body denied)))
+                        (is (= [:slot/release :slot/reserve] @calls))
+                        (is (= [[:slot/release :operation-precondition-not-met]] @refusals))
+                        (is (= (:row before) (:row (read-slot! ctx slot))))
+                        (is (= history (domain-history ctx)))
+                        (is (= 1 (count intents)))
+                        (is (= intents (intent-ids ctx)))))
+                    (let [response (post! writer op command)
+                          settlement (settlement-of response)
+                          after (read-slot! ctx slot)]
+                      (is (= 200 (.statusCode response)))
+                      (is (= :confirmed (:resolution settlement)))
+                      (is (= (:command-id command) (:command-id settlement)))
+                      (is (= (:execution-id command) (:execution-id settlement)))
+                      (is (= (:state after) (get-in settlement [:authoritative :projection])))
+                      (is (= :matched-abstract-transition (:status (transition/require-transition! graph closure op (:state before) {} (:state after)))))
+                      (is (= (inc (get-in before [:row :revision])) (get-in after [:row :revision])))
+                      (is (= (get-in before [:row :audit-tag]) (get-in after [:row :audit-tag])))
+                      (recur after (next ops))))))
+              (let [final (read-slot! ctx slot)]
+                (is (= (:state initial) (:state final)))
+                (is (= 2 (get-in final [:row :revision])))
+                (is (= 0 (get-in final [:row :claims])))
+                (is (= "preserved" (get-in final [:row :audit-tag])))
+                (is (= [:slot/release :slot/reserve :slot/release] @calls))
+                (is (= 2 (count (intent-ids ctx))))))
+            (finally (host/stop! system)))))))))
