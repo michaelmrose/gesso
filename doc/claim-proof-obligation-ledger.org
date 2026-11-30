@@ -14208,3 +14208,40 @@ OpenJDK 25.0.2 and Pacific TZ, ten relevant namespaces pass 151 tests /
 universal correspondence and production transfer remain unestablished.
 No formal source, production/admission change or proof promotion. Full
 Ygg and physical browser qualification remain outside this run.
+
+* v3021 — exercise strict proof-requiring startup without proof promotion
+
+Resume deferred v2960. Exercise the existing public require-inductive-policy!
+with its original issued-application fixture. The supported conditional
+profile remains eligible for its current snapshot only. The stronger
+profile requests every currently unavailable guarantee and rejects the
+entire set before source checking, regardless of a separately checked
+current, missing, stale-source or stale-generation Claim result. An extra
+proof-evidence field is rejected by the exact policy shape. The fixture
+operation :example/claim and the two-helper Claim binding have distinct
+identities; no evidence transfer between them is claimed. Passing the
+actual two-helper model to this strict profile also fails closed, not as
+an issued application source. No positive proof-requiring admission or
+independent theorem acceptance has been established.
+
+Required transfer edges remain open: S0 local rule and S1 derivation
+kernel acceptance, including exact theorem/dependency qualification;
+S2 production parser, typed normalization, atom denotation and checker
+refinement into the accepted formal derivation; S3 sound nonvacuous
+initialization and premise discharge; S4 sound typed transition and
+preservation-family inference/composition; whole-application induction,
+original operation and initializer completeness, exact application and
+installed-generation binding, authenticated physical observations,
+complete XTDB writers and universal transition refinement, deployed
+router/executor adoption and runtime binding stability, browser/HTMX/SSE
+correspondence, and certification/admission/transaction authority. The
+conditional Claim result does not establish any of these universal
+transfer edges. No existing requirement is removed or downgraded.
+
+On exact v3020 tree 72a40435bf96443c3de4e5b082a8cd8c56b88674, supplied
+OpenJDK 25.0.2 and Pacific TZ, focused policy and Claim binding tests pass
+37 tests / 504 assertions; eleven relevant namespaces pass 187 tests /
+7505 assertions, zero failures/errors, exit 0. No production or formal
+source changes, new axioms or proof promotion. Independent Lean and
+pinned Ansatz remain unavailable; full Ygg and physical browser remain
+outside this run. Next tranche: reservation assembly, not certification.

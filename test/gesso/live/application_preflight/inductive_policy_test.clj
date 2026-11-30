@@ -15,6 +15,8 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [gesso.assurance.application-induction :as application]
             [gesso.assurance.application-induction-test]
+            [gesso.assurance.example.claim-model :as claim]
+            [gesso.assurance.proof.claim-proof-binding :as binding]
             [gesso.live.application-preflight.inductive-policy :as policy]
             [gesso.model.inductive-plan :as inductive-plan]))
 
@@ -474,3 +476,55 @@
                    :physical-prestate-and-initialization-correspondence))
     (is (= :host-must-invoke-and-honor-gate (:startup-installation r)))
     (assert-no-unearned-proof! r)))
+
+(deftest proof-requiring-profile-remains-blocked-with-current-or-missing-or-stale-claim-result
+  (let [model (claim/model-source)
+        generation (Object.)
+        {:keys [observation require-current!]} (binding/bind! model generation)
+        changed (assoc-in model [:catalog :invariants :claim/nonnegative-revision :expression 2]
+                          [:literal -1])
+        ;; This is the existing issued application fixture, NOT the two-helper
+        ;; Claim model. Never turn its conditional eligibility into a Claim
+        ;; proof or transfer a Claim result to its distinct source identity.
+        conditional (policy/require-inductive-policy! (inventory-request))
+        unavailable #{:authenticated-physical-observation
+                      :complete-physical-writer-coverage
+                      :universal-xtdb-refinement
+                      :independent-induction-checker-soundness
+                      :production-certification
+                      :deployed-router-adoption
+                      :runtime-transaction-authorization}
+        strict (update (inventory-request) :required set/union unavailable)
+        current (require-current! model generation)]
+    (is (= :eligible-current-snapshot (:decision conditional)))
+    (is (= #{operation} (:abstract-operation-ids conditional)))
+    (is (not (contains? (:abstract-operation-ids conditional) binding/operation)))
+    (assert-no-unearned-proof! conditional)
+    (is (= observation current))
+    (is (= :none (:authority current)))
+    (is (contains? (:open-meta-obligations current) :independent-proof-kernel-soundness))
+    (is (contains? (:open-meta-obligations current) :certificate-admission))
+    (doseq [[label evidence] [[:current current] [:missing nil]
+                              [:stale-source (failure #(require-current! changed generation))]
+                              [:stale-generation (failure #(require-current! model (Object.)))]]]
+      (case label
+        :current (is (= :conditional-result-bound (:status evidence)))
+        :missing (is (nil? evidence))
+        :stale-source (is (= :obligation-source-changed (:reason evidence)))
+        :stale-generation (is (= :stale-generation (:reason evidence))))
+      ;; The unchanged public policy rejects the entire required set. An
+      ;; extra evidence field is not an accepted proof-import interface.
+      (let [data (assert-policy-error! :unavailable-assurance-requirement [:required]
+                                       #(policy/require-inductive-policy! strict))]
+        (is (= unavailable (:unavailable data)) label))
+      (assert-policy-error! :wrong-policy-keys []
+                            #(policy/require-inductive-policy! (assoc strict :proof-evidence evidence))))
+    ;; Even the original two-helper model and current result together are
+    ;; not an issued application-induction source or a proof-import token.
+    (let [data (assert-policy-error! :unavailable-assurance-requirement [:required]
+                                     #(policy/require-inductive-policy!
+                                        (assoc strict :application-source model)))]
+      (is (= unavailable (:unavailable data))))
+    (assert-policy-error! :wrong-policy-keys []
+                          #(policy/require-inductive-policy!
+                             (assoc strict :application-source model :proof-evidence current)))))
