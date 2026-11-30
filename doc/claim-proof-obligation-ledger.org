@@ -14136,3 +14136,26 @@ acceptance, type-mutant rejection nor axiom inventory is established.
 Pinned Ansatz is also unavailable. No production/admission changes,
 new axioms or proof promotion. S0/S1 verification and S2–S4 remain open;
 full Ygg and physical browser qualification remain outside this run.
+
+* v3018 — define bounded S2 source decoding relation
+
+Resume deferred v2957. Add test-only derivation decoder v1 independent
+of production parsing, normalization and checking. Its fragment has an
+exact operation subject, required integer variables and opaque single
+reader greater-than comparisons with Long literals from -1000000 to
+1000000. Preserve all seven formula constructors, exact named-premise
+and step tables, ordered references with repeats, rule tags and selected
+indices. Formula vectors represent the corresponding Formula constructors
+and ordered tails; nominal integers index the retained reverse tables.
+Decoded lines retain direct premise identity and local rule claims;
+CheckedTrackedPrefix witnesses, inherited/reached lists and formal
+acceptance comparison are subsequent work. Reject malformed IDs,
+unsupported atoms/types, missing/self/forward references and duplicate
+steps explicitly. Do not repair a wrong goal, unused dependencies or
+invalid local inference. Out-of-fragment does not mean production-invalid.
+On exact v3017 tree bbc7aa28dc6d41c224362df3a3c07804dd6da532, supplied
+OpenJDK 25.0.2 and Pacific TZ, eight relevant namespaces pass 147 tests /
+6868 assertions, zero failures/errors, exit 0. No formal acceptance or
+normalizer correspondence has been established. Lean/Ansatz verification
+remains unavailable. No formal source, production/admission changes or
+proof promotion. S0/S1 qualification, S2–S4, full Ygg and browser remain open.
