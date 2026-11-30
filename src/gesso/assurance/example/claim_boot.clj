@@ -135,26 +135,75 @@
             {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})
           :else {:status 404 :headers {"content-type" "text/plain"} :body "Not found"})))))
 
+(def ^:private candidate-requirements
+  [:candidate/original-source :candidate/current-induction
+   :candidate/browser-artifact :candidate/application-assembly])
+
+(defn- candidate-step! [report requirement check!]
+  (try
+    (let [value (check!)]
+      (swap! report assoc-in [:requirements requirement] :checked)
+      value)
+    (catch Exception error
+      (let [data (ex-data error)
+            status (if (#{:artifact-stamp-correspondence-failed
+                          :generated-artifact-content-mismatch} (:error/kind data))
+                     :stale :blocked)]
+        (swap! report assoc-in [:requirements requirement] status)
+        (throw (ex-info "Claim candidate applicability check failed."
+                        (assoc data :candidate-requirement requirement
+                               :candidate-report (assoc @report :status :blocked))
+                        error))))))
+
+(defn prepare-candidate!
+  "Recheck original source, live conditional induction handles and emitted
+   browser bytes before startup. Diagnostic only; not a release credential."
+  [{:keys [mapped-source admission artifact-path] :as options}]
+  (let [report (atom {:application-id requirements/application-id
+                      :requirements (zipmap candidate-requirements (repeat :not-examined))
+                      :authority :none :certificate :not-issued})
+        prepared (candidate-step! report :candidate/original-source
+                   (fn []
+                     (let [{:keys [source original] :as prepared} (prepare-backbone! options)]
+                       (swap! report assoc :source-fingerprint (:source-fingerprint original)
+                              :original-requirements (:requirements original))
+                       (require! (= (:catalog source) (get-in mapped-source [:inductive-source :catalog])) :mapped-catalog-mismatch)
+                       (require! (= (select-keys source [:target-map :publication-derivations])
+                                    (select-keys mapped-source [:target-map :publication-derivations])) :mapped-source-mismatch)
+                       (require! (= model/document-effects (:document-effects mapped-source)) :mapped-document-effects-mismatch)
+                       (require! (= (model/residual-assertion-derivations) (:residual-assertion-derivations mapped-source)) :mapped-residual-assertions-mismatch)
+                       prepared)))
+        proof (candidate-step! report :candidate/current-induction
+                #(induction/require-current-mapped-admission! admission mapped-source))
+        _ (swap! report assoc :conditional-induction
+                 (select-keys proof [:catalog-fingerprint :induction-fingerprint
+                                     :original-open-obligations :open-obligations :open-premises
+                                     :transaction-authority :runtime-induction-gating]))
+        {:keys [receipt bytes]} (candidate-step! report :candidate/browser-artifact
+                                  (fn []
+                                    (require! (string? artifact-path) :invalid-preparation-input)
+                                    (let [receipt (build/verify-generated-artifact! (:browser prepared) artifact-path)
+                                          bytes (Files/readAllBytes (.toPath (io/file artifact-path)))]
+                                      (require! (= (:artifact receipt) (descriptor bytes)
+                                                   (descriptor (.getBytes (String. bytes StandardCharsets/UTF_8) StandardCharsets/UTF_8))) :served-artifact-mismatch)
+                                      {:receipt receipt :bytes bytes})))
+        _ (swap! report assoc :artifact (:artifact receipt) :browser-stamp (:stamp receipt))
+        assembly (candidate-step! report :candidate/application-assembly
+                   #(authoring/require-application! requirements/application-id (:backbone prepared) artifact-path))]
+    {:prepared (assoc prepared :assembly assembly) :receipt receipt :bytes bytes
+     :report (assoc @report :status :selected-checks-passed-only)}))
+
 (defn start!
   "Start the selected Biff-owned Claim host using a built artifact and trusted
    physical executor, mapped source, admission, seed and access callbacks.
    Return the exact running system and selected installation observations."
-  [{:keys [mapped-source admission initializer authorize-request? may-read? may-claim? csrf-for
-           source-id xtdb-config worker-options observe! artifact-path] :as options}]
+  [{:keys [admission initializer authorize-request? may-read? may-claim? csrf-for
+           source-id xtdb-config worker-options observe!] :as options}]
   (require! (and (every? fn? [authorize-request? may-read? may-claim? csrf-for observe!])
                  (vector? initializer)) :invalid-host-input)
-  (let [prepared (prepare! options) {:keys [source assembly browser publication]} prepared
-        _ (require! (= (:catalog source) (get-in mapped-source [:inductive-source :catalog])) :mapped-catalog-mismatch)
-        _ (require! (= (select-keys source [:target-map :publication-derivations])
-                       (select-keys mapped-source [:target-map :publication-derivations])) :mapped-source-mismatch)
-        _ (require! (= model/document-effects (:document-effects mapped-source)) :mapped-document-effects-mismatch)
-        _ (require! (= (model/residual-assertion-derivations) (:residual-assertion-derivations mapped-source)) :mapped-residual-assertions-mismatch)
-        _ (induction/require-current-mapped-admission! admission mapped-source)
+  (let [{:keys [prepared receipt bytes report]} (prepare-candidate! options)
+        {:keys [assembly publication]} prepared
         checked (induction/check-mapped-initialization! admission initializer)
-        receipt (build/verify-generated-artifact! browser artifact-path)
-        bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
-        _ (require! (= (:artifact receipt) (descriptor bytes)
-                         (descriptor (.getBytes (String. bytes StandardCharsets/UTF_8) StandardCharsets/UTF_8))) :served-artifact-mismatch)
         scope (get-in prepared [:original :requirements :claim/reader :scope])
         resolve-id (fn [ctx _] (when (= (str "scope=" scope) (:query-string ctx)) scope))
         check-installation! (fn [system]
@@ -172,7 +221,7 @@
                 :assembled-fragments {:resolve-id resolve-id}
                 :assembled-sse {:resolve-id resolve-id :session-authorized? may-read? :sse-options {:keepalive-ms 50} :max-connections 6}}
         system (host/start! assembly (shell prepared may-read? may-claim? csrf-for bytes) config)]
-    {:system system :assembly assembly :browser-receipt receipt
+    {:system system :assembly assembly :browser-receipt receipt :candidate-report report
      :installation {:source-fingerprint (get-in prepared [:original :source-fingerprint])
                     :operation-summary (application/operation-summary (:operation-acquisition-assembly assembly))
                     :activation :checked-before-request-admission

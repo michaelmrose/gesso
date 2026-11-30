@@ -14812,3 +14812,33 @@ and was replaced by direct clojure.test/test-vars with original fixtures.
 Neither incomplete run counts as a pass. Shard, strict browser and
 independent formal qualifications remain open. Next: original v2982,
 source/proof/artifact candidate applicability and stale-build diagnosis.
+
+* v3043 — check runnable Claim candidate applicability
+
+Original roadmap v2982. Refactor the actual Claim boot's existing checks
+into a pre-provider candidate boundary. Preserve the source-derived
+original Claim requirements and distinguish original source, current
+conditional induction handles, browser artifact and application assembly.
+Require the same mapped catalog, effects, targets, publication and
+residual source; recheck the live issued mapped admission. Record the
+induction identity and retained original open obligations. Reuse the
+canonical artifact correspondence checker and compare captured bytes
+with the receipt and UTF-8 served representation. A different manifest
+or changed bytes identifies the browser-artifact requirement as stale;
+untested later requirements remain not examined. The original exception
+kind and data remain available. Startup consumes the checked preparation
+and returns the diagnostic, without granting authority or a certificate.
+
+Exact v3042 parent tree be0281ac856525e05704e32f40fec12a00de8fa8;
+supplied OpenJDK 25.0.2, Pacific TZ. Three focused namespaces (candidate,
+original Claim requirements, shared authoring): 5 tests / 89 assertions.
+Existing source-owned Claim startup test via direct test-vars: 1 / 81.
+Total 6 tests / 170 assertions, zero failures or errors, both exit 0.
+Adversarial cases use an independently recorded Reservation stamp over
+identical bytes, modified bytes, copied admission description and missing
+mapped targets; restored original artifact passes. The startup test runs
+actual Biff/XTDB with the recorded JVM fixture artifact, not a fresh
+advanced compiler build or Chromium. No new mathematical proof, full
+release-profile integration or full-suite qualification. Next: original
+v2983, compare actual installed handler, writer, source and served bytes
+against the selected candidate before public effects.
