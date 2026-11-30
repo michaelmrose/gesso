@@ -90,8 +90,9 @@ implemented observation contract is `:unsupported`. Implemented controls
 without observations remain incomplete (or missing if no receipt exists).
 A failed job or contradictory observation cannot qualify its control.
 
-The thirteen implemented contracts (two construction, two subject-admission,
-three physical authorization, four transaction/recovery and two paired startup controls) can produce `:passed` only for their named observed
+The fifteen implemented contracts (two construction, two subject-admission,
+three physical authorization, four transaction/recovery, two bounded model
+and two paired startup controls) can produce `:passed` only for their named observed
 scenarios, with evidence class `:tested`. The construction job checks the real Claim backbone and a valid smaller
 execution assembly at the same original-inventory preflight. Both reports
 retain the complete original inventory, including the explicitly unobserved
@@ -121,6 +122,14 @@ both submit/reconcile modes. It checks exact no-disclosure responses,
 actual disclosure callbacks, adapter/frame capture origins, unchanged
 retained rows and history, and no new construction, projection or
 submission. This is not a separate network or browser observation.
+The bounded job executes Recife/TLC on the original and deliberately mutated
+Claim catalogs at depth two. Its paired observations identify the current
+source, both catalog fingerprints, initial state, domains and ordered operation
+inventory, original checker success and actual mutant violation and trace.
+The collector replays the mutant trace with the shared bounded semantics,
+checks the source coordinate and transition fingerprint and requires the
+original guard to disable the failing step. The actual checker execution
+is a trusted observer premise; this is finite testing, not universal induction.
 The startup job emits both
 controls from its actual paired fixture, only after a successful observed
 run. Collection rechecks the current original source and browser manifest,
