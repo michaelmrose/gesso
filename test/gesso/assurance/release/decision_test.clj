@@ -529,3 +529,43 @@
       (is (= (when drift? {drift-phase :subject-diverged})
              (get-in report [:blockers :final-subjects])))
       (is (= :none (:release-authority report))))))
+
+(deftest frozen-release-intent-refuses-reduced-or-weakened-retries
+  (let [evaluate! (decision/freeze-intent! intent)
+        failed (evaluate! (with-run-gate
+                            (fn [{:keys [gate] :as args}]
+                              (if (= :candidate/negative (:id gate))
+                                {:status :failed}
+                                (passed-evidence args)))))
+        reduced (update-in intent [:gates :candidate] pop)
+        reduced-inventory #(update (inventory) :gates disj :candidate/negative)
+        calls (atom 0)
+        observe #(do (swap! calls inc) (reduced-inventory))]
+    (blocked-at failed :candidate :candidate/negative :failed)
+    (is (= intent (:frozen-intent failed)))
+    ;; A self-consistent smaller request is still the wrong original claim.
+    (is (= :selected-checks-passed-only
+           (:status (decision/assess! (assoc (options) :intent reduced
+                                            :discover! reduced-inventory)))))
+    (doseq [amended [reduced
+                     (assoc intent :profile-id :profile/weaker)
+                     (assoc-in intent [:gates :candidate 1 :expected-boundary]
+                               :boundary/weaker)
+                     (assoc-in intent [:gates :candidate 0 :allowed-premises]
+                               #{:premise/new})
+                     (assoc-in intent [:gates :candidate 0 :mechanism-version]
+                               "checker-v2")
+                     (assoc-in intent [:subjects :candidate] "new-candidate")]]
+      (is (= :frozen-intent-changed
+             (rejection #(evaluate! (assoc (options) :intent amended
+                                           :discover! observe))))))
+    (is (zero? @calls))
+    (let [drift (evaluate! (assoc (options) :discover! reduced-inventory))]
+      (is (= :blocked (:status drift)))
+      (is (= #{:candidate/negative} (get-in drift [:initial-inventory :missing-gates])))
+      (is (= intent (:frozen-intent drift))))
+    (let [repaired (evaluate! (options))]
+      (is (= :selected-checks-passed-only (:status repaired)))
+      (is (= (:required-gates failed) (:required-gates repaired)))
+      (is (= intent (:frozen-intent repaired)))
+      (is (= :none (:release-authority repaired))))))

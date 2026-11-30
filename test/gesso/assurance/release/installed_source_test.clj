@@ -150,6 +150,14 @@
                (:status first-report) (:status second-report)))
         (is (= (:observed-http-routes first-report)
                (:observed-http-routes second-report)))
+        (let [first-intent (get-in first-report [:release-diagnostic :frozen-intent])
+              second-intent (get-in second-report [:release-diagnostic :frozen-intent])]
+          (is (map? first-intent))
+          (is (= first-intent second-intent))
+          (is (= #{:candidate :installation :activation :completion}
+                 (set (keys (:gates first-intent)))))
+          (is (= 9 (count (mapcat val (:gates first-intent)))))
+          (is (= :blocked (get-in second-report [:release-diagnostic :status]))))
         (no-authority! second-report)
         (is (true? (:conditional? second-report))))
       (finally (clean! s instance)))))

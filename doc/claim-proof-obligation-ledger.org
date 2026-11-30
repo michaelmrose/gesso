@@ -14779,3 +14779,36 @@ actual dispatch and end-to-end selected-profile qualification required
 by original v2980 remain open. No new formal, browser or full-suite
 qualification; separate XTDB investigation unchanged. Next: original
 v2981, freeze release intent and its original evidence requirements.
+
+* v3042 — freeze original release intent across assessments
+
+Original roadmap v2981. Retain the complete validated intent in a
+host-owned diagnostic evaluator before any gate execution. Refuse an
+amended request before invoking callbacks, including a consistent reduced
+inventory, changed profile, weakened rejection boundary, expanded premises,
+changed checker version or changed subject. Reevaluate the original request
+and independent source inventory on every attempt. Preserve the original
+intent in the report; a repaired attempt retains the failed gate rather
+than removing it. The standalone stateless evaluator remains available for
+independent diagnostic scopes and grants no authority.
+
+The existing selected installed-source Biff host freezes its local intent
+at issuance, before startup. Repeated real loopback HTTP assessments retain
+all nine local gates across the four phases. Activation and completion
+remain unqualified. This is process-local retention by the owning host,
+not a persistent authenticated release intent or a new credential. The
+local installed-source scope is not the complete runnable Claim release
+profile; integration with that broader host and original evidence is
+still required.
+
+Exact v3041 parent tree 67b70586bb6356e78e638e1d2f2810b2f2bf94c9;
+supplied OpenJDK 25.0.2, Pacific TZ. Decision namespace: 20 tests / 674
+assertions; operation-source namespace: 12 / 274; focused installed-source
+repeated-qualification test with real Biff/XTDB fixture: 1 / 17. Total
+33 tests / 965 assertions, zero failures or errors, exit 0 for each.
+The broader installed-source invocation was stopped to limit scope; an
+initial single-var runner invocation discovered missing optional Recife
+and was replaced by direct clojure.test/test-vars with original fixtures.
+Neither incomplete run counts as a pass. Shard, strict browser and
+independent formal qualifications remain open. Next: original v2982,
+source/proof/artifact candidate applicability and stale-build diagnosis.

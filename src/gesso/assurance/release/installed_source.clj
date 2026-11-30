@@ -423,7 +423,8 @@
         generation (atom nil)
         route-ids (atom nil)
         local-intent (local-intent source-report
-                                   (str "local-http/" (java.util.UUID/randomUUID)))]
+                                   (str "local-http/" (java.util.UUID/randomUUID)))
+        evaluate-release! (decision/freeze-intent! local-intent)]
     (letfn [(complete-claimed-stop! []
               ;; Only the thread that owns the published :stopping claim
               ;; invokes original physical cleanup. Never retain monitor
@@ -715,7 +716,7 @@
                                                 {:status :failed}))
                                             :else {:status :unsupported}))
                                         :else {:status :unsupported})))
-                        evaluated (decision/assess!
+                        evaluated (evaluate-release!
                                    {:intent local-intent
                                     :discover! discover!
                                     :subject! subject!

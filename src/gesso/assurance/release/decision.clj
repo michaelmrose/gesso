@@ -361,3 +361,21 @@
        :activation-eligibility :not-issued
        :completion-claim :not-issued
        :runtime-effect-permission :none})))
+
+(defn freeze-intent!
+  "Capture the complete original intent before evaluation. The owning host
+   retains this diagnostic evaluator across attempts; it must not recreate
+   it from an amended request after failure. Each attempt still observes the
+   original source inventory and subjects afresh through assess!. This is
+   process-local scope retention, not authenticated release authority."
+  [original]
+  (let [frozen (check-intent! original)]
+    (fn [options]
+      (let [requested (check-intent! (:intent options))]
+        (when-not (= frozen requested)
+          (reject! :frozen-intent-changed
+                   {:changed-fields (into #{} (filter #(not= (get frozen %)
+                                                             (get requested %)))
+                                          intent-fields)}))
+        (assoc (assess! (assoc options :intent original))
+               :frozen-intent original)))))
