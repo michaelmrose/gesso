@@ -15414,3 +15414,46 @@ or whole-project gates; no strict browser adoption evidence, no proof
 of compiler correctness, no general mathematical or physical transfer.
 No general CLM-R2 condition discharged; all 39 remain open. Next:
 original v2997, bounded single-node load/fault and recovery qualification.
+
+* v3058 — bounded backlog and slow-reader recovery qualification
+
+Original roadmap v2997. New bounded-backlog-test uses the actual embedded
+XTDB provider, atomic request/outbox seed, synchronous worker cycle and
+Live source, without substituting delivery functions. Nine distinct
+pending intents and nine claimed request rows. One unread broadcast tap
+and one consuming tap; active-consumer cap two, unresolved puts per
+consumer cap two, error retention cap eight, coalescing disabled. Three
+one-item cycles leave respectively eight, seven and six pending rows;
+observed outstanding source puts one, two and zero. The third notice
+retires the slow tap exactly once (recorded limit two) while the healthy
+tap receives every selected notice. Close the healthy tap, acknowledge
+three more intents without readers, rejoin a fresh tap, acquire all nine
+current request rows directly from XTDB, and receive the three subsequent
+notices in order. Three-item maximum cycle budget, nine distinct durable
+receipt IDs, zero pending or leased rows at the final cut, empty eligible
+discovery and zero processed on another cycle. Nine accepted notices, one
+retirement, zero active consumers and unresolved puts after closure.
+This is source-level retirement and rejoin, not a physical slow HTTP
+socket, DOM adoption, installed Claim writer admission or process crash.
+Synchronous dispatch does not exercise async dispatcher queue saturation;
+no heap, throughput, sustained-load or wall-clock bound established.
+
+Exact v3057 parent 4b1ef35515643489911800037c8e6b854a392a41,
+reconstructed from v3053 archive with three changed paths; indexed tree
+9bbc8bcaa35fb5326d4bdddf94e49b01c7bd766b verified before edits. Supplied
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath:
+- bounded-backlog-test: 1 test / 46 assertions.
+- client-capacity-test, source-test, outbox.cycle-test: 111 / 1200.
+- http-test real-http-client-disconnect-releases-sse-capacity-test,
+  real-http-sse-active-capacity-returns-503-without-eviction-test,
+  real-http-source-consumer-capacity-is-authorized-and-recovers-test,
+  disconnected-retry-default-batch-is-bounded-test; http-fragment-test
+  assembled-streams-share-capacity-and-use-original-model-policy:
+  5 / 197, independently exercised HTTP and cleanup capacity cases.
+An initial HTTP selection had invalid reader syntax, exit 1 before tests;
+corrected with explicit resolved test vars. All three successful runners
+exit 0, total 117 tests / 1443 assertions, zero failures/errors.
+No production changes. No combined installed HTTP backlog experiment,
+strict browser qualification, full Ygg suite or general proof discharge.
+All 39 general CLM-R2 conditions remain open. Next: original v2998,
+whole-project and selected opt-in qualification subject to actual gates.
