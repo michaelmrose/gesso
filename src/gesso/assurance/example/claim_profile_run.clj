@@ -207,6 +207,39 @@
            :gate-report (report/report! run correlation control-markers)
            :attempt-input input :run run)))
 
+(defn execution-summary
+  "Describe selected-control success independently of the original full
+   profile. Only called on the trusted collector's evaluated result."
+  [run result]
+  (let [{:keys [jobs observers selection-status]} (get-in run [:plan :selection])
+        selected (into #{} (mapcat :controls) jobs)
+        gate-report (:gate-report result)
+        gates (:gates gate-report)
+        all-passed? (and (= :pass (:shard-overall result))
+                         (= :exits-correlated (:status result))
+                         (seq jobs)
+                         (every? #(= :passed (get-in % [:receipt :status])) (vals (:jobs result))))
+        job-blockers (into #{} (keep (fn [{:keys [id lane controls]}]
+                                       (when (or (empty? controls)
+                                                 (= :unavailable (get-in observers [lane :status]))) id))) jobs)
+        control-blockers (into #{} (remove #(= :passed (get-in gates [% :status]))) selected)
+        narrow? (and all-passed? (seq selected) (empty? job-blockers) (empty? control-blockers))
+        strict? (and all-passed? (= :ready-to-dispatch selection-status)
+                     (= :selected-checks-passed-only (:status gate-report)))]
+    {:scope :selected-control-diagnostic
+     :selected-controls selected :original-controls (:required-gates gate-report)
+     :unselected-controls (set/difference (:required-gates gate-report) selected)
+     :job-blockers job-blockers :control-blockers control-blockers
+     :observer-blockers (into (sorted-map) (remove (fn [[_ row]] (= :available (:status row)))) observers)
+     :narrow-status (if narrow? :passed :blocked)
+     :strict-status (if strict? :passed :blocked)
+     :qualification :not-performed :authority :none :certificate :not-issued}))
+
+(defn dispatch-exit-code [mode result]
+  (if (= :passed (get-in result [:execution-summary
+                                (case mode "dispatch" :strict-status
+                                           "dispatch-narrow" :narrow-status)])) 0 1))
+
 (defn- read-file! [f]
   (when-not (Files/isRegularFile (.toPath (io/file f)) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
     (reject! :unsafe-run-file {:file (str f)}))
@@ -258,9 +291,10 @@
                                                          :else acc)) {:exits [] :controls []} (line-seq reader))]))) receipts))
         markers (into {} (map (fn [[id row]] [id (:exits row)])) observations)
         control-markers (into {} (map (fn [[id row]] [id (:controls row)])) observations)]
-    (assoc (evaluate-attempt! run root {:manifest manifest :receipts receipts
-                                       :exit-markers markers :control-markers control-markers})
-           :shard-overall (:overall report) :shard-unpublished (:unpublished report))))
+    (let [result (assoc (evaluate-attempt! run root {:manifest manifest :receipts receipts
+                                                    :exit-markers markers :control-markers control-markers})
+                        :shard-overall (:overall report) :shard-unpublished (:unpublished report))]
+      (assoc result :execution-summary (execution-summary run result)))))
 
 (defn- process! [root argv]
   (let [exit (.waitFor (.start (doto (ProcessBuilder. ^java.util.List argv)
@@ -298,7 +332,7 @@
         (finally (Files/deleteIfExists tmp))))))
 
 (defn -main [& [mode arg extra fourth & trailing]]
-  (when (or (seq trailing) (and fourth (not= "dispatch" mode))) (reject! :usage))
+  (when (or (seq trailing) (and fourth (not (#{"dispatch" "dispatch-narrow"} mode)))) (reject! :usage))
   (let [root (.getCanonicalPath (io/file "."))]
     (binding [*print-length* nil *print-level* nil]
       (case mode
@@ -308,13 +342,11 @@
                      (let [run (read-file! arg)]
                        (verify-observation! (:binding run) root)
                        (prn (shard-config! run root))))
-        "dispatch" (do (when-not (and arg extra fourth) (reject! :usage))
-                       (let [result (dispatch! (read-file! arg) root extra fourth)]
-                         (prn result) (flush)
-                         (when-not (and (= :pass (:shard-overall result))
-                                        (= :exits-correlated (:status result))
-                                        (= :selected-checks-passed-only (get-in result [:gate-report :status])))
-                           (System/exit 1))))
+        ("dispatch" "dispatch-narrow")
+        (do (when-not (and arg extra fourth) (reject! :usage))
+            (let [result (dispatch! (read-file! arg) root extra fourth)]
+              (prn result) (flush)
+              (when-not (zero? (dispatch-exit-code mode result)) (System/exit 1))))
         "collect" (do (when-not (and arg extra) (reject! :usage))
                       (prn (collect! (read-file! arg) root extra)))
         "job" (do (when (or (nil? arg) extra) (reject! :usage))

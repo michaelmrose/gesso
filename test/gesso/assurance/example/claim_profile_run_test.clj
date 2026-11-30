@@ -277,3 +277,58 @@
           c (run/correlate! r root m [] {})
           report (report/report! r c {})]
       (is (= :unavailable (get-in report [:gates positive :status]))))))
+
+(deftest narrow-diagnostic-pass-never-shrinks-strict-profile
+  (let [job-id :claim-job/subject-admission
+        positive :claim-control/current-subject negative :claim-control/crossed-handle
+        browser :claim-control/strict-browser-settlement
+        unavailable {:status :unavailable :reason "Chromium cannot navigate in this environment"}
+        narrow-request (assoc request :selected-job-ids #{job-id}
+                              :observers {:jvm {:status :available} :chromium unavailable})
+        bind #(run/bind-run! (selection/freeze! %) run-id revision (run/environment))
+        r (bind narrow-request)
+        actual (atom [])
+        _ (with-redefs [controls/emit! (fn [& args]
+                                        (swap! actual conj (apply controls/observation
+                                                                  {:binding (:binding r) :job-id job-id} args)))]
+            (admission-test/observe-original-claim-subject-admission))
+        m (manifest r) j (first (:jobs m))
+        result (fn [observations exit overall]
+                 (let [evaluated (assoc (run/evaluate-attempt! r root
+                                         {:manifest m :receipts [(receipt m j exit)]
+                                          :exit-markers {(:id j) [(marker r j exit)]}
+                                          :control-markers {(:id j) observations}})
+                                        :shard-overall overall)]
+                   (assoc evaluated :execution-summary (run/execution-summary r evaluated))))
+        passed (result @actual 0 :pass)
+        summary (:execution-summary passed)]
+    (is (= :passed (:narrow-status summary)))
+    (is (= :blocked (:strict-status summary)))
+    (is (= #{positive negative} (:selected-controls summary)))
+    (is (= 21 (count (:original-controls summary))))
+    (is (= 19 (count (:unselected-controls summary))))
+    (is (= unavailable (get-in summary [:observer-blockers :chromium])))
+    (is (= 0 (run/dispatch-exit-code "dispatch-narrow" passed)))
+    (is (= 1 (run/dispatch-exit-code "dispatch" passed)))
+    (is (= :blocked (get-in passed [:gate-report :status])))
+    (is (= :not-issued (:certificate summary)))
+    (is (= :none (:authority summary)))
+    (is (= :not-performed (:qualification summary)))
+    (doseq [bad [(result [] 0 :pass) (result [(first @actual)] 0 :pass)
+                 (result @actual 1 :fail) (result @actual 0 :incomplete)]]
+      (is (= :blocked (get-in bad [:execution-summary :narrow-status])))
+      (is (= 1 (run/dispatch-exit-code "dispatch-narrow" bad))))
+    (let [strict (bind (-> narrow-request (dissoc :selected-job-ids)
+                           (assoc :artifact-path "target/claim.js")))
+          m (manifest strict)
+          evaluated (assoc (run/evaluate-attempt! strict root {:manifest m :receipts []
+                                                               :exit-markers {} :control-markers {}})
+                           :shard-overall :incomplete)
+          summary (run/execution-summary strict evaluated)]
+      (is (= 21 (count (:original-controls summary))))
+      (is (= :blocked (:strict-status summary) (:narrow-status summary)))
+      (is (= :unavailable (get-in evaluated [:gate-report :gates browser :status])))
+      (is (= unavailable (get-in summary [:observer-blockers :chromium])))
+      (is (contains? (:job-blockers summary) :claim-job/browser-matrix))
+      (is (contains? (:job-blockers summary) :claim-job/browser-framework))
+      (is (contains? (:control-blockers summary) browser)))))

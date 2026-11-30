@@ -14747,3 +14747,35 @@ observations in a bounded fixture; Shard execution and the actual retry
 CLI invocation remain unqualified. Babashka task discovery succeeds.
 Browser, independent formal qualification and XTDB investigation unchanged.
 Next: original v2980, selected-profile end-to-end qualification.
+
+* v3041 — distinguish narrow execution from strict qualification
+
+Original roadmap v2980, local diagnostic portion. Keep the complete 21
+original control inventory in the gate report. The collector now reports
+separate narrow and strict statuses, selected and unselected controls,
+blocked jobs and controls and original observer availability reasons.
+Narrow diagnostic success requires correlated passing selected jobs,
+nonempty original control mappings and matching selected observations;
+no unavailable selected observer can pass. Strict dispatch still requires
+all original gates and all mandatory lanes/observer declarations. Expose
+an explicitly named assurance:run-narrow-shard task; neither exit status
+issues admission, qualification, a certificate or runtime authority.
+
+The regression observes actual nominal subject admission and crossed
+handle refusal in the test process, with constructed Shard manifests,
+receipts and exit markers. Two selected controls pass, 19 remain outside
+the selection, and strict remains blocked. Removing either observation,
+a failed child or incomplete supervisor result prevents narrow success.
+Full selection with the reported unavailable Chromium lane preserves
+all 21 controls, including unavailable browser settlement and the
+original reason. These are fixture results, not a new browser probe.
+Document both command paths in doc/claim-profile-selection.md.
+
+Exact v3040 parent tree e2f95837bbe837f3fc2a009b8bcf1a841a17253f;
+supplied OpenJDK 25.0.2, Pacific TZ. Three focused namespaces (run, retry,
+compare): 20 tests / 235 assertions, zero failures or errors, exit 0.
+Babashka task discovery succeeds. Shard and Ygg unavailable locally;
+actual dispatch and end-to-end selected-profile qualification required
+by original v2980 remain open. No new formal, browser or full-suite
+qualification; separate XTDB investigation unchanged. Next: original
+v2981, freeze release intent and its original evidence requirements.

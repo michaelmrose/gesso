@@ -86,8 +86,13 @@
    :task (apply shell "clojure" "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "dispatch" *command-line-args*)}
 
+  assurance:run-narrow-shard
+  {:doc "Run selected Claim controls via Shard; narrow diagnostic success is not qualification."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-run" "dispatch-narrow" *command-line-args*)}
+
   assurance:collect
-  {:doc "Correlate a stopped standalone Shard run, without evaluating controls."
+  {:doc "Correlate a stopped standalone Shard run and evaluate original controls."
    :task (apply shell "clojure" "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "collect" *command-line-args*)}
 

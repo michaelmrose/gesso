@@ -122,3 +122,39 @@ operation `:request/claim`, both target IDs, `[:control :target-id]`, and
 `:boundary/claim-view`, with a repair hint. This is an actual server-side
 construction refusal, not a browser-adoption observation; it does not
 satisfy the browser gate.
+
+## Narrow diagnostic versus strict profile
+
+For a narrow subject-admission diagnostic, freeze this request:
+
+```clojure
+{:profile-id :claim-profile/selected-qualification-v1
+ :selected-job-ids #{:claim-job/subject-admission}
+ :observers {:jvm {:status :available}
+             :chromium {:status :unavailable
+                        :reason "Browser observer unavailable in this checkout"}}}
+```
+
+Use the same plan/bind steps and a fresh basket:
+
+```sh
+bb assurance:run-narrow-shard /tmp/claim-run.edn /path/to/independent-checkout /tmp/new-claim-run
+```
+
+The narrow command requires a passing Shard report, correlated successful
+exits for all selected jobs, a nonempty mapped control set for every selected
+job and a passing observation for every selected control. A selected job
+with no original controls or an unavailable selected observer blocks it.
+The existing strict command still requires the entire original profile and
+all required observer lanes. The collected `:execution-summary` reports
+both statuses, selected and original controls, unselected controls and
+observer reasons. In particular, two passing admission controls can give
+narrow diagnostic exit 0 while all 21 original controls remain required,
+19 are unselected and strict exit is 1. Neither result issues a certificate,
+qualifies an application or permits a protected effect. An unavailable
+browser is a reported blocker, not a passed or omitted strict requirement.
+
+The diagnostic exit distinction and missing-browser report have local
+fixture regression coverage. Actual Shard dispatch remains to be exercised
+in a Ygg-capable checkout; this example is a procedure, not a recorded
+successful Shard run.
