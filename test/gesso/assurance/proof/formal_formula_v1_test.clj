@@ -426,14 +426,16 @@
         start (str/index-of source "theorem step_sound ")
         prefix (subs source 0 start)
         suffix (subs source start)
-        branches (re-seq #"(?m)^  \| (\w+).*" suffix)]
+        section (first (str/split suffix #"\n\n" 2))
+        branches (re-seq #"(?m)^  \| (\w+).*" section)]
     (is (= fixture/s0-cases (mapv second branches)))
     (is (= 7 (count branches) (count (distinct (map second branches)))))
     (doseq [[line constructor] branches]
       (let [mutant (fixture/omit-s0-case! source constructor)]
         (is (= (str prefix (str/replace suffix (str line "\n") "")) mutant) constructor)
         (is (= (remove #{constructor} fixture/s0-cases)
-               (map second (re-seq #"(?m)^  \| (\w+).*" (subs mutant start)))) constructor)))
+               (map second (re-seq #"(?m)^  \| (\w+).*"
+                                   (first (str/split (subs mutant start) #"\n\n" 2))))) constructor)))
     (is (thrown? clojure.lang.ExceptionInfo (fixture/omit-s0-case! source "unknown")))
     (is (thrown? clojure.lang.ExceptionInfo (fixture/omit-s0-case! prefix "premise")))
     (is (thrown? clojure.lang.ExceptionInfo
@@ -532,3 +534,47 @@
     (is (= :unknown-premise (:reason (reject (assoc-in source [:steps 1 :premise] :premise/absent)))))
     (is (= :unknown-or-forward-step
            (:reason (reject (assoc-in source [:steps 2 :from 1] :step/select)))))))
+
+(deftest prefix-truth-depends-on-inherited-names-not-the-whole-environment
+  (let [disjunction [:or a b]
+        joined [:and disjunction b]
+        first-line {:id :step/a :rule :premise :premise :premise/a :conclusion a}
+        second-line {:id :step/or :rule :disjunction-introduction
+                     :from [:step/a] :index 0 :conclusion disjunction}
+        third-line {:id :step/b :rule :premise :premise :premise/b :conclusion b}
+        final-line {:id :step/join :rule :conjunction-introduction
+                    :from [:step/or :step/b] :conclusion joined}
+        source {:subject {:kind :operation :id :example/prefix-extension
+                          :interface {:operation :example/prefix-extension}}
+                :variables {:result/a {:type :integer} :result/b {:type :integer}}
+                :premises {:premise/a a :premise/b b}
+                :steps [first-line second-line third-line final-line] :goal joined}
+        prefix (-> source (update :premises dissoc :premise/b)
+                   (assoc :steps [first-line second-line] :goal disjunction))
+        prefix-result (kernel/check-derivation! prefix)
+        full-result (kernel/check-derivation! source)
+        reject (fn [candidate]
+                 (try (kernel/check-derivation! candidate) nil
+                      (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+    (is (= #{:premise/a} (:open-premises prefix-result)))
+    (is (= #{:premise/a :premise/b} (:open-premises full-result)))
+    (is (= :none (:authority prefix-result) (:authority full-result)))
+    (is (= :entails (:result (reference/enumerate-entailment! (:premises prefix) disjunction))))
+    (is (= :entails (:result (reference/enumerate-entailment! (:premises source) joined))))
+    ;; A valuation can satisfy every inherited name of the earlier line
+    ;; while failing a later premise. The earlier conclusion must be true,
+    ;; not merely vacuously entailed by the full environment.
+    (doseq [x [false true] y [false true]
+            :let [valuation {p x q y}]]
+      (when x
+        (is (true? (reference/truth-at! disjunction valuation))))
+      (when (and x y)
+        (is (true? (reference/truth-at! joined valuation)))))
+    (is (true? (reference/truth-at! disjunction {p true q false})))
+    (is (false? (reference/truth-at! joined {p true q false})))
+    (is (= :counterexample (:result (reference/enumerate-entailment! (:premises prefix) joined))))
+    (is (= :unused-premises (reject (assoc prefix :premises (:premises source)))))
+    (is (= :unknown-or-forward-step (reject (assoc source :steps
+                                                   [first-line second-line final-line third-line]))))
+    (is (= :invalid-conjunction-introduction
+           (reject (assoc-in source [:steps 3 :from] [:step/or :step/or]))))))

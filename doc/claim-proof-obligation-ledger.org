@@ -14038,3 +14038,27 @@ Independent Lean and pinned Ansatz remain unavailable; formal definitions
 and examples are unchecked. No production/admission changes or proof
 promotion. Prefix soundness and induction, S0 qualification, S2–S4,
 full Ygg and browser qualification remain open.
+
+* v3014 — construct inherited-premise prefix extension soundness
+
+Resume deferred v2953. Define TrackedLineSound using only inherited
+named premises. Candidate lookup and resolution membership lemmas
+connect exact ordered references to the checked prefix; inherited-source
+satisfaction restricts the new line's assumption union to each selected
+predecessor. The prefix_extension_sound candidate uses prior line
+soundness to establish source truth, applies step_sound in the empty
+environment for non-premise rules, and uses the exact named binding for
+a direct premise. Induction over the entire prefix remains for v2954.
+The JVM control distinguishes true earlier conclusions under a partial
+premise environment from vacuous entailment under the full environment;
+it also rejects unused premises, forward references and wrong sources.
+Scope S0 constructor counting to its theorem rather than subsequent
+S1 proof cases, retaining exact mutation checks. On reconstructed v3013
+tree 4341fd5398c86353711e02a8266d9f4e55d01acd, supplied OpenJDK 25.0.2
+and Pacific TZ, the six formal fixture, kernel, propositional kernel
+correspondence, normalization, rule schema and S0 qualification test
+namespaces pass 137 tests / 6672 assertions, zero failures/errors, exit 0.
+Independent Lean and pinned Ansatz checking remain unavailable; these
+lemmas and formal examples are unchecked. No new axioms, production or
+admission changes or proof promotion. S0 qualification, S1 induction,
+S2–S4, full Ygg and physical browser qualification remain open.

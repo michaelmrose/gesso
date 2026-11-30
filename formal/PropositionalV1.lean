@@ -547,4 +547,114 @@ theorem step_sound (Γ : PremiseEnv) {sources : List Formula} {goal : Formula}
   | implicationElimination p q => exact implication_elimination_sound Γ p q
   | disjunctionIntroduction p q rest i => exact disjunction_introduction_sound Γ p q rest i
 
+-- S1 prefix extension: truth is conditional only on the names inherited
+-- by the line, not on satisfaction of unrelated declared assumptions.
+def SatisfiesInherited (Γ : PremiseEnv) (v : Valuation) (names : List Nat) : Prop :=
+  ∀ id p, id ∈ names → Γ id = some p → eval v p = true
+
+def TrackedLineSound (Γ : PremiseEnv) (entry : TrackedLine) : Prop :=
+  ∀ v, SatisfiesInherited Γ v entry.inherited → eval v entry.line.conclusion = true
+
+theorem lookupTracked_member (prefix : List TrackedLine) (id : Nat)
+    (entry : TrackedLine) (found : lookupTracked prefix id = some entry) :
+    entry ∈ prefix := by
+  induction prefix with
+  | nil => simp [lookupTracked] at found
+  | cons first rest ih =>
+    by_cases same : first.line.id = id
+    · simp [lookupTracked, same] at found
+      subst entry
+      exact List.mem_cons_self
+    · have later : lookupTracked rest id = some entry := by
+        simpa [lookupTracked, same] using found
+      exact List.mem_cons_of_mem first (ih later)
+
+theorem resolveTracked_members (prefix : List TrackedLine) (ids : List Nat)
+    (sources : List TrackedLine) (resolved : resolveTracked prefix ids = some sources) :
+    ∀ entry ∈ sources, entry ∈ prefix := by
+  induction ids generalizing sources with
+  | nil =>
+    simp [resolveTracked] at resolved
+    subst sources
+    intro entry member
+    cases member
+  | cons id rest ih =>
+    cases found : lookupTracked prefix id with
+    | none => simp [resolveTracked, found] at resolved
+    | some first =>
+      cases later : resolveTracked prefix rest with
+      | none => simp [resolveTracked, found, later] at resolved
+      | some tail =>
+        simp [resolveTracked, found, later] at resolved
+        subst sources
+        intro entry member
+        simp only [List.mem_cons] at member
+        rcases member with equal | member
+        · subst entry
+          exact lookupTracked_member prefix id first found
+        · exact ih tail later entry member
+
+-- The predecessor's assumptions are a subset of the new line's union.
+theorem inherited_source_member (direct : Option Nat) (sources : List TrackedLine)
+    (source : TrackedLine) (member : source ∈ sources) (id : Nat)
+    (used : id ∈ source.inherited) : id ∈ inheritedNames direct sources := by
+  unfold inheritedNames
+  exact List.mem_append.mpr (Or.inr (List.mem_flatMap.mpr ⟨source, member, used⟩))
+
+theorem inherited_source_satisfied (Γ : PremiseEnv) (v : Valuation)
+    (direct : Option Nat) (sources : List TrackedLine) (source : TrackedLine)
+    (member : source ∈ sources)
+    (satisfied : SatisfiesInherited Γ v (inheritedNames direct sources)) :
+    SatisfiesInherited Γ v source.inherited := by
+  intro id p used found
+  exact satisfied id p (inherited_source_member direct sources source member id used) found
+
+-- Induction over the checked prefix will supply priorSound in S1's next
+-- theorem. No truth of a later, unreferenced or unrelated premise is needed.
+theorem prefix_extension_sound (Γ : PremiseEnv) (prefix : List TrackedLine)
+    (entry : TrackedLine) (sources : List TrackedLine)
+    (priorSound : ∀ source ∈ prefix, TrackedLineSound Γ source)
+    (resolved : resolveTracked prefix entry.line.references = some sources)
+    (localStep : ExactLocalStep Γ entry.direct
+      (sources.map (fun source => source.line.conclusion)) entry.line.conclusion)
+    (inherited : entry.inherited = inheritedNames entry.direct sources) :
+    TrackedLineSound Γ entry := by
+  intro v satisfied
+  rw [inherited] at satisfied
+  have sourceTruth : SatisfiesSources v (sources.map (fun source => source.line.conclusion)) := by
+    intro p member
+    obtain ⟨source, inSources, equal⟩ := List.mem_map.mp member
+    rw [← equal]
+    exact priorSound source (resolveTracked_members prefix entry.line.references sources
+      resolved source inSources) v
+      (inherited_source_satisfied Γ v entry.direct sources source inSources satisfied)
+  cases directEq : entry.direct
+  case none =>
+    have step : Step (fun _ => none) (sources.map (fun source => source.line.conclusion))
+        entry.line.conclusion := by simpa [ExactLocalStep, directEq] using localStep
+    exact step_sound (fun _ => none) step v (by intro id p found; cases found) sourceTruth
+  case some id =>
+    have direct : sources.map (fun source => source.line.conclusion) = [] ∧
+        Γ id = some entry.line.conclusion := by
+      simpa [ExactLocalStep, directEq] using localStep
+    exact satisfied id entry.line.conclusion (by simp [inheritedNames, directEq]) direct.2
+
+-- A false, unrelated binding does not invalidate the inherited premise.
+private def splitEnv : PremiseEnv := fun id =>
+  if id = 4 then some (.atom 0) else if id = 5 then some (.atom 1) else none
+
+example : SatisfiesInherited splitEnv (fun i => i == 0) [4] := by
+  intro id p member found
+  simp at member
+  subst id
+  simp [splitEnv] at found
+  subst p
+  rfl
+
+example : ¬ SatisfiesPremises (fun i => i == 0) splitEnv := by
+  intro satisfied
+  have impossible := satisfied 5 (.atom 1) rfl
+  change false = true at impossible
+  cases impossible
+
 end Gesso.PropositionalV1
