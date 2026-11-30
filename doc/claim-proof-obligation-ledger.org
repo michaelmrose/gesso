@@ -14396,3 +14396,27 @@ six focused namespaces pass 22 tests / 337 assertions, zero failures or
 errors, exit 0. Full Ygg, independent formal checking, physical mutated
 writer and browser qualification are outside this run. Next: original
 v2967, shared Typed Clojure admission and dependency boundary.
+
+* v3028 — exercise shared admission with crossed operation handles
+
+Original roadmap v2967. Use both original catalogs at the same application
+closure and operation-interface entry. The existing Typed Clojure gates
+check the shared nominal admission, dependency and interface boundaries;
+append the new application runtime regression to test:typed after those
+checks. Genuine Claim, Reserve and Release operation source handles have
+the same nominal class, so reject crossing by exact subject identity, not
+by pretending static type discrimination suffices. Test Claim to Release,
+Release to Claim, and Reserve to Release with the original node subject,
+ID and edges unchanged. The admission consumer, fresh application closure,
+current closure and both interface consumers reject :wrong-subject; the
+unmodified source remains usable. No new authority or proof is claimed.
+
+On exact v3027 tree fb02458856886e792161346b6ee7ba11e64cc27b, supplied
+OpenJDK 25.0.2 and Pacific TZ, new test passes 1 test / 55 assertions;
+five focused namespaces pass 58 tests / 1328 assertions, zero failures
+or errors, exit 0. bb.edn task placement verified by reading EDN. Pinned
+Typed Clojure 1.4.0 is absent from the supplied offline classpath; direct
+checker invocation fails loading typed/clojure, and Clojars DNS is
+unavailable. Static lane remains unqualified; no skipped checker is
+counted as passing. Full Ygg, independent proof and browser not run.
+Next: original v2968, bounded Recife/TLC source-derived counterexample.

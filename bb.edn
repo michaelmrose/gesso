@@ -94,7 +94,11 @@
      (shell "clojure" "-M:typed" "-m"
             "gesso.assurance.typed-application-writer-coverage-check")
      (shell "clojure" "-M:typed" "-m"
-            "gesso.assurance.typed-application-assurance-report-check"))}
+            "gesso.assurance.typed-application-assurance-report-check")
+     ;; Same nominal class does not establish subject identity. Exercise the
+     ;; shared source-bound consumers with the original application catalogs.
+     (shell "clojure" "-M:test" "-n"
+            "gesso.assurance.example.shared-admission-boundary-test"))}
 
   test:jvm
   {:doc "Run all JVM tests; use -n N to distribute JVM namespaces with Shard. Included by `bb test`."
