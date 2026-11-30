@@ -1252,6 +1252,84 @@
             result)
           (finally (future-cancel pending)))))))
 
+(def ^:dynamic *fail-after-claim-installation* false)
+
+(defn- fail-after-claim-installation! [options]
+  (let [start host/start!
+        captured (atom nil)
+        failure (ex-info "Injected post-installation failure" {:reason :fixture-activation-failure})
+        tables (into #{:gesso_commands :request_assignments :gesso_transition_evidence
+                       :gesso_live_outbox} (map second) (:initializer options))
+        result (with-redefs [host/start!
+                             (fn [assembly delegate config]
+                               (let [check! (:pre-traffic-check! config)]
+                                 (start assembly delegate
+                                        (assoc config :pre-traffic-check!
+                                               (fn [system]
+                                                 (is (true? (check! system)))
+                                                 (let [node (:xtdb/connectable system)
+                                                       token (live-xtdb/current-submission-policy-token node)
+                                                       worker (get system managed/handle-key)
+                                                       listener (get system host/listener-key)
+                                                       root (writer-policy/activated-policy-root node (:admission options) token)]
+                                                   (reset! captured {:system system :node node :token token
+                                                                     :root root :rows (selected-rows node tables)
+                                                                     :tables tables})
+                                                   (is (some? root))
+                                                   (is (= :open (:phase (live-xtdb/owned-submission-policy-state node token))))
+                                                   (is (= :waiting-for-activation (:status (await-worker-state! worker #(= :waiting-for-activation (:status %))))))
+                                                   (is (zero? (:cycles (lifecycle/status worker))))
+                                                   (is (= 503 (:status ((:biff.ring/handler system)
+                                                                       {:request-method :post :uri "/operations/request/claim"}))))
+                                                   (with-open [client (HttpClient/newHttpClient)]
+                                                     (is (= 503 (.statusCode (.send client
+                                                                                   (-> (HttpRequest/newBuilder (URI/create (str (:base-url listener) "/claim-observer")))
+                                                                                       (.timeout (Duration/ofSeconds 5)) .build)
+                                                                                   (HttpResponse$BodyHandlers/ofString))))))
+                                                   (throw failure)))))))]
+                 (try (boot/start! options)
+                      (catch clojure.lang.ExceptionInfo error error)))]
+    (when (map? result) (boot/stop! result))
+    (is (identical? failure result))
+    (when-not (identical? failure result)
+      (throw (ex-info "Expected injected failure" {} (when (instance? Throwable result) result))))
+    (let [{:keys [system node token rows] :as failed} @captured
+          listener (get system host/listener-key)
+          worker (get system managed/handle-key)
+          stopped (lifecycle/status worker)]
+      (is (every? empty? (vals (select-keys rows [:gesso_commands :request_assignments :gesso_transition_evidence :gesso_live_outbox]))))
+      (is (= :stopped (:status stopped)))
+      (is (zero? (:cycles stopped)))
+      (is ((:drained? listener)))
+      (is (live/closed? (:gesso.live/system system)))
+      (is (nil? (live-xtdb/owned-submission-policy-state node token)))
+      (is (nil? (live-xtdb/current-submission-policy-token node)))
+      (is (nil? (writer-policy/activated-policy-root node (:admission options) token)))
+      (is (= 503 (:status ((:biff.ring/handler system) {:request-method :get :uri "/claim-observer"}))))
+      (with-open [client (HttpClient/newHttpClient)]
+        (is (thrown? java.io.IOException
+                     (.send client (-> (HttpRequest/newBuilder (URI/create (str (:base-url listener) "/claim-observer")))
+                                       (.timeout (Duration/ofSeconds 5)) .build)
+                            (HttpResponse$BodyHandlers/ofString)))))
+      failed)))
+
+(defn- check-activation-retry! [failed running]
+  (let [{:keys [system node token root rows tables]} failed
+        new-node (get-in running [:system :xtdb/connectable])
+        new-token (live-xtdb/current-submission-policy-token new-node)
+        new-root (get-in running [:installation :initialization-root])]
+    (is (not (identical? node new-node)))
+    (is (some? new-token))
+    (is (not (identical? token new-token)))
+    (is (= :open (:phase (live-xtdb/owned-submission-policy-state new-node new-token))))
+    (is (= rows (selected-rows new-node tables)))
+    (let [fields [:source-id :catalog-fingerprint :case-fingerprint :initialization-fingerprint
+                  :manifest-tx-id :initialization-tx-id :system-time]]
+      (is (= (select-keys (:observation root) fields) (select-keys new-root fields))))
+    (is (= 503 (:status ((:biff.ring/handler system) {:request-method :get :uri "/claim-observer"}))))
+    (is (= :stopped (:status (lifecycle/status (get system managed/handle-key)))))
+    (is (nil? (live-xtdb/current-submission-policy-token node)))))
+
 (defn- check-source-owned-boot! [options winner before invocations pending-gate submission-mode response-gate]
   (let [root (Files/createTempDirectory "gesso-miswired-claim-" (make-array FileAttribute 0))]
     (try
@@ -1259,7 +1337,8 @@
                                            {:log [:local {:path (str root "/log")}]
                                             :storage [:local {:path (str root "/storage")}]}) true)
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true)))))
-  (let [running (start-with-activation-probe! options false)
+  (let [failed (when *fail-after-claim-installation* (fail-after-claim-installation! options))
+        running (start-with-activation-probe! options false)
         system (:system running)
         node (:xtdb/connectable system)
         install (:installation running)
@@ -1267,6 +1346,7 @@
         base (get-in system [host/listener-key :base-url])]
     (try
       (is (= :idle (:status (await-empty-cycle! worker))))
+      (when failed (check-activation-retry! failed running))
       (is (= (:source-fingerprint (requirements/describe! (example-model/model-source)))
              (:source-fingerprint install)))
       (is (= :checked-before-request-admission (:activation install)))
@@ -2839,6 +2919,10 @@
 
 (deftest source-owned-claim-startup-with-recorded-artifact
   (check-source-owned-claim-startup-with-recorded-artifact!))
+
+(deftest source-owned-claim-retries-after-installation-failure
+  (binding [*fail-after-claim-installation* true]
+    (check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest command-authentication-premises-are-exact-and-unaccepted
   (let [describe #'observed-recovery/command-authentication-premises
