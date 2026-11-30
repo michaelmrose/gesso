@@ -2,6 +2,8 @@
   "Machine-readable selected-control gate accounting, not a four-phase release
    decision. All observations remain relative to the bound historical run."
   (:require [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-model :as model]
+            [gesso.assurance.example.claim-requirements :as original]
             [gesso.assurance.example.claim-profile-jobs :as jobs]
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.release.decision :as release]))
@@ -23,6 +25,46 @@
       (not contract-implemented?) :unsupported
       (every? #(= :missing-receipt (:correlation %)) (vals job-executions)) :missing
       :else :incomplete)))
+
+(def ^:private blocker-priority
+  {:failed 0 :unavailable 1 :missing 2 :unsupported 3 :incomplete 4 :skipped 5})
+
+(defn- blocker-detail [source requirements id row]
+  (let [{:keys [status control-status declaration observation]} row
+        requirement (:requirement declaration)
+        source-keys (get-in requirements [requirement :source-keys])
+        original-control (:claim/browser-control source)
+        target-control? (= :claim-control/wrong-target id)
+        boundary (:expected-boundary declaration)
+        observed-boundary (:boundary observation)
+        refusal (when (= :refused (:outcome observation)) observed-boundary)
+        repair (case status
+                 :failed (if (= :contradicted control-status)
+                           "Inspect the observed facts and correct the behavior at the required boundary; rerun the control."
+                           "Inspect the failed job and rerun it after repair.")
+                 :missing (if (empty? (:original-jobs row))
+                            "Implement and map an observer for this original Claim control."
+                            "Collect a terminal receipt from the selected job.")
+                 :skipped "Select the existing mapped job and run it."
+                 :unsupported "Instrument the mapped job with the required observation contract."
+                 :unavailable "Restore the required observer and run the selected job."
+                 :incomplete "Collect a matching observation from a successfully correlated job.")]
+    (cond-> {:control id :requirement requirement :status status
+             :operation (:claim/operation source)
+             :source-keys source-keys
+             :expected-boundary boundary :observed-boundary observed-boundary
+             :refusing-boundary refusal :observed-facts (:facts observation)
+             :selected-jobs (:selected-jobs row) :repair repair
+             :message (str "Claim: " (name requirement) " / " (name id)
+                           " is " (name status) ". " repair)}
+      target-control?
+      (assoc :declared-target (:target-id original-control)
+             :observed-target (get-in observation [:facts :observed-target])
+             :source-path [:control :target-id]
+             :message (str "Claim must update " (pr-str (:target-id original-control))
+                           ". " (if observation "Inspect the observed target. "
+                                    "No Claim-specific wrong-target observation was collected. ")
+                           repair)))))
 
 (defn report!
   "Re-evaluate the control observations against the original selection and
@@ -53,13 +95,18 @@
                                  :accepted-premises (if observed? observation-premises #{})}])))
                    (:controls evaluation))
         blockers (into (sorted-map) (keep (fn [[id row]] (when-not (= :passed (:status row)) [id (:status row)]))) rows)
-        premises (into #{} (mapcat :accepted-premises) (vals rows))]
+        premises (into #{} (mapcat :accepted-premises) (vals rows))
+        source (:requirements (original/describe! (model/model-source)))
+        requirements (get-in run [:plan :selection :requirements])
+        details (into (sorted-map) (map (fn [[id _]] [id (blocker-detail source requirements id (rows id))])) blockers)
+        first-id (first (sort-by (fn [id] [(get blocker-priority (blockers id) 99) (str id)]) (keys blockers)))]
     {:format :gesso.assurance/selected-profile-gates :version 1
      :binding (:binding run) :scope :selected-claim-control-observations
      :required-gates (set (keys (:controls evaluation)))
      :requirements (get-in run [:plan :selection :requirements])
      :gates rows :counts (frequencies (map :status (vals rows)))
-     :blockers blockers :status (if (seq blockers) :blocked :selected-checks-passed-only)
+     :blockers blockers :blocker-details details :first-blocker (get details first-id)
+     :status (if (seq blockers) :blocked :selected-checks-passed-only)
      :accepted-premises premises :conditional? (boolean (seq premises))
      :qualification :not-performed :release-authority :none
      :runtime-effect-permission :none :certificate :not-issued}))

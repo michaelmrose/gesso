@@ -14659,3 +14659,25 @@ fixture exercised; only two of 21 contracts implemented. Actual Shard,
 managed Ygg, independent static/formal and browser observers not run.
 XTDB lifecycle investigation unchanged. Next: original v2977, business-
 readable blocker with exact wrong Claim target and refusing boundary.
+
+* v3038 — explain selected Claim blockers in business terms
+
+Original roadmap v2977. Preserve every mandatory gate; add deterministic
+first-blocker and complete blocker details with original operation and
+requirement keys, reported facts, expected versus observed/refusing
+boundary and a repair hint. Prioritize failed before unavailable, missing,
+unsupported, incomplete and skipped; this is presentation, not causality.
+The missing wrong-target control names its original target without
+inventing an observed target or refusal. At the existing Claim view
+boundary, actually mutate the declared control target to request-list-l2
+while its reader remains request-list-l1. Refuse before button construction
+with exact operation, declared/observed targets, declaration coordinate and
+repair. This is a server-side declaration refusal, not the still-unmapped
+strict browser wrong-target observer. No control or authority promotion.
+
+On exact v3037 tree a3fe8ead74e65f8af50bed28cf0a0e91ec76fb13, supplied
+OpenJDK 25.0.2 and Pacific TZ, three focused namespaces pass 11 tests /
+221 assertions, zero failures or errors, explicit runner exit 0. The
+browser observer, actual Shard/managed Ygg and independent formal lanes
+remain open. XTDB investigation unchanged. Next: original v2978, compare
+runs against original inventories without conflating repairs and omissions.

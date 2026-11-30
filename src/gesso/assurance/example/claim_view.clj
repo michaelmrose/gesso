@@ -19,10 +19,19 @@
           {:keys [method path transport] route-operation :operation} (:claim/route r)]
       (when-not (and (= :post method) (= :htmx transport)
                      (= operation (:claim/operation r))
-                     (or (nil? route-operation) (= operation route-operation))
-                     (= target-id (get-in r [:claim/reader :target-id])))
+                     (or (nil? route-operation) (= operation route-operation)))
         (throw (ex-info "Claim control does not match its declared operation and reader."
                         {:error/type ::invalid-control :operation operation})))
+      (let [declared (get-in r [:claim/reader :target-id])]
+        (when-not (= declared target-id)
+          (throw (ex-info (str "Claim must update " (pr-str declared)
+                               ", not " (pr-str target-id)
+                               ". Correct the Claim control target to match its reader.")
+                          {:error/type ::invalid-control :reason :wrong-target
+                           :operation (:claim/operation r)
+                           :declared-target declared :observed-target target-id
+                           :source-path [:control :target-id]
+                           :refusing-boundary :boundary/claim-view}))))
       (ui/post-button ctx
                       {:to path :label "Claim" :swap "none" :choreo/op operation
                        :optimistic-binding {:arguments arguments :observed-basis basis

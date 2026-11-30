@@ -239,6 +239,23 @@
       (is (= :unknown (get-in failed [:gates id :evidence-class])))
       (is (= :missing (get-in missing [:gates id :status]))))
     (is (= :failed (get-in contradicted [:gates negative :status])))
+    (is (= (:blockers full) (into {} (map (fn [[id detail]] [id (:status detail)])) (:blocker-details full))))
+    (let [wrong (get-in full [:blocker-details :claim-control/wrong-target])]
+      (is (= :request/claim (:operation wrong)))
+      (is (= "request-list-l1" (:declared-target wrong)))
+      (is (nil? (:observed-target wrong)))
+      (is (nil? (:refusing-boundary wrong)))
+      (is (= :boundary/browser-adoption (:expected-boundary wrong)))
+      (is (= :missing (:status wrong)))
+      (is (= [:control :target-id] (:source-path wrong))))
+    (let [first (:first-blocker contradicted)]
+      (is (= negative (:control first)))
+      (is (= :request/claim (:operation first)))
+      (is (= :boundary/subject-admission (:expected-boundary first)))
+      (is (= :boundary/http-admission (:refusing-boundary first)))
+      (is (= :slot/release (get-in first [:observed-facts :foreign-operation])))
+      (is (string? (:repair first))))
+
     (is (= :unknown (get-in contradicted [:gates negative :evidence-class])))
     (is (= :unsupported (get-in full [:gates :claim-control/original-assembly :status])))
     (is (= :skipped (get-in full [:gates :claim-control/typed-source :status])))

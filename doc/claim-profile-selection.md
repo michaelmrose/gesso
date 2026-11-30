@@ -102,3 +102,23 @@ non-authoritative; the four-phase release evaluator is not invoked here.
 `assurance:run-shard` exits unsuccessfully if any mandatory gate remains
 blocked, even if all selected subprocesses exit successfully. `collect`
 remains a diagnostic reader of stopped runs.
+
+## Read a blocker
+
+The selected gate report includes `:first-blocker` and `:blocker-details`.
+Failures take precedence over unavailable, missing, unsupported, incomplete
+and skipped gates; ties sort by control ID. This is a diagnostic priority,
+not a causal ordering or a change to required controls. Each blocker names
+the Claim operation, original requirement keys, expected boundary, observed
+facts (if any), selected jobs and a suggested next action. No observation
+means no observed target or refusing boundary. The missing Claim-specific
+wrong-target browser control names its original declared `request-list-l1`
+target but remains missing until its actual browser observer is implemented.
+
+An invalid Claim view declaration is separately refused before Hiccup
+button construction. For example, a control target of `request-list-l2`
+with the original reader still targeting `request-list-l1` reports the
+operation `:request/claim`, both target IDs, `[:control :target-id]`, and
+`:boundary/claim-view`, with a repair hint. This is an actual server-side
+construction refusal, not a browser-adoption observation; it does not
+satisfy the browser gate.

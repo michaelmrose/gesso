@@ -7,6 +7,7 @@
             [gesso.assurance.example.claim-choreo :as choreo]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-view :as view]
+            [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.choreo.identity :as identity]
             [gesso.http :as http]
             [gesso.live.application-preflight.fixture :as fixture]
@@ -129,3 +130,23 @@
                     (is (= cmd-id (:command-id settlement)))
                     (is (= exec-id (:execution-id settlement))))))
               (finally ((:stop! listener))))))))))
+
+(deftest wrong-claim-target-refused-before-rendering
+  (let [source (model/model-source)
+        original requirements/surface-declaration
+        observed {:may-claim? true :open? true :csrf "csrf"
+                  :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}}
+        calls (atom [])
+        error (with-redefs [requirements/surface-declaration (assoc-in original [:control :target-id] "request-list-l2")
+                            ui/post-button (fn [& args] (swap! calls conj args))]
+                (try (view/claim-control source {} observed)
+                     nil
+                     (catch clojure.lang.ExceptionInfo e e)))]
+    (is (= {:error/type ::view/invalid-control :reason :wrong-target
+            :operation :request/claim :declared-target "request-list-l1"
+            :observed-target "request-list-l2" :source-path [:control :target-id]
+            :refusing-boundary :boundary/claim-view}
+           (ex-data error)))
+    (is (some-> error ex-message (str/includes? "request-list-l1")))
+    (is (some-> error ex-message (str/includes? "request-list-l2")))
+    (is (empty? @calls))))
