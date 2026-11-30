@@ -14159,3 +14159,27 @@ OpenJDK 25.0.2 and Pacific TZ, eight relevant namespaces pass 147 tests /
 normalizer correspondence has been established. Lean/Ansatz verification
 remains unavailable. No formal source, production/admission changes or
 proof promotion. S0/S1 qualification, S2–S4, full Ygg and browser remain open.
+
+* v3019 — compare bounded S2 acceptance with the production checker
+
+Resume deferred v2958. Add a test-only executable shadow of the formal
+tracked-prefix judgment, interpreting the seven local rule claims on
+nominal decoded formulas. Inherited and reached names are sets (the
+extensional interpretation of the formal lists), avoiding exponential
+path duplication. Compare final goal, exact premise coverage and step
+reachability; keep exact variable coverage a separate production envelope
+condition. Decoder exclusions are not formal rejections. Compare actual
+production acceptance on 32 in-fragment inputs (five accepted, 27
+rejected), including all seven rule claims, repeated sources, index and
+reference mutations, wrong goals, unused names and unreachable steps.
+Independently audit normalization of the eleven formula occurrences of
+the all-rules positive source over all their opaque Boolean valuations.
+The shadow is an executable approximation to the stated Lean judgment,
+not independent Lean acceptance or a proof of checker correspondence.
+On exact v3018 tree ce61c6659847ea0ebd6bfd818a51b1bb6c17ebcf, supplied
+OpenJDK 25.0.2 and Pacific TZ, nine relevant namespaces pass 150 tests /
+7001 assertions, zero failures/errors, exit 0. No typed atom denotation
+or universal parser/normalizer correspondence is established. Lean and
+pinned Ansatz remain unavailable. No formal source, production/admission
+changes or proof promotion. S0/S1 qualification, universal S2 and S3–S4,
+full Ygg and browser qualification remain open.
