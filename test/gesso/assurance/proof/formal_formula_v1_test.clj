@@ -438,3 +438,49 @@
     (is (thrown? clojure.lang.ExceptionInfo (fixture/omit-s0-case! prefix "premise")))
     (is (thrown? clojure.lang.ExceptionInfo
                  (fixture/omit-s0-case! (fixture/omit-s0-case! source "premise") "premise")))))
+
+(deftest ordered-derivations-use-nominal-identifiers-and-select-the-last-line
+  (let [truth [:true]
+        implication [:implies truth truth]
+        first-line {:id :step/z :rule :truth-introduction :conclusion truth}
+        second-line {:id :step/y :rule :implication-reflexivity :conclusion implication}
+        final-line {:id :step/a :rule :implication-elimination
+                    :from [:step/y :step/z] :conclusion truth}
+        source {:subject {:kind :operation :id :example/ordered-derivation
+                          :interface {:operation :example/ordered-derivation}}
+                :variables {} :premises {}
+                :steps [first-line second-line final-line] :goal truth}
+        rejection (fn [candidate]
+                    (try (kernel/check-derivation! candidate) nil
+                         (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+    (let [checked (kernel/check-derivation! source)]
+      (is (= :checked-without-premises (:conclusion-status checked)))
+      (is (= 3 (:rule-count checked)))
+      (is (= #{} (:open-premises checked)))
+      (is (= :none (:authority checked))))
+    ;; Reordering independent predecessors is legal; reordering their
+    ;; references or making a predecessor unavailable at lookup is not.
+    (is (= :checked-without-premises
+           (:conclusion-status (kernel/check-derivation!
+                                (assoc source :steps [second-line first-line final-line])))))
+    (is (= :invalid-implication-elimination
+           (rejection (assoc-in source [:steps 2 :from] [:step/z :step/y]))))
+    (doseq [steps [[first-line final-line second-line]
+                   [final-line first-line second-line]]]
+      (is (= :unknown-or-forward-step (rejection (assoc source :steps steps)))))
+    (doseq [id [:step/a :step/absent]]
+      (is (= :unknown-or-forward-step (rejection (assoc-in source [:steps 2 :from 1] id)))))
+    (is (= :duplicate-step-id (rejection (assoc-in source [:steps 2 :id] :step/z))))
+    (is (= :invalid-steps (rejection (assoc source :steps []))))
+    (is (= :wrong-final-conclusion (rejection (assoc source :goal implication))))
+    (let [goal [:and implication truth implication]
+          repeated (-> source
+                       (assoc :goal goal)
+                       (assoc-in [:steps 2] {:id :step/a :rule :conjunction-introduction
+                                             :from [:step/y :step/z :step/y]
+                                             :conclusion goal}))]
+      (is (= :checked-without-premises (:conclusion-status (kernel/check-derivation! repeated))))
+      (is (= :invalid-conjunction-introduction
+             (rejection (assoc-in repeated [:steps 2 :from] [:step/y :step/y :step/z]))))
+      (is (= :invalid-conjunction-introduction
+             (rejection (assoc-in repeated [:steps 2 :from] [:step/y :step/z])))))))

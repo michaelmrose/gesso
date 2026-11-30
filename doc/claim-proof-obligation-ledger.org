@@ -13989,3 +13989,28 @@ unsolved lemma or actual axiom inventory can yet be reported. The chosen
 Lean pin and CLI diagnostic parser require real checker qualification;
 pinned Ansatz 0.2.617 is still unavailable. S0, S1–S4, physical browser
 and full Ygg remain open. No proof, production or admission promotion.
+
+* v3012 — construct ordered S1 derivation layer
+
+Resume deferred v2951. Introduce nominal ProofLine identifiers, ordered
+prefix lookup and all-or-nothing reference resolution preserving repeated
+sources. CheckedPrefix extends only a previously checked prefix with a
+fresh identifier, exact resolved source formulas and a local Step witness.
+SelectedDerivation requires a nonempty checked list whose last formula
+is the selected goal. This is only the ordered/local acceptance layer;
+exact named-premise use, inherited premise sets and final reachability
+remain for v2952, not implied by the existential Step witness.
+Candidate formal controls include descending identifiers, repeated and
+missing references, a three-line modus ponens derivation and empty-list
+rejection. JVM controls exercise the actual kernel with independently
+reordered earlier lines, wrong reference order, missing/self/forward
+references, duplicate identifiers, empty proofs, wrong final goals and
+repeated source references. On reconstructed v3011 tree
+318230dc3958ea38be6c377f586c510cd7b55292, supplied OpenJDK 25.0.2 and
+Pacific TZ, six namespaces (formal fixture, kernel, propositional kernel
+correspondence, normalization, rule schema and S0 qualification) pass
+107 tests / 7987 assertions, zero failures/errors, exit 0. These are
+this invocation's measured totals, not the previous recorded totals.
+Lean and pinned Ansatz checking remain unavailable; the formal terms
+and examples are unchecked. No production/admission change or proof
+promotion. S0 qualification, S1–S4, full Ygg and browser remain open.

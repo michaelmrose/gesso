@@ -375,6 +375,74 @@ example (Γ : PremiseEnv) (p q : Formula) :
     Entails Γ [p] (.disj p q (.cons p .nil)) :=
   disjunction_introduction_sound Γ p q (.cons p .nil) ⟨2, by decide⟩
 
+-- S1 ordered layer. Step identifiers are nominal, not positions or atom
+-- names. Only the already checked prefix is available for source lookup.
+structure ProofLine where
+  id : Nat
+  references : List Nat
+  conclusion : Formula
+
+def lookupEarlier : List ProofLine → Nat → Option Formula
+  | [], _ => none
+  | line :: rest, id =>
+    if line.id = id then some line.conclusion else lookupEarlier rest id
+
+-- Preserve source order and multiplicity; a missing reference fails the
+-- entire lookup rather than dropping a source or substituting a formula.
+def resolveEarlier (prefix : List ProofLine) : List Nat → Option (List Formula)
+  | [] => some []
+  | id :: ids =>
+    match lookupEarlier prefix id, resolveEarlier prefix ids with
+    | some p, some ps => some (p :: ps)
+    | _, _ => none
+
+-- Append exactly one checked local inference. Freshness rejects duplicate
+-- identifiers, while prefix-only resolution excludes self and forward
+-- references regardless of the numeric order of the identifiers.
+inductive CheckedPrefix (Γ : PremiseEnv) : List ProofLine → Prop where
+  | empty : CheckedPrefix Γ []
+  | extend (prefix : List ProofLine) (line : ProofLine) (sources : List Formula)
+      (prior : CheckedPrefix Γ prefix)
+      (fresh : lookupEarlier prefix line.id = none)
+      (resolved : resolveEarlier prefix line.references = some sources)
+      (localStep : Step Γ sources line.conclusion) :
+      CheckedPrefix Γ (prefix ++ [line])
+
+-- This is only the ordered/local layer of S1 acceptance. The next layer
+-- must retain exact named premise uses and impose reachability and exact
+-- premise coverage; an unused earlier line is not yet excluded here.
+def SelectedDerivation (Γ : PremiseEnv) (lines : List ProofLine)
+    (goal : Formula) : Prop :=
+  ∃ prefix line, lines = prefix ++ [line] ∧
+    CheckedPrefix Γ lines ∧ line.conclusion = goal
+
+-- Nominal identifiers need not increase with the order of execution.
+private def orderedFirst : ProofLine := ⟨9, [], .top⟩
+private def orderedSecond : ProofLine := ⟨2, [], .impl .top .top⟩
+private def orderedFinal : ProofLine := ⟨1, [2, 9], .top⟩
+
+example : resolveEarlier [orderedFirst, orderedSecond] [2, 9, 2] =
+    some [.impl .top .top, .top, .impl .top .top] := rfl
+example : resolveEarlier [orderedFirst] [2, 9] = none := rfl
+example : resolveEarlier [orderedFirst, orderedSecond] [1] = none := rfl
+example : lookupEarlier [orderedFirst] 9 = some .top := rfl
+
+example : SelectedDerivation (fun _ => none)
+    [orderedFirst, orderedSecond, orderedFinal] .top := by
+  refine ⟨[orderedFirst, orderedSecond], orderedFinal, rfl, ?_, rfl⟩
+  exact CheckedPrefix.extend [orderedFirst, orderedSecond] orderedFinal
+    [.impl .top .top, .top]
+    (CheckedPrefix.extend [orderedFirst] orderedSecond []
+      (CheckedPrefix.extend [] orderedFirst [] CheckedPrefix.empty rfl rfl
+        Step.truthIntroduction) rfl rfl (Step.implicationReflexivity .top))
+    rfl rfl (Step.implicationElimination .top .top)
+
+example (Γ : PremiseEnv) (goal : Formula) : ¬ SelectedDerivation Γ [] goal := by
+  intro accepted
+  obtain ⟨prefix, line, equal, _, _⟩ := accepted
+  have lengths := congrArg List.length equal
+  simp at lengths
+
 -- S0: every inhabitant of the local Step judgment preserves truth.
 -- Deliberately exhaustive: a new constructor or an omitted case must
 -- leave an unsolved goal in the independent Lean build.
