@@ -14525,3 +14525,25 @@ OpenJDK 25.0.2 and Pacific TZ, three focused namespaces pass 23 tests /
 742 assertions, zero failures or errors, explicit runner exit 0. Full
 Ygg, actual lane mapping, independent proofs and browser qualification
 remain open. Next: original v2972, map jobs and unavailable observers.
+
+* v3033 — map selected Claim profile jobs and observer availability
+
+Original roadmap v2972. Declare eleven existing job routes across JVM,
+Typed Clojure, Recife/TLC, Aleph and strict Chromium, with explicit
+entry points and a Claim artifact argument placeholder. Preserve the
+original profile denominator; distinguish omitted lanes from unavailable
+or unobserved mandatory observers. Availability is a caller observation,
+not a probe, receipt or passing execution. The Aleph Reservation/transport
+fixtures and generic Chromium wrong-target fixture are supporting jobs
+only: the exact Claim Aleph-delivery and wrong-target controls remain
+uncovered even when all jobs are selected. Other routes retain their
+fixture/shared-source scope; mapping does not establish correspondence.
+Do not substitute readiness for actual browser observation. No dispatch,
+receipt evaluation, permission or certificate is issued.
+
+On exact v3032 tree f870b12fe1868df430cefdd599581000ca651052, supplied
+OpenJDK 25.0.2 and Pacific TZ, four focused namespaces pass 26 tests /
+805 assertions, zero failures or errors, explicit runner exit 0.
+Source paths and command templates checked; mapped jobs themselves,
+optional observers, full Ygg and independent proof not executed here.
+Next: original v2973, profile-selection entry through the Ygg interface.
