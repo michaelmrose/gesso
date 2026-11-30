@@ -14503,3 +14503,25 @@ requalified after v3030 for the selected HTTP/XTDB execution. Recorded
 browser fixture bytes only; fresh compilation, actual browser execution,
 full Ygg and independent formal proof remain open. No proof promotion.
 Next: original v2971, versioned independent Claim profile requirement inventory.
+
+* v3032 — declare independent selected Claim qualification inventory
+
+Original roadmap v2971. Bind a versioned selected Claim profile to the
+original model and surface fingerprint, independently of job selection.
+Nine requirement groups cover all eleven original source requirement
+keys, with twenty-one mandatory positive and negative controls. Preserve
+the profile fingerprint and original denominator across job omissions.
+A missing wrong-target control leaves browser qualification uncovered even
+when its positive controls have assigned jobs; an empty selection exposes
+all requirements. Duplicate job IDs and malformed mappings refuse;
+extraneous controls are reported. Complete mapping is :mapped-only, not
+qualification or permission. The selected profile is not full R5.1,
+CLM-R2 discharge or a complete Operational Gesso release inventory.
+Actual JVM, typed, formal, Aleph and Chromium job bindings are next;
+synthetic job declarations in this regression are not execution receipts.
+
+On exact v3031 tree 8afb035d1e1b700ac5dd8d60fb4a02d90943f070, supplied
+OpenJDK 25.0.2 and Pacific TZ, three focused namespaces pass 23 tests /
+742 assertions, zero failures or errors, explicit runner exit 0. Full
+Ygg, actual lane mapping, independent proofs and browser qualification
+remain open. Next: original v2972, map jobs and unavailable observers.
