@@ -15233,3 +15233,38 @@ HTTP readiness, source/dispatch acceptance and actual browser adoption.
 No full suite, Shard or independent formal qualification. Next: original
 v2993, fresh-process response loss, worker interruption and same-store
 restart; require convergence only under exercised assumptions.
+
+* v3054 — requalify physical response loss and fresh-process recovery
+
+Original roadmap v2993, independently exercised existing recovery lanes.
+Exact v3053 parent 79aec1d8fe070bc725b35999640dd8a89c351d29, tree
+f84420680a756771a870c365fe9d8274b920f629; supplied OpenJDK 25.0.2,
+Pacific TZ, ordinary dev/test classpath. No production or test code
+changes. Direct clojure.test/test-vars, separately counted cases:
+
+- source-owned-claim-recovers-cancelled-http-response: 1 / 153.
+- source-owned-claim-recovers-cancelled-loser-response: 1 / 165.
+- concrete-host-crash-reclaim-and-terminal-reopen-across-jvms-test:
+  1 / 34. Three distinct JVMs, actual persistent managed host, halt
+  after source acceptance before acknowledgment, new lease, same logical
+  event, terminal receipt and no further resend; foreign intent pending.
+- crash-after-source-acceptance-before-ack-replays-after-restart-test:
+  1 / 25. Physical outbox lease recovery across distinct JVMs, retained
+  event, new lease, progression and recorded receipt.
+- http-sse-reopens-persistent-xtdb-after-host-kill-test: 1 / 81.
+  Forced host termination, different process on the same store, retained
+  claimed domain state, subsequent Done and two HTTP/SSE clients.
+
+Total 5 tests / 458 assertions, zero failures or errors. Both parent
+processes finished after reporting their final counters; exit codes were
+not captured by the detached invocation. The Claim HTTP fixtures used
+opaque recorded JVM test artifacts, not freshly compiled browser bytes.
+The response-loss and fresh-process cases are separate experiments, not
+one combined lost-Claim-response/worker-crash/restart trajectory. Keep
+that stronger correlation and strict Chromium adoption open. Recovery is
+conditional on intact retained local storage, available replacement
+process, permitted recovery and the exercised lease/source assumptions;
+source acceptance is not browser adoption or exactly-once delivery.
+No independent proof, certificate, formal lane or full-suite claim.
+All 39 general CLM-R2 conditions remain open. Next: original v2994,
+pinned reads and valid-time boundary with intervening change.
