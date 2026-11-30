@@ -19,9 +19,11 @@
 (defn- reject! [reason data]
   (throw (ex-info "S0 qualification blocked" (assoc data :reason reason))))
 
-(defn check-axioms! [output]
-  (into {}
-        (for [theorem theorem-names
+(defn check-axioms!
+  ([output] (check-axioms! theorem-names output))
+  ([names output]
+   (into {}
+        (for [theorem names
               :let [name (str "'Gesso.PropositionalV1." theorem "'")
                     matches (filter #(str/starts-with? % (str name " "))
                                     (str/split-lines output))]]
@@ -35,7 +37,7 @@
                              (set (map str/trim (str/split listed #",")))))]
               (when-not (and (some? axioms) (every? allowed-axioms axioms))
                 (reject! :unqualified-axioms {:theorem theorem :report line}))
-              [theorem axioms])))))
+              [theorem axioms]))))))
 
 (defn check-mutant! [constructor {:keys [exit out err] :as result}]
   (let [errors (filter #(str/includes? % "error:") (str/split-lines (str out "\n" err)))

@@ -14111,3 +14111,28 @@ Lean and pinned Ansatz checking remain unavailable; S1 is a complete
 abstract candidate, not an established proof. No new axioms, production
 or admission changes or proof promotion. S0/S1 qualification, S2–S4,
 full Ygg and physical browser qualification remain open.
+
+* v3017 — bind independent qualification to exact formal subject
+
+Resume deferred v2956. Pin SHA-256 of the reviewed UTF-8 formal source
+and generated fixture, record the Init import and proposed Lean version,
+and independently ascribe the expected unified S0 and final S1 types
+rather than accepting a theorem by name. Reuse the exact transitive axiom
+report parser for all eight S0 theorems and the selected S1 theorem.
+Generate missing-acceptance-premise and weaker-theorem type controls on
+the unchanged formal source; require baseline success and a specific type
+mismatch rather than treating any failed build as rejection. Report the
+subject, expected statements, observed version and axiom inventories
+without authority. This is not a toolchain binary or Init artifact
+attestation, nor an executable-to-formal refinement result.
+On reconstructed v3016 tree 2376de3e3507c292e913d43b33eedf2f1be51fd6,
+supplied JDK 25.0.2 and Pacific TZ, seven namespaces (formal fixture,
+kernel, propositional kernel correspondence, normalization, rule schema,
+S0 and S1 qualification) pass 143 tests / 6820 assertions, zero failures
+or errors, exit 0, after correcting an unmatched test delimiter. Driver
+controls simulate Lean responses only. Actual S1 qualification exits 1
+at process creation (missing Lean executable); neither actual type
+acceptance, type-mutant rejection nor axiom inventory is established.
+Pinned Ansatz is also unavailable. No production/admission changes,
+new axioms or proof promotion. S0/S1 verification and S2–S4 remain open;
+full Ygg and physical browser qualification remain outside this run.
