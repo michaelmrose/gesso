@@ -362,3 +362,61 @@
             finite (reference/enumerate-entailment! premises b)]
         (is (= :counterexample (:result finite)))
         (is (false? (reference/entailment-at! premises b (:valuation finite))))))))
+
+(defn- disjunction-selection [children index selected]
+  (let [goal (into [:or] children)
+        variables (into {} (for [atom (reference/atoms! [:and selected goal])
+                                 reader (:readers atom)]
+                             [reader {:type :integer}]))]
+    {:subject {:kind :operation :id :example/disjunction-selection
+               :interface {:operation :example/disjunction-selection}}
+     :variables variables
+     :premises {:premise/selected selected}
+     :steps [{:id :step/selected :rule :premise :premise :premise/selected
+              :conclusion selected}
+             {:id :step/introduce :rule :disjunction-introduction
+              :from [:step/selected] :index index :conclusion goal}]
+     :goal goal}))
+
+(deftest disjunction-introduction-covers-boundaries-and-all-maximal-positions
+  (doseq [arity (range 2 128)
+          :let [children (vec (take arity (cycle [a b])))]
+          index (if (= 127 arity) (range arity) [0 (dec arity)])]
+    (let [selected (nth children index)
+          source (disjunction-selection children index selected)
+          checked (kernel/check-derivation! source)
+          finite (reference/enumerate-entailment! (:premises source) (:goal source))]
+      (is (= #{:premise/selected} (:open-premises checked)) [arity index])
+      (is (= :conditional-on-open-premises (:conclusion-status checked)) [arity index])
+      (is (= :none (:authority checked)) [arity index])
+      (is (= :entails (:result finite)) [arity index])
+      (is (= 2 (:premise-satisfying-valuations finite)) [arity index]))))
+
+(deftest disjunction-introduction-requires-exact-indexed-source
+  (let [children [a b a]
+        source (disjunction-selection children 0 a)
+        rejection (fn [candidate]
+                    (try (kernel/check-derivation! candidate) nil
+                         (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+    (is (= #{:premise/selected}
+           (:open-premises (kernel/check-derivation! (assoc-in source [:steps 1 :index] 2)))))
+    (doseq [index [-1 3 0.0 nil]]
+      (is (= :invalid-index (rejection (assoc-in source [:steps 1 :index] index))) index))
+    (is (= :invalid-disjunction-introduction
+           (rejection (assoc-in source [:steps 1 :index] 1))))
+    (is (= :invalid-sources (rejection (assoc-in source [:steps 1 :from] []))))
+    (is (= :unknown-or-forward-step
+           (rejection (assoc-in source [:steps 1 :from] [:step/introduce]))))
+    (let [equivalent (disjunction-selection children 0 [:and a a])]
+      (is (= :entails (:result (reference/enumerate-entailment! (:premises equivalent)
+                                                               (:goal equivalent)))))
+      (is (= :invalid-disjunction-introduction (rejection equivalent))))
+    (let [unrelated (disjunction-selection [b b] 0 a)
+          finite (reference/enumerate-entailment! (:premises unrelated) (:goal unrelated))]
+      (is (= :invalid-disjunction-introduction (rejection unrelated)))
+      (is (= :counterexample (:result finite)))
+      (is (= {p true q false} (:valuation finite))))
+    (let [conjunction (into [:and] children)]
+      (is (= :expected-disjunction
+             (rejection (-> source (assoc :goal conjunction)
+                            (assoc-in [:steps 1 :conclusion] conjunction))))))))

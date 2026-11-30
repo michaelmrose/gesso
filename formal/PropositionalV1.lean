@@ -318,4 +318,61 @@ example (Γ : PremiseEnv) (p : Formula) :
     Entails Γ [.impl p (.neg p), p] (.neg p) :=
   implication_elimination_sound Γ p (.neg p)
 
+-- One true member suffices, regardless of the other tail evaluations.
+theorem disjunction_tail_member (v : Valuation) : (rest : Tail) →
+    (r : Formula) → r ∈ tailList rest → eval v r = true →
+    (evalTail v rest).2 = true
+  | .nil, _, member, _ => by cases member
+  | .cons p rest, r, member, truth => by
+    simp only [tailList, List.mem_cons] at member
+    cases member with
+    | inl equal =>
+      have hp : eval v p = true := by rw [← equal]; exact truth
+      simp [evalTail, hp]
+    | inr later =>
+      have hr := disjunction_tail_member v rest r later truth
+      simp [evalTail, hr]
+
+theorem disjunction_member_at (v : Valuation) (p q : Formula) (rest : Tail)
+    (r : Formula) (member : r ∈ operands p q rest)
+    (truth : eval v r = true) : eval v (.disj p q rest) = true := by
+  simp only [operands, List.mem_cons] at member
+  cases member with
+  | inl equal =>
+    have hp : eval v p = true := by rw [← equal]; exact truth
+    simp [eval, hp]
+  | inr later =>
+    cases later with
+    | inl equal =>
+      have hq : eval v q = true := by rw [← equal]; exact truth
+      simp [eval, hq]
+    | inr tail =>
+      have hr := disjunction_tail_member v rest r tail truth
+      simp [eval, hr]
+
+theorem disjunction_introduction_sound (Γ : PremiseEnv)
+    (p q : Formula) (rest : Tail) (i : Fin (operands p q rest).length) :
+    Entails Γ [(operands p q rest).get i] (.disj p q rest) := by
+  intro v _ satisfied
+  exact disjunction_member_at v p q rest _ (List.get_mem _ _)
+    (satisfied _ (by simp))
+
+-- A true source unrelated to the operands is insufficient.
+theorem unrelated_source_not_disjunction :
+    ¬ Entails (fun _ => none) [.top] (.disj .bot .bot .nil) := by
+  intro h
+  have counter := h (fun _ => false)
+    (by intro name p found; cases found)
+    (by intro p member; simp at member; subst p; rfl)
+  change false = true at counter
+  cases counter
+
+example (Γ : PremiseEnv) (p q : Formula) :
+    Entails Γ [p] (.disj p q (.cons p .nil)) :=
+  disjunction_introduction_sound Γ p q (.cons p .nil) ⟨0, by decide⟩
+
+example (Γ : PremiseEnv) (p q : Formula) :
+    Entails Γ [p] (.disj p q (.cons p .nil)) :=
+  disjunction_introduction_sound Γ p q (.cons p .nil) ⟨2, by decide⟩
+
 end Gesso.PropositionalV1

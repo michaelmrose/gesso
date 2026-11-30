@@ -13922,3 +13922,23 @@ examples are unchecked. No production or admission changes, axioms or
 S0–S4 proof promotion. Disjunction introduction and combined S0 remain
 to be constructed. Full Ygg and physical browser qualification remain
 outside this run.
+
+* v3009 — construct indexed disjunction introduction soundness terms
+
+Resume deferred v2948. Add a candidate recursive tail-member lemma,
+pointwise disjunction-member soundness and indexed local entailment for
+arbitrary finite tails. Retain the selected Fin position, including
+repeated children; an unrelated true source does not entail an all-false
+disjunction. JVM controls exercise 377 arity/index combinations (both
+boundaries at every arity 2–127 and every maximal-arity position).
+Preserve the exact inherited premise and reject invalid indices, missing
+or forward references, structurally different equivalent sources and
+non-disjunction goals. An unrelated source admits a countervaluation.
+On reconstructed v3008 tree e5a1fddf1bfbe6898e54d5109ea7b855e1cddd04,
+supplied OpenJDK 25.0.2 and Pacific TZ, fixture, kernel, propositional
+kernel correspondence, normalization and rule schema suites pass 130
+tests / 6586 assertions, zero failures/errors, exit 0. All seven local
+rule candidates now exist; independent Lean and pinned Ansatz checking
+remain unavailable locally. Combined S0 and S1–S4 remain outstanding.
+No production or admission changes, axioms or proof promotion. Full Ygg
+and physical browser qualification are outside this run.
