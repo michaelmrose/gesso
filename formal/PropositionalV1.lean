@@ -375,4 +375,18 @@ example (Γ : PremiseEnv) (p q : Formula) :
     Entails Γ [p] (.disj p q (.cons p .nil)) :=
   disjunction_introduction_sound Γ p q (.cons p .nil) ⟨2, by decide⟩
 
+-- S0: every inhabitant of the local Step judgment preserves truth.
+-- Deliberately exhaustive: a new constructor or an omitted case must
+-- leave an unsolved goal in the independent Lean build.
+theorem step_sound (Γ : PremiseEnv) {sources : List Formula} {goal : Formula}
+    (step : Step Γ sources goal) : Entails Γ sources goal := by
+  cases step with
+  | premise id p found => exact premise_introduction_sound Γ id p found
+  | truthIntroduction => exact truth_introduction_sound Γ
+  | implicationReflexivity p => exact implication_reflexivity_sound Γ p
+  | conjunctionIntroduction p q rest => exact conjunction_introduction_sound Γ p q rest
+  | conjunctionElimination p q rest i => exact conjunction_elimination_sound Γ p q rest i
+  | implicationElimination p q => exact implication_elimination_sound Γ p q
+  | disjunctionIntroduction p q rest i => exact disjunction_introduction_sound Γ p q rest i
+
 end Gesso.PropositionalV1

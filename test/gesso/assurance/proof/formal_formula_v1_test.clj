@@ -420,3 +420,21 @@
       (is (= :expected-disjunction
              (rejection (-> source (assoc :goal conjunction)
                             (assoc-in [:steps 1 :conclusion] conjunction))))))))
+
+(deftest combined-s0-build-mutants-remove-exactly-one-constructor-case
+  (let [source (slurp "formal/PropositionalV1.lean" :encoding "UTF-8")
+        start (str/index-of source "theorem step_sound ")
+        prefix (subs source 0 start)
+        suffix (subs source start)
+        branches (re-seq #"(?m)^  \| (\w+).*" suffix)]
+    (is (= fixture/s0-cases (mapv second branches)))
+    (is (= 7 (count branches) (count (distinct (map second branches)))))
+    (doseq [[line constructor] branches]
+      (let [mutant (fixture/omit-s0-case! source constructor)]
+        (is (= (str prefix (str/replace suffix (str line "\n") "")) mutant) constructor)
+        (is (= (remove #{constructor} fixture/s0-cases)
+               (map second (re-seq #"(?m)^  \| (\w+).*" (subs mutant start)))) constructor)))
+    (is (thrown? clojure.lang.ExceptionInfo (fixture/omit-s0-case! source "unknown")))
+    (is (thrown? clojure.lang.ExceptionInfo (fixture/omit-s0-case! prefix "premise")))
+    (is (thrown? clojure.lang.ExceptionInfo
+                 (fixture/omit-s0-case! (fixture/omit-s0-case! source "premise") "premise")))))

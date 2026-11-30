@@ -137,5 +137,34 @@
     (doseq [line (concat (examples) (step-examples))] (println line))
     (flush)))
 
-(defn -main [& _]
-  (write-examples! System/out))
+;; Test-only build mutants: remove exactly one explicit S0 constructor case.
+;; A successful baseline Lean build is a prerequisite for interpreting any
+;; mutant failure. These strings alone are not independent proof evidence.
+(def s0-cases
+  ["premise" "truthIntroduction" "implicationReflexivity"
+   "conjunctionIntroduction" "conjunctionElimination"
+   "implicationElimination" "disjunctionIntroduction"])
+
+(defn omit-s0-case! [source constructor]
+  (when-not (some #{constructor} s0-cases)
+    (reject! :unknown-s0-case))
+  (let [marker "theorem step_sound "
+        start (str/index-of source marker)]
+    (when-not (and start (= start (str/last-index-of source marker)))
+      (reject! :invalid-s0-theorem))
+    (let [prefix (subs source 0 start)
+          suffix (subs source start)
+          pattern (re-pattern (str "(?m)^  \\| " constructor "(?: | =>)[^\\n]*\\n"))]
+      (when-not (= 1 (count (re-seq pattern suffix)))
+        (reject! :invalid-s0-case))
+      (str prefix (str/replace suffix pattern "")))))
+
+(defn -main [& args]
+  (cond
+    (empty? args) (write-examples! System/out)
+    (and (= 2 (count args)) (= "--omit-s0-case" (first args)))
+    (binding [*out* (io/writer System/out :encoding "UTF-8")]
+      (print (omit-s0-case! (slurp "formal/PropositionalV1.lean" :encoding "UTF-8")
+                            (second args)))
+      (flush))
+    :else (reject! :invalid-arguments)))

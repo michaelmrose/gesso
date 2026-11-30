@@ -13942,3 +13942,23 @@ rule candidates now exist; independent Lean and pinned Ansatz checking
 remain unavailable locally. Combined S0 and S1–S4 remain outstanding.
 No production or admission changes, axioms or proof promotion. Full Ygg
 and physical browser qualification are outside this run.
+
+* v3010 — assemble exhaustive S0 soundness candidate
+
+Resume deferred v2949. The step_sound theorem eliminates the exact indexed
+Step judgment by seven explicit constructor cases and delegates to the
+corresponding local soundness candidate. There is no catch-all branch,
+new axiom, or change to the formal judgment. Add a test-only fixture
+option --omit-s0-case CONSTRUCTOR that emits the source with exactly one
+S0 case removed. JVM tests check all seven distinct mutants and reject
+unknown, absent and already removed cases. The independent qualification
+must first compile the unchanged formal source and generated examples,
+then reject each mutant specifically for its omitted case; a baseline
+failure is not successful mutation evidence. On reconstructed v3009 tree
+903f9943d936a77a7b76c63d4c437dc15c34f31c, supplied OpenJDK 25.0.2 and
+Pacific TZ, fixture, kernel, propositional kernel correspondence,
+normalization and rule schema suites pass 131 tests / 6605 assertions,
+zero failures/errors, exit 0. Independent Lean and pinned Ansatz checking
+remain unavailable locally; neither combined S0 nor mutant build failures
+are established. No production or admission changes, axioms or proof
+promotion. S0 qualification, S1–S4, full Ygg and browser remain open.
