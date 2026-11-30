@@ -5,6 +5,7 @@
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.operation-set :as operation-set]
             [gesso.assurance.subject :as subject]
+            [gesso.choreo.project :as project]
             [gesso.http :as http]
             [gesso.live.acquisition-preflight :as acquisition]
             [gesso.live.application-preflight :as application]
@@ -23,6 +24,8 @@
   {:roles {:browser-role :browser :authority-role :authority}
    :publication-topic :gesso-proving-reservation
    :fragment :reservation-slot
+   :target-prefix "reservation-slot-"
+   :argument-key :slot-id
    :fragment-route "/__gesso_proving/live/fragment"
    :stream-route "/__gesso_proving/live/events"})
 
@@ -39,18 +42,45 @@
                   {:kind :application :id application-id
                    :interface {:version 1 :catalog catalog :surface surface :routes routes}})]
     {:application-id application-id :catalog catalog :operation-ids ids
-     :routes routes :source-fingerprint (:fingerprint identity)
+     :routes routes :surface surface :source-fingerprint (:fingerprint identity)
      :authority :none :certificate :not-issued}))
 
 (defn- direct-options [op]
   (merge (:roles surface)
          {:operation op :name (keyword (namespace op) (str (name op) "-optimistic"))}))
 
+(defn target-id [slot-id]
+  (str (:target-prefix surface) slot-id))
+
+(defn derive-command!
+  "Project both roles from an original catalog operation, never from a
+   supplied browser plan. The generic settlement branches are not business
+   outcomes or evidence of actual settlement."
+  [operation]
+  (let [{:keys [operation-ids routes source-fingerprint]} (describe!)]
+    (when-not (contains? operation-ids operation)
+      (throw (ex-info "Unknown Reservation operation."
+                      {:error/type ::unknown-operation :operation operation})))
+    (let [verified (choreo/verified-command (direct-options operation))]
+      {:operation operation :source-fingerprint source-fingerprint
+       :route (get routes operation) :command (:choreography verified)
+       :plans (project/project-all verified)})))
+
+(defn require-command!
+  "Reject missing or foreign projections, including independently verified
+   smaller choreographies, relative to the original operation."
+  [operation candidate]
+  (let [expected (derive-command! operation)]
+    (when-not (= expected candidate)
+      (throw (ex-info "Reservation command differs from its source."
+                      {:error/type ::command-mismatch :operation operation})))
+    candidate))
+
 (defn browser-declaration []
   (let [ids (:operation-ids (describe!))
         role (get-in surface [:roles :browser-role])]
     {:name :example/reservation-browser
-     :plans (into {} (map (fn [op] [op (choreo/command-plan (direct-options op) role)])) ids)
+     :plans (into {} (map (fn [op] [op (get-in (derive-command! op) [:plans role])])) ids)
      :required-plan-keys ids :browser-role role
      :optimistic? true :optimistic-htmx? true}))
 
@@ -127,7 +157,7 @@
                     {:response http/html-response
                      :scopes {fragment {:topic publication-topic :id-key :id :authorized? authorized?}}
                      :graph {publication-topic [{:scope fragment :id-key :id}]}
-                     :fragments {fragment {:scope fragment :id-fn #(str "reservation-slot-" %)
+                     :fragments {fragment {:scope fragment :id-fn target-id
                                            :query query :render render :swap :outerHTML}}})
           realization (acquisition/require-acquisition-realization!
                        {:name :example/reservation-reader :live-app compiled :fragment fragment

@@ -14294,3 +14294,27 @@ or errors, exit 0. Full Ygg, independent Lean/Ansatz, installed HTTP,
 physical XTDB and browser execution not qualified by this run. Existing
 formal and physical transfer obligations remain open.
 Next: original v2963, source-derived Release affordance and choreography.
+
+* v3024 — derive Reservation command projections and rendered affordances
+
+Original roadmap v2963. Derive both role projections from original catalog
+operations and use the browser projection in the public assembly. Compare
+command products with current source, rejecting even a verified smaller
+choreography that omits the refusal branch. Preserve all five generic
+settlement resolutions, not invented business outcomes. Render Reserve and
+Release using the original typed guard, explicit caller permission, CSRF
+and canonical Choreo POST control. The source owns the shared fragment ID
+prefix and transport locator key; slot-id is not a new abstract input.
+Observe the actual Hiccup annotation and current rendered-surface preflight
+against the compiled plan registry, route and fragment DOM ID; reject a
+crossed route. Changing the source guard changes rendered eligibility and
+invalidates the old command product. Caller-supplied view data is not
+transaction authority. No physical writer, browser build or DOM execution.
+
+On exact v3023 tree 38ae330a388fb883d65284a154343b56b9a00e51, supplied
+OpenJDK 25.0.2 and Pacific TZ, new tests pass 2 tests / 41 assertions;
+five focused namespaces pass 11 tests / 194 assertions, zero failures
+or errors, exit 0. Claim HTTP fixture regression included; Reservation
+uses recorded browser fixture bytes, not compiled JavaScript. Full Ygg,
+independent formal proof, physical Reservation and browser qualification
+remain open. Next: original v2964, installed Reserve/Release execution.
