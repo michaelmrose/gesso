@@ -14270,3 +14270,27 @@ supplied OpenJDK 25.0.2 and Pacific TZ, seven focused namespaces pass
 Lean/Ansatz, full Ygg, physical HTTP/XTDB and browser qualification are
 outside this run; all existing formal transfer obligations remain open.
 Next: original v2962, Release typed transition and foreign binding control.
+
+* v3023 — screen Reservation transitions against current source closure
+
+Original roadmap v2962. Reuse the original Reservation catalog and its
+source-checked application dependency closure to derive the operation
+interface. Require the selected operation's exact original transition and
+subject fingerprints and agreement of the existing production and
+independent abstract interpreters on guard, assignments and frame. The
+Reserve witness reaches Reserved, and the Release witness returns Available
+with zero active claims and the audit tag unchanged. Reject wrong guard,
+replacement, frame, typed field footprint and foreign operation. A genuine
+Claim application closure is stale for Reservation; the actual Claim
+conditional proof binding and its copyable observation are not closure
+handles. No new business rule, proof checker or runtime authority is added.
+The observed maps are caller-supplied abstract witnesses, not persisted
+prestate or poststate. Physical Reserve/Release remains a later objective.
+
+On exact v3022 tree 3cddb01aba4791267f21f44259188a2abfc2c26d, supplied
+OpenJDK 25.0.2 and Pacific TZ, new tests pass 2 tests / 41 assertions;
+eight focused namespaces pass 74 tests / 8322 assertions, zero failures
+or errors, exit 0. Full Ygg, independent Lean/Ansatz, installed HTTP,
+physical XTDB and browser execution not qualified by this run. Existing
+formal and physical transfer obligations remain open.
+Next: original v2963, source-derived Release affordance and choreography.
