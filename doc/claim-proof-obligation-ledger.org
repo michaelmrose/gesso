@@ -14318,3 +14318,29 @@ or errors, exit 0. Claim HTTP fixture regression included; Reservation
 uses recorded browser fixture bytes, not compiled JavaScript. Full Ygg,
 independent formal proof, physical Reservation and browser qualification
 remain open. Next: original v2964, installed Reserve/Release execution.
+
+* v3025 — exercise installed Reservation Reserve and Release
+
+Original roadmap v2964. Extract initialization and guarded physical
+execution from the older Reservation fixture so the new canonical host
+can use its own XTDB node and the same existing model transaction path.
+The installed test starts the public Reservation ApplicationAssembly with
+an owned Biff/JDK HTTP listener, worker and provider. Seed before opening
+request admission. Observe source-derived Reserve and Release controls
+through the canonical fragment GET, submit each corresponding protocol
+command through the actual HTTP POST route, decode correlated settlements,
+and independently read the owned XTDB node. Both abstract observations
+match the original checked transition; revisions advance exactly once
+per command, final status is Available with zero claims and the original
+audit tag. The durable-outbox writer is exercised, not delivery qualified.
+The test uses a fixed local request token, recorded fixture browser bytes
+and a Java HTTP client, not an actual browser click or general authorization
+policy. No browser adoption, persistent restart, complete writer coverage,
+certificate or universal physical refinement is established.
+
+On exact v3024 tree 11b7187c0055a00108bbdc334876fece24e62b91, supplied
+OpenJDK 25.0.2 and Pacific TZ, the installed test passes 1 test / 26
+assertions; seven focused namespaces pass 61 tests / 966 assertions,
+zero failures or errors, exit 0. Includes prior physical HTTP, guard and
+outcome correspondence tests. Full Ygg and independent formal proofs
+remain open. Next: original v2965, wrong-state and reader-only refusal.

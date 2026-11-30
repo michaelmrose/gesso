@@ -321,6 +321,35 @@
     (xt/q node ["SELECT 1 AS ready"]
           {:await-token (basis/->tx-basis-str submitted)})))
 
+(defn initialize-slot!
+  "Seed one slot on the selected provider through the existing model boundary."
+  [ctx slot-id]
+  (tx/transact! ctx {:commands [(command/create table (initial-document slot-id) version-keys)]
+                     :emit false}))
+
+(defn execute-slot!
+  "Execute the existing guarded physical plan on the supplied context.
+   This is a trusted example writer, not an issued certified executor."
+  [ctx slot-id op publication-selection]
+  (require-slot-id! slot-id)
+  (when-not (contains? operation-ids op)
+    (reject! :unknown-operation))
+  (when-not (contains? #{:direct :durable-outbox} publication-selection)
+    (reject! :invalid-publication-selection))
+  (let [before (checked-current! (:biff.xtdb/node ctx) slot-id)
+        plan (transition-plan before op)]
+    (checked-guard-plan! (pilot/reservation-catalog) ctx before op plan)
+    (if (= :durable-outbox publication-selection)
+      (let [published-plan (assoc plan :changes [{:topic :gesso-proving-reservation
+                                                 :id slot-id :change/kind :updated}])]
+        (when-not (= (:tx-ops (original-prepare ctx plan))
+                     (:tx-ops (original-prepare ctx published-plan)))
+          (reject! :publication-changed-domain-plan))
+        (tx/transact-with-outbox! ctx published-plan
+                                 {:intent-ids [(random-uuid)] :source-id outbox-source-id
+                                  :operation op :purpose :gesso.live/refresh}))
+      (tx/transact! ctx plan))))
+
 (defn with-proving-application!
   "Run `f` with a small real embedded-XTDB application and close its node.
 
@@ -362,37 +391,10 @@
              _ (if (= :reopen (:mode storage-selection))
                  (do (await-reopened-log! node)
                      (checked-current! node slot-id))
-                 (tx/transact! ctx
-                               {:commands [(command/create table (initial-document slot-id) version-keys)]
-                                :emit false}))
+                 (initialize-slot! ctx slot-id))
              read! (fn [] (checked-current! node slot-id))
              abstract! (fn [] (physical->abstract (read!)))
-             execute! (fn [op]
-                        (when-not (contains? operation-ids op)
-                          (reject! :unknown-operation))
-                        (let [before (read!)
-                              plan (transition-plan before op)
-                              _ (checked-guard-plan! catalog ctx before op plan)]
-                          ;; Check the SAME plan submitted exactly once. This
-                          ;; does not authenticate the later physical commit.
-                          (if (= :durable-outbox publication-selection)
-                            ;; The domain plan remains the checked plan. Add
-                            ;; only source-owned publication metadata, never
-                            ;; request-provided scope or arbitrary tx ops.
-                            (let [published-plan
-                                  (assoc plan :changes
-                                         [{:topic :gesso-proving-reservation
-                                           :id slot-id :change/kind :updated}])]
-                              (when-not (= (:tx-ops (original-prepare ctx plan))
-                                           (:tx-ops (original-prepare ctx published-plan)))
-                                (reject! :publication-changed-domain-plan))
-                              (tx/transact-with-outbox!
-                               ctx published-plan
-                               {:intent-ids [(random-uuid)]
-                                :source-id outbox-source-id
-                                :operation op
-                                :purpose :gesso.live/refresh}))
-                            (tx/transact! ctx plan))))
+             execute! (fn [op] (execute-slot! ctx slot-id op publication-selection))
              guard-preflight! (fn [op]
                                 (when-not (contains? operation-ids op)
                                   (reject! :unknown-operation))
