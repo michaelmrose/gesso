@@ -13879,3 +13879,24 @@ recursive theorem and formal controls remain independently unchecked.
 No production or admission changes, axioms or S0–S4 proof promotion.
 Three local rule candidates, combined S0 and subsequent qualification
 remain open. No full Ygg or physical browser qualification in this run.
+
+* v3007 — construct indexed conjunction elimination soundness terms
+
+Resume deferred v2946. Invert Boolean conjunction and recursively
+establish truth of every tail member, then derive the selected operand
+using a bounded Fin index. Add first/last repeated-child examples and a
+candidate theorem excluding an index equal to the operand count.
+JVM controls cover both boundary positions at every arity 2–127 and
+all 127 positions at maximum arity (377 selections in total), preserving
+the inherited named premise and comparing finite entailment. Reject
+invalid indices, wrong selected formulas and disjunction as a source.
+The first run exposed two fixture count failures because new formal
+examples were counted as generated examples; scope the counts to the
+appended fixture section while retaining the exact source prefix check.
+On reconstructed v3006 tree 0d143cb4d1341ce91f33fb433be2aa1c8a6a8fae,
+OpenJDK 25.0.2, Pacific TZ, fixture, kernel, normalization and rule
+schema suites pass 94 tests / 4406 assertions, zero failures/errors,
+exit 0. Independent Lean and pinned Ansatz checking remain unavailable;
+no production or admission changes, axioms or S0–S4 proof promotion.
+Two local rule candidates and combined S0 remain to be constructed.
+Full Ygg and physical browser qualification are not established here.

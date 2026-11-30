@@ -96,12 +96,14 @@
 (deftest generated-document-preserves-utf8-formal-syntax
   (let [out (java.io.ByteArrayOutputStream.)
         _ (fixture/write-examples! out)
-        document (.toString out "UTF-8")]
-    (is (str/starts-with? document (slurp "formal/PropositionalV1.lean" :encoding "UTF-8")))
-    (is (= 57 (count (re-seq #"(?m)^example : eval " document))))
-    (is (= 10 (count (re-seq #"(?m)^example : Step " document))))
-    (is (= 2 (count (re-seq #"⟨0, by decide⟩" document))))
-    (is (= 2 (count (re-seq #"⟨2, by decide⟩" document))))))
+        document (.toString out "UTF-8")
+        source (slurp "formal/PropositionalV1.lean" :encoding "UTF-8")
+        generated (subs document (count source))]
+    (is (str/starts-with? document source))
+    (is (= 52 (count (re-seq #"(?m)^example : eval " generated))))
+    (is (= 10 (count (re-seq #"(?m)^example : Step " generated))))
+    (is (= 2 (count (re-seq #"⟨0, by decide⟩" generated))))
+    (is (= 2 (count (re-seq #"⟨2, by decide⟩" generated))))))
 
 (deftest named-premise-witness-is-not-interchangeable-with-semantic-entailment
   (let [source {:subject {:kind :operation :id :example/premise
@@ -242,3 +244,54 @@
     (is (= :invalid-conjunction-introduction
            (rejection (assoc-in valid [:steps 2 :from] [:step/t :step/p]))))
     (is (= :entails (:result (reference/enumerate-entailment! premises [:and [:true] a]))))))
+
+(defn- conjunction-selection [children index goal]
+  (let [conjunction (into [:and] children)]
+    {:subject {:kind :operation :id :example/conjunction-selection
+               :interface {:operation :example/conjunction-selection}}
+     :variables {:result/a {:type :integer} :result/b {:type :integer}}
+     :premises {:premise/all conjunction}
+     :steps [{:id :step/all :rule :premise :premise :premise/all
+              :conclusion conjunction}
+             {:id :step/select :rule :conjunction-elimination
+              :from [:step/all] :index index :conclusion goal}]
+     :goal goal}))
+
+(deftest conjunction-elimination-covers-boundaries-and-all-maximal-positions
+  (doseq [arity (range 2 128)
+          :let [children (vec (take arity (cycle [a b])))]
+          index (if (= 127 arity) (range arity) [0 (dec arity)])]
+    (let [goal (nth children index)
+          source (conjunction-selection children index goal)
+          checked (kernel/check-derivation! source)
+          finite (reference/enumerate-entailment! (:premises source) goal)]
+      (is (= #{:premise/all} (:open-premises checked)) [arity index])
+      (is (= :conditional-on-open-premises (:conclusion-status checked)) [arity index])
+      (is (= :none (:authority checked)) [arity index])
+      (is (= :entails (:result finite)) [arity index])
+      (is (= 1 (:premise-satisfying-valuations finite)) [arity index]))))
+
+(deftest conjunction-elimination-requires-exact-indexed-child
+  (let [children [a b a]
+        source (conjunction-selection children 0 a)
+        rejection (fn [candidate]
+                    (try (kernel/check-derivation! candidate) nil
+                         (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+    ;; Equal children at different valid positions are independently selectable.
+    (is (= #{:premise/all}
+           (:open-premises (kernel/check-derivation! (assoc-in source [:steps 1 :index] 2)))))
+    (doseq [index [-1 3 0.0 nil]]
+      (is (= :invalid-index (rejection (assoc-in source [:steps 1 :index] index))) index))
+    (is (= :invalid-conjunction-elimination
+           (rejection (assoc-in source [:steps 1 :index] 1))))
+    ;; Both a and b are semantically entailed; the rule still requires the selected child.
+    (is (= :entails (:result (reference/enumerate-entailment! (:premises source) b))))
+    (is (= :invalid-conjunction-elimination
+           (rejection (-> source (assoc :goal b) (assoc-in [:steps 1 :conclusion] b)))))
+    (let [disjunction (into [:or] children)
+          changed (-> source
+                      (assoc-in [:premises :premise/all] disjunction)
+                      (assoc-in [:steps 0 :conclusion] disjunction))]
+      (is (= :expected-conjunction (rejection changed)))
+      (is (= :counterexample
+             (:result (reference/enumerate-entailment! (:premises changed) a)))))))

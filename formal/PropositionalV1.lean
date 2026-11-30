@@ -223,4 +223,60 @@ example (Γ : PremiseEnv) (p q : Formula) :
     Entails Γ [p, q, p, q] (.conj p q (.cons p (.cons q .nil))) :=
   conjunction_introduction_sound Γ p q (.cons p (.cons q .nil))
 
+-- Invert Boolean conjunction without assuming anything about atom truth.
+theorem and_true_components (a b : Bool) (h : (a && b) = true) :
+    a = true ∧ b = true := by
+  cases a <;> cases b <;> simp_all
+
+-- Converse of conjunction_tail_at: every tail member is true.
+theorem conjunction_tail_members (v : Valuation) : (rest : Tail) →
+    (evalTail v rest).1 = true → SatisfiesSources v (tailList rest)
+  | .nil, _ => by intro p member; cases member
+  | .cons p rest, truth => by
+    change (eval v p && (evalTail v rest).1) = true at truth
+    have parts := and_true_components _ _ truth
+    intro r member
+    simp only [tailList, List.mem_cons] at member
+    cases member with
+    | inl equal => rw [equal]; exact parts.1
+    | inr later => exact conjunction_tail_members v rest parts.2 r later
+
+theorem conjunction_members (v : Valuation) (p q : Formula) (rest : Tail)
+    (truth : eval v (.conj p q rest) = true) :
+    SatisfiesSources v (operands p q rest) := by
+  change ((eval v p && eval v q) && (evalTail v rest).1) = true at truth
+  have parts := and_true_components _ _ truth
+  have heads := and_true_components _ _ parts.1
+  intro r member
+  simp only [operands, List.mem_cons] at member
+  cases member with
+  | inl equal => rw [equal]; exact heads.1
+  | inr later =>
+    cases later with
+    | inl equal => rw [equal]; exact heads.2
+    | inr tail => exact conjunction_tail_members v rest parts.2 r tail
+
+theorem conjunction_elimination_sound (Γ : PremiseEnv)
+    (p q : Formula) (rest : Tail) (i : Fin (operands p q rest).length) :
+    Entails Γ [.conj p q rest] ((operands p q rest).get i) := by
+  intro v _ satisfied
+  have truth := satisfied (.conj p q rest) (by simp)
+  exact conjunction_members v p q rest truth _ (List.get_mem _ _)
+
+-- The exclusive upper bound cannot be represented by a valid index.
+theorem conjunction_index_at_length_impossible (p q : Formula) (rest : Tail) :
+    ¬ ∃ i : Fin (operands p q rest).length,
+      i.val = (operands p q rest).length := by
+  intro h
+  obtain ⟨i, equal⟩ := h
+  exact (Nat.ne_of_lt i.isLt) equal
+
+example (Γ : PremiseEnv) (p q : Formula) :
+    Entails Γ [.conj p q (.cons p .nil)] p :=
+  conjunction_elimination_sound Γ p q (.cons p .nil) ⟨0, by decide⟩
+
+example (Γ : PremiseEnv) (p q : Formula) :
+    Entails Γ [.conj p q (.cons p .nil)] p :=
+  conjunction_elimination_sound Γ p q (.cons p .nil) ⟨2, by decide⟩
+
 end Gesso.PropositionalV1
