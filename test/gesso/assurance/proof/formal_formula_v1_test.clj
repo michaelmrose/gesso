@@ -484,3 +484,51 @@
              (rejection (assoc-in repeated [:steps 2 :from] [:step/y :step/y :step/z]))))
       (is (= :invalid-conjunction-introduction
              (rejection (assoc-in repeated [:steps 2 :from] [:step/y :step/z])))))))
+
+(deftest named-premise-inheritance-is-transitive-and-reachability-is-exact
+  (let [joined [:and a a a]
+        source {:subject {:kind :operation :id :example/tracked-derivation
+                          :interface {:operation :example/tracked-derivation}}
+                :variables {:result/a {:type :integer}}
+                :premises {:premise/first a :premise/second a}
+                :steps [{:id :step/first :rule :premise :premise :premise/first
+                         :conclusion a}
+                        {:id :step/second :rule :premise :premise :premise/second
+                         :conclusion a}
+                        {:id :step/join :rule :conjunction-introduction
+                         :from [:step/first :step/second :step/first] :conclusion joined}
+                        {:id :step/select :rule :conjunction-elimination
+                         :from [:step/join] :index 0 :conclusion a}
+                        {:id :step/final :rule :disjunction-introduction
+                         :from [:step/select] :index 1 :conclusion [:or a a]}]
+                :goal [:or a a]}
+        checked (kernel/check-derivation! source)
+        reject (fn [candidate]
+                 (try (kernel/check-derivation! candidate) nil
+                      (catch clojure.lang.ExceptionInfo e (ex-data e))))
+        first-only (-> source
+                       (assoc-in [:steps 2 :from] [:step/first :step/first :step/first])
+                       (update :steps #(vec (concat [(first %)] (drop 2 %)))))
+        unreachable (update source :steps #(vec (cons {:id :step/dead :rule :truth-introduction
+                                                        :conclusion [:true]} %)))]
+    (is (= #{:premise/first :premise/second} (:open-premises checked)))
+    (is (= 5 (:rule-count checked)))
+    (is (= :conditional-on-open-premises (:conclusion-status checked)))
+    (is (= :not-performed (:assumption-discharge checked)))
+    (is (= :none (:authority checked)))
+    (is (= :entails (:result (reference/enumerate-entailment! (:premises source) (:goal source)))))
+    ;; The selected child follows from either name alone, but the other
+    ;; name cannot be erased from the declared proof's accounting.
+    (is (= :unused-premises (:reason (reject first-only))))
+    (is (= #{:premise/second} (:unused (reject first-only))))
+    (is (= #{:premise/first} (:open-premises (kernel/check-derivation!
+                                               (update first-only :premises dissoc :premise/second)))))
+    (is (= :unused-proof-steps (:reason (reject unreachable))))
+    (is (= #{:step/dead} (:unused (reject unreachable))))
+    (let [unused-name (assoc-in source [:premises :premise/alias] a)]
+      (is (= :unused-premises (:reason (reject unused-name))))
+      (is (= #{:premise/alias} (:unused (reject unused-name)))))
+    (is (= :unused-premises (:reason (reject (assoc-in source [:steps 1 :premise] :premise/first)))))
+    (is (= :unknown-premise (:reason (reject (assoc-in source [:steps 1 :premise] :premise/absent)))))
+    (is (= :unknown-or-forward-step
+           (:reason (reject (assoc-in source [:steps 2 :from 1] :step/select)))))))

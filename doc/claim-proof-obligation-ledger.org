@@ -14014,3 +14014,27 @@ this invocation's measured totals, not the previous recorded totals.
 Lean and pinned Ansatz checking remain unavailable; the formal terms
 and examples are unchecked. No production/admission change or proof
 promotion. S0 qualification, S1–S4, full Ygg and browser remain open.
+
+* v3013 — track exact premise inheritance and final reachability
+
+Resume deferred v2952. Introduce ExactLocalStep, distinguishing an exact
+named premise lookup from local rules witnessed in the empty environment.
+CheckedTrackedPrefix resolves ordered earlier records and requires exact
+inherited-name and reached-step lists computed from the selected sources.
+Lists represent sets extensionally by membership; repeated references
+preserve multiplicity without creating new premise or step identities.
+AcceptedDerivation selects the final conclusion and requires its reached
+step set and inherited premise set to equal the respective inventories.
+Candidate examples distinguish equal formulas at different premise names,
+repeated sources, missing earlier references and incomplete coverage.
+The JVM regression checks transitive inheritance through introduction,
+elimination and disjunction; rejects unused aliases, orphan steps,
+wrong named witnesses and forward references with exact diagnostics.
+On reconstructed v3012 tree 86748f9c19355fdd07c25cca64a4b3d9250424ac,
+supplied JDK 25.0.2 and Pacific TZ, six namespaces (formal fixture, kernel,
+propositional kernel correspondence, normalization, rule schema and S0
+qualification) pass 136 tests / 6658 assertions, zero failures/errors.
+Independent Lean and pinned Ansatz remain unavailable; formal definitions
+and examples are unchecked. No production/admission changes or proof
+promotion. Prefix soundness and induction, S0 qualification, S2–S4,
+full Ygg and browser qualification remain open.

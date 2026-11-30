@@ -443,6 +443,96 @@ example (Γ : PremiseEnv) (goal : Formula) : ¬ SelectedDerivation Γ [] goal :=
   have lengths := congrArg List.length equal
   simp at lengths
 
+-- S1 tracked layer: explicitly identify the direct named premise.
+-- A non-premise step cannot silently use a named assumption.
+def ExactLocalStep (Γ : PremiseEnv) (direct : Option Nat)
+    (sources : List Formula) (goal : Formula) : Prop :=
+  match direct with
+  | none => Step (fun _ => none) sources goal
+  | some id => sources = [] ∧ Γ id = some goal
+
+structure TrackedLine where
+  line : ProofLine
+  direct : Option Nat
+  inherited : List Nat
+  reached : List Nat
+
+def lookupTracked : List TrackedLine → Nat → Option TrackedLine
+  | [], _ => none
+  | entry :: rest, id =>
+    if entry.line.id = id then some entry else lookupTracked rest id
+
+def resolveTracked (prefix : List TrackedLine) : List Nat → Option (List TrackedLine)
+  | [] => some []
+  | id :: ids =>
+    match lookupTracked prefix id, resolveTracked prefix ids with
+    | some entry, some entries => some (entry :: entries)
+    | _, _ => none
+
+-- Lists encode union extensionally by membership. Repeated references
+-- repeat witnesses but cannot create new names or reached steps.
+def inheritedNames (direct : Option Nat) (sources : List TrackedLine) : List Nat :=
+  (match direct with | none => [] | some id => [id]) ++
+    sources.flatMap (fun entry => entry.inherited)
+
+def reachedNames (id : Nat) (sources : List TrackedLine) : List Nat :=
+  id :: sources.flatMap (fun entry => entry.reached)
+
+inductive CheckedTrackedPrefix (Γ : PremiseEnv) : List TrackedLine → Prop where
+  | empty : CheckedTrackedPrefix Γ []
+  | extend (prefix : List TrackedLine) (entry : TrackedLine) (sources : List TrackedLine)
+      (prior : CheckedTrackedPrefix Γ prefix)
+      (fresh : lookupTracked prefix entry.line.id = none)
+      (resolved : resolveTracked prefix entry.line.references = some sources)
+      (localStep : ExactLocalStep Γ entry.direct
+        (sources.map (fun source => source.line.conclusion)) entry.line.conclusion)
+      (inherited : entry.inherited = inheritedNames entry.direct sources)
+      (reached : entry.reached = reachedNames entry.line.id sources) :
+      CheckedTrackedPrefix Γ (prefix ++ [entry])
+
+def ExactPremiseCoverage (Γ : PremiseEnv) (entry : TrackedLine) : Prop :=
+  ∀ id, id ∈ entry.inherited ↔ ∃ p, Γ id = some p
+
+def ExactReachability (lines : List TrackedLine) (entry : TrackedLine) : Prop :=
+  ∀ id, id ∈ entry.reached ↔ ∃ prior ∈ lines, prior.line.id = id
+
+-- Stronger than the ordered/local model; no decoder or executable
+-- correspondence is asserted here.
+def AcceptedDerivation (Γ : PremiseEnv) (lines : List TrackedLine)
+    (goal : Formula) : Prop :=
+  ∃ prefix entry, lines = prefix ++ [entry] ∧
+    CheckedTrackedPrefix Γ lines ∧ entry.line.conclusion = goal ∧
+    ExactPremiseCoverage Γ entry ∧ ExactReachability lines entry
+
+private def namedFirst : TrackedLine := ⟨⟨9, [], .atom 0⟩, some 4, [4], [9]⟩
+private def namedSecond : TrackedLine := ⟨⟨2, [], .atom 0⟩, some 5, [5], [2]⟩
+private def namedFinal : TrackedLine :=
+  ⟨⟨1, [9, 2, 9], .conj (.atom 0) (.atom 0) (.cons (.atom 0) .nil)⟩,
+    none, [4, 5, 4], [1, 9, 2, 9]⟩
+private def namedEnv : PremiseEnv :=
+  fun id => if id = 4 ∨ id = 5 then some (.atom 0) else none
+
+example : inheritedNames none [namedFirst, namedSecond, namedFirst] = [4, 5, 4] := rfl
+example : reachedNames 1 [namedFirst, namedSecond, namedFirst] = [1, 9, 2, 9] := rfl
+example : resolveTracked [namedFirst] [9, 2] = none := rfl
+example : CheckedTrackedPrefix namedEnv [namedFirst, namedSecond, namedFinal] := by
+  exact CheckedTrackedPrefix.extend [namedFirst, namedSecond] namedFinal
+    [namedFirst, namedSecond, namedFirst]
+    (CheckedTrackedPrefix.extend [namedFirst] namedSecond []
+      (CheckedTrackedPrefix.extend [] namedFirst [] CheckedTrackedPrefix.empty
+        rfl rfl ⟨rfl, rfl⟩ rfl rfl) rfl rfl ⟨rfl, rfl⟩ rfl rfl)
+    rfl rfl (Step.conjunctionIntroduction (.atom 0) (.atom 0) (.cons (.atom 0) .nil)) rfl rfl
+
+example : ¬ ExactPremiseCoverage namedEnv namedFirst := by
+  intro coverage
+  have used := (coverage 5).2 ⟨.atom 0, rfl⟩
+  simp [namedFirst] at used
+
+example : ¬ ExactReachability [namedFirst, namedSecond] namedSecond := by
+  intro coverage
+  have reached := (coverage 9).2 ⟨namedFirst, by simp, rfl⟩
+  simp [namedSecond] at reached
+
 -- S0: every inhabitant of the local Step judgment preserves truth.
 -- Deliberately exhaustive: a new constructor or an omitted case must
 -- leave an unsolved goal in the independent Lean build.
