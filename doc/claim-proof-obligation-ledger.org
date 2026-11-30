@@ -14710,3 +14710,40 @@ not counted. Expanded historical inventory is a constructed regression,
 not a second production run. Actual Shard, browser and independent formal
 qualification remain open. XTDB investigation unchanged. Next: original
 v2979, retry and partial-run recovery without losing failed evidence.
+
+* v3040 — recover partial selected assurance runs
+
+Original roadmap v2979. Preserve the original bound run, exact ordered
+attempts and their manifests, terminal receipts, exit and control markers.
+Reconstruct each attempt through the existing correlator and observer
+contracts, refusing altered results, duplicate run identities, crossed
+markers and retry selections other than the derived subset. Bind retries
+to the original revision, environment, profile and source; a changed
+checkout or environment requires a fresh run. Reuse only correlated
+successful execution of the explicitly selected requirements and nominal
+subject-admission jobs; implemented controls must actually match and
+failed or unavailable controls prevent completion. Rerun other jobs on
+another attempt, including physical, artifact and external observer jobs.
+Unimplemented observation contracts remain unsupported even when execution
+completes. Keep original evidence bindings and all failed attempts; no
+merged gate report, authentication, certificate or release authority.
+
+Collect now retains the input needed to reconstruct the attempt. Use
+bb assurance:retry original-run.edn attempt1.edn [attempt2.edn ...] from
+an unchanged clean checkout; save the returned :next-run separately for
+normal dispatch and retain all collected attempts in chronological order.
+The recovery status concerns selected job execution, not qualification.
+The environment fields are the existing wrapper observations, not a
+complete dependency or machine attestation. This is conservative reuse
+of diagnostic work, not a general assurance evidence cache.
+
+Exact v3039 parent tree 991be8a44a3bc060f3464052f74c297123eece58;
+supplied OpenJDK 25.0.2, Pacific TZ. Three focused namespaces (retry,
+run and compare): 18 tests / 206 assertions, zero failures or errors,
+explicit exit 0. First run detected a nil instead of false for a
+non-reusable job; corrected before the passing run. Recovery exercises
+failed, missing and successful receipts with actual nominal admission
+observations in a bounded fixture; Shard execution and the actual retry
+CLI invocation remain unqualified. Babashka task discovery succeeds.
+Browser, independent formal qualification and XTDB investigation unchanged.
+Next: original v2980, selected-profile end-to-end qualification.

@@ -198,6 +198,15 @@
          :status (if (empty? incomplete) :exits-correlated :incomplete-execution)
          :qualification :not-performed :authority :none :certificate :not-issued}))))
 
+(defn evaluate-attempt!
+  "Reconstruct an attempt from its original manifest, receipts and markers.
+   Inputs must come from trusted collection; this is not authentication."
+  [run root {:keys [manifest receipts exit-markers control-markers] :as input}]
+  (let [correlation (correlate! run root manifest receipts exit-markers)]
+    (assoc correlation :control-evaluation (controls/evaluate! run correlation control-markers)
+           :gate-report (report/report! run correlation control-markers)
+           :attempt-input input :run run)))
+
 (defn- read-file! [f]
   (when-not (Files/isRegularFile (.toPath (io/file f)) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
     (reject! :unsafe-run-file {:file (str f)}))
@@ -248,10 +257,9 @@
                                                          (update acc :controls conj (read-one! (subs line (count controls/marker-prefix))))
                                                          :else acc)) {:exits [] :controls []} (line-seq reader))]))) receipts))
         markers (into {} (map (fn [[id row]] [id (:exits row)])) observations)
-        correlation (correlate! run root manifest receipts markers)
         control-markers (into {} (map (fn [[id row]] [id (:controls row)])) observations)]
-    (assoc correlation :control-evaluation (controls/evaluate! run correlation control-markers)
-           :gate-report (report/report! run correlation control-markers)
+    (assoc (evaluate-attempt! run root {:manifest manifest :receipts receipts
+                                       :exit-markers markers :control-markers control-markers})
            :shard-overall (:overall report) :shard-unpublished (:unpublished report))))
 
 (defn- process! [root argv]

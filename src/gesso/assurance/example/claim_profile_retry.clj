@@ -1,0 +1,100 @@
+(ns gesso.assurance.example.claim-profile-retry
+  "Recover partial selected execution without relabeling historical evidence."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.set :as set]
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.example.claim-profile-selection :as selection])
+  (:import [java.io PushbackReader]
+           [java.util UUID]))
+
+(defn- reject! [reason]
+  (throw (ex-info "Invalid Claim retry history" {:error/type ::invalid-history :reason reason})))
+
+;; Only the two source/nominal in-memory test jobs are presently eligible.
+;; No reuse across attempts for physical, artifact or external observer jobs.
+(def ^:private reusable-jobs #{:claim-job/requirements :claim-job/subject-admission})
+
+(defn- job-result [attempt job]
+  (let [id (:id job)
+        shard-id (str (namespace id) "-" (name id))
+        row (get-in attempt [:jobs shard-id])
+        controls (select-keys (get-in attempt [:gate-report :gates]) (:controls job))
+        complete? (and (= :correlated-exit (:status row))
+                       (= :passed (get-in row [:receipt :status]))
+                       (every? (fn [control]
+                                 (and (not (#{:failed :unavailable} (:status control)))
+                                      (or (not (:contract-implemented? control))
+                                          (= :passed (:status control))))) (vals controls)))]
+    {:binding (:binding attempt) :execution row :controls controls
+     :completed? complete?
+     :reusable? (and complete? (contains? reusable-jobs id)
+                     (= :jvm (:lane job)) (not (:artifact-required? job)))}))
+
+(defn- next-plan [original ids]
+  (selection/freeze! (assoc (get-in original [:plan :request]) :selected-job-ids ids)))
+
+(defn- validate-attempt! [expected root attempt]
+  (when-not (= expected (:run attempt)) (reject! :unexpected-attempt-selection))
+  (let [reconstructed (run/evaluate-attempt! expected root (:attempt-input attempt))]
+    (when-not (= reconstructed (select-keys attempt (keys reconstructed)))
+      (reject! :altered-attempt-result))
+    reconstructed))
+
+(defn recover!
+  "Recheck ordered, trusted stopped attempts against the exact original run.
+   Retry selections are derived, not caller-selected. Reused jobs retain their
+   original binding; no merged control report or admission claim is issued."
+  [original root attempts next-run-id]
+  (let [binding (:binding original)
+        jobs (get-in original [:plan :selection :jobs])
+        ids (set (map :id jobs))]
+    (when-not (and (vector? attempts) (seq attempts) (seq ids)
+                   (= original (run/bind-run! (:plan original) (:run-id binding)
+                                             (:revision binding) (:environment binding))))
+      (reject! :invalid-original-or-empty-history))
+    (let [{:keys [results retry-ids seen]}
+          (reduce (fn [{:keys [results retry-ids seen]} attempt]
+                    (let [id (get-in attempt [:binding :run-id])
+                          _ (when (or (empty? retry-ids) (seen id)) (reject! :unexpected-or-duplicate-attempt))
+                          expected (if (empty? seen) original
+                                       (run/bind-run! (next-plan original retry-ids) id
+                                                      (:revision binding) (:environment binding)))
+                          checked (validate-attempt! expected root attempt)
+                          ;; Replace only jobs actually rerun. Non-reusable jobs
+                          ;; must run again if another attempt is necessary.
+                          latest (into (select-keys results (set/difference ids retry-ids))
+                                       (map (fn [job] [(:id job) (job-result checked job)]))
+                                       (get-in expected [:plan :selection :jobs]))
+                          unfinished (into #{} (remove #(get-in latest [% :completed?])) ids)
+                          reusable (into #{} (filter #(get-in latest [% :reusable?])) ids)]
+                      {:results latest :seen (conj seen id)
+                       :retry-ids (if (seq unfinished) (set/difference ids reusable) #{})}))
+                  {:results {} :retry-ids ids :seen #{}} attempts)
+          _ (when (seen next-run-id) (reject! :duplicate-next-run))]
+      {:format :gesso.assurance/retry-history :version 1
+       :original-run original :attempts attempts :jobs results
+       :retry-job-ids retry-ids
+       :next-run (when (seq retry-ids)
+                   (run/bind-run! (next-plan original retry-ids) next-run-id
+                                  (:revision binding) (:environment binding)))
+       :status (if (seq retry-ids) :retry-required :selected-execution-complete)
+       :qualification :not-performed :authority :none :certificate :not-issued})))
+
+(defn- read-one! [path]
+  (with-open [reader (PushbackReader. (io/reader path))]
+    (let [end (Object.) opts {:eof end} value (edn/read opts reader)]
+      (when (or (identical? end value) (not (identical? end (edn/read opts reader))))
+        (reject! :expected-one-edn-form))
+      value)))
+
+(defn -main [& [original-file & attempt-files]]
+  (when-not (and original-file (seq attempt-files)) (reject! :usage))
+  (let [root (.getCanonicalPath (io/file "."))
+        original (read-one! original-file)
+        binding (:binding original)]
+    (when-not (= (select-keys binding [:revision :environment])
+                 {:revision (run/revision! root) :environment (run/environment)})
+      (reject! :stale-retry-environment))
+    (binding [*print-length* nil *print-level* nil]
+      (prn (recover! original root (mapv read-one! attempt-files) (str (UUID/randomUUID)))))))

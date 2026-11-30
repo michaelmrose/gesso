@@ -91,6 +91,11 @@
    :task (apply shell "clojure" "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "collect" *command-line-args*)}
 
+  assurance:retry
+  {:doc "Recover a partial selected Claim run from the original run and ordered collected attempts."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-retry" *command-line-args*)}
+
   assurance:compare
   {:doc "Compare two historical Claim gate reports or collected runs (diagnostic only)."
    :task (apply shell "clojure" "-M" "-m"
