@@ -14183,3 +14183,28 @@ or universal parser/normalizer correspondence is established. Lean and
 pinned Ansatz remain unavailable. No formal source, production/admission
 changes or proof promotion. S0/S1 qualification, universal S2 and S3–S4,
 full Ygg and browser qualification remain open.
+
+* v3020 — bind a real Claim preservation result to current source
+
+Resume deferred v2959. Select the actual helper-1 acceptance operation's
+nonnegative-revision preservation obligation from the original Claim
+model, and rerun the existing unified preservation checker. A diagnostic
+closure binds the entire original application model and requirement
+identity, selected obligation source, checker function/version, complete
+conditional report and caller-owned opaque generation identity. Recheck
+current source and rerun the captured checker; a copied report is not an
+input. Reject substituted checker functions or versions at binding and
+reuse. Changing the invariant from >= 0 to >= -1 leaves operation and
+obligation IDs unchanged and is still conditionally checked, but changes
+application, obligation and result fingerprints and rejects old reuse.
+Reject an unrelated application target change and a different generation.
+This uses the existing typed preservation checker, not the bounded S2
+propositional fragment; it is a test-only, process-local diagnostic under
+trusted caller/classpath assumptions, not a binary attestation, durable
+proof identity, installed-generation witness or admission capability.
+On exact v3019 tree a1b6217ace69084d731fd0e468c7911a830012d1, supplied
+OpenJDK 25.0.2 and Pacific TZ, ten relevant namespaces pass 151 tests /
+7019 assertions, zero failures/errors, exit 0. Independent Lean/Ansatz,
+universal correspondence and production transfer remain unestablished.
+No formal source, production/admission change or proof promotion. Full
+Ygg and physical browser qualification remain outside this run.
