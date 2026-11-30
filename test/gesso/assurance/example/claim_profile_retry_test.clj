@@ -6,7 +6,8 @@
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.example.claim-profile-run-test :as fixture]
             [gesso.assurance.example.claim-profile-selection :as selection]
-            [gesso.assurance.example.shared-admission-boundary-test :as admission]))
+            [gesso.assurance.example.shared-admission-boundary-test :as admission]
+            [gesso.assurance.example.claim-requirements-test :as construction]))
 
 (defn- id [n] (format "00000000-0000-0000-0000-%012d" n))
 (def requirements :claim-job/requirements)
@@ -22,13 +23,14 @@
     (when observe?
       (with-redefs [controls/emit! (fn [& args]
                                      (swap! actual conj (apply controls/observation
-                                                               {:binding (:binding r) :job-id subject} args)))]
-        (admission/observe-original-claim-subject-admission)))
+                                                               {:binding (:binding r) :job-id (first args)} args)))]
+        (when (contains? exits subject) (admission/observe-original-claim-subject-admission))
+        (when (contains? exits requirements) (construction/observe-original-construction-and-missing-operation-refusal))))
     (run/evaluate-attempt! r fixture/root
                            {:manifest m
                             :receipts (mapv #(#'fixture/receipt m % (exit %)) selected)
                             :exit-markers (into {} (map (fn [j] [(:id j) [(#'fixture/marker r j (exit j))]])) selected)
-                            :control-markers (if observe? {"claim-job-subject-admission" @actual} {})})))
+                            :control-markers (group-by #(str (namespace (:job-id %)) "-" (name (:job-id %))) @actual)})))
 
 (deftest recover-failed-and-partial-attempts
   (let [original (bound fixture/request 1)
@@ -47,7 +49,7 @@
     (is (= [failed partial success] (:attempts final)))
     (is (= (:binding original) (get-in final [:jobs requirements :binding])))
     (is (= (:binding success) (get-in final [:jobs subject :binding])))
-    (is (= :unsupported (get-in final [:jobs requirements :controls :claim-control/original-assembly :status])))
+    (is (= :passed (get-in final [:jobs requirements :controls :claim-control/original-assembly :status])))
     (is (= :passed (get-in final [:jobs subject :controls :claim-control/crossed-handle :status])))
     (is (= :blocked (get-in success [:gate-report :status])))
     (is (= :not-performed (:qualification final)))
@@ -70,7 +72,8 @@
   (let [original (bound (update fixture/request :selected-job-ids conj :claim-job/physical) 1)
         first (attempt original {requirements 0 subject 0 :claim-job/physical 0} false)
         history (retry/recover! original fixture/root [first] (id 2))]
-    (is (= #{subject :claim-job/physical} (:retry-job-ids history)))
+    (is (= #{requirements subject :claim-job/physical} (:retry-job-ids history)))
+    (is (false? (get-in history [:jobs requirements :completed?])))
     (is (false? (get-in history [:jobs subject :completed?])))
     (is (false? (get-in history [:jobs :claim-job/physical :reusable?])))
     (is (= :incomplete (get-in history [:jobs subject :controls :claim-control/crossed-handle :status])))))

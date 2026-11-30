@@ -5,6 +5,7 @@
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-qualification :as qualification]
+            [gesso.assurance.example.claim-requirements-test :as requirements-test]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint]
@@ -261,7 +262,7 @@
       (is (string? (:repair first))))
 
     (is (= :unknown (get-in contradicted [:gates negative :evidence-class])))
-    (is (= :unsupported (get-in full [:gates :claim-control/original-assembly :status])))
+    (is (= :incomplete (get-in full [:gates :claim-control/original-assembly :status])))
     (is (= :skipped (get-in full [:gates :claim-control/typed-source :status])))
     (is (= :missing (get-in full [:gates :claim-control/wrong-target :status])))
     (is (= #{} (:accepted-premises none)))
@@ -402,3 +403,48 @@
                      [accepted (assoc refused :job-id :claim-job/subject-admission)]
                      [accepted accepted refused]]]
          (is (thrown? clojure.lang.ExceptionInfo (controls/evaluate! r (corr 0) {job rows}))))))))
+
+(deftest actual-construction-pair-requires-original-inventory-and-refusal
+  (let [r (run/bind-run! (selection/freeze! (assoc request :selected-job-ids #{:claim-job/requirements}))
+                         run-id revision (run/environment))
+        m (manifest r) j (first (:jobs m)) job (:id j)
+        actual (atom [])
+        _ (with-redefs [controls/emit! (fn [& args]
+                                        (swap! actual conj (apply controls/observation
+                                                                  {:binding (:binding r) :job-id :claim-job/requirements} args)))]
+            (requirements-test/observe-original-construction-and-missing-operation-refusal))
+        [accepted refused] @actual
+        positive :claim-control/original-assembly negative :claim-control/missing-operation
+        corr (fn [exit] (run/correlate! r root m [(receipt m j exit)] {job [(marker r j exit)]}))
+        eval! (fn [rows exit] (report/report! r (corr exit) {job rows}))
+        status (fn [e id] (get-in e [:gates id :status]))
+        mutate (fn [f] (mapv #(update % :facts f) @actual))
+        pass (eval! @actual 0)]
+    (is (= [positive negative] (mapv :control-id @actual)))
+    (is (= (:facts accepted) (:facts refused)))
+    (is (= :passed (status pass positive) (status pass negative)))
+    (is (= :tested (get-in pass [:gates positive :evidence-class])))
+    (is (= 21 (count (:required-gates pass))))
+    (is (= :blocked (:status pass)))
+    (is (= :none (:release-authority pass)))
+    (is (= :incomplete (status (eval! [] 0) positive)))
+    (is (= :incomplete (status (eval! [accepted] 0) negative)))
+    (is (= :failed (status (eval! @actual 1) positive) (status (eval! @actual 1) negative)))
+    (doseq [f [#(assoc % :executor-calls 1)
+               #(update-in % [:accepted :requirements] dissoc :claim/alternatives)
+               #(assoc-in % [:accepted :source-fingerprint] "stale")
+               #(assoc-in % [:accepted :dispositions :claim/route] :mismatch)
+               #(assoc-in % [:accepted :dispositions :claim/reader] :matched-prepared)
+               #(assoc-in % [:refused :reason] :other)
+               #(assoc-in % [:refused :requirements-report :prepared-assembly] :invalid-or-unavailable)
+               #(update-in % [:refused :requirements-report :missing] disj :claim/operation)
+               #(update-in % [:refused :requirements-report :requirements] dissoc :claim/operation)]]
+      (let [e (eval! (mutate f) 0)]
+        (is (= :failed (status e positive) (status e negative)))))
+    (let [e (eval! [accepted (assoc-in refused [:facts :executor-calls] 1)] 0)]
+      (is (= :failed (status e positive) (status e negative))))
+    (is (= :failed (status (eval! [accepted (assoc refused :boundary :boundary/http-admission)] 0) negative)))
+    (doseq [rows [[(assoc-in accepted [:binding :run-id] "stale") refused]
+                  [accepted (assoc refused :job-id :claim-job/startup)]
+                  [accepted accepted refused]]]
+      (is (thrown? clojure.lang.ExceptionInfo (eval! rows 0))))))

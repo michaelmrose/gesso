@@ -15736,3 +15736,37 @@ remains explicit. No fresh compiler, browser, Ygg or independent formal
 qualification. All 39 general CLM-R2 conditions remain open.
 Next: original v2975 construction controls, actual original assembly and
 missing operation refusal, with retained source inventory and correlation.
+
+* v3063 — connect original construction and omission controls
+
+Original v2975 follow-through. Extract the existing original-inventory
+check into require-original-assembly!, used by actual Claim backbone
+preparation. Preserve refusal type and reason and attach the complete
+comparison report; expose the successful report on the prepared backbone.
+Exercise actual original construction and a valid fixture execution
+assembly containing Cancel but not Claim at the same enforcing preflight.
+Both retain the complete original inventory. The four compared keys
+(operation, roles, route, publication topics) match or are missing;
+other keys remain unobserved. No observed executor calls. Emit both
+paired structural observations only when their facts match the contract.
+Collector rederives the expected reports from the current original
+source, verifies binding, refusal and identical paired facts. Refuse
+mutated source, missing requirements, falsely upgraded dispositions,
+wrong refusal, invalid assembly, crossed run/job, duplicate markers,
+failed receipts and contradictory pairs; absent observations incomplete.
+Retry must not reuse an instrumented requirements job on exit alone.
+Six of 21 controls now have observation contracts; denominator unchanged.
+
+Exact v3062 parent f654835ed6f6d9fbafa684a9cf75379da525b9bd, indexed
+parent tree a09c036a1c25fbf7995408b23703964fc49c70fe verified before edits.
+Supplied OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath:
+claim-requirements-test, claim-profile-run-test, claim-profile-retry-test,
+claim-profile-jobs-test, claim-profile-selection-test, claim-profile-
+compare-test, claim-profile-test, shared-authoring-test and claim-
+candidate-test: 38 tests / 600 outer assertions, zero failures/errors,
+exit 0. Nested fixture counts not added. Actual structural construction
+and refusal; smaller fixture is not a deployed application. Captured
+emitters and correlated receipts are fixture data, not actual Shard.
+No new browser/compiler/formal qualification, no authority or discharge.
+All 39 general CLM-R2 conditions remain open. Next: original Claim
+physical authorization controls, including reader and wrong-scope refusal.

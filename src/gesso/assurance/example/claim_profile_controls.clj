@@ -3,6 +3,7 @@
    process success. Only implemented observation contracts can match."
   (:require [clojure.edn :as edn]
             [gesso.assurance.example.claim-model :as claim]
+            [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.claim-startup-observation :as startup]))
 
 (def marker-prefix "GESSO-ASSURANCE-CONTROL ")
@@ -37,6 +38,10 @@
        :outcome :refused :facts {:operation operation :foreign-operation :slot/release
                                  :error/type :gesso.assurance.admission/invalid-admission
                                  :reason :wrong-subject}}
+      :claim-control/original-assembly
+      {:job-id :claim-job/requirements :boundary :boundary/application-preflight :outcome :accepted}
+      :claim-control/missing-operation
+      {:job-id :claim-job/requirements :boundary :boundary/application-preflight :outcome :refused}
       :claim-control/current-installation
       {:job-id :claim-job/startup :boundary :boundary/pre-traffic-check :outcome :accepted}
       :claim-control/wrong-initializer
@@ -85,6 +90,10 @@
           startup-match? (delay (and (seq startup-facts)
                                      (apply = startup-facts)
                                      (startup/matches? binding (first startup-facts))))
+          construction-facts (map :facts (keep records [:claim-control/original-assembly :claim-control/missing-operation]))
+          construction-match? (delay (and (seq construction-facts)
+                                          (apply = construction-facts)
+                                          (requirements/construction-observations-match? (claim/model-source) binding (first construction-facts))))
           results
           (into {}
                 (map (fn [[id declaration]]
@@ -93,9 +102,13 @@
                              execution (when observed (get-in correlation [:jobs (shard-id (:job-id observed))]))
                              expected (contract id)
                              match? (and expected observed
-                                         (if (= :claim-job/startup (:job-id expected))
+                                         (case (:job-id expected)
+                                           :claim-job/startup
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 @startup-match?)
+                                           :claim-job/requirements
+                                           (and (= expected (select-keys observed [:job-id :boundary :outcome]))
+                                                @construction-match?)
                                            (= expected (select-keys observed [:job-id :boundary :outcome :facts])))
                                          (case (:kind declaration)
                                            :positive (= :accepted (:outcome observed))

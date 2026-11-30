@@ -96,3 +96,26 @@
            :dispositions dispositions
            :missing (into #{} (keep (fn [[id status]] (when (= :missing status) id))) dispositions)
            :status :diagnostic-only)))
+
+(def construction-keys
+  #{:claim/operation :claim/roles :claim/route :claim/publication-topics})
+
+(defn construction-observations-match?
+  "Recheck paired structural observations against the current original
+   inventory, without claiming physical or complete application coverage."
+  [model binding facts]
+  (let [original (describe! model)
+        expected (fn [status missing]
+                   (assoc original :prepared-assembly :current :status :diagnostic-only
+                          :dispositions (merge (zipmap (keys (:requirements original)) (repeat :unobserved))
+                                               (zipmap construction-keys (repeat status)))
+                          :missing missing))]
+    (and (= #{:accepted :refused :executor-calls} (set (keys facts)))
+         (= (:application-id original) (:application-id binding))
+         (= (:source-fingerprint original) (:source-fingerprint binding))
+         (= 0 (:executor-calls facts))
+         (= (expected :matched-prepared #{}) (:accepted facts))
+         (= {:error/type :gesso.assurance.example.claim-boot/invalid-boot
+             :reason :original-requirements-not-covered
+             :requirements-report (expected :missing construction-keys)}
+            (:refused facts)))))

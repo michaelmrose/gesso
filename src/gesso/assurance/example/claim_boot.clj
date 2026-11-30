@@ -68,6 +68,18 @@
     {:subject-keys subject-keys :model-entity-topics entities :require-derived-model? true
      :operation-model-entities {:request/claim (set (keys entities))}}))
 
+(defn require-original-assembly!
+  "Enforce the original Claim construction coverage against a prepared
+   execution assembly. Refusal retains the original inventory."
+  [source execution-assembly]
+  (let [report (requirements/compare-prepared! source execution-assembly)]
+    (when-not (every? #{:matched-prepared}
+                     (map (:dispositions report) requirements/construction-keys))
+      (throw (ex-info "Selected Claim application cannot start."
+                      {:error/type ::invalid-boot :reason :original-requirements-not-covered
+                       :requirements-report report})))
+    report))
+
 (defn prepare-backbone!
   "Prepare Claim's public construction with its own mapped policy."
   [{:keys [executor principal-fn may-read? may-claim? csrf-for]}]
@@ -93,10 +105,9 @@
              :fragments {fragment {:scope fragment :id-fn (constantly target-id)
                                    :query (fn [ctx _] (assoc (read-view! ctx may-claim? csrf-for) :id target-id))
                                    :render (partial render-fragment source caps) :swap :outerHTML}}})})
-        report (requirements/compare-prepared! source (:execution-assembly backbone))]
-    (require! (every? #{:matched-prepared} (map (:dispositions report) [:claim/operation :claim/roles :claim/route :claim/publication-topics]))
-              :original-requirements-not-covered)
-    (assoc prepared :source source :original original :publication pub)))
+        report (require-original-assembly! source (:execution-assembly backbone))]
+    (assoc prepared :source source :original original :publication pub
+           :requirements-report report)))
 
 (defn prepare!
   "Prepare the selected application; no provider or listener is started."

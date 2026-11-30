@@ -1,6 +1,8 @@
 (ns gesso.assurance.example.claim-requirements-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.optimistic.execution-preflight :as execution]
             [gesso.assurance.example.claim-model :as claim]))
@@ -66,3 +68,33 @@
       (is (= ::requirements/invalid-source
              (try (requirements/describe! bad) nil
                   (catch clojure.lang.ExceptionInfo e (:error/type (ex-data e)))))))))
+
+(deftest observe-original-construction-and-missing-operation-refusal
+  (let [calls (atom [])
+        executor (fn [& args] (swap! calls conj args))
+        source (claim/model-source)
+        prepared (boot/prepare-backbone!
+                  {:executor executor :principal-fn (constantly fixture/trusted-principal)
+                   :may-read? (constantly true) :may-claim? (constantly true)
+                   :csrf-for (constantly "token")})
+        accepted (:requirements-report prepared)
+        smaller (fixture/execution-assembly
+                 {:request/cancel (fixture/trusted-operation :request/cancel {:execute! executor})})
+        refused (fixture/error-data #(boot/require-original-assembly! source smaller))
+        facts {:accepted accepted :refused refused :executor-calls (count @calls)}
+        original (requirements/describe! source)
+        binding (select-keys original [:application-id :source-fingerprint])
+        matched? (requirements/construction-observations-match? source binding facts)]
+    (is (execution/execution-assembly? (get-in prepared [:backbone :execution-assembly])))
+    (is (execution/execution-assembly? smaller))
+    (is (= ::boot/invalid-boot (:error/type refused)))
+    (is (= :original-requirements-not-covered (:reason refused)))
+    (is (= (:requirements original) (:requirements accepted) (get-in refused [:requirements-report :requirements])))
+    (is (= requirements/construction-keys (get-in refused [:requirements-report :missing])))
+    (is (empty? @calls))
+    (is matched?)
+    (when matched?
+      (controls/emit! :claim-job/requirements :claim-control/original-assembly
+                      :boundary/application-preflight :accepted facts)
+      (controls/emit! :claim-job/requirements :claim-control/missing-operation
+                      :boundary/application-preflight :refused facts))))
