@@ -13962,3 +13962,30 @@ zero failures/errors, exit 0. Independent Lean and pinned Ansatz checking
 remain unavailable locally; neither combined S0 nor mutant build failures
 are established. No production or admission changes, axioms or proof
 promotion. S0 qualification, S1–S4, full Ygg and browser remain open.
+
+* v3011 — prepare independent S0 qualification
+
+Resume deferred v2950 without promoting S0. Add an opt-in test driver
+for a proposed pinned official Lean 4.19.0 environment. Its exact subject
+is formal/PropositionalV1.lean (Formula, Tail, eval, evalTail, PremiseEnv,
+SatisfiesPremises, SatisfiesSources, Entails, Step and step_sound). Build
+that source with the generated fixtures and warnings as errors before
+interpreting any omitted-case mutant. Print transitive axiom inventories
+for the seven local soundness theorems and step_sound; reject missing,
+duplicate, malformed or unapproved reports. Retain the existing Ansatz
+policy allowance of propext, Quot.sound and Classical.choice, not a claim
+that any particular axiom is used. Require each of seven mutant failures
+to identify its omitted alternative, not merely a nonzero exit.
+Run from repository root with a trusted Lean 4.19.0 on PATH (or LEAN set
+to its executable):
+  clojure -X:dev:test gesso.assurance.proof.s0-qualification/qualify!
+The driver has no admission authority. On exact v3010 tree
+76bc7c061ffc9258588eede695f398ceaa80f6b5, supplied JDK 25.0.2 and Pacific
+TZ, six relevant JVM namespaces pass 134 tests / 6626 assertions, zero
+failures/errors, exit 0. Driver tests simulate checker results only.
+Actual entry point exits 1 before version discovery: executable absent
+(IOException, error 2); network DNS cannot resolve github.com. No first
+unsolved lemma or actual axiom inventory can yet be reported. The chosen
+Lean pin and CLI diagnostic parser require real checker qualification;
+pinned Ansatz 0.2.617 is still unavailable. S0, S1–S4, physical browser
+and full Ygg remain open. No proof, production or admission promotion.
