@@ -15268,3 +15268,61 @@ source acceptance is not browser adoption or exactly-once delivery.
 No independent proof, certificate, formal lane or full-suite claim.
 All 39 general CLM-R2 conditions remain open. Next: original v2994,
 pinned reads and valid-time boundary with intervening change.
+
+* v3055 — qualify pinned reads at a physical valid-time boundary
+
+Original roadmap v2994. Add a deterministic physical regression using
+XTDB and the original recovery invariant read-physical-visible! reader.
+Fixed t = 2026-01-01T00:00:00Z, initial rows at t, scheduled Claim-shaped
+rows at system t+1 with valid interval [t+5,t+6), and an independent raw
+provider transaction at system t+5 replacing only the assignment helper
+on that interval. Pin the snapshot and query clock before the latter
+transaction. Check complete rows in requests (r1 status/revision),
+request_assignments (primary-r1 request-id/helper) and memberships
+(helper-1 and helper-2 active). Check t+4.999, t+5, t+6 at system t+1
+with both the retained and fresh token; the later ledger row is absent
+under the retained token and present under the new token. Check the
+fresh system t+5 image at t+4.999, t+5, t+5.999 and t+6: only within the
+interval does helper-2 replace helper-1; outside it the request is open
+and assignment absent. No sleeps or reliance on the host clock. This
+raw writer is deliberately outside managed admission, not an admitted
+Claim operation or a journal/authorization correctness demonstration.
+
+Exact v3054 parent f3e48fd0ebd767bae22cf0484b91b4e663dde2fa, local
+indexed tree 145797c2d2075b2ff41215026a82283c294eea8b verified; supplied
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath. Run:
+- tx-refinement-internal-basis-xtdb-test, controlled-xtdb-frame-read-basis-test,
+  reference-recovery-invariant-test, reference-writer-temporal-coverage-test,
+  reference-selected-refinement-test: 29 tests / 499 assertions.
+- initialization-test history-refuses-a-valid-time-discontinuity-between-transactions
+  and history-refuses-transient-valid-time-changes-with-equal-endpoints:
+  2 / 16. Both persistent and transient protected valid-time boundaries
+  refused, including equality of endpoint samples.
+- reference-claim-temporal-boundary-test: 1 / 17.
+All three runners exit 0 with zero failures/errors. An initial assembled
+var selector was misspelled and exited 1 before tests; corrected below.
+- assembled-command-transport-worker-interleaved-recovery in
+  reference-mapped-host-worker-lineage-test: 1 / 1600, exit 0. Original
+  fixture with persistent store, worker interleaving, reopen and copy
+  controls, unchanged 60-second worker polling. Selected Claim scope:
+  seven consecutive intervals (prior system time, next system time]
+  from initialization to final selected refusal. The classified sequence
+  is Claim commit, four maintenance stutters, abort stutter, refusal
+  commit. Fifteen readback points: initialization (s0,s0), then
+  (s[i-1],s[i]) and (s[i],s[i]) for i=1..7, in (system,valid) order.
+  Exact complete mapped table rows at those points and seven projected
+  coordinates: request r1 status/revision, nullable primary-r1 helper,
+  both helpers' membership active flags and both Claim journal slots.
+  The report derives actual transaction times from the selected retained
+  cut; this run did not export their absolute timestamp values. Each
+  preceding protected image has no retained valid-time boundary in its
+  selected interval. The standalone boundary probe above is not part
+  of this admitted trajectory.
+
+Total 33 tests / 2132 assertions, zero failures or errors, all four
+successful runners exit 0. No production changes. Evidence is bounded
+by the retained history, selected snapshots, rows and provider premises;
+not arbitrary bitemporal queries, complete writer closure, universal
+refinement, browser adoption or a discharged theorem. All 39 general
+CLM-R2 conditions remain open. No full Ygg or independent formal lane.
+Next: original v2995, writer and initializer inventory challenges.
