@@ -14571,3 +14571,33 @@ CLI modes executed directly with offline classpath, and supplied bb lists
 both tasks. Shard/Ygg executables unavailable locally; actual enumeration
 and worker execution not run. No authority, evidence or proof promotion.
 Next: original v2974, managed dispatch and correlated job receipts.
+
+* v3035 — bind standalone Shard execution and correlate receipts
+
+Original roadmap v2974. Bind the frozen Claim plan to a run UUID, clean
+Git revision, original source/profile identities and a selected enclosing
+JVM environment observation. Project the bound run into the existing Shard
+v1 config, wrap each selected original command with before/after source
+and wrapper-environment checks and a single exit marker. Verify the
+manifest's canonical inventory digest, exact jobs and per-job terminal
+receipts/markers; distinguish missing receipt, missing observation and
+non-exit outcome. Reject duplicate, crossed and stale evidence. Collector
+uses Shard report validation and detects report/receipt disagreement.
+Correlated failure remains failure; no control qualification is issued.
+Standalone dispatch uses a separate operator-provided checkout and basket,
+ordinary repository integrity once on the source, then existing enumerate
+and worker entrypoints. No bypass of managed Gesso preflight, no unsandboxed
+fallback. Managed Ygg profile scheduling remains open. Wrapper environment
+is not complete child/dependency/artifact/browser attestation.
+
+On exact v3034 tree 7d2fbbfb9c5617947aaa284f70cef11990f4f827, supplied
+OpenJDK 25.0.2 and Pacific TZ, five focused namespaces pass 12 tests /
+272 assertions, zero failures or errors, explicit runner exit 0. Real
+child exit and Git checks exercised using a temporary checkout and a
+fixture command; disk receipt ingestion uses a substituted Shard report.
+Canonical digest reproduces the uploaded real 559-job version-2 Shard
+manifest (including its timeout policy). Babashka lists all four new
+CLI tasks. Shard, Bubblewrap and managed Ygg unavailable locally; actual
+standalone and managed runs not executed. XTDB intermittent lifecycle
+investigation explicitly deferred at the user's request; no lifecycle
+changes. Next: original v2975, evaluate observed positive/negative controls.

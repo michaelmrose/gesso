@@ -71,6 +71,26 @@
    :task (apply shell "clojure" "-M" "-m"
                 "gesso.assurance.example.claim-profile-selection" "shard-config" *command-line-args*)}
 
+  assurance:bind-run
+  {:doc "Bind a frozen Claim plan to a clean Git revision and observed wrapper JVM."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-run" "bind" *command-line-args*)}
+
+  assurance:run-config
+  {:doc "Export a run-bound standalone Shard config."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-run" "config" *command-line-args*)}
+
+  assurance:run-shard
+  {:doc "Run a bound Claim selection in an independent clean checkout via standalone Shard."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-run" "dispatch" *command-line-args*)}
+
+  assurance:collect
+  {:doc "Correlate a stopped standalone Shard run, without evaluating controls."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-run" "collect" *command-line-args*)}
+
   test:quick
   {:doc "Run the fixed high-value JVM smoke gate; use -n N to execute it with N Shard workers."
    :task (dispatch-gesso-test! "quick" *command-line-args*)}

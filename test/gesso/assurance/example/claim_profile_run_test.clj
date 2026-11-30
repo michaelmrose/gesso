@@ -1,0 +1,137 @@
+(ns gesso.assurance.example.claim-profile-run-test
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
+            [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-profile-jobs :as jobs]
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.live.application-preflight.fixture :as fixture]))
+
+(def root "/checkout/gesso")
+(def request {:profile-id profile/profile-id :selected-job-ids #{:claim-job/requirements :claim-job/subject-admission}})
+(def run-id "00000000-0000-0000-0000-000000000001")
+(def revision (apply str (repeat 40 "a")))
+(defn- bound [] (run/bind-run! (selection/freeze! request) run-id revision (run/environment)))
+(defn- manifest [r]
+  (let [inventory (-> (run/shard-config! r root) (dissoc :version) (update :jobs #(vec (sort-by :id %))))]
+    (assoc inventory :format :shard/jobs :version 1 :inventory-sha256 (#'run/inventory-sha256 inventory))))
+(defn- receipt [m job exit]
+  {:format :shard/job-result :version 1 :id (:id job) :runtime (:runtime job)
+   :inventory-sha256 (:inventory-sha256 m) :status (if (zero? exit) :passed :failed)
+   :exit-code exit :log (str "logs/" (:id job) ".log")})
+(defn- marker [r job exit]
+  {:format :gesso.assurance/job-exit :version 1 :binding (:binding r)
+   :job-id (get-in job [:unit :profile-job-id]) :shard-job-id (:id job) :exit-code exit})
+(defn- reason [f] (:reason (fixture/error-data f)))
+
+(deftest distinct-runs-and-correlated-terminal-exits
+  (let [r (bound) m (manifest r) [a b] (:jobs m)
+        ar (receipt m a 0) br (receipt m b 1)
+        am (marker r a 0) bm (marker r b 1)
+        marks {(:id a) [am] (:id b) [bm]}
+        report (run/correlate! r root m [ar br] marks)
+        other (run/bind-run! (:plan r) "00000000-0000-0000-0000-000000000002" revision (run/environment))]
+    (is (= r (edn/read-string (pr-str r))))
+    (is (not= (:binding r) (:binding other)))
+    (is (not= (:inventory-sha256 m) (:inventory-sha256 (manifest other))))
+    (is (= :exits-correlated (:status report)))
+    (is (= :failed (get-in report [:jobs (:id b) :receipt :status])))
+    (is (= :not-performed (:qualification report)))
+    (is (= :none (:authority report)))
+    (is (= :not-issued (:certificate report)))
+    (is (= :missing-receipt (get-in (run/correlate! r root m [ar] {(:id a) [am]}) [:jobs (:id b) :status])))
+    (is (= :missing-observation (get-in (run/correlate! r root m [ar br] {(:id a) [am]}) [:jobs (:id b) :status])))
+    (let [timeout (assoc br :status :timed-out :exit-code nil)
+          incomplete (run/correlate! r root m [ar timeout] {(:id a) [am]})]
+      (is (= :incomplete-execution (:status incomplete)))
+      (is (= #{(:id b)} (:incomplete-jobs incomplete)))
+      (is (= :no-process-exit (get-in incomplete [:jobs (:id b) :status]))))
+    (doseq [[expected call]
+            [[:wrong-manifest #(run/correlate! other root m [ar br] marks)]
+             [:wrong-manifest #(run/correlate! r root (assoc m :inventory-sha256 (apply str (repeat 64 "f"))) [ar br] marks)]
+             [:wrong-manifest #(run/correlate! r root (assoc-in m [:jobs 0 :command] ["true"]) [ar br] marks)]
+             [:duplicate-receipts #(run/correlate! r root m [ar ar br] marks)]
+             [:unexpected-job #(run/correlate! r root m [ar (assoc br :id "foreign")] marks)]
+             [:stale-or-invalid-receipt #(run/correlate! r root m [ar (assoc br :inventory-sha256 (:inventory-sha256 (manifest other)))] marks)]
+             [:stale-or-invalid-receipt #(run/correlate! r root m [ar (assoc br :status :passed)] marks)]
+             [:duplicate-job-observation #(run/correlate! r root m [ar br] (assoc marks (:id a) [am am]))]
+             [:stale-or-invalid-observation #(run/correlate! r root m [ar br] (assoc marks (:id b) [(marker other b 1)]))]
+             [:stale-or-invalid-observation #(run/correlate! r root m [ar br] (assoc marks (:id b) [(assoc-in bm [:binding :revision] (apply str (repeat 40 "b")))]))]
+             [:stale-or-invalid-observation #(run/correlate! r root m [ar br] (assoc marks (:id b) [(assoc-in bm [:binding :environment :java-runtime] "foreign")]))]
+             [:stale-or-invalid-observation #(run/correlate! r root m [ar br] (assoc marks (:id b) [(assoc-in bm [:binding :source-fingerprint] "foreign")]))]
+             [:stale-or-invalid-observation #(run/correlate! r root m [ar br] (assoc marks (:id b) [(assoc bm :job-id (:job-id am))]))]
+             [:stale-or-invalid-observation #(run/correlate! r root m [ar br] (assoc marks (:id b) [(assoc bm :exit-code 0)]))]]]
+      (is (= expected (reason call))))))
+
+(deftest worker-executes-only-current-command-on-actual-clean-git-source
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [root (str dir)
+           git! (fn [& args]
+                  (let [r (apply shell/sh (concat ["git"] args [:dir root]))]
+                    (is (= 0 (:exit r)) (:err r))))
+           job-id :claim-job/requirements
+           original (jobs/jobs)
+           selected (assoc request :selected-job-ids #{job-id})]
+       (git! "init" "-q")
+       (spit (io/file root "tracked") "original")
+       (git! "add" "tracked")
+       (git! "-c" "user.name=Fixture" "-c" "user.email=fixture@example.invalid" "commit" "-qm" "Fixture")
+       ;; Execute a real child process against a real Git checkout. Only the
+       ;; selected command mapping is replaced for this bounded fixture.
+       (with-redefs [jobs/jobs (constantly (mapv #(if (= job-id (:id %)) (assoc % :command ["sh" "-c" "exit 7"]) %) original))]
+         (let [head (run/revision! root)
+               r (run/bind-run! (selection/freeze! selected) run-id head (run/environment))
+               job (first (:jobs (run/shard-config! r root)))
+               payload (edn/read-string (peek (:command job)))
+               observed (run/execute-job! payload root (:id job))]
+           (is (= (marker r job 7) observed))
+           (is (= :wrong-job-request (reason #(run/execute-job! payload root "foreign"))))
+           (is (= :wrong-job-request (reason #(run/execute-job! (assoc-in payload [:binding :source-fingerprint] "foreign") root (:id job)))))
+           (let [foreign (run/bind-run! (:plan r) run-id revision (run/environment))
+                 argv (:command (first (:jobs (run/shard-config! foreign root))))]
+             (is (= :worker-observation-mismatch (reason #(run/execute-job! (edn/read-string (peek argv)) root (:id job))))))
+           (let [foreign (run/bind-run! (:plan r) run-id head (assoc (run/environment) :java-runtime "foreign"))
+                 argv (:command (first (:jobs (run/shard-config! foreign root))))]
+             (is (= :worker-observation-mismatch (reason #(run/execute-job! (edn/read-string (peek argv)) root (:id job))))))
+           (is (= :overlapping-dispatch-paths (reason #(run/dispatch! r root root "/separate-run"))))
+           (spit (io/file root "tracked") "dirty")
+           (is (= :unclean-or-foreign-checkout (reason #(run/execute-job! payload root (:id job)))))))))))
+
+(deftest collect-matches-validated-report-and-disk-receipts
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [r (bound) m (manifest r) [a b] (:jobs m)
+           ar (merge (receipt m a 0) {:worker-id "worker-a" :started-at "2026-09-01T00:00:00Z"
+                                      :completed-at "2026-09-01T00:00:01Z" :duration-ms 1000})
+           report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                   :overall :incomplete :unpublished []
+                   :jobs [(select-keys ar [:id :runtime :status :worker-id :log :started-at :completed-at :duration-ms])
+                          {:id (:id b) :runtime (:runtime b) :status :ready}]}
+           result-file (io/file dir "results" (str (:id a) ".edn"))
+           log-file (io/file dir (:log ar))
+           emit! (fn [value] (spit log-file (str "ordinary diagnostic\nGESSO-ASSURANCE-EXECUTION " (pr-str value) "\n")))
+           calls (atom [])]
+       (.mkdir (io/file dir "results"))
+       (.mkdir (io/file dir "logs"))
+       (spit (io/file dir "jobs.edn") (pr-str m))
+       (spit result-file (pr-str ar))
+       (emit! (marker r a 0))
+       ;; Exercise actual file ingestion; only the unavailable Shard report
+       ;; subprocess is substituted, not the correlator or marker decoder.
+       (with-redefs [shell/sh (fn [& argv] (swap! calls conj argv) {:exit 1 :out (pr-str report) :err ""})]
+         (let [result (run/collect! r root dir)]
+           (is (= :incomplete (:shard-overall result)))
+           (is (= :correlated-exit (get-in result [:jobs (:id a) :status])))
+           (is (= :missing-receipt (get-in result [:jobs (:id b) :status])))
+           (is (= ["shard" "report" (.getCanonicalPath (io/file dir)) "--edn" :dir root] (vec (first @calls)))))
+         (emit! (assoc (marker r a 0) :exit-code 9))
+         (is (= :stale-or-invalid-observation (reason #(run/collect! r root dir))))
+         (emit! (marker r a 0))
+         (spit log-file (str "GESSO-ASSURANCE-EXECUTION " (pr-str (marker r a 0)) "\n") :append true)
+         (is (= :duplicate-job-observation (reason #(run/collect! r root dir))))
+         (emit! (marker r a 0))
+         (spit result-file (pr-str (assoc ar :worker-id "newer")))
+         (is (= :report-receipt-mismatch (reason #(run/collect! r root dir)))))))))

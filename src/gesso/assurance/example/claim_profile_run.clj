@@ -1,0 +1,303 @@
+(ns gesso.assurance.example.claim-profile-run
+  "Correlate a selected Claim run with Shard subprocess results. Execution
+   evidence is descriptive, not a qualified control or an admission token."
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
+            [clojure.set :as set]
+            [clojure.string :as str]
+            [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.assurance.subject :as subject])
+  (:import [java.io PushbackReader StringReader]
+           [java.nio.file Files LinkOption]
+           [java.nio.file.attribute FileAttribute]
+           [java.nio.charset StandardCharsets]
+           [java.security MessageDigest]
+           [java.util HexFormat]
+           [java.time ZoneId]
+           [java.util UUID]))
+
+(def ^:private marker-prefix "GESSO-ASSURANCE-EXECUTION ")
+(def ^:private environment-keys #{:java-runtime :java-vendor :os :arch :clojure :timezone})
+(def ^:private exit-statuses #{:passed :failed})
+(def ^:private terminal-statuses (into exit-statuses #{:timed-out :aborted :execution-error :blocked}))
+
+(defn- reject! [reason & [data]]
+  (throw (ex-info "Claim run evidence does not correspond to the requested execution."
+                  (merge {:error/type ::invalid-run :reason reason} data))))
+
+(defn environment []
+  ;; The enclosing JVM, NOT a measurement of the complete child process,
+  ;; dependency cache, native browser or model checker.
+  {:java-runtime (System/getProperty "java.runtime.version")
+   :java-vendor (System/getProperty "java.vendor")
+   :os (System/getProperty "os.name") :arch (System/getProperty "os.arch")
+   :clojure (clojure-version) :timezone (str (ZoneId/systemDefault))})
+
+(defn- valid-environment? [env]
+  (and (map? env) (= environment-keys (set (keys env)))
+       (every? #(and (string? %) (not (str/blank? %))) (vals env))))
+
+(defn- command-output! [root & args]
+  (let [{:keys [exit out err]} (apply shell/sh (concat args [:dir root]))]
+    (when-not (zero? exit) (reject! :command-failed {:command (vec args) :exit exit :stderr err}))
+    out))
+
+(defn revision! [root]
+  ;; Match Shard's source check rather than accepting a caller's Git label.
+  (let [root (.getCanonicalPath (io/file root))
+        top (str/trim (command-output! root "git" "rev-parse" "--show-toplevel"))
+        head (str/trim (command-output! root "git" "rev-parse" "HEAD"))
+        dirty (command-output! root "git" "status" "--porcelain=v1" "--untracked-files=all"
+                               "--" "." ":(exclude).ygg" ":(exclude).ygg.lock")]
+    (when-not (and (= root (.getCanonicalPath (io/file top)))
+                   (re-matches #"[a-f0-9]{40,64}" head) (str/blank? dirty))
+      (reject! :unclean-or-foreign-checkout {:root root :revision head}))
+    head))
+
+(defn bind-run! [plan run-id revision env]
+  (selection/require-current! plan)
+  (when-not (and (string? run-id) (re-matches #"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}" run-id)
+                 (string? revision) (re-matches #"[a-f0-9]{40,64}" revision)
+                 (valid-environment? env))
+    (reject! :invalid-run-identity))
+  (let [binding {:run-id run-id :revision revision :environment env
+                 :plan-fingerprint (:plan-fingerprint plan)
+                 :application-id (get-in plan [:selection :application-id])
+                 :source-fingerprint (get-in plan [:selection :source-fingerprint])
+                 :profile-fingerprint (get-in plan [:selection :profile-fingerprint])}
+        digest (:fingerprint (subject/describe-subject
+                              {:kind :application :id (:application-id binding) :interface binding}))]
+    {:format :gesso.assurance/run :version 1 :plan plan
+     :binding (assoc binding :run-fingerprint digest)}))
+
+(defn- require-run! [{:keys [plan binding] :as run}]
+  (when-not (= run (bind-run! plan (:run-id binding) (:revision binding) (:environment binding)))
+    (reject! :stale-or-altered-run))
+  run)
+
+(defn- request-for [run job-id]
+  {:request (get-in run [:plan :request]) :binding (:binding run) :job-id job-id})
+
+(defn shard-config! [run root]
+  (require-run! run)
+  (update (selection/shard-config! (:plan run) root) :jobs
+          (fn [jobs]
+            (mapv (fn [job]
+                    (let [id (get-in job [:unit :profile-job-id])]
+                      (-> job
+                          (assoc :command ["clojure" "-M" "-m" "gesso.assurance.example.claim-profile-run"
+                                           "job" (pr-str (request-for run id))])
+                          ;; Preserve Shard's short tmpdir treatment for browser jobs.
+                          (cond-> (= :chromium (:gate job)) (assoc :gate :browser:integration))
+                          (assoc-in [:unit :run-fingerprint] (get-in run [:binding :run-fingerprint]))))) jobs))))
+
+(defn- read-one! [text]
+  (with-open [r (PushbackReader. (StringReader. text))]
+    (let [end (Object.) opts {:eof end} v (edn/read opts r)]
+      (when (or (identical? end v) (not (identical? end (edn/read opts r))))
+        (reject! :expected-one-edn-form))
+      v)))
+
+(defn- verify-observation! [binding root]
+  (let [observed {:revision (revision! root) :environment (environment)}]
+    (when-not (= observed (select-keys binding [:revision :environment]))
+      (reject! :worker-observation-mismatch {:observed observed}))
+    observed))
+
+(defn execute-job!
+  "Run only the original selected command. Check the wrapper JVM and clean
+   Git source on both sides of execution; emit one exit observation. The
+   Shard supervisor, not this marker, owns process termination and status."
+  [{:keys [request binding job-id] :as input} root shard-id]
+  (let [plan (selection/freeze! request)
+        run (bind-run! plan (:run-id binding) (:revision binding) (:environment binding))
+        job (first (filter #(= job-id (:id %)) (get-in plan [:selection :jobs])))]
+    (when-not (and job (= input (request-for run job-id))
+                   (= shard-id (str (namespace job-id) "-" (name job-id))))
+      (reject! :wrong-job-request))
+    (verify-observation! binding root)
+    (let [builder (doto (ProcessBuilder. ^java.util.List (:command job))
+                    (.directory (io/file root)) (.inheritIO))
+          exit (.waitFor (.start builder))]
+      (verify-observation! binding root)
+      {:format :gesso.assurance/job-exit :version 1 :binding binding
+       :job-id job-id :shard-job-id shard-id :exit-code exit})))
+
+(defn- expected-inventory [run root]
+  (-> (shard-config! run root) (dissoc :version) (update :jobs #(vec (sort-by :id %)))))
+
+(defn- inventory-sha256 [inventory]
+  ;; Shard v1 canonical EDN wire digest (one trailing newline).
+  (letfn [(stable [v]
+            (cond
+              (map? v) (into (sorted-map-by #(compare (pr-str %1) (pr-str %2)))
+                             (map (fn [[k x]] [k (stable x)])) v)
+              (set? v) (into (sorted-set-by #(compare (pr-str %1) (pr-str %2))) (map stable v))
+              (vector? v) (mapv stable v)
+              :else v))]
+    (.formatHex (HexFormat/of)
+                (.digest (MessageDigest/getInstance "SHA-256")
+                         (.getBytes (str (pr-str (stable inventory)) "\n") StandardCharsets/UTF_8)))))
+
+(defn correlate!
+  "Compare the original request against a version-1 Shard manifest, raw
+   terminal results and wrapper exit markers grouped by job ID. The caller
+   must obtain the manifest/results from Shard's validated run directory;
+   this check is not authentication of arbitrary supplied EDN."
+  [run root manifest receipts markers]
+  (require-run! run)
+  (let [inventory (expected-inventory run root)
+        jobs (into {} (map (juxt :id identity)) (:jobs inventory))
+        digest (:inventory-sha256 manifest)
+        ids (set (keys jobs))]
+    (when-not (and (= :shard/jobs (:format manifest)) (= 1 (:version manifest))
+                   (= inventory (select-keys manifest [:project-root :runtimes :jobs]))
+                   (= digest (inventory-sha256 inventory)))
+      (reject! :wrong-manifest))
+    (when-not (and (vector? receipts) (every? map? receipts) (map? markers)
+                   (every? vector? (vals markers)))
+      (reject! :malformed-receipts))
+    (let [counts (frequencies (map :id receipts))
+          duplicates (into #{} (keep (fn [[id n]] (when (> n 1) id))) counts)
+          by-id (into {} (map (juxt :id identity)) receipts)]
+      (when (seq duplicates) (reject! :duplicate-receipts {:ids duplicates}))
+      (when-not (set/subset? (into (set (keys by-id)) (keys markers)) ids)
+        (reject! :unexpected-job))
+      (let [rows (into {}
+                       (map (fn [[id job]]
+                              (let [r (by-id id) observations (get markers id [])
+                                    expected {:format :gesso.assurance/job-exit :version 1
+                                              :binding (:binding run) :job-id (get-in job [:unit :profile-job-id])
+                                              :shard-job-id id :exit-code (:exit-code r)}]
+                                (when (> (count observations) 1) (reject! :duplicate-job-observation {:id id}))
+                                (when (and r (not (and (= :shard/job-result (:format r)) (= 1 (:version r))
+                                                      (= digest (:inventory-sha256 r)) (= (:runtime job) (:runtime r))
+                                                      (= (str "logs/" id ".log") (:log r))
+                                                      (terminal-statuses (:status r))
+                                                      (case (:status r)
+                                                        :passed (= 0 (:exit-code r))
+                                                        :failed (and (integer? (:exit-code r)) (not (zero? (:exit-code r))))
+                                                        (nil? (:exit-code r))))))
+                                  (reject! :stale-or-invalid-receipt {:id id}))
+                                (when (and (seq observations)
+                                           (not (and r (exit-statuses (:status r)) (= expected (first observations)))))
+                                  (reject! :stale-or-invalid-observation {:id id}))
+                                [id {:receipt r :observation (first observations)
+                                     :status (cond (nil? r) :missing-receipt
+                                                   (and (exit-statuses (:status r)) (empty? observations)) :missing-observation
+                                                   (exit-statuses (:status r)) :correlated-exit
+                                                   :else :no-process-exit)}]))) jobs)
+            incomplete (into #{} (keep (fn [[id row]] (when (not= :correlated-exit (:status row)) id))) rows)]
+        {:format :gesso.assurance/run-correlation :version 1 :binding (:binding run)
+         :jobs rows :incomplete-jobs incomplete
+         :status (if (empty? incomplete) :exits-correlated :incomplete-execution)
+         :qualification :not-performed :authority :none :certificate :not-issued}))))
+
+(defn- read-file! [f]
+  (when-not (Files/isRegularFile (.toPath (io/file f)) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
+    (reject! :unsafe-run-file {:file (str f)}))
+  (read-one! (slurp f)))
+
+(defn collect!
+  "Use Shard's own report validation first. Exit 1 is a valid unsuccessful
+   report; other exits do not authorize interpretation of its raw results."
+  [run root run-dir]
+  (let [dir (.getCanonicalFile (io/file run-dir))
+        {:keys [exit out err]} (shell/sh "shard" "report" (.getPath dir) "--edn" :dir root)
+        _ (when-not (#{0 1} exit) (reject! :shard-report-rejected {:exit exit :stderr err}))
+        report (read-one! out)
+        manifest (read-file! (io/file dir "jobs.edn"))
+        _ (when-not (and (= :shard/report (:format report)) (= 1 (:version report))
+                         (= (:inventory-sha256 manifest) (:inventory-sha256 report))
+                         (= (zero? exit) (= :pass (:overall report))))
+            (reject! :wrong-report))
+        expected-ids (set (map :id (:jobs (expected-inventory run root))))
+        receipts (mapv (fn [f]
+                         (let [r (read-file! f)]
+                           (when-not (and (expected-ids (:id r)) (= (.getName f) (str (:id r) ".edn")))
+                             (reject! :unexpected-job {:file (str f)}))
+                           r))
+                       (filter #(str/ends-with? (.getName %) ".edn") (.listFiles (io/file dir "results"))))
+        ;; Collect only after workers stop. Do not mix a newer raw receipt
+        ;; with an older validated report during a concurrent publication.
+        report-rows (into {} (map (juxt :id identity)) (:jobs report))
+        receipt-rows (into {} (map (juxt :id identity)) receipts)
+        _ (when-not (and (= expected-ids (set (keys report-rows)))
+                         (every? (fn [[id row]]
+                                   (if (terminal-statuses (:status row))
+                                     (= (select-keys row [:status :runtime :worker-id :log :started-at :completed-at :duration-ms])
+                                        (select-keys (receipt-rows id) [:status :runtime :worker-id :log :started-at :completed-at :duration-ms]))
+                                     (not (contains? receipt-rows id)))) report-rows))
+            (reject! :report-receipt-mismatch))
+        markers (into {} (map (fn [{:keys [id log]}]
+                                (when-not (= log (str "logs/" id ".log")) (reject! :wrong-log))
+                                (let [f (io/file dir log)]
+                                  (when-not (Files/isRegularFile (.toPath f) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
+                                    (reject! :unsafe-run-file {:file (str f)}))
+                                  (with-open [reader (io/reader f)]
+                                    [id (into [] (comp (filter #(str/starts-with? % marker-prefix))
+                                                       (map #(read-one! (subs % (count marker-prefix)))))
+                                              (line-seq reader))]))) receipts))]
+    (assoc (correlate! run root manifest receipts markers)
+           :shard-overall (:overall report) :shard-unpublished (:unpublished report))))
+
+(defn- process! [root argv]
+  (let [exit (.waitFor (.start (doto (ProcessBuilder. ^java.util.List argv)
+                                 (.directory (io/file root)) (.inheritIO))))]
+    (when-not (zero? exit) (reject! :dispatch-failed {:argv argv :exit exit}))))
+
+(defn dispatch!
+  "Standalone Shard dispatch in an operator-provided clean checkout. Run
+   ordinary Gesso integrity once on the origin before enumeration; do not
+   impersonate the managed Shard/Ygg preflight or provision clones here.
+   Run basket and worker checkout must be independent of the origin."
+  [run root workspace run-dir]
+  (require-run! run)
+  (let [root (.getCanonicalPath (io/file root))
+        workspace (.getCanonicalPath (io/file workspace))
+        run-dir (.getCanonicalPath (io/file run-dir))
+        paths (mapv #(.toPath (io/file %)) [root workspace run-dir])]
+    (when (some true? (for [a (range 3) b (range 3) :when (not= a b)]
+                        (.startsWith (paths a) (paths b))))
+      (reject! :overlapping-dispatch-paths))
+    (when (.exists (io/file run-dir)) (reject! :existing-run-directory))
+    (verify-observation! (:binding run) root)
+    (when-not (= (get-in run [:binding :revision]) (revision! workspace))
+      (reject! :worker-revision-mismatch))
+    (let [config (shard-config! run root)
+          tmp (Files/createTempFile "gesso-assurance-config-" ".edn" (make-array FileAttribute 0))]
+      (try
+        (process! root ["bb" "script/gesso_test.clj" "preflight"])
+        (verify-observation! (:binding run) root)
+        (spit (.toFile tmp) (pr-str config))
+        (process! root ["shard" "enumerate" (str tmp) run-dir])
+        (doseq [lane (sort (keys (:runtimes config)))]
+          (process! root ["shard" "worker" run-dir workspace (name lane)]))
+        (collect! run root run-dir)
+        (finally (Files/deleteIfExists tmp))))))
+
+(defn -main [& [mode arg extra fourth & trailing]]
+  (when (or (seq trailing) (and fourth (not= "dispatch" mode))) (reject! :usage))
+  (let [root (.getCanonicalPath (io/file "."))]
+    (binding [*print-length* nil *print-level* nil]
+      (case mode
+        "bind" (do (when (or (nil? arg) extra) (reject! :usage))
+                   (prn (bind-run! (read-file! arg) (str (UUID/randomUUID)) (revision! root) (environment))))
+        "config" (do (when (or (nil? arg) extra) (reject! :usage))
+                     (let [run (read-file! arg)]
+                       (verify-observation! (:binding run) root)
+                       (prn (shard-config! run root))))
+        "dispatch" (do (when-not (and arg extra fourth) (reject! :usage))
+                       (let [result (dispatch! (read-file! arg) root extra fourth)]
+                         (prn result) (flush)
+                         (when-not (and (= :pass (:shard-overall result))
+                                        (= :exits-correlated (:status result)))
+                           (System/exit 1))))
+        "collect" (do (when-not (and arg extra) (reject! :usage))
+                      (prn (collect! (read-file! arg) root extra)))
+        "job" (do (when (or (nil? arg) extra) (reject! :usage))
+                  (let [observation (execute-job! (read-one! arg) root (System/getenv "SHARD_JOB_ID"))]
+                    (println (str marker-prefix (pr-str observation))) (flush)
+                    (System/exit (:exit-code observation))))
+        (reject! :usage)))))

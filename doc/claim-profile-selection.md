@@ -35,3 +35,47 @@ that override in favor of Gesso's exactly-once preflight. Managed dispatch
 and receipt correlation are separate work. This plan does not bind Git
 revision, environment or artifact bytes, does not establish actual observer
 availability, and does not grant qualification or permission.
+
+## Bind a run and correlate execution
+
+Keep request, plan and run files **outside** the Git checkouts. From the
+clean source checkout, use the same wrapper Java/Clojure environment that
+will be used by Shard workers:
+
+```sh
+bb assurance:bind-run /tmp/plan.edn > /tmp/claim-run.edn
+bb assurance:run-config /tmp/claim-run.edn > /tmp/claim-shard-config.edn
+bb assurance:run-shard /tmp/claim-run.edn /path/to/independent-checkout /tmp/new-claim-run
+```
+
+The last command uses the existing **standalone** `shard enumerate` and
+`shard worker` commands, not the managed `shard run` path. Supply a separate
+clean checkout of the exact same revision; the basket, source and workspace
+must be disjoint. Gesso runs repository integrity once on the source before
+enumeration. Shard retains its own sandbox and process ownership checks.
+Each selected lane runs serially in that checkout. Prepare any required
+ignored browser artifact in that checkout first. No cross-clone build or
+artifact copying is inferred. An infrastructure failure stops dispatch;
+there is no unsandboxed or direct test fallback. A previously created basket
+is not overwritten. To inspect a stopped run later:
+
+```sh
+bb assurance:collect /tmp/claim-run.edn /tmp/new-claim-run
+```
+
+The run binding includes a fresh run UUID, Git revision, profile, plan and
+original source fingerprints, and the enclosing wrapper JVM's observed Java
+runtime/vendor, OS/architecture, Clojure version and timezone. Each job checks
+the clean Git revision and that environment before and after invoking its
+original command and emits one exit marker. The collector invokes Shard's
+own report validation and then matches the exact manifest, raw terminal
+receipts and markers. Missing receipts, missing observations and no process
+exit are explicit. Duplicate, crossed and stale evidence is rejected.
+Correlated failure is still failure; correlation does not evaluate a control
+or grant qualification. Collect only after workers stop.
+
+This does not yet implement managed Ygg profile scheduling, bind artifact
+bytes or fully attest dependencies/child process environments. The wrapper
+JVM observation is not a browser, native toolchain, or static/model-checker
+observation. The local development environment cannot execute Shard's
+sandbox; actual standalone and managed execution remain to be qualified.
