@@ -14842,3 +14842,38 @@ advanced compiler build or Chromium. No new mathematical proof, full
 release-profile integration or full-suite qualification. Next: original
 v2983, compare actual installed handler, writer, source and served bytes
 against the selected candidate before public effects.
+
+* v3044 — compare installed Claim with its accepted candidate
+
+Original roadmap v2983. Retain the exact selected assembly and original
+Ring delegate in the host owner; the JDK adapter can compare its actual
+captured handler by identity without invoking it or granting authority.
+The host compares the live owner, selected assembly, delegate, installed
+checked handler and owned listener before the Claim activation check
+accepts. Preserve the closed public-request fence. Recheck the current
+non-nil mapped writer token, original admission and durable initializer;
+compare the installed source identity and read back the publication
+manifest for the selected graph. Observe the response bytes of the fixed
+runtime asset route on the exact static delegate without providers, before
+opening public admission, and require equality with the accepted receipt.
+The installation diagnostic records the observed digest and source, not
+just the candidate descriptor. This is an owner-local correspondence
+observation under the trusted canonical host/module contract, not an
+authenticated activation credential. Other assets and actual HTTP runtime
+bytes are observed after opening; HTTP remains 503 before opening.
+
+Exact v3043 parent tree 507b52da71cb0361d81bbaf8c548e73d4c3a7179;
+supplied OpenJDK 25.0.2, Pacific TZ. JDK adapter and Claim candidate
+namespaces: 15 tests / 161 assertions; focused source-owned Claim startup
+via direct test-vars: 1 / 102. Total 16 tests / 263 assertions, zero
+failures or errors, exit 0 for both final invocations. The real Biff/XTDB
+paired regression retains wrong-source refusal and cleanup, observes
+closed Ring and HTTP admission, exercises copied assembly/delegate and
+substituted handler/listener against the real pre-traffic check, then
+matches installed runtime digest with actual post-activation HTTP bytes.
+The substituted system maps are local negative probes, not new physical
+listener installations. Earlier in-flight tests were stopped after
+strengthening the matcher; only final runs count. No new advanced build,
+Chromium, formal or Shard qualification. Existing large host/recovery
+files retained to avoid unrelated structural churn. Next: original
+v2984, bind activation to live host owner and current generation.

@@ -806,6 +806,16 @@
                                                 (fn [system]
                                                   (reset! observed system)
                                                   (swap! checks inc)
+                                                  (is (host/installed-binding-matches? system assembly handler))
+                                                  (is (not (host/installed-binding-matches? system assembly (fn [req] (handler req)))))
+                                                  (is (not (host/installed-binding-matches? (assoc system :biff.ring/handler (fn [_] {:status 200})) assembly handler)))
+                                                  (is (not (host/installed-binding-matches? system (into {} assembly) handler)))
+                                                  (doseq [altered [(assoc system :biff.ring/handler (fn [_] {:status 200}))
+                                                                   (update system host/listener-key #(assoc % :port -1))]]
+                                                    (is (false? (host/installed-binding-matches? altered assembly handler)))
+                                                    (is (= :handler-installation-mismatch
+                                                           (try (check! altered) nil
+                                                                (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))
                                                   (let [listener (get system host/listener-key)
                                                         node (:xtdb/connectable system)
                                                         checked (induction/check-mapped-initialization! (:admission options) (:initializer options))
@@ -1232,6 +1242,10 @@
       (is (= :checked-before-request-admission (:activation install)))
       (is (= :matched-current-owned-generation (:writer install)))
       (is (= :matched-durable-marker (:initializer install)))
+      (is (= :matched-installed-delegate-and-listener (:handler install)))
+      (is (= (:source-id options) (:source-id install)))
+      (is (= :matched-durable-manifest (:publication install)))
+      (is (= :pre-traffic-static-delegate (:asset-observation install)))
       (is (= :none (:authority install)))
       (is (= :not-issued (:certificate install)))
       (is (= [before] (live-xtdb/q-from node "SELECT * FROM requests")))
@@ -1291,6 +1305,7 @@
           (is (.contains body "/claim-assets/runtime.js"))
           (is (Arrays/equals ^bytes (.body js) ^bytes (Files/readAllBytes (.toPath (io/file (:artifact-path options))))))
           (is (= (:artifact (:browser-receipt running)) (:artifact install)))
+          (is (= (boot-byte-descriptor (.body js)) (:artifact install)))
           (let [assets (into {"/claim-assets/runtime.js" (boot-byte-descriptor (.body js))}
                              (for [[path resource] [["/claim-assets/htmx.js" "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"]
                                                     ["/claim-assets/sse.js" "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js"]]

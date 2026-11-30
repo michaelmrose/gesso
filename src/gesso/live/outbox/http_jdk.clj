@@ -206,6 +206,7 @@
            :stop-listener! (fn [] ((:stop! owner) timeout))
            :drained? (:drained? owner)
            :active-count (:active-count owner)
+           :handler-matches? (fn [expected] (identical? ring-handler expected))
            :status (:status owner)})
         (catch Throwable error
           (try (.stop server 0) (catch Throwable _ nil))

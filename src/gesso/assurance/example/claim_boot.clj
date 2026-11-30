@@ -14,6 +14,7 @@
             [gesso.live.core :as live]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.initialization :as initialization]
+            [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.ui :as ui]
             [gesso.model.inductive-plan :as induction])
@@ -206,12 +207,31 @@
         checked (induction/check-mapped-initialization! admission initializer)
         scope (get-in prepared [:original :requirements :claim/reader :scope])
         resolve-id (fn [ctx _] (when (= (str "scope=" scope) (:query-string ctx)) scope))
+        delegate (shell prepared may-read? may-claim? csrf-for bytes)
+        publication-descriptor (manifest/descriptor (:compiled prepared) (:subject-keys publication))
+        observed (atom nil)
         check-installation! (fn [system]
                               (let [node (:xtdb/connectable system) token (:gesso.live.outbox.host/mapped-policy-token system)]
-                                (require! (and (identical? admission (:gesso.live.outbox.host/mapped-admission system))
+                                (require! (host/installed-binding-matches? system assembly delegate) :handler-installation-mismatch)
+                                (require! (and (some? token)
+                                               (identical? admission (:gesso.live.outbox.host/mapped-admission system))
                                                (identical? token (xtdb/current-submission-policy-token node))
                                                (= :open (:phase (xtdb/owned-submission-policy-state node token)))) :writer-installation-mismatch)
                                 (require! (initialization/initialized? node source-id checked) :initializer-not-observed)
+                                (require! (= source-id (:gesso.live.outbox/source-id system)
+                                             (get-in system [host/config-key :source-id])) :source-installation-mismatch)
+                                (require! (= [{:xt/id source-id :profile-version 1 :descriptor publication-descriptor}]
+                                             (frontier/q-from! node ["SELECT _id, profile_version, descriptor FROM gesso_publication_manifests WHERE _id = ?" source-id]))
+                                          :publication-installation-mismatch)
+                                ;; Invoke only the fixed static route on the exact selected
+                                ;; delegate, without providers. Public HTTP is still closed.
+                                (let [asset (delegate {:request-method :get :uri "/claim-assets/runtime.js"})
+                                      actual (when (string? (:body asset))
+                                               (descriptor (.getBytes ^String (:body asset) StandardCharsets/UTF_8)))]
+                                  (require! (and (= 200 (:status asset)) (= (:artifact receipt) actual)) :served-artifact-mismatch)
+                                  (reset! observed {:handler :matched-installed-delegate-and-listener
+                                                    :source-id source-id :publication :matched-durable-manifest
+                                                    :artifact actual :asset-observation :pre-traffic-static-delegate}))
                                 true))
         config {:pre-traffic-check! check-installation! :xtdb-config xtdb-config :source-id source-id :rules-context {} :live-options {}
                 :worker-options worker-options :http-jdk {}
@@ -220,12 +240,12 @@
                 :assembled-operations {:authorize-request? authorize-request?}
                 :assembled-fragments {:resolve-id resolve-id}
                 :assembled-sse {:resolve-id resolve-id :session-authorized? may-read? :sse-options {:keepalive-ms 50} :max-connections 6}}
-        system (host/start! assembly (shell prepared may-read? may-claim? csrf-for bytes) config)]
+        system (host/start! assembly delegate config)]
     {:system system :assembly assembly :browser-receipt receipt :candidate-report report
-     :installation {:source-fingerprint (get-in prepared [:original :source-fingerprint])
+     :installation (merge @observed {:source-fingerprint (get-in prepared [:original :source-fingerprint])
                     :operation-summary (application/operation-summary (:operation-acquisition-assembly assembly))
                     :activation :checked-before-request-admission
                     :writer :matched-current-owned-generation :initializer :matched-durable-marker
-                    :artifact (:artifact receipt) :authority :none :certificate :not-issued}}))
+                    :authority :none :certificate :not-issued})}))
 
 (defn stop! [running] (host/stop! (:system running)))

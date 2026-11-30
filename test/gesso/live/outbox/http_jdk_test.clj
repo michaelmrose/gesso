@@ -26,14 +26,13 @@
 
 (deftest physical-jdk-dispatch-serves-real-http-and-drains-test
   (let [observed (atom [])
-        adapter (jdk/start!
-                 (fn [req]
-                   (swap! observed conj
-                          (select-keys req [:uri :query-string :request-method
-                                            :server-port]))
-                   {:status 200 :headers {"content-type" "text/plain"}
-                    :body "actual bytes"})
-                 {})
+        handler (fn [req]
+                  (swap! observed conj
+                         (select-keys req [:uri :query-string :request-method
+                                           :server-port]))
+                  {:status 200 :headers {"content-type" "text/plain"}
+                   :body "actual bytes"})
+        adapter (jdk/start! handler {})
         client (HttpClient/newHttpClient)]
     (try
       (let [response (.send client (request (:base-url adapter) "/hello?a=1")
@@ -43,6 +42,8 @@
         (is (= "text/plain" (first (.allValues (.headers response) "content-type"))))
         (is (= [{:uri "/hello" :query-string "a=1" :request-method :get
                  :server-port (:port adapter)}] @observed)))
+      (is ((:handler-matches? adapter) handler))
+      (is (false? ((:handler-matches? adapter) (fn [req] (handler req)))))
       (is (= 0 ((:active-count adapter))))
       (is (= {:outcome :drained} ((:stop! adapter) 1000)))
       (is ((:drained? adapter)))

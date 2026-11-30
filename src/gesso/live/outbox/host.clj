@@ -552,6 +552,14 @@
       (when-not (= {:outcome :drained} result)
         (reject! :sse-route-not-drained {:outcome (:outcome result)})))))
 
+(defn installed-binding-matches?
+  "Owner-side identity observation of the selected assembly, original
+   delegate and actual JDK listener handler. Not an admission credential."
+  [system assembly delegate]
+  (boolean
+   (when-let [matches? (::installed-binding-matches? system)]
+     (matches? assembly delegate (:biff.ring/handler system) (get system listener-key)))))
+
 (defn start!
   "Start a concrete canonical Gesso/Biff host with the exact module order.
 
@@ -649,7 +657,8 @@
     (reject! :invalid-application-assembly {}))
   (require-unshadowed-sse-path! assembly config)
   (publication/require-host-wiring! assembly config)
-  (let [profile (when (contains? config :assembled-publication)
+  (let [original-handler handler
+        profile (when (contains? config :assembled-publication)
                   (publication/profile! assembly (:assembled-publication config)))
         config (if profile
                  (assoc-in config [:live-options :rules] (:rules profile))
@@ -718,7 +727,16 @@
                             (http/wrap-authorized-sse owned (:authorized-sse config)))))
           (reset! recovery* (recovery/start-scheduled!
                              @route* (get config :sse-recovery {}))))
-        (let [system (cond-> (assoc started :biff.core/stop-system stop-owned!)
+        (let [system (cond-> (assoc started :biff.core/stop-system stop-owned!
+                                    ::installed-binding-matches?
+                                    (fn [expected-assembly expected-delegate checked-handler listener]
+                                      (and @trust-active
+                                           (identical? assembly expected-assembly)
+                                           (identical? original-handler expected-delegate)
+                                           (identical? (:biff.ring/handler started) checked-handler)
+                                           (identical? (get started listener-key) listener)
+                                           (when-let [matches? (:handler-matches? listener)]
+                                             (true? (matches? checked-handler))))))
           @route* (assoc sse-status-key
                          (select-keys @route* [:active-count :occupied-count
                                               :pending-authorization-count
