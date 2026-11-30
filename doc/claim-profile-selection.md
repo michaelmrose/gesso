@@ -90,8 +90,8 @@ implemented observation contract is `:unsupported`. Implemented controls
 without observations remain incomplete (or missing if no receipt exists).
 A failed job or contradictory observation cannot qualify its control.
 
-The twelve implemented contracts (two construction, two subject-admission,
-three physical authorization, three transaction/recovery and two paired startup controls) can produce `:passed` only for their named observed
+The thirteen implemented contracts (two construction, two subject-admission,
+three physical authorization, four transaction/recovery and two paired startup controls) can produce `:passed` only for their named observed
 scenarios, with evidence class `:tested`. The construction job checks the real Claim backbone and a valid smaller
 execution assembly at the same original-inventory preflight. Both reports
 retain the complete original inventory, including the explicitly unobserved
@@ -115,6 +115,12 @@ additionally requires observed cancellation, a new execution of the same
 command, an unchanged retained cut, no repeated invocation and unauthorized
 recovery refusal. This is a selected historical fixture, not arbitrary
 transaction refinement or a browser adoption trace.
+The conflicting-replay job observes the installed Ring command boundary
+for changed arguments and changed principals, both durable outcomes and
+both submit/reconcile modes. It checks exact no-disclosure responses,
+actual disclosure callbacks, adapter/frame capture origins, unchanged
+retained rows and history, and no new construction, projection or
+submission. This is not a separate network or browser observation.
 The startup job emits both
 controls from its actual paired fixture, only after a successful observed
 run. Collection rechecks the current original source and browser manifest,

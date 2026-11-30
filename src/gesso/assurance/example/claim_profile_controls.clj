@@ -56,6 +56,8 @@
       {:job-id :claim-job/commands :boundary :boundary/transaction :outcome :refused}
       :claim-control/response-loss-recovery
       {:job-id :claim-job/commands :boundary :boundary/command-admission :outcome :accepted}
+      :claim-control/conflicting-replay
+      {:job-id :claim-job/conflicting-replay :boundary :boundary/command-admission :outcome :refused}
       :claim-control/current-installation
       {:job-id :claim-job/startup :boundary :boundary/pre-traffic-check :outcome :accepted}
       :claim-control/wrong-initializer
@@ -135,6 +137,9 @@
                                                 (if (= id command/recovery-control)
                                                   (command/recovery-matches? binding (:facts observed))
                                                   @race-match?))
+                                           :claim-job/conflicting-replay
+                                           (and (= expected (select-keys observed [:job-id :boundary :outcome]))
+                                                (command/conflict-matches? binding (:facts observed)))
                                            :claim-job/requirements
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 @construction-match?)

@@ -90,3 +90,41 @@
        (= {:same-rows? true :same-history? true :invocation-count 1 :unauthorized-status 403}
           (:recovery-cut facts))
        (history-matches? (:transactions facts) [(tx true accepted [after] [assignment])])))
+
+(def conflict-control :claim-control/conflicting-replay)
+
+(defn conflict-matches?
+  "The selected installed Ring fixture refuses changed arguments and changed
+   principals for both durable outcomes in submit and reconcile modes."
+  [binding facts]
+  (let [loser (command "claim-2" "e-claim-2")
+        rejected (journal loser "helper-2" :refuse "t2")
+        denied {:status 403 :headers {"cache-control" "no-store"
+                                      "content-type" "text/plain; charset=utf-8"}
+                :body "Command request not admitted."}
+        expected (vec
+                  (for [mode [:submit :reconcile]
+                        [record other] [[accepted "helper-2"] [rejected "helper-1"]]
+                        allowed? [true false]
+                        :let [original (:gesso.command/binding record)
+                              changed (if allowed?
+                                        (assoc original :arguments {:request-id "r2"})
+                                        (assoc original :principal (identity/principal other)))]]
+                    {:mode mode
+                     :execution-id (identity/execution-id
+                                    (str "conflict-" (name mode) "-" (resolution/record-id original) "-" allowed?))
+                     :disclosure {:requested changed :record record :allowed? allowed?}
+                     :disclosure-count 1 :response denied
+                     :policy {:outcome :returned :window :matched-local-policy-outcome-window
+                              :origin? true :calls 0}
+                     :frames {:outcome :returned :window :matched-local-policy-window
+                              :origin? true :same-capture? true :claims 0 :events 0}
+                     :projection-counts [6 6]
+                     :construction-count 2 :recovery-count 1
+                     :history-status :observed :same-history? true :same-rows? true
+                     :same-policy-events? true :same-preparations? true
+                     :retained-records [record]}))]
+    (and (subject-matches? binding facts)
+         (= #{:source-fingerprint :journals :attempts} (set (keys facts)))
+         (= #{accepted rejected} (:journals facts))
+         (= expected (:attempts facts)))))

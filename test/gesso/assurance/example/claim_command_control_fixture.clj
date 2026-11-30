@@ -68,3 +68,64 @@
     (when (= (all :passed) (statuses valid))
       (doseq [row rows]
         (controls/emit! job-id (:control-id row) (:boundary row) (:outcome row) facts)))))
+
+(defn verify-conflict! [facts]
+  (let [job-id :claim-job/conflicting-replay
+        id command/conflict-control
+        root "/checkout/gesso"
+        r (run/bind-run! (selection/freeze! {:profile-id profile/profile-id
+                                             :selected-job-ids #{job-id}})
+                         "00000000-0000-0000-0000-000000000001"
+                         (apply str (repeat 40 "a")) (run/environment))
+        inventory (-> (run/shard-config! r root) (dissoc :version) (update :jobs #(vec (sort-by :id %))))
+        m (assoc inventory :format :shard/jobs :version 1 :inventory-sha256 (#'run/inventory-sha256 inventory))
+        j (first (:jobs m)) job (:id j)
+        row (controls/observation {:binding (:binding r) :job-id job-id} job-id id
+                                  :boundary/command-admission :refused facts)
+        corr (fn [exit]
+               (run/correlate! r root m
+                 [{:format :shard/job-result :version 1 :id job :runtime (:runtime j)
+                   :inventory-sha256 (:inventory-sha256 m) :status (if (zero? exit) :passed :failed)
+                   :exit-code exit :log (str "logs/" job ".log")}]
+                 {job [{:format :gesso.assurance/job-exit :version 1 :binding (:binding r)
+                        :job-id job-id :shard-job-id job :exit-code exit}]}))
+        evaluate (fn [rows exit] (report/report! r (corr exit) {job rows}))
+        status #(get-in % [:gates id :status])
+        valid (evaluate [row] 0)]
+    (is (= row (edn/read-string (pr-str row))))
+    (is (= :passed (status valid)) (pr-str facts))
+    (is (= :tested (get-in valid [:gates id :evidence-class])))
+    (is (= 21 (count (:required-gates valid))))
+    (is (= :blocked (:status valid)))
+    (is (= :none (:release-authority valid)))
+    (is (= :incomplete (status (evaluate [] 0))))
+    (is (= :failed (status (evaluate [row] 1))))
+    (doseq [f [#(assoc % :source-fingerprint "stale")
+               #(assoc % :journals #{})
+               #(update % :attempts pop)
+               #(update % :attempts (comp vec reverse))
+               #(assoc-in % [:attempts 0 :mode] :reconcile)
+               #(assoc-in % [:attempts 0 :execution-id] (get-in % [:attempts 1 :execution-id]))
+               #(assoc-in % [:attempts 0 :disclosure :requested :arguments] {:request-id "r1"})
+               #(assoc-in % [:attempts 1 :disclosure :allowed?] true)
+               #(assoc-in % [:attempts 0 :disclosure-count] 0)
+               #(assoc-in % [:attempts 2 :retained-records] [])
+               #(assoc-in % [:attempts 3 :response :body] "record disclosed")
+               #(assoc-in % [:attempts 4 :response :status] 200)
+               #(assoc-in % [:attempts 5 :policy :origin?] false)
+               #(assoc-in % [:attempts 6 :policy :calls] 1)
+               #(assoc-in % [:attempts 7 :frames :claims] 1)
+               #(assoc-in % [:attempts 0 :frames :events] 1)
+               #(assoc-in % [:attempts 1 :projection-counts] [6 7])
+               #(assoc-in % [:attempts 2 :construction-count] 3)
+               #(assoc-in % [:attempts 3 :same-history?] false)
+               #(assoc-in % [:attempts 4 :same-rows?] false)
+               #(assoc-in % [:attempts 5 :same-preparations?] false)]]
+      (is (= :failed (status (evaluate [(update row :facts f)] 0)))))
+    (is (= :failed (status (evaluate [(assoc row :boundary :boundary/http-admission)] 0))))
+    (doseq [bad [[(assoc-in row [:binding :run-id] "stale")]
+                 [(assoc row :job-id :claim-job/commands)]
+                 [row row]]]
+      (is (thrown? clojure.lang.ExceptionInfo (evaluate bad 0))))
+    (when (= :passed (status valid))
+      (controls/emit! job-id id :boundary/command-admission :refused facts))))

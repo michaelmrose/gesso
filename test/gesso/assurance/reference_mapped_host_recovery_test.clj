@@ -1823,7 +1823,7 @@
                                                 {:required-post-state-values v :allowed-post-state-values v}))
               :outcome-contract! (fn [_ b] {:expected-outcome (accepted (actor b))})
               :project! (fn [{:keys [ctx command-id execution-id]} result]
-                          (when (or response-loss? exact-replay? revoked-recovery? persistent-recovery?)
+                          (when (or response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery?)
                             (swap! projection-observations conj {:command-id command-id :execution-id execution-id
                                                                  :status (:status result) :outcome (:outcome result)}))
                           (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ? AND a._id = ?" "r1" "primary-r1"])]
@@ -2152,6 +2152,17 @@
                         denied {:status 403 :headers {"cache-control" "no-store"
                                                       "content-type" "text/plain; charset=utf-8"}
                                 :body "Command request not admitted."}]
+                    (when (and binding-conflict? *command-control-facts*)
+                      (reset! *command-control-facts*
+                              {:source-fingerprint
+                               (:source-fingerprint
+                                (requirements/describe!
+                                 {:catalog (get-in mapped-source [:inductive-source :catalog])
+                                  :target-map (:target-map mapped-source)
+                                  :outcome-declarations outcome-declarations
+                                  :publication-derivations (:publication-derivations mapped-source)}))
+                               :journals (set (live-xtdb/q-from node "SELECT * FROM gesso_commands"))
+                               :attempts []}))
                     (is (empty? @revoked-principals))
                     (doseq [mode [:submit :reconcile]
                             [original other outcome now] [[winner loser (accepted "helper-1") "t1"]
@@ -2179,6 +2190,28 @@
                             issued (publication/read-framed-submission-observation! admit observation)
                             response (:result capture)
                             sample-after (coverage/observe-local-processed-retained-replay-inputs! node)]
+                        (when (and binding-conflict? *command-control-facts*)
+                          (swap! *command-control-facts* update :attempts conj
+                                 {:mode @submission-mode :execution-id execution
+                                  :disclosure (peek @disclosure-observations)
+                                  :disclosure-count (- (count @disclosure-observations) disclosure-before)
+                                  :response (select-keys response [:status :headers :body])
+                                  :policy {:outcome (:outcome window) :window (:policy-window window)
+                                           :origin? (live-xtdb/policy-capture-origin-matches? window node)
+                                           :calls (count (:calls window))}
+                                  :frames {:outcome (:outcome capture) :window (:policy-window capture)
+                                           :origin? (publication/framed-submission-origin-matches? admit observation node)
+                                           :same-capture? (= capture (:capture issued))
+                                           :claims (count (:claims issued)) :events (count (:events capture))}
+                                  :projection-counts [(count projections-before) (count @projection-observations)]
+                                  :construction-count @construction-count :recovery-count @recovered
+                                  :history-status (:status sample-after)
+                                  :same-history? (= history (:replay-inputs sample-after))
+                                  :same-rows? (= rows-before (selected-rows node tables))
+                                  :same-policy-events? (= events-before @policy-events)
+                                  :same-preparations? (= snapshots-before @snapshots)
+                                  :retained-records (live-xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?"
+                                                                            (resolution/record-id original)])}))
                         (is (= :returned (:outcome window)))
                         (is (= :matched-local-policy-outcome-window (:policy-window window)))
                         (is (live-xtdb/policy-capture-origin-matches? window node))
