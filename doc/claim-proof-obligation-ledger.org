@@ -15516,3 +15516,158 @@ their original inputs. v2998 whole-project objective remains incomplete;
 no general CLM-R2 condition discharged, all 39 remain open. Next:
 original v2999, reconcile original conditions and Operational packages
 against qualified evidence, with incomplete denominators retained.
+
+* v3060 — reconcile general CLM-R2 and Operational packets
+
+Original roadmap v2999. Review exact v3059 commit
+347d135a1ae560c2974322dfcf525ba0aa9fb627, indexed tree
+b20a9ebd75a029d6388c7733cef8c299e07362e9. This is an evidence
+crosswalk, not an issuer, new requirement inventory, or re-estimate.
+The original CLM-R2 proposition is that every actual admitted XTDB
+Claim commit/rejection refines one abstract Claim step or stutters.
+Its HumanHelp callback, physical isolation and model lowering scope
+remains unchanged. The v2855/v2857/v2875 issued reference-fixture
+binding and condition register are narrower than that original target.
+
+** Original general conditions: all retained, no change in verdict
+
+The IDs below are exactly the original v2857 inventory, grouped by its
+seven evidence areas. Each row is OPEN. Evidence is relevance only,
+not implication, premise acceptance or universal discharge. The cited
+vNNNN entries are historical evidence on their recorded subjects and
+classpaths, not freshly authenticated observations at v3059. For all
+rows retain the group's original evidence requirements and limitations.
+
+| Condition ID | Selected supporting evidence | Residual boundary |
+|-
+| all-physical-writers-mediated-by-exact-installed-policy | v3056 adapter rejects, four owner-path bypasses | complete ingress isolation |
+| continuous-exact-installed-policy-mediation | v3045 owner generation, v3052 successor | continuous isolation and drainage |
+| complete-admitted-writer-and-temporal-boundary-coverage | v3055 selected intervals, v3056 unclassified writes | independent writer and time inventory |
+| every-physical-step-instantiates-qualified-schema | v3052 three selected recovery variants | universal step coverage |
+| complete-committed-aborted-and-temporal-boundary-classification | v3055 selected commit/abort/stutters, v3056 bypass classification | every retained step and boundary |
+| successful-guard-establishes-exact-prepared-image | v2915 selected before/after images, v3052 | general coherent guarded prestate |
+| commit-applies-exact-source-derived-put-image | v3052 selected envelopes | provider contract for all admitted envelopes |
+| abort-preserves-complete-mapped-image | v3052 selected stale abort | general provider abort semantics |
+| qualified-maintenance-preserves-complete-mapped-image | v3052 selected maintenance stutters | all maintenance classes and effects |
+| maintenance-exact-footprint-and-provider-effect-correspondence | v2905 worker attribution, v3052 | exact physical maintenance contract |
+| faithful-pinned-provider-readbacks | v3055 pinned token excludes later write | general provider snapshot semantics |
+| faithful-authoritative-record-and-historical-evidence-readback | v2920 selected journal, v3052 retained readback | complete authoritative read contract |
+| faithful-single-cut-record-and-state-projection | v3052 correlated selected rows, v3055 | all coordinate/record acquisitions |
+| exact-actual-endpoint-and-attributed-observation-boundaries | v2915 own bases, v3052 | complete attributed observation interval |
+| protected-image-constant-across-time-advance | v3055 selected intervals without retained boundary | general time-stutter argument |
+| faithful-complete-clock-and-valid-time-boundaries | v3055 fixed-time boundary and hidden discontinuity probes | complete clock and bitemporal coverage |
+| faithful-command-and-envelope-attribution | v2912-v2915 issued attempts, v3052 | all physical commands and envelopes |
+| faithful-maintenance-attribution | v2901-v2909 configured worker/source, v3052 | historical continuous authority |
+| exact-admitted-envelope-and-alternative-attribution | v3052 adjacent/interleaved/successor | all admitted alternative schemas |
+| original-typed-guard-holds-and-inputs-admitted | v3020 selected conditional preservation, v3031 named rule refusal | all original guards, typed denotations and inputs |
+| fresh-journal-slot-and-command-id | v2917 replay, v2929 contention, v3054 | universal uniqueness and writer closure |
+| authenticated-exact-command-binding-and-permitted-disclosure | v2918-v2919 trusted principal/disclosure, v2999 fragment reauthorization | production authentication and all disclosure paths |
+| no-replay-attributed-mutations-or-submissions | v2917, v2920, v3054 selected replay | all effects and replay paths |
+| local-refusal-preserves-complete-attributed-image | v2918-v2919, v3048 selected unchanged rows | complete refusal effects |
+| no-local-refusal-attributed-mutations-or-submissions | v2918-v2919 empty capture windows, v3048 | all refusal paths and alternate writers |
+| faithful-declared-coordinate-meaning | v3055 selected seven-coordinate projection | application-wide denotation |
+| faithful-declared-concrete-outcome-meaning | v2920 durable winner/loser, v3052 | all outcomes and application contract |
+| faithful-canonical-record-validation | v2917-v2920 exact bindings and journal | all record constructors and validators |
+| faithful-closed-prestate-and-coordinate-projection | v2915 and v3055 selected images | complete original closed projection |
+| faithful-declared-outcome-and-record-construction | v3052 selected schemas and journal | source-to-production construction proof |
+| disjoint-supplemental-effects-and-physical-identifiers | v3052 selected worker stutters, v3058 distinct receipts | all supplemental effects and alias exclusion |
+| faithful-functional-authoritative-projection | v3055 selected projected endpoints | total faithful projection on admitted states |
+| well-typed-complete-projected-endpoints | v3055 exact selected endpoints, v3020 conditional rule | complete typed projection |
+| faithful-original-abstract-transition-semantics | v3020 selected preservation, v3057 bounded correspondence | general lowering, actual HumanHelp callback |
+| faithful-loaded-projection-semantics | v3052 reviewed sources and selected readback | loaded implementation correspondence |
+| faithful-reviewed-source-map-semantics-and-loaded-code | v3052 updated reviewed digests, v3057 fresh artifact | runtime integrity and semantic correspondence |
+| faithful-reviewed-source-and-loaded-replay-code | v2920 actual selected replay, v3052 | loaded replay integrity |
+| faithful-reviewed-policy-and-loaded-code | v3044-v3045 owner/token checks, v3056 bypasses | deployment isolation and runtime integrity |
+| qualified-initialization-and-manifest-root | v3046 exact selected root, v3047 retry, v3056 initializer refusal | universal initialization and storage lineage |
+
+Group counts, in original inventory order: 5 writer mediation, 5
+provider effects, 6 read/time, 9 attribution/admission, 9 projection/
+lowering, 4 loaded code, 1 initial root. No row accepted as a trust
+premise, no proof discharged, no authority or certificate issued.
+Retain the separate original per-operation obligation register and
+unlinked integer semantics obligation; the 39 are not the denominator
+for every original application duty. Provider contract, runtime integrity,
+application callback correspondence and deployment isolation remain
+explicit premises to qualify, not facts inferred from tests.
+
+** Profile O crosswalk: all 32 historical O+Q packets retained
+
+Source: doc/single-node-projected-work.md, v2319 estimate baseline,
+published v2320-v2322. Respect its maintenance rule: no new forecast,
+no change to scope, packet IDs, or historical costs. Each row is still
+unqualified for full packet closure; this is a current relevance review
+of the original packet description, not replacement acceptance criteria.
+
+| Packet | Recent progress (selected evidence) | First remaining join for this packet |
+|-
+| 01 | v2921 original Claim requirements, v3032 independent selected controls | complete profile-wide independent inventory |
+| 03 | v3031 named typed-rule refusal, v3059 fixed smoke | complete supported rule/reader semantics corpus |
+| 05 | v3019 bounded propositional correspondence, v3059 JVM selection | complete portable JVM/CLJS positive and negative corpus |
+| 08 | v3053 JDK/XTDB HTTP, v3059 actual Aleph | exact resolved profiles and all supported host constraints |
+| 09 | v3045-v3047 activation and compensation, v3054 crash restart | all supported lifecycle failures and drainage |
+| 10 | v2918-v2919 binding/disclosure, v3044 actual installed handler | complete trusted principal/context adoption |
+| 11 | v2922-v2924 Claim, v3022-v3030 Reservation shared construction | independent complete public operation/command inventory |
+| 12 | v2917-v2920 replay, v3054 actual lost responses | all selected command recovery and settlement paths |
+| 14 | v3052 actual selected mapped envelopes, v3053 installed Claim | original operation-to-submission coverage and exact effect contract |
+| 15 | v3052 selected atomic images, v3055 readback, v3056 bypasses | complete write frame and writer isolation |
+| 17 | v2912-v2915 issued abort identity, v3054 restart | complete identity/readback/failure correspondence |
+| 19 | v2923 derived Claim choreography, v3024 Reservation projections | all original choreography and knowledge obligations |
+| 21 | v3048 incompatible wire recovery, v3059 semantic observations | portable role recovery and strict browser histories |
+| 22 | v2950-v2951 continuity/cancelled-swap cases | selected complete adapter-to-real-effect correspondence |
+| 23 | v3038 wrong declared target refusal, v3045 host generation | actual browser target/generation/last-effect refusal |
+| 24 | v2931 held submit, v3054 recovery, v3000 obsolete generation controls | actual optimistic DOM settlement and continuity |
+| 26 | v3053 real direct/durable publication cases | independently complete mutation-to-intent coverage |
+| 27 | v3054 interrupted ack and process restart | all supported reclaim/uncertainty histories |
+| 28 | v3058 bounded source and HTTP capacity, v3059 Aleph | complete authorized interests, acquisition and cleanup |
+| 29 | v2995 reconnect, v3054 restart, v3058 bounded backlog | correlated installed multi-client browser adoption |
+| 30 | v3032 nine requirements, 21 selected controls | complete independent O denominator |
+| 31 | v3044-v3046 exact selected installed host | all required route/executor/source adoption |
+| 34 | v3031 installed Reservation, v3053 Claim HTTP | canonical positive/adverse installed browser acceptance |
+| 35 | v3042 frozen intent, v3051 four observed dispositions | authoritative live release decision and complete gates |
+| 36 | v3020 scoped stale evidence refusal, v3057 certificate regressions | exact full source/toolchain/issuer/dependency applicability |
+| 37 | v3047 activation retry, v3049 same-build rollback | actual supported release rollback and install closure |
+| 38 | v3048 unsupported wire refusal/current recovery | distinct old/new release pair and directional compatibility |
+| 39 | v3050 held-response retirement, v3051 diagnostic completion | complete continuation, asset retention and release record |
+| 59 | v3057 formal/build lanes, v3059 32 ordinary namespaces and Aleph | full current predeclared suite and strict Chromium |
+| 60 | v3058 nine-intent backlog and bounded consumer retirement | sustained load/fault/security envelope |
+| 61 | v3030-v3031 common authoring and installed examples, v3041 CLI docs | reproducible runnable handoff and actual Ygg execution |
+| 62 | v3057 fresh artifact, v3059 actual mixed-classpath Aleph | exact alias resolution, reproducibility and release cut |
+
+The 32-packet subset is not a full original requirement denominator.
+Selected Claim profile: nine groups, eleven original source keys and
+21 mandatory controls; v3041 observed two matching admission controls
+in a constructed Shard receipt fixture, not a real Ygg execution. Other
+controls remain unsupported/uncovered/unobserved as applicable. No
+positive strict profile run; the narrower diagnostic cannot replace it.
+Profile O completion not established; denominator unverified. Profile C
+also needs source-complete compositional certification and genuine
+HumanHelp production-model Claim. Profile F additionally needs the full
+HumanHelp product, independent S0-S4 and production transfer and real
+multi-node acceptance. Neither outside denominator was assessed here.
+The selected five-gate release exercise in v3051 has no admission
+credential: valid checks-passed-only, miswired install blocked, changed
+artifact candidate stale. Do not treat these four phase dispositions as
+four passed Part XI milestones.
+
+Formal frontier: v3010 step_sound covers the seven indexed local rules;
+v3016 accepted_derivation_sound is the final finite tracked-prefix
+entailment candidate, conditional on its declared premises. v3017
+independently ascribes expected types and prepares negative controls;
+the proposed Lean 4.19.0 executable was absent. v3019 compares 32 finite
+in-fragment inputs, not a universal S2 proof. v3057/v3059 actual Ansatz
+kernel checks on selected obligations and typed mains under mixed offline
+classpath do not establish those official Lean propositions or S2-S4
+production transfer. Keep the official qualification and exact-dependency
+requirements. Strict Chromium preflight remains administratively blocked
+(v3059); do not infer adoption from source acceptance or HTTP readiness.
+
+Validation on exact v3059 indexed source with supplied OpenJDK 25.0.2,
+Pacific TZ, ordinary dev/test classpath: reference-clm-r2-binding-test
+and reference-clm-r2-condition-inventory-test, 3 tests / 92 assertions,
+zero failures/errors, exit 0. Independently compare the crosswalk rows
+against the source review-groups and O/Q packet rows; 39 unique exact
+condition IDs, 32 unique exact packet IDs, all cited ledger headings
+present (historical planning references excluded). No production or test
+source changes. No fresh execution of every historical evidence lane.
+Next: original v3000, runnable handoff, first blockers and next concrete
+original acceptance requirement. No claim of completion at this review.
