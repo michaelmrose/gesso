@@ -912,6 +912,9 @@
             (is closed?)
             (is (= :stopped worker-status))
             (qualification-event! {:case :miswired :boundary :startup-refusal
+                                   :expected-source-id expected :actual-source-id actual
+                                   :source-fingerprint (:source-fingerprint (requirements/describe! (example-model/model-source)))
+                                   :candidate-artifact (boot-byte-descriptor (Files/readAllBytes (.toPath (io/file (:artifact-path options)))))
                                    :reason (:reason (ex-data running)) :ring-status ring-status
                                    :listener-drained? drained? :live-closed? closed? :worker-status worker-status}))
           (with-open [client (HttpClient/newHttpClient)]
@@ -1488,6 +1491,7 @@
                                    (is (.contains body path))
                                    [path (boot-byte-descriptor (.body response))])))]
             (qualification-event! {:case :valid :boundary :served-assets :assets assets
+                                   :source-id (:source-id install)
                                    :source-fingerprint (:source-fingerprint install)
                                    :route (:hx-post attrs) :activation (:activation install)
                                    :http-statuses (mapv #(.statusCode %) [helper reader js])

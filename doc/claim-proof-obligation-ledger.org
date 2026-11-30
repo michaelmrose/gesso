@@ -15699,3 +15699,40 @@ addresses original v2975, actual paired startup observation contracts
 for current-installation and wrong-initializer with correlated positive
 and adverse controls. Retain earlier browser work and all original
 requirements; do not use this independent action to declare strict pass.
+
+* v3062 — connect paired startup to original profile controls
+
+Original v2975 follow-through from v3061. The startup job emits explicit
+current-installation and wrong-initializer observations from the actual
+paired HTTP/XTDB fixture only after successful observed execution. Share
+the startup report validator with the collector, recheck the original
+application and source fingerprint and current browser manifest stamp,
+require a recognized artifact receipt and matching candidate/served runtime
+byte descriptors. Require the ordered pre-traffic probes (503), expected
+and actual source identities including the deliberate wrong-source suffix,
+matching refusal identity, initializer-not-observed and cleanup, correct
+route, activation and successful HTTP acquisition. Require both emitted
+records to agree on paired facts when both present. Do not infer either
+control from process success, and do not issue installation authority.
+
+Exact v3061 parent d22a090ad557c46f0c4db7f069d238c2c81f1bd2, indexed
+parent tree 84d658976ee673dbd72873fc19550c6261357393 verified. Supplied
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath. Cognitect runner:
+claim-profile-run-test, claim-release-qualification-test, claim-profile-
+jobs-test, claim-profile-retry-test, claim-profile-compare-test, claim-
+profile-selection-test and claim-profile-test: 29 tests / 477 outer
+assertions, zero failures/errors, exit 0. Nested physical fixture counts
+not added. The new test exercises the real paired startup with opaque
+recorded artifact and captures actual emitted facts through a test emitter;
+correlated Shard receipts and exit markers are fixture data, not actual
+Shard execution. Reject missing, stale, crossed, duplicate, mismatched
+paired facts, changed receipt, failed execution, wrong HTTP/boundary,
+refusal cleanup and changed source/served bytes. Positive pair yields
+narrow diagnostic pass under fixture receipts, strict blocked, 21 original
+controls retained. Four of 21 now have observation contracts (not four
+qualified original R5.1 obligations). Artifact identity is job-time,
+not pinned before dispatch; trust in fixture, wrapper and collection
+remains explicit. No fresh compiler, browser, Ygg or independent formal
+qualification. All 39 general CLM-R2 conditions remain open.
+Next: original v2975 construction controls, actual original assembly and
+missing operation refusal, with retained source inventory and correlation.

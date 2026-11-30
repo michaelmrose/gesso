@@ -4,6 +4,10 @@
             [clojure.java.shell :as shell]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-qualification :as qualification]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.live.browser.build :as build]
+            [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.example.claim-profile-report :as report]
             [gesso.assurance.release.decision :as release]
@@ -332,3 +336,69 @@
       (is (contains? (:job-blockers summary) :claim-job/browser-matrix))
       (is (contains? (:job-blockers summary) :claim-job/browser-framework))
       (is (contains? (:control-blockers summary) browser)))))
+
+(deftest actual-startup-pair-matches-only-current-correlated-controls
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [path (fixture/child-path dir "claim.js")
+           _ (spit path "/* opaque JVM startup fixture, not compiler output */")
+           _ (build/record-generated-artifact!
+              (entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
+           r (run/bind-run! (selection/freeze! (assoc request :selected-job-ids #{:claim-job/startup}
+                                                    :artifact-path "target/claim.js"
+                                                    :observers {:jvm {:status :available}}))
+                            run-id revision (run/environment))
+           m (manifest r) j (first (:jobs m)) job (:id j)
+           actual (atom [])
+           result (with-redefs [controls/emit! (fn [& args]
+                                                (swap! actual conj (apply controls/observation
+                                                                          {:binding (:binding r) :job-id :claim-job/startup} args)))]
+                    (qualification/qualify! path))
+           [accepted refused] @actual
+           positive :claim-control/current-installation negative :claim-control/wrong-initializer
+           corr (fn [exit] (run/correlate! r root m [(receipt m j exit)] {job [(marker r j exit)]}))
+           evaluate (fn [rows exit]
+                      (run/evaluate-attempt! r root {:manifest m :receipts [(receipt m j exit)]
+                                                     :exit-markers {job [(marker r j exit)]}
+                                                     :control-markers {job rows}}))
+           status (fn [e id] (get-in e [:gate-report :gates id :status]))
+           mutate (fn [f] (mapv #(update % :facts f) @actual))
+           pass (evaluate @actual 0)
+           summary (run/execution-summary r (assoc pass :shard-overall :pass))]
+       (is (= :passed (:selected-http-startup result)))
+       (is (= 2 (count @actual)))
+       (is (= [positive negative] (mapv :control-id @actual)))
+       (is (= (:facts accepted) (:facts refused)))
+       (is (= (:artifact result) (get-in accepted [:facts :receipt :artifact])))
+       (is (= :passed (status pass positive) (status pass negative)))
+       (is (= :tested (get-in pass [:gate-report :gates positive :evidence-class])))
+       (is (= 21 (count (get-in pass [:gate-report :required-gates]))))
+       (is (= 19 (count (:unselected-controls summary))))
+       (is (= :passed (:narrow-status summary)))
+       (is (= :blocked (:strict-status summary)))
+       (is (= :none (:authority summary)))
+       (is (= :not-issued (:certificate summary)))
+       (is (= :incomplete (status (evaluate [] 0) positive)))
+       (is (= :incomplete (status (evaluate [accepted] 0) negative)))
+       (is (= :failed (status (evaluate @actual 1) positive)))
+       (is (= :failed (status (evaluate @actual 1) negative)))
+       (doseq [f [#(update % :events pop)
+                  #(assoc-in % [:events 0 :source-fingerprint] "stale")
+                  #(assoc-in % [:events 1 :actual-source-id] "crossed")
+                  #(assoc-in % [:events 1 :listener-drained?] false)
+                  #(assoc-in % [:events 2 :probe :http-get] 200)
+                  #(assoc-in % [:events 3 :source-id] "other")
+                  #(assoc-in % [:events 3 :http-statuses] [200 403 200])
+                  #(assoc-in % [:events 3 :assets "/claim-assets/runtime.js" :digest] (apply str (repeat 64 "0")))
+                  #(update-in % [:receipt :artifact :size] inc)
+                  #(assoc-in % [:receipt :stamp] {})
+                  #(assoc-in % [:counts :fail] 1)]]
+         (let [e (evaluate (mutate f) 0)]
+           (is (= :failed (status e positive) (status e negative)))))
+       (let [e (evaluate [accepted (update-in refused [:facts :counts :pass] inc)] 0)]
+         (is (= :failed (status e positive) (status e negative))))
+       (is (= :failed (status (evaluate [accepted (assoc refused :boundary :boundary/http-admission)] 0) negative)))
+       (doseq [rows [[(assoc-in accepted [:binding :run-id] "stale") refused]
+                     [accepted (assoc refused :job-id :claim-job/subject-admission)]
+                     [accepted accepted refused]]]
+         (is (thrown? clojure.lang.ExceptionInfo (controls/evaluate! r (corr 0) {job rows}))))))))

@@ -90,8 +90,17 @@ implemented observation contract is `:unsupported`. Implemented controls
 without observations remain incomplete (or missing if no receipt exists).
 A failed job or contradictory observation cannot qualify its control.
 
-The two currently implemented admission contracts can produce `:passed`
-only for their named observed scenarios, with evidence class `:tested`.
+The four implemented contracts (two subject-admission and two paired
+startup controls) can produce `:passed` only for their named observed
+scenarios, with evidence class `:tested`. The startup job emits both
+controls from its actual paired fixture, only after a successful observed
+run. Collection rechecks the current original source and browser manifest,
+receipt descriptor, ordered pre-traffic probes, source identities,
+refusal/cleanup and served runtime bytes. Both markers carry the same
+paired facts; conflicting pairs cannot match. A missing marker or failed
+correlated execution still blocks its required control. This binds observed
+job-time bytes under the trusted fixture and wrapper premises; the plan
+does not pin artifact bytes before dispatch.
 The report records the selected-test-code, Shard-collection and wrapper-
 runtime premises wherever observations are interpreted, separately from
 status and evidence strength. These are adopted trust premises, not
