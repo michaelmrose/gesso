@@ -90,14 +90,22 @@ implemented observation contract is `:unsupported`. Implemented controls
 without observations remain incomplete (or missing if no receipt exists).
 A failed job or contradictory observation cannot qualify its control.
 
-The six implemented contracts (two construction, two subject-admission
-and two paired startup controls) can produce `:passed` only for their named observed
+The nine implemented contracts (two construction, two subject-admission,
+three physical authorization and two paired startup controls) can produce `:passed` only for their named observed
 scenarios, with evidence class `:tested`. The construction job checks the real Claim backbone and a valid smaller
 execution assembly at the same original-inventory preflight. Both reports
 retain the complete original inventory, including the explicitly unobserved
 requirements; the smaller assembly must be refused before execution.
 The collector compares both reports to the current original source and
 checks matching paired facts, refusal reason and zero observed executor calls.
+The physical job emits a common observation triple for an authorized helper
+command, an authenticated reader write refusal and wrong-scope SSE refusal.
+The collector checks the original construction inventory, helper settlement,
+principal and journal identity, selected request/assignment rows, unchanged
+selected state and zero constructor/submission/projection/journal/outbox counts
+for the reader refusal, and the subscription count and positive same-reader
+scope control. These are selected fixture-session and HTTP observations, not
+production authentication, browser adoption or universal authorization proof.
 The startup job emits both
 controls from its actual paired fixture, only after a successful observed
 run. Collection rechecks the current original source and browser manifest,

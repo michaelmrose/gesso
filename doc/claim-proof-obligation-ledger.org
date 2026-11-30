@@ -15770,3 +15770,44 @@ emitters and correlated receipts are fixture data, not actual Shard.
 No new browser/compiler/formal qualification, no authority or discharge.
 All 39 general CLM-R2 conditions remain open. Next: original Claim
 physical authorization controls, including reader and wrong-scope refusal.
+
+* v3064 — connect selected physical authorization controls
+
+Original v2975 follow-through. Observe actual HTTP in the valid installed
+Claim race fixture (not its Ring-only adverse recovery modes or strict
+Chromium path). Reuse the original bound model catalog and comparison of
+the actual execution assembly with the original construction inventory.
+Authenticated reader with valid fixture CSRF: HTTP POST denied (403),
+selected physical snapshot unchanged excluding basis, no observed
+constructor, submission, projection, command journal or outbox entries
+before or after. Wrong-scope SSE l2 with authenticated reader: 403, zero
+subscriptions before/after and unchanged fragment-read log; same reader
+with l1 acquires HTTP 200 and one subscription. Actual winning helper
+HTTP 200 settlement, matching command ID and projection, journal
+principal/operation/arguments/outcome and authoritative request and
+primary assignment rows. No credentials or CSRF tokens in observations.
+All three emitted records carry identical facts; validator rechecks the
+current original source, explicit selected authorization facts and
+correlated job result. Reject changed source/inventory, wrong principal,
+command, journal, physical rows, reader refusal or effects, wrong scope,
+subscription/read changes, missing or crossed markers, duplicate or
+contradictory facts, failed receipts and incorrect refusal boundary.
+Nine of 21 original controls now have implemented observation contracts;
+strict report remains blocked, denominator unchanged, authority none.
+
+Exact v3063 parent aa8f474765d4a26cad5cbb98eb03519c44cf9ca7, local
+indexed tree 882a46bf3374ab8e92c04a45e8741a737773530a verified before
+edits. OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath. Cognitect
+runner: claim-physical-test, claim-profile-run-test, claim-profile-retry-
+test, claim-profile-jobs-test, claim-profile-selection-test, claim-profile-
+compare-test and claim-profile-test: 35 tests / 1727 assertions, zero
+failures/errors, exit 0. An early physical-only invocation was stopped
+when superseded by the combined candidate with collector checks; no
+results claimed from that invocation. Collector checks use actual facts
+from the physical fixture and synthetic wrapper/Shard receipts. No actual
+Shard run; fixture session authority, not production authentication.
+Selected snapshot and effects are not proof of all forbidden writes or
+continuous mediation. No strict browser, new formal or full-suite
+qualification. All 39 general CLM-R2 conditions remain open. Next:
+original winning and losing Claim transaction and response-loss controls,
+using actual mapped command observations and exact correlation.

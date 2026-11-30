@@ -4,6 +4,7 @@
   (:require [clojure.edn :as edn]
             [gesso.assurance.example.claim-model :as claim]
             [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.assurance.example.claim-physical-observation :as physical]
             [gesso.assurance.example.claim-startup-observation :as startup]))
 
 (def marker-prefix "GESSO-ASSURANCE-CONTROL ")
@@ -42,6 +43,12 @@
       {:job-id :claim-job/requirements :boundary :boundary/application-preflight :outcome :accepted}
       :claim-control/missing-operation
       {:job-id :claim-job/requirements :boundary :boundary/application-preflight :outcome :refused}
+      :claim-control/authorized-command
+      {:job-id :claim-job/physical :boundary :boundary/http-admission :outcome :accepted}
+      :claim-control/reader-write
+      {:job-id :claim-job/physical :boundary :boundary/http-admission :outcome :refused}
+      :claim-control/wrong-scope
+      {:job-id :claim-job/physical :boundary :boundary/live-acquisition :outcome :refused}
       :claim-control/current-installation
       {:job-id :claim-job/startup :boundary :boundary/pre-traffic-check :outcome :accepted}
       :claim-control/wrong-initializer
@@ -94,6 +101,10 @@
           construction-match? (delay (and (seq construction-facts)
                                           (apply = construction-facts)
                                           (requirements/construction-observations-match? (claim/model-source) binding (first construction-facts))))
+          physical-facts (map :facts (keep records physical/control-ids))
+          physical-match? (delay (and (seq physical-facts)
+                                      (apply = physical-facts)
+                                      (physical/matches? binding (first physical-facts))))
           results
           (into {}
                 (map (fn [[id declaration]]
@@ -106,6 +117,9 @@
                                            :claim-job/startup
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 @startup-match?)
+                                           :claim-job/physical
+                                           (and (= expected (select-keys observed [:job-id :boundary :outcome]))
+                                                @physical-match?)
                                            :claim-job/requirements
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 @construction-match?)

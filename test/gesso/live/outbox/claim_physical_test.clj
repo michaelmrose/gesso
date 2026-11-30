@@ -11,6 +11,11 @@
             [gesso.choreo.identity :as identity]
             [gesso.core :as g]
             [gesso.assurance.example.physical-single-node-session :as session]
+            [gesso.assurance.example.claim-model :as model]
+            [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-physical-observation :as physical]
+            [gesso.assurance.example.claim-physical-control-fixture :as control-fixture]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.outbox.host :as host]
@@ -62,6 +67,7 @@
     #{:fixture/helper-1 :fixture/helper-2 :fixture/reader}
     (fn [{:keys [source issue! revoke!]}]
      (let [ready (CountDownLatch. 2)
+        access-observations (atom {})
         recovery-trace (atom [])
         initial-state (atom nil)
         recovery-state (atom nil)
@@ -392,10 +398,26 @@
            (reset! initial-state (semantics/snapshot-at-frontier! node))
            (when (= :valid recovery-mode)
              ;; Actual network refusals must not reach either constructor.
+             (let [effects! (fn [] {:constructors (count @observed)
+                                     :submissions (count @submissions)
+                                     :projections (count @projected)
+                                     :journals (count (xt/q node ["SELECT _id FROM gesso_commands"]))
+                                     :outbox (count (xt/q node ["SELECT _id FROM gesso_live_outbox"]))})
+                   prior (semantics/snapshot-at-frontier! node)
+                   counts (effects!)
+                   headers (headers-for "reader")
+                   response (request! headers "denied-reader" "denied" true)
+                   after (semantics/snapshot-at-frontier! node)]
+               (swap! access-observations assoc :reader-write
+                      {:auth ((:acquire-principal! source) {:request-method :post :headers headers})
+                       :route {:method :post :path "/operations/request/claim"}
+                       :command-id "denied-reader" :status (:status response)
+                       :same-state? (= (dissoc prior :basis) (dissoc after :basis))
+                       :before counts :after (effects!)})
+               (is (= 403 (:status response))))
              (doseq [headers [{"x-fixture-session" "a"}
                               (dissoc (headers-for "a") "x-gesso-proving-csrf")
-                              (assoc (headers-for "a") "x-gesso-proving-csrf" (get-in credentials ["b" :csrf-token]))
-                              (headers-for "reader")]]
+                              (assoc (headers-for "a") "x-gesso-proving-csrf" (get-in credentials ["b" :csrf-token]))]]
                (is (= 403 (:status (request! headers "denied" "denied" true)))))
              (is (empty? @observed))
              (is (empty? (xt/q node ["SELECT _id FROM gesso_commands"])))
@@ -423,8 +445,24 @@
                  pending (when (= :valid recovery-mode)
                            (let [path "/streams/request-list"
                                  denied (stream! path {"fragment-id" "l1"})
-                                 wrong-scope (stream! path (assoc (stream-headers "reader") "fragment-id" "l2"))
+                                 subscriptions #(get (live-source/stats (get-in started [:gesso.live/system :source])) :subscription-count)
+                                 before-subscriptions (subscriptions)
+                                 before-reads @fragment-reads
+                                 wrong-headers (assoc (stream-headers "reader") "fragment-id" "l2")
+                                 wrong-scope (stream! path wrong-headers)
+                                 after-subscriptions (subscriptions)
+                                 same-reads? (= before-reads @fragment-reads)
                                  list-response (stream! (str path "?scope=l1") (headers-for "reader"))
+                                 allowed-subscriptions (subscriptions)
+                                 _ (swap! access-observations assoc :wrong-scope
+                                          {:auth ((:acquire-principal! source) {:request-method :get :headers wrong-headers})
+                                           :path path :scope (get wrong-headers "fragment-id")
+                                           :status (.statusCode wrong-scope)
+                                           :subscriptions-before before-subscriptions
+                                           :subscriptions-after after-subscriptions
+                                           :read-count-unchanged? same-reads? :allowed-scope "l1"
+                                           :allowed-status (.statusCode list-response)
+                                           :allowed-subscriptions allowed-subscriptions})
                                  toolbar-response (stream! "/streams/request-toolbar" (stream-headers "a"))
                                  revoked-response (stream! path (stream-headers "revoked"))]
                              (is (= [403 403 200 200 200]
@@ -473,6 +511,34 @@
                  (when valid?
                    (is (= (identity/principal loser-helper) (get-in records [loser-id :gesso.command/binding :principal])))
                    (is (= refusal (get-in records [loser-id :gesso.command/outcome])))))
+               (when (and valid? (not *claim-browser-observer?*))
+                 (let [original (requirements/describe! (model/model-source))
+                       journal (first (xt/q node ["SELECT * FROM gesso_commands WHERE _id = ?" id]))
+                       command-binding (:gesso.command/binding journal)
+                       settlement (:settlement winner)
+                       facts (assoc @access-observations
+                                    :construction (requirements/compare-prepared! (model/model-source)
+                                                    (get-in assembly [:operation-acquisition-assembly :execution-assembly]))
+                                    :command {:helper helper :command-id id :status (:status winner)
+                                              :auth ((:acquire-principal! source) {:request-method :post :headers (headers-for session)})
+                                              :route {:method :post :path "/operations/request/claim"}
+                                              :resolution (:resolution settlement) :outcome (:outcome settlement)
+                                              :settlement-command-id (identity/raw-value (:command-id settlement))
+                                              :projection (get-in settlement [:authoritative :projection])
+                                              :journal-principal (identity/raw-value (:principal command-binding))
+                                              :journal-operation (:operation command-binding)
+                                              :journal-arguments (:arguments command-binding)
+                                              :journal-outcome (:gesso.command/outcome journal)
+                                              :requests (xt/q node ["SELECT status, revision FROM requests"])
+                                              :assignments (xt/q node ["SELECT _id, request_id, helper FROM request_assignments"])})
+                       matches? (and (= (:catalog bound) (:catalog (model/model-source)))
+                                     (physical/matches? (select-keys original [:application-id :source-fingerprint]) facts))]
+                   (is matches? (pr-str facts))
+                   (when matches?
+                     (control-fixture/verify! facts)
+                     (controls/emit! :claim-job/physical :claim-control/authorized-command :boundary/http-admission :accepted facts)
+                     (controls/emit! :claim-job/physical :claim-control/reader-write :boundary/http-admission :refused facts)
+                     (controls/emit! :claim-job/physical :claim-control/wrong-scope :boundary/live-acquisition :refused facts))))
                (is (= #{{:topic :request :command-id id} {:topic :request-assignment :command-id id}}
                       (set (xt/q node ["SELECT gesso$live$outbox$topic AS topic, gesso$live$outbox$command_id AS command_id FROM gesso_live_outbox"]))))
                (is (= (cond-> #{[id :incorporated]} valid? (conj [loser-id :incorporated])) (set @projected)))
