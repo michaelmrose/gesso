@@ -15363,3 +15363,54 @@ reference-mapped-host-lifecycle-test, xtdb-adapter-handle-test and
 reference-writer-classification-test: 10 tests / 478 assertions,
 zero failures/errors, exit 0. No full Ygg or independent formal lane.
 Next: original v2996, clean artifact and formal qualification.
+
+* v3057 — requalify clean artifact and selected formal lanes
+
+Original roadmap v2996. Exact v3056 parent
+0f9f767c435a5a4e18e006a3bc55927f2f37e991; local indexed tree
+e4d942dde7a9b248609b39c4e9e02c49e5ffabfb. OpenJDK 25.0.2, Pacific TZ, fresh JVM invocations.
+No production or test source change; no changed JVM artifact to rebuild.
+
+Both supplied dependency archives have byte-identical deps.edn to the
+candidate. The combined eight-alias export includes :build, whose
+:deps replaces the base dependencies; it omits Biff/XTDB. Initial
+formal, Ansatz and third typed checks stopped on missing Biff. Preserve
+ordinary dev/test classpath for CLJS and HTTP. For formal/typed/Ansatz
+runs reconstruct a separate local classpath: 267 ordinary dependency
+entries plus 154 extra entries from the comprehensive export whose
+artifact coordinate is absent in the ordinary bundle; prefer ordinary
+versions on common coordinates. This is a mixed offline classpath, not
+an exact independently resolved alias-specific dependency basis. No
+version pins or repository dependencies were changed. Future exports
+should separate :build from application and verification aliases.
+
+Observed successful lanes (all exit 0):
+- recife-finite-correspondence-test, durable-command-retry-recife-test,
+  claim-bounded-recife-test, formal-derivation-v1-acceptance-test,
+  formal-derivation-v1-decoder-test, formal-formula-v1-test and
+  propositional-kernel-correspondence-test: 79 tests / 5352 assertions.
+- ansatz-reservation-pilot and ansatz-rule-semantics-pilot, initialized
+  fresh Ansatz environment: 14 / 348, kernel-checked selected obligations.
+- typed-admission-boundary-check, typed-induction-dependency-closure-check,
+  typed-application-assurance-report-check: three checker mains, each
+  exit 0; do not invent clojure.test counts for these mains.
+- certificate-test and reservation-rebuild-test: 25 / 302, including
+  stale-graph-dependency-rejects-freshness-even-with-identical-proof
+  and original rule-change dependency/provenance rebuilding. This checks
+  selected semantic dependency changes, not arbitrary toolchain changes.
+- claim-boot/build-browser! advanced-compiles the original derived
+  manifest in a fresh generated-source/output directory. Artifact
+  607904 bytes, SHA-256
+  088aec845a9a47fff6b3172fd1ad3092e9e9e4e21bf1b4d0d11aac04dad656a5;
+  matches adjacent receipt. Independent fresh JVM claim-qualification
+  against those bytes: 1 / 136, selected HTTP startup passed, observation
+  complete, wrong initializer refused and valid artifact served.
+
+Total 119 tests / 6138 assertions, no failures/errors in successful
+runs, plus three typed mains and one fresh advanced build. No official
+Lean executable available; PropositionalV1.lean remains unqualified by
+its independent target kernel. Not the complete typed, Ansatz, formal
+or whole-project gates; no strict browser adoption evidence, no proof
+of compiler correctness, no general mathematical or physical transfer.
+No general CLM-R2 condition discharged; all 39 remain open. Next:
+original v2997, bounded single-node load/fault and recovery qualification.
