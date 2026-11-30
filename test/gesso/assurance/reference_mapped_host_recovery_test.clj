@@ -807,6 +807,15 @@
                                                   (reset! observed system)
                                                   (swap! checks inc)
                                                   (is (host/installed-binding-matches? system assembly handler))
+                                                  (is (not (host/installed-binding-matches? (with-meta system {:copied true}) assembly handler)))
+                                                  (let [worker (get system managed/handle-key)]
+                                                    ;; The actual scheduled worker must not enter any cycle while
+                                                    ;; the installed owner is waiting for this qualification.
+                                                    (Thread/sleep 50)
+                                                    (let [snapshot (lifecycle/status worker)]
+                                                      (is (= :waiting-for-activation (:status snapshot)))
+                                                      (is (zero? (:cycles snapshot)))
+                                                      (is (false? (:in-cycle? snapshot)))))
                                                   (is (not (host/installed-binding-matches? system assembly (fn [req] (handler req)))))
                                                   (is (not (host/installed-binding-matches? (assoc system :biff.ring/handler (fn [_] {:status 200})) assembly handler)))
                                                   (is (not (host/installed-binding-matches? system (into {} assembly) handler)))
@@ -1457,7 +1466,11 @@
                              :else (submit-http! "helper-1" command))]
                 (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result) (:recovery-command result)))))))
       (finally (boot/stop! running)))
-    (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))))
+    (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))
+    (let [snapshot (lifecycle/status worker)]
+      (is (= :stopped (:status snapshot)))
+      (Thread/sleep 50)
+      (is (= snapshot (lifecycle/status worker))))))
 
 (defn check-assembled-recovery! [interleaved? successor? & [invocation-only? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery? boot-artifact]]
   (let [root (Files/createTempDirectory "gesso-claim-recovery-" (make-array FileAttribute 0))

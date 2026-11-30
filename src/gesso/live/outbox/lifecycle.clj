@@ -33,14 +33,19 @@
 (defrecord Lifecycle [state stop-signal done thread node expected-source-id
                       system ctx restart-claimed successor retired lifecycle-ref managed-lineage])
 
-(deftype ManagedLineage [current]
+(deftype ManagedLineage [current activation-phase]
   Object
   (toString [_] "#<GessoManagedWorkerLineage>"))
 
 (defn new-managed-lineage
-  "Create a one-use local root reservation for a trusted host startup."
-  []
-  (ManagedLineage. (atom nil)))
+  "Create a one-use local root reservation for a trusted host startup.
+   The optional owner-bound phase reader fences every new scheduled cycle;
+   successors retain the same reader. The zero-arity form is ungated."
+  ([] (new-managed-lineage (constantly :open)))
+  ([activation-phase]
+   (when-not (fn? activation-phase)
+     (throw (ex-info "Invalid activation phase reader." {:reason :invalid-activation-reader})))
+   (ManagedLineage. (atom nil) activation-phase)))
 
 (defn- reject! [reason data]
   (throw (ex-info "Invalid Live outbox lifecycle."
@@ -281,35 +286,45 @@
 (defn- run-loop! [node system ctx expected-source-id opts state stop-signal done lifecycle-ref managed-lineage]
   (try
     (loop [cursor nil]
-      (if (zero? (.getCount ^CountDownLatch stop-signal))
-        (swap! state assoc :status :stopped :in-cycle? false :cursor nil)
-        (do
-          (swap! state assoc :status :running :in-cycle? true :cursor cursor)
-          (let [cycle-opts (cond-> {:worker-id (:worker-id opts)
-                                    :lease-millis (get opts :lease-millis default-lease-millis)
-                                    :max-items (get opts :max-items default-max-items)}
-                             cursor (assoc :after cursor))
-                result (require-cycle-result!
-                        (process-scheduled-cycle! node system ctx expected-source-id cycle-opts
-                                                  lifecycle-ref (inc (:cycles @state)) managed-lineage)
-                        (:worker-id opts) cursor (:max-items cycle-opts))
-                next-cursor (when (= :page-budget (:halt-reason result))
-                              (:next-after result))]
-            (swap! state (fn [s]
-                           (-> s
-                               (assoc :status :idle :in-cycle? false
-                                      :cursor next-cursor :last-cycle result)
-                               (update :cycles inc)
-                               (update :total-processed + (:processed result))
-                               (update :total-dispatch-accepted
-                                       + (:dispatch-accepted result)))))
-            ;; Cooperative stop wakes the idle delay without interrupting a
-            ;; running transaction. Resume the same scan only when the
-            ;; previous cycle ended at a page budget, never after a failure.
-            (.await ^CountDownLatch stop-signal
-                    (long (get opts :poll-ms default-poll-ms))
-                    TimeUnit/MILLISECONDS)
-            (recur next-cursor)))))
+      (let [phase (if (zero? (.getCount ^CountDownLatch stop-signal))
+                    :retired
+                    (if managed-lineage
+                      ((.-activation-phase ^ManagedLineage managed-lineage))
+                      :open))]
+        (case phase
+          :retired (swap! state assoc :status :stopped :in-cycle? false :cursor nil)
+          :starting (do (swap! state assoc :status :waiting-for-activation :in-cycle? false)
+                        ;; Stop wakes this wait even if startup never activates.
+                        (.await ^CountDownLatch stop-signal 10 TimeUnit/MILLISECONDS)
+                        (recur cursor))
+          :open
+          (do
+            (swap! state assoc :status :running :in-cycle? true :cursor cursor)
+            (let [cycle-opts (cond-> {:worker-id (:worker-id opts)
+                                      :lease-millis (get opts :lease-millis default-lease-millis)
+                                      :max-items (get opts :max-items default-max-items)}
+                               cursor (assoc :after cursor))
+                  result (require-cycle-result!
+                          (process-scheduled-cycle! node system ctx expected-source-id cycle-opts
+                                                    lifecycle-ref (inc (:cycles @state)) managed-lineage)
+                          (:worker-id opts) cursor (:max-items cycle-opts))
+                  next-cursor (when (= :page-budget (:halt-reason result))
+                                (:next-after result))]
+              (swap! state (fn [s]
+                             (-> s
+                                 (assoc :status :idle :in-cycle? false
+                                        :cursor next-cursor :last-cycle result)
+                                 (update :cycles inc)
+                                 (update :total-processed + (:processed result))
+                                 (update :total-dispatch-accepted
+                                         + (:dispatch-accepted result)))))
+              ;; Cooperative stop wakes the idle delay without interrupting a
+              ;; running transaction. Resume the same scan only when the
+              ;; previous cycle ended at a page budget, never after a failure.
+              (.await ^CountDownLatch stop-signal
+                      (long (get opts :poll-ms default-poll-ms))
+                      TimeUnit/MILLISECONDS)
+              (recur next-cursor))))))
     (catch Throwable error
       ;; Never make an unknown post-dispatch result look like a safe retry.
       (swap! state assoc

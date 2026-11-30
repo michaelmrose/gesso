@@ -14877,3 +14877,38 @@ strengthening the matcher; only final runs count. No new advanced build,
 Chromium, formal or Shard qualification. Existing large host/recovery
 files retained to avoid unrelated structural churn. Next: original
 v2984, bind activation to live host owner and current generation.
+
+* v3045 — bind activation to the live mapped host generation
+
+Original roadmap v2984. The canonical host retains a one-use local
+activation owner with starting, open and terminal retired phases. Its
+private transition opens only after the original pre-traffic check
+accepts, under the host retirement lock and against the exact current
+owned writer generation. Preparing the Ring context alone cannot open
+traffic. The mapped worker lineage waits for this same activation before
+its first cycle, and each new Ring invocation and managed cycle checks
+the captured node/token. Fencing or replacing the generation retires the
+activation rather than allowing rebinding to the replacement. Successors
+inherit the same phase reader. Native stop retires activation before
+request drainage and provider teardown. Already-entered requests/cycles
+retain the existing cooperative drain; this is not a per-effect atomic
+lease or universal writer mediation. Unmapped hosts retain their existing
+independent worker behavior. The installation matcher additionally rejects
+a copied system map, even with identical assembly, handler and listener.
+No portable report or diagnostic map is an activation credential.
+
+Exact v3044 parent tree dfe46a937bfe2c0028d96ed9abc2fa854d566d8f;
+supplied OpenJDK 25.0.2, Pacific TZ. Activation namespace: 2 tests / 22
+assertions. Direct test-vars: three adjacent lifecycle cases (drain,
+continuation, failure), canonical network startup and paired physical
+Claim startup: 5 / 151. Total 7 tests / 173 assertions, zero failures or
+errors, both exit 0. New focused tests use the actual adapter policy
+registry on a fixture identity and the real Ring admission and scheduled
+lifecycle boundaries with a substituted cycle body. Fenced/replaced
+registration and copied report refuse admission. Actual Biff/XTDB Claim
+startup checks zero cycles while closed, copied owner refusal, valid
+activation and retirement; no new effects enter the retired handler or
+scheduler. The replacement-generation probe is local, not a second
+physical database installation. No fresh browser, Shard, formal or full
+suite qualification. Next: original v2985, eligible empty-store cold
+start and initializer/manifest qualification before protected work.

@@ -34,6 +34,7 @@
             [gesso.live.core :as live]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.biff :as managed]
+            [gesso.live.outbox.activation :as activation]
             [gesso.live.outbox.command-authority-owner :as command-authority]
             [gesso.live.outbox.http :as http]
             [gesso.live.outbox.history-controller :as history-controller]
@@ -475,7 +476,7 @@
   ([] (module-ids false))
   ([network?] (mapv :biff.core/id (if network? network-modules modules))))
 
-(defn- request-admission [handler timeout-ms]
+(defn- request-admission [handler timeout-ms activation-phase]
   ;; Own synchronous Ring invocations, NOT returned asynchronous bodies or
   ;; physical HTTP writers. The same gate protects direct calls to the
   ;; installed canonical handler and calls through a future listener.
@@ -495,13 +496,16 @@
                                       (update % :active inc) %))]
          (if (= :open (:phase before))
            (try
-             (when-not (map? request)
-               (reject! :invalid-ring-request {}))
-             ;; The request cannot select a different XTDB provider through
-             ;; any recognized alias. Do not expose the worker/stop handle.
-             (handler (merge (dissoc request :xtdb/read-connectable :xtdb/conn :xtdb/node
-                                     :biff.xtdb/connection-pool publication/preparation-key)
-                             (:context before)))
+             (if (= :open (activation-phase))
+               (do
+                 (when-not (map? request)
+                   (reject! :invalid-ring-request {}))
+                 ;; The request cannot select a different XTDB provider through
+                 ;; any recognized alias. Do not expose the worker/stop handle.
+                 (handler (merge (dissoc request :xtdb/read-connectable :xtdb/conn :xtdb/node
+                                         :biff.xtdb/connection-pool publication/preparation-key)
+                                 (:context before))))
+               unavailable)
              (finally (signal! (swap! state update :active dec))))
            unavailable)))
      :open!
@@ -558,7 +562,7 @@
   [system assembly delegate]
   (boolean
    (when-let [matches? (::installed-binding-matches? system)]
-     (matches? assembly delegate (:biff.ring/handler system) (get system listener-key)))))
+     (matches? system assembly delegate (:biff.ring/handler system) (get system listener-key)))))
 
 (defn start!
   "Start a concrete canonical Gesso/Biff host with the exact module order.
@@ -603,8 +607,11 @@
    The returned owner system still holds the raw node. Optional trusted
    :pre-traffic-check! receives that started system while admission is closed
    to requests; it must return literal true or startup rolls back. Admission
-   opens only after checked startup, owner registrations and this check. Both stop! and native Biff stop fence new calls
-   and drain synchronous invocations before retiring the worker/providers.
+   opens only after checked startup, owner registrations and this check. The
+   mapped worker waits for that same owner-local activation; each new request
+   and mapped cycle rechecks the captured generation. Both stop! and native
+   Biff stop retire activation, fence new calls and drain synchronous
+   invocations before retiring the worker/providers.
    A timed-out or interrupted request drain leaves providers open for retry.
    Returned asynchronous response bodies are outside this drain guarantee.
 
@@ -679,10 +686,11 @@
         route* (atom nil)
         recovery* (atom nil)
         timeout-ms (get config :stop-timeout-ms 10000)
+        activation (activation/new-owner)
         admission (request-admission
                    (fn [request]
                      ((or (:handler @route*) handler) request))
-                   timeout-ms)
+                   timeout-ms (:phase activation))
         initial (cond-> {config-key config
                          ::publication-manifest (:manifest profile)
                          :biff.ring/handler (:handler admission)
@@ -690,7 +698,7 @@
                          managed/options-key (:worker-options config)
                          managed/context-key (:rules-context config)}
                   (:mapped-writer-policy config)
-                  (assoc managed/managed-lineage-key (lifecycle/new-managed-lineage))
+                  (assoc managed/managed-lineage-key (lifecycle/new-managed-lineage (:phase activation)))
                   (contains? config :stop-timeout-ms)
                   (assoc managed/stop-timeout-key (:stop-timeout-ms config)))]
     (let [network? (contains? config :http-jdk)
@@ -705,9 +713,11 @@
           provider-trust-token (Object.)
           worker-capture-token (Object.)
           trust-active (atom true)
+          owner-ref (atom nil)
           stop-owned! (fn []
                         (locking stop-lock
                           (reset! trust-active false)
+                          ((:retire! activation))
                           ((:close-and-await! admission))
                           (retire-recovery! @recovery* timeout-ms)
                           (retire-route! @route* timeout-ms)
@@ -729,8 +739,10 @@
                              @route* (get config :sse-recovery {}))))
         (let [system (cond-> (assoc started :biff.core/stop-system stop-owned!
                                     ::installed-binding-matches?
-                                    (fn [expected-assembly expected-delegate checked-handler listener]
+                                    (fn [checked-system expected-assembly expected-delegate checked-handler listener]
                                       (and @trust-active
+                                           (identical? checked-system (some-> ^java.lang.ref.WeakReference @owner-ref .get))
+                                           (not= :retired ((:phase activation)))
                                            (identical? assembly expected-assembly)
                                            (identical? original-handler expected-delegate)
                                            (identical? (:biff.ring/handler started) checked-handler)
@@ -748,6 +760,7 @@
                        (:provider-trust config) (assoc ::provider-trust-token provider-trust-token)
                        (get-in config [:assembled-operations :authority-policy]) (assoc command-authority/token-key (Object.))
                        (::mapped-policy-token started) (assoc ::worker-capture-token worker-capture-token))]
+          (reset! owner-ref (java.lang.ref.WeakReference. system))
           (when (get system command-authority/token-key)
             (register-command-authority! system stop-lock trust-active handler assembly (:assembled-operations config)))
           (when (::worker-capture-token system)
@@ -762,7 +775,15 @@
           (when-let [check! (:pre-traffic-check! config)]
             (when-not (true? (check! system))
               (reject! :pre-traffic-check-not-accepted {})))
-          ((:open! admission) system)
+          ;; Only this owner can open the shared admission fence. The
+          ;; pre-traffic callback's literal true is not a transferable token.
+          ;; Opening Ring context first still leaves requests and mapped
+          ;; worker cycles blocked until the exact writer generation is checked.
+          (locking stop-lock
+            ((:open! admission) system)
+            ((:activate! activation)
+             (when (:mapped-writer-policy config)
+               {:node (:xtdb/connectable system) :token (::mapped-policy-token system)})))
           system)
         (catch Throwable startup-error
           ;; No traffic has been handed to the caller. Keep the original
