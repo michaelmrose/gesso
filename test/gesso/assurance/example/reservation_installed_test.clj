@@ -354,7 +354,7 @@
                       offered {:lifecycle {:writer report :acquisition @acquisition-report}}
                       reviewed (jobs/review! {id offered})]
                   (is (= #{id} (:matched-jobs reviewed)))
-                  (is (= #{:operational-job/claim-orders :operational-job/claim-acquisition :operational-job/portable-rules :operational-job/claim-browser} (:missing-jobs reviewed)))
+                  (is (= #{:operational-job/claim-orders :operational-job/claim-acquisition :operational-job/portable-rules :operational-job/claim-browser :operational-job/claim-recovery} (:missing-jobs reviewed)))
                   (is (= :not-performed (:qualification reviewed)))
                   (doseq [bad [(update offered :lifecycle dissoc :writer)
                                (update offered :lifecycle dissoc :acquisition)

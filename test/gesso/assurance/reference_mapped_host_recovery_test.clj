@@ -940,6 +940,7 @@
 (def ^:dynamic *source-owned-claim-advisory* false)
 (def ^:dynamic *source-owned-claim-acquisition-observer* nil)
 (def ^:dynamic *command-control-facts* nil)
+(def ^:dynamic *restart-control-facts* nil)
 (def ^:dynamic *source-owned-claim-replay-observer* nil)
 
 (defn- observe-command-facts! [node prior after action invocations commands settlements puts journal-txs]
@@ -2146,6 +2147,22 @@
                     (is (= :matched-issued-origin-and-retained-sample (:local-acquisition-binding local)))
                     (is (= :not-established (:observation-storage-identity local)))
                     (is (= :not-established (:authorized-historical-lineage local)))
+                    (when *restart-control-facts*
+                      (reset! *restart-control-facts*
+                              {:source-fingerprint
+                               (:source-fingerprint
+                                (requirements/describe!
+                                 {:catalog (get-in mapped-source [:inductive-source :catalog])
+                                  :target-map (:target-map mapped-source)
+                                  :outcome-declarations outcome-declarations
+                                  :publication-derivations (:publication-derivations mapped-source)}))
+                               :journals (set (live-xtdb/q-from node "SELECT * FROM gesso_commands"))
+                               :transactions (mapv (fn [{:keys [tx-id ops]}]
+                                                     {:tx-id tx-id
+                                                      :committed (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" tx-id])))
+                                                      :journals (into [] (mapcat (fn [[op table & docs]]
+                                                                                   (when (and (= :put-docs op) (= :gesso_commands table)) docs))) ops)}) history)
+                               :attempts []}))
                     (reset! restart* {:issued issued :required required :steps steps :observation observation
                                       :sample sample :rows (selected-rows node tables) :events @policy-events
                                       :token (live-xtdb/current-submission-policy-token node)})))
@@ -3080,6 +3097,19 @@
                                          {:keys [observation capture]} (:result window)
                                          readback (publication/read-framed-submission-observation! admit observation)
                                          settlement (settlement! (:result capture))]
+                                     (when *restart-control-facts*
+                                       (let [history-after (coverage/observe-local-processed-retained-replay-inputs! fresh-node)]
+                                         (swap! *restart-control-facts* update :attempts conj
+                                                {:store label :requested b :execution-id execution
+                                                 :settlement (select-keys settlement [:command-id :execution-id :resolution :outcome])
+                                                 :projection (get-in settlement [:authoritative :projection])
+                                                 :records (live-xtdb/q-from fresh-node ["SELECT * FROM gesso_commands WHERE _id = ?" (resolution/record-id b)])
+                                                 :history-status (:status history-after) :same-history? (= sample history-after)
+                                                 :same-rows? (= rows (selected-rows fresh-node tables))
+                                                 :same-policy-events? (= events @policy-events)
+                                                 :calls (count (:calls window)) :claims (count (:claims readback))
+                                                 :events (count (:events capture)) :construction-count @construction-count
+                                                 :recovery-count @recovered})))
                                      (is (= :returned (:outcome window) (:outcome capture)))
                                      (is (= :matched-local-policy-outcome-window (:policy-window window)))
                                      (is (= :matched-local-policy-window (:policy-window capture)))

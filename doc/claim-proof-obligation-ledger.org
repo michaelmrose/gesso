@@ -17122,3 +17122,36 @@ exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open; no closure credit. Next: connect existing
 response-loss, restart and conflicting-replay evidence to the Operational
 commit/recovery denominator, while retaining browser deficits.
+
+* v3106 — require Operational Claim recovery observations
+
+Add a sixth mandatory supplemental job for the original commit/recovery
+capability. Reuse the installed canceled HTTP response and conflicting
+binding comparators. Capture the existing persistent restart fixture's
+actual journal records, ordered retained transaction identities, commit
+statuses and journal writes. Require recovery of both durable outcomes on
+both the reopened original and copied store, with original command binding,
+new execution identity, matching settlement and projection, unchanged rows,
+history and policy events, and zero captured recovery submissions, claims
+or frame events. Missing, mismatched and unexpected scenario identities
+are explicit deficits; the job is matched only when all three agree.
+Preserve the original 21 Claim controls, 11 strict jobs and 12 capability
+groups. Revoked recovery remains a distinct requirement. Selected
+observations are trusted fixture diagnostics, not storage identity,
+authenticated evidence, universal refinement or release authority.
+
+Remote parent v3105 6ad7b3dd7d1a1ec24650ea5ad69730cc9ef1ff1d, indexed
+parent tree 89ff58b48b135f02622b5f10e3be4a9f5f0d74fd matched the supplied
+archive. OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test basis.
+Cognitect operational-recovery-inventory-test, operational-acceptance-jobs-test,
+operational-execution-plan-test, operational-replay-inventory-test,
+operational-acquisition-inventory-test and reservation-installed-test:
+13 tests / 2370 assertions, zero failures/errors, exit 0. Initial focused
+run before adding journal-to-transaction matching: 9 tests / 1497
+assertions, zero failures/errors. Actual installed HTTP and persistent
+XTDB restart/copy, actual assembled Ring conflict path, and synthetic
+mutations of captured observations and receipt comparisons. No managed
+Ygg execution, exact-alias, Chromium or full-suite qualification. All
+32 O+Q packets and 39 general CLM-R2 conditions remain open; no closure
+credit. Next: require revoked recovery with original binding, disclosure
+refusal and absence of another write.

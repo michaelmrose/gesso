@@ -8,11 +8,12 @@
             [gesso.assurance.operational-inventory :as operational]
             [gesso.assurance.operational-portable-rules :as portable]
             [gesso.assurance.operational-browser-inventory :as browser]
+            [gesso.assurance.operational-recovery-inventory :as recovery]
             [gesso.assurance.subject :as subject]))
 
 (def required-job-ids
   #{:operational-job/claim-orders :operational-job/claim-acquisition
-    :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser})
+    :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser recovery/job-id})
 
 ;; Explicit relevance, not a coverage proof. In particular, a job's successful
 ;; report cannot establish a capability outside its selected observation contract.
@@ -30,9 +31,9 @@
     :selected "Mapped Claim transaction observations, retained Reservation rows and reader denials."
     :remaining #{:complete-writer-exclusion :first-forbidden-effect-refusal :deployment-isolation}}
    :operational/commit-recovery
-   {:jobs #{:operational-job/claim-orders}
-    :selected "Both committed and aborted competing orders and exact command replays."
-    :remaining #{:response-loss :restart :conflicting-replay :revoked-recovery}}
+   {:jobs #{:operational-job/claim-orders recovery/job-id}
+    :selected "Both competing orders, exact replay, response loss, retained restart and conflicting replay."
+    :remaining #{:revoked-recovery}}
    :operational/browser
    {:jobs #{browser/job-id}
     :selected "Selected Chromium competition, wrong-target refusal, held command, settled reload and stable shell identities."
@@ -119,7 +120,11 @@
                              [reservation-app :stream-route reservation-fragment]}
         reservation-common (assoc common :source-fingerprint (:source-fingerprint reservation-source)
                                   :observer-premise :trusted-same-host-sample)
-        jobs {browser/job-id
+        jobs {recovery/job-id
+              {:namespace "gesso.assurance.operational-recovery-inventory-test"
+               :lane :jvm :artifact :recorded-fixture
+               :reports {:recovery (recovery/required-report)}}
+              browser/job-id
               {:namespace "gesso.assurance.operational-claim-browser-job"
                :lane :chromium :artifact :fresh-advanced :entry :main
                :command ["clojure" "-M:dev:outbox-browser" "-m" "gesso.assurance.operational-claim-browser-job"]

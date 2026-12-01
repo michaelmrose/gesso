@@ -26,7 +26,7 @@
             reviewed (jobs/review! offered)]
         (observation/emit! id (get offered id))
         (is (= #{id} (:matched-jobs reviewed)))
-        (is (= #{:operational-job/claim-orders :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser} (:missing-jobs reviewed)))
+        (is (= #{:operational-job/claim-orders :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser :operational-job/claim-recovery} (:missing-jobs reviewed)))
         (is (= :not-performed (:qualification reviewed)))
         (is (= #{id} (:mismatched-jobs
                       (jobs/review! (assoc-in offered [id :reader :acquisition :observed-denials] #{}))))))
