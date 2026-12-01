@@ -251,12 +251,22 @@ adverse completion gates. The candidate gate retains the entire original
 Reconstruct the complete candidate assessment at each candidate subject
 observation; changes block progression. No caller-defined release intent or
 gate callbacks are accepted. The phase subject IDs name run-relative slots,
-not independently observed installed resources. This adapter deliberately
-has no installation, activation or completion observer. A matching candidate
-therefore stops at installation with an unavailable subject; later phases
-remain unexamined. No listener starts, no runtime effect permission or release
-credential is issued, and ordinary startup is unchanged. This selected scope
-is not the complete R5.1 release denominator.
+not independently observed installed resources. The ordinary `assess!` diagnostic
+has no installation, activation or completion observer and starts no listener.
+The explicit `assess-installation!` diagnostic uses the same owner startup path
+with a fenced installation probe. A passing candidate can start actual providers,
+writer policy, durable initialization and listener, then inspect the exact installed
+handler, publication manifest, initialization root and served-byte descriptor before
+traffic. The probe checks Ring refusal and a waiting worker with zero cycles on
+each observation, and ties a fresh probe identity to the current candidate and
+complete artifact receipt. The lexical observer expires before deliberate startup
+abort and normal cleanup. A cleanup error is not probe success. A blocked
+candidate never starts a probe. Initialization may have durable effects on the
+supplied store; choose a dedicated diagnostic store. Even a matching installation
+stops at activation, and the completion phase remains unexamined. The returned
+installation evidence is historical after retirement, not a current running subject.
+No runtime effect permission or release credential is issued, and ordinary startup
+is unchanged. This selected scope is not the complete R5.1 release denominator.
 
 ## Retry and historical job accounting
 

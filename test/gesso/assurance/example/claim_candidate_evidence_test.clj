@@ -11,6 +11,7 @@
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.example.claim-profile-run-test :as run-fixture]
+            [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint]
@@ -66,6 +67,9 @@
                               (fn [rows] (into {} (map (fn [[id row]] [id (assoc row :status :observed-match)])) rows))))]
        (is (= :blocked (:status d)))
        (is (= :blocked (:status release-blocked)))
+       ;; A blocked candidate cannot start an installation probe, even with
+       ;; intentionally invalid host options.
+       (is (= release-blocked (release-evidence/assess-installation! root r blocked options)))
        (is (= :incomplete (get-in release-blocked [:release-evaluation :decisions :candidate :rows :release-check/current-profile-candidate :status])))
        (is (= :not-examined (get-in release-blocked [:release-evaluation :decisions :installation :status])))
        (is (= :strict-execution-blocked (get-in d [:blockers :profile])))
@@ -84,6 +88,38 @@
                failed (assess (attempt (assoc-in input [:supervisor-report :overall] :fail)))]
            (is (= :selected-checks-passed-only (:status result)))
            (is (= :blocked (:status release-result)))
+           ;; Reuse the real source-owned Claim deployment fixture, replacing
+           ;; only its test exercise body. The production host and strict
+           ;; publication executor must not be substituted.
+           (with-redefs-fn
+             {#'recovery/check-source-owned-boot!
+              (fn [host-options & _]
+                (let [installed (release-evidence/assess-installation! root r positive host-options)
+                      installed-report (:release-evaluation installed)]
+                  (is (= :blocked (:status installed)))
+                  (is (= :retired-before-activation (:probe-lifecycle installed)))
+                  (is (= :checks-passed-only (get-in installed-report [:decisions :installation :status])))
+                  (is (= :subject-unavailable (get-in installed-report [:decisions :activation :blockers :subject])))
+                  (is (= :not-examined (get-in installed-report [:decisions :completion :status])))
+                  (is (= {:ring-status 503 :worker-status :waiting-for-activation :cycles 0}
+                         (get-in installed [:installation-evidence :fence])))
+                  (is (= receipt (get-in installed [:installation-evidence :browser-receipt])))
+                  (is (= :matched-durable-manifest (get-in installed [:installation-evidence :installation :publication])))
+                  (is (= :none (:release-authority installed) (:runtime-effect-permission installed)))
+                  (is (= :not-issued (:activation-eligibility installed-report)))
+                  ;; A directly inspected lexical handle cannot be used after the
+                  ;; deliberate startup abort has cleaned up the installed owner.
+                  (let [escaped (atom nil)
+                        observed (boot/probe-installation! host-options
+                                   (fn [observe!] (reset! escaped observe!) (observe!)))]
+                    (is (not= (:id observed) (get-in installed [:installation-evidence :id])))
+                    (is (= :installation-probe-expired
+                           (try (@escaped) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))
+                  (is (thrown? clojure.lang.ExceptionInfo
+                               (release-evidence/assess-installation! root r positive
+                                 (assoc-in host-options [:initializer 0 2 :status] :claimed))))
+                  ))}
+             #(recovery/run-source-owned-claim-startup! path))
            (is (= :checks-passed-only (get-in release-report [:decisions :candidate :status])))
            (is (= :subject-unavailable (get-in release-report [:decisions :installation :blockers :subject])))
            (is (= :not-examined (get-in release-report [:decisions :activation :status])

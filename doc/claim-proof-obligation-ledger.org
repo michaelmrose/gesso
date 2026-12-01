@@ -16336,3 +16336,39 @@ fresh compiler, exact alias, independent Lean or installed release observer
 qualification. All 39 general CLM-R2 conditions remain open. Next: connect
 an actual installed Claim subject to the selected installation gate, without
 inferring activation or completion from the candidate.
+
+* v3081 — observe installed Claim subject before activation
+
+Add an explicit, effectful selected installation probe through the same
+Claim/Biff owner startup path. Reuse the original installed handler,
+writer generation, durable initialization and publication checks, and
+static delegate byte descriptor. While the actual host is fenced, observe
+Ring 503 and a waiting worker with zero cycles; bind a fresh probe ID,
+complete candidate report and artifact receipt. Reobserve that exact
+installation during the four-phase diagnostic. A blocked candidate does
+not start a host; a matching installation stops at unobserved activation.
+Expire the lexical observer and deliberately abort startup before opening
+traffic, using the normal owner cleanup. Only the exact probe sentinel
+with successful cleanup returns a result. The evidence is historical
+once retired. Initialization may leave durable effects; use a dedicated
+store. Ordinary startup and all original gate requirements remain intact;
+no authority, certificate or runtime effect permission is issued.
+
+Remote parent v3080 1bf6a133bb78e0c95e7c27825f1d336fe816bc9e, indexed
+parent tree d2a1ad64ba1f1f43ddaa297c4765694c0027302f; four v3080 blobs
+verified against the interrupted turn's tested candidate. OpenJDK 25.0.2,
+Pacific TZ, ordinary offline dev/test basis. Cognitect selected candidate
+evidence, candidate and release decision namespaces: 22 tests / 751
+assertions, zero failures/errors, exit 0. Initial run refused the dummy
+candidate-only executor at the strict publication boundary; corrected
+by reusing the actual Claim deployment fixture's registered executor.
+Actual installation probes and expired observer, blocked candidate and
+bad initializer regressions; positive aggregate profile remains synthetic.
+Adjacent source-owned-claim-startup-with-recorded-artifact var: 1 test /
+136 assertions, zero failures/errors, exit 0, direct clojure.test runner
+(the first var-only Cognitect invocation attempted unrelated formal
+namespace discovery and lacked Recife). No fresh compiler, actual Shard,
+Chromium, exact alias or independent Lean qualification. All 39 general
+CLM-R2 conditions remain open. Next: observe the actual activated Claim
+boundary in a separately explicit, owned diagnostic execution, retaining
+installation and completion independence.

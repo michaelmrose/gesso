@@ -13,6 +13,8 @@
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.core :as live]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.biff :as managed]
+            [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.initialization :as initialization]
             [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.read-frontier :as frontier]
@@ -224,12 +226,9 @@
     (assoc observation :scope :selected-initialization-root
            :subsequent-history :not-evaluated :certificate :not-issued)))
 
-(defn start!
-  "Start the selected Biff-owned Claim host using a built artifact and trusted
-   physical executor, mapped source, admission, seed and access callbacks.
-   Return the exact running system and selected installation observations."
+(defn- start-owned!
   [{:keys [admission initializer authorize-request? may-read? may-claim? csrf-for
-           source-id xtdb-config worker-options observe!] :as options}]
+           source-id xtdb-config worker-options observe!] :as options} inspect!]
   (require! (and (every? fn? [authorize-request? may-read? may-claim? csrf-for observe!])
                  (vector? initializer)) :invalid-host-input)
   (let [{:keys [prepared receipt bytes report]} (prepare-candidate! options)
@@ -240,7 +239,7 @@
         delegate (shell prepared may-read? may-claim? csrf-for bytes)
         publication-descriptor (manifest/descriptor (:compiled prepared) (:subject-keys publication))
         observed (atom nil)
-        check-installation! (fn [system]
+        inspect-installation! (fn [system]
                               (let [node (:xtdb/connectable system) token (:gesso.live.outbox.host/mapped-policy-token system)]
                                 (require! (host/installed-binding-matches? system assembly delegate) :handler-installation-mismatch)
                                 (require! (and (some? token)
@@ -261,11 +260,34 @@
                                       actual (when (string? (:body asset))
                                                (descriptor (.getBytes ^String (:body asset) StandardCharsets/UTF_8)))]
                                   (require! (and (= 200 (:status asset)) (= (:artifact receipt) actual)) :served-artifact-mismatch)
-                                  (reset! observed {:handler :matched-installed-delegate-and-listener
+                                  {:handler :matched-installed-delegate-and-listener
                                                     :source-id source-id :publication :matched-durable-manifest
                                                     :artifact actual :asset-observation :pre-traffic-static-delegate
-                                                    :initialization-root initial-root})))
-                                true))
+                                                    :initialization-root initial-root}))))
+        check-installation! (fn [system]
+                              (reset! observed (inspect-installation! system))
+                              (when inspect!
+                                (let [active? (atom true)
+                                      lock (Object.)
+                                      id (str (random-uuid))
+                                      observe-current! (fn []
+                                                         (locking lock
+                                                           (require! @active? :installation-probe-expired)
+                                                           (let [worker (lifecycle/status (get system managed/handle-key))
+                                                                 ring-status (:status ((:biff.ring/handler system)
+                                                                                       {:request-method :get :uri "/claim-assets/runtime.js"}))]
+                                                             (require! (and (= 503 ring-status)
+                                                                            (= :waiting-for-activation (:status worker))
+                                                                            (zero? (:cycles worker))
+                                                                            (false? (:in-cycle? worker))) :installation-not-fenced)
+                                                             {:id id :candidate-report report :browser-receipt receipt
+                                                              :source-fingerprint (get-in prepared [:original :source-fingerprint])
+                                                              :installation (inspect-installation! system)
+                                                              :fence {:ring-status ring-status :worker-status (:status worker)
+                                                                      :cycles (:cycles worker)}})))]
+                                  (try (inspect! observe-current!)
+                                       (finally (locking lock (reset! active? false))))))
+                              true)
         config {:pre-traffic-check! check-installation! :xtdb-config xtdb-config :source-id source-id :rules-context {} :live-options {}
                 :worker-options worker-options :http-jdk {}
                 :mapped-writer-policy {:admission admission :initializer initializer :observe! observe!}
@@ -280,5 +302,31 @@
                     :activation :checked-before-request-admission
                     :writer :matched-current-owned-generation :initializer :matched-durable-marker
                     :authority :none :certificate :not-issued})}))
+
+(defn start!
+  "Start the selected Biff-owned Claim host using trusted deployment inputs."
+  [options]
+  (start-owned! options nil))
+
+(defn probe-installation!
+  "Opt-in, effectful installation probe. Inspect the exact installed host
+   while request and worker admission are closed, then deliberately abort
+   startup so the normal owner cleans it up. The lexical observer expires
+   before cleanup. No running host or activation permission is returned;
+   initialization may have durable effects on the supplied store."
+  [options inspect!]
+  (require! (fn? inspect!) :invalid-installation-probe)
+  (let [result (volatile! nil)
+        stop (ex-info "Claim installation probe complete." {})]
+    (try
+      (let [running (start-owned! options (fn [observe-current!]
+                                           (vreset! result (inspect! observe-current!))
+                                           (throw stop)))]
+        (host/stop! (:system running))
+        (require! false :installation-probe-not-stopped))
+      (catch Throwable error
+        ;; Cleanup failure is wrapped by the host; never mistake it for
+        ;; the exact successful probe sentinel.
+        (if (identical? stop error) @result (throw error))))))
 
 (defn stop! [running] (host/stop! (:system running)))

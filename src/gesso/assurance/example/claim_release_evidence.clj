@@ -1,7 +1,8 @@
 (ns gesso.assurance.example.claim-release-evidence
   "Selected release diagnostic for a current candidate and collected profile.
-   Only the candidate phase has an observer in this adapter."
+   Installation may be observed only inside an explicit fenced host probe."
   (:require [gesso.assurance.example.claim-candidate-evidence :as candidate]
+            [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.release.decision :as decision]))
 
 ;; Fixed selected scope, independent of observed results. The candidate gate
@@ -26,7 +27,7 @@
    :requirements (into #{} (map second) (mapcat val specifications))
    :gates (into #{} (map first) (mapcat val specifications))})
 
-(defn- intent [binding]
+(defn- intent [binding installed]
   (let [scope (inventory)
         id (:run-fingerprint binding)]
     {:claim-id :release-claim/selected-claim-current-candidate
@@ -36,7 +37,9 @@
      :capabilities (:capabilities scope)
      :requirements (zipmap (:requirements scope) (repeat capability))
      :subjects (into {} (map (fn [phase]
-                              [phase (str id "/" (name phase))])) decision/phases)
+                              [phase (if (and (= :installation phase) installed)
+                                       (str id "/installation/" (:id installed))
+                                       (str id "/" (name phase)))])) decision/phases)
      :gates (into {} (map (fn [[phase rows]]
                             [phase (mapv (fn [[id requirement kind class boundary]]
                                            {:id id :requirement requirement :kind kind :class class
@@ -46,38 +49,66 @@
                                             :allowed-premises premises :expected-boundary boundary}) rows)]))
                   specifications)}))
 
-(defn assess!
-  "Evaluate a fixed four-phase scope using a freshly reconstructed candidate
-   assessment. No caller supplies a release intent, subject IDs or gate
-   callbacks. Later phase slots deliberately have no subject observer; even
-   a passing candidate cannot admit installation or activation. No effects."
-  [root bound attempt options]
-  (let [current! #(candidate/assess! root bound attempt options)
-        initial (current!)
-        requested (intent (:binding initial))
+(defn- installation-matches? [initial installed]
+  (and (some? installed)
+       (= (:candidate initial) (:candidate-report installed))
+       (= (get-in initial [:binding :artifact-binding :receipt]) (:browser-receipt installed))
+       (= (get-in initial [:binding :source-fingerprint]) (:source-fingerprint installed))
+       (= (get-in initial [:candidate :artifact]) (get-in installed [:installation :artifact]))
+       (= {:ring-status 503 :worker-status :waiting-for-activation :cycles 0} (:fence installed))))
+
+(defn- assess-current! [current! initial observe-installed!]
+  (let [installed (when observe-installed! (observe-installed!))
+        requested (intent (:binding initial) installed)
         claim-id (:claim-id requested)
         subject! (fn [phase]
-                   (when-not (= :candidate phase)
-                     (throw (ex-info "Installed release subject not observed." {:phase phase})))
-                   (when (= initial (current!))
-                     {:phase phase :claim-id claim-id
-                      :subject-id (get-in requested [:subjects phase])}))
+                   (let [matched? (case phase
+                                    :candidate (= initial (current!))
+                                    :installation (if observe-installed!
+                                                    (and (installation-matches? initial installed)
+                                                         (= installed (observe-installed!)))
+                                                    (throw (ex-info "Installed release subject not observed." {:phase phase})))
+                                    (throw (ex-info "Release subject not observed." {:phase phase})))]
+                     (when matched?
+                       {:phase phase :claim-id claim-id
+                        :subject-id (get-in requested [:subjects phase])})))
         gate! (fn [{:keys [phase gate subject]}]
                 (cond
-                  (not= :candidate phase) {:status :unavailable}
+                  (not (#{:candidate :installation} phase)) {:status :unavailable}
                   (not= :selected-checks-passed-only (:status initial)) {:status :incomplete}
+                  (and (= :installation phase) (not (installation-matches? initial installed))) {:status :incomplete}
                   :else {:status :passed :claim-id claim-id :phase phase
                          :gate-id (:id gate) :requirement-id (:requirement gate)
                          :subject-id (:subject-id subject)
                          :mechanism (:mechanism gate) :mechanism-version (:mechanism-version gate)
                          :scope (:scope gate)
-                         :evidence-id (str (get-in initial [:binding :run-fingerprint]) "/candidate-assessment")
+                         :evidence-id (str (:subject-id subject) "/assessment")
                          :premises premises :observed-boundary nil :forbidden-effects nil}))
         result (decision/assess! {:intent requested :discover! inventory
                                   :subject! subject! :run-gate! gate!})]
     {:format :gesso.assurance/claim-release-evidence :version 1
      :candidate-evidence initial :release-evaluation result
-     :phase-observers {:candidate :selected-diagnostic :installation :unavailable
+     :installation-evidence installed
+     :phase-observers {:candidate :selected-diagnostic
+                       :installation (if installed :fenced-installation-probe :unavailable)
                        :activation :unavailable :completion :unavailable}
      :status (:status result) :release-authority :none
      :runtime-effect-permission :none :certificate :not-issued}))
+
+(defn assess!
+  "Evaluate the fixed scope without starting a host. No later observer."
+  [root bound attempt options]
+  (let [current! #(candidate/assess! root bound attempt options)]
+    (assess-current! current! (current!) nil)))
+
+(defn assess-installation!
+  "Explicitly install the selected host for a fenced diagnostic, then retire
+   it without activation. A blocked candidate never starts the probe. The
+   supplied store may retain initialization effects. No release authority."
+  [root bound attempt options]
+  (let [current! #(candidate/assess! root bound attempt options)
+        initial (current!)]
+    (if (= :selected-checks-passed-only (:status initial))
+      (assoc (boot/probe-installation! options #(assess-current! current! initial %))
+             :probe-lifecycle :retired-before-activation)
+      (assess-current! current! initial nil))))
