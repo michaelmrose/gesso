@@ -18636,3 +18636,31 @@ No fresh browser, managed or whole-suite qualification. All 32 O+Q packets
 and 39 general CLM-R2 conditions remain open. Next: retain original
 observation envelopes in abstract execution induction and bounded history
 construction; examine reference replay/refinement consumers thereafter.
+
+* v3151 — retain original abstract history observation envelopes
+
+Continue O packet 01 on exact v3150 tree
+59653790f4dc286e9b568a59fc2b48b496da0638. Require the shared independent
+observation envelope in abstract execution induction, preserving the
+captured/public observer comparison and rejection classification. Require
+original primary observation identity and supplied bindings on every
+bounded Reservation history edge before crediting a generated prefix.
+No additional interpreter, source language, business policy or authority.
+
+Baseline fault injection: 2 tests / 17 assertions, 11 expected failures,
+zero errors. Five captured induction report mutations and six bounded
+history report mutations escaped on v3150. All now refuse. The original
+finite witness, generated prefixes and exact regeneration remain accepted.
+The initial baseline invocation lacked namespace selection and was stopped;
+the completed scoped baseline supersedes it.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+proof.abstract-execution-induction-test, bounded-abstract-histories-test,
+proof.preservation-composition-soundness-test, proof.transition-test and
+proof.independent-transition-semantics-test: 156 tests / 9019 assertions,
+zero failures/errors, exit 0. No fresh physical host, browser, managed or
+whole-suite qualification. Exact observation envelopes do not establish
+interpreter truth, universal induction premises or physical history
+provenance. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. Next: inspect retained reference replay/refinement consumers for
+missing original observation joins; preserve existing identity defenses.

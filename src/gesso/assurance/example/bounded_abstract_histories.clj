@@ -93,6 +93,7 @@
                    {:id id
                     :transition original
                     :semantics semantics
+                    :subject-fingerprint (:subject-fingerprint built)
                     :fingerprint (:fingerprint described)})))
          (sort-by (comp str :id))
          vec)))
@@ -131,7 +132,7 @@
              rule (select-keys (:state-types semantics) readers)
              (select-keys state readers)))))
 
-(defn- applied-state! [{:keys [id transition semantics fingerprint]} state
+(defn- applied-state! [{:keys [id transition semantics fingerprint subject-fingerprint]} state
                        catalog types]
   (let [after (reduce-kv
                (fn [current field [operator operand]]
@@ -146,7 +147,9 @@
                                    {:operation-id id}))))
                state (:assignments semantics))
         _ (checked-state! after catalog types)
-        observed (abstract/observe-transition! transition state {} after)]
+        observed (abstract/require-original-observation!
+                  subject-fingerprint fingerprint state {} after
+                  (abstract/observe-transition! transition state {} after))]
     (when-not (and (:matches? observed)
                    (:guard-holds? observed)
                    (:assignments-hold? observed)

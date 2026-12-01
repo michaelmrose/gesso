@@ -150,23 +150,13 @@
       (when-not (= report (transition/observe-transition!
                            declaration before inputs after))
         (reject! :substituted-transition-observer [:history] {})))
-    (when-not (and (= transition/report-type (:type report))
-                   (= transition/semantics-version (:version report))
-                   (= declaration (:source-declaration report))
-                   (= before (:before report))
-                   (= inputs (:inputs report))
-                   (= after (:after report))
-                   (every? #(instance? Boolean (get report %))
-                           [:guard-holds? :assignments-hold?
-                            :frame-holds? :matches?])
-                   (= (:matches? report)
-                      (and (:guard-holds? report)
-                           (:assignments-hold? report)
-                           (:frame-holds? report)))
-                   (= :not-proved (:proof-status report))
-                   (= :not-admitted (:admission report))
-                   (= :none (:authority report)))
-      (reject! :transition-observation-contract-changed [:history] {}))
+    (try
+      (transition/require-original-observation!
+       declaration before inputs after report)
+      (catch clojure.lang.ExceptionInfo e
+        (if (= :observation-source-mismatch (:reason (ex-data e)))
+          (reject! :transition-observation-contract-changed [:history] {})
+          (throw e))))
     report))
 
 (defn- exact-operations! [catalog]

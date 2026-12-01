@@ -754,3 +754,22 @@
                                                      (operation-entry
                                                       :request/operation-32)))))))
     (no-authority! r)))
+
+(deftest captured-history-observer-requires-complete-envelope
+  (let [observe independent/observe-transition!
+        captured (ns-resolve 'gesso.assurance.proof.abstract-execution-induction
+                             'original-observe)
+        audit #(a/audit-finite-history! base state [(claim-step :user/b)])
+        expected (audit)
+        cases [#(assoc % :physical-observation :established)
+               #(assoc % :runtime-enforcement :established)
+               #(update % :frame-fields conj :invented/field)
+               #(assoc-in % [:state-presence :before :present-readers] #{})
+               #(assoc % :certificate :invented)]]
+    (doseq [mutate cases]
+      (let [fault (fn [& args] (mutate (apply observe args)))
+            error (with-redefs-fn {captured fault #'independent/observe-transition! fault}
+                    #(failure audit))]
+        (is (= :transition-observation-contract-changed (:reason error)))))
+    (is (= expected (audit)))
+    (is (= 1 (:steps-matching expected)))))
