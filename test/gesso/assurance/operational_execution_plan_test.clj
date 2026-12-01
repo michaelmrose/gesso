@@ -5,6 +5,8 @@
             [gesso.live.application-preflight.fixture :as fixture]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-profile-run-test :as run-fixture]
             [gesso.assurance.example.claim-profile-jobs :as claim-jobs]
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.example.claim-profile-run :as run]
@@ -197,3 +199,70 @@
          (is (thrown? clojure.lang.ExceptionInfo (run/collect! r root dir)))
          (write! [(assoc row :job-id orders)])
          (is (thrown? clojure.lang.ExceptionInfo (run/collect! r root dir))))))))
+
+
+(deftest combined-selected-evidence-retains-both-denominators
+  ;; Real correlation with synthetic control matches and report bodies.
+  (let [request {:profile-id profile/profile-id :artifact-path "target/claim.js"
+                 :observers (zipmap claim-jobs/required-lanes (repeat {:status :available}))
+                 :selected-operational-job-ids jobs/required-job-ids}
+        r (run/bind-run! (selection/freeze! request) run-id revision (run/environment)
+                         (run-fixture/fixture-artifact-receipt))
+        m (manifest r)
+        shard-id #(str (namespace %) "-" (name %))
+        rows (into {} (map (fn [id] [(shard-id id) [(observation/observation
+                                                   {:binding (:binding r) :job-id id} id
+                                                   (get-in (jobs/describe!) [:jobs id :reports]))]]))
+                   jobs/required-job-ids)
+        input {:manifest m :receipts (mapv #(receipt m % 0) (:jobs m))
+               :exit-markers (into {} (map (fn [j] [(:id j) [(marker r j 0)]])) (:jobs m))
+               :control-markers {} :operational-markers rows}
+        evaluate (fn [input]
+                   (let [corr (run/correlate! r root m (:receipts input) (:exit-markers input))
+                         evaluation (controls/evaluate! r corr {})
+                         matches (update evaluation :controls
+                                         #(into {} (map (fn [[id row]] [id (assoc row :status :observed-match)])) %))]
+                     (with-redefs [controls/evaluate! (constantly matches)]
+                       (assoc (run/evaluate-attempt! r root input) :shard-overall :pass :shard-unpublished []))))
+        summarize #(run/execution-summary r %)
+        result (evaluate input)
+        summary (summarize result)
+        combined (:combined-selected summary)
+        support :claim-job/browser-framework
+        omit (fn [id] (-> input
+                          (update :receipts #(filterv (fn [row] (not= (shard-id id) (:id row))) %))
+                          (update :exit-markers dissoc (shard-id id))))]
+    (is (= :selected-checks-passed-only (:status combined)))
+    (is (= claim-jobs/required-job-ids (:required-claim-jobs combined)))
+    (is (= 21 (count (:required-claim-controls combined))))
+    (is (= jobs/required-job-ids (:required-supplement-jobs combined)))
+    (is (= 12 (count (:unqualified-capabilities combined))))
+    (is (= :not-performed (:qualification combined)))
+    (is (= :none (:authority combined)))
+    (is (= :not-issued (:certificate combined)))
+    (is (= :blocked (:strict-status summary) (:narrow-status summary)))
+    (is (= 1 (run/dispatch-exit-code "dispatch" {:execution-summary summary})))
+    (is (= 1 (run/dispatch-exit-code "dispatch-narrow" {:execution-summary summary})))
+    (is (not (contains? (:job-blockers summary) orders)))
+    (is (contains? (:job-blockers summary) support))
+    (let [bad (:combined-selected (summarize (evaluate (omit support))))]
+      (is (= :missing (get-in bad [:claim-job-blockers support])))
+      (is (empty? (:supplement-job-blockers bad)))
+      (is (= :blocked (:status bad))))
+    (let [bad (:combined-selected (summarize (evaluate (update input :operational-markers dissoc (shard-id orders)))))]
+      (is (= :unobserved (get-in bad [:supplement-job-blockers orders])))
+      (is (empty? (:claim-job-blockers bad)))
+      (is (= :blocked (:status bad))))
+    (let [bad (:combined-selected (summarize (evaluate (assoc-in input [:operational-markers (shard-id orders) 0 :reports] {}))))]
+      (is (= :mismatched (get-in bad [:supplement-job-blockers orders])))
+      (is (= :blocked (:status bad))))
+    (let [bad (:combined-selected (summarize (evaluate (omit orders))))]
+      (is (= :incomplete-execution (get-in bad [:supplement-job-blockers orders])))
+      (is (= :blocked (:status bad))))
+    (doseq [bad [(update-in result [:gate-report :gates] dissoc :claim-control/winning-claim)
+                 (assoc-in result [:gate-report :required-job-ids] #{})
+                 (update result :jobs dissoc (shard-id support))
+                 (assoc result :shard-overall :incomplete)
+                 (assoc result :shard-unpublished [(shard-id orders)])
+                 (assoc-in result [:operational-observations :fingerprint] "foreign")]]
+      (is (= :blocked (get-in (summarize bad) [:combined-selected :status]))))))

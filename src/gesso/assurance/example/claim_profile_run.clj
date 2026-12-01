@@ -292,6 +292,63 @@
       (assoc :operational-exits (supplemental-exits run correlation observations (contains? input :operational-markers))
              :operational-observations (when (contains? input :operational-markers) observations)))))
 
+(defn- combined-selected-summary [run result all-passed?]
+  (let [{:keys [required-job-ids controls selection-status operational-supplement]}
+        (get-in run [:plan :selection])
+        {:keys [original selected-job-ids]} operational-supplement
+        supplemental-ids (set (keys (:jobs original)))
+        required-controls (set (keys controls))
+        gate-report (:gate-report result)
+        observations (:operational-observations result)
+        exits (:operational-exits result)
+        blockers (fn [ids rows]
+                   (into (sorted-map)
+                         (keep (fn [id]
+                                 (let [status (get-in rows [id :status] :missing)]
+                                   (when-not (= :passed status) [id status])))) ids))
+        claim-jobs (blockers required-job-ids (:job-gates gate-report))
+        claim-controls (blockers required-controls (:gates gate-report))
+        supplement-jobs
+        (into (sorted-map)
+              (keep (fn [id]
+                      (let [row (get-in exits [:jobs id])
+                            status (cond
+                                     (not (contains? selected-job-ids id)) :skipped
+                                     (= :failed (:receipt-status row)) :failed
+                                     (not= :correlated-exit (:correlation row)) :incomplete-execution
+                                     (not= :passed (:receipt-status row)) :incomplete-execution
+                                     (contains? (:mismatched-jobs observations) id) :mismatched
+                                     (and (= :matched (:observation-report row))
+                                          (contains? (:matched-jobs observations) id)) :passed
+                                     :else :unobserved)]
+                        (when-not (= :passed status) [id status])))) supplemental-ids)
+        expected-executions (into #{} (map #(str (namespace %) "-" (name %)))
+                                  (set/union required-job-ids supplemental-ids))
+        boundary-blockers
+        (cond-> #{}
+          (not (and all-passed? (= expected-executions (set (keys (:jobs result))))))
+          (conj :incomplete-supervised-execution)
+          (not= :ready-to-dispatch selection-status) (conj :incomplete-claim-selection)
+          (not (and (= (:binding run) (:binding result) (:binding gate-report))
+                    (= required-job-ids (:required-job-ids gate-report) (set (keys (:job-gates gate-report))))
+                    (= required-controls (:required-gates gate-report) (set (keys (:gates gate-report))))
+                    (= :selected-checks-passed-only (:status gate-report))))
+          (conj :incomplete-claim-gates)
+          (not (and (= (:fingerprint original) (:fingerprint observations) (:fingerprint exits))
+                    (= supplemental-ids (:required-job-ids observations) (:required-job-ids exits))
+                    (= supplemental-ids (:matched-jobs observations))
+                    (= :descriptions-matched (:selected-status observations))))
+          (conj :incomplete-supplement-observations))]
+    {:scope :combined-selected-claim-and-operational-diagnostic
+     :required-claim-jobs required-job-ids :required-claim-controls required-controls
+     :required-supplement-jobs supplemental-ids
+     :claim-job-blockers claim-jobs :claim-control-blockers claim-controls
+     :supplement-job-blockers supplement-jobs :boundary-blockers boundary-blockers
+     :status (if (every? empty? [claim-jobs claim-controls supplement-jobs boundary-blockers])
+               :selected-checks-passed-only :blocked)
+     :unqualified-capabilities (:required-capabilities original)
+     :qualification :not-performed :authority :none :certificate :not-issued}))
+
 (defn execution-summary
   "Describe selected-control success independently of the original full
    profile. Only called on the trusted collector's evaluated result."
@@ -305,9 +362,10 @@
                          (= :exits-correlated (:status result))
                          (seq jobs)
                          (every? #(= :passed (get-in % [:receipt :status])) (vals (:jobs result))))
-        job-blockers (into #{} (keep (fn [{:keys [id lane controls]}]
-                                       (when (or (empty? controls)
-                                                 (= :unavailable (get-in observers [lane :status]))) id))) jobs)
+        job-blockers (into #{} (keep (fn [{:keys [id lane controls scope]}]
+                                       (when (and (not= :operational-supplement scope)
+                                                  (or (empty? controls)
+                                                      (= :unavailable (get-in observers [lane :status])))) id))) jobs)
         control-blockers (into #{} (remove #(= :passed (get-in gates [% :status]))) selected)
         supplement? (some? (get-in run [:plan :selection :operational-supplement]))
         narrow? (and (not supplement?) all-passed? (seq selected) (empty? job-blockers) (empty? control-blockers))
@@ -324,7 +382,8 @@
      :narrow-status (if narrow? :passed :blocked)
      :strict-status (if strict? :passed :blocked)
      :qualification :not-performed :authority :none :certificate :not-issued}
-      supplement? (assoc :operational-supplement-status
+      supplement? (assoc :combined-selected (combined-selected-summary run result all-passed?)
+                         :operational-supplement-status
                          (case (get-in result [:operational-observations :selected-status])
                            :descriptions-matched :selected-observations-matched
                            :incomplete-or-mismatched :incomplete-or-mismatched

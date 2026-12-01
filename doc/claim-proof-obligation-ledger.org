@@ -16788,3 +16788,32 @@ build, Chromium, full-suite or exact-alias qualification. All 32 O+Q packets
 and 39 general CLM-R2 conditions remain open; no closure credit. Next:
 reconcile selected supplement completion with the existing Claim gates,
 without treating selected observations as a complete Operational denominator.
+
+* v3096 — reconcile selected Claim and Operational job evidence
+
+Report a combined selected diagnostic alongside the existing Claim and
+supplemental summaries. Preserve the eleven original Claim job gates,
+21 controls, and two supplemental jobs as independent denominators.
+Require a complete supervised execution and the matching gate and
+supplement inventories; distinguish missing, failed, skipped and
+mismatched job evidence. Do not classify supplemental jobs as empty
+Claim-control jobs. Missing support jobs, control rows, supplemental
+reports, foreign inventory fingerprints and incomplete supervisor results
+block the combined status. Even complete selected agreement leaves all
+twelve O capability groups unqualified, strict and narrow supplemental
+dispatch blocked, and authority and certificate absent. Claim-only
+summary behavior is unchanged.
+
+Remote parent v3095 ef288f4b5cfbdbf699b3dc4d42d7529278cbab91, indexed
+parent tree d7493d972c602d34b00b03b877843a8e23d1d5e7 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-execution-plan-test, claim-profile-run-test and
+claim-profile-retry-test: 42 tests / 559 assertions, zero failures/errors,
+exit 0. Combined positive and adverse cases use actual manifest/receipt
+correlation with synthetic control matches and supplemental reports;
+no actual combined managed execution. Adjacent tests exercise existing
+subprocess and XTDB paths. No strict Shard, Chromium, full-suite or
+exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open; no closure credit. Next: extend the Operational
+acceptance denominator beyond Claim, starting with Reservation's installed
+execution and managed route/writer coverage.
