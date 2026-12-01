@@ -8,6 +8,7 @@
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.core :as live]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
@@ -34,10 +35,62 @@
   (.send client (-> (request base "/operations/request/claim")
                     (.header "fixture-gate" gate)
                     (.header "x-gesso-proving-csrf" "boot-csrf")
+                    (.header "x-gesso-recovery-only" "true")
                     (.header "content-type" "application/x-www-form-urlencoded")
                     (.POST (HttpRequest$BodyPublishers/ofString
                             (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))
                     .build) (HttpResponse$BodyHandlers/ofString)))
+
+(defn- check-retired! [system adapter]
+  (let [node (:xtdb/connectable system)
+        worker (get system managed/handle-key)
+        ;; Use the issued capability, not the raw provider handle.
+        ops [[:put-docs :requests {:xt/id "retired-owner-probe" :status :open}]]]
+    (is (= 503 (:status ((:biff.ring/handler system)
+                         {:request-method :post :uri "/operations/request/claim"}))))
+    (is (= :stopped (:status (lifecycle/status worker))))
+    (is (live/closed? (:gesso.live/system system)))
+    (is ((:drained? (get system host/listener-key))))
+    (is (nil? (xtdb/current-submission-policy-token node)))
+    (doseq [submit [xtdb/execute-tx! xtdb/submit-tx!]]
+      (is (= :invalid-adapter-connectable
+             (:reason (fixture/error-data #(submit adapter ops))))))))
+
+(defn- fail-installed-candidate! [start options before tables calls invocations]
+  (let [captured (atom nil)
+        started (atom nil)]
+    (try
+      (let [err (with-redefs [host/start!
+                              (fn [assembly delegate config]
+                                (let [qualify! (:pre-traffic-check! config)]
+                                  (start assembly delegate
+                                         (assoc config :pre-traffic-check!
+                                                (fn [system]
+                                                  (let [node (:xtdb/connectable system)
+                                                        worker (get system managed/handle-key)]
+                                                    (reset! captured {:system system
+                                                                      :adapter (xtdb/adapter-connectable! node)})
+                                                    (is (true? (qualify! system)))
+                                                    (is (= before (snapshot node tables)))
+                                                    (is (= :waiting-for-activation (:status (lifecycle/status worker))))
+                                                    (is (zero? (:cycles (lifecycle/status worker))))
+                                                    (with-open [client (HttpClient/newHttpClient)]
+                                                      (let [base (get-in system [host/listener-key :base-url])
+                                                            response (.send client (.build (request base "/claim-observer"))
+                                                                            (HttpResponse$BodyHandlers/ofString))]
+                                                        (is (= 503 (.statusCode response)))))
+                                                    ;; Refuse after actual installation inspection.
+                                                    false))))))]
+                  (fixture/error-data #(reset! started (boot/start! (assoc-in options [:worker-options :worker-id] "failed-installed-candidate")))))
+            {:keys [system adapter]} @captured]
+        (is (= :pre-traffic-check-not-accepted (:reason err)))
+        (is (some? system))
+        (is (nil? @started))
+        (is (zero? (:cycles (lifecycle/status (get system managed/handle-key)))))
+        (check-retired! system adapter)
+        (is (= calls @invocations))
+        @captured)
+      (finally (when @started (boot/stop! @started))))))
 
 (defn exercise!
   "Stop a committed host whose response was lost; reject an invalid candidate
@@ -46,6 +99,7 @@
   [running options recovery-command invocations submission-mode check!]
   (let [old (:system running) node (:xtdb/connectable old)
         old-token (xtdb/current-submission-policy-token node)
+        old-adapter (xtdb/adapter-connectable! node)
         tables (into #{:gesso_commands :request_assignments :gesso_transition_evidence
                        :gesso_initializations :gesso_publication_manifests} (map second) (:initializer options))
         before (snapshot node tables)
@@ -73,7 +127,9 @@
            (is (= :generated-artifact-content-mismatch (:error/kind err)))
            (is (zero? @starts))
            (is (= calls @invocations))))))
-    (let [checks (atom 0)
+    (let [{candidate :system candidate-adapter :adapter}
+          (fail-installed-candidate! start options before tables calls invocations)
+          checks (atom 0)
           retained (atom nil)
           restored (with-redefs [host/start!
                                  (fn [assembly delegate config]
@@ -105,7 +161,10 @@
         (is (= artifact (get-in restored [:installation :artifact])))
         (is (= (:candidate-report running) (:candidate-report restored)))
         (is (= 503 (:status ((:biff.ring/handler old) {:uri "/claim-observer"}))))
-        (is (nil? (xtdb/current-submission-policy-token node)))
+        (check-retired! old old-adapter)
+        (check-retired! candidate candidate-adapter)
+        (is (zero? (:cycles (lifecycle/status (get candidate managed/handle-key)))))
+        (is (= before (snapshot new-node tables)))
         (with-open [client (HttpClient/newHttpClient)]
           (let [asset (.send client (.build (request base "/claim-assets/runtime.js")) (HttpResponse$BodyHandlers/ofByteArray))
                 page (.send client (.build (request base "/claim-observer")) (HttpResponse$BodyHandlers/ofString))]

@@ -17871,3 +17871,30 @@ built incompatible generation. Cross-generation same-origin browser
 checkpoint recovery, changed-build compatibility, deployment isolation,
 managed Shard and full-suite qualification remain open. No O+Q packet
 or general CLM-R2 condition is closed.
+
+* v3127 — roll back a failed installed Claim candidate
+
+Retain the existing corrupted-artifact refusal, then install a separate
+candidate on the retained store and run the actual installation observer.
+Inject a false result at the pre-traffic check after inspection. The
+candidate serves HTTP 503, its worker waits without cycles, and the real
+host refuses activation and cleans up. Restore the original supported
+artifact and compare temporal rows and schema with the pre-rollback store.
+Exercise both execute and submit using the original and failed candidate's
+issued adapter handles after retirement; both reject as revoked. Both old
+Ring handlers remain fenced, listeners drained, workers stopped, and Live
+closed. Recover through the recovery-only HTTP wire and original command
+correlation; no second construction or durable assignment. No production
+code changed. The candidate failure is injected; this is not a changed-build
+migration test, a browser checkpoint observation, or raw-provider isolation.
+
+Exact v3126 indexed parent tree f428d26956fdfe037dc67f284a44fc627b58c535.
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath. Selected
+source-owned-claim-rolls-back-failed-candidate-with-retained-command var:
+1 test / 208 assertions, zero failures/errors, recorded artifact. Combined
+run with the v3126 advanced-compiled artifact and neighboring
+source-owned-claim-retires-in-flight-response-and-hands-off-work var:
+2 tests / 378 assertions, zero failures/errors. Actual JDK HTTP, Biff,
+XTDB and worker lifecycle. No fresh browser compilation or Chromium run
+in this revision; managed dispatch, deployment isolation and whole-project
+qualification remain open. No O+Q packet or general CLM-R2 condition closed.
