@@ -33,7 +33,7 @@
   '#{test-work-dir generated-test-src fail! gate-failure-key gate-failure!
      required-node-browser-test-namespaces
      portable-semantics-test-namespace portable-corpus-line-prefix
-     portable-minimum-cases browser-refinement-corpus-line-prefix
+     portable-minimum-cases required-typed-rule-case-ids browser-refinement-corpus-line-prefix
      browser-refinement-case-ids browser-refinement-corpus-namespace
      browser-exploration-corpus-line-prefix browser-exploration-case-ids
      browser-exploration-corpus-namespace

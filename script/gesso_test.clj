@@ -702,8 +702,23 @@
   "GESSO_PORTABLE_SEMANTICS_CORPUS ")
 
 ;; Guard against accidentally comparing two truncated or inert corpora. The
-;; v1326 source corpus contains 941 cases; later extensions may add cases.
-(def portable-minimum-cases 941)
+;; Preserve the original floor and require the v3102 statically checked cases.
+;; Count alone would allow the whole typed group to be silently replaced.
+(def portable-minimum-cases 1012)
+
+(def required-typed-rule-case-ids
+  (set (map #(str "v3102/typed/" %)
+            ["guarded/absent" "guarded/nil" "guarded/below" "guarded/above"
+             "guarded/safe-max" "guarded/safe-min"
+             "presence/absent" "presence/nil" "presence/false" "presence/true"
+             "or/absent" "or/nil" "or/below" "or/above"
+             "implies/absent" "implies/nil" "implies/below" "implies/above"
+             "enum-member" "enum-order" "enum-outside" "enum-domain" "enum-distinct-nominal"
+             "absent-unguarded" "present-unguarded" "guard-order" "nullable-order"
+             "hidden-unguarded" "hidden-wrong-type" "hidden-nonboolean"
+             "mixed-equality" "mixed-membership" "unused-reader" "undeclared-reader"
+             "unsupported-operator" "unsafe-hidden" "unsafe-binding" "wrong-binding"
+             "nonportable-value" "sorted-map" "sorted-set"])))
 
 ;; Browser/Choreo refinement is a second, independent JVM/Node corpus. Each
 ;; result is derived by executing production observation/refinement/checker
@@ -1196,6 +1211,7 @@
        (and (vector? cases)
             (<= portable-minimum-cases (count cases))
             (= (count cases) (count (distinct ids)))
+            (every? (set ids) required-typed-rule-case-ids)
             (every? (fn [entry]
                       (and (vector? entry)
                            (= 2 (count entry))
@@ -1206,7 +1222,8 @@
         (gate-failure!
          "Cross-runtime semantic corpus has missing or malformed cases."
          {:host host :cases (when (vector? cases) (count cases))
-          :minimum-cases portable-minimum-cases}))
+          :minimum-cases portable-minimum-cases
+          :missing-typed-rule-cases (vec (sort (remove (set ids) required-typed-rule-case-ids)))}))
       serialized)))
 
 (defn jvm-portable-corpus!

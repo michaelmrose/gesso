@@ -18,7 +18,7 @@
 
 (def ^:private selected-definitions
   '#{test-work-dir gate-failure-key gate-failure!
-     portable-corpus-line-prefix portable-minimum-cases
+     portable-corpus-line-prefix portable-minimum-cases required-typed-rule-case-ids
      browser-refinement-corpus-line-prefix browser-refinement-case-ids
      *node-browser-captured-run*
      require-portable-corpus! require-browser-refinement-corpus!

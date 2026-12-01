@@ -16978,3 +16978,41 @@ conditions remain open; no closure credit. Next: make the original portable
 rule requirement independently executable and connect its positive and
 negative evidence without substituting selected typed transitions for
 JVM/CLJS rule qualification.
+
+* v3102 — statically check the selected portable rule corpus
+
+Extend the existing pretyped CLJC probe with a distinct typed-probe! entry.
+Check exact reader use, optional presence and nullable facts, nominal enum
+identity, equality/membership/order types, and every Boolean branch before
+interpretation; a successful short circuit cannot hide an ill-typed branch.
+Keep the legacy pretyped result classification. Refuse nonplain map/set
+inputs, executable comparator collections, unsupported values, unsafe
+integer literals (including unreachable branches) and unsafe bindings.
+The supported integer range is +/- (2^53 - 1); already-decoded CLJS numbers
+cannot attest original numeric lexical form. Explicit JS undefined is not
+an admitted nil binding. The three pinned JVM production rule sources are
+unchanged. Add 41 typed cases to the existing independently executed JVM/
+Node corpus, including positive and negative comparisons with the original
+JVM evaluator. Require all 41 exact case IDs and a 1012-case minimum in the
+existing runner. Replacement of any required ID fails, even at equal count.
+These are finite diagnostic results, not universal checker soundness,
+portable wire codec qualification, browser adoption, or runtime authority.
+
+Remote parent v3101 a3324d5d4eb177fa2f0255ebf491df14dcd0719b, indexed
+parent tree ec12f56509f17029f2624024a291fee436582341 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis; Node 22.16.0,
+ClojureScript 1.12.145, fresh :none compile and direct focused Node runner.
+Cognitect jvm-cljs-semantics-test, rule-test, rule-type-test, rule-eval-test,
+gesso-test-integrity-test, gesso-node-single-pass-gate-test and
+gesso-node-three-corpus-gate-test: 140 tests / 3482 assertions, zero
+failures/errors, exit 0. Actual focused Node CLJS: 26 tests / 1081
+assertions, zero failures/errors, exit 0; 1012 serialized JVM and Node cases
+byte-for-byte equal, 41 newly statically checked cases. Initial Node
+launch from the repository resolved the absolute compiler output under the
+wrong directory; reran from filesystem root. Runner-integrity tests use
+substituted process seams; the actual portable comparison ran independent
+processes, not a complete managed Node gate. No Chromium, advanced browser
+build, strict Shard, full-suite or exact-alias qualification. All 32 O+Q
+packets and 39 general CLM-R2 conditions remain open; no closure credit.
+Next: connect the selected typed portable corpus to the Operational job
+inventory, keeping actual Node execution distinct from JVM-only receipts.

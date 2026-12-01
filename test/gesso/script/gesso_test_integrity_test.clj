@@ -36,7 +36,7 @@
 (def ^:private exercised-definitions
   '#{test-work-dir generated-test-src jvm-wall-clock-timeout-ms
      required-node-browser-test-namespaces portable-semantics-test-namespace
-     portable-corpus-line-prefix portable-minimum-cases
+     portable-corpus-line-prefix portable-minimum-cases required-typed-rule-case-ids
      prepared-standalone-gates prepared-jvm-runtime
      prepared-subprocess-runtime prepared-jvm-session-command
      prepared-inventory-scopes
@@ -249,19 +249,29 @@
         (is (= (nth @corpus index) (:jvm-case failure)))
         (is (= (nth cases index) (:node-case failure)))))))
 
+(deftest required-typed-case-cannot-be-replaced-by-another-row
+  (let [required (var-get (gate-var 'required-typed-rule-case-ids))
+        actual (set (map first (portable/typed-admission-cases)))]
+    (is (= 41 (count required)))
+    (is (= required actual))
+    (doseq [id required]
+      (let [replacement (mapv (fn [[row-id result]]
+                                [(if (= row-id id) (str "substituted/" id) row-id) result]) @corpus)
+            failure (rejected #(corpus-check (corpus-output replacement)))]
+        (is (= [id] (:missing-typed-rule-cases failure)))))))
+
 (deftest missing-tail-after-minimum-still-fails-correspondence
-  (let [size (count @corpus)
-        minimum (var-get (gate-var 'portable-minimum-cases))]
-    (when (> size minimum)
-      (let [cases (pop @corpus)
-            failure (stubbed {'run-command-captured-with-timeout!
-                              (fn [& _] {:out (corpus-output cases) :err ""})
-                              'jvm-portable-corpus! (fn [] (pr-str @corpus))}
-                             #(rejected (fn []
-                                          (gate 'run-node-portable-correspondence! "node.js"))))]
-        (is (= size (:jvm-case-count failure)))
-        (is (= (dec size) (:node-case-count failure)))
-        (is (nil? (:first-mismatched-index failure)))))))
+  (let [expected (conj @corpus ["new-future-case" [:ok true]])
+        size (count expected)
+        cases @corpus
+        failure (stubbed {'run-command-captured-with-timeout!
+                          (fn [& _] {:out (corpus-output cases) :err ""})
+                          'jvm-portable-corpus! (fn [] (pr-str expected))}
+                         #(rejected (fn []
+                                      (gate 'run-node-portable-correspondence! "node.js"))))]
+    (is (= size (:jvm-case-count failure)))
+    (is (= (dec size) (:node-case-count failure)))
+    (is (nil? (:first-mismatched-index failure)))))
 
 (deftest no-silent-success-on-node-parse-failure
   (is (some? (stubbed {'run-command-captured-with-timeout!

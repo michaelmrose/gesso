@@ -14,9 +14,12 @@
    In particular, CLJS numbers use JS Number. Reject integers outside
    +/- (2^53-1), including JVM BigInt and unsafe JavaScript numbers, rather
    than silently accepting rounded integers. This is a strict portable
-   SUBSET, not the complete JVM rule language, a portable type checker, a
-   checked physical snapshot, a theorem, or transaction authority."
-  (:require [clojure.set :as set]))
+   SUBSET, not the complete JVM rule language, a checked physical snapshot,
+   a theorem, or transaction authority. The typed-probe! entry additionally
+   checks static types; the legacy probe! still assumes pretyped expressions.
+   Input is already-decoded CLJ/CLJS data, not a lossless external wire codec."
+  (:require [clojure.set :as set]
+            [gesso.assurance.proof.portable-rule-types :as types]))
 
 (def probe-version 1)
 (def report-type :gesso.assurance.proof.jvm-cljs-semantics/portable-probe)
@@ -41,8 +44,22 @@
   (when (some? (meta v)) (invalid! :metadata-not-allowed at))
   v)
 
+(defn- plain-map? [v]
+  #?(:clj (or (instance? clojure.lang.PersistentArrayMap v)
+              (instance? clojure.lang.PersistentHashMap v))
+     :cljs (or (instance? cljs.core/PersistentArrayMap v)
+               (instance? cljs.core/PersistentHashMap v))))
+
+(defn- plain-set? [v]
+  #?(:clj (instance? clojure.lang.PersistentHashSet v)
+     :cljs (instance? cljs.core/PersistentHashSet v)))
+
+(defn- plain-vector? [v]
+  #?(:clj (instance? clojure.lang.APersistentVector v)
+     :cljs (or (instance? cljs.core/PersistentVector v) (instance? cljs.core/Subvec v))))
+
 (defn- ordinary-map! [v at]
-  (when-not (and (map? v) (not (record? v)))
+  (when-not (plain-map? v)
     (invalid! :expected-plain-map at))
   (metadata-free! v at))
 
@@ -56,7 +73,8 @@
   (and (keyword? v) (some? (namespace v))))
 
 (defn- scalar-kind [v]
-  (cond (nil? v) :nil
+  (cond #?(:clj false :cljs (undefined? v)) nil
+        (nil? v) :nil
         (boolean? v) :boolean
         (integer? v) :integer
         (string? v) :string
@@ -64,9 +82,9 @@
         :else nil))
 
 (defn- scalar! [v at]
-  (metadata-free! v at)
   (let [kind (scalar-kind v)]
     (when-not kind (unsupported! :nonportable-value at))
+    (metadata-free! v at)
     (when (and (= kind :integer)
                (not (<= (- max-safe-integer) v max-safe-integer)))
       (unsupported! :unsafe-integer-precision at))
@@ -77,7 +95,8 @@
 
 (defn- literal! [v at]
   (if (set? v)
-    (do (metadata-free! v at)
+    (do (when-not (plain-set? v) (unsupported! :unsupported-literal-set at))
+        (metadata-free! v at)
         (when-not (<= 1 (count v) max-members)
           (unsupported! :unsupported-literal-set at))
         (let [kinds (set (map #(scalar! % (conj at :member)) v))]
@@ -100,7 +119,8 @@
     (if (= :enum (:type d))
       (do (when-not (qualified-reader? (:name d))
             (invalid! :invalid-enum-name (conj at :name)))
-          (when-not (and (set? (:values d))
+          (scalar! (:name d) (conj at :name))
+          (when-not (and (plain-set? (:values d))
                          (<= 1 (count (:values d)) max-members))
             (invalid! :invalid-enum-values (conj at :values)))
           (metadata-free! (:values d) (conj at :values))
@@ -112,42 +132,43 @@
         (invalid! :unexpected-enum-keys at))))
   d)
 
-(defn- validate-readers! [{:keys [readers expression] :as rule} types bindings]
+(defn- validate-readers! [rule types bindings]
   (exact-map! rule #{:readers :expression} [:rule])
-  (when-not (and (set? readers) (<= (count readers) max-readers))
-    (invalid! :invalid-reader-set [:rule :readers]))
-  (metadata-free! readers [:rule :readers])
-  (doseq [reader readers]
-    (when-not (qualified-reader? reader)
-      (invalid! :unqualified-reader [:rule :readers])))
-  (exact-map! types readers [:reader-types])
-  (doseq [reader readers] (descriptor! reader (get types reader)))
-  (ordinary-map! bindings [:bindings])
-  (when (seq (set/difference (set (keys bindings)) readers))
-    (invalid! :undeclared-bindings [:bindings]))
-  (doseq [reader readers]
-    (let [descriptor (get types reader)]
-      (if-not (contains? bindings reader)
-        (when-not (true? (:optional? descriptor))
-          (invalid! :missing-required-binding [:bindings reader]))
-        (let [value (get bindings reader)
-              kind (scalar! value [:bindings reader])
-              expected (:type descriptor)]
-          (when (and (= :nil kind) (not (true? (:nullable? descriptor))))
-            (invalid! :nil-for-nonnullable-binding [:bindings reader]))
-          (when (and (not= :nil kind)
-                     (not= kind (if (= expected :enum) :keyword expected)))
-            (invalid! :incorrect-binding-type [:bindings reader]))
-          (when (and (= expected :enum) (not= :nil kind)
-                     (not (contains? (:values descriptor) value)))
-            (invalid! :enum-binding-outside-domain [:bindings reader]))))))
-  expression)
+  (let [{:keys [readers expression]} rule]
+    (when-not (and (plain-set? readers) (<= (count readers) max-readers))
+      (invalid! :invalid-reader-set [:rule :readers]))
+    (metadata-free! readers [:rule :readers])
+    (doseq [reader readers]
+      (when-not (qualified-reader? reader)
+        (invalid! :unqualified-reader [:rule :readers])))
+    (exact-map! types readers [:reader-types])
+    (doseq [reader readers] (descriptor! reader (get types reader)))
+    (ordinary-map! bindings [:bindings])
+    (when (seq (set/difference (set (keys bindings)) readers))
+      (invalid! :undeclared-bindings [:bindings]))
+    (doseq [reader readers]
+      (let [descriptor (get types reader)]
+        (if-not (contains? bindings reader)
+          (when-not (true? (:optional? descriptor))
+            (invalid! :missing-required-binding [:bindings reader]))
+          (let [value (get bindings reader)
+                kind (scalar! value [:bindings reader])
+                expected (:type descriptor)]
+            (when (and (= :nil kind) (not (true? (:nullable? descriptor))))
+              (invalid! :nil-for-nonnullable-binding [:bindings reader]))
+            (when (and (not= :nil kind)
+                       (not= kind (if (= expected :enum) :keyword expected)))
+              (invalid! :incorrect-binding-type [:bindings reader]))
+            (when (and (= expected :enum) (not= :nil kind)
+                       (not (contains? (:values descriptor) value)))
+              (invalid! :enum-binding-outside-domain [:bindings reader]))))))
+    expression))
 
 (defn- expression! [expression readers at depth budget]
   (when (> depth max-depth) (unsupported! :expression-depth-limit at))
   (when (> (swap! budget inc) max-nodes)
     (unsupported! :expression-node-limit at))
-  (when-not (and (vector? expression) (<= 2 (count expression)))
+  (when-not (and (plain-vector? expression) (<= 2 (count expression)))
     (invalid! :expected-expression-vector at))
   (metadata-free! expression at)
   (let [[op a] expression
@@ -158,7 +179,7 @@
       :read (do (when-not (= 2 n) (invalid! :wrong-expression-arity at))
                 (when-not (contains? readers a)
                   (invalid! :undeclared-reader (conj at 1))))
-      :present (do (when-not (and (= n 2) (vector? a)
+      :present (do (when-not (and (= n 2) (plain-vector? a)
                                   (= 2 (count a)) (= :read (first a))
                                   (contains? readers (second a)))
                      (invalid! :invalid-presence-operand at))
@@ -232,26 +253,36 @@
             (contains? domain value))
       (unsupported! :unsupported-expression-operator at))))
 
-(defn probe!
-  "Evaluate one pretyped, portable Boolean rule over a supplied snapshot.
-   Revalidates finite data shape but does NOT independently prove static
-   typing of all branches. Use identical inputs and compare results from two
-   separately executed hosts to test bounded host correspondence."
-  [source]
+(defn- observe! [source typed?]
   (exact-map! source #{:rule :reader-types :bindings} [])
   (let [{:keys [rule reader-types bindings]} source
         expression (validate-readers! rule reader-types bindings)]
     (expression! expression (:readers rule) [:rule :expression] 0 (atom 0))
+    (when typed? (types/check-validated-rule! rule reader-types))
     (let [result (bool! (eval! expression bindings [:rule :expression])
                         [:rule :expression])]
       {:type report-type
        :version probe-version
        :status :portable-single-host-result
        :value result
-       :scope :restricted-pure-pretyped-boolean-expression
+       :scope (if typed? :restricted-pure-statically-checked-boolean-expression
+                  :restricted-pure-pretyped-boolean-expression)
        :integer-scope :exact-js-safe-integers-only
        :snapshot-provenance :not-established
        :jvm-cljs-correspondence :not-established-by-single-host
        :independent-checker-soundness :not-established
        :authority :none
        :transaction-authority :none})))
+
+(defn probe!
+  "Legacy pretyped probe. Validates finite data shape but does not statically
+   check all branches. It is not a portable admission gate."
+  [source]
+  (observe! source false))
+
+(defn typed-probe!
+  "Check closed portable rules, exact reader use and static types of every
+   branch before evaluation. Same CLJC source on both hosts. This remains
+   finite diagnostic evaluation, not admission, proof or runtime authority."
+  [source]
+  (observe! source true))

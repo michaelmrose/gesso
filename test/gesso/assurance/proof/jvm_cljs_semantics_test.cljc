@@ -243,30 +243,103 @@
        ["v1349/unsupported-precision-from-literal"
         (source [:< [:literal (- 9007199254740992)] [:literal 0]])]]))))
 
+(defn typed-admission-cases
+  "Explicit expected values or failures for the statically checked entry.
+   Retain legacy pretyped cases; do not reinterpret their older contract."
+  []
+  (let [r [:read :request/score]
+        present [:present r]
+        nonnil [:not= r [:literal nil]]
+        greater [:> r [:literal 7]]
+        types {:request/score {:type :integer :optional? true :nullable? true}}
+        cases (concat
+               (for [[label bindings expected] [["absent" {} false]
+                                                  ["nil" {:request/score nil} false]
+                                                  ["below" {:request/score 7} false]
+                                                  ["above" {:request/score 8} true]
+                                                  ["safe-max" {:request/score safe-max} true]
+                                                  ["safe-min" {:request/score (- safe-max)} false]]]
+                 [(str "guarded/" label) (source [:and present nonnil greater] types bindings) [:ok expected]])
+               (for [[label bindings present?] [["absent" {} false]
+                                                  ["nil" {:request/flag nil} true]
+                                                  ["false" {:request/flag false} true]
+                                                  ["true" {:request/flag true} true]]]
+                 [(str "presence/" label) (source flag-presence flag-type bindings) [:ok present?]])
+               (for [[label bindings expected] [["absent" {} true]
+                                                  ["nil" {:request/score nil} true]
+                                                  ["below" {:request/score 7} false]
+                                                  ["above" {:request/score 8} true]]]
+                 [(str "or/" label) (source [:or [:not present] [:= r [:literal nil]] greater] types bindings) [:ok expected]])
+               (for [[label bindings expected] [["absent" {} true]
+                                                  ["nil" {:request/score nil} true]
+                                                  ["below" {:request/score 7} false]
+                                                  ["above" {:request/score 8} true]]]
+                 [(str "implies/" label) (source [:implies [:and present nonnil] greater] types bindings) [:ok expected]])
+               [["enum-member" (source [:in [:read :request/status] [:literal #{:request/open}]] enum-type {:request/status :request/done}) [:ok false]]
+                ["enum-order" (source [:< [:read :request/status] [:literal :request/open]] enum-type {:request/status :request/done}) [:failure :invalid-source :expected-nonnullable-integers [:rule :expression]]]
+                ["enum-outside" (source [:= [:read :request/status] [:literal :request/unknown]] enum-type {:request/status :request/done}) [:failure :invalid-source :enum-literal-outside-domain [:rule :expression]]]
+                ["enum-domain" (source [:in [:read :request/status] [:literal #{:request/unknown}]] enum-type {:request/status :request/done}) [:failure :invalid-source :enum-domain-not-subset [:rule :expression]]]
+                ["enum-distinct-nominal"
+                 (source [:= [:read :request/status] [:read :request/other]]
+                         (assoc enum-type :request/other (assoc (:request/status enum-type) :name :request/other))
+                         {:request/status :request/open :request/other :request/open})
+                 [:failure :invalid-source :incompatible-equality-types [:rule :expression]]]
+                ["absent-unguarded" (source greater types {}) [:failure :invalid-source :unguarded-optional-reader [:rule :expression 1]]]
+                ["present-unguarded" (source greater types {:request/score 8}) [:failure :invalid-source :unguarded-optional-reader [:rule :expression 1]]]
+                ["guard-order" (source [:and greater present nonnil] types {:request/score 8}) [:failure :invalid-source :unguarded-optional-reader [:rule :expression 1 1]]]
+                ["nullable-order" (source [:and present greater] types {:request/score 8}) [:failure :invalid-source :expected-nonnullable-integers [:rule :expression 2]]]
+                ["hidden-unguarded" (source [:or [:literal true] greater] types {}) [:failure :invalid-source :unguarded-optional-reader [:rule :expression 2 1]]]
+                ["hidden-wrong-type" (source [:and [:literal false] [:< [:literal false] [:literal 1]]]) [:failure :invalid-source :expected-nonnullable-integers [:rule :expression 2]]]
+                ["hidden-nonboolean" (source [:implies [:literal false] [:literal 1]]) [:failure :invalid-source :expected-nonnullable-boolean [:rule :expression 2]]]
+                ["mixed-equality" (source [:= [:literal 7] [:literal "7"]]) [:failure :invalid-source :incompatible-equality-types [:rule :expression]]]
+                ["mixed-membership" (source [:in [:literal nil] [:literal #{false}]]) [:failure :invalid-source :incompatible-membership-types [:rule :expression]]]
+                ["unused-reader" (source [:literal true] types {}) [:failure :invalid-source :unused-reader-declaration [:rule :readers]]]
+                ["undeclared-reader" (source [:or [:literal true] [:read :request/other]]) [:failure :invalid-source :undeclared-reader [:rule :expression 2 1]]]
+                ["unsupported-operator" (source [:or [:literal true] [:execute [:literal false]]]) [:failure :unsupported-portable-semantics :unsupported-expression-operator [:rule :expression 2]]]
+                ["unsafe-hidden" (source [:or [:literal true] [:> [:literal 9007199254740992] [:literal 0]]]) [:failure :unsupported-portable-semantics :unsafe-integer-precision [:rule :expression 2 1 1]]]
+                ["unsafe-binding" (source [:and present nonnil greater] types {:request/score -9007199254740992}) [:failure :unsupported-portable-semantics :unsafe-integer-precision [:bindings :request/score]]]
+                ["wrong-binding" (source [:and present nonnil greater] types {:request/score false}) [:failure :invalid-source :incorrect-binding-type [:bindings :request/score]]]
+                ["nonportable-value" (source [:or [:literal true] [:= [:literal 1.5] [:literal 1]]]) [:failure :unsupported-portable-semantics :nonportable-value [:rule :expression 2 1 1]]]
+                ["sorted-map" (assoc (source [:literal true]) :bindings (sorted-map)) [:failure :invalid-source :expected-plain-map [:bindings]]]
+                ["sorted-set" (source [:in [:literal 7] [:literal (sorted-set 7)]]) [:failure :unsupported-portable-semantics :unsupported-literal-set [:rule :expression 2 1]]]])]
+    (mapv (fn [[id src expected]] [(str "v3102/typed/" id) src expected]) cases)))
+
+(defn typed-captured [src]
+  (try [:ok (:value (probe/typed-probe! src))]
+       (catch #?(:clj clojure.lang.ExceptionInfo :cljs cljs.core.ExceptionInfo) ex
+         (let [data (ex-data ex)]
+           (if (:jvm-cljs-semantics/failure data)
+             [:failure (:status data) (:reason data) (:at data)]
+             (throw ex))))))
+
 (defn shared-cases []
   (vec (concat (boolean-cases) (integer-cases) (optional-cases)
                (enum-cases) (rejection-cases)
-               (typed-portability-cases))))
+               (typed-portability-cases)
+               (mapv #(subvec % 0 2) (typed-admission-cases)))))
 
 (defn shared-corpus-results
   "Value-only artifact to print and compare byte-for-byte across two hosts.
    The returned data is not an authenticated observation or proof report."
   []
-  (mapv (fn [[id src]] [id (captured src)]) (shared-cases)))
+  (mapv (fn [[id src]] [id ((if (str/starts-with? id "v3102/typed/") typed-captured captured) src)]) (shared-cases)))
 
 (deftest complete-boolean-truth-tables
   (doseq [a bool-samples, b bool-samples, op bool-ops]
     (is (= [:ok (expected-bool op a b)]
-           (captured (source [op [:literal a] [:literal b]])))
+           (captured (source [op [:literal a] [:literal b]]))
+           (typed-captured (source [op [:literal a] [:literal b]])))
         (str op " " a " " b)))
   (doseq [a bool-samples]
     (is (= [:ok (not a)]
-           (captured (source [:not [:literal a]]))))))
+           (captured (source [:not [:literal a]]))
+           (typed-captured (source [:not [:literal a]]))))))
 
 (deftest exact-javascript-integer-ordering-matrix
   (doseq [a int-samples, b int-samples, op int-ops]
     (is (= [:ok (expected-int op a b)]
-           (captured (source [op [:literal a] [:literal b]])))
+           (captured (source [op [:literal a] [:literal b]]))
+           (typed-captured (source [op [:literal a] [:literal b]])))
         (str op " " a " " b)))
   (is (= 12 (count int-samples)))
   (is (= safe-max (last int-samples))))
@@ -613,3 +686,53 @@
 
            (is false (str "Unexpected v1348 audit status for " id
                           ": " (:status r))))))))
+
+
+(deftest typed-portable-entry-checks-every-branch
+  (doseq [[id src expected] (typed-admission-cases)]
+    (is (= expected (typed-captured src)) id))
+  (let [src (source [:or [:literal true] flag-read] flag-type {})]
+    (is (= [:ok true] (captured src)))
+    (is (= [:failure :invalid-source :unguarded-optional-reader [:rule :expression 2]]
+           (typed-captured src))))
+  (let [report (probe/typed-probe! (source [:literal true]))]
+    (is (= :restricted-pure-statically-checked-boolean-expression (:scope report)))
+    (is (= :none (:authority report) (:transaction-authority report)))
+    (is (= :not-established-by-single-host (:jvm-cljs-correspondence report)))))
+
+#?(:clj
+   (deftest typed-portable-corpus-corresponds-to-production
+     (doseq [[id src expected] (typed-admission-cases)]
+       (let [result (try [:ok (:value (production/evaluate-rule! (:rule src) (:reader-types src) (:bindings src)))]
+                         (catch clojure.lang.ExceptionInfo e [:rejected (:reason (ex-data e))]))]
+         (cond
+           (str/includes? id "/unsafe-") (is (= :ok (first result)) id)
+           (= :ok (first expected)) (is (= expected result) id)
+           (contains? #{:expected-nonnullable-integers :enum-literal-outside-domain
+                        :enum-domain-not-subset :incompatible-equality-types
+                        :unguarded-optional-reader :expected-nonnullable-boolean
+                        :incompatible-membership-types :unused-reader-declaration}
+                      (nth expected 2))
+           (is (= [:rejected (nth expected 2)] result) id)
+           :else (is (= :rejected (first result)) id))))))
+
+
+(deftest portable-rejects-executable-comparators-and-values
+  (let [calls (atom 0)
+        comparator (fn [a b] (swap! calls inc) (compare a b))
+        m (sorted-map-by comparator :request/flag false)
+        s (sorted-set-by comparator 7 8)
+        callback (fn [] (swap! calls inc) true)]
+    (reset! calls 0)
+    (is (= [:failure :invalid-source :expected-plain-map [:bindings]]
+           (typed-captured (source flag-presence flag-type m))))
+    (is (= [:failure :unsupported-portable-semantics :unsupported-literal-set [:rule :expression 2 1]]
+           (typed-captured (source [:in [:literal 7] [:literal s]]))))
+    (is (= [:failure :unsupported-portable-semantics :nonportable-value [:bindings :request/flag]]
+           (typed-captured (source flag-presence flag-type {:request/flag callback}))))
+    (is (zero? @calls))))
+
+#?(:cljs
+   (deftest javascript-undefined-is-not-a-declared-nil-binding
+     (is (= [:failure :unsupported-portable-semantics :nonportable-value [:bindings :request/flag]]
+            (typed-captured (source flag-presence flag-type {:request/flag js/undefined}))))))
