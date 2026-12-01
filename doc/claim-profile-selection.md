@@ -430,3 +430,20 @@ Source/basket, preflight, worker and terminal receipt correlation for the
 managed path remain subsequent work. The prepared inventory and manifest
 comparison are tested locally with synthetic supervisor manifests; no
 managed enumeration or execution is claimed.
+
+## Explain a missing Claim operation
+
+For a narrow diagnostic, select `#{:claim-job/requirements}` in the request
+and use the existing plan, bind and `assurance:run-narrow-shard` workflow.
+Alternatively, collect the stopped managed basket using `assurance:collect`.
+Inspect `[:gate-report :blocker-details :claim-control/missing-operation]`
+in the resulting EDN (including when narrow dispatch exits nonzero).
+The report identifies the Claim operation declaration and the enforcing
+`require-original-assembly!` function by repository-relative path and var.
+It distinguishes the expected refusal before application construction
+proceeds from the observed outcome, refusal data and executor-call count.
+A control that returns without refusing the deliberately smaller assembly
+is a contradiction, even if no command executor has yet run. Restore the
+coverage check; deleting the original requirement is not a repair. Missing
+markers do not establish this contradiction and receive no such diagnosis.
+The selected diagnostic cannot establish full qualification or authority.

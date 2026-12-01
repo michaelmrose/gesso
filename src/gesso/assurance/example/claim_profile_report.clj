@@ -57,6 +57,27 @@
              :selected-jobs (:selected-jobs row) :repair repair
              :message (str "Claim: " (name requirement) " / " (name id)
                            " is " (name status) ". " repair)}
+      (= :claim-control/missing-operation id)
+      (merge (let [facts (:facts observation)
+                   returned? (and (= :contradicted control-status)
+                                  (= :accepted (:outcome observation))
+                                  (contains? facts :refused) (nil? (:refused facts)))
+                   detail {:declaration-location
+                           {:file "src/gesso/assurance/example/claim_requirements.clj"
+                            :var 'gesso.assurance.example.claim-requirements/surface-declaration
+                            :path [:operation]}
+                           :enforcement-location
+                           {:file "src/gesso/assurance/example/claim_boot.clj"
+                            :var 'gesso.assurance.example.claim-boot/require-original-assembly!}
+                           :expected-effect {:outcome :refused :executor-calls 0}
+                           :observed-effect (when observation
+                                              {:outcome (:outcome observation)
+                                               :refusal (:refused facts)
+                                               :executor-calls (:executor-calls facts)})}]
+               (cond-> detail
+                 returned?
+                 (assoc :message "Claim must not start when the request-claiming operation is absent. The missing-operation control returned instead of refusing application construction."
+                        :repair "Restore the original construction coverage check in require-original-assembly! before activation; do not remove Claim from the requirement inventory. Rerun the requirements job."))))
       target-control?
       (assoc :declared-target (:target-id original-control)
              :observed-target (get-in observation [:facts :reader :wrong-target :observed-target])

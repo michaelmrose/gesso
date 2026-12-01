@@ -17708,3 +17708,35 @@ Actual ZFS/Bubblewrap managed dispatch, interruption, worker-to-clone
 correspondence, independent termination, Chromium and full suite remain
 unqualified. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open. Keep these blockers separate from successful diagnostic replay.
+
+* v3122 — explain a contradicted Claim construction control
+
+Preserve the actual paired requirements observations even when their
+assertions fail. A returned smaller assembly is not an observed refusal;
+unexpected non-ExceptionInfo failures propagate rather than masquerading
+as successful returns. Report the original operation declaration and
+construction enforcement var/file, required boundary and expected effect,
+observed outcome/refusal/executor count, and a business-oriented repair.
+Only an observed contradiction receives the specific missing-refusal
+diagnosis. An absent marker remains unobserved. Passing observations still
+require the original contract and a successful correlated exit. No change
+to the 21-control denominator, production coverage check or authority.
+
+Exact v3121 parent tree b5d917629c8eff27dfa5e438d689c4437865f865.
+OpenJDK 25.0.2, Pacific TZ, offline dev/test basis: 28 tests / 432
+assertions, zero failures/errors, exit 0 in claim-profile-diagnostic-test,
+claim-requirements-test, claim-profile-run-test and claim-profile-compare-test.
+Two independent clean local Git snapshots exercised the original frozen
+requirements selection through execute-job! and the real child JVM, using
+an offline -M:test launcher. Intact: 3 tests / 50 assertions, zero failures
+or errors, exit 0. Separate mutation of the construction refusal guard:
+3 tests / 50 assertions, five expected failures, zero errors, exit 1.
+Actual emitted control and exit records passed the diagnostic replay
+checks: intact control passed; mutant control failed with observed accepted,
+no refusal and zero executor calls; repair and exact source vars present.
+Replay manifest/terminal receipt are fixtures, not managed Shard records.
+The mutation was not published. This is a structural control example, not
+an installed-host startup observation or qualification of downstream
+HumanHelp. ZFS/Bubblewrap managed execution, independent termination,
+Chromium and full suite remain unqualified; 32 O+Q packets and 39 general
+CLM-R2 conditions remain open.

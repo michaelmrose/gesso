@@ -80,7 +80,9 @@
         accepted (:requirements-report prepared)
         smaller (fixture/execution-assembly
                  {:request/cancel (fixture/trusted-operation :request/cancel {:execute! executor})})
-        refused (fixture/error-data #(boot/require-original-assembly! source smaller))
+        refused (try (boot/require-original-assembly! source smaller)
+                     nil
+                     (catch clojure.lang.ExceptionInfo e (ex-data e)))
         facts {:accepted accepted :refused refused :executor-calls (count @calls)}
         original (requirements/describe! source)
         binding (select-keys original [:application-id :source-fingerprint])
@@ -93,8 +95,10 @@
     (is (= requirements/construction-keys (get-in refused [:requirements-report :missing])))
     (is (empty? @calls))
     (is matched?)
-    (when matched?
-      (controls/emit! :claim-job/requirements :claim-control/original-assembly
-                      :boundary/application-preflight :accepted facts)
-      (controls/emit! :claim-job/requirements :claim-control/missing-operation
-                      :boundary/application-preflight :refused facts))))
+    ;; A failed assertion must not erase the observed contradiction. These
+    ;; markers are diagnostic; the independent evaluator still requires a
+    ;; matching contract AND a successful correlated job for a passing gate.
+    (controls/emit! :claim-job/requirements :claim-control/original-assembly
+                    :boundary/application-preflight :accepted facts)
+    (controls/emit! :claim-job/requirements :claim-control/missing-operation
+                    :boundary/application-preflight (if refused :refused :accepted) facts)))
