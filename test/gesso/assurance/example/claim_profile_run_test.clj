@@ -136,9 +136,10 @@
        (spit (io/file dir "jobs.edn") (pr-str m))
        (spit result-file (pr-str ar))
        (emit! (marker r a 0))
-       ;; Exercise actual file ingestion; only the unavailable Shard report
-       ;; subprocess is substituted, not the correlator or marker decoder.
-       (with-redefs [shell/sh (fn [& argv] (swap! calls conj argv) {:exit 1 :out (pr-str report) :err ""})]
+       ;; Exercise actual file ingestion with a synthetic checkout identity
+       ;; and substituted Shard report, not a substituted correlator.
+       (with-redefs [run/revision! (constantly revision)
+                     shell/sh (fn [& argv] (swap! calls conj argv) {:exit 1 :out (pr-str report) :err ""})]
          (let [result (run/collect! r root dir)]
            (is (= :incomplete (:shard-overall result)))
            (is (= :correlated-exit (get-in result [:jobs (:id a) :status])))
@@ -211,7 +212,8 @@
          (doseq [[j receipt] (map vector [a b] receipts)]
            (spit (io/file dir "results" (str (:id j) ".edn")) (pr-str receipt))
            (spit (io/file dir (:log receipt)) (str "GESSO-ASSURANCE-EXECUTION " (pr-str (marker r j 0)) "\n")))
-         (with-redefs [shell/sh (constantly {:exit 0 :out (pr-str report) :err ""})]
+         (with-redefs [run/revision! (constantly revision)
+                       shell/sh (constantly {:exit 0 :out (pr-str report) :err ""})]
            (let [collected (run/collect! r root dir)]
              (is (= :unobserved (status (:control-evaluation collected) negative)))
              (is (= :incomplete (get-in collected [:gate-report :gates negative :status]))))
@@ -591,7 +593,8 @@
            reports (atom [])
            collect (fn [& snapshots]
                      (reset! reports (vec snapshots))
-                     (with-redefs [shell/sh (fn [& _]
+                     (with-redefs [run/revision! (constantly revision)
+                                   shell/sh (fn [& _]
                                              (let [row (first @reports)]
                                                (swap! reports #(if (next %) (subvec % 1) %))
                                                {:exit (if (= :pass (:overall row)) 0 1)
@@ -627,3 +630,90 @@
        (write! b br 0)
        (is (= :report-changed-during-collection
               (reason #(collect report (assoc report :overall :incomplete :unpublished [(:id b)])))))))))
+
+(deftest dispatch-and-collect-recheck-real-checkouts-at-supervisor-boundaries
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [root (str (io/file dir "origin"))
+           workspace (str (io/file dir "worker"))
+           shell! shell/sh
+           git! (fn [cwd & args]
+                  (let [r (apply shell! (concat ["git"] args [:dir cwd]))]
+                    (is (zero? (:exit r)) (:err r))))
+           browser (entrypoint/compile-browser-assembly! (boot/browser-declaration))
+           write-artifact! (fn [cwd text]
+                             (let [path (str (io/file cwd "claim.js"))]
+                               (spit path text)
+                               (build/record-generated-artifact! browser path)))
+           restore! (fn []
+                      (doseq [cwd [root workspace]]
+                        (spit (io/file cwd "tracked") "original")
+                        (write-artifact! cwd "/* original */")))]
+       (.mkdir (io/file root))
+       (git! root "init" "-q")
+       (spit (io/file root "tracked") "original")
+       (spit (io/file root ".gitignore") "*.js\n*.gesso-artifact.edn\n")
+       (git! root "add" ".")
+       (git! root "-c" "user.name=Fixture" "-c" "user.email=fixture@example.invalid" "commit" "-qm" "Fixture")
+       (git! (str dir) "clone" "-q" root workspace)
+       (restore!)
+       (let [r (run/bind-checkout! (selection/freeze! (assoc request :selected-job-ids #{:claim-job/startup}
+                                                            :artifact-path "claim.js")) run-id root)
+             inventory (#'run/expected-inventory r root)
+             m (assoc inventory :format :shard/jobs :version 1 :inventory-sha256 (#'run/inventory-sha256 inventory))
+             job (first (:jobs m)) receipt (receipt m job 0)
+             report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                     :overall :pass :unpublished [] :jobs [receipt]}
+             calls (atom []) mode (atom :stable)
+             process (fn [_ [program action & _]]
+                       (swap! calls conj [program action])
+                       (case action
+                         "enumerate" (when (= :enumerate-dirty @mode)
+                                       (spit (io/file workspace "tracked") "dirty"))
+                         "worker" (when (= :worker-artifact @mode)
+                                    (write-artifact! workspace "/* replacement */"))
+                         nil))
+             run-shell (fn [& args]
+                         (if (= ["shard" "report"] (vec (take 2 args)))
+                           (do (swap! calls conj ["shard" "report"])
+                               (when (= 2 (count (filter #{["shard" "report"]} @calls)))
+                                 (case @mode
+                                   :collect-origin (spit (io/file root "tracked") "dirty")
+                                   :collect-worker (write-artifact! workspace "/* replacement */")
+                                   nil))
+                               {:exit 0 :out (pr-str report) :err ""})
+                           (apply shell! args)))
+             prepare! (fn [basket]
+                        (.mkdir (io/file basket))
+                        (.mkdir (io/file basket "results"))
+                        (.mkdir (io/file basket "logs"))
+                        (spit (io/file basket "jobs.edn") (pr-str m))
+                        (spit (io/file basket "results" (str (:id job) ".edn")) (pr-str receipt))
+                        (spit (io/file basket (:log receipt))
+                              (str "GESSO-ASSURANCE-EXECUTION " (pr-str (marker r job 0)) "\n")))
+             dispatch (fn [scenario]
+                        (restore!) (reset! calls []) (reset! mode scenario)
+                        (let [basket (str (io/file dir (name scenario)))]
+                          (with-redefs [shell/sh run-shell
+                                        run/process! (fn [cwd argv]
+                                                       (process cwd argv)
+                                                       (when (= "enumerate" (second argv)) (prepare! basket)))]
+                            (run/dispatch! r root workspace basket))))]
+         (let [result (dispatch :stable)]
+           (is (= :pass (:shard-overall result)))
+           (is (= {:origin :rechecked :workspace :rechecked
+                   :worker-termination :trusted-stopped-run-premise} (:collection-boundary result))))
+         (is (= :unclean-or-foreign-checkout (reason #(dispatch :enumerate-dirty))))
+         (is (not-any? #{["shard" "worker"]} @calls))
+         (is (= :worker-artifact-mismatch (reason #(dispatch :worker-artifact))))
+         (is (not-any? #{["shard" "report"]} @calls))
+         (is (= :unclean-or-foreign-checkout (reason #(dispatch :collect-origin))))
+         (is (= :worker-artifact-mismatch (reason #(dispatch :collect-worker))))
+         ;; Standalone inspection verifies the origin, not a worker checkout
+         ;; it was never given. A changed origin refuses even stable receipts.
+         (restore!) (reset! mode :stable) (reset! calls [])
+         (with-redefs [shell/sh run-shell]
+           (let [basket (str (io/file dir "stable"))]
+             (is (= :not-observed (get-in (run/collect! r root basket) [:collection-boundary :workspace])))
+             (write-artifact! root "/* replacement */")
+             (is (= :worker-artifact-mismatch (reason #(run/collect! r root basket)))))))))))

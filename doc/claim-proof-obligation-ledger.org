@@ -16209,3 +16209,35 @@ conditions remain open. Next: establish an explicit stopped-run
 collection and dispatch boundary, including current checkout and
 artifact rechecks after supervisor execution, without promoting
 historical diagnostic evidence to admission.
+
+* v3077 — revalidate checkouts around stopped-run collection
+
+Recheck the original revision, wrapper environment and bound artifact in
+both origin and workspace after preflight, enumeration, each returned
+worker invocation and collection. Standalone collection requires a
+current run and matching origin before supervisor report ingestion and
+after evidence evaluation; report a workspace recheck only when dispatch
+actually supplies and rechecks that workspace. Preserve the trusted
+stopped-worker premise rather than infer termination from return or a
+stable report. A dirty checkout or substituted valid artifact/receipt
+pair refuses current evidence. Historical comparison remains a separate
+diagnostic path, not a means to recollect stale evidence as current.
+
+Remote parent v3076 1f6cab465ddde6559abb8c3e5640ab5ae2a4d721, indexed
+parent tree 9845be03025688f89008115b3f64124d6c1627fc matched before edits.
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect:
+claim-profile-{run,retry,compare,jobs,selection}-test, claim-profile-test
+and claim-browser-observation-test: 49 tests / 710 outer assertions,
+zero failures/errors, exit 0. New regression uses two real independent
+Git checkouts, actual recorded browser artifact bytes, receipt and log
+files, and substituted preflight/enumerate/worker/report commands. Stable
+collection passes; dirty workspace after enumeration prevents worker
+execution, changed worker artifact prevents collection, changed origin
+or workspace during collection refuses return, and standalone collection
+rejects changed origin. Earlier synthetic-checkout tests explicitly
+substitute revision observation. Actual HTTP/XTDB fixtures also exercised.
+No actual Shard, fresh compiler, Chromium, exact alias or independent Lean
+qualification. All 21 selected controls remain mapped; all 39 general
+CLM-R2 conditions remain open. Next: bind the collection boundary and
+whole-run supervisor disposition into retry reconstruction so a stored
+attempt cannot silently discard its unsuccessful supervisor result.

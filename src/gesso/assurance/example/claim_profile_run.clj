@@ -351,6 +351,8 @@
    Require a stable report across collection; the operator must still stop
    workers first. This is not a filesystem snapshot or process ownership test."
   [run root run-dir]
+  (require-run! run)
+  (verify-observation! (:binding run) root)
   (let [dir (.getCanonicalFile (io/file run-dir))
         manifest (read-file! (io/file dir "jobs.edn"))
         report (shard-report! root dir manifest)
@@ -386,7 +388,10 @@
     (let [result (assoc (evaluate-attempt! run root {:manifest manifest :receipts receipts
                                                     :exit-markers markers :control-markers control-markers})
                         :shard-overall (:overall report) :shard-unpublished (:unpublished report))]
-      (assoc result :execution-summary (execution-summary run result)))))
+      (verify-observation! (:binding run) root)
+      (assoc result :execution-summary (execution-summary run result)
+             :collection-boundary {:origin :rechecked :workspace :not-observed
+                                   :worker-termination :trusted-stopped-run-premise}))))
 
 (defn- process! [root argv]
   (let [exit (.waitFor (.start (doto (ProcessBuilder. ^java.util.List argv)
@@ -403,24 +408,29 @@
   (let [root (.getCanonicalPath (io/file root))
         workspace (.getCanonicalPath (io/file workspace))
         run-dir (.getCanonicalPath (io/file run-dir))
-        paths (mapv #(.toPath (io/file %)) [root workspace run-dir])]
+        paths (mapv #(.toPath (io/file %)) [root workspace run-dir])
+        verify-checkouts! (fn []
+                            (verify-observation! (:binding run) root)
+                            (verify-observation! (:binding run) workspace))]
     (when (some true? (for [a (range 3) b (range 3) :when (not= a b)]
                         (.startsWith (paths a) (paths b))))
       (reject! :overlapping-dispatch-paths))
     (when (.exists (io/file run-dir)) (reject! :existing-run-directory))
-    (verify-observation! (:binding run) root)
-    (verify-observation! (:binding run) workspace)
+    (verify-checkouts!)
     (let [config (shard-config! run root)
           tmp (Files/createTempFile "gesso-assurance-config-" ".edn" (make-array FileAttribute 0))]
       (try
         (process! root ["bb" "script/gesso_test.clj" "preflight"])
-        (verify-observation! (:binding run) root)
-        (verify-observation! (:binding run) workspace)
+        (verify-checkouts!)
         (spit (.toFile tmp) (pr-str config))
         (process! root ["shard" "enumerate" (str tmp) run-dir])
+        (verify-checkouts!)
         (doseq [lane (sort (keys (:runtimes config)))]
-          (process! root ["shard" "worker" run-dir workspace (name lane)]))
-        (collect! run root run-dir)
+          (process! root ["shard" "worker" run-dir workspace (name lane)])
+          (verify-checkouts!))
+        (let [result (collect! run root run-dir)]
+          (verify-checkouts!)
+          (assoc-in result [:collection-boundary :workspace] :rechecked))
         (finally (Files/deleteIfExists tmp))))))
 
 (defn -main [& [mode arg extra fourth & trailing]]

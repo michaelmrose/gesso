@@ -71,8 +71,16 @@ runtime/vendor, OS/architecture, Clojure version and timezone. If an artifact
 is required, binding verifies the current manifest and actual artifact bytes
 against the adjacent receipt and includes the selected relative path and full
 receipt in the run fingerprint. Dispatch checks both checkouts before and after
-preflight; each job checks its clean Git revision, environment and bound artifact
-before and after its command. No matching exit marker is emitted on mismatch.
+preflight, after enumeration, after each returned worker invocation and after
+collection; each job also checks its clean Git revision, environment and bound
+artifact before and after its command. No matching exit marker is emitted on mismatch.
+A successful supervisor return does not excuse a changed checkout or artifact.
+Standalone collection verifies the current origin before reading the report and
+after evaluating the observations; it cannot recheck a worker checkout it was
+not given. The `:collection-boundary` records origin and workspace rechecks
+separately, and records stopped workers as a trusted premise, not a verified
+termination theorem. Use stored historical reports for historical comparison,
+not a changed checkout to collect an old run as current evidence.
 Missing files and symlinked artifact or receipt paths are refused. Retry retains
 the original artifact binding; a changed build requires a new run. Old run
 bindings must be recreated, not upgraded as current evidence. The collector invokes Shard's
