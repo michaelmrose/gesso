@@ -1,0 +1,101 @@
+(ns gesso.assurance.operational-review-test
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.string :as str]
+            [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-profile-jobs :as strict]
+            [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.assurance.example.claim-release-evidence :as release]
+            [gesso.assurance.operational-acceptance-jobs :as supplement]
+            [gesso.assurance.operational-inventory :as operational]
+            [gesso.assurance.operational-review :as review]))
+
+(defn- inputs [] [(profile/describe!) (strict/jobs) (operational/describe!) (supplement/describe!)])
+(def request {:profile-id profile/profile-id :artifact-path "target/claim.js"
+              :selected-operational-job-ids supplement/required-job-ids})
+
+(defn- source-text [ns]
+  (let [stem (-> (str ns) (str/replace "." "/") (str/replace "-" "_"))]
+    (some (fn [file] (when (.isFile file) (slurp file)))
+          (for [dir ["src" "test" "integration"] ext [".clj" ".cljc" ".cljs"]]
+            (io/file dir (str stem ext))))))
+
+(deftest original-floor-and-actual-scheduled-entrypoints
+  (let [report (apply review/review! (inputs))
+        plan (selection/freeze! request)
+        scheduled (:jobs (selection/shard-config! plan "/checkout/gesso"))]
+    (is (= :reviewed-floor-matched (:status report)))
+    (is (= 12 (count (:required-capabilities report)) (count (:unqualified-capabilities report))))
+    (is (= 32 (count (into #{} (mapcat first) (vals review/capabilities)))))
+    (is (= 21 (count (:required-controls report))))
+    (is (= 10 (count review/negative-boundaries)))
+    (is (= 17 (count scheduled)))
+    (is (= (into (:required-strict-jobs report) (:required-supplement-jobs report))
+           (set (map #(get-in % [:unit :profile-job-id]) scheduled))))
+    (is (= :none (:authority report)))
+    (is (= :not-performed (:qualification report)))
+    ;; Inspect declarations at the reviewed anchors; not a proof that these
+    ;; functions enforce every associated duty or that these jobs ran.
+    (doseq [[id [_ _ entry]] review/capabilities]
+      (let [source (source-text (namespace entry))]
+        (is (some? source) (str id))
+        (is (and source (str/includes? source (str "(defn " (name entry)))) (str entry))))
+    (doseq [{:keys [command unit]} scheduled]
+      (let [id (:profile-job-id unit)
+            [_ ns kind] (or (review/strict-routes id) (review/supplement-routes id))]
+        (if (= :task kind)
+          (is (contains? (:tasks (edn/read-string (slurp "bb.edn"))) (symbol (second command))))
+          (let [source (source-text ns)]
+            (is (some? source) (str ns))
+            (is (and source (str/includes? source (case kind :main "(defn -main" :test-namespace "(deftest "))) (str ns))))))))
+
+(deftest omissions-cannot-reduce-reviewed-denominator
+  (let [[p j o s :as original] (inputs)
+        check (fn [bad section id]
+                (let [result (apply review/review! bad)]
+                  (is (= :blocked (:status result)))
+                  (is (= #{id} (get-in result [:differences section :missing])))
+                  (is (= (select-keys (apply review/review! original) [:required-capabilities :required-controls :required-strict-jobs :required-supplement-jobs])
+                         (select-keys result [:required-capabilities :required-controls :required-strict-jobs :required-supplement-jobs])))))]
+    (doseq [id (keys review/capabilities)]
+      (check [p j (update o :capabilities dissoc id)
+              (-> s (update :required-capabilities disj id) (update :capability-inventory dissoc id))] :capabilities id))
+    (doseq [id (keys (:controls p))]
+      (check [(update p :controls dissoc id) (mapv #(update % :controls disj id) j) o s] :controls id))
+    (doseq [id (keys review/strict-routes)]
+      (check [p (filterv #(not= id (:id %)) j) o s] :strict id))
+    (doseq [id (keys review/supplement-routes)]
+      (check [p j o (update s :jobs dissoc id)] :supplement id))
+    (doseq [id (keys review/negative-boundaries)]
+      (is (= #{id} (get-in (review/review! (assoc-in p [:controls id :kind] :positive) j o s)
+                           [:differences :controls :mismatched]))))
+    (is (= #{:operational-job/claim-browser}
+           (get-in (review/review! p j o (update-in s [:jobs :operational-job/claim-browser :reports] dissoc :unresolved-reload))
+                   [:differences :supplement :mismatched])))
+    (is (= #{:claim-job/browser-framework}
+           (get-in (review/review! p (mapv #(if (= :claim-job/browser-framework (:id %)) (assoc % :command ["true"]) %) j) o s)
+                   [:differences :strict :mismatched])))
+    ;; Coordinated source and crosswalk deletion remains an error in the
+    ;; actual selection path, not only a detached comparison.
+    (let [id :operational/envelope]
+      (with-redefs [operational/describe! (constantly (update o :capabilities dissoc id))
+                    supplement/describe! (constantly (-> s (update :required-capabilities disj id)
+                                                         (update :capability-inventory dissoc id)))]
+        (let [error (try (selection/freeze! request) nil (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+          (is (= ::review/inventory-drift (:error/type error)))
+          (is (= #{id} (get-in error [:report :differences :capabilities :missing]))))))))
+
+(deftest selected-release-gates-cannot-be-rebuilt-without-refusal
+  (let [specs @#'release/specifications
+        gate-ids (into #{} (map first) (mapcat val review/release-gates))]
+    (is (= 5 (count gate-ids)))
+    (is (= gate-ids (:gates (#'release/inventory))))
+    (doseq [[phase rows] specs row rows]
+      (with-redefs-fn {#'release/specifications (assoc specs phase (filterv #(not= row %) rows))}
+        (fn []
+          (let [error (try (#'release/inventory) nil (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+            (is (= ::review/inventory-drift (:error/type error)))
+            (is (= review/release-gates (:required error)))))))
+    (with-redefs-fn {#'release/specifications (assoc-in specs [:completion 1 4] nil)}
+      #(is (thrown? clojure.lang.ExceptionInfo (#'release/inventory))))))

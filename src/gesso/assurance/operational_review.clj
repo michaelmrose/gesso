@@ -1,0 +1,143 @@
+(ns gesso.assurance.operational-review
+  "Independent reviewed floor for Profile O, not an exhaustive census or a
+   release credential. Never derive this floor from the routes being reviewed."
+  (:require [clojure.set :as set]))
+
+;; Original O intent and the v2319 O+Q crosswalk (see single-node-projected-work.md).
+(def capabilities
+  {:operational/rules [#{1 3 5} :rule-admission 'gesso.assurance.rule/check-rule!]
+   :operational/construction [#{11 19 30} :application-preflight 'gesso.live.application-preflight/check-application-assembly]
+   :operational/authority [#{10 14 15} :command-and-writer-admission 'gesso.live.outbox.writer-policy/build-policy!]
+   :operational/commit-recovery [#{12 17 27} :transaction-and-recovery 'gesso.live.outbox.http-recovery/prepare!]
+   :operational/browser [#{21 22 23 24} :browser-effect-adoption 'gesso.live.browser.choreo/start-plan!]
+   :operational/live [#{26 28 29} :publication-and-acquisition 'gesso.live.outbox.acquisition/acquire-pending!]
+   :operational/host [#{8 9 31} :installed-host-activation 'gesso.live.outbox.host/start!]
+   :operational/acceptance [#{34} :installed-application-acceptance 'gesso.assurance.example.reservation-assembly/prepare!]
+   :operational/release [#{35 36 37 38 39} :release-decision 'gesso.assurance.release.decision/assess!]
+   :operational/execution [#{59 61} :assurance-cli-and-supervisor 'gesso.assurance.example.claim-profile-run/managed-inventory!]
+   :operational/envelope [#{60} :operational-envelope 'gesso.live.outbox.delivery/dispatch-acquired!]
+   :operational/build [#{62} :build-and-release-applicability 'gesso.live.browser.build/build-application-artifact!]})
+
+;; Actual selected entry routes and control ownership, reviewed separately
+;; from the scheduler. Artifact placeholder stays symbolic at this boundary.
+(def strict-routes
+  {:claim-job/requirements [:jvm 'gesso.assurance.example.claim-requirements-test :test-namespace #{:claim-control/original-assembly :claim-control/missing-operation}]
+   :claim-job/subject-admission [:jvm 'gesso.assurance.example.shared-admission-boundary-test :test-namespace #{:claim-control/current-subject :claim-control/crossed-handle}]
+   :claim-job/physical [:jvm 'gesso.live.outbox.claim-physical-test :test-namespace #{:claim-control/authorized-command :claim-control/reader-write :claim-control/wrong-scope}]
+   :claim-job/commands [:jvm 'gesso.assurance.reference-mapped-host-claim-command-test :test-namespace #{:claim-control/winning-claim :claim-control/losing-claim :claim-control/response-loss-recovery}]
+   :claim-job/conflicting-replay [:jvm 'gesso.assurance.reference-mapped-host-command-transport-test :test-namespace #{:claim-control/conflicting-replay}]
+   :claim-job/static [:typed 'gesso.assurance.example.claim-static-check :main #{:claim-control/typed-source :claim-control/typed-invalid-source}]
+   :claim-job/bounded [:formal 'gesso.assurance.example.claim-bounded-recife-test :test-namespace #{:claim-control/bounded-original :claim-control/mutated-guard}]
+   :claim-job/aleph [:aleph 'gesso.assurance.example.claim-aleph-check :main #{:claim-control/aleph-delivery}]
+   :claim-job/browser-matrix [:chromium 'gesso.assurance.example.claim-browser-observation :main #{:claim-control/strict-browser-settlement :claim-control/explicit-refresh :claim-control/wrong-target}]
+   :claim-job/browser-framework [:chromium 'gesso.live.browser.chromium-integration :task #{}]
+   :claim-job/startup [:jvm 'gesso.assurance.example.claim-qualification :main #{:claim-control/current-installation :claim-control/wrong-initializer}]})
+
+(def negative-boundaries
+  {:claim-control/missing-operation :boundary/application-preflight
+   :claim-control/crossed-handle :boundary/subject-admission
+   :claim-control/reader-write :boundary/http-admission
+   :claim-control/losing-claim :boundary/transaction
+   :claim-control/conflicting-replay :boundary/command-admission
+   :claim-control/wrong-scope :boundary/live-acquisition
+   :claim-control/wrong-target :boundary/browser-adoption
+   :claim-control/typed-invalid-source :boundary/static-checker
+   :claim-control/mutated-guard :boundary/model-checker
+   :claim-control/wrong-initializer :boundary/pre-traffic-check})
+
+(def supplement-routes
+  {:operational-job/claim-orders [:jvm "gesso.assurance.operational-replay-inventory-test" :test-namespace #{:helper-1 :helper-2}]
+   :operational-job/claim-acquisition [:jvm "gesso.assurance.operational-acquisition-inventory-test" :test-namespace #{:reader :reconnect}]
+   :operational-job/reservation-installed [:jvm "gesso.assurance.example.reservation-installed-test" :test-namespace #{:lifecycle}]
+   :operational-job/claim-recovery [:jvm "gesso.assurance.operational-recovery-inventory-test" :test-namespace #{:recovery}]
+   :operational-job/portable-rules [:node "gesso.assurance.operational-portable-rule-job" :main #{:portable :build-inputs}]
+   :operational-job/claim-browser [:chromium "gesso.assurance.operational-claim-browser-job" :main #{:browser :pending-reload :unresolved-reload :reservation-browser :build-inputs}]})
+
+(defn- strict-command [id [lane ns entry]]
+  (case entry
+    :test-namespace ["clojure" (if (= :formal lane) "-M:test:formal" "-M:test") "-n" (str ns)]
+    :task ["bb" "test:browser:integration"]
+    :main (case id
+            :claim-job/static ["clojure" "-M:typed" "-m" (str ns)]
+            :claim-job/aleph ["clojure" "-M:aleph-integration" "-m" (str ns)]
+            :claim-job/browser-matrix ["clojure" "-M:outbox-browser" "-m" (str ns) :claim-artifact-path "matrix"]
+            :claim-job/startup ["clojure" "-M:outbox-browser" "-m" (str ns) :claim-artifact-path])))
+
+(defn- supplement-command [id [_ ns entry]]
+  (case entry
+    :test-namespace ["clojure" "-M:test" "-n" ns]
+    :main ["clojure" (case id :operational-job/portable-rules "-M:dev:portable-rule-job"
+                          :operational-job/claim-browser "-M:dev:outbox-browser") "-m" ns]))
+
+(defn- difference [required offered matches?]
+  (let [r (set (keys required)) o (set (keys offered))]
+    {:missing (set/difference r o) :unexpected (set/difference o r)
+     :mismatched (into #{} (remove #(matches? % (required %) (offered %))) (set/intersection r o))}))
+
+(defn review!
+  "Compare full original descriptions, never a requested subset. A matching
+   floor retains open capability duties; it is not execution evidence."
+  [profile strict operational supplemental]
+  (let [controls (into #{} (mapcat #(nth % 3)) (vals strict-routes))
+        strict-by-id (into {} (map (juxt :id identity)) strict)
+        diffs {:capabilities (difference capabilities (:capabilities operational)
+                               (fn [_ [packets boundary _] row]
+                                 (and (= packets (:packets row)) (= boundary (:boundary row))
+                                      (every? #(and (string? %) (seq %)) ((juxt :positive :negative :limit) row)))))
+               :controls (difference (zipmap controls (repeat true)) (:controls profile)
+                           (fn [id _ row]
+                             (if-let [boundary (negative-boundaries id)]
+                               (and (= :negative (:kind row)) (= boundary (:expected-boundary row)))
+                               (and (= :positive (:kind row)) (nil? (:expected-boundary row))))))
+               :strict (difference strict-routes strict-by-id
+                         (fn [id expected row]
+                           (and (= expected ((juxt :lane :namespace :entry :controls) row))
+                                (= (strict-command id expected) (:command row))
+                                (= (contains? #{:claim-job/browser-matrix :claim-job/startup} id)
+                                   (true? (:artifact-required? row)))
+                                (= (if (= :claim-job/browser-framework id) #{:claim-control/wrong-target} #{})
+                                   (:supporting-controls row)))))
+               :supplement (difference supplement-routes (:jobs supplemental)
+                             (fn [id expected row]
+                               (and (= expected [(:lane row) (:namespace row) (get row :entry :test-namespace)
+                                                 (set (keys (:reports row)))])
+                                    (= (supplement-command id expected)
+                                       (if (= :main (nth expected 2)) (:command row)
+                                         (get row :command (supplement-command id expected)))))))}
+        crosswalk-current? (and (= (set (keys capabilities)) (set (keys (:capability-inventory supplemental))))
+                                (every? (fn [[id row]]
+                                          (and (= (get-in operational [:capabilities id]) (:original row))
+                                               (set? (:remaining row)) (seq (:remaining row))))
+                                        (:capability-inventory supplemental)))
+        matched? (and crosswalk-current? (= (count strict) (count strict-by-id))
+                      (= (set (keys capabilities)) (:required-capabilities supplemental))
+                      (every? empty? (mapcat vals (vals diffs))))]
+    {:status (if matched? :reviewed-floor-matched :blocked)
+     :differences diffs :crosswalk-current? (boolean crosswalk-current?)
+     :duplicate-strict-jobs? (not= (count strict) (count strict-by-id))
+     :required-capabilities (set (keys capabilities)) :required-controls controls
+     :required-strict-jobs (set (keys strict-routes)) :required-supplement-jobs (set (keys supplement-routes))
+     :unqualified-capabilities (set (keys capabilities)) :authority :none :qualification :not-performed}))
+
+(defn require-original! [profile strict operational supplemental]
+  (let [report (review! profile strict operational supplemental)]
+    (when-not (= :reviewed-floor-matched (:status report))
+      (throw (ex-info "Operational reviewed requirement floor does not match."
+                      {:error/type ::inventory-drift :report report})))
+    report))
+
+;; The selected release probe is not the full Operational release contract.
+;; Its five original gates still must not disappear through intent rebuilding.
+(def release-gates
+  {:candidate [[:release-check/current-profile-candidate :release-requirement/candidate :positive :qualification nil]]
+   :installation [[:release-check/installed-correspondence :release-requirement/installation :positive :physical nil]]
+   :activation [[:release-check/activated-boundary :release-requirement/activation :positive :runtime nil]]
+   :completion [[:release-check/required-behavior :release-requirement/completion :positive :product nil]
+                [:release-check/forbidden-effect-refusal :release-requirement/completion :negative :physical :boundary/http-admission]]})
+
+(defn require-release! [specifications]
+  (when-not (= release-gates specifications)
+    (throw (ex-info "Selected release gate floor does not match."
+                    {:error/type ::inventory-drift
+                     :required release-gates :offered specifications})))
+  specifications)

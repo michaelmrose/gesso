@@ -17994,3 +17994,37 @@ Tracked runtime restored to parent bytes after build. No production
 source changes, reduced denominator or release authority. All 32 O+Q
 packets and 39 general CLM-R2 conditions remain open. Review original
 Operational requirements independently in the next revision.
+
+* v3131 — preserve the independently reviewed Operational floor
+
+Cross-check the original Profile O intent and 32 historical O+Q packet
+references against twelve capability groups and concrete source anchors.
+Add an independent floor of eleven strict jobs, 21 controls (including
+all ten negative boundaries), six supplemental jobs and five selected
+release gates. Check route identity, lane, command, artifact requirements,
+control ownership, support-only job and supplemental report roles. Check
+that the full capability crosswalk remains present with residual duties.
+Enforce the floor at supplemental selection before plan freezing, not by
+changing a requested subset into a smaller original inventory. Enforce the
+five original release specifications before constructing the selected
+release intent. Reconcile all 17 scheduled IDs with actual source and
+Babashka task declarations. Remove each of the 50 capabilities, controls
+and jobs in turn, reclassify each negative control, remove each of five
+release gates, and challenge browser recovery report and support-job
+command omissions. A coordinated capability/crosswalk deletion fails
+actual selection. Existing legitimate narrow selection remains diagnostic.
+
+Exact v3130 indexed parent tree 38626d9e2fc017f47e547d31b8fefb7e2d0607aa.
+OpenJDK 25.0.2, Pacific TZ, supplied ordinary dev/test classpath plus
+integration source path. Initial combined merged-classpath invocation
+hit a 180-second limit with no final summary; isolated earlier audit
+passed 2 tests / 230 assertions. Final Cognitect run: operational-review-test,
+claim-profile-selection-test, operational-acceptance-jobs-test: 7 tests /
+999 assertions, zero failures or errors, exit 0. Ordinary JVM inventory
+now discovers 589 namespace jobs, including the new audit. These are
+structural source and scheduling regressions, not managed job execution.
+The floor is a reviewed minimum, not an exhaustive independent semantic
+census or proof of every residual duty; release, execution and envelope
+still have no selected supplemental job links. No production release
+credential, installation authority or physical writer isolation established.
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open.

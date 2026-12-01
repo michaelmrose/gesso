@@ -3,7 +3,8 @@
    Installation and activation require explicit owned host probes."
   (:require [gesso.assurance.example.claim-candidate-evidence :as candidate]
             [gesso.assurance.example.claim-boot :as boot]
-            [gesso.assurance.release.decision :as decision]))
+            [gesso.assurance.release.decision :as decision]
+            [gesso.assurance.operational-review :as review]))
 
 ;; Fixed selected scope, independent of observed results. The candidate gate
 ;; consumes the full original profile inventory, not a smaller replacement.
@@ -23,6 +24,7 @@
     :claim-premise/discrete-checkout-observations})
 
 (defn- inventory []
+  (review/require-release! specifications)
   {:capabilities #{capability}
    :requirements (into #{} (map second) (mapcat val specifications))
    :gates (into #{} (map first) (mapcat val specifications))})

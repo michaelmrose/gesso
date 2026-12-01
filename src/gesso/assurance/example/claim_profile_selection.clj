@@ -7,6 +7,8 @@
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-jobs :as jobs]
             [gesso.assurance.operational-acceptance-jobs :as operational]
+            [gesso.assurance.operational-inventory :as operational-inventory]
+            [gesso.assurance.operational-review :as review]
             [clojure.set :as set]
             [gesso.assurance.subject :as subject])
   (:import [java.io PushbackReader]))
@@ -44,6 +46,9 @@
     (let [request {:profile-id profile/profile-id :selected-job-ids ids
                    :observers observers :artifact-path artifact}
           original (when supplement? (operational/describe!))
+          _ (when original
+              (review/require-original! selected (jobs/jobs)
+                                        (operational-inventory/describe!) original))
           request (cond-> request original (assoc :selected-operational-job-ids supplemental))
           selected (cond-> selected
                      original (assoc :operational-supplement
