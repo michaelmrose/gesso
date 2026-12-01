@@ -1,6 +1,8 @@
 (ns gesso.assurance.example.reservation-installed-test
-  "Selected installed HTTP/XTDB lifecycle; no browser execution or certificate."
+  "Selected installed HTTP/XTDB lifecycle and opt-in physical browser fixture."
   (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [gesso.http :as http]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [clojure.xml :as xml]
@@ -34,6 +36,35 @@
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
            [java.nio.charset StandardCharsets]
            [java.time Duration]))
+
+(def ^:dynamic *browser-artifact* nil)
+(def ^:dynamic *browser-observe!* nil)
+
+(defn- browser-shell [compiled inputs artifact]
+  (let [assets {"/reservation-assets/htmx.js" (slurp (io/resource "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"))
+                "/reservation-assets/sse.js" (slurp (io/resource "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js"))
+                "/reservation-assets/runtime.js" (slurp artifact :encoding "UTF-8")}
+        {:keys [fragment fragment-route stream-route]} reservation/surface]
+    (fn [ctx]
+      (cond
+        (and (= :get (:request-method ctx)) (contains? assets (:uri ctx)))
+        {:status 200 :headers {"content-type" "text/javascript; charset=utf-8" "cache-control" "no-store"}
+         :body (get assets (:uri ctx))}
+        (and (= :get (:request-method ctx)) (= "/reservation-observer" (:uri ctx)))
+        (if ((:authorized? inputs) ctx "s1")
+          (let [node ((:render inputs) ((:query inputs) ctx "s1"))
+                panel (live/model-fragment-panel compiled fragment "s1"
+                        {:fragment-url (str fragment-route "?scope=s1")
+                         :stream-url (str stream-route "?scope=s1") :event "live-update"})]
+            (assoc-in (http/html-response
+                       [:html [:head [:meta {:charset "utf-8"}] [:title "Reservation example"] [:link {:rel "icon" :href "data:,"}]]
+                        [:body (assoc panel 3 node)
+                         [:script {:src "/reservation-assets/htmx.js"}]
+                         [:script {:src "/reservation-assets/sse.js"}]
+                         (ui/live-script {:src "/reservation-assets/runtime.js"})]])
+                      [:headers "cache-control"] "no-store"))
+          {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})
+        :else {:status 404 :body "Not found"}))))
 
 (defn- read-slot! [ctx id]
   (let [{:keys [rows basis]} (frontier/q-with-basis! ctx
@@ -80,7 +111,7 @@
    (fn [{:keys [source issue! revoke!]}]
      (fixture/with-temp-dir
       (fn [dir]
-        (let [slot "s1" calls (atom []) refusals (atom []) caps (atom nil) samples (atom []) reads (atom []) publications (atom []) acquisition-report (atom nil)
+        (let [slot "s1" calls (atom []) admissions (atom []) refusals (atom []) caps (atom nil) samples (atom []) reads (atom []) publications (atom []) acquisition-report (atom nil)
               writer (issue! :actor/writer) reader (issue! :actor/reader)
               revoked (issue! :actor/reader) _ (revoke! (:session-id revoked))
               original (reservation/describe!)
@@ -133,8 +164,8 @@
                                         (keep #(view/operation-control ctx % observed) (:operation-ids original)))))}
               {:keys [backbone capabilities]} (reservation/prepare-backbone! inputs)
               _ (reset! caps capabilities)
-              artifact (fixture/child-path dir "reservation.js")
-              _ (fixture/record-artifact! backbone artifact)
+              artifact (or *browser-artifact* (fixture/child-path dir "reservation.js"))
+              _ (when-not *browser-artifact* (fixture/record-artifact! backbone artifact))
               ;; A downstream author edits one named rule, not the framework.
               ;; Refuse before starting a host, then restore the integer literal.
               broken (assoc-in catalog [:invariants :slot/at-most-one-claim :expression 2 1] "1")
@@ -152,8 +183,8 @@
               _ (is (some-> rejected ex-message (.contains ":slot/at-most-one-claim")))
               _ (is (some-> (:repair (ex-data rejected)) (.contains "integer operands")))
               _ (is (empty? @calls))
-              {:keys [assembly]} (reservation/prepare! (assoc inputs :artifact-path artifact))
-              delegate (constantly {:status 404 :body "Not found"})
+              {:keys [assembly compiled]} (reservation/prepare! (assoc inputs :artifact-path artifact))
+              delegate (browser-shell compiled inputs artifact)
               install (atom nil) seeds (atom 0)
               resolve-id (fn [ctx _] (when (= "scope=s1" (:query-string ctx)) slot))
               config {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
@@ -168,7 +199,13 @@
                                                     row (:row (read-slot! (:ctx result) slot))]
                                                 (swap! samples conj (writer-sample writers/bootstrap result nil row))
                                                 (= :committed (:commit/status result)))))
-                      :http-jdk {} :assembled-operations {:authorize-request? allowed?}
+                      :http-jdk {} :assembled-operations
+                      {:authorize-request?
+                       (fn [ctx]
+                         (let [principal (who ctx)
+                               command (protocol/wire->command (edn/read-string (get-in ctx [:form-params transport/command-parameter])))]
+                           (swap! admissions conj {:principal principal :path (:uri ctx) :command command})
+                           (= :actor/writer principal)))}
                       :assembled-fragments {:resolve-id resolve-id}
                       :assembled-sse {:resolve-id resolve-id :sse-options {:keepalive-ms 50}
                                       :session-authorized? #(contains? #{:actor/writer :actor/reader} (who %))}}
@@ -227,7 +264,24 @@
             (is (= :not-issued (:certificate @install)))
             (is (= :unobserved (:host (inventory/observe-reservation! (with-meta system {:copy true}) assembly delegate))))
             (is (= :unobserved (:host (inventory/observe-reservation! system assembly (constantly nil)))))
-            (let [initial (read-slot! ctx slot)]
+            (let [writer-page (send! writer "/reservation-observer" nil)
+                  reader-page (send! reader "/reservation-observer" nil)
+                  denied-page (send! revoked "/reservation-observer" nil)
+                  asset (send! writer "/reservation-assets/runtime.js" nil)]
+              (is (= 200 (.statusCode writer-page) (.statusCode reader-page) (.statusCode asset)))
+              (is (= 403 (.statusCode denied-page)))
+              (is (.contains (.body writer-page) "hx-post="))
+              (is (not (.contains (.body reader-page) "hx-post=")))
+              (is (= (slurp artifact :encoding "UTF-8") (.body asset))))
+            (if *browser-observe!*
+              (*browser-observe!*
+               {:base base :artifact artifact :writer writer :reader reader
+                :subscriptions subscriptions :admissions! #(deref admissions)
+                :cut! (fn [] {:row (:row (read-slot! ctx slot))
+                              :history (domain-history ctx) :intents (intent-ids ctx)
+                              :calls @calls :refusals @refusals})
+                :writer-report! #(writers/observe! system assembly delegate slot @samples)})
+              (let [initial (read-slot! ctx slot)]
               (is (= :available (get-in initial [:state :slot/status])))
               ;; Writer is admitted, but the current business prestate refuses Release.
               (let [history (domain-history ctx) intents (intent-ids ctx)
@@ -336,6 +390,9 @@
                 (is (= 0 (get-in final [:row :claims])))
                 (is (= "preserved" (get-in final [:row :audit-tag])))
                 (is (= [:slot/release :slot/reserve :slot/release] @calls))
+                (is (= [[:actor/writer :slot/release] [:actor/writer :slot/reserve]
+                        [:actor/reader :slot/release] [:actor/writer :slot/release]]
+                       (mapv (fn [a] [(:principal a) (get-in a [:command :operation])]) @admissions)))
                 (is (= 2 (count (intent-ids ctx)))))
               (let [observe #(writers/observe! system assembly delegate slot %)
                     required #{writers/bootstrap :slot/reserve :slot/release}
@@ -392,7 +449,7 @@
                   (is (= #{:operational-job/reservation-installed}
                          (:mismatched-jobs (jobs/review! {:operational-job/reservation-installed
                                                         {:lifecycle {:writer extra :acquisition @acquisition-report}}}))))
-                  (is (= :not-established (:complete-writer-coverage extra))))))
+                  (is (= :not-established (:complete-writer-coverage extra)))))))
             (finally (host/stop! system)))
           (let [retired (inventory/observe-reservation! system assembly delegate)]
             (is (= :unobserved (:host retired)))

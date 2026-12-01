@@ -17428,3 +17428,45 @@ or full-suite qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next: the original v3113 roadmap objective,
 installed Reservation Reserve/Release and reader-only attempted write in
 Chromium with a freshly built runtime.
+
+* v3114 — require installed Reservation browser lifecycle
+
+Reuse the source-owned Reservation assembly and installed HTTP/XTDB
+fixture for an explicit fresh advanced browser lane. Serve the selected
+artifact and the original authorized fragment through a managed Live
+panel. The example realization renders provisional pending state and
+requests ordinary authoritative acquisition; it does not grant authority.
+Require separate writer and reader browser contexts, exact served runtime
+bytes, both subscriptions, actual Reserve/Release POSTs and matching
+settlements, and canonical adoption by both pages. While reserved, the
+reader's page-associated request context attempts Release with its own
+session cookie and CSRF token. Match the actual authenticated principal,
+route and command at the installed request gate, generic 403 refusal,
+and unchanged domain history, rows, intent identities and executor calls.
+Compare the exact bootstrap and two persisted version transitions with
+the existing retained-writer inventory. Require the Reservation report
+in the original mandatory Chromium job; retain existing qualification
+deficits. Synthetic reports only exercise comparator rejection and never
+emit physical browser evidence. No general browser refinement, authority
+or complete writer coverage is established.
+
+Remote parent v3113 ed9c5d5b4a47ab56e1ebb06481253a8a957c38c3, indexed
+parent tree 7afb7a32138d88ccf4c2fc6c45e4bd2614b23a9c matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Fresh advanced
+Reservation build passed, SHA-256
+aecd2ec267009188deefaa916ec121a5ad0f0af73b0a2efbd596c02389c9b8ea.
+Cognitect claim-browser-observation-test, reservation-installed-test,
+reservation-view-test, operational-acceptance-jobs-test,
+operational-execution-plan-test and operational-reservation-browser-
+inventory-test: 20 tests / 1216 assertions, zero failures/errors, exit 0.
+After adding authenticated gate observations, reran the same set except
+claim-browser-observation-test: 12 tests / 1037 assertions, zero
+failures/errors, exit 0. These sets overlap; counts are not additive.
+Direct final Reservation Chromium run with the freshly built and verified
+artifact: 1 test / 34 assertions, zero failures, one error, exit 1;
+ERR_BLOCKED_BY_ADMINISTRATOR at initial navigation. No physical browser
+credit, managed Ygg, exact-alias or full-suite qualification. All 32 O+Q
+packets and 39 general CLM-R2 conditions remain open. Next: the original
+v3114 roadmap objective, interrupted delivery, interest retirement and
+subsequent authorized reacquisition, with browser adoption unknown until
+observed.

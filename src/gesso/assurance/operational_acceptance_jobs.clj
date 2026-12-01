@@ -8,6 +8,7 @@
             [gesso.assurance.operational-inventory :as operational]
             [gesso.assurance.operational-portable-rules :as portable]
             [gesso.assurance.operational-browser-inventory :as browser]
+            [gesso.assurance.operational-reservation-browser-inventory :as reservation-browser]
             [gesso.assurance.operational-recovery-inventory :as recovery]
             [gesso.assurance.subject :as subject]))
 
@@ -36,7 +37,7 @@
     :remaining #{:complete-recovery-coverage :unresolved-command-browser-recovery}}
    :operational/browser
    {:jobs #{browser/job-id}
-    :selected "Selected Chromium competition, wrong-target refusal, held command, settled reload, unresolved recovery histories, selected reader continuity, successive Refresh and obsolete target refusal with current acquisition."
+    :selected "Selected Chromium competition, wrong-target refusal, held command, settled reload, unresolved recovery histories, selected reader continuity, successive Refresh and obsolete target refusal with current acquisition, and the installed Reservation lifecycle with reader refusal."
     :remaining #{:unresolved-command-reload :full-continuity :obsolete-effect-refusal :reservation-browser}}
    :operational/live
    {:jobs #{:operational-job/claim-acquisition :operational-job/reservation-installed}
@@ -129,7 +130,8 @@
                :lane :chromium :artifact :fresh-advanced :entry :main
                :command ["clojure" "-M:dev:outbox-browser" "-m" "gesso.assurance.operational-claim-browser-job"]
                :reports {:browser (browser/required-report) :pending-reload (browser/pending-required-report)
-                         :unresolved-reload (browser/unresolved-required-report)}}
+                         :unresolved-reload (browser/unresolved-required-report)
+                         :reservation-browser (reservation-browser/required-report)}}
               portable/job-id
               {:namespace "gesso.assurance.operational-portable-rule-job"
                :lane :node :artifact :fresh-node :entry :main

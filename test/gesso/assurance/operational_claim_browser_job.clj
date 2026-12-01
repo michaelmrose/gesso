@@ -1,9 +1,10 @@
 (ns gesso.assurance.operational-claim-browser-job
-  "Fresh advanced Claim build followed by actual installed Chromium matrix.
+  "Fresh advanced Claim and Reservation builds followed by installed Chromium observations.
    The ordinary JVM suite never launches this explicit job."
   (:require [clojure.java.io :as io]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-browser-observation :as browser]
+            [gesso.assurance.example.reservation-browser-observation :as reservation-browser]
             [gesso.assurance.operational-browser-inventory :as contract]
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.live.browser.build :as build]
@@ -28,7 +29,9 @@
             committed (browser/run-observation! path "unresolved-reload")
             missing (browser/run-observation! path "missing-reload")
             unresolved (contract/compare-unresolved! built (verify!) committed missing)
-            reports {:browser report :pending-reload held :unresolved-reload unresolved}]
+            reservation (reservation-browser/build-and-execute!)
+            reports {:browser report :pending-reload held :unresolved-reload unresolved
+                     :reservation-browser reservation}]
         (observation/emit! contract/job-id reports)
         reports)
       (finally

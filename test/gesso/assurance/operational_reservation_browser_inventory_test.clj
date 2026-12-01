@@ -1,0 +1,83 @@
+(ns gesso.assurance.operational-reservation-browser-inventory-test
+  (:require [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.physical-single-node-proving :as physical]
+            [gesso.assurance.example.reservation-assembly :as reservation]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-reservation-browser-inventory :as inventory]
+            [gesso.assurance.operational-reservation-writer-inventory :as writers]
+            [gesso.choreo.identity :as identity]
+            [gesso.live.application-preflight.fixture :as fixture]
+            [gesso.live.browser.build :as build]
+            [gesso.live.browser.entrypoint :as entrypoint]
+            [gesso.live.optimistic.protocol :as protocol]))
+
+(defn- synthetic-facts [receipt]
+  ;; Comparator unit inputs only. No browser run and no emission of evidence.
+  (let [initial (physical/initial-document "s1")
+        reserved (assoc initial :status "reserved" :claims 1 :revision 1 :updated-at "v1494-revision-1")
+        released (assoc initial :revision 2 :updated-at "v1494-revision-2")
+        cut (fn [row calls intents] {:row row :calls calls :intents intents :refusals [] :history {row 1}})
+        snapshot (fn [status operation] {:status status :controls (if operation [(name operation)] []) :active 0})
+        command (fn [op suffix] (protocol/command {:operation op :arguments {:slot-id "s1"}
+                            :command-id (identity/command-id (str "command-" suffix))
+                            :execution-id (identity/execution-id (str "execution-" suffix))
+                            :observed-basis {:tx-id 42 :system-time "2026-09-08T00:00:01Z"}}))
+        action (fn [c] (assoc (select-keys c [:operation :arguments :observed-basis]) :plan-key (:operation c) :target-id "reservation-slot-s1"))
+        transition (fn [c row next-op]
+                     {:command c :action (action c)
+                      :settlement (protocol/settlement (merge (select-keys c [:command-id :execution-id])
+                                     {:resolution :confirmed :outcome (:operation c)
+                                      :authoritative (protocol/authoritative {:presence :present :basis (:observed-basis c)
+                                                                             :projection (physical/physical->abstract row)})}))
+                      :http-status 200 :posts 1 :responses 1 :csrf-matches? true
+                      :writer (snapshot (:status row) next-op) :reader (snapshot (:status row) nil)})
+        reserve (command :slot/reserve "reserve") release (command :slot/release "release") denied (command :slot/release "reader")
+        page (fn [role operation] {:role role :status 200 :asset-statuses [200] :asset-matches? true :snapshot (snapshot "available" operation)})
+        required #{writers/bootstrap :slot/reserve :slot/release}
+        middle (cut reserved [:slot/reserve] #{:reserve})]
+    {:passed? true :receipt receipt :pages [(page :writer :slot/reserve) (page :reader nil)] :subscriptions 2
+     :cuts [(cut initial [] #{}) middle middle (cut released [:slot/reserve :slot/release] #{:reserve :release})]
+     :transitions [(transition reserve reserved :slot/release) (transition release released :slot/reserve)]
+     :denied {:command denied :action (action denied) :status 403 :body "Command request not admitted." :cache-control "no-store" :reader (snapshot "reserved" nil)}
+     :admissions (mapv (fn [principal c] {:principal principal :command c
+                                         :path (get-in (reservation/describe!) [:routes (:operation c) :path])})
+                       [:actor/writer :actor/reader :actor/writer] [reserve denied release])
+     :writer-report {:source-fingerprint (:source-fingerprint (reservation/describe!)) :required-writers required :observed-writers required
+                     :missing-writers #{} :unmatched-sample-indices #{} :retained-snapshot :observed :unmatched-version-times 0}}))
+
+(deftest reservation-browser-report-requires-the-complete-lifecycle
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [path (fixture/child-path dir "synthetic.js")
+           _ (spit path "/* comparator only */")
+           receipt (build/record-generated-artifact! (entrypoint/compile-browser-assembly! (reservation/browser-declaration)) path)
+           facts (synthetic-facts receipt)
+           compare! #(inventory/compare! receipt receipt %)
+           report (compare! facts)
+           job :operational-job/claim-browser
+           reports (assoc (get-in (jobs/describe!) [:jobs job :reports]) :reservation-browser report)]
+       (is (= (inventory/required-report) (dissoc report :artifact)))
+       (is (= #{job} (:matched-jobs (jobs/review! {job reports}))))
+       (is (= #{job} (:mismatched-jobs (jobs/review! {job (dissoc reports :reservation-browser)}))))
+       (doseq [bad [(assoc facts :passed? false)
+                    (assoc facts :receipt {})
+                    (assoc-in facts [:pages 1 :asset-matches?] false)
+                    (assoc-in facts [:pages 1 :snapshot :controls] ["reserve"])
+                    (assoc facts :subscriptions 1)
+                    (update facts :transitions pop)
+                    (assoc-in facts [:transitions 0 :responses] 2)
+                    (assoc-in facts [:transitions 1 :settlement :execution-id] (identity/execution-id "foreign"))
+                    (assoc-in facts [:transitions 1 :reader :status] "reserved")
+                    (assoc-in facts [:transitions 1 :action :target-id] "foreign")
+                    (assoc-in facts [:cuts 3 :row :claims] 1)
+                    (assoc-in facts [:cuts 2 :history] {})
+                    (assoc-in facts [:cuts 2 :calls] [:slot/reserve :slot/release])
+                    (assoc-in facts [:cuts 2 :intents] #{:foreign})
+                    (assoc-in facts [:denied :status] 200)
+                    (assoc-in facts [:admissions 1 :principal] nil)
+                    (assoc-in facts [:admissions 1 :command] {})
+                    (assoc-in facts [:denied :action :arguments] {})
+                    (assoc-in facts [:denied :body] "outcome disclosed")
+                    (assoc-in facts [:writer-report :unmatched-version-times] 1)
+                    (assoc-in facts [:writer-report :observed-writers] #{:slot/reserve})]]
+         (is (thrown? clojure.lang.ExceptionInfo (compare! bad))))))))
