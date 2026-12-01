@@ -1,6 +1,7 @@
 (ns gesso.assurance.reference-recovery-invariant-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-recovery-invariant :as invariant]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.reference-recovery-expression :as expression]
             [gesso.assurance.reference-recovery-projection :as projection]
             [gesso.assurance.reference-transition-refinement :as refinement]
@@ -382,3 +383,22 @@
     (is (= :not-performed (:proof-discharge checked)))
     (is (= :none (:authority checked)))
     (is (= :not-issued (:certificate checked)))))
+
+(deftest selected-invariant-replay-requires-original-relation-observation
+  (let [run #(#'invariant/audit-replay! catalog coordinates {} {:fixture/value 0}
+                                       inputs comparison steps)
+        expected (run)
+        observe independent/observe-transition!
+        mutations [#(assoc % :physical-observation :established)
+                   #(assoc % :after {:fixture/value 9})
+                   #(assoc % :source-declaration {})
+                   #(assoc % :assignments-hold? false)]]
+    (doseq [mutate mutations]
+      (let [fault (fn [& args] (mutate (apply observe args)))
+            r (with-redefs-fn {#'invariant/original-transition fault
+                               #'independent/observe-transition! fault} run)]
+        (is (= :unsupported (:status r)))
+        (is (= :observation-source-mismatch (:reason r)))
+        (is (not (contains? r :conclusion)))))
+    (is (= expected (run)))
+    (is (= :checked (:status expected)))))

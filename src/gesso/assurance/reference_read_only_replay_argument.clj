@@ -159,7 +159,10 @@
       (let [record (original-record (get-in before [:gesso_commands (resolution/record-id binding)]))
             pre (original-project coordinates before cases)
             post (original-project coordinates after cases)
-            observed (original-observe (:transition (original-build original)) pre {} post)]
+            declaration (:transition (original-build original))
+            observed (semantics/require-original-observation!
+                      declaration pre {} post
+                      (original-observe declaration pre {} post))]
         (when-not (and (= binding (:gesso.command/binding record))
                        (= [principal operation arguments] [(identity/raw-value (:principal binding)) (:operation binding) (:arguments binding)])
                        (= outcome (:gesso.command/outcome record) (:outcome result))

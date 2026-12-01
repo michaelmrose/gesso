@@ -1,6 +1,7 @@
 (ns gesso.assurance.reference-transition-refinement-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-transition-refinement :as refinement]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.reference-mapped-writes :as writes]
             [gesso.assurance.reference-mapped-outcome :as outcome]
             [gesso.choreo.identity :as identity]
@@ -152,3 +153,28 @@
         (is (= :not-established (:status bad)))
         (is (= reason (:reason bad)) (pr-str bad))
         (is (not (contains? bad :steps)))))))
+
+(deftest committed-step-requires-original-relation-observation
+  (let [initial (seed) win (prepare initial "helper-1" :accept (cases))
+        won (apply-puts initial (:suffix win))
+        run #(check win :committed initial won)
+        expected (run)
+        observe independent/observe-transition!
+        captured #'refinement/original-transition
+        mutations [#(assoc % :authority :transaction)
+                   #(assoc % :proof-status :proved)
+                   #(assoc-in % [:before :membership/two] false)
+                   #(update % :frame-fields disj :membership/two)]]
+    (doseq [mutate mutations]
+      (let [calls (atom 0)
+            fault (fn [& args]
+                    (let [r (apply observe args)]
+                      ;; The first call qualifies the expected source-derived puts.
+                      (if (= 2 (swap! calls inc)) (mutate r) r)))
+            r (with-redefs-fn {captured fault #'independent/observe-transition! fault} run)]
+        (is (= 2 @calls))
+        (is (= :not-established (:status r)))
+        (is (= :observation-source-mismatch (:reason r)))
+        (is (not (contains? r :relation)))))
+    (is (= expected (run)))
+    (is (= :conditional-step-correspondence (:status expected)))))

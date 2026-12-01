@@ -18664,3 +18664,40 @@ interpreter truth, universal induction premises or physical history
 provenance. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open. Next: inspect retained reference replay/refinement consumers for
 missing original observation joins; preserve existing identity defenses.
+
+* v3152 — retain reference refinement and replay observations
+
+Continue O packet 01 on exact v3151 tree
+20cbbe08b8eee69e037e1a06242f9e3f47bec0ae. Require original independent
+observation envelopes at committed mapped step refinement, selected recovery
+invariant replay and read-only replay witness checking. Preserve existing
+captured/public identity defenses, genuine relation mismatch diagnostics and
+non-authority classifications. Invalid recovery observations return unsupported
+without an invariant conclusion. No additional interpreter or source language.
+
+The first baseline exposed a stale reviewed-source digest in the source-write
+argument, introduced when v3147 strengthened reference-mapped-writes. Reversing
+that exact change reproduced the old reviewed SHA-256, and reviewing the
+changed relation gate justified the replacement digest. The source hash guard
+remains enforced. A scan of literal gesso source path/SHA-256 pairs found no
+other stale pair. The original read-only replay path was blocked upstream
+by this fail-closed guard. After the digest correction alone, baseline fault
+injection: 3 tests / 46 assertions, 36 expected failures, zero errors. Four
+mutations each at refinement, selected invariant replay and read-only replay
+escaped rejection. All twelve now refuse; valid witnesses and original
+source argument derivations remain accepted. Tests replace captured and
+public observer roots together, preserving the identity guard; refinement
+preserves the first expected-write observation and alters only the second.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+reference-transition-refinement-test, reference-recovery-invariant-test,
+reference-read-only-replay-argument-test, reference-source-write-argument-test,
+reference-source-transition-argument-test, reference-source-envelope-argument-test,
+reference-selected-refinement-test and reference-mapped-writes-test:
+25 tests / 643 assertions, zero failures/errors, exit 0, including embedded
+XTDB recovery checks. No fresh browser, managed or whole-suite qualification.
+Exact structural observation retention is not authenticated provenance or
+universal provider refinement. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next: independently census remaining observer use
+sites and their evidence consumption, including typed value/presence reports;
+check reviewed-source dependencies when changing reviewed code.

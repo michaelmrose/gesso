@@ -20,7 +20,7 @@
 (def ^:private original-catalog projection/check-catalog!)
 
 (def ^:private reviewed-sources
-  {"gesso/assurance/reference_mapped_writes.clj" "9343a3d4756ba448ec20aa0be93284f10f5f7890b98a85691980b12478d5c1a3"
+  {"gesso/assurance/reference_mapped_writes.clj" "72a0a0805acb776915a15aa56159666654b8117b19a0733fcc2d4bca84514b84"
    "gesso/model/mapped_frame.clj" "687ca3efd8a975a9b872971fc166a310d11465244f81c485fcd868299564ce8d"
    "gesso/assurance/transition.clj" "be8da836313dbbb3f30f3e63ef273509387ee761a4d4a3f7ab502f6edae9511a"})
 

@@ -136,7 +136,7 @@
                       {:reason :projected-invariant-state-mismatch})))
     (set (keys invariants))))
 
-(defn- audit-replay!
+(defn- audit-replay*
   [catalog coordinates cases seed-state inputs comparison steps]
   (let [{:keys [initial-condition invariants operations]} catalog
         types (get-in operations [0 :construction :state-types])
@@ -214,9 +214,11 @@
                              :maintenance-stutter (and (true? committed?) (= before after))
                              :committed-abstract-transition
                              (and (true? committed?) original (= original (:original step))
-                                  (true? (:matches? (original-transition
-                                                    (:transition (original-construction original))
-                                                    before (get-in step [:spec :inputs]) after))))))
+                                  (let [declaration (:transition (original-construction original))
+                                        inputs (get-in step [:spec :inputs])]
+                                    (true? (:matches? (transition/require-original-observation!
+                                                       declaration before inputs after
+                                                       (original-transition declaration before inputs after))))))))
                       (report :mismatch :selected-invariant-transition-mismatch)
                       (not (and (check-state? types before invariants)
                                 (check-state? types after invariants)))
@@ -225,6 +227,15 @@
                                    (conj checked (cond-> {:tx-id id :relation relation}
                                                    (= :committed-abstract-transition relation)
                                                    (assoc :alternative-id operation-id)))))))))))))))
+
+(defn- audit-replay!
+  [catalog coordinates cases seed-state inputs comparison steps]
+  (try
+    (audit-replay* catalog coordinates cases seed-state inputs comparison steps)
+    (catch clojure.lang.ExceptionInfo e
+      (if (= :observation-source-mismatch (:reason (ex-data e)))
+        (report :unsupported :observation-source-mismatch)
+        (throw e)))))
 
 (def physical-profile :selected-pinned-invariant-readbacks-v3)
 (def snapshot-profile :selected-pinned-snapshot-continuity-v1)

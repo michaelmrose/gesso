@@ -111,9 +111,11 @@
           (do (when-not (= prepared before) (reject! :committed-prestate-guard-mismatch))
               (when-not (= prepared-post after) (reject! :committed-row-effect-mismatch))
               (when-not (and (= pre (:before expected)) (= post (:after expected))
-                             (true? (:matches? (original-transition
-                                                (:transition (original-build original))
-                                                pre (:inputs spec) post))))
+                             (let [declaration (:transition (original-build original))
+                                   inputs (:inputs spec)]
+                               (true? (:matches? (transition/require-original-observation!
+                                                  declaration pre inputs post
+                                                  (original-transition declaration pre inputs post))))))
                 (reject! :abstract-transition-mismatch)))
           :aborted
           (when-not (= before after) (reject! :aborted-row-effect-mismatch)))

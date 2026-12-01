@@ -2,6 +2,7 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-read-only-replay-argument :as replay]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.reference-source-transition-argument :as committed]
             [gesso.assurance.reference-mapped-outcome :as outcome]
             [gesso.assurance.proof.operation-set :as catalog]
@@ -112,3 +113,22 @@
           (is (= :not-established (:status report)))
           (is (= :unreviewed-replay-source (:reason report)))
           (is (not (contains? report :alternatives))))))))
+
+(deftest read-only-replay-requires-original-relation-observation
+  (let [args (fixture) id (claim/alternative-id "helper-1" :replay-accepted)
+        run #(apply replay/check-witness! (concat args [id (witness "helper-1" :accept)]))
+        expected (run)
+        observe independent/observe-transition!
+        mutations [#(assoc % :runtime-enforcement :established)
+                   #(assoc % :certificate :invented)
+                   #(assoc-in % [:state-presence :before :present-readers] #{})
+                   #(assoc % :inputs {:invented/input 1})]]
+    (doseq [mutate mutations]
+      (let [fault (fn [& args] (mutate (apply observe args)))
+            r (with-redefs-fn {#'replay/original-observe fault
+                               #'independent/observe-transition! fault} run)]
+        (is (= :not-established (:status r)))
+        (is (= :observation-source-mismatch (:reason r)))
+        (is (not (contains? r :identity)))))
+    (is (= expected (run)))
+    (is (= :conditional-selected-replay-correspondence (:status expected)))))
