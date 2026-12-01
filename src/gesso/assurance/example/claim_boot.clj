@@ -7,6 +7,7 @@
             [gesso.assurance.example.claim-choreo :as choreo]
             [gesso.assurance.example.claim-view :as view]
             [gesso.assurance.example.claim-completion-observation :as completion]
+            [gesso.assurance.operational-installation-inventory :as installation]
             [gesso.http :as http]
             [gesso.live.application-preflight :as application]
             [gesso.live.application-authoring :as authoring]
@@ -257,7 +258,8 @@
                                              (frontier/q-from! node ["SELECT _id, profile_version, descriptor FROM gesso_publication_manifests WHERE _id = ?" source-id]))
                                           :publication-installation-mismatch)
                                 (let [initial-root (require-initialization-root! node token admission source-id
-                                                                                initializer checked publication-descriptor)]
+                                                                                initializer checked publication-descriptor)
+                                      inventory (installation/require-claim! system assembly delegate admission)]
                                 ;; Invoke only the fixed static route on the exact selected
                                 ;; delegate, without providers. Public HTTP is still closed.
                                 (let [asset (delegate {:request-method :get :uri "/claim-assets/runtime.js"})
@@ -267,7 +269,7 @@
                                   {:handler :matched-installed-delegate-and-listener
                                                     :source-id source-id :publication :matched-durable-manifest
                                                     :artifact actual :asset-observation :pre-traffic-static-delegate
-                                                    :initialization-root initial-root}))))
+                                                    :initialization-root initial-root :operational-inventory inventory}))))
         check-installation! (fn [system]
                               (reset! observed (inspect-installation! system))
                               (when inspect!

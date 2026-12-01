@@ -16544,3 +16544,29 @@ physical installation, full-suite or exact-alias qualification. All 32
 O+Q packets and 39 general CLM-R2 conditions remain open. Next: connect
 source-owned selected requirements to actual installed route and writer
 inventories, keeping physical observation separate from prepared coverage.
+
+* v3088 — bind selected Claim installation inventory to the owner
+
+Compare original Claim route requirements with the current prepared routes
+selected by the exact installed host configuration, after checking owner,
+assembly, delegate and JDK listener identity. Check the current open mapped
+XTDB policy generation and activated root; compare its seven mapped target
+coordinates against the original model. Require selected agreement at the
+existing Claim pre-traffic boundary and retain the diagnostic in the
+installation report. A genuine host missing the fragment wrapper is refused
+before activation. Copied owner, foreign admission and retired owner controls
+remain unobserved. These are owner-local installation observations, not
+exhaustive writer enumeration, per-route physical dispatch proof or a lease.
+Reservation physical installation remains open. No authority or certificate.
+
+Remote parent v3087 8c1fe58dc61d33d9057a8937aaf2d37f04bb4a9e, indexed
+parent tree 5f0ae8b5ad24c75be7b9863d3d92c671c909fc33 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-installation-inventory-test, operational-source-inventory-test
+and claim-release-qualification-test: 4 tests / 220 assertions, zero
+failures/errors, exit 0. Actual local XTDB/JDK HTTP hosts with recorded
+fixture artifact; no fresh browser build, Chromium, strict Shard, full-suite
+or exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open; no closure credit. Next: correlate required
+installed writer alternatives and concrete execution observations, and
+retain unobserved writer and route coverage as explicit deficits.
