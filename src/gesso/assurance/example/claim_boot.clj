@@ -365,10 +365,15 @@
    actual HTTP asset and completed worker cycle. The observer expires before
    owner cleanup; no running host or activation credential is returned.
    This starts a real worker and may leave durable initialization effects."
-  [options inspect! completion-headers]
+  [options inspect! completion-headers qualify!]
   (require! (fn? inspect!) :invalid-activation-probe)
   (let [fenced (atom nil)
-        running (start-owned! options (fn [observe!] (reset! fenced (observe!))))
+        running (start-owned! options
+                  (fn [observe!]
+                    (reset! fenced (observe!))
+                    (when qualify!
+                      (require! (true? (qualify! #(hash-map :installation (observe!))))
+                                :release-probe-pre-traffic-refused))))
         system (:system running)
         worker (get system managed/handle-key)
         installed @fenced
@@ -382,7 +387,7 @@
                 :activation-installation-mismatch)
       (await-activated-worker! worker)
       (with-open [client (HttpClient/newHttpClient)]
-        (let [complete! (when completion-headers (completion/exercise! system completion-headers))
+        (let [complete! (atom nil)
               observe! (fn []
                          (locking lock
                            (require! @active? :activation-probe-expired)
@@ -408,9 +413,14 @@
                                            :source-id (:source-id current)
                                            :artifact actual :http-status (.statusCode response)
                                            :completed-cycle? true}}
-                               complete! (assoc :completion (assoc (complete!) :id (:id installed)))))))]
-          (try (inspect! observe!)
-               (finally (locking lock (reset! active? false))))))
+                               @complete! (assoc :completion (assoc (@complete!) :id (:id installed)))))))]
+          (try
+            (when completion-headers
+              (when qualify!
+                (require! (true? (qualify! observe!)) :release-probe-pre-completion-refused))
+              (reset! complete! (completion/exercise! system completion-headers)))
+            (inspect! observe!)
+            (finally (locking lock (reset! active? false))))))
       (finally
         (try (stop! running)
              (catch Throwable error
@@ -418,8 +428,14 @@
                                {:cleanup/stop! #(stop! running)} error))))))))
 
 
-(defn probe-activation! [options inspect!]
-  (probe-active! options inspect! nil))
+(defn probe-activation!
+  ([options inspect!] (probe-active! options inspect! nil nil))
+  ([options inspect! qualify!]
+   (require! (fn? qualify!) :invalid-probe-qualification)
+   (probe-active! options inspect! nil qualify!)))
 
-(defn probe-completion! [options headers inspect!]
-  (probe-active! options inspect! headers))
+(defn probe-completion!
+  ([options headers inspect!] (probe-active! options inspect! headers nil))
+  ([options headers inspect! qualify!]
+   (require! (fn? qualify!) :invalid-probe-qualification)
+   (probe-active! options inspect! headers qualify!)))

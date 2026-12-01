@@ -4,6 +4,11 @@
             [clojure.java.shell :as shell]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-managed-collection :as managed]
+            [gesso.assurance.example.claim-managed-collection-test :as managed-fixture]
+            [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.biff :as managed-worker]
+            [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.assurance.example.claim-completion-observation :as completion]
             [gesso.assurance.example.claim-candidate-evidence :as evidence]
             [gesso.assurance.example.claim-release-evidence :as release-evidence]
@@ -18,7 +23,70 @@
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.live.outbox.claim-semantic-fixture :as claim]
-            [gesso.model.inductive-plan :as induction]))
+            [gesso.model.inductive-plan :as induction])
+  (:import [java.net URI]
+           [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
+           [java.time Duration]))
+
+(defn- check-managed-current! [root r input options]
+  ;; Real disk collection with a synthetic supervisor report, not Ygg.
+  (let [m-input (#'managed-fixture/managed-input root r 1 input)
+        source (:managed-source m-input)
+        basket (io/file (managed/basket-path root source))
+        source-file (io/file basket "source.edn")
+        report (:supervisor-report m-input)
+        shell! shell/sh]
+    (.mkdirs (io/file basket "results"))
+    (.mkdirs (io/file basket "logs"))
+    (spit (io/file basket "jobs.edn") (pr-str (:manifest m-input)))
+    (spit source-file (pr-str source))
+    (doseq [{:keys [id log] :as row} (:receipts m-input)]
+      (spit (io/file basket "results" (str id ".edn")) (pr-str row))
+      (spit (io/file basket log)
+            (apply str (map #(str "GESSO-ASSURANCE-EXECUTION " (pr-str %) "\n")
+                            (get-in m-input [:exit-markers id])))))
+    (with-redefs [shell/sh (fn [& args]
+                             (if (= ["shard" "report"] (vec (take 2 args)))
+                               {:exit 0 :out (pr-str report) :err ""}
+                               (apply shell! args)))]
+      (let [collected (run/collect! r root (str basket))
+            result (evidence/assess! root r collected options)]
+        (is (= source (get-in result [:supervisor :managed-source])))
+        (is (= :blocked (:status result)))
+        (is (= :not-observed (get-in result [:blockers :workspace])))
+        (is (= :blocked (:status (release-evidence/assess-activation! root r collected options))))
+        (spit source-file (pr-str (update-in source [:preflight :duration-ms] inc)))
+        (is (= :managed-basket-changed
+               (:reason (fixture/error-data #(evidence/assess! root r collected options)))))))))
+
+(defn- check-pre-traffic-drift! [root r positive options invocations]
+  (let [original-assess evidence/assess! original-start host/start!
+        entered? (atom false) captured (atom nil)
+        refusal (with-redefs [evidence/assess! (fn [& args]
+                                               (cond-> (apply original-assess args)
+                                                 @entered? (assoc :status :blocked)))
+                             host/start! (fn [assembly delegate config]
+                                           (let [check! (:pre-traffic-check! config)]
+                                             (original-start assembly delegate
+                                               (assoc config :pre-traffic-check!
+                                                 (fn [system]
+                                                   (reset! captured system)
+                                                   (reset! entered? true)
+                                                   (with-open [client (HttpClient/newHttpClient)]
+                                                     (let [base (get-in system [host/listener-key :base-url])
+                                                           request (-> (HttpRequest/newBuilder (URI/create (str base "/claim-assets/runtime.js")))
+                                                                       (.timeout (Duration/ofSeconds 5)) .GET .build)]
+                                                       (is (= 503 (.statusCode (.send client request (HttpResponse$BodyHandlers/ofString)))))))
+                                                   (check! system))))))]
+                  (fixture/error-data #(release-evidence/assess-activation! root r positive options)))
+        worker (get @captured managed-worker/handle-key)]
+    (is (= :release-probe-pre-traffic-refused (:reason refusal)))
+    (is (some? @captured))
+    (is (= :stopped (:status (lifecycle/status worker))))
+    (is (zero? (:cycles (lifecycle/status worker))))
+    (is ((:drained? (get @captured host/listener-key))))
+    (is (= 503 (:status ((:biff.ring/handler @captured) {:request-method :get :uri "/claim-assets/runtime.js"}))))
+    (is (empty? @invocations))))
 
 (deftest current-candidate-and-selected-profile-remain-diagnostic
   (fixture/with-temp-dir
@@ -38,7 +106,7 @@
            browser (entrypoint/compile-browser-assembly! (boot/browser-declaration))
            restore! #(do (spit path "/* original */") (build/record-generated-artifact! browser path))
            _ (git! "init" "-q")
-           _ (spit (io/file root ".gitignore") "*.js\n*.gesso-artifact.edn\n")
+           _ (spit (io/file root ".gitignore") "*.js\n*.gesso-artifact.edn\n/.ygg/\n")
            _ (git! "add" ".gitignore")
            _ (git! "-c" "user.name=Fixture" "-c" "user.email=fixture@example.invalid" "commit" "-qm" "Fixture")
            receipt (restore!)
@@ -82,6 +150,7 @@
        (is (seq (get-in d [:candidate :conditional-induction :original-open-obligations])))
        (is (thrown? clojure.lang.ExceptionInfo (assess (:gate-report blocked))))
        (is (thrown? clojure.lang.ExceptionInfo (assess (assoc-in blocked [:execution-summary :strict-status] :passed))))
+       (check-managed-current! root r input options)
        (with-redefs [controls/evaluate! matching]
          (let [positive (attempt input)
                result (assess positive)
@@ -118,6 +187,7 @@
                     (is (not= (:id observed) (get-in installed [:installation-evidence :id])))
                     (is (= :installation-probe-expired
                            (try (@escaped) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))
+                  (check-pre-traffic-drift! root r positive host-options invocations)
                   (let [active (release-evidence/assess-activation! root r positive host-options)
                         active-report (:release-evaluation active)
                         installation (:installation-evidence active)
@@ -157,6 +227,13 @@
                                         (assoc headers :reader (dissoc helper "x-gesso-proving-csrf")))
                                       nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))
                         _ (is (empty? @invocations))
+                        _ (let [original-assess evidence/assess! n (atom 0)]
+                            (is (= :release-probe-pre-completion-refused
+                                   (:reason (with-redefs [evidence/assess! (fn [& args]
+                                                                          (cond-> (apply original-assess args)
+                                                                            (>= (swap! n inc) 3) (assoc :status :blocked)))]
+                                              (fixture/error-data #(release-evidence/assess-completion! root r positive host-options headers))))))
+                            (is (empty? @invocations)))
                         done (release-evidence/assess-completion! root r positive host-options headers)
                         report (:release-evaluation done)]
                     (is (= :selected-checks-passed-only (:status done)))

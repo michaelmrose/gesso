@@ -4,6 +4,7 @@
    evidence constitutes a release credential or activation permission."
   (:require [clojure.java.io :as io]
             [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.example.claim-profile-run :as run]))
 
 (defn- require! [ok reason]
@@ -15,7 +16,8 @@
   "Reconstruct one trusted collected attempt and freshly prepare the
    candidate against its bound origin. Do not combine retry histories or
    accept a detached gate report. No host is started. Current observations
-   are discrete; stored collection and loaded code remain trusted premises."
+   are discrete; stored collection and loaded code remain trusted premises.
+   Managed attempts are re-collected from the original stopped basket."
   [root bound attempt options]
   (let [{:keys [binding plan]} bound
         {:keys [path receipt]} (:artifact-binding binding)
@@ -31,6 +33,11 @@
                       :candidate-artifact-path-mismatch)
           reconstructed (run/evaluate-collected-attempt! bound root (:attempt-input attempt))
           _ (require! (= reconstructed attempt) :altered-collected-attempt)
+          managed-source (:managed-source reconstructed)
+          _ (when managed-source
+              (require! (= reconstructed
+                           (run/collect! bound root (managed/basket-path root managed-source)))
+                        :managed-basket-changed))
           candidate (boot/prepare-candidate! (assoc options :artifact-path (str artifact-file)))
           report (:report candidate)
           gate-report (:gate-report reconstructed)
@@ -53,7 +60,8 @@
       {:format :gesso.assurance/claim-candidate-evidence :version 1
        :binding binding :candidate report :collection-boundary boundary
        :supervisor {:overall (:shard-overall reconstructed)
-                    :unpublished (:shard-unpublished reconstructed)}
+                    :unpublished (:shard-unpublished reconstructed)
+                    :managed-source managed-source}
        :profile gate-report :execution-summary summary :blockers blockers
        :status (if (empty? blockers) :selected-checks-passed-only :blocked)
        :qualification :not-performed :release-evaluation :not-performed

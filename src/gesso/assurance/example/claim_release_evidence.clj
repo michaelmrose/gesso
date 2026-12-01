@@ -142,6 +142,18 @@
       (assess-current! current! initial nil))))
 
 
+(defn- qualify-probe!
+  "Check current selected evidence at the actual fenced installation, and
+   again before the completion probe performs its command. This admits only
+   the explicit diagnostic, not a release or production authority."
+  [current! initial observe!]
+  (let [{:keys [installation activation] :as observation} (observe!)]
+    (and (= :selected-checks-passed-only (:status initial))
+         (= initial (current!))
+         (installation-matches? initial installation)
+         (or (nil? activation) (activation-matches? installation activation))
+         (= observation (observe!)))))
+
 (defn assess-activation!
   "Explicit owned installation and activation diagnostic. Use a dedicated
    store; no completion is observed and the host is retired before return.
@@ -150,7 +162,8 @@
   (let [current! #(candidate/assess! root bound attempt options)
         initial (current!)]
     (if (= :selected-checks-passed-only (:status initial))
-      (assoc (boot/probe-activation! options #(assess-current! current! initial %))
+      (assoc (boot/probe-activation! options #(assess-current! current! initial %)
+                                      #(qualify-probe! current! initial %))
              :probe-lifecycle :retired-after-activation)
       (assess-current! current! initial nil))))
 
@@ -162,6 +175,7 @@
   (let [current! #(candidate/assess! root bound attempt options)
         initial (current!)]
     (if (= :selected-checks-passed-only (:status initial))
-      (assoc (boot/probe-completion! options headers #(assess-current! current! initial %))
+      (assoc (boot/probe-completion! options headers #(assess-current! current! initial %)
+                                      #(qualify-probe! current! initial %))
              :probe-lifecycle :retired-after-completion)
       (assess-current! current! initial nil))))

@@ -17941,3 +17941,37 @@ invalidation-test, dispatch-test, bounded-backlog-test and lifecycle-test:
 JDK HTTP, XTDB, Live dispatch and worker lifecycle. Full project, Chromium,
 managed Shard, raw-provider isolation and release qualification remain open.
 No O+Q packet or general CLM-R2 condition is closed.
+
+* v3129 — recheck selected evidence before probe traffic
+
+Reconstruct the current managed candidate from its bound attempt, then
+recollect the original stopped basket through the existing collector and
+require exact equality. Retain the managed source in the candidate
+report. The missing workspace observation remains a blocker; do not
+convert a matching descriptive report into managed execution authority.
+Move the selected release activation probe's current candidate and
+installed correspondence check into the actual host pre-traffic callback.
+Reobserve the same fenced installation around current candidate checking;
+refuse before activation on disagreement. For completion, additionally
+reobserve the active installation and worker/HTTP observation before the
+selected command exercise. Expire the observer even on refusal. Keep
+existing explicitly diagnostic boot/probe entrypoints and all authority
+fields unchanged. This is discrete selected diagnostic admission, not an
+atomic release issuer or an all-entrypoints production release fence.
+
+Exact v3128 indexed parent tree 2b91e530020b4e1d632b7fe488f75705c895095b
+matched the remote head 4cbfe53fa8200384babfb57769372844f9d5dff4.
+Supplied OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath:
+claim-candidate-evidence-test and claim-managed-collection-test:
+7 tests / 155 assertions, zero failures or errors, exit 0. Real Git,
+disk-backed basket collection and actual installed HTTP/Biff/XTDB owner;
+supervisor report and receipts are fixtures, positive control dispositions
+are substituted by the existing test fixture. Mutating the retained
+preflight duration invalidates the collected attempt. A changed candidate
+observation injected after installation keeps HTTP/Ring at 503, drains
+the listener, stops the worker with zero cycles and makes no operation
+call. Injected later drift refuses the completion command; the unchanged
+positive diagnostic still exercises it. Actual managed worker-to-clone
+and independent termination evidence, full Operational qualification,
+production release issuer, Chromium and whole-project gates remain open.
+No O+Q packet or general CLM-R2 condition is closed by this revision.
