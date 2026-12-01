@@ -18391,3 +18391,34 @@ proof witness consumer still needs independent observation binding checks.
 All 32 O+Q packets and 39 general CLM-R2 conditions remain open. Next:
 retain original opaque input/result observation bindings and classifications
 at the actual witness consumer; do not promote them to execution authority.
+
+* v3143 — bind opaque observations to supplied witnesses
+
+Continue O packet 01 on exact v3142 tree
+5e2dcab7726df06a5133eeb4505df93f0f9855e8. The opaque validator returns
+an unadmitted observation whose structural binding identity now includes
+contract, rule, boundary and supplied values. At check-opaque-witness!,
+require the exact returned envelope against original source and witness:
+identities, satisfied predicate, open contract duties and all non-authority
+classifications. Retain the input and result binding fingerprints in the
+final witness report. Preserve mathematical integer equivalence. Do not
+execute opaque computations or infer provenance from a matching digest.
+
+Baseline fault injection: 65 tests / 2769 assertions, 42 expected failures,
+zero errors. Twelve substituted or omitted observations were accepted by
+v3142; all now refuse, including reports for different valid values, swapped
+boundaries, changed contract/rule identities, omitted duties, invented
+certificate, altered proof/authority and missing binding identity. Positive
+witness retains both checked fingerprints and no authority. Binding identity
+changes with supplied values and contract, not integer representation.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+opaque-test, proof.opaque-test, rule-eval-test, proof.transition-test and
+proof.derivation-test: 129 tests / 4924 assertions, zero failures/errors,
+exit 0. No physical host, browser, managed or whole-suite qualification.
+These are structural observation joins, not authenticated reports, proof of
+actual callback execution, evaluator correctness or physical correspondence.
+The abstract transition observation still needs exact supplied pre/input/post
+binding and component/classification retention. All 32 O+Q packets and 39
+general CLM-R2 conditions remain open. Next: strengthen that shared abstract
+observation boundary without treating a structural digest as authority.

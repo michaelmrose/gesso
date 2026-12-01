@@ -415,3 +415,20 @@
             (-> sample (assoc-in [:input :rule :expression 2] [:literal 0N])
                 (update-in [:input :reader-types input-id]
                            assoc :optional? false :nullable? false)))))))
+
+(deftest supplied-binding-observation-identity-is-contextual
+  (let [input (opaque/validate-input! sample good-input)
+        output (opaque/validate-result! sample good-output)
+        changed-input (opaque/validate-input! sample {input-id 2})
+        changed-output (opaque/validate-result! sample (assoc good-output score 9))
+        changed-contract (opaque/validate-input!
+                          (assoc sample :implementation-boundary :example/other) good-input)]
+    (is (string? (:bindings-fingerprint input)))
+    (is (string? (:bindings-fingerprint output)))
+    (is (not= (:bindings-fingerprint input) (:bindings-fingerprint changed-input)))
+    (is (not= (:bindings-fingerprint output) (:bindings-fingerprint changed-output)))
+    (is (not= (:bindings-fingerprint input) (:bindings-fingerprint changed-contract)))
+    (is (= (:bindings-fingerprint input)
+           (:bindings-fingerprint (opaque/validate-input! sample {input-id 1N}))))
+    (is (not= (:bindings-fingerprint input) (:bindings-fingerprint output)))
+    (is (= :none (:authority input) (:authority output)))))

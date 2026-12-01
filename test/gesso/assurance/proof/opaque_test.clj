@@ -523,3 +523,42 @@
       (assert-open-obligations! report)
       (is (every? (:open-obligations report)
                   #{:opaque/external-effect-completeness :opaque/timeout-enforcement})))))
+
+(deftest opaque-witness-requires-exact-input-and-result-observations
+  (let [input-check contract/validate-input!
+        result-check contract/validate-result!
+        cases [[:input #'contract/validate-input! (fn [_ _] nil)]
+               [:output #'contract/validate-result! (fn [_ _] nil)]
+               [:input #'contract/validate-input!
+                (fn [c _] (input-check c {:input/year 2000}))]
+               [:output #'contract/validate-result!
+                (fn [c _] (result-check c {:result/status :ordinary :result/score 9}))]
+               [:input #'contract/validate-input!
+                (fn [c _] (result-check c (:result witness)))]
+               [:output #'contract/validate-result!
+                (fn [c b] (assoc (result-check c b) :contract-fingerprint "other-contract"))]
+               [:input #'contract/validate-input!
+                (fn [c b] (assoc (input-check c b) :rule-fingerprint "other-rule"))]
+               [:output #'contract/validate-result!
+                (fn [c b] (update (result-check c b) :open-obligations disj :opaque/business-correctness))]
+               [:input #'contract/validate-input!
+                (fn [c b] (assoc (input-check c b) :authority :transaction))]
+               [:output #'contract/validate-result!
+                (fn [c b] (assoc (result-check c b) :proof-status :proved))]
+               [:output #'contract/validate-result!
+                (fn [c b] (assoc (result-check c b) :certificate :invented))]
+               [:input #'contract/validate-input!
+                (fn [c b] (dissoc (input-check c b) :bindings-fingerprint))]]]
+    (doseq [[boundary target substitute] cases]
+      (let [error (with-redefs-fn {target substitute}
+                    #(exception-data (fn [] (opaque/check-opaque-witness! source witness))))]
+        (is (= opaque-error (:error/type error)))
+        (is (= :opaque-observation-source-mismatch (:reason error)))
+        (is (= [:witness boundary] (:at error)))))
+    (let [report (opaque/check-opaque-witness! source witness)]
+      (is (= (:bindings-fingerprint (input-check opaque-contract (:opaque-input witness)))
+             (:input-bindings-fingerprint report)))
+      (is (= (:bindings-fingerprint (result-check opaque-contract (:result witness)))
+             (:result-bindings-fingerprint report)))
+      (is (= :none (:authority report)))
+      (is (= :interpreted-witness-only (:proof-status report))))))

@@ -274,6 +274,33 @@
      :implementation-correspondence :not-established
      :authority :none}))
 
+(defn- require-boundary-observation!
+  "Check the exact observation envelope against original source and supplied
+   values, not against identities selected by the observation itself.
+   Structural equality is not authentication of an evaluator or callback."
+  [contract contract-fingerprint boundary bindings observed]
+  (let [{:keys [rule reader-types]} (get contract boundary)
+        rule-fingerprint (:fingerprint (normalize/normalize-rule! rule reader-types))
+        expected {:type opaque-contract/observation-type
+                  :version opaque-contract/contract-version
+                  :boundary boundary
+                  :computation (:id contract)
+                  :contract-fingerprint contract-fingerprint
+                  :rule-fingerprint rule-fingerprint
+                  :bindings-fingerprint (opaque-contract/binding-observation-fingerprint
+                                         contract-fingerprint rule-fingerprint boundary bindings)
+                  :observation :predicate-satisfied-for-supplied-bindings
+                  :effect-assurance :not-established
+                  :termination-assurance :not-established
+                  :open-obligations (opaque-contract/required-obligations contract)
+                  :proof-status :not-proved
+                  :admission :not-admitted
+                  :runtime-enforcement :not-established
+                  :authority :none}]
+    (when-not (and (plain-map? observed) (nil? (meta observed)) (= expected observed))
+      (reject! :opaque-observation-source-mismatch [:witness boundary] {}))
+    (:bindings-fingerprint expected)))
+
 (defn check-opaque-witness!
   "Check one externally supplied opaque input/result and abstract pre/post
    witness. Bad results or nonmatching guarded replacements are rejected;
@@ -285,8 +312,12 @@
   ;; or stale identity is not accepted as a witness or authorization.
   (let [description (describe-opaque-transition! source)
         contract (:opaque-contract source)
-        _ (opaque-contract/validate-input! contract (:opaque-input witness))
-        _ (opaque-contract/validate-result! contract (:result witness))
+        input-fingerprint (require-boundary-observation!
+                           contract (:opaque-fingerprint description) :input (:opaque-input witness)
+                           (opaque-contract/validate-input! contract (:opaque-input witness)))
+        result-fingerprint (require-boundary-observation!
+                            contract (:opaque-fingerprint description) :output (:result witness)
+                            (opaque-contract/validate-result! contract (:result witness)))
         checked (abstract/observe-transition!
                  (:transition (construction/build-guarded-replacement!
                                (:construction source)))
@@ -305,6 +336,8 @@
      :opaque-fingerprint (:opaque-fingerprint description)
      :transition-fingerprint (:transition-fingerprint description)
      :subject-fingerprint (:subject-fingerprint description)
+     :input-bindings-fingerprint input-fingerprint
+     :result-bindings-fingerprint result-fingerprint
      :observation :opaque-predicates-and-abstract-relation-matched
      :guard-gate :passed-for-supplied-witness
      :open-premises (:open-premises description)

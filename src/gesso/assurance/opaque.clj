@@ -203,6 +203,18 @@
      :runtime-enforcement :not-established
      :authority :none}))
 
+(defn binding-observation-fingerprint
+  "Structural identity of one boundary and supplied binding snapshot.
+   Not a validation result, authentication token or execution evidence."
+  [contract-fingerprint rule-fingerprint boundary bindings]
+  (:fingerprint
+   (subject/describe-subject
+    {:kind :rule :id :gesso.assurance.opaque/binding-observation-v1
+     :interface {:contract-fingerprint contract-fingerprint
+                 :rule-fingerprint rule-fingerprint
+                 :boundary boundary
+                 :bindings bindings}})))
+
 (defn- validate-boundary! [contract boundary bindings]
   (let [{:keys [input output]} (validate-contract! contract)
         interface (case boundary :input (:input contract) :output (:output contract))
@@ -223,6 +235,9 @@
        :computation (:id contract)
        :contract-fingerprint (:fingerprint description)
        :rule-fingerprint (:fingerprint normalized)
+       :bindings-fingerprint (binding-observation-fingerprint
+                              (:fingerprint description) (:fingerprint normalized)
+                              boundary bindings)
        :observation :predicate-satisfied-for-supplied-bindings
        :effect-assurance :not-established
        :termination-assurance :not-established
