@@ -4,6 +4,7 @@
             [clojure.java.io :as io]
             [clojure.set :as set]
             [gesso.assurance.release.decision :as release]
+            [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.subject :as subject]))
 
 (defn- reject! [reason]
@@ -51,7 +52,7 @@
                   :scope :selected-claim-qualification :requirements requirements
                   :controls (into {} (map (fn [[id row]] [id (:declaration row)])) gates)}]
     (when-not (and (= (:profile-fingerprint binding) (fingerprint id original))
-                   (= (:run-fingerprint binding) (fingerprint (:application-id binding) (dissoc binding :run-fingerprint))))
+                   (= (:run-fingerprint binding) (run/binding-fingerprint (dissoc binding :run-fingerprint))))
       (reject! :inventory-or-run-identity-mismatch)))
   report)
 
@@ -90,7 +91,7 @@
   (when (= (get-in before [:binding :run-id]) (get-in after [:binding :run-id]))
     (reject! :same-run))
   (let [changed (into #{} (filter #(not= (get-in before [:binding %]) (get-in after [:binding %])))
-                      [:revision :environment :source-fingerprint :profile-fingerprint])
+                      [:revision :environment :source-fingerprint :profile-fingerprint :artifact-binding])
         old (:gates before) newer (:gates after)
         rows (into (sorted-map) (map (fn [id] [id (compare-control (old id) (newer id) (seq changed))]))
                    (set/union (:required-gates before) (:required-gates after)))]

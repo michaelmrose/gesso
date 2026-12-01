@@ -16078,3 +16078,42 @@ Lean or general physical refinement. All 39 general CLM-R2 conditions
 remain open. Next: review the now fully mapped selected profile for
 strict admission gaps, beginning with pre-dispatch artifact identity and
 applicability; actual Chromium and Shard qualification remain required.
+
+* v3073 — bind Claim browser artifact before dispatch
+
+The frozen selection remains descriptive. At actual run binding verify
+selected checkout-relative browser bytes and adjacent receipt against the
+current original Claim manifest. Include the full receipt and path in
+run identity; canonically encode only the validated symbolic bootstrap
+entrypoint for the restricted subject fingerprint encoder. Keep the
+original receipt in evidence. Reject missing/unsafe paths and receipts,
+foreign manifest, altered binding and changed bytes. Recheck origin and
+worker checkout before and after preflight, and the worker before and
+after each selected command. A substituted but internally valid artifact
+and receipt cannot receive the original exit observation. Startup and
+browser matrix observations must match the pre-dispatch receipt, not
+merely each other. Retry preserves the original selected artifact;
+historical comparison includes artifact applicability. Older run bindings
+are not silently upgraded. These are discrete checks under the existing
+trusted wrapper/fixture premises, not continuous filesystem isolation,
+compiler attestation or production admission.
+
+Remote parent v3072 8513233b3079a68abcd634b39f0e894d7312fa54, indexed
+parent tree 2b5e9250bccc89a298b6cf8327a49c9b99fdce0c matched before edits.
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test basis. Initial
+seven-namespace run 37 / 510, zero failures, four errors from the
+symbolic bootstrap entrypoint in the closed semantic encoder. Corrected
+run identity encoding without broadening the subject vocabulary. Final
+Cognitect run: claim-profile-{run,retry,compare,jobs,selection}-test,
+claim-profile-test and claim-browser-observation-test: 37 tests / 598
+outer assertions, zero failures/errors, exit 0. Actual temporary Git
+checkout and subprocess: original bytes accepted, alternate valid pair
+refused before execution, changed pair after execution refused, missing
+receipt and mismatched bytes refused; old manifest rejected for new
+artifact identity. Actual installed startup rejects a consistently
+substituted receipt and all associated descriptors. Synthetic browser
+facts and Shard receipts remain diagnostic test inputs. No fresh compiler,
+Chromium, actual Shard, exact alias or independent Lean qualification.
+All 21 selected controls remain mapped; all 39 general CLM-R2 conditions
+remain open. Next: strict selection completeness and supporting-job
+requirements, independently of the count of mapped controls.

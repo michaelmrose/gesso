@@ -372,7 +372,7 @@
           facts {:startup {:receipt receipt :counts @counts :events @events}
                  :matrix @observations :race @race :reader @reader}
           matched? (and (= :passed (:status report))
-                        (matrix-observation/matches? (profile/describe!) facts))]
+                        (matrix-observation/matches? (assoc (profile/describe!) :artifact-binding {:receipt receipt}) facts))]
       (when report (prn (assoc report :control-observations-matched? (boolean matched?))))
       (when matched?
         (doseq [id matrix-observation/control-ids]

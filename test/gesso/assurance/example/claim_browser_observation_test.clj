@@ -112,7 +112,7 @@
                                                 :artifact-path "target/claim.js"
                                                 :selected-job-ids #{job-id}})
                              "00000000-0000-0000-0000-000000000001"
-                             (apply str (repeat 40 "a")) (run/environment))
+                             (apply str (repeat 40 "a")) (run/environment) receipt)
             inventory (-> (run/shard-config! r root) (dissoc :version) (update :jobs #(vec (sort-by :id %))))
             m (assoc inventory :format :shard/jobs :version 1 :inventory-sha256 (#'run/inventory-sha256 inventory))
             j (first (:jobs m)) job (:id j)

@@ -34,6 +34,11 @@
 (defn- next-plan [original ids]
   (selection/freeze! (assoc (get-in original [:plan :request]) :selected-job-ids ids)))
 
+(defn- rebind! [plan run-id binding]
+  (run/bind-run! plan run-id (:revision binding) (:environment binding)
+                 (when (run/artifact-required? plan)
+                   (get-in binding [:artifact-binding :receipt]))))
+
 (defn- validate-attempt! [expected root attempt]
   (when-not (= expected (:run attempt)) (reject! :unexpected-attempt-selection))
   (let [reconstructed (run/evaluate-attempt! expected root (:attempt-input attempt))]
@@ -50,16 +55,14 @@
         jobs (get-in original [:plan :selection :jobs])
         ids (set (map :id jobs))]
     (when-not (and (vector? attempts) (seq attempts) (seq ids)
-                   (= original (run/bind-run! (:plan original) (:run-id binding)
-                                             (:revision binding) (:environment binding))))
+                   (= original (rebind! (:plan original) (:run-id binding) binding)))
       (reject! :invalid-original-or-empty-history))
     (let [{:keys [results retry-ids seen]}
           (reduce (fn [{:keys [results retry-ids seen]} attempt]
                     (let [id (get-in attempt [:binding :run-id])
                           _ (when (or (empty? retry-ids) (seen id)) (reject! :unexpected-or-duplicate-attempt))
                           expected (if (empty? seen) original
-                                       (run/bind-run! (next-plan original retry-ids) id
-                                                      (:revision binding) (:environment binding)))
+                                       (rebind! (next-plan original retry-ids) id binding))
                           checked (validate-attempt! expected root attempt)
                           ;; Replace only jobs actually rerun. Non-reusable jobs
                           ;; must run again if another attempt is necessary.
@@ -76,8 +79,7 @@
        :original-run original :attempts attempts :jobs results
        :retry-job-ids retry-ids
        :next-run (when (seq retry-ids)
-                   (run/bind-run! (next-plan original retry-ids) next-run-id
-                                  (:revision binding) (:environment binding)))
+                   (rebind! (next-plan original retry-ids) next-run-id binding))
        :status (if (seq retry-ids) :retry-required :selected-execution-complete)
        :qualification :not-performed :authority :none :certificate :not-issued})))
 

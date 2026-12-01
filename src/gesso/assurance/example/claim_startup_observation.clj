@@ -51,8 +51,7 @@
 
 (defn matches?
   "Recheck paired facts from a trusted job against its bound original source
-   and current browser manifest. The receipt identifies job-time bytes; the
-   selection does not yet pin artifact bytes before dispatch."
+   and current browser manifest. Require the exact pre-dispatch receipt."
   [binding facts]
   (let [{:keys [receipt counts events]} facts
         original (requirements/describe! (model/model-source))]
@@ -61,6 +60,7 @@
          (= (:source-fingerprint original) (:source-fingerprint binding))
          (map? counts) (vector? events) (every? map? events)
          (build/receipt? receipt)
+         (= receipt (get-in binding [:artifact-binding :receipt]))
          (= (:stamp receipt)
             (artifact/stamp (entrypoint/compile-browser-assembly! (boot/browser-declaration))))
          (= :passed (:selected-http-startup (report original receipt counts events))))))

@@ -40,7 +40,8 @@ availability, and does not grant qualification or permission.
 
 Keep request, plan and run files **outside** the Git checkouts. From the
 clean source checkout, use the same wrapper Java/Clojure environment that
-will be used by Shard workers:
+will be used by Shard workers. For artifact-requiring selections, first build
+the selected artifact and its adjacent receipt in the source checkout:
 
 ```sh
 bb assurance:bind-run /tmp/plan.edn > /tmp/claim-run.edn
@@ -54,8 +55,9 @@ clean checkout of the exact same revision; the basket, source and workspace
 must be disjoint. Gesso runs repository integrity once on the source before
 enumeration. Shard retains its own sandbox and process ownership checks.
 Each selected lane runs serially in that checkout. Prepare any required
-ignored browser artifact in that checkout first. No cross-clone build or
-artifact copying is inferred. An infrastructure failure stops dispatch;
+ignored browser artifact in that checkout first, with exactly the same bytes
+and receipt as the source checkout. No cross-clone build or artifact copying
+is inferred. An infrastructure failure stops dispatch;
 there is no unsandboxed or direct test fallback. A previously created basket
 is not overwritten. To inspect a stopped run later:
 
@@ -65,17 +67,24 @@ bb assurance:collect /tmp/claim-run.edn /tmp/new-claim-run
 
 The run binding includes a fresh run UUID, Git revision, profile, plan and
 original source fingerprints, and the enclosing wrapper JVM's observed Java
-runtime/vendor, OS/architecture, Clojure version and timezone. Each job checks
-the clean Git revision and that environment before and after invoking its
-original command and emits one exit marker. The collector invokes Shard's
+runtime/vendor, OS/architecture, Clojure version and timezone. If an artifact
+is required, binding verifies the current manifest and actual artifact bytes
+against the adjacent receipt and includes the selected relative path and full
+receipt in the run fingerprint. Dispatch checks both checkouts before and after
+preflight; each job checks its clean Git revision, environment and bound artifact
+before and after its command. No matching exit marker is emitted on mismatch.
+Missing files and symlinked artifact or receipt paths are refused. Retry retains
+the original artifact binding; a changed build requires a new run. Old run
+bindings must be recreated, not upgraded as current evidence. The collector invokes Shard's
 own report validation and then matches the exact manifest, raw terminal
 receipts and markers. Missing receipts, missing observations and no process
 exit are explicit. Duplicate, crossed and stale evidence is rejected.
 Correlated failure is still failure; correlation does not evaluate a control
 or grant qualification. Collect only after workers stop.
 
-This does not yet implement managed Ygg profile scheduling, bind artifact
-bytes or fully attest dependencies/child process environments. The wrapper
+This does not yet implement managed Ygg profile scheduling or fully attest
+dependencies/child process environments. The artifact checks are discrete
+observations, not continuous filesystem isolation or compiler correctness. The wrapper
 JVM observation is not a browser, native toolchain, or static/model-checker
 observation. The local development environment cannot execute Shard's
 sandbox; actual standalone and managed execution remain to be qualified.
@@ -131,7 +140,7 @@ ordered case identities from current source, checks the exact positive and
 negative results and rejects contradictory paired facts. This is selected
 shape checking, not a universal typing, authorization or refinement proof.
 The browser matrix job requires all ten ordered observation stages and
-successful installed-host cleanup. It binds the verified job-time artifact
+successful installed-host cleanup. It matches the pre-dispatch artifact receipt
 and paired startup observations to the actual browser command identities,
 settlements and retained XTDB race history. The reader's captured advisory
 payloads, carried progression header, request counts, before/after DOM and
@@ -170,8 +179,8 @@ receipt descriptor, ordered pre-traffic probes, source identities,
 refusal/cleanup and served runtime bytes. Both markers carry the same
 paired facts; conflicting pairs cannot match. A missing marker or failed
 correlated execution still blocks its required control. This binds observed
-job-time bytes under the trusted fixture and wrapper premises; the plan
-does not pin artifact bytes before dispatch.
+job-time bytes to the pre-dispatch receipt under the trusted fixture and
+wrapper premises. The plan remains descriptive until bound to actual files.
 The report records the selected-test-code, Shard-collection and wrapper-
 runtime premises wherever observations are interpreted, separately from
 status and evidence strength. These are adopted trust premises, not

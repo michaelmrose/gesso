@@ -23,6 +23,13 @@
 (def request {:profile-id profile/profile-id :selected-job-ids #{:claim-job/requirements :claim-job/subject-admission}})
 (def run-id "00000000-0000-0000-0000-000000000001")
 (def revision (apply str (repeat 40 "a")))
+(defn fixture-artifact-receipt []
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [path (fixture/child-path dir "claim.js")]
+       (spit path "/* opaque artifact fixture */")
+       (build/record-generated-artifact!
+        (entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)))))
 (defn- bound [] (run/bind-run! (selection/freeze! request) run-id revision (run/environment)))
 (defn- manifest [r]
   (let [inventory (-> (run/shard-config! r root) (dissoc :version) (update :jobs #(vec (sort-by :id %))))]
@@ -290,7 +297,9 @@
         unavailable {:status :unavailable :reason "Chromium cannot navigate in this environment"}
         narrow-request (assoc request :selected-job-ids #{job-id}
                               :observers {:jvm {:status :available} :chromium unavailable})
-        bind #(run/bind-run! (selection/freeze! %) run-id revision (run/environment))
+        bind #(let [plan (selection/freeze! %)]
+                (run/bind-run! plan run-id revision (run/environment)
+                               (when (run/artifact-required? plan) (fixture-artifact-receipt))))
         r (bind narrow-request)
         actual (atom [])
         _ (with-redefs [controls/emit! (fn [& args]
@@ -343,12 +352,12 @@
    (fn [dir]
      (let [path (fixture/child-path dir "claim.js")
            _ (spit path "/* opaque JVM startup fixture, not compiler output */")
-           _ (build/record-generated-artifact!
+           artifact-receipt (build/record-generated-artifact!
               (entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
            r (run/bind-run! (selection/freeze! (assoc request :selected-job-ids #{:claim-job/startup}
                                                     :artifact-path "target/claim.js"
                                                     :observers {:jvm {:status :available}}))
-                            run-id revision (run/environment))
+                            run-id revision (run/environment) artifact-receipt)
            m (manifest r) j (first (:jobs m)) job (:id j)
            actual (atom [])
            result (with-redefs [controls/emit! (fn [& args]
@@ -392,6 +401,12 @@
                   #(assoc-in % [:events 3 :http-statuses] [200 403 200])
                   #(assoc-in % [:events 3 :assets "/claim-assets/runtime.js" :digest] (apply str (repeat 64 "0")))
                   #(update-in % [:receipt :artifact :size] inc)
+                  #(let [other (update (get-in % [:receipt :artifact]) :size inc)]
+                     (-> % (assoc-in [:receipt :artifact] other)
+                         (assoc-in [:events 0 :candidate-artifact] other)
+                         (assoc-in [:events 1 :candidate-artifact] other)
+                         (assoc-in [:events 2 :candidate-artifact] other)
+                         (assoc-in [:events 3 :assets "/claim-assets/runtime.js"] other)))
                   #(assoc-in % [:receipt :stamp] {})
                   #(assoc-in % [:counts :fail] 1)]]
          (let [e (evaluate (mutate f) 0)]
@@ -448,3 +463,65 @@
                   [accepted (assoc refused :job-id :claim-job/startup)]
                   [accepted accepted refused]]]
       (is (thrown? clojure.lang.ExceptionInfo (eval! rows 0))))))
+
+(deftest artifact-run-pins-real-bytes-before-and-after-worker
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [root (str dir)
+           path (fixture/child-path dir "claim.js")
+           other (fixture/child-path dir "other.js")
+           git! (fn [& args]
+                  (let [r (apply shell/sh (concat ["git"] args [:dir root]))]
+                    (is (= 0 (:exit r)) (:err r))))
+           job-id :claim-job/startup
+           original (jobs/jobs)
+           selected (assoc request :selected-job-ids #{job-id} :artifact-path "claim.js")
+           browser (entrypoint/compile-browser-assembly! (boot/browser-declaration))]
+       (git! "init" "-q")
+       (spit (io/file root ".gitignore") "*.js\n*.gesso-artifact.edn\nran\n")
+       (git! "add" ".gitignore")
+       (git! "-c" "user.name=Fixture" "-c" "user.email=fixture@example.invalid" "commit" "-qm" "Fixture")
+       (let [restore! (fn [] (spit path "/* original */") (build/record-generated-artifact! browser path))
+             first-receipt (restore!)
+             _ (spit other "/* alternative */")
+             second-receipt (build/record-generated-artifact! browser other)
+             replace! (fn [] (io/copy (io/file other) (io/file path))
+                        (io/copy (io/file (build/receipt-path other)) (io/file (build/receipt-path path))))
+             commands (atom ["sh" "-c" "touch ran"])]
+         (with-redefs [jobs/jobs (fn [] (mapv #(if (= job-id (:id %)) (assoc % :command @commands) %) original))]
+           (let [plan (selection/freeze! selected)
+                 r (run/bind-checkout! plan run-id root)
+                 job (first (:jobs (run/shard-config! r root)))
+                 input (edn/read-string (peek (:command job)))
+                 execute #(run/execute-job! input root (:id job))]
+             (is (= {:path "claim.js" :receipt first-receipt} (get-in r [:binding :artifact-binding])))
+             (is (= :invalid-or-missing-artifact-binding
+                    (reason #(run/bind-run! plan run-id (run/revision! root) (run/environment)))))
+             (is (= :invalid-or-missing-artifact-binding
+                    (reason #(run/bind-run! plan run-id (run/revision! root) (run/environment) (assoc first-receipt :stamp {})))))
+             (is (= (marker r job 0) (execute)))
+             (is (.isFile (io/file root "ran")))
+             (.delete (io/file root "ran"))
+             (replace!)
+             (is (= :worker-artifact-mismatch (reason execute)))
+             (is (not (.exists (io/file root "ran"))))
+             (let [rebound (run/bind-checkout! plan run-id root)]
+               (is (= second-receipt (get-in rebound [:binding :artifact-binding :receipt])))
+               (is (not= (get-in r [:binding :run-fingerprint]) (get-in rebound [:binding :run-fingerprint])))
+               (is (= :wrong-manifest (reason #(run/correlate! rebound root (manifest r) [] {})))))
+             (restore!)
+             (.delete (io/file (build/receipt-path path)))
+             (is (= :unsafe-or-missing-artifact (reason execute)))
+             (restore!)
+             (spit path "changed without receipt")
+             (is (thrown? clojure.lang.ExceptionInfo (execute)))
+             (is (not (.exists (io/file root "ran"))))
+             (restore!))
+           ;; A child that changes both bytes and a valid receipt cannot emit
+           ;; a matching exit marker, even when it exits successfully.
+           (reset! commands ["sh" "-c" "cp other.js claim.js; cp other.js.gesso-artifact.edn claim.js.gesso-artifact.edn; touch ran"])
+           (let [r (run/bind-checkout! (selection/freeze! selected) run-id root)
+                 job (first (:jobs (run/shard-config! r root)))]
+             (is (= :worker-artifact-mismatch
+                    (reason #(run/execute-job! (edn/read-string (peek (:command job))) root (:id job)))))
+             (is (.isFile (io/file root "ran"))))))))))

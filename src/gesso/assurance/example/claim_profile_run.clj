@@ -9,7 +9,11 @@
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.example.claim-profile-report :as report]
-            [gesso.assurance.subject :as subject])
+            [gesso.assurance.subject :as subject]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.live.browser.artifact :as artifact]
+            [gesso.live.browser.build :as build]
+            [gesso.live.browser.entrypoint :as entrypoint])
   (:import [java.io PushbackReader StringReader]
            [java.nio.file Files LinkOption]
            [java.nio.file.attribute FileAttribute]
@@ -57,8 +61,47 @@
       (reject! :unclean-or-foreign-checkout {:root root :revision head}))
     head))
 
-(defn bind-run! [plan run-id revision env]
+(defn artifact-required? [plan]
+  (boolean (some :artifact-required? (get-in plan [:selection :jobs]))))
+
+(defn- browser-manifest []
+  (entrypoint/compile-browser-assembly! (boot/browser-declaration)))
+
+(defn- observe-artifact! [root path]
+  (let [root (.getCanonicalFile (io/file root))
+        file (io/file root path)
+        receipt (io/file (build/receipt-path (str file)))]
+    ;; Require ordinary files at the selected lexical locations, not symlink
+    ;; aliases (including a symlinked parent directory).
+    (doseq [f [file receipt]]
+      (when-not (and (= f (.getCanonicalFile f))
+                     (Files/isRegularFile (.toPath f) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])))
+        (reject! :unsafe-or-missing-artifact {:path (str f)})))
+    {:path path :receipt (build/verify-generated-artifact! (browser-manifest) (str file))}))
+
+(defn binding-fingerprint [binding]
+  ;; Receipt recognition fixes the symbolic entrypoint to the canonical
+  ;; bootstrap symbol. Encode only that validated field as a string for
+  ;; the closed semantic identity encoder; retain the original receipt.
+  (let [receipt (get-in binding [:artifact-binding :receipt])
+        interface (if (:artifact-binding binding)
+                    (do (when-not (build/receipt? receipt)
+                          (reject! :invalid-or-missing-artifact-binding))
+                        (update-in binding [:artifact-binding :receipt :stamp :bootstrap-entrypoint] str))
+                    binding)]
+    (:fingerprint (subject/describe-subject
+                   {:kind :application :id (:application-id binding) :interface interface}))))
+
+(defn bind-run!
+  "Reconstruct a run from a trusted receipt descriptor; bind-checkout!
+   observes the actual files before dispatch. This is not build attestation."
+  ([plan run-id revision env] (bind-run! plan run-id revision env nil))
+  ([plan run-id revision env receipt]
   (selection/require-current! plan)
+  (when-not (if (artifact-required? plan)
+              (and (build/receipt? receipt) (= (:stamp receipt) (artifact/stamp (browser-manifest))))
+              (nil? receipt))
+    (reject! :invalid-or-missing-artifact-binding))
   (when-not (and (string? run-id) (re-matches #"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}" run-id)
                  (string? revision) (re-matches #"[a-f0-9]{40,64}" revision)
                  (valid-environment? env))
@@ -67,14 +110,22 @@
                  :plan-fingerprint (:plan-fingerprint plan)
                  :application-id (get-in plan [:selection :application-id])
                  :source-fingerprint (get-in plan [:selection :source-fingerprint])
-                 :profile-fingerprint (get-in plan [:selection :profile-fingerprint])}
-        digest (:fingerprint (subject/describe-subject
-                              {:kind :application :id (:application-id binding) :interface binding}))]
+                 :profile-fingerprint (get-in plan [:selection :profile-fingerprint])
+                 :artifact-binding (when receipt {:path (get-in plan [:request :artifact-path]) :receipt receipt})}
+        digest (binding-fingerprint binding)]
     {:format :gesso.assurance/run :version 1 :plan plan
-     :binding (assoc binding :run-fingerprint digest)}))
+     :binding (assoc binding :run-fingerprint digest)})))
+
+(defn bind-checkout! [plan run-id root]
+  (selection/require-current! plan)
+  (let [revision (revision! root)
+        receipt (when (artifact-required? plan)
+                  (:receipt (observe-artifact! root (get-in plan [:request :artifact-path]))))]
+    (bind-run! plan run-id revision (environment) receipt)))
 
 (defn- require-run! [{:keys [plan binding] :as run}]
-  (when-not (= run (bind-run! plan (:run-id binding) (:revision binding) (:environment binding)))
+  (when-not (= run (bind-run! plan (:run-id binding) (:revision binding) (:environment binding)
+                                   (get-in binding [:artifact-binding :receipt])))
     (reject! :stale-or-altered-run))
   run)
 
@@ -105,6 +156,9 @@
   (let [observed {:revision (revision! root) :environment (environment)}]
     (when-not (= observed (select-keys binding [:revision :environment]))
       (reject! :worker-observation-mismatch {:observed observed}))
+    (when-let [{:keys [path] :as expected} (:artifact-binding binding)]
+      (when-not (= expected (observe-artifact! root path))
+        (reject! :worker-artifact-mismatch {:path path})))
     observed))
 
 (defn execute-job!
@@ -113,7 +167,8 @@
    Shard supervisor, not this marker, owns process termination and status."
   [{:keys [request binding job-id] :as input} root shard-id]
   (let [plan (selection/freeze! request)
-        run (bind-run! plan (:run-id binding) (:revision binding) (:environment binding))
+        run (bind-run! plan (:run-id binding) (:revision binding) (:environment binding)
+                                   (get-in binding [:artifact-binding :receipt]))
         job (first (filter #(= job-id (:id %)) (get-in plan [:selection :jobs])))]
     (when-not (and job (= input (request-for run job-id))
                    (= shard-id (str (namespace job-id) "-" (name job-id))))
@@ -317,13 +372,13 @@
       (reject! :overlapping-dispatch-paths))
     (when (.exists (io/file run-dir)) (reject! :existing-run-directory))
     (verify-observation! (:binding run) root)
-    (when-not (= (get-in run [:binding :revision]) (revision! workspace))
-      (reject! :worker-revision-mismatch))
+    (verify-observation! (:binding run) workspace)
     (let [config (shard-config! run root)
           tmp (Files/createTempFile "gesso-assurance-config-" ".edn" (make-array FileAttribute 0))]
       (try
         (process! root ["bb" "script/gesso_test.clj" "preflight"])
         (verify-observation! (:binding run) root)
+        (verify-observation! (:binding run) workspace)
         (spit (.toFile tmp) (pr-str config))
         (process! root ["shard" "enumerate" (str tmp) run-dir])
         (doseq [lane (sort (keys (:runtimes config)))]
@@ -337,9 +392,9 @@
     (binding [*print-length* nil *print-level* nil]
       (case mode
         "bind" (do (when (or (nil? arg) extra) (reject! :usage))
-                   (prn (bind-run! (read-file! arg) (str (UUID/randomUUID)) (revision! root) (environment))))
+                   (prn (bind-checkout! (read-file! arg) (str (UUID/randomUUID)) root)))
         "config" (do (when (or (nil? arg) extra) (reject! :usage))
-                     (let [run (read-file! arg)]
+                     (let [run (require-run! (read-file! arg))]
                        (verify-observation! (:binding run) root)
                        (prn (shard-config! run root))))
         ("dispatch" "dispatch-narrow")
