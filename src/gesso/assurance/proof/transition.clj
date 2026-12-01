@@ -290,6 +290,46 @@
       :literal operand
       :read (get pre-and-input operand))))
 
+(defn- binding-fingerprints [subject-id transition-id before inputs after]
+  (into {}
+        (for [[boundary bindings] [[:before before] [:inputs inputs] [:after after]]]
+          [boundary (:fingerprint
+                     (subject/describe-subject
+                      {:kind :rule :id ::transition-bindings-v1
+                       :interface {:subject-fingerprint subject-id
+                                   :transition-fingerprint transition-id
+                                   :boundary boundary :bindings bindings}}))])))
+
+(defn- observation-envelope [subject-id transition-id fingerprints guard? writes? frame?]
+  {:type observation-type
+   :version transition-version
+   :subject-fingerprint subject-id
+   :transition-fingerprint transition-id
+   :bindings-fingerprints fingerprints
+   :guard-holds? guard?
+   :assignments-hold? writes?
+   :frame-holds? frame?
+   :matches? (boolean (and guard? writes? frame?))
+   :checking :abstract-relation-observed
+   :proof-status :not-proved
+   :admission :not-admitted
+   :runtime-enforcement :not-established
+   :authority :none})
+
+(defn require-original-observation!
+  "Require an exact unadmitted observation envelope for the independently
+   expected subject, transition and supplied witness. Components must be
+   Booleans and agree with the aggregate. This is structural retention, not
+   authentication or independent re-evaluation of the relation."
+  [subject-id transition-id before inputs after observed]
+  (let [components (mapv #(get observed %) [:guard-holds? :assignments-hold? :frame-holds?])
+        fingerprints (binding-fingerprints subject-id transition-id before inputs after)]
+    (when-not (and (plain-map? observed) (nil? (meta observed))
+                   (every? #(instance? Boolean %) components)
+                   (= observed (apply observation-envelope subject-id transition-id fingerprints components)))
+      (reject! :observation-source-mismatch [:observation] {}))
+    observed))
+
 (defn observe-transition!
   "Interpret the guarded abstract relation over caller-supplied pre/input/post
    maps. A matching observation has guard=true, every declared write equal to
@@ -328,16 +368,8 @@
                   writes)
           frame-ok?
           (every? #(same-field? before after %) frame-fields)]
-      {:type observation-type
-       :version transition-version
-       :subject-fingerprint (:subject-fingerprint description)
-       :transition-fingerprint (:fingerprint description)
-       :guard-holds? guard-value
-       :assignments-hold? (boolean assignments-ok?)
-       :frame-holds? (boolean frame-ok?)
-       :matches? (boolean (and guard-value assignments-ok? frame-ok?))
-       :checking :abstract-relation-observed
-       :proof-status :not-proved
-       :admission :not-admitted
-       :runtime-enforcement :not-established
-       :authority :none})))
+      (observation-envelope
+       (:subject-fingerprint description) (:fingerprint description)
+       (binding-fingerprints (:subject-fingerprint description) (:fingerprint description)
+                             before inputs after)
+       guard-value (boolean assignments-ok?) (boolean frame-ok?)))))

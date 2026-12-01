@@ -18422,3 +18422,35 @@ The abstract transition observation still needs exact supplied pre/input/post
 binding and component/classification retention. All 32 O+Q packets and 39
 general CLM-R2 conditions remain open. Next: strengthen that shared abstract
 observation boundary without treating a structural digest as authority.
+
+* v3144 — bind abstract observations to original witnesses
+
+Continue O packet 01 on exact v3143 tree
+2485b5ea82756688a39492e6fd272df2dbbdb0c6. The shared abstract transition
+observer now retains distinct structural fingerprints for before, inputs and
+after, bound to the original subject, transition and boundary role. Require
+an exact observation envelope, Boolean guard/write/frame components, their
+consistent aggregate and unchanged non-authority classifications at the
+opaque and two-step composition witness consumers. Retain the checked
+binding fingerprints in both witness reports. Existing nonmatching relation
+and intermediate-state checks remain. Integer representation equivalence and
+optional absence versus present nil are preserved.
+
+Baseline fault injection: 73 tests / 914 assertions, 32 expected failures,
+zero errors. Fifteen substituted observations across the two consumers were
+accepted on v3143; all now refuse. The additional failures were absent final
+binding identities. Positive controls isolate changed before/input/after
+identities and verify canonical integer equivalence. These are structural
+joins, not authentication or independent re-evaluation of components. A
+fabricated but internally consistent matching report remains outside this
+check's guarantee. No physical execution or proof discharge is inferred.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+proof.transition-test, proof.opaque-test, proof.compose-test,
+proof.derivation-test, proof.operation-set-test and opaque-test:
+201 tests / 5151 assertions, zero failures/errors, exit 0. No fresh physical
+host, browser, managed or whole-suite qualification. Other consumers of the
+shared observer have not been migrated or freshly qualified here. All 32
+O+Q packets and 39 general CLM-R2 conditions remain open. Next: inspect the
+certified-plan and physical correspondence consumers of abstract observations;
+retain original witness joins before accepting any pre-submit conclusions.

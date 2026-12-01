@@ -325,6 +325,9 @@
     (when-not (= (:transition-fingerprint description)
                  (:transition-fingerprint checked))
       (reject! :stale-transition-witness [:witness] {}))
+    (abstract/require-original-observation!
+     (:subject-fingerprint description) (:transition-fingerprint description)
+     (:before witness) (:result witness) (:after witness) checked)
     (when-not (true? (:matches? checked))
       (reject! :nonmatching-abstract-transition [:witness]
                {:guard-holds? (:guard-holds? checked)
@@ -338,6 +341,7 @@
      :subject-fingerprint (:subject-fingerprint description)
      :input-bindings-fingerprint input-fingerprint
      :result-bindings-fingerprint result-fingerprint
+     :transition-bindings-fingerprints (:bindings-fingerprints checked)
      :observation :opaque-predicates-and-abstract-relation-matched
      :guard-gate :passed-for-supplied-witness
      :open-premises (:open-premises description)

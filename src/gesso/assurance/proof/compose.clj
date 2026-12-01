@@ -314,13 +314,14 @@
     ;; BEFORE comparing maps: otherwise caller-defined Java objects could run
     ;; arbitrary .equals methods during the intermediate-state comparison.
     (let [observations
-          (mapv (fn [step observation]
+          (mapv (fn [step component {:keys [before inputs after]}]
                   (let [built (construction/build-guarded-replacement!
-                               (get-in step [:source :construction]))]
-                    (abstract/observe-transition!
-                     (:transition built) (:before observation)
-                     (:inputs observation) (:after observation))))
-                (:steps source) [(:first witness) (:second witness)])]
+                               (get-in step [:source :construction]))
+                        observed (abstract/observe-transition! (:transition built) before inputs after)]
+                    (abstract/require-original-observation!
+                     (:subject-fingerprint component) (:transition-fingerprint component)
+                     before inputs after observed)))
+                (:steps source) (:components composition) [(:first witness) (:second witness)])]
       (when-not (= (get-in witness [:first :after])
                    (get-in witness [:second :before]))
         (reject! :intermediate-state-mismatch [:witness]
@@ -337,6 +338,7 @@
        :version composition-version
        :composition-fingerprint (:fingerprint composition)
        :component-transition-fingerprints (mapv :transition-fingerprint observations)
+       :component-bindings-fingerprints (mapv :bindings-fingerprints observations)
        :checking :both-original-abstract-relations-observed
        :intermediate-equality :observed-exact
        :matches? true

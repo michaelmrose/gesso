@@ -455,3 +455,24 @@
           explicit (update-in claim [:input-types :input/actor] assoc :optional? false :nullable? false)]
       (is (= original (transition/describe-transition! explicit)))
       (is (= :none (:authority original))))))
+
+(deftest observation-identities-retain-values-roles-and-optional-presence
+  (let [report (observe before inputs after)
+        ids (:bindings-fingerprints report)
+        changed-before (:bindings-fingerprints (observe (assoc before :request/version 18) inputs after))
+        changed-input (:bindings-fingerprints (observe before {:input/actor :user/b} after))
+        changed-after (:bindings-fingerprints (observe before inputs (assoc after :request/note nil)))
+        equivalent (:bindings-fingerprints (observe (assoc before :request/version 17N) inputs after))]
+    (is (= #{:before :inputs :after} (set (keys ids))))
+    (is (every? #(re-matches #"sha256:[0-9a-f]{64}" %) (vals ids)))
+    (is (= 3 (count (set (vals ids)))))
+    (is (= (dissoc ids :before) (dissoc changed-before :before)))
+    (is (not= (:before ids) (:before changed-before)))
+    (is (= (dissoc ids :inputs) (dissoc changed-input :inputs)))
+    (is (not= (:inputs ids) (:inputs changed-input)))
+    (is (= (dissoc ids :after) (dissoc changed-after :after)))
+    (is (not= (:after ids) (:after changed-after)))
+    (is (= ids equivalent))
+    (is (= report (transition/require-original-observation!
+                   (:subject-fingerprint report) (:transition-fingerprint report)
+                   before inputs after report)))))

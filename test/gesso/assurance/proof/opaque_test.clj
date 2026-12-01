@@ -13,7 +13,8 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.opaque :as contract]
             [gesso.assurance.proof.derivation :as derivation]
-            [gesso.assurance.proof.opaque :as opaque]))
+            [gesso.assurance.proof.opaque :as opaque]
+            [gesso.assurance.proof.transition :as abstract]))
 
 (def ^:private status-type
   {:type :enum :name :example/classification :values #{:leap :ordinary}})
@@ -562,3 +563,25 @@
              (:result-bindings-fingerprint report)))
       (is (= :none (:authority report)))
       (is (= :interpreted-witness-only (:proof-status report))))))
+
+(deftest opaque-witness-requires-bound-abstract-observation
+  (let [observe abstract/observe-transition!
+        cases [(fn [d b i a] (observe d (assoc b :entity/score 20) i a))
+               (fn [d b i a] (observe d b (assoc i :result/score 9) (assoc a :entity/score 9)))
+               (fn [d b i a] (observe d (assoc b :entity/optional nil) i (assoc a :entity/optional nil)))
+               (fn [d b i a] (assoc (observe d b i a) :guard-holds? false))
+               (fn [d b i a] (assoc (observe d b i a) :assignments-hold? :truthy))
+               (fn [d b i a] (dissoc (observe d b i a) :frame-holds?))
+               (fn [d b i a] (assoc (observe d b i a) :authority :transaction))
+               (fn [d b i a] (assoc (observe d b i a) :proof-status :proved))
+               (fn [d b i a] (assoc (observe d b i a) :certificate :invented))
+               (fn [d b i a] (assoc (observe d b i a) :subject-fingerprint "other"))
+               (fn [d b i a] (dissoc (observe d b i a) :bindings-fingerprints))]]
+    (doseq [substitute cases]
+      (let [error (with-redefs [abstract/observe-transition! substitute]
+                    (exception-data #(opaque/check-opaque-witness! source witness)))]
+        (is (= :gesso.assurance.proof.transition/invalid-transition (:error/type error)))
+        (is (= :observation-source-mismatch (:reason error)))))
+    (let [report (opaque/check-opaque-witness! source witness)]
+      (is (= #{:before :inputs :after} (set (keys (:transition-bindings-fingerprints report)))))
+      (is (= :none (:authority report))))))

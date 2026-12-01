@@ -13,7 +13,8 @@
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
             [gesso.assurance.proof.compose :as compose]
-            [gesso.assurance.proof.elaborate :as elaborate]))
+            [gesso.assurance.proof.elaborate :as elaborate]
+            [gesso.assurance.proof.transition :as abstract]))
 
 (def ^:private composition-error
   :gesso.assurance.proof.compose/invalid-composition)
@@ -492,3 +493,18 @@
     (is (= :none (:authority r)))
     (is (nil? (:tx-ops r)))
     (is (nil? (:committed? r)))))
+
+(deftest composed-witness-requires-bound-component-observations
+  (let [observe abstract/observe-transition!
+        cases [(fn [d b i a] (observe d (assoc b :request/version 8) i (assoc a :request/version 8)))
+               (fn [d b i a] (assoc (observe d b i a) :transition-fingerprint "other"))
+               (fn [d b i a] (assoc (observe d b i a) :frame-holds? false))
+               (fn [d b i a] (assoc (observe d b i a) :admission :admitted))]]
+    (doseq [substitute cases]
+      (let [error (with-redefs [abstract/observe-transition! substitute]
+                    (error-data #(compose/check-composed-witness! source witness)))]
+        (is (= :gesso.assurance.proof.transition/invalid-transition (:error/type error)))
+        (is (= :observation-source-mismatch (:reason error)))))
+    (let [report (compose/check-composed-witness! source witness)]
+      (is (= 2 (count (:component-bindings-fingerprints report))))
+      (is (= :none (:authority report))))))
