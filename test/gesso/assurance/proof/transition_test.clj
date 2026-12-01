@@ -6,7 +6,8 @@
    observations. No production commit or mathematical preservation theorem
    is claimed or exercised by this test namespace."
   (:require [clojure.test :refer [deftest is testing]]
-            [gesso.assurance.proof.transition :as transition]))
+            [gesso.assurance.proof.transition :as transition]
+            [gesso.assurance.rule-normalize :as normalize]))
 
 (def ^:private base-subject
   {:kind :operation :id :example/claim
@@ -422,3 +423,35 @@
         (is (:matches? (observe pre inputs post)))
         (is (false? (:frame-holds? (observe pre inputs changed))))
         (is (false? (:matches? (observe pre inputs changed))))))))
+
+(deftest original-nominal-descriptors-survive-transition-construction
+  (let [normalize-rule normalize/normalize-rule!
+        target :gesso.assurance.proof.transition/target
+        domain (set (concat (keys (:state-types claim)) (keys (:input-types claim))))
+        guard-readers (get-in claim [:guard :readers])
+        cases [[domain [:state-types :input-types] :request/status
+                #(assoc-in % [:semantics :reader-types :request/status :name] :other/status)]
+               [domain [:state-types :input-types] :request/note
+                #(update-in % [:semantics :reader-types] dissoc :request/note)]
+               [domain [:state-types :input-types] :input/actor
+                #(assoc-in % [:semantics :reader-types :input/actor :nullable?] true)]
+               [guard-readers [:guard] :request/status
+                #(assoc-in % [:semantics :reader-types :request/status :values] #{:open :claimed :done})]
+               [#{target :input/actor} [:assignments :request/owner] target
+                #(assoc-in % [:semantics :reader-types target :optional?] true)]
+               [#{target :input/actor} [:assignments :request/owner] :input/actor
+                #(assoc-in % [:semantics :reader-types :input/actor :type] :string)]]]
+    (doseq [[readers at field mutate] cases]
+      (testing (str at " " field)
+        (let [error (with-redefs [normalize/normalize-rule!
+                                  (fn [rule types]
+                                    (let [report (normalize-rule rule types)]
+                                      (if (= readers (:readers rule)) (mutate report) report)))]
+                      (error-data #(transition/describe-transition! claim)))]
+          (is (= :gesso.assurance.rule-normalize/reader-type-source-mismatch (:error/type error)))
+          (is (= at (:at error)))
+          (is (contains? (into (:missing error) (:mismatched error)) field)))))
+    (let [original (transition/describe-transition! claim)
+          explicit (update-in claim [:input-types :input/actor] assoc :optional? false :nullable? false)]
+      (is (= original (transition/describe-transition! explicit)))
+      (is (= :none (:authority original))))))

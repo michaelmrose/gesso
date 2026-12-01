@@ -128,9 +128,13 @@
           expression (if (= 1 (count readers))
                        (first readers)
                        (into [:and] readers))
+          original-types (merge state-types input-types)
           checked (rule-normalize/normalize-rule!
                    {:readers all-ids :expression expression}
-                   (merge state-types input-types))]
+                   original-types)
+          _ (rule-normalize/require-original-reader-types!
+             original-types (get-in checked [:semantics :reader-types])
+             [:state-types :input-types])]
       {:state (select-keys (get-in checked [:semantics :reader-types]) state-ids)
        :input (select-keys (get-in checked [:semantics :reader-types]) input-ids)})))
 
@@ -168,10 +172,11 @@
       (let [target-type (assoc target :optional? false)
             probe {:readers (conj reads target-reader)
                    :expression [:= [:read target-reader] expression]}
-            checked (rule-normalize/normalize-rule!
-                     probe
-                     (assoc (select-keys all-types reads)
-                            target-reader target-type))]
+            probe-types (assoc (select-keys all-types reads)
+                               target-reader target-type)
+            checked (rule-normalize/normalize-rule! probe probe-types)
+            _ (rule-normalize/require-original-reader-types!
+               probe-types (get-in checked [:semantics :reader-types]) at)]
         ;; The typed, canonical RHS is the third operand of normalized equality.
         (get-in checked [:semantics :expression 2])))))
 
@@ -216,9 +221,10 @@
             _ (when-not (set/subset? guard-readers (set (keys all-types)))
                 (reject! :unknown-guard-reader [:guard]
                          {:unexpected (set/difference guard-readers (set (keys all-types)))}))
-            guard-normalized
-            (rule-normalize/normalize-rule!
-             guard (select-keys all-types guard-readers))
+            guard-types (select-keys all-types guard-readers)
+            guard-normalized (rule-normalize/normalize-rule! guard guard-types)
+            _ (rule-normalize/require-original-reader-types!
+               guard-types (get-in guard-normalized [:semantics :reader-types]) [:guard])
             effective-readers (set/union guard-readers assignment-readers)]
         (when-not (= reads effective-readers)
           (reject! :read-footprint-mismatch [:reads]

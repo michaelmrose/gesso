@@ -22,7 +22,8 @@
    only this *declarative rule under these semantics*, NOT the application,
    installed handler, runtime snapshot, arbitrary Clojure execution, or any
    checked theorem. It cannot be used to authorize a transaction."
-  (:require [gesso.assurance.rule :as rule]
+  (:require [clojure.set :as set]
+            [gesso.assurance.rule :as rule]
             [gesso.assurance.rule-type :as rule-type]
             [gesso.assurance.rule-eval :as rule-eval]
             [gesso.assurance.subject :as subject]))
@@ -73,6 +74,27 @@
     (= :enum (:type descriptor))
     (assoc :name (:name descriptor)
            :values (:values descriptor))))
+
+(defn require-original-reader-types!
+  "Check retention of already validated original nominal declarations in a
+   semantic description. Only omitted default-false flags may differ.
+   Call at the consuming boundary, before dropping any reader bindings.
+   This is not type validation, runtime conformance, or proof evidence."
+  [original observed at]
+  (let [required (into {} (map (fn [[id descriptor]]
+                                 [id (merge {:optional? false :nullable? false}
+                                            descriptor)])) original)
+        required-ids (set (keys required))
+        observed-ids (if (map? observed) (set (keys observed)) #{})]
+    (when-not (= required observed)
+      (throw (ex-info "Original nominal reader types changed in semantic description."
+                      {:error/type ::reader-type-source-mismatch
+                       :at at
+                       :missing (set/difference required-ids observed-ids)
+                       :unexpected (set/difference observed-ids required-ids)
+                       :mismatched (into #{} (remove #(= (get required %) (get observed %)))
+                                         (set/intersection required-ids observed-ids))})))
+    nil))
 
 (defn normalize-rule!
   "Revalidate and canonicalize an untrusted rule declaration and its exact

@@ -275,6 +275,23 @@
       (reject! :rule-source-coverage-mismatch []
                {:missing missing :unexpected unexpected :mismatched mismatched}))))
 
+(defn- require-original-type-coverage!
+  "Compare the original construction's nominal domains and each rule's
+   local reader types, not just the intermediate transition's fingerprint."
+  [source description initial invariants]
+  (let [{:keys [state-types input-types guard]} (:construction source)
+        semantics (:semantics description)
+        require-types! rule-normalize/require-original-reader-types!]
+    (require-types! state-types (:state-types semantics) [:construction :state-types])
+    (require-types! input-types (:input-types semantics) [:construction :input-types])
+    (require-types! (select-keys (merge state-types input-types) (:readers guard))
+                    (get-in semantics [:guard :reader-types]) [:construction :guard])
+    (require-types! (select-keys state-types (get-in source [:initial-condition :readers]))
+                    (:reader-types initial) [:initial-condition])
+    (doseq [[id rule] (:invariants source)]
+      (require-types! (select-keys state-types (:readers rule))
+                      (get-in invariants [id :reader-types]) [:invariants id]))))
+
 (defn derive-obligations!
   "Recheck original source declarations and enumerate complete, open
    initial/preservation/assumption/implementation obligations. The ONLY input
@@ -314,6 +331,7 @@
               (for [[id rule] invariant-rules]
                 [id (checked-state-rule! rule state-types [:invariants id])]))
         _ (require-original-rule-coverage! source description initial invariant-semantics)
+        _ (require-original-type-coverage! source description initial invariant-semantics)
         ;; Recheck source on EVERY call, but compute the same v1233 semantic
         ;; description only once rather than once per invariant.
         preservation-obligations

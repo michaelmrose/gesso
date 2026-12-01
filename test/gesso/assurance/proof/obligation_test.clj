@@ -549,3 +549,37 @@
       (is (= (:fingerprint report)
              (:fingerprint (derive! (assoc-in source [:initial-condition :expression 2]
                                                [:literal 0N]))))))))
+
+(deftest original-nominal-descriptors-survive-obligation-derivation
+  (let [initial-source (update initial :expression #(vector :and % [:literal true]))
+        source (assoc baseline :initial-condition initial-source)
+        describe abstract/describe-transition!
+        normalize-rule normalize/normalize-rule!
+        cases [[[:construction :state-types] :request/status
+                {#'abstract/describe-transition!
+                 #(assoc-in (describe %) [:semantics :state-types :request/status :name] :other/status)}]
+               [[:construction :input-types] :input/actor
+                {#'abstract/describe-transition!
+                 #(assoc-in (describe %) [:semantics :input-types :input/actor :nullable?] true)}]
+               [[:construction :guard] :request/status
+                {#'abstract/describe-transition!
+                 #(update-in (describe %) [:semantics :guard :reader-types] dissoc :request/status)}]
+               [[:initial-condition] :request/status
+                {#'normalize/normalize-rule!
+                 (fn [rule types]
+                   (cond-> (normalize-rule rule types)
+                     (= initial-source rule)
+                     (assoc-in [:semantics :reader-types :request/status :name] :other/status)))}]
+               [[:invariants :request/claimed-has-owner] :request/owner
+                {#'normalize/normalize-rule!
+                 (fn [rule types]
+                   (cond-> (normalize-rule rule types)
+                     (= (get rules :request/claimed-has-owner) rule)
+                     (assoc-in [:semantics :reader-types :request/owner :optional?] false)))}]]]
+    (doseq [[at field redefs] cases]
+      (testing (str at " " field)
+        (let [error (with-redefs-fn redefs #(failure source))]
+          (is (= :gesso.assurance.rule-normalize/reader-type-source-mismatch (:error/type error)))
+          (is (= at (:at error)))
+          (is (contains? (into (:missing error) (:mismatched error)) field)))))
+    (is (= :none (:authority (derive! source))))))
