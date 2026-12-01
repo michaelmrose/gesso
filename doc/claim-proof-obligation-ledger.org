@@ -17806,3 +17806,34 @@ This is not exhaustive writer discovery, a new restriction, provider
 privilege qualification or a release decision. Actual deployment isolation,
 full suite, managed execution and Chromium qualification remain open.
 No O+Q packet or general CLM-R2 condition is closed.
+
+* v3125 — exercise failed partial activation and retry cleanup
+
+Add an installed mapped-host regression at the actual owner activation
+boundary after Ring admission is prepared. A test-only premature
+retirement calls the original activation function, which rejects the
+generation. Hold an entered mediated writer call before actual policy
+admission so the real rollback must time out at the writer drain. Observe
+HTTP and direct Ring 503, zero delegate calls, waiting worker with zero
+cycles, then retired worker, drained listener and closed Live. The
+retained node remains readable while the writer generation is fenced;
+new submissions are refused. Release the entered call, observe its
+actual refusal and retry the original cleanup closure. The registration
+is removed and the provider closed. A legitimate new generation on
+the same retained store serves HTTP 200, starts worker cycles, preserves
+the original seed without a second initialization, and leaves the old
+handler fenced. No production host code changed.
+
+Reconstructed archive v3119 tree and applied the intervening remote
+changes; exact v3124 parent tree dd70131b0030a902fbd201bf852f9b1057f9357c
+matched before final qualification. OpenJDK 25.0.2, Pacific TZ, ordinary
+offline dev/test classpath: initial 1 test / 30 assertions passed;
+final host-activation-failure-test, host-test and
+reference-mapped-host-lifecycle-test: 27 tests / 665 assertions, zero
+failures or errors, exit 0. Babashka jvm:inventory discovers the new
+namespace. Actual local JDK HTTP, Biff, XTDB and managed worker lifecycle;
+fault and writer delay injected in test only. This is a selected startup
+failure witness, not exhaustive activation fault coverage, deployment
+writer isolation, cross-generation browser recovery or release authority.
+Full suite, managed Shard and Chromium qualification remain open.
+No O+Q packet or general CLM-R2 condition is closed.
