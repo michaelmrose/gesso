@@ -17552,3 +17552,37 @@ native toolchain or full-suite qualification. All 32 O+Q packets and 39
 CLM-R2 conditions remain open. Next: collect original strict jobs and
 applicable Operational supplements on the same candidate and checkout,
 retaining missing supervisor, protected-store and browser evidence.
+
+* v3117 — review the Operational qualification checkpoint
+
+Complete the delayed direct execution inventory and review all twelve
+original O groups in doc/operational-closure-v3117.md. Preserve the
+11 original strict jobs, 21 controls and six supplemental jobs. On the
+exact reconstructed v3116 source tree, 13 direct entry points ran:
+10 passed, one failed and two were blocked at Chromium navigation; four
+were not run because the required opt-in dependencies or CLI were absent.
+No correlated Shard/Ygg run, exact alias qualification or release credit.
+The strict conflicting-replay namespace failed 12 of 942 assertions in
+5 tests: assembled-stale-claim-invocation-boundary returned
+:unqualified-physical-envelope-composition. Identify its owning physical
+composition boundary without asserting an unobserved root cause or
+weakening its predicates. Keep the raw-provider writer exclusion,
+managed execution, browser and release blockers independent. O remains
+blocked; v3117 completion forecast not achieved. Preserve the later
+roadmap allocations as planning only; prioritize the observed local
+failure before relying on the strict execution inventory.
+
+Remote parent v3116 ae27a927056814f79c9291c867ca14ebf0fe8aa9, indexed
+parent tree b8530b80dce4636473f998ee34be74c3eb096291 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary relocated offline 270-entry dev/test basis.
+The reconstructed clean checkout was rechecked after all executions.
+The review records every direct job disposition, counts and raw log
+SHA-256. Actual portable job: 28 JVM tests / 1338 assertions and 26
+Node tests / 1081 assertions, zero failures/errors, 1012 matched cases.
+Original and supplemental Chromium matrices each stopped at navigation,
+1 test / 118 assertions, zero failures, one error. Supplemental fresh
+Claim build reached the matrix; no later browser history executed.
+Documentation-only revision; no changed runtime or test contract.
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open. Next:
+isolate and repair the failed physical-envelope composition, then
+resume the managed Ygg/Shard execution roadmap.
