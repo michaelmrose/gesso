@@ -66,6 +66,24 @@
                                     "No Claim-specific wrong-target observation was collected. ")
                            repair)))))
 
+(defn- job-gate [binding observers selected-ids correlation {:keys [id lane controls supporting-controls]}]
+  (let [execution (get-in correlation [:jobs (str (namespace id) "-" (name id))])
+        receipt (:receipt execution)
+        selected? (contains? selected-ids id)
+        status (cond
+                 (not selected?) :skipped
+                 (= :unavailable (get-in observers [lane :status])) :unavailable
+                 (= :failed (:status receipt)) :failed
+                 (nil? receipt) :missing
+                 (and (= :correlated-exit (:status execution))
+                      (= :passed (:status receipt)) (= 0 (:exit-code receipt))
+                      (= binding (get-in execution [:observation :binding]))) :passed
+                 :else :incomplete)]
+    {:status status :lane lane :selected? selected?
+     :controls controls :supporting-controls supporting-controls
+     :correlation (:status execution) :receipt-status (:status receipt)
+     :accepted-premises (if (= :passed status) observation-premises #{})}))
+
 (defn report!
   "Re-evaluate the control observations against the original selection and
    correlated execution. The caller is the trusted run collector, not an
@@ -95,6 +113,12 @@
                                  :accepted-premises (if observed? observation-premises #{})}])))
                    (:controls evaluation))
         blockers (into (sorted-map) (keep (fn [[id row]] (when-not (= :passed (:status row)) [id (:status row)]))) rows)
+        {:keys [required-job-ids selected-job-ids observers blocked-observers selection-status]}
+        (get-in run [:plan :selection])
+        job-gates (into (sorted-map)
+                        (map (fn [job] [(:id job) (job-gate (:binding run) observers selected-job-ids correlation job)]))
+                        original-jobs)
+        job-blockers (into (sorted-map) (keep (fn [[id row]] (when-not (= :passed (:status row)) [id (:status row)]))) job-gates)
         premises (into #{} (mapcat :accepted-premises) (vals rows))
         source (:requirements (original/describe! (model/model-source)))
         requirements (get-in run [:plan :selection :requirements])
@@ -106,7 +130,12 @@
      :requirements (get-in run [:plan :selection :requirements])
      :gates rows :counts (frequencies (map :status (vals rows)))
      :blockers blockers :blocker-details details :first-blocker (get details first-id)
-     :status (if (seq blockers) :blocked :selected-checks-passed-only)
+     :required-job-ids required-job-ids :job-gates job-gates :job-blockers job-blockers
+     :job-counts (frequencies (map :status (vals job-gates)))
+     :observer-blockers blocked-observers
+     :status (if (and (empty? blockers) (empty? job-blockers)
+                      (= :ready-to-dispatch selection-status))
+               :selected-checks-passed-only :blocked)
      :accepted-premises premises :conditional? (boolean (seq premises))
      :qualification :not-performed :release-authority :none
      :runtime-effect-permission :none :certificate :not-issued}))

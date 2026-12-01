@@ -62,3 +62,20 @@
     (is (= ["clojure" "-M:outbox-browser" "-m" "gesso.assurance.example.claim-browser-observation" :claim-artifact-path "matrix"]
            (:command (inventory :claim-job/browser-matrix))))
     (is (= ["bb" "test:browser:integration"] (:command (inventory :claim-job/browser-framework))))))
+
+(deftest strict-inventory-is-independent-of-control-coverage
+  (let [inventory (jobs/jobs)
+        all jobs/required-job-ids
+        available (zipmap jobs/required-lanes (repeat {:status :available}))
+        support :claim-job/browser-framework
+        omitted (jobs/selection! (disj all support) available)]
+    (is (= all (all-ids)))
+    (is (= #{} (:missing-controls omitted) (:missing-lanes omitted)))
+    (is (= all (:required-job-ids omitted)))
+    (is (= #{support} (:missing-job-ids omitted)))
+    (is (= :incomplete-selection (:selection-status omitted)))
+    (doseq [drift [(filterv #(not= support (:id %)) inventory)
+                   (conj inventory (first inventory))
+                   (conj inventory (assoc (first inventory) :id :claim-job/unreviewed))]]
+      (with-redefs [jobs/jobs (constantly drift)]
+        (is (thrown? clojure.lang.ExceptionInfo (jobs/selection! (set (map :id drift)) available)))))))

@@ -525,3 +525,53 @@
              (is (= :worker-artifact-mismatch
                     (reason #(run/execute-job! (edn/read-string (peek (:command job))) root (:id job)))))
              (is (.isFile (io/file root "ran"))))))))))
+
+(deftest supporting-job-cannot-disappear-behind-matching-control-inventory
+  ;; Substitute matched control evaluations to isolate the aggregate gate.
+  ;; These are not actual browser observations; correlate fixture receipts
+  ;; through the real manifest and wrapper-marker validator.
+  (let [support :claim-job/browser-framework
+        all jobs/required-job-ids
+        available (zipmap jobs/required-lanes (repeat {:status :available}))
+        artifact (fixture-artifact-receipt)
+        evaluate (fn [ids observers mode]
+                   (let [r (run/bind-run! (selection/freeze! {:profile-id profile/profile-id
+                                                            :selected-job-ids ids :observers observers
+                                                            :artifact-path "target/claim.js"})
+                                          run-id revision (run/environment) artifact)
+                         m (manifest r)
+                         selected (:jobs m)
+                         support? #(= support (get-in % [:unit :profile-job-id]))
+                         exit #(if (and (support? %) (= mode :failed)) 1 0)
+                         received (remove #(and (support? %) (= mode :missing)) selected)
+                         marked (remove #(and (support? %) (= mode :unmarked)) received)
+                         corr (run/correlate! r root m (mapv #(receipt m % (exit %)) received)
+                                              (into {} (map (fn [j] [(:id j) [(marker r j (exit j))]])) marked))
+                         evaluation (controls/evaluate! r corr {})
+                         matching (update evaluation :controls
+                                          (fn [rows] (into {} (map (fn [[id row]] [id (assoc row :status :observed-match)])) rows)))
+                         report (with-redefs [controls/evaluate! (constantly matching)]
+                                  (report/report! r corr {}))
+                         summary (run/execution-summary r (assoc corr :gate-report report :shard-overall :pass))]
+                     [report summary]))
+        [positive summary] (evaluate all available :passed)]
+    (is (= 21 (get-in positive [:counts :passed])))
+    (is (= 11 (get-in positive [:job-counts :passed])))
+    (is (= all (:required-job-ids positive) (set (keys (:job-gates positive)))))
+    (is (= :selected-checks-passed-only (:status positive)))
+    (is (= :passed (:strict-status summary)))
+    (is (= :none (:release-authority positive)))
+    (is (= #{} (get-in positive [:job-gates support :controls])))
+    (is (= #{:claim-control/wrong-target} (get-in positive [:job-gates support :supporting-controls])))
+    (doseq [[ids observers mode expected]
+            [[(disj all support) available :passed :skipped]
+             [all available :missing :missing]
+             [all available :unmarked :incomplete]
+             [all available :failed :failed]
+             [all (assoc available :chromium {:status :unavailable :reason "Fixture"}) :passed :unavailable]]]
+      (let [[r s] (evaluate ids observers mode)]
+        (is (= 21 (get-in r [:counts :passed])))
+        (is (empty? (:blockers r)))
+        (is (= expected (get-in r [:job-blockers support])))
+        (is (= expected (get-in s [:required-job-blockers support])))
+        (is (= :blocked (:status r) (:strict-status s)))))))

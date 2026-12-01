@@ -280,11 +280,13 @@
         control-blockers (into #{} (remove #(= :passed (get-in gates [% :status]))) selected)
         narrow? (and all-passed? (seq selected) (empty? job-blockers) (empty? control-blockers))
         strict? (and all-passed? (= :ready-to-dispatch selection-status)
+                     (empty? (:job-blockers gate-report))
                      (= :selected-checks-passed-only (:status gate-report)))]
     {:scope :selected-control-diagnostic
      :selected-controls selected :original-controls (:required-gates gate-report)
      :unselected-controls (set/difference (:required-gates gate-report) selected)
      :job-blockers job-blockers :control-blockers control-blockers
+     :required-job-blockers (:job-blockers gate-report)
      :observer-blockers (into (sorted-map) (remove (fn [[_ row]] (= :available (:status row)))) observers)
      :narrow-status (if narrow? :passed :blocked)
      :strict-status (if strict? :passed :blocked)

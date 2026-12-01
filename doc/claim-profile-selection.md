@@ -99,6 +99,21 @@ implemented observation contract is `:unsupported`. Implemented controls
 without observations remain incomplete (or missing if no receipt exists).
 A failed job or contradictory observation cannot qualify its control.
 
+The strict selection also freezes an independent inventory of eleven required
+job IDs. All 21 controls and all five lanes may be mapped even when the
+support-only framework browser job is omitted; this is not a complete
+selection. Missing, duplicate or unreviewed routes in the underlying job
+inventory are rejected. Partial selections retain the required IDs and list
+`:missing-job-ids`. Collection separately reports `:job-gates`, `:job-counts`
+and `:job-blockers`, including omitted, unavailable, missing, failed and
+incomplete job executions. A job pass requires its correlated zero exit
+and matching run marker, not a Claim control observation. The job row records
+its own accepted observer premises; control evidence and premises are unchanged.
+Strict success requires every required job, every original control and all
+required observers to be ready; a supporting job cannot fill a missing control.
+The narrow diagnostic still requires a nonempty original-control set for each
+selected job. No qualification or admission follows from these diagnostics.
+
 The twenty-one implemented contracts (two construction, two subject-admission,
 three physical authorization, four transaction/recovery, two bounded model,
 two static, one Aleph delivery, three browser matrix and two paired startup controls) can produce `:passed` only for their named observed

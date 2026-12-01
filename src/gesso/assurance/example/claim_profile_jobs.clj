@@ -49,6 +49,13 @@
         #{:claim-control/current-installation :claim-control/wrong-initializer}
         {:entry :main :artifact-required? true})])
 
+;; Independent strict job inventory, including the support-only job.
+(def required-job-ids
+  #{:claim-job/requirements :claim-job/subject-admission :claim-job/physical
+    :claim-job/commands :claim-job/conflicting-replay :claim-job/static
+    :claim-job/bounded :claim-job/aleph :claim-job/browser-matrix
+    :claim-job/browser-framework :claim-job/startup})
+
 (def required-lanes #{:jvm :typed :formal :aleph :chromium})
 
 (defn selection!
@@ -57,6 +64,11 @@
    observer is unobserved, not available; unsupported controls stay missing."
   [selected-ids observers]
   (let [inventory (jobs) known (set (map :id inventory))]
+    (when-not (and (= required-job-ids known) (= (count inventory) (count known)))
+      (throw (ex-info "Claim strict job inventory drift."
+                      {:error/type ::invalid-inventory
+                       :missing (set/difference required-job-ids known)
+                       :unexpected (set/difference known required-job-ids)})))
     (when-not (and (set? selected-ids) (set/subset? selected-ids known)
                    (map? observers) (set/subset? (set (keys observers)) required-lanes)
                    (every? (fn [[_ {:keys [status reason] :as row}]]
@@ -73,9 +85,12 @@
           lane-report (into {} (map (fn [lane] [lane (get observers lane {:status :unobserved})])) required-lanes)
           blocked (into {} (remove (fn [[_ row]] (= :available (:status row)))) lane-report)]
       (assoc report :jobs selected :selected-job-ids selected-ids
+             :required-job-ids required-job-ids
+             :missing-job-ids (set/difference required-job-ids selected-ids)
              :missing-lanes (set/difference required-lanes lanes)
              :observers lane-report :blocked-observers blocked
              :supporting-controls (into #{} (mapcat :supporting-controls) selected)
              :selection-status (if (and (empty? (:missing-controls report))
+                                        (= required-job-ids selected-ids)
                                         (= required-lanes lanes) (empty? blocked))
                                  :ready-to-dispatch :incomplete-selection)))))

@@ -16117,3 +16117,34 @@ Chromium, actual Shard, exact alias or independent Lean qualification.
 All 21 selected controls remain mapped; all 39 general CLM-R2 conditions
 remain open. Next: strict selection completeness and supporting-job
 requirements, independently of the count of mapped controls.
+
+* v3074 — require complete selected Claim job inventory
+
+The strict plan now freezes eleven mandatory job IDs independently of
+mapped controls and observer lanes. The framework browser integration
+job remains required even though it supplies no original Claim marker.
+Reject missing, duplicate and unexpected routes in the underlying job
+inventory; report deliberately omitted selections without shrinking the
+required set. Report every required job separately from the 21 control
+rows, with correlated successful exit, omission, unavailability, missing
+receipt, failure or incomplete execution. Strict report success requires
+all job gates, control gates and observer readiness. The execution summary
+retains the required-job blockers; narrow diagnostic semantics remain
+unchanged. Job receipt premises are recorded on their own rows, not
+promoted to control observations or application admission.
+
+Remote parent v3073 5a80f42206bbccfb02bfc9e8611fb38da1343e94, indexed
+parent tree 5cd99e1fbf6311bfa926153c871c511a97af094c verified before edits.
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+claim-profile-{jobs,selection,run,retry,compare}-test, claim-profile-test
+and claim-browser-observation-test: 39 tests / 639 outer assertions,
+zero failures/errors, exit 0. Inventory drift and omitted support job
+regressions; aggregate positive and negative scenarios deliberately
+substitute matching control evaluations with correlated fixture receipts.
+Missing support receipt, missing marker, failed exit and unavailable
+observer block strict success even with 21 synthetic matching controls.
+Actual installed HTTP/XTDB fixtures also exercised by existing tests.
+No fresh Chromium, actual Shard, exact-alias or independent Lean run.
+All 39 general CLM-R2 conditions remain open. Next: ensure retry and
+historical comparison retain the independent required job dispositions
+without promoting historical receipt success to fresh strict qualification.
