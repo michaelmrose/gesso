@@ -933,6 +933,7 @@
 (def ^:dynamic *source-owned-claim-rollback* false)
 (def ^:dynamic *source-owned-claim-retirement* false)
 (def ^:dynamic *source-owned-claim-advisory* false)
+(def ^:dynamic *source-owned-claim-acquisition-observer* nil)
 (def ^:dynamic *command-control-facts* nil)
 (def ^:dynamic *source-owned-claim-replay-observer* nil)
 
@@ -1082,6 +1083,15 @@
               (edn/read-string (subs data 6))))
           (recur))))))
 
+(defn- acquisition-response [response]
+  (let [request (.request response)]
+    {:method (.method request) :path (.getPath (.uri request)) :query (.getRawQuery (.uri request))
+     :principal (.orElse (.firstValue (.headers request) "fixture-principal") "")
+     :status (.statusCode response)
+     :progression-header (.orElse (.firstValue (.headers request) progression-http/request-header-name) nil)
+     :content-type (.orElse (.firstValue (.headers response) "content-type") "")
+     :cache-control (.orElse (.firstValue (.headers response) "cache-control") "")}))
+
 (defn- check-reader-refresh! [client request reader state requirement & [missed]]
   (let [id "request-list-l1"
         parse (fn [s] (xml/parse (ByteArrayInputStream. (.getBytes ^String s StandardCharsets/UTF_8))))
@@ -1100,6 +1110,7 @@
                                         header (.header progression-http/request-header-name header)))
                        (HttpResponse$BodyHandlers/ofString)))
         observations (atom [])
+        denial (atom nil)
         original frontier/q-with-basis!
         response (with-redefs [frontier/q-with-basis!
                                (fn [ctx query]
@@ -1107,8 +1118,11 @@
                                    (when (= "/fragments/request-list" (:uri ctx))
                                      (swap! observations conj {:minimum (live/progression ctx) :result result}))
                                    result))]
-                   (is (= 403 (.statusCode (send! "other"))))
-                   (is (empty? @observations))
+                   (let [denied (send! "other")]
+                     (is (= 403 (.statusCode denied)))
+                     (is (empty? @observations))
+                     (reset! denial {:denied (assoc (acquisition-response denied) :body (.body denied))
+                                     :denied-reads @observations}))
                    (send! "reader"))
         [{observed :minimum {:keys [basis rows]} :result}] @observations
         replacement (parse (.body response))
@@ -1158,7 +1172,8 @@
     (is (nil? (get-in finished [:fragments id :inflight])))
     (is (empty? (get-in finished [:fragments id :queued-requirements])))
     (is (false? (get-in finished [:fragments id :queued-advisory?])))
-    (is (empty? finish-effects))))
+    (is (empty? finish-effects))
+    (merge @denial {:response (acquisition-response response) :reads @observations :replacement replacement})))
 
 (defn- check-late-reader-interest! [client request get! reader initial system worker command submit-http!]
   (let [source (:source (:gesso.live/system system))
@@ -1270,15 +1285,20 @@
         (is (= 403 (.statusCode (send!))))
         (is (= 1 (count @observed)))))))
 
-(defn- check-reader-advisory! [client request get! reader system worker command submit-http! revoked?]
+(defn- check-reader-advisory! [client request get! reader system worker command submit-http! revoked? source-fingerprint]
   (let [path "/streams/request-list?scope=l1"
+        source (:source (:gesso.live/system system))
+        subscriptions #(:subscription-count (live-source/stats source))
+        before (subscriptions)
         unauthorized (get! path "other")
+        after-denial (subscriptions)
         response (.send client (.build (request path "reader")) (HttpResponse$BodyHandlers/ofInputStream))]
     (with-open [input (.body response)]
       (is (= 403 (.statusCode unauthorized)))
       (is (= 200 (.statusCode response)))
       (is (= 1 (:subscription-count (live-source/stats (:source (:gesso.live/system system))))))
-      (let [pending (future (read-claim-advisory! input))]
+      (let [after-open (subscriptions)
+            pending (future (read-claim-advisory! input))]
         (try
           (let [older (when (= :ordered-refresh *source-owned-claim-advisory*)
                         (reader-ordering/prepare! client request reader))
@@ -1298,7 +1318,15 @@
               (is (nil? (get-in state [:fragments "request-list-l1" :inflight])))
               (is (= #{requirement} (get-in state [:fragments "request-list-l1" :queued-requirements])))
               (case *source-owned-claim-advisory*
-                :refresh (check-reader-refresh! client request reader state requirement)
+                :refresh (let [fragment (check-reader-refresh! client request reader state requirement)]
+                           (when *source-owned-claim-acquisition-observer*
+                             (*source-owned-claim-acquisition-observer*
+                              {:source-fingerprint source-fingerprint :settlement (:settlement result)
+                               :stream {:response (acquisition-response response) :payload payload
+                                        :denied (acquisition-response unauthorized)
+                                        :subscriptions-before before :subscriptions-after-denial after-denial
+                                        :subscriptions-after after-open}
+                               :fragment fragment})))
                 :revoked-refresh (check-reader-revoked-refresh! client request state requirement revoked?)
                 :ordered-refresh (reader-ordering/check! client request older requirement)
                 :reconnect (check-reader-reconnect! client request reader
@@ -1718,7 +1746,7 @@
                                                               system worker command submit-http!))
                              *source-owned-claim-advisory*
                              (check-reader-advisory! client request get! reader system worker command submit-http!
-                                                     (:fixture-reader-revoked? options))
+                                                     (:fixture-reader-revoked? options) (:source-fingerprint install))
                              *source-owned-claim-browser-submit*
                              (*source-owned-claim-browser-submit* base (:artifact-path options) action)
                              :else (submit-http! "helper-1" command))]

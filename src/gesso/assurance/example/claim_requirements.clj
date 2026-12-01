@@ -11,7 +11,7 @@
   {:operation :request/claim
    :roles {:browser-role :browser :authority-role :authority}
    :access {:helpers #{"helper-1" "helper-2"} :reader :fixture/reader}
-   :reader {:fragment :request-list :scope "l1" :target-id "request-list-l1"
+   :reader {:fragment :request-list :topic :example/request-list :scope "l1" :target-id "request-list-l1"
             :page "/claim-observer" :fragment-route "/fragments/request-list"
             :stream-route "/streams/request-list"
             :acquisition-policies {:claim-capable :automatic :read-only :explicit-refresh}}

@@ -16636,3 +16636,34 @@ with recorded fixture artifact; no fresh browser build, Chromium, strict
 Shard, full-suite or exact-alias qualification. All 32 O+Q packets and 39
 CLM-R2 conditions remain open; no closure credit. Next: correlate selected
 fragment and SSE dispatch, authorization and acquisition observations.
+
+* v3091 — correlate selected Claim reader acquisition
+
+Declare the reader invalidation topic in the original Claim surface and
+use it in the installed scope. It is distinct from the model change
+publication topics. Compare a trusted same-host HTTP sample against the
+original source, committed settlement, actual GET routes and scope,
+received SSE progression, selected XTDB read basis and exact returned
+reader section. The admitted reader receives the notice and explicitly
+acquires the claimed projection. The unauthorized stream does not add a
+subscription; the unauthorized fragment returns 403 without the observed
+query or protected HTML. Missing or changed scope, topic, progression,
+route, rows, target and denial observations retain the corresponding
+coverage deficits. These adversarial controls alter captured observations,
+not the provider. The diagnostic establishes neither browser adoption nor
+same-generation authenticated evidence, universal dispatch or refinement.
+No certificate or authority is issued.
+
+Remote parent v3090 e8842397dd20c346955d073c8af4de2d3cf27a48, indexed
+parent tree a074bd576d8becb15cfcfb2e36e80e36214ac0f1 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Initial run had 14
+failed assertions because it confused model publication and invalidation
+topics; corrected the original surface and consumer. Final Cognitect
+operational-acquisition-inventory-test, operational-source-inventory-test,
+claim-requirements-test and claim-view-test: 8 tests / 327 assertions,
+zero failures/errors, exit 0. Actual XTDB/JDK HTTP and SSE, recorded fixture
+artifact; no fresh browser build, Chromium, strict Shard, full-suite or
+exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open. No closure credit. Next: exercise the complementary
+helper ordering to expose the two remaining writer and replay alternatives
+and retain independent evidence for each selected execution.

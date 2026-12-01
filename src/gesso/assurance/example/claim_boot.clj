@@ -92,7 +92,7 @@
   [{:keys [executor principal-fn may-read? may-claim? csrf-for]}]
   (require! (every? fn? [executor principal-fn may-read? may-claim? csrf-for]) :invalid-preparation-input)
   (let [source (model/model-source) original (requirements/describe! source) r (:requirements original)
-        {:keys [fragment-route stream-route fragment scope target-id]} (:claim/reader r)
+        {:keys [fragment-route stream-route fragment scope target-id topic]} (:claim/reader r)
         op (:claim/operation r) derived (choreo/derive! source)
         pub (publication-profile source)
         {:keys [backbone] :as prepared}
@@ -106,7 +106,7 @@
           :live-declaration
           (fn [caps]
             {:response http/html-response
-             :scopes {fragment {:topic :example/request-list :id-key :request/location-id
+             :scopes {fragment {:topic topic :id-key :request/location-id
                                 :authorized? (fn [ctx id] (and (= scope id) (true? (may-read? ctx))))}}
              :graph (into {} (map (fn [[topic field]] [topic [{:scope fragment :id-key field}]])) (:subject-keys pub))
              :fragments {fragment {:scope fragment :id-fn (constantly target-id)
