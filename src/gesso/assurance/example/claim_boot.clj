@@ -6,6 +6,7 @@
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.claim-choreo :as choreo]
             [gesso.assurance.example.claim-view :as view]
+            [gesso.assurance.example.claim-completion-observation :as completion]
             [gesso.http :as http]
             [gesso.live.application-preflight :as application]
             [gesso.live.application-authoring :as authoring]
@@ -348,13 +349,13 @@
           (require! false :activated-worker-not-observed)
           :else (do (Thread/sleep 10) (recur)))))))
 
-(defn probe-activation!
+(defn- probe-active!
   "Opt-in diagnostic on a dedicated store. Capture the fenced installation,
    let the normal host owner activate that same system, and inspect its
    actual HTTP asset and completed worker cycle. The observer expires before
    owner cleanup; no running host or activation credential is returned.
    This starts a real worker and may leave durable initialization effects."
-  [options inspect!]
+  [options inspect! completion-headers]
   (require! (fn? inspect!) :invalid-activation-probe)
   (let [fenced (atom nil)
         running (start-owned! options (fn [observe!] (reset! fenced (observe!))))
@@ -371,7 +372,8 @@
                 :activation-installation-mismatch)
       (await-activated-worker! worker)
       (with-open [client (HttpClient/newHttpClient)]
-        (let [observe! (fn []
+        (let [complete! (when completion-headers (completion/exercise! system completion-headers))
+              observe! (fn []
                          (locking lock
                            (require! @active? :activation-probe-expired)
                            (let [current ((:inspect-current-installation! running))
@@ -391,11 +393,12 @@
                                             (pos? (:cycles state))
                                             (false? (:stop-requested? state)))
                                        :activation-observation-mismatch)
-                             {:installation installed
+                             (cond-> {:installation installed
                               :activation {:id (:id installed) :worker-ref (:worker-ref installed)
                                            :source-id (:source-id current)
                                            :artifact actual :http-status (.statusCode response)
-                                           :completed-cycle? true}})))]
+                                           :completed-cycle? true}}
+                               complete! (assoc :completion (assoc (complete!) :id (:id installed)))))))]
           (try (inspect! observe!)
                (finally (locking lock (reset! active? false))))))
       (finally
@@ -403,3 +406,10 @@
              (catch Throwable error
                (throw (ex-info "Claim activation probe cleanup is blocked."
                                {:cleanup/stop! #(stop! running)} error))))))))
+
+
+(defn probe-activation! [options inspect!]
+  (probe-active! options inspect! nil))
+
+(defn probe-completion! [options headers inspect!]
+  (probe-active! options inspect! headers))

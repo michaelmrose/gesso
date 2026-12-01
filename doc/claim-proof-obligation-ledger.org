@@ -16405,3 +16405,36 @@ Shard, fresh Chromium/compiler, exact alias or independent Lean qualification.
 All 39 general CLM-R2 conditions remain open. Next: observe selected
 completion behavior and forbidden-effect refusal at the same activated
 Claim owner, without issuing a release credential or claiming R5.1 closure.
+
+* v3083 — observe selected Claim completion on the activated owner
+
+Add explicit selected completion diagnostics using the same normal owned
+installation and activation path. Use a fresh dedicated Claim store and
+trusted request header sets. Read the actual rendered command control,
+submit one denied request, require HTTP 403 and unchanged protected rows,
+outbox and retained processed transaction inputs. Submit one admitted
+command through the same listener and require correlated confirmed
+settlement, exact selected journal (including fixture t1 convention),
+single durable assignment, updated request revision and authorized reader
+fragment without the Claim control. Reobserve protected post-state while
+the activated owner remains live. Bind both completion gates to the same
+probe identity; expire the observer and retire through existing owner
+cleanup. Activation-only assessment still has no completion observer.
+The selected five-gate diagnostic grants no completion claim, certificate,
+release authority or runtime permission. These observations do not prove
+absence of arbitrary external effects or general transaction refinement.
+
+Remote parent v3082 6903dc70a730562ea7d3136b60c037183b8ab687, indexed
+parent tree 99b40f5a28a784b68e7e5cb18b565450cbb1a6f7 matched before edits.
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+claim-candidate-evidence-test, claim-candidate-test and release decision-test:
+22 tests / 773 assertions, zero failures/errors, exit 0. Actual owned
+HTTP/XTDB completion scenario observes both release completion gates and
+one physical command construction in the test fixture. Aggregate selected
+profile control observations and supervisor receipts remain synthetic;
+no actual strict Shard run, Chromium, fresh compiler, exact alias or
+independent Lean qualification. All 39 general CLM-R2 conditions remain
+open. Next: challenge the selected completion probe with adverse request
+and durable projection mutations; reconcile remaining strict release
+qualification and operational closure requirements without crediting
+synthetic profile observations as actual qualification.

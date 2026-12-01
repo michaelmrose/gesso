@@ -37,7 +37,7 @@
      :capabilities (:capabilities scope)
      :requirements (zipmap (:requirements scope) (repeat capability))
      :subjects (into {} (map (fn [phase]
-                              [phase (if (and (#{:installation :activation} phase) installed)
+                              [phase (if (and (#{:installation :activation :completion} phase) installed)
                                        (str id "/" (name phase) "/" (:id installed))
                                        (str id "/" (name phase)))])) decision/phases)
      :gates (into {} (map (fn [[phase rows]]
@@ -65,8 +65,16 @@
            :http-status 200 :completed-cycle? true}
           activated)))
 
+(defn- completion-matches? [installed completed]
+  (= {:id (:id installed)
+      :positive {:http-status 200 :fragment-status 200 :projection {:status :claimed :helper "helper-1"}
+                 :journal-count 1 :assignment-count 1}
+      :negative {:http-status 403 :observed-boundary :boundary/http-admission
+                 :protected-rows-unchanged? true :retained-history-unchanged? true}}
+     completed))
+
 (defn- assess-current! [current! initial observe!]
-  (let [{installed :installation activated :activation :as observation} (when observe! (observe!))
+  (let [{installed :installation activated :activation completed :completion :as observation} (when observe! (observe!))
         requested (intent (:binding initial) installed)
         claim-id (:claim-id requested)
         subject! (fn [phase]
@@ -80,31 +88,36 @@
                                                   (and (activation-matches? installed activated)
                                                        (= observation (observe!)))
                                                   (throw (ex-info "Activated release subject not observed." {:phase phase})))
-                                    (throw (ex-info "Release subject not observed." {:phase phase})))]
+                                                                        :completion (if completed
+                                                  (and (completion-matches? installed completed)
+                                                       (= observation (observe!)))
+                                                  (throw (ex-info "Completion subject not observed." {:phase phase}))))]
                      (when matched?
                        {:phase phase :claim-id claim-id
                         :subject-id (get-in requested [:subjects phase])})))
         gate! (fn [{:keys [phase gate subject]}]
                 (cond
-                  (not (#{:candidate :installation :activation} phase)) {:status :unavailable}
+                  (not (#{:candidate :installation :activation :completion} phase)) {:status :unavailable}
                   (not= :selected-checks-passed-only (:status initial)) {:status :incomplete}
                   (and (= :installation phase) (not (installation-matches? initial installed))) {:status :incomplete}
                   (and (= :activation phase) (not (activation-matches? installed activated))) {:status :incomplete}
+                  (and (= :completion phase) (not (completion-matches? installed completed))) {:status :incomplete}
                   :else {:status :passed :claim-id claim-id :phase phase
                          :gate-id (:id gate) :requirement-id (:requirement gate)
                          :subject-id (:subject-id subject)
                          :mechanism (:mechanism gate) :mechanism-version (:mechanism-version gate)
                          :scope (:scope gate)
                          :evidence-id (str (:subject-id subject) "/assessment")
-                         :premises premises :observed-boundary nil :forbidden-effects nil}))
+                         :premises premises :observed-boundary (:expected-boundary gate)
+                         :forbidden-effects (when (= :negative (:kind gate)) :absent)}))
         result (decision/assess! {:intent requested :discover! inventory
                                   :subject! subject! :run-gate! gate!})]
     {:format :gesso.assurance/claim-release-evidence :version 1
      :candidate-evidence initial :release-evaluation result
-     :installation-evidence installed :activation-evidence activated
+     :installation-evidence installed :activation-evidence activated :completion-evidence completed
      :phase-observers {:candidate :selected-diagnostic
                        :installation (if installed :fenced-installation-probe :unavailable)
-                       :activation (if activated :owned-activation-probe :unavailable) :completion :unavailable}
+                       :activation (if activated :owned-activation-probe :unavailable) :completion (if completed :owned-http-completion-probe :unavailable)}
      :status (:status result) :release-authority :none
      :runtime-effect-permission :none :certificate :not-issued}))
 
@@ -139,4 +152,16 @@
     (if (= :selected-checks-passed-only (:status initial))
       (assoc (boot/probe-activation! options #(assess-current! current! initial %))
              :probe-lifecycle :retired-after-activation)
+      (assess-current! current! initial nil))))
+
+
+(defn assess-completion!
+  "Explicit selected HTTP and durable completion probe on a fresh dedicated
+   store with trusted request headers. Never grants a release credential."
+  [root bound attempt options headers]
+  (let [current! #(candidate/assess! root bound attempt options)
+        initial (current!)]
+    (if (= :selected-checks-passed-only (:status initial))
+      (assoc (boot/probe-completion! options headers #(assess-current! current! initial %))
+             :probe-lifecycle :retired-after-completion)
       (assess-current! current! initial nil))))

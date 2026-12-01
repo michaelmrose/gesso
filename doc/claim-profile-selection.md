@@ -272,7 +272,22 @@ having completed a worker cycle. It rechecks installed correspondence and
 live activation evidence while the lexical observer is valid. Installation
 and activation IDs bind the same probe identity; the pre-activation fence
 is a retained observation, not a claim that the active host is still fenced.
-The completion subject remains unavailable, including both completion gates.
+For activation-only diagnostics the completion subject remains unavailable.
+The explicit `assess-completion!` diagnostic additionally exercises both
+completion gates on that same activated host. Supply a fresh dedicated
+selected Claim store and trusted helper, reader and denied request headers;
+the probe performs real durable changes. It derives the command from the
+actual rendered control, observes a refused HTTP submission with unchanged
+selected protected rows, outbox and retained transaction inputs, then admits
+one Claim and checks its correlated settlement, selected fixture journal,
+single primary assignment and authorized reader fragment. The selected
+journal contract retains the example's fixed t1 timestamp convention.
+Reobserve the protected post-state while the owner is live. Both completion
+gates bind the same probe identity as installation and activation; the
+observer expires before cleanup. These are selected HTTP and durable
+observations, not proof of arbitrary forbidden external effects, general
+transaction refinement, or browser adoption. All five selected release gates
+may report checks passed only, not a completion claim or release credential.
 The owner retires the host before returning the diagnostic; the observer
 expires and any cleanup failure prevents successful return. Use a dedicated
 store: unlike the fenced installation probe, this probe starts a real worker

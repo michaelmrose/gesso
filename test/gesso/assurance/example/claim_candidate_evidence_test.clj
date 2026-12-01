@@ -94,7 +94,7 @@
            ;; publication executor must not be substituted.
            (with-redefs-fn
              {#'recovery/check-source-owned-boot!
-              (fn [host-options & _]
+              (fn [host-options _winner _before invocations & _]
                 (let [installed (release-evidence/assess-installation! root r positive host-options)
                       installed-report (:release-evaluation installed)]
                   (is (= :blocked (:status installed)))
@@ -140,6 +140,21 @@
                   (is (thrown? clojure.lang.ExceptionInfo
                                (release-evidence/assess-installation! root r positive
                                  (assoc-in host-options [:initializer 0 2 :status] :claimed))))
+                  (let [helper {"fixture-principal" "helper-1" "fixture-gate" "yes" "x-gesso-proving-csrf" "boot-csrf"}
+                        headers {:helper helper :reader {"fixture-principal" "reader"}
+                                 :denied (assoc helper "fixture-gate" "no")}
+                        _ (is (empty? @invocations))
+                        done (release-evidence/assess-completion! root r positive host-options headers)
+                        report (:release-evaluation done)]
+                    (is (= :selected-checks-passed-only (:status done)))
+                    (is (= :retired-after-completion (:probe-lifecycle done)))
+                    (is (= :checks-passed-only (get-in report [:decisions :completion :status])))
+                    (is (= :passed (get-in report [:decisions :completion :rows :release-check/required-behavior :status])
+                           (get-in report [:decisions :completion :rows :release-check/forbidden-effect-refusal :status])))
+                    (is (= (get-in done [:activation-evidence :id]) (get-in done [:completion-evidence :id])))
+                    (is (= 1 (count @invocations)))
+                    (is (= :none (:release-authority done) (:runtime-effect-permission report)))
+                    (is (= :not-issued (:completion-claim report) (:certificate done))))
                   ))}
              #(recovery/run-source-owned-claim-startup! path))
            (is (= :checks-passed-only (get-in release-report [:decisions :candidate :status])))
