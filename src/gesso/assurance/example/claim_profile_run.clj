@@ -273,6 +273,7 @@
         gate-report (:gate-report result)
         gates (:gates gate-report)
         all-passed? (and (= :pass (:shard-overall result))
+                         (empty? (:shard-unpublished result))
                          (= :exits-correlated (:status result))
                          (seq jobs)
                          (every? #(= :passed (get-in % [:receipt :status])) (vals (:jobs result))))
@@ -304,37 +305,64 @@
     (reject! :unsafe-run-file {:file (str f)}))
   (read-one! (slurp f)))
 
+(defn- shard-report! [root dir manifest]
+  (let [{:keys [exit out err]} (shell/sh "shard" "report" (.getPath dir) "--edn" :dir root)]
+    (when-not (#{0 1} exit) (reject! :shard-report-rejected {:exit exit :stderr err}))
+    (let [report (read-one! out)]
+      (when-not (and (= :shard/report (:format report)) (= 1 (:version report))
+                     (= (:inventory-sha256 manifest) (:inventory-sha256 report))
+                     (keyword? (:overall report)) (vector? (:unpublished report))
+                     (vector? (:jobs report)) (every? map? (:jobs report))
+                     (= (zero? exit) (= :pass (:overall report))))
+        (reject! :wrong-report))
+      report)))
+
+(defn- verify-report-rows! [inventory report receipts]
+  (let [jobs (into {} (map (juxt :id identity)) (:jobs inventory))
+        report-rows (into {} (map (juxt :id identity)) (:jobs report))
+        receipt-rows (into {} (map (juxt :id identity)) receipts)]
+    (when-not (and (= (count (:jobs report)) (count report-rows))
+                   (= (set (keys jobs)) (set (keys report-rows)))
+                   (= (count receipts) (count receipt-rows))
+                   (every? (fn [[id row]]
+                             (and (= (:runtime (jobs id)) (:runtime row))
+                                  (keyword? (:status row))
+                                  (if (terminal-statuses (:status row))
+                                    (let [receipt (receipt-rows id)]
+                                      (and receipt
+                                           (= (select-keys row [:status :runtime :worker-id :log :started-at :completed-at :duration-ms])
+                                              (select-keys receipt [:status :runtime :worker-id :log :started-at :completed-at :duration-ms]))
+                                           (or (not (contains? row :exit-code))
+                                               (= (:exit-code row) (:exit-code receipt)))))
+                                    (not (contains? receipt-rows id))))) report-rows))
+      (reject! :report-receipt-mismatch))
+    ;; A successful supervisor report may not leave an unpublished job,
+    ;; nonterminal row or unsuccessful receipt behind. An unsuccessful
+    ;; report remains diagnostic even if all visible jobs passed.
+    (when (and (= :pass (:overall report))
+               (not (and (empty? (:unpublished report))
+                         (every? #(= :passed (:status %)) (vals report-rows))
+                         (= (set (keys jobs)) (set (keys receipt-rows))))))
+      (reject! :inconsistent-successful-report))))
+
 (defn collect!
   "Use Shard's own report validation first. Exit 1 is a valid unsuccessful
-   report; other exits do not authorize interpretation of its raw results."
+   report; other exits do not authorize interpretation of its raw results.
+   Require a stable report across collection; the operator must still stop
+   workers first. This is not a filesystem snapshot or process ownership test."
   [run root run-dir]
   (let [dir (.getCanonicalFile (io/file run-dir))
-        {:keys [exit out err]} (shell/sh "shard" "report" (.getPath dir) "--edn" :dir root)
-        _ (when-not (#{0 1} exit) (reject! :shard-report-rejected {:exit exit :stderr err}))
-        report (read-one! out)
         manifest (read-file! (io/file dir "jobs.edn"))
-        _ (when-not (and (= :shard/report (:format report)) (= 1 (:version report))
-                         (= (:inventory-sha256 manifest) (:inventory-sha256 report))
-                         (= (zero? exit) (= :pass (:overall report))))
-            (reject! :wrong-report))
-        expected-ids (set (map :id (:jobs (expected-inventory run root))))
+        report (shard-report! root dir manifest)
+        inventory (expected-inventory run root)
+        expected-ids (set (map :id (:jobs inventory)))
         receipts (mapv (fn [f]
                          (let [r (read-file! f)]
                            (when-not (and (expected-ids (:id r)) (= (.getName f) (str (:id r) ".edn")))
                              (reject! :unexpected-job {:file (str f)}))
                            r))
                        (filter #(str/ends-with? (.getName %) ".edn") (.listFiles (io/file dir "results"))))
-        ;; Collect only after workers stop. Do not mix a newer raw receipt
-        ;; with an older validated report during a concurrent publication.
-        report-rows (into {} (map (juxt :id identity)) (:jobs report))
-        receipt-rows (into {} (map (juxt :id identity)) receipts)
-        _ (when-not (and (= expected-ids (set (keys report-rows)))
-                         (every? (fn [[id row]]
-                                   (if (terminal-statuses (:status row))
-                                     (= (select-keys row [:status :runtime :worker-id :log :started-at :completed-at :duration-ms])
-                                        (select-keys (receipt-rows id) [:status :runtime :worker-id :log :started-at :completed-at :duration-ms]))
-                                     (not (contains? receipt-rows id)))) report-rows))
-            (reject! :report-receipt-mismatch))
+        _ (verify-report-rows! inventory report receipts)
         observations (into {} (map (fn [{:keys [id log]}]
                                      (when-not (= log (str "logs/" id ".log")) (reject! :wrong-log))
                                      (let [f (io/file dir log)]
@@ -349,7 +377,12 @@
                                                          (update acc :controls conj (read-one! (subs line (count controls/marker-prefix))))
                                                          :else acc)) {:exits [] :controls []} (line-seq reader))]))) receipts))
         markers (into {} (map (fn [[id row]] [id (:exits row)])) observations)
-        control-markers (into {} (map (fn [[id row]] [id (:controls row)])) observations)]
+        control-markers (into {} (map (fn [[id row]] [id (:controls row)])) observations)
+        _ (when-not (and (= manifest (read-file! (io/file dir "jobs.edn")))
+                         (= (select-keys report [:format :version :inventory-sha256 :overall :unpublished :jobs])
+                            (select-keys (shard-report! root dir manifest)
+                                         [:format :version :inventory-sha256 :overall :unpublished :jobs])))
+            (reject! :report-changed-during-collection))]
     (let [result (assoc (evaluate-attempt! run root {:manifest manifest :receipts receipts
                                                     :exit-markers markers :control-markers control-markers})
                         :shard-overall (:overall report) :shard-unpublished (:unpublished report))]

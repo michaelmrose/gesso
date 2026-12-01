@@ -16177,3 +16177,35 @@ fresh Chromium, actual Shard, exact alias or independent Lean execution.
 All 21 selected controls remain mapped and all 39 general CLM-R2
 conditions remain open. Next: audit the strict dispatch/collection
 boundary against stopped or inconsistent whole-run Shard reports.
+
+* v3076 — reject inconsistent whole-run Shard reports
+
+Strengthen stopped-run collection at the existing supervisor boundary.
+Require a versioned report with unique selected-job rows, the original
+runtime for each row including nonterminal rows, and correspondence to
+terminal receipts including exit code when supplied by the report. Refuse
+an overall pass with unpublished work, nonpassing jobs or missing terminal
+receipts. Keep valid unsuccessful and incomplete reports diagnostic.
+Re-read the manifest and relevant supervisor report fields after receipt
+and log collection; reject observed changes. The execution summary also
+refuses success in the presence of unpublished work. This is a discrete
+consistency check under trusted stopped-worker collection, not a snapshot,
+authentication or independent process-termination proof.
+
+Remote parent v3075 e025edf52e2ebb3ee3e19184b177edbaea128c68, indexed
+parent tree 4256b290f0971a499dba81fff6da8c7c190771fb verified. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect run:
+claim-profile-{run,retry,compare,jobs,selection}-test, claim-profile-test
+and claim-browser-observation-test: 48 tests / 696 outer assertions,
+zero failures/errors, exit 0. Actual fixture manifest, receipt and log
+files with substituted Shard report subprocess: stable positive report,
+missing or malformed report fields, duplicate rows, runtime mismatch,
+exit-code mismatch, unpublished work, failed and nonterminal rows under
+an asserted pass, valid incomplete/failed reports and changed report
+snapshots. Existing actual HTTP/XTDB fixtures exercised. No actual Shard
+supervisor, fresh Chromium, exact alias or independent Lean execution.
+All 21 selected controls remain mapped and all 39 general CLM-R2
+conditions remain open. Next: establish an explicit stopped-run
+collection and dispatch boundary, including current checkout and
+artifact rechecks after supervisor execution, without promoting
+historical diagnostic evidence to admission.

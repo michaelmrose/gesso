@@ -80,7 +80,16 @@ own report validation and then matches the exact manifest, raw terminal
 receipts and markers. Missing receipts, missing observations and no process
 exit are explicit. Duplicate, crossed and stale evidence is rejected.
 Correlated failure is still failure; correlation does not evaluate a control
-or grant qualification. Collect only after workers stop.
+or grant qualification. Collection requires one report row per original
+selected job, the selected runtime even for nonterminal rows, and matching
+terminal receipt fields (including exit code when the report supplies it).
+A supervisor `:pass` requires all selected jobs to have passing terminal
+receipts and no unpublished work. An unsuccessful or incomplete report
+remains diagnostic. Re-read the manifest and supervisor report after
+reading receipts and logs; reject changes in the manifest, report identity,
+overall result, unpublished work or job rows. This detects observed changes,
+not continuous isolation or proof of process termination. Collect only
+after workers stop.
 
 This does not yet implement managed Ygg profile scheduling or fully attest
 dependencies/child process environments. The artifact checks are discrete

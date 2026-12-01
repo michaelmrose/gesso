@@ -575,3 +575,55 @@
         (is (= expected (get-in r [:job-blockers support])))
         (is (= expected (get-in s [:required-job-blockers support])))
         (is (= :blocked (:status r) (:strict-status s)))))))
+
+(deftest collect-refuses-inconsistent-or-changing-whole-run-report
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [r (bound) m (manifest r) [a b] (:jobs m)
+           ar (receipt m a 0) br (receipt m b 0)
+           report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                   :overall :pass :unpublished [] :jobs [ar br]}
+           result-file #(io/file dir "results" (str (:id %) ".edn"))
+           write! (fn [job receipt exit]
+                    (spit (result-file job) (pr-str receipt))
+                    (spit (io/file dir (:log receipt))
+                          (str "GESSO-ASSURANCE-EXECUTION " (pr-str (marker r job exit)) "\n")))
+           reports (atom [])
+           collect (fn [& snapshots]
+                     (reset! reports (vec snapshots))
+                     (with-redefs [shell/sh (fn [& _]
+                                             (let [row (first @reports)]
+                                               (swap! reports #(if (next %) (subvec % 1) %))
+                                               {:exit (if (= :pass (:overall row)) 0 1)
+                                                :out (pr-str row) :err ""}))]
+                       (run/collect! r root dir)))]
+       (.mkdir (io/file dir "results"))
+       (.mkdir (io/file dir "logs"))
+       (spit (io/file dir "jobs.edn") (pr-str m))
+       (write! a ar 0)
+       (write! b br 0)
+       (is (= :pass (:shard-overall (collect report report))))
+       (doseq [[expected wrong]
+               [[:wrong-report (dissoc report :unpublished)]
+                [:wrong-report (assoc report :jobs (list ar br))]
+                [:report-receipt-mismatch (update report :jobs conj ar)]
+                [:report-receipt-mismatch (assoc-in report [:jobs 1 :runtime] :foreign)]
+                [:report-receipt-mismatch (assoc-in report [:jobs 1 :exit-code] 1)]
+                [:inconsistent-successful-report (assoc report :unpublished [(:id b)])]]]
+         (is (= expected (reason #(collect wrong)))))
+       (let [failed (receipt m b 1)]
+         (write! b failed 1)
+         (is (= :inconsistent-successful-report
+                (reason #(collect (assoc report :jobs [ar failed])))))
+         (let [stopped (assoc report :overall :fail :jobs [ar failed])]
+           (is (= :blocked (get-in (collect stopped) [:execution-summary :strict-status])))))
+       (.delete (result-file b))
+       (let [pending {:id (:id b) :runtime (:runtime b) :status :ready}
+             partial (assoc report :jobs [ar pending] :overall :incomplete)]
+         (is (= :missing-receipt (get-in (collect partial) [:jobs (:id b) :status])))
+         (is (= :inconsistent-successful-report (reason #(collect (assoc partial :overall :pass)))))
+         (is (= :report-receipt-mismatch (reason #(collect (assoc-in partial [:jobs 1 :runtime] :foreign)))))
+         (is (= :report-changed-during-collection (reason #(collect partial report)))))
+       (write! b br 0)
+       (is (= :report-changed-during-collection
+              (reason #(collect report (assoc report :overall :incomplete :unpublished [(:id b)])))))))))
