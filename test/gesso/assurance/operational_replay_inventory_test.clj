@@ -3,6 +3,7 @@
             [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-replay-inventory :as inventory]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.operational-writer-inventory :as writer]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.live.outbox.host :as host]
@@ -132,6 +133,7 @@
     (let [id :operational-job/claim-orders
           offered {id {:helper-1 first-order :helper-2 second-order}}
           report (jobs/review! offered)]
+      (observation/emit! id (get offered id))
       (is (= #{id} (:matched-jobs report)))
       (is (= #{:operational-job/claim-acquisition} (:missing-jobs report)))
       (is (= :incomplete-or-mismatched (:selected-status report)))

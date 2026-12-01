@@ -8,6 +8,7 @@
             [clojure.string :as str]
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.operational-job-observation :as operational]
             [gesso.assurance.example.claim-profile-report :as report]
             [gesso.assurance.example.claim-profile-jobs :as jobs]
             [gesso.assurance.subject :as subject]
@@ -259,7 +260,7 @@
          :status (if (empty? incomplete) :exits-correlated :incomplete-execution)
          :qualification :not-performed :authority :none :certificate :not-issued}))))
 
-(defn- supplemental-exits [run correlation]
+(defn- supplemental-exits [run correlation observations collected?]
   (when-let [{:keys [original selected-job-ids missing-job-ids]}
              (get-in run [:plan :selection :operational-supplement])]
     {:scope :selected-operational-job-exits
@@ -270,20 +271,26 @@
                            (let [execution (get-in correlation [:jobs (str (namespace id) "-" (name id))])]
                              [id {:correlation (:status execution)
                                   :receipt-status (get-in execution [:receipt :status])
-                                  :observation-report :not-collected}])) selected-job-ids))
+                                  :observation-report (cond
+                                                        (not collected?) :not-collected
+                                                        (contains? (:matched-jobs observations) id) :matched
+                                                        (contains? (:mismatched-jobs observations) id) :mismatched
+                                                        :else :unobserved)}])) selected-job-ids))
      :qualification :not-performed :authority :none :certificate :not-issued}))
 
 (defn evaluate-attempt!
   "Reconstruct an attempt from its original manifest, receipts and markers.
    Low-level observation evaluation, not a collected attempt for retry.
    Inputs must come from trusted collection; this is not authentication."
-  [run root {:keys [manifest receipts exit-markers control-markers] :as input}]
-  (let [correlation (correlate! run root manifest receipts exit-markers)]
+  [run root {:keys [manifest receipts exit-markers control-markers operational-markers] :as input}]
+  (let [correlation (correlate! run root manifest receipts exit-markers)
+        observations (operational/evaluate! run correlation (get input :operational-markers {}))]
     (cond-> (assoc correlation :control-evaluation (controls/evaluate! run correlation control-markers)
                    :gate-report (report/report! run correlation control-markers)
                    :attempt-input input :run run)
       (get-in run [:plan :selection :operational-supplement])
-      (assoc :operational-exits (supplemental-exits run correlation)))))
+      (assoc :operational-exits (supplemental-exits run correlation observations (contains? input :operational-markers))
+             :operational-observations (when (contains? input :operational-markers) observations)))))
 
 (defn execution-summary
   "Describe selected-control success independently of the original full
@@ -317,7 +324,11 @@
      :narrow-status (if narrow? :passed :blocked)
      :strict-status (if strict? :passed :blocked)
      :qualification :not-performed :authority :none :certificate :not-issued}
-      supplement? (assoc :operational-supplement-status :observation-reports-not-collected))))
+      supplement? (assoc :operational-supplement-status
+                         (case (get-in result [:operational-observations :selected-status])
+                           :descriptions-matched :selected-observations-matched
+                           :incomplete-or-mismatched :incomplete-or-mismatched
+                           :observation-reports-not-collected)))))
 
 (defn dispatch-exit-code [mode result]
   (if (= :passed (get-in result [:execution-summary
@@ -378,8 +389,11 @@
    disposition and observed collection boundary. Trusted input, not proof
    that a stored report or checkout observation is authentic."
   [run root {:keys [manifest receipts supervisor-report collection-boundary] :as input}]
-  (when-not (and (= #{:manifest :receipts :exit-markers :control-markers
-                     :supervisor-report :collection-boundary} (set (keys input)))
+  (when-not (and (= (cond-> #{:manifest :receipts :exit-markers :control-markers
+                             :supervisor-report :collection-boundary}
+                       (or (get-in run [:plan :selection :operational-supplement])
+                           (contains? input :operational-markers)) (conj :operational-markers))
+                     (set (keys input)))
                  (= #{:origin :workspace :worker-termination} (set (keys collection-boundary)))
                  (= :rechecked (:origin collection-boundary))
                  (#{:rechecked :not-observed} (:workspace collection-boundary))
@@ -428,19 +442,25 @@
                                                          (update acc :exits conj (read-one! (subs line (count marker-prefix))))
                                                          (str/starts-with? line controls/marker-prefix)
                                                          (update acc :controls conj (read-one! (subs line (count controls/marker-prefix))))
-                                                         :else acc)) {:exits [] :controls []} (line-seq reader))]))) receipts))
+                                                         (str/starts-with? line operational/marker-prefix)
+                                                         (update acc :operational conj (read-one! (subs line (count operational/marker-prefix))))
+                                                         :else acc)) {:exits [] :controls [] :operational []} (line-seq reader))]))) receipts))
         markers (into {} (map (fn [[id row]] [id (:exits row)])) observations)
         control-markers (into {} (map (fn [[id row]] [id (:controls row)])) observations)
+        operational-markers (into {} (keep (fn [[id row]]
+                                              (when (seq (:operational row)) [id (:operational row)]))) observations)
         _ (when-not (and (= manifest (read-file! (io/file dir "jobs.edn")))
                          (= report (shard-report! root dir manifest)))
             (reject! :report-changed-during-collection))
         result (evaluate-collected-attempt!
-                run root {:manifest manifest :receipts receipts
+                run root (cond-> {:manifest manifest :receipts receipts
                           :exit-markers markers :control-markers control-markers
                           :supervisor-report report
                           :collection-boundary {:origin :rechecked
                                                 :workspace (if workspace :rechecked :not-observed)
-                                                :worker-termination :trusted-stopped-run-premise}})]
+                                                :worker-termination :trusted-stopped-run-premise}}
+                           (or (seq operational-markers) (get-in run [:plan :selection :operational-supplement]))
+                           (assoc :operational-markers operational-markers)))]
     (verify-observation! (:binding run) root)
     (when workspace (verify-observation! (:binding run) workspace))
     result))

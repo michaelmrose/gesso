@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-acquisition-inventory :as inventory]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]))
 
 (def stream [:example/two-helper-claim :stream-route :request-list])
@@ -23,6 +24,7 @@
       (let [id :operational-job/claim-acquisition
             offered {id {:reader {:acquisition report}}}
             reviewed (jobs/review! offered)]
+        (observation/emit! id (get offered id))
         (is (= #{id} (:matched-jobs reviewed)))
         (is (= #{:operational-job/claim-orders} (:missing-jobs reviewed)))
         (is (= :not-performed (:qualification reviewed)))

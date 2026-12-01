@@ -16758,3 +16758,33 @@ fresh browser build, Chromium, full-suite or exact-alias qualification.
 All 32 O+Q packets and 39 general CLM-R2 conditions remain open. Next:
 collect job-bound supplemental observations and correlate them with the
 existing run receipts without treating successful exit as observation.
+
+* v3095 — correlate supplemental Operational observation markers
+
+Emit one report per supplemental job from the actual installed observation
+sites using the existing wrapper context. Collect the new EDN marker from
+terminal receipt logs and correlate its exact job and run binding; reject
+duplicate, wrong-job, malformed and foreign-run markers. Only a correlated
+passing terminal exit can contribute a report to the original selected
+Operational job comparison. Missing and mismatched reports remain explicit.
+The selected observation status is distinct from strict and narrow dispatch
+success, which remain blocked for the supplement. No authenticated evidence,
+retry support, full Operational qualification or authority is established.
+
+Remote parent v3094 a8ea47c438ac3258cb34c5751d9ef0364e4a59e7, indexed
+parent tree 6cf2d1ef2bd7c742bd4da701bda74352a17376ab matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-execution-plan-test, claim-profile-run-test and
+claim-profile-retry-test: 40 tests / 523 assertions, zero failures/errors.
+Final focused execution-plan test including disk log ingestion: 5 tests /
+80 assertions, zero failures/errors. Actual execute-job! subprocesses via
+an offline clojure shim and substituted checkout revision observation ran
+operational-acquisition-inventory-test (1 test / 211 assertions) and
+operational-replay-inventory-test (2 tests / 522 assertions), zero failures
+or errors, exit 0. Replayed their two actual markers and wrapper exits with
+synthetic Shard receipts: both supplemental reports matched; strict status
+blocked. Recorded browser fixture artifact, no managed Shard, fresh browser
+build, Chromium, full-suite or exact-alias qualification. All 32 O+Q packets
+and 39 general CLM-R2 conditions remain open; no closure credit. Next:
+reconcile selected supplement completion with the existing Claim gates,
+without treating selected observations as a complete Operational denominator.
