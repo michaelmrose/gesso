@@ -17975,3 +17975,22 @@ positive diagnostic still exercises it. Actual managed worker-to-clone
 and independent termination evidence, full Operational qualification,
 production release issuer, Chromium and whole-project gates remain open.
 No O+Q packet or general CLM-R2 condition is closed by this revision.
+
+* v3130 — record incomplete exact-subject qualification
+
+Record the predeclared inventory, individual local exits, actual CI
+observations and remaining blockers in qualification-v3130.md. Exact
+v3129 parent tree 96ef7ae0bc043b4e48171be800965543d6a6c24b matched.
+OpenJDK 25.0.2: 1290 completed passing tests / 21122 assertions, plus
+two real typed checker mains and both runtime/theme builds. Includes
+actual Recife, Ansatz and Aleph using supplied real artifacts. New
+archive includes :build, which omits root Biff/XTDB dependencies;
+merged diagnostic classpath is not exact per-alias resolution. Initial
+missing-class errors and later full Ansatz timeout retained. Exact
+v3129 Java 21 CI Ansatz and Typed Clojure workflows both passed.
+Native preflight and Chromium blocked; transport test timed out;
+full 594-job inventory and mandatory managed execution not qualified.
+Tracked runtime restored to parent bytes after build. No production
+source changes, reduced denominator or release authority. All 32 O+Q
+packets and 39 general CLM-R2 conditions remain open. Review original
+Operational requirements independently in the next revision.
