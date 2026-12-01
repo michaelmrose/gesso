@@ -1,5 +1,6 @@
 (ns gesso.assurance.reference-read-only-replay-argument-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-read-only-replay-argument :as replay]
             [gesso.assurance.reference-source-transition-argument :as committed]
             [gesso.assurance.reference-mapped-outcome :as outcome]
@@ -97,3 +98,17 @@
                                                    op)) ops)))
         args (fixture altered)]
     (is (= :incomplete-or-ambiguous-replay-coverage (:reason (apply replay/derive! args))))))
+
+(deftest recovery-guard-source-is-part-of-replay-review
+  (let [args (fixture)
+        resource io/resource
+        paths ["gesso/live/outbox/model_publication.clj"
+               "gesso/live/optimistic/resolved_operation.clj"]]
+    (is (every? (get (apply replay/derive! args) :reviewed-sources) paths))
+    (doseq [path paths]
+      (with-redefs [io/resource (fn [name & more]
+                                 (apply resource (if (= path name) "gesso/live/outbox/http_route.clj" name) more))]
+        (let [report (apply replay/derive! args)]
+          (is (= :not-established (:status report)))
+          (is (= :unreviewed-replay-source (:reason report)))
+          (is (not (contains? report :alternatives))))))))

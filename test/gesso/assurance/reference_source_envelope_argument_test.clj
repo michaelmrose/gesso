@@ -1,5 +1,6 @@
 (ns gesso.assurance.reference-source-envelope-argument-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-source-envelope-argument :as argument]
             [gesso.assurance.reference-source-transition-argument :as transition]
             [gesso.assurance.reference-mapped-evidence :as evidence]
@@ -121,3 +122,17 @@
     (with-redefs [argument/derive! (constantly (apply argument/derive! args))]
       (is (= :source-envelope-boundary-replaced (:reason (check instance)))))
     (is (= :conditional-source-envelope-instance (:status (check instance))))))
+
+(deftest recovery-guard-source-is-part-of-envelope-review
+  (let [args (fixture)
+        resource io/resource
+        paths ["gesso/live/outbox/model_publication.clj"
+               "gesso/live/optimistic/resolved_operation.clj"]]
+    (is (every? (get (apply argument/derive! args) :reviewed-sources) paths))
+    (doseq [path paths]
+      (with-redefs [io/resource (fn [name & more]
+                                 (apply resource (if (= path name) "gesso/live/outbox/http_route.clj" name) more))]
+        (let [report (apply argument/derive! args)]
+          (is (= :not-established (:status report)))
+          (is (= :unreviewed-source-envelope-artifact (:reason report)))
+          (is (not (contains? report :alternatives))))))))

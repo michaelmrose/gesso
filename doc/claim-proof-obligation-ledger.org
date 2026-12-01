@@ -17586,3 +17586,48 @@ Documentation-only revision; no changed runtime or test contract.
 All 32 O+Q packets and 39 general CLM-R2 conditions remain open. Next:
 isolate and repair the failed physical-envelope composition, then
 resume the managed Ygg/Shard execution roadmap.
+
+* v3118 — requalify reviewed recovery guard sources
+
+Repair the strict conflicting-replay failure discovered at v3117. A
+focused reproduction reported :issued-source-envelope-mismatch inside
+:unqualified-physical-envelope-composition; retained comparison, replay,
+transaction selection and snapshot coverage matched. Compare the original
+reviewed bytes (v3105 archive, matching prior digests) with the v3110
+changes. The mapped publication executor added a recovery-only guard
+before construction or reconciliation; the ordinary submission, abort
+recovery, and retained envelope branches are unchanged. The resolved
+adapter independently selects mode and refuses recovery-only requests in
+submit mode before execution. HTTP normalizes the selected unresolved
+and non-admitted recovery refusals without returning a settlement; the
+ordinary unresolved and unrelated failures still propagate. Review these
+specific changes for the existing conditional arguments, not a general
+proof of the request gate or the compiler.
+
+Update the reviewed model-publication digest in source-envelope,
+read-only replay and command-attribution arguments, and the reviewed
+HTTP operation digest in command attribution. Pin the newly relevant
+resolved-operation guard source in all three maps. Retain all source
+hash checks, original conditional predicates and open premises. Add
+negative resource substitution checks for the changed/newly bound sources;
+require refusal without positive alternatives where applicable. The
+physical composition and runtime code are unchanged. A scan of literal
+source path/digest pairs in src found no other stale pairs before the
+repair. Do not infer a universal review of dynamically loaded code.
+
+Remote parent v3117 8de219944c534ab48eed2ff8726c958f2d008486, indexed
+parent tree a6d33dc083623b2972c69d097593539bbf9e92d7 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary relocated offline 270-entry dev/test basis.
+Cognitect reference-mapped-host-command-transport-test,
+reference-source-envelope-argument-test, reference-read-only-replay-
+argument-test, reference-configured-recovery-inventory-test,
+reference-admitted-step-argument-test, reference-writer-classification-test
+and resolved-operation-test: 36 tests / 1568 assertions, zero failures
+or errors, exit 0. Original stale-invocation boundary passed. The temporary
+diagnostic reproduced the failure without changing the acceptance checks;
+it was removed before the final test run. An initial regression launch
+failed to compile the new test due to a missing io alias; corrected before
+the final run. No managed Ygg, Chromium, exact-alias or full-suite
+qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open; no closure or release authority. O remains blocked. Next: resume the
+original v3118 managed Ygg/Shard selection and inventory objective.

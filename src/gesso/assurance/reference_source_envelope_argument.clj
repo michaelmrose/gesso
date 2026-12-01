@@ -32,7 +32,8 @@
 (def ^:private binding-fields [:envelope-profile :envelope-fingerprint])
 
 (def ^:private reviewed-sources
-  {"gesso/live/outbox/model_publication.clj" "dc7555035723c7e866b1f6760cdbf42addf7f36e6cd40d1031f1a4411cebdef5"
+  {"gesso/live/optimistic/resolved_operation.clj" "8c3b91722c8131798b5bbe40aa4f1f3e042acf691df26e207ef87b8bceafe01b"
+   "gesso/live/outbox/model_publication.clj" "586cc05b83d0b9b4f9458de5bbab3aadc61e98c6bc1284fff9d67c6807bb49ee"
    "gesso/assurance/xtdb_envelope.clj" "71f672cb580dcc420e0817cefd47f83a2746280b2f51e281d5de59ef560ad2f0"
    "gesso/assurance/proof/mapped_prestate_lowering.clj" "70ded1919b2373a0226e36429c8f028b77dffc1148c8d5487d58a750f8fd315b"
    "gesso/assurance/reference_mapped_evidence.clj" "9ed58db54fe1ac980cd68c03774f04465e3aa0a2f519fa748489ef1fd4da54df"

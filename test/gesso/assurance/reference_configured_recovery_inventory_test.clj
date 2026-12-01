@@ -1,5 +1,6 @@
 (ns gesso.assurance.reference-configured-recovery-inventory-test
-  (:require [clojure.set :as set]
+  (:require [clojure.java.io :as io]
+            [clojure.set :as set]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.assumption :as assumption]
             [gesso.assurance.reference-configured-recovery-inventory :as configured]
@@ -303,6 +304,17 @@
                       (:obligations adopted))
           gate (by-id :reference-command-authority/request-gate)
           session (by-id :reference-command-authority/principal-session)]
+      (let [resource io/resource
+            paths ["gesso/live/outbox/http_operation.clj"
+                   "gesso/live/outbox/model_publication.clj"
+                   "gesso/live/optimistic/resolved_operation.clj"]]
+        (is (every? (:reviewed-sources argument) paths))
+        (doseq [path paths]
+          (with-redefs [io/resource (fn [name & more]
+                                     (apply resource (if (= path name) "gesso/live/outbox/http_route.clj" name) more))]
+            (let [reason (try (attribution/derive! command adopted) nil
+                              (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))]
+              (is (= :unreviewed-command-attribution-source reason))))))
       (is (= attribution/profile (:profile argument)))
       (is (= :conditional-selected-command-attribution-support (:status argument)))
       (is (= (:scope command) (:scope argument)))

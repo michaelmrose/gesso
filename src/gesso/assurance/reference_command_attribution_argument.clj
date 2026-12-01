@@ -10,9 +10,10 @@
 (def profile :conditional-selected-command-attribution-v1)
 (def ^:private reviewed-sources
   {"gesso/live/optimistic/server.clj" "7e9c7f00bb29e3b89d11bdad16d31fd760af84029181d2eb5a07d2ce391b740c"
-   "gesso/live/outbox/http_operation.clj" "70b1da6abd4da2c0a1c9296218535c16a9baa182783b7f0e7178c374a9bb3b49"
+   "gesso/live/outbox/http_operation.clj" "526a5e1530ce5f2510dcb8f56ed3e6580b3a28dac03a80fe93d3c4cbec776cfe"
    "gesso/live/outbox/http_route.clj" "11bd506ff7a689719cbe96f43dd319f92d88f6ba4071eb497be3ce3d091ead79"
-   "gesso/live/outbox/model_publication.clj" "dc7555035723c7e866b1f6760cdbf42addf7f36e6cd40d1031f1a4411cebdef5"
+   "gesso/live/optimistic/resolved_operation.clj" "8c3b91722c8131798b5bbe40aa4f1f3e042acf691df26e207ef87b8bceafe01b"
+   "gesso/live/outbox/model_publication.clj" "586cc05b83d0b9b4f9458de5bbab3aadc61e98c6bc1284fff9d67c6807bb49ee"
    "gesso/assurance/reference_mapped_submission.clj" "789c02cc2d3a47b105c9b19f44fe6510f1904334b11ade47f1f68a6fe79d07b8"
    "gesso/assurance/reference_mapped_observed_recovery.clj" "341356221ceab527ca9a3b5ed2c991232b161b0e0007fe8019309c72e43cda5a"
    "gesso/assurance/reference_command_authority.clj" "a092914c7a339a4b2fe424071c2d51e33858d8e336f7dc728c622a01eee964f5"})
