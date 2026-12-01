@@ -77,3 +77,39 @@
     (is (false? (get-in history [:jobs subject :completed?])))
     (is (false? (get-in history [:jobs :claim-job/physical :reusable?])))
     (is (= :incomplete (get-in history [:jobs subject :controls :claim-control/crossed-handle :status])))))
+
+(deftest required-support-job-retains-its-disposition-and-is-not-reusable
+  (let [support :claim-job/browser-framework
+        original (bound (update fixture/request :selected-job-ids conj support) 1)
+        failed (attempt original {requirements 0 subject 1 support 0} true)
+        history (retry/recover! original fixture/root [failed] (id 2))
+        next-run (:next-run history)
+        missing (attempt next-run {subject 0} true)
+        partial (retry/recover! original fixture/root [failed missing] (id 3))
+        success (attempt (:next-run partial) {support 0} false)
+        final (retry/recover! original fixture/root [failed missing success] (id 4))]
+    (is (= 11 (count (:required-jobs history)) (count (:required-job-ids final))))
+    (is (= #{subject support} (:retry-job-ids history)))
+    (is (= :passed (get-in history [:required-jobs support :gate :status])))
+    (is (false? (get-in history [:required-jobs support :reusable?])))
+    (is (= #{support} (:retry-job-ids partial)))
+    (is (= :missing (get-in partial [:required-job-blockers support])))
+    (is (= :selected-execution-complete (:status final)))
+    (is (= :passed (get-in final [:required-jobs support :gate :status])))
+    (is (= (:binding success) (get-in final [:required-jobs support :binding])))
+    (is (= (:binding original) (get-in final [:required-jobs requirements :binding])))
+    (is (= :skipped (get-in final [:required-job-blockers :claim-job/browser-matrix])))
+    (is (= :not-performed (:qualification final)))
+    (is (thrown? clojure.lang.ExceptionInfo
+                 (retry/recover! original fixture/root
+                                 [(assoc-in failed [:gate-report :job-gates support :status] :missing)] (id 2))))))
+
+(deftest unavailable-support-job-is-not-completed-by-successful-exit
+  (let [support :claim-job/browser-framework
+        original (bound (assoc fixture/request :selected-job-ids #{support}
+                               :observers {:chromium {:status :unavailable :reason "Fixture"}}) 1)
+        observed (attempt original {support 0} false)
+        history (retry/recover! original fixture/root [observed] (id 2))]
+    (is (= :unavailable (get-in history [:required-job-blockers support])))
+    (is (false? (get-in history [:jobs support :completed?])))
+    (is (= #{support} (:retry-job-ids history)))))

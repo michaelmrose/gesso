@@ -20,13 +20,11 @@
         shard-id (str (namespace id) "-" (name id))
         row (get-in attempt [:jobs shard-id])
         controls (select-keys (get-in attempt [:gate-report :gates]) (:controls job))
-        complete? (and (= :correlated-exit (:status row))
-                       (= :passed (get-in row [:receipt :status]))
-                       (every? (fn [control]
-                                 (and (not (#{:failed :unavailable} (:status control)))
-                                      (or (not (:contract-implemented? control))
-                                          (= :passed (:status control))))) (vals controls)))]
-    {:binding (:binding attempt) :execution row :controls controls
+        gate (get-in attempt [:gate-report :job-gates id])
+        complete? (and (= :passed (:status gate))
+                       (= (:controls job) (set (keys controls)))
+                       (every? #(= :passed (:status %)) (vals controls)))]
+    {:binding (:binding attempt) :execution row :gate gate :controls controls
      :completed? complete?
      :reusable? (and complete? (contains? reusable-jobs id)
                      (= :jvm (:lane job)) (not (:artifact-required? job)))}))
@@ -74,9 +72,20 @@
                       {:results latest :seen (conj seen id)
                        :retry-ids (if (seq unfinished) (set/difference ids reusable) #{})}))
                   {:results {} :retry-ids ids :seen #{}} attempts)
-          _ (when (seen next-run-id) (reject! :duplicate-next-run))]
+          _ (when (seen next-run-id) (reject! :duplicate-next-run))
+          required (get-in original [:plan :selection :required-job-ids])
+          omitted (select-keys (get-in (first attempts) [:gate-report :job-gates])
+                               (set/difference required ids))
+          required-results (into (into {} (map (fn [[id gate]]
+                                                [id {:gate gate :completed? false :reusable? false
+                                                     :binding (:binding original)}])) omitted)
+                                 results)]
       {:format :gesso.assurance/retry-history :version 1
        :original-run original :attempts attempts :jobs results
+       :required-job-ids required :required-jobs required-results
+       :required-job-blockers (into {} (keep (fn [[id row]]
+                                              (when-not (= :passed (get-in row [:gate :status]))
+                                                [id (get-in row [:gate :status])]))) required-results)
        :retry-job-ids retry-ids
        :next-run (when (seq retry-ids)
                    (rebind! (next-plan original retry-ids) next-run-id binding))

@@ -207,6 +207,26 @@ non-authoritative; the four-phase release evaluator is not invoked here.
 blocked, even if all selected subprocesses exit successfully. `collect`
 remains a diagnostic reader of stopped runs.
 
+## Retry and historical job accounting
+
+Retry completion requires both a passed job disposition and every original
+control assigned to that job to have a matching observation. A successful
+support-only exit does not become reusable across attempts. The retry
+history retains all required job IDs, latest selected-job dispositions with
+their original run bindings, and skipped rows for the original omissions.
+Its required-job blockers describe job execution, separately from unfinished
+control observations. Completing a selected retry history does not complete
+the strict profile or merge historical observations into a fresh pass.
+
+Each run binding fingerprints the independent job disposition inventory
+(ID, lane, original controls and supporting controls). Historical comparison
+checks this inventory, job counts, blockers and original control routes,
+then reports job changes alongside control changes. Older reports without
+the bound inventory are refused rather than guessed or silently upgraded.
+The inventory fingerprint is structural integrity evidence, not authentication
+of stored reports or attestation of complete child execution. Previous passing
+jobs remain historical only, or stale for reuse when applicability changes.
+
 ## Read a blocker
 
 The selected gate report includes `:first-blocker` and `:blocker-details`.

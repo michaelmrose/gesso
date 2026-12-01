@@ -5,6 +5,7 @@
             [clojure.set :as set]
             [gesso.assurance.release.decision :as release]
             [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.example.claim-profile-jobs :as jobs]
             [gesso.assurance.subject :as subject]))
 
 (defn- reject! [reason]
@@ -12,6 +13,33 @@
 
 (defn- fingerprint [id interface]
   (:fingerprint (subject/describe-subject {:kind :application :id id :interface interface})))
+
+(defn- validate-jobs! [{:keys [binding required-job-ids job-gates job-counts job-blockers gates required-gates]}]
+  (when-not (and (set? required-job-ids) (seq required-job-ids) (map? job-gates)
+                 (= required-job-ids (set (keys job-gates)))
+                 (every? (fn [[id row]]
+                           (and (qualified-keyword? id) (keyword? (:lane row))
+                                (set? (:controls row)) (set? (:supporting-controls row))
+                                (set/subset? (set/union (:controls row) (:supporting-controls row)) required-gates)
+                                (boolean? (:selected? row))
+                                (release/gate-statuses (:status row))
+                                (= (not (:selected? row)) (= :skipped (:status row)))
+                                (or (not= :passed (:status row))
+                                    (and (= :correlated-exit (:correlation row))
+                                         (= :passed (:receipt-status row))))
+                                (every? (fn [control]
+                                          (and (contains? (get-in gates [control :original-jobs]) id)
+                                               (= (:selected? row)
+                                                  (contains? (get-in gates [control :selected-jobs]) id))))
+                                        (:controls row)))) job-gates)
+                 (every? (fn [[control row]]
+                           (= (:original-jobs row)
+                              (into #{} (keep (fn [[id job]] (when (contains? (:controls job) control) id))) job-gates))) gates)
+                 (= job-counts (frequencies (map :status (vals job-gates))))
+                 (= job-blockers (into {} (keep (fn [[id row]] (when-not (= :passed (:status row)) [id (:status row)]))) job-gates))
+                 (= (:job-inventory-fingerprint binding)
+                    (jobs/inventory-fingerprint (map (fn [[id row]] (assoc row :id id)) job-gates))))
+    (reject! :invalid-or-unbound-job-inventory)))
 
 (defn- validate! [{:keys [binding requirements required-gates gates] :as report}]
   ;; Validate the historical v1 inventory, not today's discovered profile.
@@ -54,6 +82,7 @@
     (when-not (and (= (:profile-fingerprint binding) (fingerprint id original))
                    (= (:run-fingerprint binding) (run/binding-fingerprint (dissoc binding :run-fingerprint))))
       (reject! :inventory-or-run-identity-mismatch)))
+  (validate-jobs! report)
   report)
 
 (defn- delta [old newer]
@@ -80,6 +109,24 @@
                    (= old new) :unchanged-status
                    :else :changed-status)}))
 
+(defn- compare-job [before after changed-scope?]
+  (let [old (:status before) new (:status after)
+        changed? (and before after (not= (select-keys before [:lane :controls :supporting-controls])
+                                        (select-keys after [:lane :controls :supporting-controls])))]
+    {:before before :after after
+     :prior-evidence (cond (not= :passed old) :no-passing-execution
+                           (or changed-scope? changed?) :stale-for-reuse
+                           :else :historical-only)
+     :change (cond (nil? before) :new-job
+                   (nil? after) :removed-job
+                   changed? :changed-job
+                   (= :skipped new) :skipped
+                   (and (= :failed old) (= :passed new)) :observed-repair
+                   (and (not= :passed old) (= :passed new)) :newly-observed-pass
+                   (and (= :passed old) (= :failed new)) :observed-regression
+                   (= old new) :unchanged-status
+                   :else :changed-status)}))
+
 (defn compare!
   "Compare trusted historical reports. A repair means a fresh matching
    test observation after failure, not a theorem or causal attribution."
@@ -91,16 +138,22 @@
   (when (= (get-in before [:binding :run-id]) (get-in after [:binding :run-id]))
     (reject! :same-run))
   (let [changed (into #{} (filter #(not= (get-in before [:binding %]) (get-in after [:binding %])))
-                      [:revision :environment :source-fingerprint :profile-fingerprint :artifact-binding])
+                      [:revision :environment :source-fingerprint :profile-fingerprint :artifact-binding :job-inventory-fingerprint])
         old (:gates before) newer (:gates after)
         rows (into (sorted-map) (map (fn [id] [id (compare-control (old id) (newer id) (seq changed))]))
-                   (set/union (:required-gates before) (:required-gates after)))]
+                   (set/union (:required-gates before) (:required-gates after)))
+        job-rows (into (sorted-map)
+                       (map (fn [id] [id (compare-job (get-in before [:job-gates id])
+                                                      (get-in after [:job-gates id]) (seq changed))]))
+                       (set/union (:required-job-ids before) (:required-job-ids after)))]
     {:format :gesso.assurance/profile-comparison :version 1
      :before-binding (:binding before) :after-binding (:binding after)
      :changed-applicability changed
      :before-requirements (:requirements before) :after-requirements (:requirements after)
      :requirements (delta (:requirements before) (:requirements after))
      :controls rows :counts (frequencies (map :change (vals rows)))
+     :before-required-job-ids (:required-job-ids before) :after-required-job-ids (:required-job-ids after)
+     :jobs job-rows :job-counts (frequencies (map :change (vals job-rows)))
      :proof-applicability :not-evaluated
      :qualification :not-performed :authority :none :certificate :not-issued}))
 

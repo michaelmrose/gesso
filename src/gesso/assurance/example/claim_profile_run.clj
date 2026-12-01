@@ -9,6 +9,7 @@
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.example.claim-profile-report :as report]
+            [gesso.assurance.example.claim-profile-jobs :as jobs]
             [gesso.assurance.subject :as subject]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.live.browser.artifact :as artifact]
@@ -111,6 +112,7 @@
                  :application-id (get-in plan [:selection :application-id])
                  :source-fingerprint (get-in plan [:selection :source-fingerprint])
                  :profile-fingerprint (get-in plan [:selection :profile-fingerprint])
+                 :job-inventory-fingerprint (jobs/inventory-fingerprint (jobs/jobs))
                  :artifact-binding (when receipt {:path (get-in plan [:request :artifact-path]) :receipt receipt})}
         digest (binding-fingerprint binding)]
     {:format :gesso.assurance/run :version 1 :plan plan

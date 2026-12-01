@@ -105,3 +105,25 @@
          (is (thrown? clojure.lang.ExceptionInfo (invoke)))
          (spit b (str (pr-str after) " nil"))
          (is (thrown? clojure.lang.ExceptionInfo (invoke))))))))
+
+(deftest compare-required-support-job-independently-of-controls
+  (let [support :claim-job/browser-framework
+        request (update fixture/request :selected-job-ids conj support)
+        before (historical 1 request fixture/revision :correct)
+        after (historical 2 fixture/request fixture/revision :correct)
+        compared (compare/compare! before after)]
+    (is (= 11 (count (:jobs compared))))
+    (is (= :passed (get-in compared [:jobs support :before :status])))
+    (is (= :skipped (get-in compared [:jobs support :after :status])))
+    (is (= :skipped (get-in compared [:jobs support :change])))
+    (is (= :historical-only (get-in compared [:jobs support :prior-evidence])))
+    (is (= :not-performed (:qualification compared)))
+    (doseq [altered [(dissoc after :job-gates)
+                     (-> after (update :job-gates dissoc support)
+                         (update :required-job-ids disj support)
+                         (update :job-blockers dissoc support)
+                         (update-in [:job-counts :skipped] dec))
+                     (assoc-in after [:job-gates support :lane] :jvm)
+                     (assoc-in after [:job-gates support :selected?] true)
+                     (assoc-in after [:job-gates support :status] :passed)]]
+      (is (thrown? clojure.lang.ExceptionInfo (compare/compare! before altered))))))

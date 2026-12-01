@@ -16148,3 +16148,32 @@ No fresh Chromium, actual Shard, exact-alias or independent Lean run.
 All 39 general CLM-R2 conditions remain open. Next: ensure retry and
 historical comparison retain the independent required job dispositions
 without promoting historical receipt success to fresh strict qualification.
+
+* v3075 — retain required job dispositions through retry and comparison
+
+Bind the independent job disposition inventory (ID, lane, original and
+supporting controls) into run identity. Retry now requires the correlated
+job gate to pass and every assigned original control to match; successful
+exit alone or unavailable observer does not complete the job. Retain all
+required jobs, original omission statuses and latest selected results with
+their original bindings. A support-only job must be rerun if another
+attempt is needed. No merged fresh strict pass is issued. Compare historical
+job rows, counts, blockers and routes against the bound inventory and
+report job changes separately from control changes. Old reports lacking
+that binding are refused, not silently upgraded. Structural fingerprints
+are not authentication or child execution attestation.
+
+Remote parent v3074 5f412482263f2f44e72ff77e476a9c7a3097a9f3, indexed
+parent tree 2fb1902231d9f1f5e60dd6c8579e614e2bdb4488 verified. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect run:
+claim-profile-{retry,compare,run,jobs,selection}-test, claim-profile-test
+and claim-browser-observation-test: 47 tests / 682 outer assertions,
+zero failures/errors, exit 0. Retry regressions exercise repeated support
+job, absent receipt, unavailable observer and changed attempt result;
+comparison rejects removed inventory rows, changed lane and inconsistent
+status/selection. Existing installed HTTP/XTDB fixtures exercised;
+synthetic Shard receipts and browser facts remain diagnostic only. No
+fresh Chromium, actual Shard, exact alias or independent Lean execution.
+All 21 selected controls remain mapped and all 39 general CLM-R2
+conditions remain open. Next: audit the strict dispatch/collection
+boundary against stopped or inconsistent whole-run Shard reports.

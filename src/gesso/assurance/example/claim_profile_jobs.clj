@@ -2,7 +2,8 @@
   "Selected job routes, not execution receipts or qualification. Supporting
    framework fixtures cannot fill missing original Claim observations."
   (:require [clojure.set :as set]
-            [gesso.assurance.example.claim-profile :as profile]))
+            [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.subject :as subject]))
 
 (defn- job [id lane namespace controls & [options]]
   (let [{:keys [entry artifact-required? mode task] :as row}
@@ -55,6 +56,14 @@
     :claim-job/commands :claim-job/conflicting-replay :claim-job/static
     :claim-job/bounded :claim-job/aleph :claim-job/browser-matrix
     :claim-job/browser-framework :claim-job/startup})
+
+(defn inventory-fingerprint
+  "Bind the independent job disposition inventory, not its execution results."
+  [rows]
+  (:fingerprint
+   (subject/describe-subject
+    {:kind :application :id profile/profile-id
+     :interface (into {} (map (fn [row] [(:id row) (select-keys row [:lane :controls :supporting-controls])])) rows)})))
 
 (def required-lanes #{:jvm :typed :formal :aleph :chromium})
 
