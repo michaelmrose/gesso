@@ -5,6 +5,12 @@
             [clojure.java.io :as io]
             [clojure.test :as t :refer [is]]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
+            [gesso.assurance.example.claim-browser-matrix-observation :as matrix-observation]
+            [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.live.browser.build :as build]
+            [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.live.browser.chromium :as chromium]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.progression :as progression]
@@ -44,7 +50,7 @@
       (chromium/wait-for-js! page "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'claimed' && document.querySelector('#request-list-l1 [data-field=helper]')?.textContent === 'helper-1' && !document.getElementById('claim-request')")
       (chromium/wait-for-js! page "() => window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length === 0")
       (is (= 1 (count @responses)))
-      {:command command :settlement settled}))
+      {:command command :settlement settled :http-status (.status response)}))
 
 (defn- click-claim! [^Page page base expected-action]
   (let [responses (capture-claim! page base)]
@@ -67,6 +73,7 @@
     (finish-claim! page responses expected-action :confirmed)))
 
 (def ^:dynamic *matrix-observations* nil)
+(def ^:dynamic *reader-observation* nil)
 
 (defn- stage! [id f]
   (if-not *matrix-observations*
@@ -189,33 +196,48 @@
     }")
     {:requests requests :responses responses}))
 
+(defn- reader-snapshot [^Page reader]
+  {:target (chromium/evaluate reader "() => document.getElementById('request-list-l1').id")
+   :status (chromium/evaluate reader "() => document.querySelector('#request-list-l1 [data-field=status]').textContent")
+   :helper (chromium/evaluate reader "() => document.querySelector('#request-list-l1 [data-field=helper]').textContent")})
+
 (defn- refresh-reader! [^Page reader {:keys [requests responses]}]
-  (let [requirements
+  (let [advisory
         (stage! :reader-advisory
           (fn []
             (chromium/wait-for-js! reader "() => window.claimMatrix.notices.length > 0")
             (is (true? (chromium/evaluate reader "() => window.claimMatrix.target === document.getElementById('request-list-l1') && window.claimMatrix.target.querySelector('[data-field=status]').textContent === 'open' && window.claimMatrix.target.querySelector('[data-field=helper]').textContent === 'unassigned'")))
             (is (empty? @requests))
-            (mapv (fn [payload]
-                    (let [event (edn/read-string payload)]
-                      (is (= {:topic :example/request-list :id "l1"}
-                             (select-keys (:invalidation event) [:topic :id])))
-                      (is (= (:progression event) (get-in event [:invalidation :progression])))
-                      (progression/wire->requirement (:progression event))))
-                  (chromium/evaluate reader "() => window.claimMatrix.notices.slice()"))))]
-    (stage! :reader-refresh-adopted
-      (fn []
-        (.click (.locator reader "button[data-gesso-live-refresh='request-list-l1']"))
-        (.waitForCondition reader (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @responses)))))
-        (let [^Response response (first @responses)
-              header (.headerValue (.request response) progression-http/request-header-name)
-              carried (progression-http/decode-request-progression header)]
-          (is (= 200 (.status response)))
-          (is (= "GET" (.method (.request response))))
-          (is (every? #(progression/covers? carried %) requirements)))
-        (chromium/wait-for-js! reader "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'claimed' && document.querySelector('#request-list-l1 [data-field=helper]')?.textContent === 'helper-1'")
-        (is (true? (chromium/evaluate reader "() => window.claimMatrix.root === document.querySelector('[data-gesso-live-fragment]') && window.claimMatrix.refresh === document.querySelector('button[data-gesso-live-refresh]') && window.claimMatrix.target !== document.getElementById('request-list-l1') && !document.getElementById('claim-request')")))
-        (is (= 1 (count @requests) (count @responses)))))))
+            (let [notices (mapv edn/read-string (chromium/evaluate reader "() => window.claimMatrix.notices.slice()"))]
+              (doseq [event notices]
+                (is (= {:topic :example/request-list :id "l1"}
+                       (select-keys (:invalidation event) [:topic :id])))
+                (is (= (:progression event) (get-in event [:invalidation :progression])))
+                (progression/wire->requirement (:progression event)))
+              {:notices notices :before (reader-snapshot reader) :requests-before (count @requests)})))
+        adopted
+        (stage! :reader-refresh-adopted
+          (fn []
+            (.click (.locator reader "button[data-gesso-live-refresh='request-list-l1']"))
+            (.waitForCondition reader (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @responses)))))
+            (let [^Response response (first @responses)
+                  header (.headerValue (.request response) progression-http/request-header-name)
+                  carried (progression-http/decode-request-progression header)]
+              (is (= 200 (.status response)))
+              (is (= "GET" (.method (.request response))))
+              (is (every? #(progression/covers? carried (progression/wire->requirement (:progression %))) (:notices advisory)))
+              (chromium/wait-for-js! reader "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'claimed' && document.querySelector('#request-list-l1 [data-field=helper]')?.textContent === 'helper-1'")
+              (let [facts {:header header :method (.method (.request response)) :status (.status response)
+                           :stable-root? (chromium/evaluate reader "() => window.claimMatrix.root === document.querySelector('[data-gesso-live-fragment]')")
+                           :stable-refresh? (chromium/evaluate reader "() => window.claimMatrix.refresh === document.querySelector('button[data-gesso-live-refresh]')")
+                           :replaced-target? (chromium/evaluate reader "() => window.claimMatrix.target !== document.getElementById('request-list-l1')")
+                           :after (assoc (reader-snapshot reader) :claim-control-count (.count (.locator reader "#claim-request")))
+                           :requests-after (count @requests) :responses-after (count @responses)}]
+                (is (every? true? (map facts [:stable-root? :stable-refresh? :replaced-target?])))
+                (is (= 0 (get-in facts [:after :claim-control-count])))
+                (is (= 1 (:requests-after facts) (:responses-after facts)))
+                facts))))]
+    (when *reader-observation* (reset! *reader-observation* (merge advisory adopted)))))
 
 (defn matrix! [base artifact-path expected-action {:keys [subscription-count await-worker-ack!]}]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
@@ -244,10 +266,7 @@
                       results))))))))
       (finally (chromium/stop! harness)))))
 
-(def ^:private matrix-boundaries
-  [:chromium-launch [:page-ready "helper-1"] [:page-ready "helper-2"]
-   [:page-ready "reader"] :three-subscriptions :competing-settlements
-   :worker-acknowledgment :reader-advisory :reader-refresh-adopted])
+(def ^:private matrix-boundaries matrix-observation/boundaries)
 
 (defn matrix-report
   "Diagnostic for the selected three-session history, not application admission."
@@ -270,9 +289,16 @@
   (when-not (and artifact-path (.isFile (io/file artifact-path)))
     (throw (ex-info "Supply the actual compiled Claim browser artifact and its adjacent receipt." {})))
   (let [counts (ref t/*initial-report-counters*)
-        observations (atom {:completed [] :first-missing-observation nil})]
+        observations (atom {:completed [] :first-missing-observation nil})
+        reader (atom nil) race (atom nil) events (atom [])
+        matrix? (= "matrix" mode)
+        receipt (when matrix? (build/verify-generated-artifact!
+                                (entrypoint/compile-browser-assembly! (boot/browser-declaration)) artifact-path))]
     (binding [t/*report-counters* counts
-              *matrix-observations* (when (= "matrix" mode) observations)
+              *matrix-observations* (when matrix? observations)
+              *reader-observation* (when matrix? reader)
+              recovery/*command-control-facts* (when matrix? race)
+              recovery/*source-owned-claim-qualification-events* (when matrix? events)
               recovery/*source-owned-claim-artifact* artifact-path
               recovery/*source-owned-claim-browser-observer* (when (nil? mode) observe!)
               recovery/*source-owned-claim-browser-submit* (when (= "submit" mode) submit!)
@@ -281,9 +307,16 @@
               recovery/*source-owned-claim-pending* (when (= "pending" mode) pending!)]
       (t/test-vars [#'recovery/source-owned-claim-startup-with-recorded-artifact]))
     (t/do-report (assoc @counts :type :summary))
-    (let [report (when (= "matrix" mode) (matrix-report @observations @counts))]
-      (when report (prn report))
+    (let [report (when matrix? (matrix-report @observations @counts))
+          facts {:startup {:receipt receipt :counts @counts :events @events}
+                 :matrix @observations :race @race :reader @reader}
+          matched? (and (= :passed (:status report))
+                        (matrix-observation/matches? (profile/describe!) facts))]
+      (when report (prn (assoc report :control-observations-matched? (boolean matched?))))
+      (when matched?
+        (doseq [id matrix-observation/control-ids]
+          (controls/emit! :claim-job/browser-matrix id :boundary/browser-adoption :accepted facts)))
       (shutdown-agents)
       (System/exit (if (and (pos? (:test @counts)) (pos? (:pass @counts))
                             (zero? (+ (:fail @counts) (:error @counts)))
-                            (or (nil? report) (= :passed (:status report)))) 0 1)))))
+                            (or (nil? report) matched?)) 0 1)))))

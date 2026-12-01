@@ -63,19 +63,38 @@
        (= [:observed :observed] (:history-statuses facts))
        (true? (:history-prefix? facts)) (true? (:action-matches? facts))))
 
+(defn- race-with-commands-matches? [binding facts winner loser]
+  (let [accepted (journal winner "helper-1" :accept "t1")
+        refused (journal loser "helper-2" :refuse "t2")]
+    (and (subject-matches? binding facts)
+         (= #{:source-fingerprint :commands :invocations :settlements :http-statuses
+              :journals :before :requests :assignments :history-statuses :history-prefix?
+              :action-matches? :transactions} (set (keys facts)))
+         (common facts [winner loser] #{(invocation winner "helper-1") (invocation loser "helper-2")}
+                 [(settlement winner :confirmed :request/claimed)
+                  (settlement loser :rejected :request/not-claimable)] #{accepted refused} [200 200])
+         (history-matches? (:transactions facts)
+                           [(tx true accepted [after] [assignment])
+                            (tx false (journal loser "helper-2" :accept "t1") [after]
+                                [(assoc assignment :helper "helper-2")])
+                            (tx true refused [] [])]))))
+
 (defn race-matches? [binding facts]
-  (and (subject-matches? binding facts)
-       (= #{:source-fingerprint :commands :invocations :settlements :http-statuses
-            :journals :before :requests :assignments :history-statuses :history-prefix?
-            :action-matches? :transactions} (set (keys facts)))
-       (common facts [winner loser] #{(invocation winner "helper-1") (invocation loser "helper-2")}
-               [(settlement winner :confirmed :request/claimed)
-                (settlement loser :rejected :request/not-claimable)] #{accepted refused} [200 200])
-       (history-matches? (:transactions facts)
-                         [(tx true accepted [after] [assignment])
-                          (tx false (journal loser "helper-2" :accept "t1") [after]
-                              [(assoc assignment :helper "helper-2")])
-                          (tx true refused [] [])])))
+  (race-with-commands-matches? binding facts winner loser))
+
+(defn browser-race-matches?
+  "Same selected physical race, with identities actually allocated by browsers."
+  [binding facts]
+  (let [commands (:commands facts)
+        [a b] commands]
+    (and (vector? commands) (= 2 (count commands))
+         (every? #(and (= #{:command-id :execution-id :operation :arguments} (set (keys %)))
+                       (identity/command-id? (:command-id %))
+                       (identity/execution-id? (:execution-id %))
+                       (= :request/claim (:operation %)) (= {:request-id "r1"} (:arguments %))) commands)
+         (not= (:command-id a) (:command-id b))
+         (not= (:execution-id a) (:execution-id b))
+         (race-with-commands-matches? binding facts a b))))
 
 (defn recovery-matches? [binding facts]
   (and (subject-matches? binding facts)

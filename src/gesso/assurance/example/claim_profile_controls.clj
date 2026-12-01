@@ -9,6 +9,7 @@
             [gesso.assurance.example.claim-bounded-observation :as bounded]
             [gesso.assurance.example.claim-static-observation :as static]
             [gesso.assurance.example.claim-aleph-observation :as aleph]
+            [gesso.assurance.example.claim-browser-matrix-observation :as browser]
             [gesso.assurance.example.claim-startup-observation :as startup]))
 
 (def marker-prefix "GESSO-ASSURANCE-CONTROL ")
@@ -61,6 +62,10 @@
       {:job-id :claim-job/commands :boundary :boundary/command-admission :outcome :accepted}
       :claim-control/conflicting-replay
       {:job-id :claim-job/conflicting-replay :boundary :boundary/command-admission :outcome :refused}
+      :claim-control/strict-browser-settlement
+      {:job-id :claim-job/browser-matrix :boundary :boundary/browser-adoption :outcome :accepted}
+      :claim-control/explicit-refresh
+      {:job-id :claim-job/browser-matrix :boundary :boundary/browser-adoption :outcome :accepted}
       :claim-control/aleph-delivery
       {:job-id :claim-job/aleph :boundary :boundary/live-acquisition :outcome :accepted}
       :claim-control/typed-source
@@ -136,6 +141,9 @@
           static-facts (map :facts (keep records static/control-ids))
           static-match? (delay (and (seq static-facts) (apply = static-facts)
                                     (static/matches? binding (first static-facts))))
+          browser-facts (map :facts (keep records browser/control-ids))
+          browser-match? (delay (and (seq browser-facts) (apply = browser-facts)
+                                     (browser/matches? binding (first browser-facts))))
           results
           (into {}
                 (map (fn [[id declaration]]
@@ -159,6 +167,9 @@
                                            :claim-job/conflicting-replay
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 (command/conflict-matches? binding (:facts observed)))
+                                           :claim-job/browser-matrix
+                                           (and (= expected (select-keys observed [:job-id :boundary :outcome]))
+                                                @browser-match?)
                                            :claim-job/aleph
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 (aleph/matches? binding (:facts observed)))

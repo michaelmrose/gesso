@@ -90,9 +90,9 @@ implemented observation contract is `:unsupported`. Implemented controls
 without observations remain incomplete (or missing if no receipt exists).
 A failed job or contradictory observation cannot qualify its control.
 
-The eighteen implemented contracts (two construction, two subject-admission,
+The twenty implemented contracts (two construction, two subject-admission,
 three physical authorization, four transaction/recovery, two bounded model,
-two static, one Aleph delivery and two paired startup controls) can produce `:passed` only for their named observed
+two static, one Aleph delivery, two browser matrix and two paired startup controls) can produce `:passed` only for their named observed
 scenarios, with evidence class `:tested`. The construction job checks the real Claim backbone and a valid smaller
 execution assembly at the same original-inventory preflight. Both reports
 retain the complete original inventory, including the explicitly unobserved
@@ -130,6 +130,16 @@ errors from four targeted invalid-source mutations. The collector rederives
 ordered case identities from current source, checks the exact positive and
 negative results and rejects contradictory paired facts. This is selected
 shape checking, not a universal typing, authorization or refinement proof.
+The browser matrix job requires all nine ordered observation stages and
+successful installed-host cleanup. It binds the verified job-time artifact
+and paired startup observations to the actual browser command identities,
+settlements and retained XTDB race history. The reader's captured advisory
+payloads, carried progression header, request counts, before/after DOM and
+stable owner/refresh elements must match. Both controls use the same facts;
+missing, crossed or contradictory evidence cannot pass. The collector test
+uses real HTTP/XTDB and explicitly synthetic browser facts and receipts;
+that test is not browser qualification. Actual Chromium remains required,
+and the Claim-specific wrong-target control is still unmapped.
 The Aleph job retains the existing framework HTTP/1 qualification and
 adds the original Claim race fixture served through an explicit lexical
 Aleph test listener around the exact installed host handler. It observes

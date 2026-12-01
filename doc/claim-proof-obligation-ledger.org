@@ -16005,3 +16005,38 @@ qualification. All 39 general CLM-R2 conditions remain open. Next:
 connect explicit source-bound strict browser observations without
 promoting unavailable Chromium to a pass; retain the original browser
 controls and actual-observer qualification requirements.
+
+* v3071 — connect Claim browser matrix observation contracts
+
+Original v2975 follow-through. Bind the existing strict three-session
+matrix to the verified job-time browser artifact, paired installed
+startup observations, actual command HTTP statuses and retained physical
+race facts. Reuse the exact winning/losing journal and transaction
+contract with distinct typed browser-allocated command/execution IDs;
+retain the fixed-ID HTTP contract unchanged. Capture the reader's actual
+advisory payloads, carried progression header, request/response counts,
+before/after DOM projection, stable root and refresh control, and replaced
+target. Require the complete ordered matrix and clean host result;
+collector rechecks current source, startup, race, and refresh evidence
+and agreement of the paired markers. Missing, stale, crossed, regressed
+or contradictory evidence and failed receipts cannot qualify controls.
+Twenty of 21 original controls now have observation contracts, but the
+actual Chromium matrix remains unqualified. Wrong-target browser refusal
+remains unmapped. No production authentication, general browser
+refinement, release authority or certificate claim.
+
+Remote parent v3070 2dbee0aee34b73333677213614d2732619daac9c, indexed
+parent tree b10976e057c94cc7bf696d29e21ab9e26c539135. OpenJDK 25.0.2,
+Pacific TZ, ordinary offline dev/test classpath. Initial matrix-stage,
+profile jobs and selection tests 8 / 177 passed. Final Cognitect run:
+claim-browser-observation-test, claim-profile-jobs-test, claim-profile-
+selection-test, claim-profile-retry-test, claim-profile-test: 19 tests /
+304 outer assertions, zero failures/errors, exit 0. Nested actual
+installed HTTP/XTDB startup and race fixture counters checked separately;
+synthetic browser stages, reader observations and Shard receipts test
+only the collector, never emitted as actual browser observations. No
+fresh browser execution (previous administrator restriction), compiler,
+actual Shard, independent Lean or whole-suite qualification. All 39
+general CLM-R2 conditions remain open. Next: implement Claim-specific
+wrong-target adoption refusal at the actual browser boundary, with
+positive target control and explicit unqualified observer status.

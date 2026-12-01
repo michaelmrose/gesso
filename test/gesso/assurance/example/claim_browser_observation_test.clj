@@ -1,6 +1,20 @@
 (ns gesso.assurance.example.claim-browser-observation-test
   (:require [clojure.test :as t :refer [deftest is]]
-            [gesso.assurance.example.claim-browser-observation :as observation]))
+            [gesso.assurance.example.claim-browser-observation :as observation]
+            [gesso.assurance.example.claim-browser-matrix-observation :as matrix]
+            [gesso.assurance.example.claim-command-observation :as command]
+            [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-profile-report :as report]
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
+            [gesso.live.application-preflight.fixture :as fixture]
+            [gesso.live.browser.build :as build]
+            [gesso.live.browser.entrypoint :as entrypoint]
+            [gesso.live.progression :as progression]
+            [gesso.live.progression.http :as progression-http]))
 
 (def ^:private boundaries
   [:chromium-launch [:page-ready "helper-1"] [:page-ready "helper-2"]
@@ -55,3 +69,82 @@
                    (catch clojure.lang.ExceptionInfo e (ex-data e))))]
       (is (= :three-subscriptions (:first-missing-observation r)))
       (is (empty? (:completed @events))))))
+
+(deftest matrix-collector-requires-correlated-complete-paired-facts
+  ;; Only the HTTP race and installed artifact evidence are real here.
+  ;; Browser stages, reader facts and Shard receipts are synthetic controls
+  ;; for the validator; never emit them as observed browser evidence.
+  (fixture/with-temp-dir
+    (fn [dir]
+      (let [path (fixture/child-path dir "claim.js")
+            _ (spit path "/* opaque HTTP test artifact */")
+            receipt (build/record-generated-artifact!
+                     (entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
+            counts (ref t/*initial-report-counters*) events (atom []) race (atom {})
+            _ (binding [t/*report-counters* counts
+                        recovery/*source-owned-claim-artifact* path
+                        recovery/*source-owned-claim-compete* :http
+                        recovery/*source-owned-claim-qualification-events* events
+                        recovery/*command-control-facts* race]
+                (t/test-vars [#'recovery/source-owned-claim-startup-with-recorded-artifact]))
+            req (progression/requirement :basis/fixture)
+            wire (progression/requirement->wire req)
+            reader {:notices [{:invalidation {:topic :example/request-list :id "l1" :progression wire}
+                               :progression wire}]
+                    :header (progression-http/encode-request-progression req)
+                    :requests-before 0 :requests-after 1 :responses-after 1 :method "GET" :status 200
+                    :before {:target "request-list-l1" :status "open" :helper "unassigned"}
+                    :after {:target "request-list-l1" :status "claimed" :helper "helper-1" :claim-control-count 0}
+                    :stable-root? true :stable-refresh? true :replaced-target? true}
+            facts {:startup {:receipt receipt :counts @counts :events @events}
+                   :matrix {:completed boundaries :first-missing-observation nil}
+                   :race @race :reader reader}
+            job-id :claim-job/browser-matrix root "/checkout/gesso"
+            r (run/bind-run! (selection/freeze! {:profile-id profile/profile-id
+                                                :artifact-path "target/claim.js"
+                                                :selected-job-ids #{job-id}})
+                             "00000000-0000-0000-0000-000000000001"
+                             (apply str (repeat 40 "a")) (run/environment))
+            inventory (-> (run/shard-config! r root) (dissoc :version) (update :jobs #(vec (sort-by :id %))))
+            m (assoc inventory :format :shard/jobs :version 1 :inventory-sha256 (#'run/inventory-sha256 inventory))
+            j (first (:jobs m)) job (:id j)
+            rows (mapv #(controls/observation {:binding (:binding r) :job-id job-id} job-id %
+                                              :boundary/browser-adoption :accepted facts) matrix/control-ids)
+            corr (fn [exit]
+                   (run/correlate! r root m
+                     [{:format :shard/job-result :version 1 :id job :runtime (:runtime j)
+                       :inventory-sha256 (:inventory-sha256 m) :status (if (zero? exit) :passed :failed)
+                       :exit-code exit :log (str "logs/" job ".log")}]
+                     {job [{:format :gesso.assurance/job-exit :version 1 :binding (:binding r)
+                            :job-id job-id :shard-job-id job :exit-code exit}]}))
+            evaluate (fn [rs exit] (report/report! r (corr exit) {job rs}))
+            statuses (fn [rs exit] (mapv #(get-in (evaluate rs exit) [:gates % :status]) matrix/control-ids))]
+        (is (= 1 (:test @counts)))
+        (is (zero? (+ (:fail @counts) (:error @counts))))
+        (is (command/race-matches? (:binding r) @race))
+        (is (matrix/matches? (:binding r) facts))
+        (is (= [:passed :passed] (statuses rows 0)))
+        (is (= 21 (count (:required-gates (evaluate rows 0)))))
+        (is (= :blocked (:status (evaluate rows 0))))
+        (is (= :none (:release-authority (evaluate rows 0))))
+        (is (= [:incomplete :incomplete] (statuses [] 0)))
+        (is (= [:passed :incomplete] (statuses [(first rows)] 0)))
+        (is (= [:failed :failed] (statuses rows 1)))
+        (doseq [f [#(update-in % [:matrix :completed] pop)
+                   #(assoc-in % [:matrix :first-missing-observation] :reader-refresh-adopted)
+                   #(assoc-in % [:startup :counts :fail] 1)
+                   #(assoc-in % [:startup :receipt :stamp] {})
+                   #(assoc-in % [:race :source-fingerprint] "stale")
+                   #(assoc-in % [:race :transactions 1 :committed] true)
+                   #(assoc-in % [:race :commands 1 :command-id] (get-in % [:race :commands 0 :command-id]))
+                   #(assoc-in % [:reader :notices] [])
+                   #(assoc-in % [:reader :notices 0 :invalidation :id] "l2")
+                   #(assoc-in % [:reader :header] nil)
+                   #(assoc-in % [:reader :requests-before] 1)
+                   #(assoc-in % [:reader :requests-after] 2)
+                   #(assoc-in % [:reader :after :claim-control-count] 1)
+                   #(assoc-in % [:reader :replaced-target?] false)]]
+          (is (= [:failed :failed] (statuses (mapv #(update % :facts f) rows) 0))))
+        (is (= [:failed :failed] (statuses (assoc-in rows [1 :facts :reader :stable-root?] false) 0)))
+        (doseq [bad [(assoc-in rows [0 :binding :run-id] "crossed") (conj rows (first rows))]]
+          (is (thrown? clojure.lang.ExceptionInfo (evaluate bad 0))))))))
