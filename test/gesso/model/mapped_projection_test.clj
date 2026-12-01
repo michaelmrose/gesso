@@ -3,6 +3,8 @@
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.mapped-projection :as projection]
+            [gesso.assurance.proof.transition :as abstract]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.model.mapped-preparation :as preparation]
             [gesso.model.mapped-frame :as frame]
             [gesso.assurance.proof.mapped-prestate-semantics :as prestate]
@@ -1417,3 +1419,49 @@
                       (is (= {:unclassified 2} (:counts extended)))
                       (is (= :not-established (get-in (describe extended) [:physical-induction :status]))))))))
             (finally (release))))))))
+
+(deftest mapped-admission-refuses-substituted-observations
+  (let [id :example/projection
+        original (assoc source :writes #{:example/count :example/one}
+                        :replacements {:example/count [:literal 3] :example/one [:literal :accepted]}
+                        :frame #{:example/enabled :example/owner :example/two})
+        catalog {:declared-operation-ids #{id} :operations [{:id id :construction original}]}
+        {:keys [prepare! admit! pending?]} (preparation/build-admission!
+                    catalog targets #(get-in % [:gesso.command/outcome :result]))
+        row (record "c1" "p1") binding (:gesso.command/binding row)
+        snapshot {:document-rows rows :records {} :state (project rows [])}
+        puts [[:put-docs :requests {:xt/id "r1" :item-count 3 :enabled false}]
+              [:put-docs :gesso_commands row]]
+        primary abstract/observe-transition!
+        secondary independent/observe-transition!
+        cases [[#'abstract/observe-transition!
+                (fn [d b i a] (primary d (assoc b :example/count 9) i a))]
+               [#'abstract/observe-transition!
+                (fn [d b i a] (assoc (primary d b i a) :authority :transaction))]
+               [#'abstract/observe-transition!
+                (fn [d b i a] (dissoc (primary d b i a) :bindings-fingerprints))]
+               [#'independent/observe-transition!
+                (fn [d b i a] (secondary d (assoc b :example/count 9) i a))]
+               [#'independent/observe-transition!
+                (fn [d b i a] (assoc (secondary d b i a) :source-declaration
+                                     (assoc-in d [:subject :id] :example/other)))]
+               [#'independent/observe-transition!
+                (fn [d b i a] (assoc (secondary d b i a) :authority :transaction))]
+               [#'independent/observe-transition!
+                (fn [d b i a] (update-in (secondary d b i a) [:state-presence :before :present-readers]
+                                         disj :example/count))]
+               [#'independent/observe-transition!
+                (fn [d b i a] (update (secondary d b i a) :frame-fields disj :example/enabled))]]]
+    (doseq [[target substitute] cases]
+      (prepare! id binding snapshot {})
+      (let [error (with-redefs-fn {target substitute}
+                    #(try (admit! id "c1" puts) nil
+                          (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+        (is (= :observation-source-mismatch (:reason error)))
+        (is (not (pending? id "c1")))))
+    (prepare! id binding snapshot {})
+    (let [report (admit! id "c1" puts)]
+      (is (= 3 (get-in report [:after :example/count])))
+      (is (= :none (:authority report)))
+      (is (false? (:transaction-submitted? report)))
+      (is (not (pending? id "c1"))))))

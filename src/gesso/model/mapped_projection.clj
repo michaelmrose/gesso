@@ -77,9 +77,14 @@
   "Check the typed guard, assignments and frame with both interpreters.
    Supplied prestate and inputs have no physical authority."
   [original before inputs after]
-  (let [transition (:transition (construction/build-guarded-replacement! original))
-        observed (abstract/observe-transition! transition before inputs after)
-        other (independent/observe-transition! transition before inputs after)
+  (let [{:keys [transition subject-fingerprint transition-fingerprint]}
+        (construction/build-guarded-replacement! original)
+        observed (abstract/require-original-observation!
+                  subject-fingerprint transition-fingerprint before inputs after
+                  (abstract/observe-transition! transition before inputs after))
+        other (independent/require-original-observation!
+               transition before inputs after
+               (independent/observe-transition! transition before inputs after))
         checks [:guard-holds? :assignments-hold? :frame-holds? :matches?]]
     (when-not (= (select-keys observed checks) (select-keys other checks))
       (reject! :candidate-interpreter-disagreement))

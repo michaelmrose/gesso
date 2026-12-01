@@ -282,3 +282,42 @@
        :runtime-enforcement :not-established
        :physical-observation :not-established
        :authority :none})))
+
+(defn require-original-observation!
+  "Check the independent report against its original declaration and supplied
+   witness. Preserve raw source and values (including presence), without
+   depending on the primary interpreter or its identity machinery. This
+   checks structural correspondence, not authentication or re-evaluation."
+  [declaration before inputs after observed]
+  (let [state-fields (set (keys (:state-types declaration)))
+        input-fields (set (keys (:input-types declaration)))
+        writes (:writes declaration)
+        presence (fn [fields bindings]
+                   {:present-readers (set (keys bindings))
+                    :absent-readers (set/difference fields (set (keys bindings)))})
+        components (select-keys observed [:guard-holds? :assignments-hold? :frame-holds?])
+        expected (merge {:type report-type
+                         :version semantics-version
+                         :source-declaration declaration
+                         :before before :inputs inputs :after after
+                         :state-fields state-fields :input-fields input-fields
+                         :frame-fields (set/difference state-fields writes)
+                         :writes writes
+                         :matches? (every? true? (vals components))
+                         :checking :independent-typed-guarded-relation
+                         :semantics :prestate-guard-simultaneous-writes-exact-frame
+                         :state-presence {:before (presence state-fields before)
+                                          :after (presence state-fields after)}
+                         :input-presence (presence input-fields inputs)
+                         :proof-status :not-proved
+                         :admission :not-admitted
+                         :runtime-enforcement :not-established
+                         :physical-observation :not-established
+                         :authority :none}
+                        components)]
+    (when-not (and (plain-map? observed) (nil? (meta observed))
+                   (= 3 (count components))
+                   (every? #(instance? Boolean %) (vals components))
+                   (= expected observed))
+      (reject! :observation-source-mismatch [:observation] {}))
+    observed))

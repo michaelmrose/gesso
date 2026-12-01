@@ -18485,3 +18485,31 @@ Mapped multi-record projection and its independent observer remain separate
 consumers to inspect. All 32 O+Q packets and 39 general CLM-R2 conditions
 remain open. Next: retain both original observation bindings in the shared
 mapped projection relation gate and exercise refusal before mapped writes.
+
+* v3146 — bind mapped transition observations
+
+Continue O packet 01 on exact v3145 tree
+df16b759ae3c40186137a8eff2e9b4296698b086. Require original observation
+envelopes at the shared mapped projection relation gate before comparing
+primary and independent relation results. The independent interpreter's
+report retains raw declaration, before/input/after bindings, state/input
+domains, writes, frame, presence, Boolean component consistency and
+non-authority classifications. No dependency on primary identity machinery.
+
+Baseline focused fault injection: 1 test / 20 assertions, 8 expected
+failures, zero errors. All eight substituted observations were accepted
+at mapped admission on v3145; the corrected candidate refuses each and
+consumes the failed preparation. The original candidate remains accepted
+without claiming transaction submission or authority. The first baseline
+invocation lacked namespace selection and hit a missing optional Recife
+dependency; the corrected scoped baseline produced the stated results.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+proof.independent-transition-semantics-test, mapped-projection-test,
+mapped-frame-test and mapped-guard-test: 58 tests / 8740 assertions,
+zero failures/errors, exit 0, including embedded XTDB regressions.
+Structural observation retention does not authenticate either observer or
+establish independent soundness. No fresh browser, managed or full-suite
+qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. Next: inspect historical mapped replay consumers for independently
+retained source and observation bindings before crediting physical evidence.
