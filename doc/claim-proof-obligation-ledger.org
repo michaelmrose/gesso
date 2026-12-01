@@ -17088,3 +17088,37 @@ or full-suite qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open; no closure credit. Next: connect pending/reload
 and actual continuity scenarios to the browser denominator and retain
 physical browser qualification as blocked until a permitted runner passes.
+
+* v3105 — require held Claim and settled reload browser observations
+
+Extend the existing supplemental browser job to require a second independent
+installed history on the same fresh advanced artifact: a held Claim,
+unchanged provider cut during provisional presentation, confirmed settlement,
+stable helper shell identity and actual document reload after settlement.
+Capture the held server rows and retained-cut comparison at the existing
+preparation barrier. Correlate the browser-allocated command with one
+committed journal transaction, exact request/assignment rows, and the
+original startup facts. Require one POST and response, no active optimistic
+execution after settlement/reload, correct projection and reloaded artifact
+bytes. Neither matrix alone nor the pending/reload report alone suffices.
+The matrix retains its existing Claim control semantics. Settled reload
+is not recovery of an unresolved command; general focus/scroll continuity,
+obsolete effects and Reservation browser acceptance remain open. The
+standalone observer's test counts are not the supplemental comparator's
+qualification; the job must match both reports before emitting evidence.
+
+Remote parent v3104 8b5b2e4510c77c8580c915e9c1757f4042a42947, indexed
+parent tree f9a991e680646eccd0c8630f95b41fdb6768ebed matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+claim-browser-observation-test, operational-acceptance-jobs-test and
+operational-execution-plan-test: 13 tests / 815 assertions, zero failures
+or errors, exit 0. Actual held HTTP/provider history with synthetic
+browser comparison snapshots and synthetic receipt inputs. Direct
+pending-reload Chromium mode using the v3104 advanced artifact and verified
+receipt ran 1 test / 118 assertions, one error, exit 1: navigation blocked
+by ERR_BLOCKED_BY_ADMINISTRATOR. No positive browser evidence; no bypass
+or substitute. No new fresh advanced build, managed Shard, full-suite or
+exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open; no closure credit. Next: connect existing
+response-loss, restart and conflicting-replay evidence to the Operational
+commit/recovery denominator, while retaining browser deficits.

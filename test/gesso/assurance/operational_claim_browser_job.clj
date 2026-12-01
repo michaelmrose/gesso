@@ -22,9 +22,12 @@
                 (throw (ex-info "Fresh Claim artifact changed before browser execution." {})))
             observed (browser/run-observation! path "matrix")
             _ (prn (:report observed))
-            report (contract/compare! built (verify!) observed)]
-        (observation/emit! contract/job-id {:browser report})
-        report)
+            report (contract/compare! built (verify!) observed)
+            pending (browser/run-observation! path "pending-reload")
+            held (contract/compare-pending! built (verify!) pending)
+            reports {:browser report :pending-reload held}]
+        (observation/emit! contract/job-id reports)
+        reports)
       (finally
         (doseq [file (reverse (file-seq dir))] (io/delete-file file))))))
 

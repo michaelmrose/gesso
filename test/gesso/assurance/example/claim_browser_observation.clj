@@ -58,8 +58,29 @@
     (.click (.locator page "#claim-request"))
     (finish-claim! page responses expected-action :confirmed)))
 
+(def ^:dynamic *pending-reload-observation* nil)
+
+(defn- pending-snapshot [page]
+  (let [state (chromium/evaluate page "() => { const t = document.getElementById('request-list-l1'); return JSON.stringify({target:t?.id,status:t?.querySelector('[data-field=status]')?.textContent,helper:t?.querySelector('[data-field=helper]')?.textContent,active:window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length,controls:document.querySelectorAll('#claim-request').length}); }")]
+    (json/read-str state :key-fn keyword)))
+
 (defn- pending-claim! [^Page page base expected-action check-held! release!]
   (let [responses (capture-claim! page base)
+        observed *pending-reload-observation*
+        requests (atom []) assets (atom [])
+        before (when observed (pending-snapshot page))
+        held (atom nil)
+        _ (when observed
+            (chromium/evaluate page "() => { window.claimPendingRoot = document.querySelector('[data-gesso-live-fragment]'); }")
+            (.onRequest page (reify Consumer
+                               (accept [_ request]
+                                 (when (and (= (str base "/operations/request/claim") (.url ^Request request))
+                                            (= "POST" (.method ^Request request)))
+                                   (swap! requests conj request)))))
+            (.onResponse page (reify Consumer
+                                (accept [_ response]
+                                  (when (= (str base "/claim-assets/runtime.js") (.url ^Response response))
+                                    (swap! assets conj response))))))
         pending-js "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'pending' && document.querySelector('#request-list-l1 [data-field=helper]')?.textContent === 'unassigned' && window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length === 1"]
     (try
       (.click (.locator page "#claim-request"))
@@ -67,11 +88,33 @@
       (is (empty? @responses))
       ;; The server independently observes the unchanged physical state
       ;; while the actual browser execution is visibly provisional.
-      (check-held!)
-      (is (true? (chromium/evaluate page pending-js)))
-      (is (empty? @responses))
+      (let [server (check-held!)]
+        (is (true? (chromium/evaluate page pending-js)))
+        (is (empty? @responses))
+        (when observed
+          (reset! held {:snapshot (pending-snapshot page) :posts (count @requests)
+                        :responses (count @responses) :server server
+                        :stable-shell? (chromium/evaluate page "() => !!window.claimPendingRoot && window.claimPendingRoot === document.querySelector('[data-gesso-live-fragment]')")})))
       (finally (release!)))
-    (finish-claim! page responses expected-action :confirmed)))
+    (let [result (finish-claim! page responses expected-action :confirmed)]
+      (when observed
+        (let [settled (pending-snapshot page)
+              stable? (chromium/evaluate page "() => !!window.claimPendingRoot && window.claimPendingRoot === document.querySelector('[data-gesso-live-fragment]')")
+              navigation (.reload page)]
+          (chromium/wait-for-js! page "() => !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'claimed' && window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length === 0")
+          (let [facts {:before before :held @held :settled settled :stable-shell? stable?
+                       :reload {:status (.status ^Response navigation)
+                                :snapshot (pending-snapshot page)
+                                :posts (count @requests) :responses (count @responses)
+                                :fresh-document? (chromium/evaluate page "() => typeof window.claimPendingRoot === 'undefined'")
+                                :asset-statuses (mapv #(.status ^Response %) @assets)
+                                :asset-matches? (and (= 1 (count @assets))
+                                                     (Arrays/equals ^bytes (:bytes @observed) ^bytes (.body ^Response (first @assets))))}
+                       :command (select-keys (:command result) [:command-id :execution-id :operation :arguments])
+                       :http-status (:http-status result)}]
+            (swap! observed assoc :facts facts)
+            (swap! recovery/*command-control-facts* assoc :http-statuses [(:http-status result)]))))
+      result)))
 
 (def ^:dynamic *matrix-observations* nil)
 (def ^:dynamic *reader-observation* nil)
@@ -346,9 +389,9 @@
 
 (defn run-observation!
   "Run an installed Chromium observation without terminating the owning JVM.
-   Only the original matrix mode yields paired source-bound facts."
+   Matrix and pending-reload yield separate paired source-bound facts."
   [artifact-path mode]
-  (when-not (contains? #{nil "submit" "compete" "pending" "matrix"} mode)
+  (when-not (contains? #{nil "submit" "compete" "pending" "matrix" "pending-reload"} mode)
     (throw (ex-info "Unknown browser qualification mode." {:mode mode})))
   (when-not (and artifact-path (.isFile (io/file artifact-path)))
     (throw (ex-info "Supply the actual compiled Claim browser artifact and its adjacent receipt." {})))
@@ -356,24 +399,30 @@
         observations (atom {:completed [] :first-missing-observation nil})
         reader (atom nil) race (atom nil) events (atom [])
         matrix? (= "matrix" mode)
-        receipt (when matrix? (build/verify-generated-artifact!
+        pending-reload? (= "pending-reload" mode)
+        pending (atom (when pending-reload? {:bytes (Files/readAllBytes (.toPath (io/file artifact-path)))}))
+        receipt (when (or matrix? pending-reload?) (build/verify-generated-artifact!
                                 (entrypoint/compile-browser-assembly! (boot/browser-declaration)) artifact-path))]
     (binding [t/*report-counters* counts
               *matrix-observations* (when matrix? observations)
               *reader-observation* (when matrix? reader)
-              recovery/*command-control-facts* (when matrix? race)
-              recovery/*source-owned-claim-qualification-events* (when matrix? events)
+              *pending-reload-observation* (when pending-reload? pending)
+              recovery/*command-control-facts* (when (or matrix? pending-reload?) race)
+              recovery/*source-owned-claim-qualification-events* (when (or matrix? pending-reload?) events)
               recovery/*source-owned-claim-artifact* artifact-path
               recovery/*source-owned-claim-browser-observer* (when (nil? mode) observe!)
               recovery/*source-owned-claim-browser-submit* (when (= "submit" mode) submit!)
               recovery/*source-owned-claim-compete* (case mode "compete" compete! "matrix" matrix! nil)
               recovery/*source-owned-claim-advisory* (when (= "matrix" mode) :browser-matrix)
-              recovery/*source-owned-claim-pending* (when (= "pending" mode) pending!)]
+              recovery/*source-owned-claim-pending* (when (#{"pending" "pending-reload"} mode) pending!)]
       (t/test-vars [#'recovery/source-owned-claim-startup-with-recorded-artifact]))
     (t/do-report (assoc @counts :type :summary))
     (let [report (when matrix? (matrix-report @observations @counts))
-          facts {:startup {:receipt receipt :counts @counts :events @events}
-                 :matrix @observations :race @race :reader @reader}
+          facts (if pending-reload?
+                  {:startup {:receipt receipt :counts @counts :events @events}
+                   :command @race :pending-reload (:facts @pending)}
+                  {:startup {:receipt receipt :counts @counts :events @events}
+                   :matrix @observations :race @race :reader @reader})
           matched? (and (= :passed (:status report))
                         (matrix-observation/matches? (assoc (profile/describe!) :artifact-binding {:receipt receipt}) facts))]
       {:report report :facts facts :matched? (boolean matched?)

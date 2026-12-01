@@ -96,6 +96,23 @@
          (not= (:execution-id a) (:execution-id b))
          (race-with-commands-matches? binding facts a b))))
 
+(defn browser-single-matches?
+  "One browser-allocated command, committed once through the installed host."
+  [binding facts]
+  (let [commands (:commands facts) c (first commands)]
+    (and (vector? commands) (= 1 (count commands))
+         (= #{:command-id :execution-id :operation :arguments} (set (keys c)))
+         (identity/command-id? (:command-id c)) (identity/execution-id? (:execution-id c))
+         (= :request/claim (:operation c)) (= {:request-id "r1"} (:arguments c))
+         (subject-matches? binding facts)
+         (= #{:source-fingerprint :commands :invocations :settlements :http-statuses
+              :journals :before :requests :assignments :history-statuses :history-prefix?
+              :action-matches? :transactions} (set (keys facts)))
+         (let [record (journal c "helper-1" :accept "t1")]
+           (and (common facts [c] #{(invocation c "helper-1")}
+                        [(settlement c :confirmed :request/claimed)] #{record} [200])
+                (history-matches? (:transactions facts) [(tx true record [after] [assignment])]))))))
+
 (defn recovery-matches? [binding facts]
   (and (subject-matches? binding facts)
        (= #{:source-fingerprint :commands :invocations :settlements :http-statuses

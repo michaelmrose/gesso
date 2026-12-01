@@ -35,8 +35,8 @@
     :remaining #{:response-loss :restart :conflicting-replay :revoked-recovery}}
    :operational/browser
    {:jobs #{browser/job-id}
-    :selected "Selected actual Chromium competition, wrong-target refusal and stable reader shell after explicit refresh."
-    :remaining #{:pending-command :full-continuity :obsolete-effect-refusal :reload-recovery :reservation-browser}}
+    :selected "Selected Chromium competition, wrong-target refusal, held command, settled reload and stable shell identities."
+    :remaining #{:unresolved-command-reload :full-continuity :obsolete-effect-refusal :reservation-browser}}
    :operational/live
    {:jobs #{:operational-job/claim-acquisition :operational-job/reservation-installed}
     :selected "Authorized SSE and progression-aware fragment observations and reader denials."
@@ -123,7 +123,7 @@
               {:namespace "gesso.assurance.operational-claim-browser-job"
                :lane :chromium :artifact :fresh-advanced :entry :main
                :command ["clojure" "-M:dev:outbox-browser" "-m" "gesso.assurance.operational-claim-browser-job"]
-               :reports {:browser (browser/required-report)}}
+               :reports {:browser (browser/required-report) :pending-reload (browser/pending-required-report)}}
               portable/job-id
               {:namespace "gesso.assurance.operational-portable-rule-job"
                :lane :node :artifact :fresh-node :entry :main

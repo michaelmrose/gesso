@@ -140,7 +140,7 @@
                       :facts facts}
               compared (operational/compare! receipt receipt sample)]
           (is (= (operational/required-report) (dissoc compared :artifact :counts)))
-          (is (= #{operational/job-id} (:matched-jobs (jobs/review! {operational/job-id {:browser compared}}))))
+          (is (= #{operational/job-id} (:mismatched-jobs (jobs/review! {operational/job-id {:browser compared}}))))
           (is (= :not-established (:full-continuity compared)))
           (doseq [bad [(assoc sample :passed? false)
                        (assoc sample :matched? false)
@@ -188,3 +188,64 @@
         (is (= [:failed :failed :failed] (statuses (assoc-in rows [1 :facts :reader :stable-root?] false) 0)))
         (doseq [bad [(assoc-in rows [0 :binding :run-id] "crossed") (conj rows (first rows))]]
           (is (thrown? clojure.lang.ExceptionInfo (evaluate bad 0))))))))
+
+
+(deftest pending-reload-requires-separate-held-and-settled-history
+  ;; Actual held HTTP/provider history, synthetic browser snapshots. Never
+  ;; emit the synthetic observations from this comparison test.
+  (fixture/with-temp-dir
+    (fn [dir]
+      (let [path (fixture/child-path dir "claim.js")
+            _ (spit path "/* opaque pending HTTP test artifact */")
+            receipt (build/record-generated-artifact!
+                     (entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
+            counts (ref t/*initial-report-counters*) events (atom []) facts (atom {})
+            _ (binding [t/*report-counters* counts
+                        recovery/*source-owned-claim-artifact* path
+                        recovery/*source-owned-claim-pending* :http
+                        recovery/*source-owned-claim-qualification-events* events
+                        recovery/*command-control-facts* facts]
+                (t/test-vars [#'recovery/source-owned-claim-startup-with-recorded-artifact]))
+            command (assoc @facts :http-statuses [200])
+            initial {:target "request-list-l1" :status "open" :helper "unassigned" :active 0 :controls 1}
+            final {:target "request-list-l1" :status "claimed" :helper "helper-1" :active 0 :controls 0}
+            history {:before initial :held {:snapshot (assoc initial :status "pending" :active 1)
+                                             :posts 1 :responses 0 :stable-shell? true
+                                             :server {:unreleased? true :invocation-count 1 :history-unchanged? true
+                                                      :requests (:before command) :assignments [] :commands []}}
+                     :settled final :stable-shell? true
+                     :reload {:status 200 :snapshot final :posts 1 :responses 1 :fresh-document? true
+                              :asset-statuses [200] :asset-matches? true}
+                     :command (first (:commands command)) :http-status 200}
+            sample {:passed? true :facts {:startup {:receipt receipt :counts @counts :events @events}
+                                          :command command :pending-reload history}}
+            compared (operational/compare-pending! receipt receipt sample)
+            job operational/job-id
+            reports {:browser (operational/required-report) :pending-reload compared}]
+        (is (= 1 (:test @counts)))
+        (is (zero? (+ (:fail @counts) (:error @counts))))
+        (is (= (operational/pending-required-report) (dissoc compared :artifact :counts)))
+        (is (= #{job} (:matched-jobs (jobs/review! {job reports}))))
+        (doseq [bad [(dissoc reports :browser) (dissoc reports :pending-reload)
+                     (assoc-in reports [:pending-reload :host] :jvm)
+                     (assoc-in reports [:pending-reload :settled-reload] :unobserved)]]
+          (is (= #{job} (:mismatched-jobs (jobs/review! {job bad})))))
+        (doseq [bad [(assoc sample :passed? false)
+                     (update sample :facts dissoc :pending-reload)
+                     (assoc-in sample [:facts :startup :counts :fail] 1)
+                     (assoc-in sample [:facts :command :transactions 0 :committed] false)
+                     (assoc-in sample [:facts :command :action-matches?] false)
+                     (assoc-in sample [:facts :pending-reload :command :operation] :other)
+                     (assoc-in sample [:facts :pending-reload :held :responses] 1)
+                     (assoc-in sample [:facts :pending-reload :held :server :history-unchanged?] false)
+                     (assoc-in sample [:facts :pending-reload :held :server :commands] [{}])
+                     (assoc-in sample [:facts :pending-reload :held :snapshot :active] 0)
+                     (assoc-in sample [:facts :pending-reload :held :stable-shell?] false)
+                     (assoc-in sample [:facts :pending-reload :stable-shell?] false)
+                     (assoc-in sample [:facts :pending-reload :settled :controls] 1)
+                     (assoc-in sample [:facts :pending-reload :reload :posts] 2)
+                     (assoc-in sample [:facts :pending-reload :reload :fresh-document?] false)
+                     (assoc-in sample [:facts :pending-reload :reload :asset-matches?] false)
+                     (assoc-in sample [:facts :pending-reload :reload :snapshot :helper] "helper-2")]]
+          (is (thrown? clojure.lang.ExceptionInfo (operational/compare-pending! receipt receipt bad))))
+        (is (thrown? clojure.lang.ExceptionInfo (operational/compare-pending! receipt nil sample)))))))
