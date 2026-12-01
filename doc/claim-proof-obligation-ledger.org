@@ -18121,3 +18121,27 @@ CI observations recorded separately. All 32 packets and 39 general
 CLM-R2 conditions remain open; no accepted new premise or altered historical
 cost. Next: issue the stopped O decision unless current complete evidence
 and the enforcing release boundary permit qualification.
+
+* v3135 — stop Operational qualification
+
+Record the explicit stopped Profile O decision in
+operational-decision-v3135.md against exact v3134 source
+7cbd4b2b241b8102c366d1a1600f1d3ad2ae2b1f, indexed tree
+af24ea6888d5e23537a11229333f6dbac33ce2c5. The existing selected
+release evaluator and owned probes grant no release authority. Current
+complete inventory, managed/browser evidence, writer isolation and the
+actual enforcing production release boundary remain unqualified. Preserve
+all original requirements and existing diagnostic paths; no successful
+release subject is frozen and no new premises are accepted.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath with integration:
+operational-review-test, release.decision-test and
+claim-release-qualification-test, 24 tests / 940 assertions, zero
+failures/errors, exit 0. Real selected Biff/XTDB and HTTP observations
+with a recorded fixture artifact; evaluator callbacks remain fixtures.
+No fresh browser compilation, complete managed or whole-project execution,
+production admission or independent theorem qualification. Documentation
+only. All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+Next v3136: continue packet 01, independent original semantic identities
+and mandatory use sites, not expanded Profile C. Defer the C sequence
+until O qualifies, without reducing its original scope.
