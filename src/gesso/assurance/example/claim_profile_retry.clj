@@ -49,6 +49,8 @@
    Retry selections are derived, not caller-selected. Reused jobs retain their
    original binding; no merged control report or admission claim is issued."
   [original root attempts next-run-id]
+  (when (get-in original [:plan :selection :operational-supplement])
+    (reject! :operational-supplement-retry-unsupported))
   (let [binding (:binding original)
         jobs (get-in original [:plan :selection :jobs])
         ids (set (map :id jobs))]

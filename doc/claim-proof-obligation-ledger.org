@@ -16725,3 +16725,36 @@ strict Shard, full-suite or exact-alias qualification. All 32 O+Q packets
 and 39 general CLM-R2 conditions remain open; no closure credit. Next:
 connect the selected job requirements to the existing execution planning
 and receipt boundary without weakening the original Claim job denominator.
+
+* v3094 — bind selected Operational jobs to execution planning
+
+Add an opt-in selected-operational-job-ids request to the existing Claim
+selection and run wrapper. Freeze the original supplemental denominator
+and report requirements, even for explicit empty selection. Keep the
+original eleven Claim jobs and 21 controls unchanged. Project supplemental
+JVM commands through the existing Shard config and wrapper; bind their
+inventory fingerprint into run identity. Reuse exact manifest, terminal
+receipt and exit marker correlation. Report supplemental exits and
+omissions separately from Claim gates. A correlated exit does not collect
+or establish the required semantic observations. Both strict and narrow
+combined dispatch success remain blocked, including when the entire
+ordinary Claim selection would pass. Refuse supplemental retry histories
+until their observation and retry semantics are implemented. Ordinary
+Claim selection and run formats are unchanged when the supplement is
+absent. No authority, certificate, profile expansion or closure credit.
+
+Remote parent v3093 4e0b0d03d26a01a901285c964eae9e4a343ec240, indexed
+parent tree a370a3f2a80c8f9703acf232c5e537052b25ce5c matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-execution-plan-test, operational-acceptance-jobs-test,
+claim-profile-selection-test, claim-profile-run-test and
+claim-profile-retry-test: 41 tests / 590 assertions, zero failures/errors,
+exit 0. After adding an isolated combined-success guard control, reran
+operational-execution-plan-test: 3 tests / 56 assertions, zero failures
+or errors, exit 0. Receipt inputs for the new supplement are synthetic;
+existing adjacent run tests exercise actual subprocess and provider paths.
+No managed Shard execution, supplemental semantic marker collection,
+fresh browser build, Chromium, full-suite or exact-alias qualification.
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open. Next:
+collect job-bound supplemental observations and correlate them with the
+existing run receipts without treating successful exit as observation.

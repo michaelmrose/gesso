@@ -114,6 +114,10 @@
                  :profile-fingerprint (get-in plan [:selection :profile-fingerprint])
                  :job-inventory-fingerprint (jobs/inventory-fingerprint (jobs/jobs))
                  :artifact-binding (when receipt {:path (get-in plan [:request :artifact-path]) :receipt receipt})}
+        binding (cond-> binding
+                  (get-in plan [:selection :operational-supplement])
+                  (assoc :operational-job-fingerprint
+                         (get-in plan [:selection :operational-supplement :original :fingerprint])))
         digest (binding-fingerprint binding)]
     {:format :gesso.assurance/run :version 1 :plan plan
      :binding (assoc binding :run-fingerprint digest)})))
@@ -255,15 +259,31 @@
          :status (if (empty? incomplete) :exits-correlated :incomplete-execution)
          :qualification :not-performed :authority :none :certificate :not-issued}))))
 
+(defn- supplemental-exits [run correlation]
+  (when-let [{:keys [original selected-job-ids missing-job-ids]}
+             (get-in run [:plan :selection :operational-supplement])]
+    {:scope :selected-operational-job-exits
+     :fingerprint (:fingerprint original)
+     :required-job-ids (into selected-job-ids missing-job-ids)
+     :missing-job-ids missing-job-ids
+     :jobs (into {} (map (fn [id]
+                           (let [execution (get-in correlation [:jobs (str (namespace id) "-" (name id))])]
+                             [id {:correlation (:status execution)
+                                  :receipt-status (get-in execution [:receipt :status])
+                                  :observation-report :not-collected}])) selected-job-ids))
+     :qualification :not-performed :authority :none :certificate :not-issued}))
+
 (defn evaluate-attempt!
   "Reconstruct an attempt from its original manifest, receipts and markers.
    Low-level observation evaluation, not a collected attempt for retry.
    Inputs must come from trusted collection; this is not authentication."
   [run root {:keys [manifest receipts exit-markers control-markers] :as input}]
   (let [correlation (correlate! run root manifest receipts exit-markers)]
-    (assoc correlation :control-evaluation (controls/evaluate! run correlation control-markers)
-           :gate-report (report/report! run correlation control-markers)
-           :attempt-input input :run run)))
+    (cond-> (assoc correlation :control-evaluation (controls/evaluate! run correlation control-markers)
+                   :gate-report (report/report! run correlation control-markers)
+                   :attempt-input input :run run)
+      (get-in run [:plan :selection :operational-supplement])
+      (assoc :operational-exits (supplemental-exits run correlation)))))
 
 (defn execution-summary
   "Describe selected-control success independently of the original full
@@ -282,11 +302,13 @@
                                        (when (or (empty? controls)
                                                  (= :unavailable (get-in observers [lane :status]))) id))) jobs)
         control-blockers (into #{} (remove #(= :passed (get-in gates [% :status]))) selected)
-        narrow? (and all-passed? (seq selected) (empty? job-blockers) (empty? control-blockers))
-        strict? (and all-passed? (= :ready-to-dispatch selection-status)
+        supplement? (some? (get-in run [:plan :selection :operational-supplement]))
+        narrow? (and (not supplement?) all-passed? (seq selected) (empty? job-blockers) (empty? control-blockers))
+        strict? (and (not supplement?)
+                     all-passed? (= :ready-to-dispatch selection-status)
                      (empty? (:job-blockers gate-report))
                      (= :selected-checks-passed-only (:status gate-report)))]
-    {:scope :selected-control-diagnostic
+    (cond-> {:scope :selected-control-diagnostic
      :selected-controls selected :original-controls (:required-gates gate-report)
      :unselected-controls (set/difference (:required-gates gate-report) selected)
      :job-blockers job-blockers :control-blockers control-blockers
@@ -294,7 +316,8 @@
      :observer-blockers (into (sorted-map) (remove (fn [[_ row]] (= :available (:status row)))) observers)
      :narrow-status (if narrow? :passed :blocked)
      :strict-status (if strict? :passed :blocked)
-     :qualification :not-performed :authority :none :certificate :not-issued}))
+     :qualification :not-performed :authority :none :certificate :not-issued}
+      supplement? (assoc :operational-supplement-status :observation-reports-not-collected))))
 
 (defn dispatch-exit-code [mode result]
   (if (= :passed (get-in result [:execution-summary

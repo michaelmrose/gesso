@@ -6,6 +6,8 @@
             [clojure.string :as str]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-jobs :as jobs]
+            [gesso.assurance.operational-acceptance-jobs :as operational]
+            [clojure.set :as set]
             [gesso.assurance.subject :as subject])
   (:import [java.io PushbackReader]))
 
@@ -25,18 +27,35 @@
    The complete original denominator is always retained."
   [request]
   (when-not (and (map? request)
-                 (every? #{:profile-id :selected-job-ids :artifact-path :observers} (keys request))
+                 (every? #{:profile-id :selected-job-ids :artifact-path :observers :selected-operational-job-ids} (keys request))
                  (= profile/profile-id (:profile-id request)))
     (reject! :unknown-profile-or-request-field))
   (let [ids (get request :selected-job-ids (set (map :id (jobs/jobs))))
         observers (get request :observers {})
         artifact (:artifact-path request)
-        selected (jobs/selection! ids observers)]
+        selected (jobs/selection! ids observers)
+        supplemental (get request :selected-operational-job-ids #{})
+        supplement? (contains? request :selected-operational-job-ids)]
+    (when-not (and (set? supplemental) (set/subset? supplemental operational/required-job-ids))
+      (reject! :invalid-operational-job-selection))
     (when (and (or artifact (some :artifact-required? (:jobs selected)))
                (not (artifact-path? artifact)))
       (reject! :checkout-relative-artifact-required))
     (let [request {:profile-id profile/profile-id :selected-job-ids ids
                    :observers observers :artifact-path artifact}
+          original (when supplement? (operational/describe!))
+          request (cond-> request original (assoc :selected-operational-job-ids supplemental))
+          selected (cond-> selected
+                     original (assoc :operational-supplement
+                                     {:original original :selected-job-ids supplemental
+                                      :missing-job-ids (set/difference operational/required-job-ids supplemental)})
+                     original (update :jobs into
+                                      (map (fn [id]
+                                             (let [{:keys [namespace lane]} (get-in original [:jobs id])]
+                                               {:id id :namespace namespace :lane lane :entry :test-namespace
+                                                :scope :operational-supplement :controls #{} :supporting-controls #{}
+                                                :command ["clojure" "-M:test" "-n" namespace]}))
+                                           (sort supplemental))))
           selection (update selected :jobs
                             (fn [rows]
                               (mapv #(-> % (update :namespace str)
