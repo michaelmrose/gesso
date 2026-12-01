@@ -16438,3 +16438,33 @@ open. Next: challenge the selected completion probe with adverse request
 and durable projection mutations; reconcile remaining strict release
 qualification and operational closure requirements without crediting
 synthetic profile observations as actual qualification.
+
+* v3084 — challenge selected Claim completion correspondence
+
+Require distinct selected request header sets and observe the actual
+read-only reader fragment before any command submission. An open reader
+with a Claim control cannot become a valid reader merely because the
+operation later hides that control. Require the exact selected section
+and its two field elements before and after Claim, rather than accepting
+substrings in foreign or duplicated fragments. Compare the complete
+request row against the original with exactly the selected Claim updates,
+and the complete assignment row against the selected fixture contract.
+Reject unrelated field changes and a foreign assignment identity.
+Preserve the original five release gates and non-authoritative scope.
+
+Remote parent v3083 d5cbecc31c3ed060e03bf5bca6b2c3533f4ee3ba, indexed
+parent tree 7ea7ee0512891d4972da8ca872a42b94627884c9 verified before edits.
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect:
+claim-candidate-evidence-test, claim-candidate-test and release decision-test:
+23 tests / 791 assertions, zero failures/errors, exit 0. Actual owned
+HTTP/XTDB probes reject identical helper/denied headers and a claim-capable
+reader with distinct headers before physical command construction; the
+subsequent legitimate completion passes. Direct comparison mutations
+reject foreign/duplicated/malformed fragments, extra controls and altered
+complete request/assignment rows. These mutations are comparison inputs,
+not unauthorized physical database writes. Aggregate profile inputs remain
+synthetic; no actual strict Shard, Chromium, fresh compiler, exact alias
+or independent Lean qualification. All 39 general CLM-R2 conditions remain
+open. Next: reconcile the selected diagnostic with Operational completion
+requirements and identify the remaining actual execution and acceptance
+obligations without granting closure from synthetic profile inputs.

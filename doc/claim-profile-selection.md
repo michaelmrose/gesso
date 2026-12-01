@@ -276,11 +276,15 @@ For activation-only diagnostics the completion subject remains unavailable.
 The explicit `assess-completion!` diagnostic additionally exercises both
 completion gates on that same activated host. Supply a fresh dedicated
 selected Claim store and trusted helper, reader and denied request headers;
-the probe performs real durable changes. It derives the command from the
-actual rendered control, observes a refused HTTP submission with unchanged
-selected protected rows, outbox and retained transaction inputs, then admits
-one Claim and checks its correlated settlement, selected fixture journal,
-single primary assignment and authorized reader fragment. The selected
+the probe performs real durable changes. Require distinct header sets and an
+actual open, unassigned read-only reader fragment before submitting commands;
+claim-capable readers and malformed fragments are refused before submission.
+It derives the command from the actual rendered control, observes a refused
+HTTP submission with unchanged selected protected rows, outbox and retained
+transaction inputs, then admits one Claim and checks its correlated settlement,
+selected fixture journal, complete request and primary assignment rows and
+exact two-field reader section. Partial row matches and substring-only fragment
+matches are insufficient; unrelated request fields must be preserved. The selected
 journal contract retains the example's fixed t1 timestamp convention.
 Reobserve the protected post-state while the owner is live. Both completion
 gates bind the same probe identity as installation and activation; the

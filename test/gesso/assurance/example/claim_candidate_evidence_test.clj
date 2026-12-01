@@ -3,6 +3,7 @@
             [clojure.java.shell :as shell]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-completion-observation :as completion]
             [gesso.assurance.example.claim-candidate-evidence :as evidence]
             [gesso.assurance.example.claim-release-evidence :as release-evidence]
             [gesso.assurance.example.claim-profile :as profile]
@@ -144,6 +145,17 @@
                         headers {:helper helper :reader {"fixture-principal" "reader"}
                                  :denied (assoc helper "fixture-gate" "no")}
                         _ (is (empty? @invocations))
+                        _ (is (= :invalid-completion-headers
+                                 (try (release-evidence/assess-completion! root r positive host-options
+                                        (assoc headers :denied helper))
+                                      nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))
+                        ;; A helper is not a read-only observer even if the
+                        ;; request headers differ. Refuse before submitting.
+                        _ (is (= :completion-reader-precondition-mismatch
+                                 (try (release-evidence/assess-completion! root r positive host-options
+                                        (assoc headers :reader (dissoc helper "x-gesso-proving-csrf")))
+                                      nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))
+                        _ (is (empty? @invocations))
                         done (release-evidence/assess-completion! root r positive host-options headers)
                         report (:release-evaluation done)]
                     (is (= :selected-checks-passed-only (:status done)))
@@ -199,3 +211,32 @@
            (spit (io/file root "untracked") "dirty")
            (is (thrown? clojure.lang.ExceptionInfo (assess positive)))))
        (is (empty? @calls))))))
+
+(deftest completion-refuses-foreign-fragments-and-altered-durable-rows
+  (let [matches? #'completion/reader-fragment-matches?
+        target "request-list-l1"
+        body "<section id=\"request-list-l1\"><span data-field=\"status\">claimed</span><span data-field=\"helper\">helper-1</span></section>"
+        field "<span data-field=\"status\">claimed</span>"
+        before {:xt/id "r1" :status :open :revision 0 :created-at "t0"
+                :updated-at "t0" :request/location-id "l1"}
+        request (assoc before :status :claimed :revision 1 :updated-at "t1")
+        assignment {:xt/id "primary-r1" :request-id "r1" :helper "helper-1"
+                    :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}
+        durable? #'completion/claimed-rows-match?]
+    (is (matches? target "claimed" "helper-1" body))
+    (doseq [bad [(str "<div>" body "</div>")
+                 (str body body)
+                 (clojure.string/replace body "request-list-l1" "request-list-l2")
+                 (clojure.string/replace body field (str field field))
+                 (clojure.string/replace body "</section>" "<button id=\"foreign-action\"/></section>")
+                 (clojure.string/replace body "helper-1" "helper-2")]]
+      (is (not (matches? target "claimed" "helper-1" bad)) bad))
+    (is (durable? [before] [request] [assignment]))
+    (doseq [[requests assignments] [[[request] [(assoc assignment :xt/id "foreign")]]
+                                    [[request] [(assoc assignment :revision 1)]]
+                                    [[request] [(assoc assignment :request/location-id "l2")]]
+                                    [[(assoc request :request/location-id "l2")] [assignment]]
+                                    [[(assoc request :created-at "t2")] [assignment]]
+                                    [[(assoc request :unexpected true)] [assignment]]
+                                    [[request request] [assignment]]]]
+      (is (not (durable? [before] requests assignments))))))

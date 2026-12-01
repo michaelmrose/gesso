@@ -2,7 +2,6 @@
   "Selected HTTP/XTDB completion observations on a dedicated Claim store.
    The supplied request headers select trusted deployment access paths."
   (:require [clojure.edn :as edn]
-            [clojure.string :as str]
             [clojure.xml :as xml]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as requirements]
@@ -23,8 +22,28 @@
 (defn- require! [ok reason]
   (when-not ok (throw (ex-info "Claim completion observation failed." {:reason reason}))))
 
+(defn- element [text]
+  (xml/parse (ByteArrayInputStream. (.getBytes ^String text StandardCharsets/UTF_8))))
+
 (defn- attributes [text]
-  (:attrs (xml/parse (ByteArrayInputStream. (.getBytes ^String text StandardCharsets/UTF_8)))))
+  (:attrs (element text)))
+
+(defn- reader-fragment-matches? [target status helper body]
+  ;; The selected reader has exactly this two-field section. Substring
+  ;; matches could accept a foreign root, duplicate fields or extra controls.
+  (try
+    (= {:tag :section :attrs {:id target}
+        :content [{:tag :span :attrs {:data-field "status"} :content [status]}
+                  {:tag :span :attrs {:data-field "helper"} :content [helper]}]}
+       (element body))
+    (catch Exception _ false)))
+
+(defn- claimed-rows-match? [before requests assignments]
+  (and (= 1 (count before))
+       (= [(assoc (first before) :status :claimed :revision 1 :updated-at "t1")] requests)
+       (= [{:xt/id "primary-r1" :request-id "r1" :helper "helper-1"
+            :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}]
+          assignments)))
 
 (defn- rows [node tables]
   (into {} (map (fn [table] [table (set (frontier/q-from! node (str "SELECT *, _system_from FROM " (name table))))])) tables))
@@ -37,15 +56,18 @@
    authority handle. The caller owns the observer's lexical lifetime."
   [system {:keys [helper reader denied] :as headers}]
   (require! (and (= #{:helper :reader :denied} (set (keys headers)))
-                 (every? #(and (map? %) (seq %) (every? string? (keys %)) (every? string? (vals %))) (vals headers))) :invalid-completion-headers)
+                 (every? #(and (map? %) (seq %) (every? string? (keys %)) (every? string? (vals %))) (vals headers))
+                 (= 3 (count (set (vals headers))))) :invalid-completion-headers)
   (let [node (:xtdb/connectable system)
         base (get-in system [host/listener-key :base-url])
         original (:requirements (requirements/describe! (model/model-source)))
         {:keys [page fragment-route scope target-id]} (:claim/reader original)
         route (get-in original [:claim/route :path])
         initial-tables (conj protected :gesso_live_outbox)
-        initial (rows node initial-tables)]
-    (require! (and (= [{:status :open :revision 0}] (frontier/q-from! node "SELECT status, revision FROM requests WHERE _id = 'r1'"))
+        initial (rows node initial-tables)
+        before (frontier/q-from! node "SELECT * FROM requests")]
+    (require! (and (= 1 (count before))
+                   (= [{:status :open :revision 0}] (frontier/q-from! node "SELECT status, revision FROM requests WHERE _id = 'r1'"))
                    (every? empty? (map initial [:request_assignments :gesso_commands :gesso_transition_evidence :gesso_live_outbox]))) :nonfresh-completion-store)
     (with-open [client (HttpClient/newHttpClient)]
       (let [request (fn [path hs] (let [b (-> (HttpRequest/newBuilder (URI/create (str base path))) (.timeout (Duration/ofSeconds 20)))]
@@ -63,6 +85,11 @@
                                                    (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire cmd))}))))))
             _ (require! (and (= 200 (.statusCode view)) (= route (:hx-post attrs))
                               (= (:claim/browser-control original) (merge {:id (:id attrs)} (select-keys action [:operation :arguments :target-id])))) :completion-control-mismatch)
+            fragment-path (str fragment-route "?scope=" scope)
+            initial-reader (send! (request fragment-path reader))
+            _ (require! (and (= 200 (.statusCode initial-reader))
+                              (reader-fragment-matches? target-id "open" "unassigned" (.body initial-reader)))
+                         :completion-reader-precondition-mismatch)
             prior (coverage/observe-local-processed-retained-replay-inputs! node)
             refused (post! denied (command))
             after-refusal (coverage/observe-local-processed-retained-replay-inputs! node)
@@ -74,7 +101,7 @@
             journal (first (frontier/q-from! node "SELECT * FROM gesso_commands"))
             binding (assoc (select-keys cmd [:command-id :operation :arguments]) :principal (identity/principal "helper-1"))
             projection {:status :claimed :helper "helper-1"}
-            fragment (send! (request (str fragment-route "?scope=" scope) reader))
+            fragment (send! (request fragment-path reader))
             durable (rows node protected)]
         (require! (and (= 200 (.statusCode accepted) (.statusCode fragment))
                        (= (select-keys cmd [:command-id :execution-id]) (select-keys settlement [:command-id :execution-id]))
@@ -83,13 +110,10 @@
                        (= 1 (count (:gesso_commands durable)) (count (:request_assignments durable)) (count (:requests durable)))
                        (= (resolution/record-id binding) (:xt/id journal))
                        (= (resolution/command-record binding {:outcome :request/claimed :helper "helper-1"} "t1") journal)
-                       (= [{:status :claimed :revision 1}] (frontier/q-from! node "SELECT status, revision FROM requests WHERE _id = 'r1'"))
-                       (= [{:request-id "r1" :helper "helper-1"}] (frontier/q-from! node "SELECT request_id, helper FROM request_assignments"))
+                       (claimed-rows-match? before (frontier/q-from! node "SELECT * FROM requests")
+                                            (frontier/q-from! node "SELECT * FROM request_assignments"))
                        (= (get initial :memberships) (get durable :memberships))
-                       (str/includes? (.body fragment) (str "id=\"" target-id "\""))
-                       (str/includes? (.body fragment) "data-field=\"status\">claimed<")
-                       (str/includes? (.body fragment) "data-field=\"helper\">helper-1<")
-                       (not (str/includes? (.body fragment) "id=\"claim-request\""))) :completion-behavior-mismatch)
+                       (reader-fragment-matches? target-id "claimed" "helper-1" (.body fragment))) :completion-behavior-mismatch)
         (fn []
           (require! (= durable (rows node protected)) :completion-projection-changed)
           {:positive {:http-status 200 :fragment-status 200 :projection projection :journal-count 1 :assignment-count 1}
