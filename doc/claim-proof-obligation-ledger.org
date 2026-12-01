@@ -16241,3 +16241,35 @@ qualification. All 21 selected controls remain mapped; all 39 general
 CLM-R2 conditions remain open. Next: bind the collection boundary and
 whole-run supervisor disposition into retry reconstruction so a stored
 attempt cannot silently discard its unsuccessful supervisor result.
+
+* v3078 — preserve supervisor disposition during retry reconstruction
+
+Store the normalized whole-run supervisor report and collection boundary
+in the original collected attempt input. Reconstruct the complete
+collected diagnostic, including the execution summary; require exact
+agreement with the stored result. Dispatch and standalone collection
+share the same reconstruction path while preserving the distinction
+between observed and unobserved worker checkout rechecks. Refuse old
+attempt inputs lacking the collection descriptor. When all individual
+jobs appear complete but the supervisor reports failure, or unpublished
+work remains, invalidate reuse and rerun the original selection. Retain
+ordered attempt dispositions and the latest supervisor blocker. Localized
+job failures still use the existing limited reuse policy. These are
+consistency checks under trusted collection, not stored-report
+authentication, independent termination proof or merged qualification.
+
+Remote parent v3077 3aa1095234e379c78e9f0e0fdb9469fe3bc70595, indexed
+parent tree c6625c26be850831984280d130a3edfc8633c742 verified. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect:
+claim-profile-{compare,retry,run}-test, 44 tests / 493 outer assertions,
+zero failures/errors, exit 0. Pending run from preceding turn verified
+before publication; all four tested source/test hashes unchanged.
+Adverse cases cover failed supervisor with passed jobs, unpublished work,
+missing or changed replay inputs and altered execution summary. Real
+checkout/artifact and installed HTTP/XTDB fixtures exercised; Shard
+subprocess and supervisor receipts remain substituted. No fresh Chromium,
+actual Shard, exact alias, independent Lean or whole-suite qualification.
+All 21 selected controls remain mapped and all 39 general CLM-R2
+conditions remain open. Next: reconcile strict selected-profile execution
+with the release candidate evidence boundary; ensure diagnostic success
+cannot be promoted to an authority-bearing release disposition.

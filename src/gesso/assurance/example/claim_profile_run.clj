@@ -257,6 +257,7 @@
 
 (defn evaluate-attempt!
   "Reconstruct an attempt from its original manifest, receipts and markers.
+   Low-level observation evaluation, not a collected attempt for retry.
    Inputs must come from trusted collection; this is not authentication."
   [run root {:keys [manifest receipts exit-markers control-markers] :as input}]
   (let [correlation (correlate! run root manifest receipts exit-markers)]
@@ -305,15 +306,19 @@
     (reject! :unsafe-run-file {:file (str f)}))
   (read-one! (slurp f)))
 
+(defn- report-descriptor! [manifest report]
+  (when-not (and (= :shard/report (:format report)) (= 1 (:version report))
+                 (= (:inventory-sha256 manifest) (:inventory-sha256 report))
+                 (keyword? (:overall report)) (vector? (:unpublished report))
+                 (vector? (:jobs report)) (every? map? (:jobs report)))
+    (reject! :wrong-report))
+  (select-keys report [:format :version :inventory-sha256 :overall :unpublished :jobs]))
+
 (defn- shard-report! [root dir manifest]
   (let [{:keys [exit out err]} (shell/sh "shard" "report" (.getPath dir) "--edn" :dir root)]
     (when-not (#{0 1} exit) (reject! :shard-report-rejected {:exit exit :stderr err}))
-    (let [report (read-one! out)]
-      (when-not (and (= :shard/report (:format report)) (= 1 (:version report))
-                     (= (:inventory-sha256 manifest) (:inventory-sha256 report))
-                     (keyword? (:overall report)) (vector? (:unpublished report))
-                     (vector? (:jobs report)) (every? map? (:jobs report))
-                     (= (zero? exit) (= :pass (:overall report))))
+    (let [report (report-descriptor! manifest (read-one! out))]
+      (when-not (= (zero? exit) (= :pass (:overall report)))
         (reject! :wrong-report))
       report)))
 
@@ -345,14 +350,37 @@
                          (= (set (keys jobs)) (set (keys receipt-rows))))))
       (reject! :inconsistent-successful-report))))
 
-(defn collect!
+(defn evaluate-collected-attempt!
+  "Reconstruct the full stopped-run diagnostic, including the supervisor
+   disposition and observed collection boundary. Trusted input, not proof
+   that a stored report or checkout observation is authentic."
+  [run root {:keys [manifest receipts supervisor-report collection-boundary] :as input}]
+  (when-not (and (= #{:manifest :receipts :exit-markers :control-markers
+                     :supervisor-report :collection-boundary} (set (keys input)))
+                 (= #{:origin :workspace :worker-termination} (set (keys collection-boundary)))
+                 (= :rechecked (:origin collection-boundary))
+                 (#{:rechecked :not-observed} (:workspace collection-boundary))
+                 (= :trusted-stopped-run-premise (:worker-termination collection-boundary)))
+    (reject! :missing-or-invalid-collection-boundary))
+  (require-run! run)
+  (let [supervisor (report-descriptor! manifest supervisor-report)
+        _ (when-not (= supervisor supervisor-report) (reject! :wrong-report))
+        _ (verify-report-rows! (expected-inventory run root) supervisor receipts)
+        result (assoc (evaluate-attempt! run root input)
+                      :shard-overall (:overall supervisor)
+                      :shard-unpublished (:unpublished supervisor)
+                      :collection-boundary collection-boundary)]
+    (assoc result :execution-summary (execution-summary run result))))
+
+(defn- collect-run!
   "Use Shard's own report validation first. Exit 1 is a valid unsuccessful
    report; other exits do not authorize interpretation of its raw results.
    Require a stable report across collection; the operator must still stop
    workers first. This is not a filesystem snapshot or process ownership test."
-  [run root run-dir]
+  [run root run-dir workspace]
   (require-run! run)
   (verify-observation! (:binding run) root)
+  (when workspace (verify-observation! (:binding run) workspace))
   (let [dir (.getCanonicalFile (io/file run-dir))
         manifest (read-file! (io/file dir "jobs.edn"))
         report (shard-report! root dir manifest)
@@ -381,17 +409,21 @@
         markers (into {} (map (fn [[id row]] [id (:exits row)])) observations)
         control-markers (into {} (map (fn [[id row]] [id (:controls row)])) observations)
         _ (when-not (and (= manifest (read-file! (io/file dir "jobs.edn")))
-                         (= (select-keys report [:format :version :inventory-sha256 :overall :unpublished :jobs])
-                            (select-keys (shard-report! root dir manifest)
-                                         [:format :version :inventory-sha256 :overall :unpublished :jobs])))
-            (reject! :report-changed-during-collection))]
-    (let [result (assoc (evaluate-attempt! run root {:manifest manifest :receipts receipts
-                                                    :exit-markers markers :control-markers control-markers})
-                        :shard-overall (:overall report) :shard-unpublished (:unpublished report))]
-      (verify-observation! (:binding run) root)
-      (assoc result :execution-summary (execution-summary run result)
-             :collection-boundary {:origin :rechecked :workspace :not-observed
-                                   :worker-termination :trusted-stopped-run-premise}))))
+                         (= report (shard-report! root dir manifest)))
+            (reject! :report-changed-during-collection))
+        result (evaluate-collected-attempt!
+                run root {:manifest manifest :receipts receipts
+                          :exit-markers markers :control-markers control-markers
+                          :supervisor-report report
+                          :collection-boundary {:origin :rechecked
+                                                :workspace (if workspace :rechecked :not-observed)
+                                                :worker-termination :trusted-stopped-run-premise}})]
+    (verify-observation! (:binding run) root)
+    (when workspace (verify-observation! (:binding run) workspace))
+    result))
+
+(defn collect! [run root run-dir]
+  (collect-run! run root run-dir nil))
 
 (defn- process! [root argv]
   (let [exit (.waitFor (.start (doto (ProcessBuilder. ^java.util.List argv)
@@ -428,9 +460,7 @@
         (doseq [lane (sort (keys (:runtimes config)))]
           (process! root ["shard" "worker" run-dir workspace (name lane)])
           (verify-checkouts!))
-        (let [result (collect! run root run-dir)]
-          (verify-checkouts!)
-          (assoc-in result [:collection-boundary :workspace] :rechecked))
+        (collect-run! run root run-dir workspace)
         (finally (Files/deleteIfExists tmp))))))
 
 (defn -main [& [mode arg extra fourth & trailing]]

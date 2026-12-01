@@ -235,6 +235,18 @@ Its required-job blockers describe job execution, separately from unfinished
 control observations. Completing a selected retry history does not complete
 the strict profile or merge historical observations into a fresh pass.
 
+Collected attempts retain the normalized supervisor report and collection
+boundary in their replayable input. Retry reconstructs the entire result,
+including execution summary, and rejects missing or inconsistent fields.
+A failed supervisor disposition with otherwise complete jobs, or any
+unpublished work, requires rerunning the original selection without reusing
+its job results. Localized job failures may still use the existing limited
+retry policy. The history records each attempt's supervisor disposition and
+collection boundary and exposes the latest supervisor blocker. Earlier
+attempt records lacking these inputs must be recollected where applicable;
+they are not silently upgraded. Replay checks consistency under the trusted
+collection premise, not authenticity or actual worker termination.
+
 Each run binding fingerprints the independent job disposition inventory
 (ID, lane, original controls and supporting controls). Historical comparison
 checks this inventory, job counts, blockers and original control routes,

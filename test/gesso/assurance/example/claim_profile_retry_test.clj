@@ -15,22 +15,34 @@
 (defn- bound [request n]
   (run/bind-run! (selection/freeze! request) (id n) fixture/revision (run/environment)))
 
-(defn- attempt [r exits observe?]
-  (let [m (#'fixture/manifest r)
-        selected (filter #(contains? exits (get-in % [:unit :profile-job-id])) (:jobs m))
-        exit #(exits (get-in % [:unit :profile-job-id]))
-        actual (atom [])]
-    (when observe?
-      (with-redefs [controls/emit! (fn [& args]
-                                     (swap! actual conj (apply controls/observation
-                                                               {:binding (:binding r) :job-id (first args)} args)))]
-        (when (contains? exits subject) (admission/observe-original-claim-subject-admission))
-        (when (contains? exits requirements) (construction/observe-original-construction-and-missing-operation-refusal))))
-    (run/evaluate-attempt! r fixture/root
-                           {:manifest m
-                            :receipts (mapv #(#'fixture/receipt m % (exit %)) selected)
-                            :exit-markers (into {} (map (fn [j] [(:id j) [(#'fixture/marker r j (exit j))]])) selected)
-                            :control-markers (group-by #(str (namespace (:job-id %)) "-" (name (:job-id %))) @actual)})))
+(defn- attempt
+  ([r exits observe?] (attempt r exits observe? {}))
+  ([r exits observe? report-overrides]
+   (let [m (#'fixture/manifest r)
+         selected (filter #(contains? exits (get-in % [:unit :profile-job-id])) (:jobs m))
+         exit #(exits (get-in % [:unit :profile-job-id]))
+         actual (atom [])
+         receipts (mapv #(#'fixture/receipt m % (exit %)) selected)
+         by-id (into {} (map (juxt :id identity)) receipts)
+         report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                 :overall (cond (not= (count receipts) (count (:jobs m))) :incomplete
+                                (every? zero? (vals exits)) :pass
+                                :else :fail)
+                 :unpublished []
+                 :jobs (mapv #(or (by-id (:id %)) (assoc (select-keys % [:id :runtime]) :status :ready)) (:jobs m))}]
+     (when observe?
+       (with-redefs [controls/emit! (fn [& args]
+                                      (swap! actual conj (apply controls/observation
+                                                                {:binding (:binding r) :job-id (first args)} args)))]
+         (when (contains? exits subject) (admission/observe-original-claim-subject-admission))
+         (when (contains? exits requirements) (construction/observe-original-construction-and-missing-operation-refusal))))
+     (run/evaluate-collected-attempt! r fixture/root
+                                     {:manifest m :receipts receipts
+                                      :exit-markers (into {} (map (fn [j] [(:id j) [(#'fixture/marker r j (exit j))]])) selected)
+                                      :control-markers (group-by #(str (namespace (:job-id %)) "-" (name (:job-id %))) @actual)
+                                      :supervisor-report (merge report report-overrides)
+                                      :collection-boundary {:origin :rechecked :workspace :not-observed
+                                                            :worker-termination :trusted-stopped-run-premise}}))))
 
 (deftest recover-failed-and-partial-attempts
   (let [original (bound fixture/request 1)
@@ -113,3 +125,36 @@
     (is (= :unavailable (get-in history [:required-job-blockers support])))
     (is (false? (get-in history [:jobs support :completed?])))
     (is (= #{support} (:retry-job-ids history)))))
+
+(deftest unsuccessful-supervisor-cannot-be-reconstructed-as-complete
+  (let [original (bound fixture/request 1)
+        exits {requirements 0 subject 0}
+        stopped (attempt original exits true {:overall :fail})
+        history (retry/recover! original fixture/root [stopped] (id 2))
+        repaired (attempt (:next-run history) exits true)
+        final (retry/recover! original fixture/root [stopped repaired] (id 3))
+        unpublished (attempt original exits true {:overall :incomplete :unpublished ["claim-job-requirements"]})
+        unpublished-history (retry/recover! original fixture/root [unpublished] (id 2))]
+    (is (every? :completed? (vals (:jobs history))))
+    (is (not-any? :reusable? (vals (:jobs history))))
+    (is (= #{requirements subject} (:retry-job-ids history) (:retry-job-ids unpublished-history)))
+    (is (= :retry-required (:status history) (:status unpublished-history)))
+    (is (= :fail (get-in history [:supervisor-blocker :shard-overall])))
+    (is (= ["claim-job-requirements"] (get-in unpublished-history [:supervisor-blocker :shard-unpublished])))
+    (is (= :not-observed (get-in history [:supervisor-blocker :collection-boundary :workspace])))
+    (is (= [:fail :pass] (mapv :shard-overall (:attempt-dispositions final))))
+    (is (= :selected-execution-complete (:status final)))
+    (is (nil? (:supervisor-blocker final)))
+    (is (= :not-performed (:qualification final)))
+    (doseq [bad [(dissoc stopped :shard-overall)
+                 (assoc stopped :shard-overall :pass)
+                 (dissoc stopped :collection-boundary)
+                 (assoc-in stopped [:collection-boundary :workspace] :rechecked)
+                 (assoc-in stopped [:attempt-input :supervisor-report :overall] :pass)
+                 (update stopped :attempt-input dissoc :supervisor-report)
+                 (update stopped :attempt-input dissoc :collection-boundary)
+                 (assoc-in stopped [:attempt-input :supervisor-report :inventory-sha256] "foreign")
+                 (assoc-in stopped [:attempt-input :supervisor-report :jobs 0 :runtime] :foreign)
+                 (assoc-in stopped [:attempt-input :supervisor-report :unpublished] ["foreign"])
+                 (assoc-in stopped [:execution-summary :narrow-status] :passed)]]
+      (is (thrown? clojure.lang.ExceptionInfo (retry/recover! original fixture/root [bad] (id 2)))))))

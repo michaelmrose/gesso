@@ -39,8 +39,8 @@
 
 (defn- validate-attempt! [expected root attempt]
   (when-not (= expected (:run attempt)) (reject! :unexpected-attempt-selection))
-  (let [reconstructed (run/evaluate-attempt! expected root (:attempt-input attempt))]
-    (when-not (= reconstructed (select-keys attempt (keys reconstructed)))
+  (let [reconstructed (run/evaluate-collected-attempt! expected root (:attempt-input attempt))]
+    (when-not (= reconstructed attempt)
       (reject! :altered-attempt-result))
     reconstructed))
 
@@ -55,8 +55,8 @@
     (when-not (and (vector? attempts) (seq attempts) (seq ids)
                    (= original (rebind! (:plan original) (:run-id binding) binding)))
       (reject! :invalid-original-or-empty-history))
-    (let [{:keys [results retry-ids seen]}
-          (reduce (fn [{:keys [results retry-ids seen]} attempt]
+    (let [{:keys [results retry-ids seen dispositions]}
+          (reduce (fn [{:keys [results retry-ids seen dispositions]} attempt]
                     (let [id (get-in attempt [:binding :run-id])
                           _ (when (or (empty? retry-ids) (seen id)) (reject! :unexpected-or-duplicate-attempt))
                           expected (if (empty? seen) original
@@ -68,10 +68,25 @@
                                        (map (fn [job] [(:id job) (job-result checked job)]))
                                        (get-in expected [:plan :selection :jobs]))
                           unfinished (into #{} (remove #(get-in latest [% :completed?])) ids)
-                          reusable (into #{} (filter #(get-in latest [% :reusable?])) ids)]
+                          reusable (into #{} (filter #(get-in latest [% :reusable?])) ids)
+                          disposition (select-keys checked [:binding :shard-overall :shard-unpublished :collection-boundary])
+                          supervisor-passed? (and (= :pass (:shard-overall checked))
+                                                  (empty? (:shard-unpublished checked)))
+                          ;; If every job appears complete but the supervisor
+                          ;; disagrees, there is no localized repair to reuse.
+                          ;; Unpublished work also invalidates reuse for this
+                          ;; attempt: its effect on the inventory is unknown.
+                          retry-all? (or (seq (:shard-unpublished checked))
+                                         (and (empty? unfinished) (not supervisor-passed?)))
+                          latest (if retry-all?
+                                   (into {} (map (fn [[id row]] [id (assoc row :reusable? false)])) latest)
+                                   latest)]
                       {:results latest :seen (conj seen id)
-                       :retry-ids (if (seq unfinished) (set/difference ids reusable) #{})}))
-                  {:results {} :retry-ids ids :seen #{}} attempts)
+                       :dispositions (conj dispositions disposition)
+                       :retry-ids (cond retry-all? ids
+                                        (seq unfinished) (set/difference ids reusable)
+                                        :else #{})}))
+                  {:results {} :retry-ids ids :seen #{} :dispositions []} attempts)
           _ (when (seen next-run-id) (reject! :duplicate-next-run))
           required (get-in original [:plan :selection :required-job-ids])
           omitted (select-keys (get-in (first attempts) [:gate-report :job-gates])
@@ -82,6 +97,11 @@
                                  results)]
       {:format :gesso.assurance/retry-history :version 1
        :original-run original :attempts attempts :jobs results
+       :attempt-dispositions dispositions
+       :supervisor-blocker (let [last-attempt (peek dispositions)]
+                             (when-not (and (= :pass (:shard-overall last-attempt))
+                                            (empty? (:shard-unpublished last-attempt)))
+                               last-attempt))
        :required-job-ids required :required-jobs required-results
        :required-job-blockers (into {} (keep (fn [[id row]]
                                               (when-not (= :passed (get-in row [:gate :status]))

@@ -701,6 +701,7 @@
                             (run/dispatch! r root workspace basket))))]
          (let [result (dispatch :stable)]
            (is (= :pass (:shard-overall result)))
+           (is (= result (run/evaluate-collected-attempt! r root (:attempt-input result))))
            (is (= {:origin :rechecked :workspace :rechecked
                    :worker-termination :trusted-stopped-run-premise} (:collection-boundary result))))
          (is (= :unclean-or-foreign-checkout (reason #(dispatch :enumerate-dirty))))
