@@ -2290,6 +2290,44 @@
                  (get-in (core/state runtime) [:fragments "fragment-1" :queued-requirements])))
           (is (empty? (:continuity (core/state runtime)))))))))
 
+(deftest replaced-target-refusal-retains-debt-for-new-request-test
+  (let [captures (atom 0)
+        {:keys [runtime root]} (runtime-fixture "fragment-1"
+                                  {:continuity-capture! (fn [_] (swap! captures inc) #js {})})
+        old (.-testPrimaryTarget root)
+        current (.-testPrimaryTarget (make-root "fragment-1"))
+        stale (:xhr (make-xhr 200)) fresh (:xhr (make-xhr 200))
+        requirement (progression/requirement {:tx-id 805 :system-time "2026-08-26T08:10:05Z"})
+        swap-event! (fn [xhr target]
+                      (let [fixture (make-event "htmx:beforeSwap"
+                                                {:elt root :xhr xhr :should-swap true
+                                                 :extra-detail {:target target}})]
+                        (core/on-before-swap! runtime (:event fixture))
+                        fixture))]
+    (begin-refresh! runtime "fragment-1" requirement)
+    (bind-request! runtime root stale)
+    (let [original (core/active-request runtime root)]
+      (aset old "parentElement" (make-element {}))
+      (aset current "parentElement" root)
+      (aset root "children" #js [current])
+      (aset root "testPrimaryTarget" current)
+      (is @(-> (swap-event! stale old) :prevented?))
+      (is (zero? @captures))
+      (after-request! runtime root stale true)
+      (is (= #{requirement} (get-in (core/state runtime) [:fragments "fragment-1" :queued-requirements])))
+      (is (nil? (core/active-request runtime root)))
+      (begin-refresh! runtime "fragment-1")
+      (bind-request! runtime root fresh)
+      (let [active (core/active-request runtime root)]
+        (is (< (:request-generation original) (:request-generation active)))
+        (is (= #{requirement} (:requirements active)))
+        (is (not @(:prevented? (swap-event! fresh current))))
+        (is (= 1 @captures))
+        (after-swap! runtime root fresh)
+        (after-request! runtime root fresh true)
+        (is (nil? (core/active-request runtime root)))
+        (is (empty? (get-in (core/state runtime) [:fragments "fragment-1" :queued-requirements])))))))
+
 (deftest managed-request-rejects-foreign-target-before-binding-test
   (let [{:keys [runtime root]} (runtime-fixture "fragment-1")
         {xhr :xhr} (make-xhr 200)

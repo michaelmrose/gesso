@@ -23,7 +23,8 @@
 (def ^:private boundaries
   [:chromium-launch [:page-ready "helper-1"] [:page-ready "helper-2"]
    [:page-ready "reader"] :three-subscriptions :competing-settlements
-   :worker-acknowledgment :reader-advisory :reader-wrong-target-refused :reader-refresh-adopted :reader-second-refresh-adopted])
+   :worker-acknowledgment :reader-advisory :reader-wrong-target-refused :reader-refresh-adopted :reader-second-refresh-adopted
+   :reader-obsolete-target-refused :reader-current-refresh-adopted])
 
 (def ^:private passing-counts {:test 1 :pass 99 :fail 0 :error 0})
 
@@ -120,6 +121,17 @@
                                      :swap {:target "request-list-l1" :response-target "request-list-l2"
                                             :should-swap false :prevented true}
                                      :preserved? true :counts [1 1 1]})}
+            body (get-in reader [:wrong-target :source-body])
+            canonical {:target "request-list-l1" :status "claimed" :helper "helper-1"}
+            reader (assoc reader :obsolete-acquisition
+                          {:refused {:method "GET" :status 200 :response-body body
+                                     :before canonical :after canonical :counts [4 4]
+                                     :bound-original? true :replacement-before-response? true
+                                     :original-unchanged? true :replacement-unchanged? true
+                                     :stable-root? true :stable-refresh? true
+                                     :swap [{:bound-target? true :should-swap false :prevented true}]
+                                     :after-swaps 0 :terminal-events 1 :continuity-counts [0 0]}
+                           :current (assoc (swap second-state 5) :response-body body :replaced-current? true)})
             facts {:startup {:receipt receipt :counts @counts :events @events}
                    :matrix {:completed boundaries :first-missing-observation nil}
                    :race @race :reader reader}
@@ -209,7 +221,21 @@
                    #(assoc-in % [:reader :wrong-target :preserved?] false)
                    #(assoc-in % [:reader :wrong-target :header] nil)
                    #(assoc-in % [:reader :wrong-target :counts] [2 2 1])
-                   #(update-in % [:reader] dissoc :wrong-target)]]
+                   #(update-in % [:reader] dissoc :wrong-target)
+                   #(update-in % [:reader] dissoc :obsolete-acquisition)
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :bound-original?] false)
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :replacement-before-response?] false)
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :original-unchanged?] false)
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :replacement-unchanged?] false)
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :swap 0 :prevented] false)
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :swap 0 :bound-target?] false)
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :after-swaps] 1)
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :continuity-counts] [1 1])
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :response-body] "foreign")
+                   #(assoc-in % [:reader :obsolete-acquisition :current :replaced-current?] false)
+                   #(assoc-in % [:reader :obsolete-acquisition :current :counts] [4 4])
+                   #(assoc-in % [:reader :obsolete-acquisition :current :stable-root?] false)
+                   #(update-in % [:reader :obsolete-acquisition] dissoc :current)]]
           (is (= [:failed :failed :failed] (statuses (mapv #(update % :facts f) rows) 0))))
         (is (= [:failed :failed :failed] (statuses (assoc-in rows [1 :facts :reader :stable-root?] false) 0)))
         (doseq [bad [(assoc-in rows [0 :binding :run-id] "crossed") (conj rows (first rows))]]

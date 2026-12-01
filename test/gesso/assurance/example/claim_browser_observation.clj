@@ -501,6 +501,84 @@
           facts))
       (finally (.unroute reader fragment-url handler)))))
 
+(defn- refuse-obsolete-target! [^Page reader {:keys [requests responses fragment-url]}]
+  ;; Keep the obsolete node connected so its real HTMX event reaches the
+  ;; installed document boundary. The observer never cancels the response.
+  (let [held (atom nil)
+        handler (reify Consumer (accept [_ route] (reset! held route)))
+        before (reader-snapshot reader)]
+    (chromium/evaluate reader "() => {
+      const f = window.claimMatrix, original = document.getElementById('request-list-l1');
+      const o = f.obsolete = {original, originalHTML: original.outerHTML,
+        xhr: null, bound: false, swaps: [], afterSwaps: 0, terminal: 0,
+        captureStart: f.captures.length, restoreStart: f.restores.length};
+      window.addEventListener('htmx:beforeRequest', e => {
+        if (!o.xhr && e.detail?.elt === f.root) {
+          o.xhr = e.detail.xhr; o.bound = e.detail.target === original;
+        }
+      });
+      window.addEventListener('htmx:beforeSwap', e => {
+        if (e.detail?.xhr === o.xhr) o.swaps.push({'bound-target?':e.detail.target === original,
+          'should-swap':e.detail.shouldSwap, prevented:e.defaultPrevented});
+      });
+      window.addEventListener('htmx:afterSwap', e => { if (e.detail?.xhr === o.xhr) o.afterSwaps++; });
+      window.addEventListener('htmx:afterRequest', e => { if (e.detail?.xhr === o.xhr) o.terminal++; });
+    }")
+    (.route reader fragment-url handler)
+    (try
+      (.click (.locator reader "button[data-gesso-live-refresh='request-list-l1']"))
+      (.waitForCondition reader (reify BooleanSupplier (getAsBoolean [_] (some? @held))))
+      (is (= [4 3] [(count @requests) (count @responses)]))
+      (chromium/evaluate reader "() => {
+        const f = window.claimMatrix, o = f.obsolete, old = o.original;
+        const replacement = old.cloneNode(true);
+        old.hidden = true; old.id = 'claim-obsolete-target';
+        for (const el of old.querySelectorAll('[id]')) el.id = 'obsolete-' + el.id;
+        old.after(replacement);
+        o.replacement = replacement;
+        o.replacedBeforeResponse = replacement !== old && old.isConnected &&
+          replacement.parentElement === f.root && replacement.outerHTML === o.originalHTML;
+        o.oldHTML = old.outerHTML; o.newHTML = replacement.outerHTML;
+      }")
+      (.resume ^Route @held)
+      (chromium/wait-for-js! reader "() => window.claimMatrix.obsolete.terminal === 1")
+      (let [^Response response (nth @responses 3)
+            physical (json/read-str
+                      (chromium/evaluate reader "() => {
+                        const f = window.claimMatrix, o = f.obsolete;
+                        return JSON.stringify({'bound-original?':o.bound,
+                          'replacement-before-response?':o.replacedBeforeResponse,
+                          'original-unchanged?':o.original.isConnected && o.original.outerHTML === o.oldHTML,
+                          'replacement-unchanged?':o.replacement === document.getElementById('request-list-l1') && o.replacement.outerHTML === o.newHTML,
+                          'stable-root?':f.root === document.querySelector('[data-gesso-live-fragment]'),
+                          'stable-refresh?':f.refresh === document.querySelector('button[data-gesso-live-refresh]'),
+                          swap:o.swaps, 'after-swaps':o.afterSwaps, 'terminal-events':o.terminal,
+                          'continuity-counts':[f.captures.length-o.captureStart,f.restores.length-o.restoreStart]});
+                      }") :key-fn keyword)
+            facts (merge physical {:method (.method (.request response)) :status (.status response)
+                                   :response-body (.text response) :before before :after (reader-snapshot reader)
+                                   :counts [(count @requests) (count @responses)]})]
+        (is (= [{:bound-target? true :should-swap false :prevented true}] (:swap facts)))
+        (is (every? true? (map facts [:bound-original? :replacement-before-response?
+                                     :original-unchanged? :replacement-unchanged? :stable-root? :stable-refresh?])))
+        (is (= [4 4] (:counts facts)))
+        (is (= [0 0] (:continuity-counts facts)))
+        (is (= 0 (:after-swaps facts)))
+        (is (= before (:after facts)))
+        (is (= 200 (:status facts)))
+        facts)
+      (finally
+        (.unroute reader fragment-url handler)
+        ;; Remove only the test's obsolete node, after observing refusal.
+        (chromium/evaluate reader "() => { const o = window.claimMatrix.obsolete; if (o?.replacement) o.original.remove(); }")))))
+
+(defn- acquire-current-target! [^Page reader observations]
+  (let [facts (refresh-with-continuity! reader observations 5 true)
+        ^Response response (nth @(:responses observations) 4)
+        replaced? (chromium/evaluate reader "() => { const o = window.claimMatrix.obsolete; return !o.replacement.isConnected && document.getElementById('request-list-l1') !== o.replacement; }")]
+    (is (true? replaced?))
+    (assoc facts :response-body (.text response) :replaced-current? replaced?)))
+
 (defn- refresh-reader! [^Page reader {:keys [requests responses local-before] :as observations}]
   (let [advisory
         (stage! :reader-advisory
@@ -532,13 +610,16 @@
                       :requests-after (first (:counts swap)) :responses-after (second (:counts swap))
                       :first-swap swap}))))
         second-swap (stage! :reader-second-refresh-adopted
-                            #(refresh-with-continuity! reader observations 3 true))]
+                            #(refresh-with-continuity! reader observations 3 true))
+        obsolete (stage! :reader-obsolete-target-refused #(refuse-obsolete-target! reader observations))
+        current (stage! :reader-current-refresh-adopted #(acquire-current-target! reader observations))]
     (when *reader-observation*
       (reset! *reader-observation*
               (merge (dissoc advisory :local-after-advisory) (dissoc adopted :first-swap)
                      {:wrong-target refused
                       :continuity {:before-competition local-before :after-advisory (:local-after-advisory advisory)
-                                   :swaps [(:first-swap adopted) second-swap]}})))))
+                                   :swaps [(:first-swap adopted) second-swap]}
+                      :obsolete-acquisition {:refused obsolete :current current}})))))
 
 (defn matrix! [base artifact-path expected-action {:keys [subscription-count await-worker-ack!]}]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))

@@ -17390,3 +17390,41 @@ credit, fresh advanced build, managed Ygg, exact-alias or full-suite
 qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open. Next: the original v3112 roadmap objective, delay an acquisition
 and observe obsolete-effect refusal and successful current acquisition.
+
+* v3113 — require obsolete target refusal and current acquisition
+
+Extend the existing selected Claim matrix after its two successful Refresh
+swaps. Hold a fourth GET before forwarding, preserve the last eligible
+projection, substitute an identical-looking primary target and leave the
+renamed obsolete physical target connected to expose the actual HTMX
+beforeSwap event. Release the original unmodified response; observe the
+exact bound XHR/target, canceled swap, unchanged obsolete and current
+nodes, zero afterSwap and continuity effects, stable issuing root and one
+terminal event. Remove only the injected obsolete node, then require a
+fifth GET to replace the current target with the canonical fragment and
+restore its own interaction state. Both HTTP bodies must match the
+previous authorized fragment. Require both new stages and their evidence
+in the existing mandatory matrix comparator. Negative controls reject
+omitted, substituted or mutated observations. No new runtime policy;
+this exercises existing physical target identity, not server permission
+revocation or all generation and retirement paths. The browser-core
+regression independently proves by test that refusing a replaced target
+retains progression debt for a newer request generation which can adopt
+and discharge it, using simulated host events.
+
+Remote parent v3112 16a80f1a8f6bae40aa1957da9f383805c513fcfb, indexed
+parent tree af6165dd8d20680b5cd1fb52a8a91778e9f72ea9 matched. OpenJDK
+25.0.2, ordinary offline dev/test basis. CLJS/Node core-test: 79 tests /
+1320 assertions, zero failures/errors, exit 0. Cognitect
+claim-browser-observation-test, operational-acceptance-jobs-test and
+operational-execution-plan-test: 16 tests / 1011 assertions, zero
+failures/errors, exit 0. Actual installed HTTP/provider fixture paths,
+synthetic browser evidence comparison and modeled physical events.
+Direct Chromium matrix with reverified v3110 advanced artifact: 1 test /
+118 assertions, zero failures, one error, exit 1; blocked at initial
+navigation by ERR_BLOCKED_BY_ADMINISTRATOR. No physical obsolete-effect
+or current-adoption credit, fresh advanced build, managed Ygg, exact-alias
+or full-suite qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next: the original v3113 roadmap objective,
+installed Reservation Reserve/Release and reader-only attempted write in
+Chromium with a freshly built runtime.

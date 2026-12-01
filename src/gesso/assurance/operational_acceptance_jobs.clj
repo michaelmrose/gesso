@@ -36,7 +36,7 @@
     :remaining #{:complete-recovery-coverage :unresolved-command-browser-recovery}}
    :operational/browser
    {:jobs #{browser/job-id}
-    :selected "Selected Chromium competition, wrong-target refusal, held command, settled reload, unresolved recovery histories, selected reader continuity and successive Refresh."
+    :selected "Selected Chromium competition, wrong-target refusal, held command, settled reload, unresolved recovery histories, selected reader continuity, successive Refresh and obsolete target refusal with current acquisition."
     :remaining #{:unresolved-command-reload :full-continuity :obsolete-effect-refusal :reservation-browser}}
    :operational/live
    {:jobs #{:operational-job/claim-acquisition :operational-job/reservation-installed}
