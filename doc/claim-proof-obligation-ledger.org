@@ -16273,3 +16273,36 @@ All 21 selected controls remain mapped and all 39 general CLM-R2
 conditions remain open. Next: reconcile strict selected-profile execution
 with the release candidate evidence boundary; ensure diagnostic success
 cannot be promoted to an authority-bearing release disposition.
+
+* v3079 — relate selected profile evidence to the current Claim candidate
+
+Add an opt-in candidate evidence diagnostic over one complete collected
+attempt, not a detached gate report or merged retry history. Rebind the
+current origin before and after evaluation, reconstruct and compare the
+whole attempt, and freshly prepare the ordinary candidate using the live
+induction admission handle. Require matching application, original source,
+selected artifact path and complete receipt. Preserve the candidate's
+conditional induction obligations and all 21 control and 11 job rows.
+Block a nonpassing strict execution or unobserved workspace. Even a
+matching selected diagnostic grants no candidate admission, release
+authority, certificate or runtime permission. Do not change ordinary
+startup or invoke the four-phase release evaluator. Stored collection,
+loaded code and discrete checkout observations remain trusted premises.
+
+Remote parent v3078 1c679f634acddcc930bc1a311e889dece6e64a56, indexed
+parent tree e38f8f89929a1a206f2ff1f38e1a6af5ac6095b4 verified. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect:
+claim-candidate-evidence-test, claim-candidate-test and release
+decision-test: 22 tests / 722 assertions, zero failures/errors, exit 0.
+Initial completed run had one incorrect fixture assertion about open
+premises; corrected to require original open induction obligations.
+Actual candidate preparation, Git checkout and artifact receipt checks;
+synthetic collected supervisor receipts and substituted positive control
+dispositions test only aggregate behavior. Refuse detached or modified
+reports, failed supervisor, unobserved workspace, serialized admission,
+foreign artifact path, substituted bytes/receipt and dirty checkout as
+applicable. No executor invocation or listener start. No actual Shard,
+Chromium, fresh compiler, exact alias or independent Lean qualification.
+All 39 general CLM-R2 conditions remain open. Next: connect the candidate
+evidence assessment to the explicit release evaluation scope while retaining
+separate installation, activation and completion obligations.

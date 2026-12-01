@@ -224,6 +224,23 @@ non-authoritative; the four-phase release evaluator is not invoked here.
 blocked, even if all selected subprocesses exit successfully. `collect`
 remains a diagnostic reader of stopped runs.
 
+## Current candidate evidence assessment
+
+`gesso.assurance.example.claim-candidate-evidence/assess!` is an opt-in
+JVM diagnostic taking the origin checkout, bound run, complete collected
+attempt and ordinary Claim candidate preparation options. It rebinds the
+current checkout before and after evaluation, reconstructs the entire
+attempt, and requires the candidate path, source and complete artifact
+receipt to correspond to the bound run. It uses the original candidate
+preparation checks, including the live induction admission handle, not a
+serialized substitute. A blocked strict execution or unobserved worker
+checkout blocks the combined diagnostic. Both original inventories and
+conditional induction premises remain visible. The result never grants
+candidate admission, a certificate or runtime permission. No installation,
+activation or four-phase release evaluation is performed. This is an
+explicit evidence applicability interface, not a new prerequisite for
+ordinary example startup or authentication of stored observations.
+
 ## Retry and historical job accounting
 
 Retry completion requires both a passed job disposition and every original
