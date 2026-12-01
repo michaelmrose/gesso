@@ -18097,3 +18097,27 @@ executor, physical admission and initialization inputs are still required;
 this is not a demonstration of arbitrary application synthesis or a
 release credential. All 32 O+Q packets and 39 general CLM-R2 conditions
 remain open.
+
+* v3134 — reconcile original Operational packets
+
+Review exact v3133 head 77dd27dde956b00796c0f224a92964071e2f212c,
+indexed tree bf0e8024e0c92b9bab7f5ad83b1e3ef2e861744d. Record all
+32 original O+Q packet IDs, selected evidence and first remaining enforcing
+boundary joins in operational-closure-v3134.md. Reconcile the original
+22 O and 10 Q rows, the source inventory and the independent reviewed
+floor; preserve all twelve groups and their original duties. Distinguish
+historical repaired conflicting replay from the later timed-out rerun,
+actual local witnesses from fixture reports, and partial CI observations
+from completed current qualification. Preserve all five open writer-isolation
+premises. Do not infer release authority from selected diagnostics.
+
+Structural audit: exact equality of the 32 packet IDs and twelve-group
+partition with both source inventories; original v3060 crosswalk contains
+39 distinct general condition IDs. OpenJDK 25.0.2, supplied ordinary
+dev/test classpath: operational-review-test, 3 tests / 243 assertions,
+zero failures/errors, exit 0. No production or test code changes. No new
+managed, browser or physical provider execution in this review. Exact-v3133
+CI observations recorded separately. All 32 packets and 39 general
+CLM-R2 conditions remain open; no accepted new premise or altered historical
+cost. Next: issue the stopped O decision unless current complete evidence
+and the enforcing release boundary permit qualification.
