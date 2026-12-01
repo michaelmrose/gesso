@@ -32,3 +32,45 @@
     (is (= #{:other/job} (:unexpected-jobs (jobs/review! (assoc reports :other/job {})))))
     (is (= :incomplete-or-mismatched (:selected-status (jobs/review! (assoc reports :other/job {})))))
     (is (thrown? clojure.lang.ExceptionInfo (jobs/review! [])))))
+
+(deftest capability-crosswalk-preserves-original-requirements
+  (let [original (:capabilities (operational/describe!))
+        description (jobs/describe!)
+        reports (into {} (map (fn [[id row]] [id (:reports row)])) (:jobs description))
+        complete (jobs/review! reports)
+        rows (:capability-coverage complete)
+        links {:operational/rules #{}
+               :operational/construction #{:operational-job/claim-orders :operational-job/reservation-installed}
+               :operational/authority jobs/required-job-ids
+               :operational/commit-recovery #{:operational-job/claim-orders}
+               :operational/browser #{}
+               :operational/live #{:operational-job/claim-acquisition :operational-job/reservation-installed}
+               :operational/host #{:operational-job/claim-orders :operational-job/reservation-installed}
+               :operational/acceptance jobs/required-job-ids
+               :operational/release #{} :operational/execution #{}
+               :operational/envelope #{} :operational/build #{}}]
+    (is (= original (into {} (map (fn [[id row]] [id (:original row)])) rows)))
+    (is (= links (into {} (map (fn [[id row]] [id (:jobs row)])) rows)))
+    (is (= 32 (count (set (mapcat #(get-in % [:original :packets]) (vals rows))))))
+    (is (= 6 (count (filter #(= :no-selected-job (:status %)) (vals rows)))))
+    (is (= 6 (count (filter #(= :selected-descriptions-matched (:status %)) (vals rows)))))
+    (doseq [[id row] rows]
+      (is (= (:jobs row) (:matched-jobs row)))
+      (is (empty? (:missing-jobs row)))
+      (is (seq (:remaining row)))
+      (is (= :not-performed (:qualification row)))
+      (is (= (get-in description [:capability-inventory id])
+             (dissoc row :matched-jobs :missing-jobs :status :qualification))))
+    (doseq [job jobs/required-job-ids
+            offered [(dissoc reports job) (assoc reports job {:exit-code 0})]
+            [id required] links]
+      (let [row (get-in (jobs/review! offered) [:capability-coverage id])]
+        (is (= (disj required job) (:matched-jobs row)))
+        (is (= (if (contains? required job) #{job} #{}) (:missing-jobs row)))
+        (is (= (cond (empty? required) :no-selected-job
+                     (contains? required job) :incomplete-selected-observations
+                     :else :selected-descriptions-matched) (:status row)))
+        (is (= (get-in rows [id :remaining]) (:remaining row)))))
+    (let [empty-review (jobs/review! {})]
+      (is (every? (comp empty? :matched-jobs) (vals (:capability-coverage empty-review))))
+      (is (= (set (keys original)) (:unqualified-capabilities empty-review))))))

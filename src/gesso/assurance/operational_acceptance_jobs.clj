@@ -12,6 +12,69 @@
   #{:operational-job/claim-orders :operational-job/claim-acquisition
     :operational-job/reservation-installed})
 
+;; Explicit relevance, not a coverage proof. In particular, a job's successful
+;; report cannot establish a capability outside its selected observation contract.
+(def ^:private capability-links
+  {:operational/rules
+   {:jobs #{} :remaining #{:portable-rule-corpus :unsupported-rule-refusal}}
+   :operational/construction
+   {:jobs #{:operational-job/claim-orders :operational-job/reservation-installed}
+    :selected "Original Claim alternatives and Reservation lifecycle correspondence."
+    :remaining #{:complete-supported-construction-inventory :knowledge-dependency-admission}}
+   :operational/authority
+   {:jobs #{:operational-job/claim-orders :operational-job/claim-acquisition :operational-job/reservation-installed}
+    :selected "Mapped Claim transaction observations, retained Reservation rows and reader denials."
+    :remaining #{:complete-writer-exclusion :first-forbidden-effect-refusal :deployment-isolation}}
+   :operational/commit-recovery
+   {:jobs #{:operational-job/claim-orders}
+    :selected "Both committed and aborted competing orders and exact command replays."
+    :remaining #{:response-loss :restart :conflicting-replay :revoked-recovery}}
+   :operational/browser
+   {:jobs #{} :remaining #{:actual-browser-adoption :continuity :obsolete-effect-refusal :reload-recovery}}
+   :operational/live
+   {:jobs #{:operational-job/claim-acquisition :operational-job/reservation-installed}
+    :selected "Authorized SSE and progression-aware fragment observations and reader denials."
+    :remaining #{:complete-mutation-to-intent-coverage :interest-retirement :dom-adoption :interrupted-delivery}}
+   :operational/host
+   {:jobs #{:operational-job/claim-orders :operational-job/reservation-installed}
+    :selected "Owner-local installed writer and retained snapshot observations."
+    :remaining #{:complete-installed-boundary-coverage :failed-activation :cleanup-and-stop-retry}}
+   :operational/acceptance
+   {:jobs required-job-ids
+    :selected "Selected installed behavior of two independently specified applications."
+    :remaining #{:complete-representative-acceptance :actual-browser-acceptance}}
+   :operational/release
+   {:jobs #{} :remaining #{:current-release-decision :generation-compatibility :rollback :retirement}}
+   :operational/execution
+   {:jobs #{} :remaining #{:managed-ygg-dispatch :exact-checkout-and-observer-qualification :complete-execution-denominator}}
+   :operational/envelope
+   {:jobs #{} :remaining #{:bounded-load :fault-recovery :security-envelope :resource-cleanup}}
+   :operational/build
+   {:jobs #{} :remaining #{:fresh-browser-artifact :exact-dependency-basis :reproducible-release-inputs}}})
+
+(defn- capability-inventory! [original jobs]
+  (let [rows (:capabilities original)]
+    (when-not (and (= (set (keys rows)) (set (keys capability-links)))
+                   (every? (fn [{:keys [jobs remaining selected]}]
+                             (and (set? jobs) (set/subset? jobs required-job-ids)
+                                  (seq remaining) (every? keyword? remaining)
+                                  (= (boolean (seq jobs)) (boolean (seq selected)))))
+                           (vals capability-links))
+                   (= (set (keys jobs)) (into #{} (mapcat :jobs) (vals capability-links))))
+      (throw (ex-info "Selected Operational capability crosswalk drift."
+                      {:error/type ::inventory-drift})))
+    (into {} (map (fn [[id row]]
+                    [id (assoc (capability-links id) :original row)])) rows)))
+
+(defn- review-capabilities [inventory matched]
+  (into {} (map (fn [[id {:keys [jobs] :as row}]]
+                  (let [observed (set/intersection jobs matched)]
+                    [id (assoc row :matched-jobs observed :missing-jobs (set/difference jobs observed)
+                               :status (cond (empty? jobs) :no-selected-job
+                                             (= jobs observed) :selected-descriptions-matched
+                                             :else :incomplete-selected-observations)
+                               :qualification :not-performed)]))) inventory))
+
 (defn describe! []
   (let [{:keys [application-id source-fingerprint requirements]}
         (claim/describe! (model/model-source))
@@ -92,6 +155,7 @@
                      :source-fingerprint source-fingerprint
                      :reservation-source-fingerprint (:source-fingerprint reservation-source)
                      :required-capabilities (set (keys (:capabilities original)))
+                     :capability-inventory (capability-inventory! original jobs)
                      :jobs jobs}]
     (when-not (and (= required-job-ids (set (keys jobs)))
                    (= alternatives
@@ -118,7 +182,7 @@
   [offered]
   (when-not (map? offered)
     (throw (ex-info "Expected job-indexed observation reports." {:error/type ::invalid-reports})))
-  (let [{:keys [jobs required-capabilities] :as original} (describe!)
+  (let [{:keys [jobs required-capabilities capability-inventory] :as original} (describe!)
         present (set (keys offered))
         missing (set/difference required-job-ids present)
         unexpected (set/difference present required-job-ids)
@@ -129,5 +193,6 @@
            :missing-jobs missing :unexpected-jobs unexpected :mismatched-jobs mismatched
            :selected-status (if (every? empty? [missing unexpected mismatched])
                               :descriptions-matched :incomplete-or-mismatched)
+           :capability-coverage (review-capabilities capability-inventory matched)
            :unqualified-capabilities required-capabilities
            :qualification :not-performed :authority :none :certificate :not-issued)))

@@ -16947,3 +16947,34 @@ or exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open; no closure credit. Next: relate the selected
 cross-application job evidence to the original Operational capability
 requirements and identify explicit remaining coverage deficits.
+
+* v3101 — crosswalk selected jobs to original Operational capabilities
+
+Preserve the twelve original O capability rows, including their positive,
+negative, limit, boundary, source and 32 historical packet references.
+Bind explicit selected job relevance and remaining gaps into the selected
+job inventory fingerprint. Six groups have selected job links:
+construction, authority, commit/recovery, Live, host and acceptance. Six
+have no selected supplemental job: rules, browser, release, execution,
+envelope and build. These are limits of the supplemental observation
+contracts, not claims that other framework tests or Claim gates are absent.
+For each group independently report matching and missing relevant jobs;
+missing or mismatched job reports do not contribute to any linked group.
+Even all three matching descriptions leave all twelve groups unqualified.
+No original capability requirements, Claim denominator or report contracts
+are weakened. The crosswalk is a diagnostic, not a coverage proof or release
+decision; remaining gap labels are not a new exhaustive obligation count.
+
+Remote parent v3100 161fef5d2f4649306359e557f8ee7dec4f511aca, indexed
+parent tree 8d3fcfa83405ca3e4b6069a2f48d90116de88060 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-acceptance-jobs-test, operational-inventory-test and
+operational-execution-plan-test: 10 tests / 689 assertions, zero failures
+or errors, exit 0. Synthetic report comparisons and receipt inputs test
+crosswalk and run-bound integration; no new physical lifecycle observation
+or managed Shard execution. No fresh browser build, Chromium, full-suite
+or exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open; no closure credit. Next: make the original portable
+rule requirement independently executable and connect its positive and
+negative evidence without substituting selected typed transitions for
+JVM/CLJS rule qualification.
