@@ -16570,3 +16570,37 @@ or exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open; no closure credit. Next: correlate required
 installed writer alternatives and concrete execution observations, and
 retain unobserved writer and route coverage as explicit deficits.
+
+* v3089 — correlate selected installed mappings with retained writer attempts
+
+Recompute all eight original Claim mappings and compare with the exact
+current owner-local mapped admission. Distinguish four write-producing
+alternatives from four read-only replay alternatives. Inspect a stable
+processed retained cut for paired journal and transition-evidence puts;
+check their command binding, declared outcome, catalog/induction/mapping
+and transition identities against the selected mapping, and query each
+provider transaction outcome. In the installed HTTP race, helper-1 accept
+and helper-2 refuse commit; helper-2 accept aborts and does not count as
+committed. Helper-1 refuse and helper-2 accept remain unobserved as commits.
+Fresh host, foreign admission and retired owner leave explicit deficits.
+Mutated real observation controls omit evidence, change mapping identity
+and change the cut between reads; these are observer-seam negatives, not
+physical provider mutations. No raw retained payloads are returned.
+
+The diagnostic does not establish causal binding of historical transactions
+to the current generation, physical refinement, exhaustive writer
+exclusion or actual route dispatch. All four replay alternatives and three
+selected dispatch routes remain unobserved by this diagnostic. No admission
+or release authority is issued. Reservation physical coverage remains open.
+
+Remote parent v3088 b64ec6ff2cd04767442d46790d1c277f3fc40bab, indexed
+parent tree 7f05d8f455f47801e9c28312e00e3c8e093ce0d4 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-writer-inventory-test, operational-installation-inventory-test
+and operational-source-inventory-test: 4 tests / 377 assertions, zero
+failures/errors, exit 0. Actual XTDB/JDK HTTP race with recorded fixture
+artifact; no fresh browser build, Chromium, strict Shard, full-suite or
+exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open. No closure credit. Next: connect selected replay
+and command dispatch observations to the original alternatives without
+crediting unexercised paths or successful process exit alone.
