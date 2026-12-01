@@ -15,6 +15,7 @@
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint]
+            [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.progression :as progression]
             [gesso.live.progression.http :as progression-http]))
 
@@ -221,12 +222,13 @@
                                           :command command :pending-reload history}}
             compared (operational/compare-pending! receipt receipt sample)
             job operational/job-id
-            reports {:browser (operational/required-report) :pending-reload compared}]
+            reports {:browser (operational/required-report) :pending-reload compared
+                     :unresolved-reload (operational/unresolved-required-report)}]
         (is (= 1 (:test @counts)))
         (is (zero? (+ (:fail @counts) (:error @counts))))
         (is (= (operational/pending-required-report) (dissoc compared :artifact :counts)))
         (is (= #{job} (:matched-jobs (jobs/review! {job reports}))))
-        (doseq [bad [(dissoc reports :browser) (dissoc reports :pending-reload)
+        (doseq [bad [(dissoc reports :browser) (dissoc reports :pending-reload) (dissoc reports :unresolved-reload)
                      (assoc-in reports [:pending-reload :host] :jvm)
                      (assoc-in reports [:pending-reload :settled-reload] :unobserved)]]
           (is (= #{job} (:mismatched-jobs (jobs/review! {job bad})))))
@@ -266,3 +268,75 @@
         (is (= 1 (:test @counts)))
         (is (pos? (:pass @counts)))
         (is (zero? (+ (:fail @counts) (:error @counts))))))))
+
+
+(deftest unresolved-recovery-requires-both-independent-histories
+  ;; Actual installed HTTP/provider cuts. The synthetic snapshots below
+  ;; test the comparator only and must never be emitted as browser evidence.
+  (fixture/with-temp-dir
+    (fn [dir]
+      (let [path (fixture/child-path dir "claim.js")
+            _ (spit path "/* opaque recovery HTTP test artifact */")
+            receipt (build/record-generated-artifact!
+                     (entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
+            sample (fn [missing?]
+                     (let [counts (ref t/*initial-report-counters*) events (atom []) facts (atom nil)
+                           _ (binding [t/*report-counters* counts
+                                       recovery/*source-owned-claim-artifact* path
+                                       recovery/*source-owned-claim-unresolved-reload* (when-not missing? :http)
+                                       recovery/*source-owned-claim-missing-reload* (when missing? :http)
+                                       recovery/*source-owned-claim-qualification-events* events
+                                       recovery/*unresolved-reload-facts* facts]
+                               (t/test-vars [#'recovery/source-owned-claim-startup-with-recorded-artifact]))
+                           initial {:target "request-list-l1" :status "open" :helper "unassigned" :active 0 :controls 1}
+                           canonical (if missing? initial (assoc initial :status "claimed" :helper "helper-1" :controls 0))
+                           wire (protocol/command->wire (:command @facts))
+                           history (assoc @facts :settlement (:settlement @facts)
+                                          :held (assoc initial :status "pending" :active 1 :checkpoint wire :notice? true :posts 1 :responses 0)
+                                          :reload (assoc canonical :checkpoint wire :notice? true :posts 1 :responses 0
+                                                                   :http-status 200 :fresh-document? true :asset-statuses [200] :asset-matches? true)
+                                          :final (assoc canonical :checkpoint (when missing? wire) :notice? missing? :posts 2 :responses 1)
+                                          :recovery-response (if missing? {:status 403 :recovery-only "true" :body "Command request not admitted." :cache-control "no-store"}
+                                                                         {:status 200 :recovery-only "true" :body nil :cache-control nil}))]
+                       (is (= 1 (:test @counts)))
+                       (is (zero? (+ (:fail @counts) (:error @counts))))
+                       {:passed? true :facts {:startup {:receipt receipt :counts @counts :events @events} :recovery history}}))
+            committed (sample false) missing (sample true)
+            compare! #(operational/compare-unresolved! receipt receipt %1 %2)
+            report (compare! committed missing)]
+        (is (= (operational/unresolved-required-report) (dissoc report :artifact :counts)))
+        (doseq [bad [(assoc missing :passed? false)
+                     (assoc-in missing [:facts :recovery :reload :checkpoint] nil)
+                     (assoc-in missing [:facts :recovery :final :notice?] false)
+                     (assoc-in missing [:facts :recovery :final :checkpoint] nil)
+                     (assoc-in missing [:facts :recovery :recovery-response :status] 200)
+                     (assoc-in missing [:facts :recovery :recovery-response :cache-control] nil)
+                     (assoc-in missing [:facts :recovery :server-after :history-unchanged?] false)
+                     (assoc-in missing [:facts :recovery :server-before :invocations] [{}])
+                     (assoc-in missing [:facts :recovery :final :posts] 3)
+                     (assoc-in missing [:facts :recovery :reload :asset-matches?] false)
+                     (assoc-in missing [:facts :recovery :recovery-command] (get-in missing [:facts :recovery :command]))]]
+          (is (thrown? clojure.lang.ExceptionInfo (compare! committed bad))))
+        (doseq [bad [(assoc-in committed [:facts :recovery :settlement :outcome] :other)
+                     (assoc-in committed [:facts :recovery :server-before :transactions 0 :committed] false)
+                     (assoc-in committed [:facts :recovery :final :notice?] true)]]
+          (is (thrown? clojure.lang.ExceptionInfo (compare! bad missing))))
+        (is (thrown? clojure.lang.ExceptionInfo (compare! committed nil)))
+        (is (thrown? clojure.lang.ExceptionInfo (compare! committed committed)))))))
+
+
+(deftest deliberate-missing-reload-diagnostics-are-narrow
+  (let [base "http://fixture" url (str base "/operations/request/claim")
+        failure {:url url :method "POST" :failure "net::ERR_ABORTED"}
+        resource {:kind :console-error :type "error" :location url
+                  :text "Failed to load resource: the server responded with a status of 403 (Forbidden)"}
+        send {:kind :console-error :type "error" :location (str base "/claim-assets/htmx.js:1") :text "htmx:sendError"}
+        matches? #(observation/missing-reload-diagnostics-match? base %1 %2)]
+    (is (matches? [] [failure]))
+    (is (matches? [resource send] [failure]))
+    (is (not (matches? [] [])))
+    (is (not (matches? [] [(assoc failure :failure "net::ERR_BLOCKED_BY_ADMINISTRATOR")])))
+    (is (not (matches? [] [failure failure])))
+    (is (not (matches? [(assoc resource :location (str base "/foreign"))] [failure])))
+    (is (not (matches? [(assoc send :kind :web-error)] [failure])))
+    (is (not (matches? [resource resource] [failure])))))

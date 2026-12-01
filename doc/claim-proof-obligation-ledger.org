@@ -17310,3 +17310,43 @@ qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open. Next: add the separate pre-delivery-loss browser reload/recovery
 history and bind both histories into the mandatory Operational comparator
 before moving to the v3111 continuity objective.
+
+* v3111 — require both unresolved Claim browser recovery histories
+
+Extend the explicit installed browser observer to a separate pre-delivery
+loss history. Hold the original POST through the actual browser route,
+observe pending presentation and the original checkpoint, abort without
+forwarding, and reload the document. Require a read-only recovery attempt
+with the original binding and fresh execution identity, generic no-store
+403 and retained checkpoint/notice. Independently check the open request,
+empty assignment and journal sets, unchanged retained history and rows,
+and zero operation invocations. Require the selected aborted POST in the
+browser diagnostics; allow only narrowly identified deliberate-fault
+console entries, never administrative blocking or unrelated exceptions.
+The committed-response-loss history captures the corresponding browser
+snapshots, durable journal and transaction cut before and after recovery.
+Both histories must match their independently observed server cuts and
+the same verified artifact receipt. Require the new paired report in the
+existing mandatory Operational browser job alongside the matrix and
+settled reload. Preserve the unresolved-browser deficits until actual
+qualification. These are selected trusted-observer checks, not universal
+browser refinement or release authority.
+
+Remote parent v3110 d46d5f90ea4d4a7302075c0490a172c9b071327f, indexed
+parent tree 284e085923c2d6237aa1ce064767e5592bff2487 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+claim-browser-observation-test, operational-acceptance-jobs-test and
+operational-execution-plan-test: 16 tests / 979 assertions, zero failures
+or errors, exit 0. Initial run before deliberate-fault diagnostics: 15
+tests / 971 assertions passed. A subsequent syntax error in the new
+diagnostics helper was corrected before the final passing run.
+Actual installed HTTP/provider cuts, synthetic browser comparisons and
+adversarial diagnostics. Direct missing-reload Chromium mode: 1 test /
+118 assertions; unresolved-reload: 1 test / 127 assertions; both zero
+failures, one error, exit 1, ERR_BLOCKED_BY_ADMINISTRATOR at initial
+navigation. Both used the reverified v3110 advanced artifact; no fresh
+build, physical recovery credit, managed Ygg, exact-alias or full-suite
+qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. This finishes the implementation slice deferred from v3110; next:
+focus, selection and scroll continuity through competition and repeated
+authorized Refresh, the original v3111 roadmap objective.

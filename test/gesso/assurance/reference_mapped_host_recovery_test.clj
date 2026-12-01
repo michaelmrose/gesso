@@ -934,6 +934,8 @@
     ["helper-1" "helper-2"]))
 (def ^:dynamic *source-owned-claim-pending* nil)
 (def ^:dynamic *source-owned-claim-unresolved-reload* nil)
+(def ^:dynamic *source-owned-claim-missing-reload* nil)
+(def ^:dynamic *unresolved-reload-facts* nil)
 (def ^:dynamic *source-owned-claim-response-loss* false)
 (def ^:dynamic *source-owned-claim-incompatible-wire* false)
 (def ^:dynamic *source-owned-claim-rollback* false)
@@ -1093,7 +1095,18 @@
       (is (= true (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))))
       (is (= [record] (puts tx :gesso_commands)))
       (is (= [request-row] (puts tx :requests)))
-      (is (= [assignment-row] (puts tx :request_assignments))))))
+      (is (= [assignment-row] (puts tx :request_assignments))))
+    {:invocations @invocations
+     :requests (live-xtdb/q-from node "SELECT * FROM requests")
+     :assignments (live-xtdb/q-from node "SELECT * FROM request_assignments")
+     :journals (live-xtdb/q-from node "SELECT * FROM gesso_commands")
+     :history-statuses [(:status prior) (:status sample)]
+     :history-prefix? (= old (vec (take (count old) history)))
+     :transactions (mapv (fn [tx] {:tx-id (:tx-id tx)
+                                  :committed (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))
+                                  :journals (puts tx :gesso_commands)
+                                  :requests (puts tx :requests)
+                                  :assignments (puts tx :request_assignments)}) txs)}))
 
 (defn- cancel-held-claim-response! [pending response-gate observe!]
   (let [{:keys [projected release]} response-gate]
@@ -1561,7 +1574,9 @@
                         (.getBytes StandardCharsets/UTF_8) ByteArrayInputStream. xml/parse :attrs)
               action (edn/read-string (:data-gesso-live-optimistic attrs))
               command (protocol/command (assoc (select-keys action [:operation :arguments :observed-basis])
-                                         :command-id (:command-id winner) :execution-id (identity/execution-id "boot-claim")))
+                                         :command-id (if *source-owned-claim-missing-reload*
+                                                       (identity/command-id "boot-missing-command") (:command-id winner))
+                                         :execution-id (identity/execution-id "boot-claim")))
               post-wire! (fn [gate principal wire & [async? recovery-only?]]
                       (let [req (.build (cond-> (-> (request (:hx-post attrs) principal)
                                            (.header "fixture-gate" gate)
@@ -1718,6 +1733,42 @@
                                                           current-node prior before action invocations command
                                                           (settlement! {:status (.statusCode response) :body (.body response)}) nil)))
                                  {:rollback-checked? true})
+                             *source-owned-claim-missing-reload*
+                             (let [tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}
+                                   rows (selected-rows node tables)
+                                   check! (fn [c]
+                                            (is (= (select-keys action [:operation :arguments :observed-basis])
+                                                   (select-keys c [:operation :arguments :observed-basis])))
+                                            (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
+                                                  cut {:invocations @invocations
+                                                       :requests (live-xtdb/q-from node "SELECT * FROM requests")
+                                                       :assignments (live-xtdb/q-from node "SELECT * FROM request_assignments")
+                                                       :journals (live-xtdb/q-from node "SELECT * FROM gesso_commands")
+                                                       :history-statuses [(:status prior) (:status sample)]
+                                                       :history-unchanged? (= prior sample)
+                                                       :rows-unchanged? (= rows (selected-rows node tables))}]
+                                              (is (= [] (:invocations cut) (:assignments cut) (:journals cut)))
+                                              (is (= [before] (:requests cut)))
+                                              (is (= [:observed :observed] (:history-statuses cut)))
+                                              (is (:history-unchanged? cut))
+                                              (is (:rows-unchanged? cut))
+                                              cut))
+                                   mode! #(reset! submission-mode :reconcile)
+                                   result (if (= :http *source-owned-claim-missing-reload*)
+                                            (let [pre (check! command)
+                                                  _ (mode!)
+                                                  attempt (assoc command :execution-id (identity/execution-id "missing-recovery"))
+                                                  response (post-wire! "yes" "helper-1" (protocol/command->wire attempt) false true)]
+                                              (is (= 403 (.statusCode response)))
+                                              (is (= "Command request not admitted." (.body response)))
+                                              (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") "")))
+                                              {:command command :recovery-command attempt :server-before pre})
+                                            (*source-owned-claim-missing-reload* base (:artifact-path options) action check! (constantly nil) mode!))
+                                   after (check! (:command result))]
+                               (is (= (:server-before result) after))
+                               (when *unresolved-reload-facts*
+                                 (reset! *unresolved-reload-facts* (assoc result :server-after after)))
+                               {:unresolved-reload-checked? true})
                              *source-owned-claim-unresolved-reload*
                              (let [{:keys [projected release]} response-gate
                                    checked (atom 0)
@@ -1725,8 +1776,9 @@
                                                       (when-not (= true (deref projected 20000 ::timeout))
                                                         (throw (ex-info "Claim did not reach the response barrier." {})))
                                                       (is (not (realized? release)))
-                                                      (check-boot-unresolved-cut! node prior before action invocations c)
-                                                      (swap! checked inc))
+                                                      (let [cut (check-boot-unresolved-cut! node prior before action invocations c)]
+                                                        (swap! checked inc)
+                                                        cut))
                                    release! #(deliver release true)
                                    recover-mode! #(reset! submission-mode :reconcile)
                                    attempt (assoc command :execution-id (identity/execution-id "boot-unresolved-recovery"))
@@ -1750,8 +1802,8 @@
                                             (if (= :http *source-owned-claim-unresolved-reload*)
                                               ;; Exercise the independent server checks without
                                               ;; giving an HTTP client browser-observation credit.
-                                              (let [pending (post! "yes" "helper-1" command true)]
-                                                (check-committed! command)
+                                              (let [pending (post! "yes" "helper-1" command true)
+                                                    cut (check-committed! command)]
                                                 (is (not (.isDone pending)))
                                                 (is (.cancel pending true))
                                                 (let [reloaded (get! "/claim-observer" "helper-1")]
@@ -1762,7 +1814,7 @@
                                                 (recover-mode!)
                                                 (assert-refused! (recover! "no" attempt))
                                                 (let [response (recover! "yes" attempt)]
-                                                  {:command command :recovery-command attempt
+                                                  {:command command :recovery-command attempt :server-before cut
                                                    :settlement (settlement! {:status (.statusCode response) :body (.body response)})}))
                                               (*source-owned-claim-unresolved-reload* base (:artifact-path options) action check-committed! release! recover-mode!))
                                             (finally (release!)))]
@@ -1774,7 +1826,9 @@
                                  (is (= (:execution-id recovery) (:execution-id settled)))
                                  (is (= :already-incorporated (:resolution settled)))
                                  (is (= :request/claimed (:outcome settled))))
-                               (check-boot-unresolved-cut! node prior before action invocations (:command result))
+                               (let [after (check-boot-unresolved-cut! node prior before action invocations (:command result))]
+                                 (when *unresolved-reload-facts*
+                                   (reset! *unresolved-reload-facts* (assoc result :server-after after))))
                                (assoc result :unresolved-reload-checked? true))
                              *source-owned-claim-response-loss*
                              (let [pending (post! "yes" "helper-1" command true)

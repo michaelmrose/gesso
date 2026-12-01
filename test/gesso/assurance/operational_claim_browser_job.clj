@@ -25,7 +25,10 @@
             report (contract/compare! built (verify!) observed)
             pending (browser/run-observation! path "pending-reload")
             held (contract/compare-pending! built (verify!) pending)
-            reports {:browser report :pending-reload held}]
+            committed (browser/run-observation! path "unresolved-reload")
+            missing (browser/run-observation! path "missing-reload")
+            unresolved (contract/compare-unresolved! built (verify!) committed missing)
+            reports {:browser report :pending-reload held :unresolved-reload unresolved}]
         (observation/emit! contract/job-id reports)
         reports)
       (finally
