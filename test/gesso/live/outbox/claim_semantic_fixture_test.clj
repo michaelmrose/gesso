@@ -13,6 +13,8 @@
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.model-publication :as publication]
             [gesso.assurance.observed-correspondence :as correspondence]
+            [gesso.assurance.proof.transition :as abstract]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.assurance.proof.guarded-substitution :as guarded]
             [gesso.assurance.proof.unified-preservation :as unified]
@@ -578,3 +580,33 @@
                  (update-in declarations [accept :document-layout [:requests "r1"]] pop)
                  (assoc-in declarations [accept :document-layout [:requests "r1"] 1] [:prestate :revision])]]
       (is (thrown? clojure.lang.ExceptionInfo (issue (assoc source* :residual-assertion-derivations bad)))))))
+
+(deftest declared-correspondence-requires-complete-captured-observations
+  (let [before (assoc claim/open-state :membership/one true :membership/two true)
+        after (assoc before :request/status :claimed :request/revision 1
+                     :assignment/helper "helper-1" :journal/one :accepted)
+        source {:catalog (claim/catalog)
+                :observations [{:construction (claim/source "helper-1" :accept)
+                                :before before :inputs {} :after after}]}
+        check #(correspondence/check-declared-observations! source)
+        expected (check)
+        primary abstract/observe-transition!
+        secondary independent/observe-transition!
+        captured #(ns-resolve 'gesso.assurance.observed-correspondence %)
+        cases [[(captured 'original-observe) #'abstract/observe-transition!
+                (fn [& args] (dissoc (apply primary args) :bindings-fingerprints))]
+               [(captured 'original-observe) #'abstract/observe-transition!
+                (fn [& args] (assoc (apply primary args) :subject-fingerprint "other"))]
+               [(captured 'original-independent-observe) #'independent/observe-transition!
+                (fn [& args] (assoc (apply secondary args) :proof-status :proved))]
+               [(captured 'original-independent-observe) #'independent/observe-transition!
+                (fn [d b i a] (secondary d (assoc b :membership/two false) i
+                                          (assoc a :membership/two false)))]]]
+    (doseq [[private-var public-var substitute] cases]
+      ;; Deliberately replace both roots to model a defective implementation,
+      ;; rather than merely triggering the existing identity defense.
+      (is (= :observation-source-mismatch
+             (with-redefs-fn {private-var substitute public-var substitute}
+               #(try (check) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))))
+    (is (= expected (check)))
+    (is (= :none (:authority expected)))))

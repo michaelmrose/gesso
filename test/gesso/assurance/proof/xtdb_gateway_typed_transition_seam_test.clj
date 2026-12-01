@@ -12,6 +12,7 @@
             [gesso.live.application-preflight :as application]
             [gesso.live.application-preflight.certified-contract :as certified]
             [gesso.assurance.proof.transition :as transition]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.proof.xtdb-gateway-plan-bound-guarded-prestate-test]
             [xtdb.api :as xt]))
 
@@ -876,3 +877,34 @@
                                 {:input/owner "claimed"} mapping proof-context
                                 invalid)))
             (pr-str label))))))
+
+(deftest captured-observation-defects-refuse-before-physical-submission
+  (let [b (before)
+        primary transition/observe-transition!
+        secondary independent/observe-transition!
+        captured #(ns-resolve 'gesso.assurance.proof.xtdb-gateway-typed-transition-seam %)
+        cases [[(captured 'original-observe) #'transition/observe-transition!
+                (fn [d b i a] (primary d (assoc b :doc/note "other") i
+                                        (assoc a :doc/note "other")))]
+               [(captured 'original-observe) #'transition/observe-transition!
+                (fn [& args] (assoc (apply primary args) :proof-status :proved))]
+               [(captured 'independent-observe) #'independent/observe-transition!
+                (fn [& args] (update (apply secondary args) :frame-fields disj :doc/note))]
+               [(captured 'independent-observe) #'independent/observe-transition!
+                (fn [d b i a] (secondary d (assoc b :doc/note "other") i
+                                          (assoc a :doc/note "other")))]]]
+    (doseq [[private-var public-var substitute] cases]
+      (put! b)
+      (let [prepared (prepare (candidate b))
+            redefs {private-var substitute public-var substitute}]
+        ;; Replacing both captured and public roots simulates a faulty
+        ;; observer while preserving the existing identity guard.
+        (is (= :observation-source-mismatch
+               (with-redefs-fn redefs #(reason (fn [] (prepare (candidate b)))))))
+        (is (= :observation-source-mismatch
+               (with-redefs-fn redefs #(reason (:submit! prepared)))))
+        (is (= b (physical)))
+        (is (= :one-shot-already-attempted (reason (:submit! prepared))))))
+    (put! b)
+    (is (some? ((:submit! (prepare (candidate b))))))
+    (is (= (after b) (physical)))))

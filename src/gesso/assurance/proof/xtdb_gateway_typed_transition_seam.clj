@@ -144,6 +144,19 @@
             independent (try (independent-observe declaration abstract-before inputs abstract-after)
                              (catch Exception _
                                (reject! :invalid-independent-transition-values)))]
+        ;; The captured implementation can return a malformed observation
+        ;; even if the public Var identity has not changed. Validate the
+        ;; original supplied projections before crediting either result.
+        (try
+          (transition/require-original-observation!
+           (:subject-fingerprint description) (:fingerprint description)
+           abstract-before inputs abstract-after observed)
+          (independent/require-original-observation!
+           declaration abstract-before inputs abstract-after independent)
+          (catch clojure.lang.ExceptionInfo e
+            (if (= :observation-source-mismatch (:reason (ex-data e)))
+              (reject! :observation-source-mismatch)
+              (throw e))))
         (when-not (and (= transition/description-type (:type description))
                        (= transition/observation-type (:type observed))
                        (= independent/report-type (:type independent))

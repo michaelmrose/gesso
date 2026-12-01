@@ -18604,3 +18604,35 @@ interpreter soundness or universal proof. All 32 O+Q packets and 39 general
 CLM-R2 conditions remain open. Next: inspect captured observer envelopes
 at the declared-observation correspondence and typed XTDB gateway seams;
 preserve their existing upstream identity checks.
+
+* v3150 — retain complete declared and typed gateway observations
+
+Continue O packet 01 on exact v3149 tree
+9c1c01111749532c21fa25d856f435433deb0a7b. At declared observation
+correspondence and the typed XTDB source relation seam, require both
+original observation envelopes against the original constructed identity
+and supplied values before comparing interpreter results. Retain existing
+captured/public interpreter identity defenses and the physical gateway's
+redacted rejection shape. No new interpreter, writer or authority.
+
+Baseline fault injection: 2 tests / 24 assertions, 16 expected failures,
+zero errors. Four declared observation substitutions escaped rejection;
+four typed gateway substitutions allowed both preparation and actual
+embedded XTDB submission. The tests deliberately replace captured and public
+observer roots together to model malformed implementations rather than
+bypassing the ordinary identity check through a public replacement alone.
+All eight defects now refuse. Gateway refusal leaves the original document
+unchanged and consumes the attempted one-shot permit. Restored valid
+preparation and actual submission remain accepted. Declared comparison
+retains its existing report and divergent observation behavior.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+observed-correspondence-test, proof.xtdb-gateway-typed-transition-seam-test
+and gesso.live.outbox.claim-semantic-fixture-test: 79 tests / 712 assertions,
+zero failures/errors, exit 0. Includes actual embedded XTDB submission.
+Structural observation correspondence does not authenticate either observer,
+prove universal refinement or establish complete deployed writer coverage.
+No fresh browser, managed or whole-suite qualification. All 32 O+Q packets
+and 39 general CLM-R2 conditions remain open. Next: retain original
+observation envelopes in abstract execution induction and bounded history
+construction; examine reference replay/refinement consumers thereafter.

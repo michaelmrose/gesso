@@ -246,9 +246,14 @@
                 (let [id (get-in construction [:subject :id])]
                   (when-not (and (contains? entries id) (= construction (get entries id)))
                     (reject! :observation-not-bound-to-declared-construction [:observations id]))
-                  (let [transition (:transition (original-build construction))
-                        a (original-observe transition before inputs after)
-                        b (original-independent-observe transition before inputs after)
+                  (let [{:keys [transition subject-fingerprint transition-fingerprint]}
+                        (original-build construction)
+                        a (abstract/require-original-observation!
+                           subject-fingerprint transition-fingerprint before inputs after
+                           (original-observe transition before inputs after))
+                        b (independent/require-original-observation!
+                           transition before inputs after
+                           (original-independent-observe transition before inputs after))
                         fields [:guard-holds? :assignments-hold? :frame-holds? :matches?]]
                     (when-not (= (select-keys a fields) (select-keys b fields))
                       (reject! :observation-interpreter-disagreement [:observations id]))
