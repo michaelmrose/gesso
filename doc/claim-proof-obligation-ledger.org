@@ -17266,3 +17266,47 @@ or substitute, managed Ygg, exact-alias or full-suite qualification. All
 32 O+Q packets and 39 general CLM-R2 conditions remain open. Next: complete
 authorized recovery of the original command with fresh execution identity,
 including the still-unresolved branch and mandatory browser comparison.
+
+* v3110 — authorize read-only recovery of retained Claim commands
+
+Extend the selected Claim recovery notice with an explicit recovery control.
+Retain the original checkpoint and allocate a fresh execution for the same
+command envelope. Accept only a correlated, qualifying durable settlement
+from the same-origin request; leave the checkpoint and notice intact on
+refusal, missing settlement, network failure or mismatch. Do not install
+response HTML or automatically repeat the mutation. The recovery-only
+request header restricts the registered resolved adapters: the trusted mode
+selector must independently select reconcile; submit is refused before
+construction. The selected mapped executor is subject to this restriction.
+For explicit recovery, the canonical HTTP handler uses the same generic
+no-store refusal for unresolved, unavailable, incompatible and non-admitted
+mode. Ordinary unknown commitment and unrelated failures still propagate.
+No general claim is made for arbitrary custom executors, principal-bound
+storage or the correctness of a deployment's trusted mode selector.
+
+Extend the held committed-response/reload observer to click the recovery
+control after the fixture independently selects reconcile. Require fresh
+execution identity, original command binding, already-incorporated outcome,
+checkpoint retirement and exactly one durable primary assignment. The HTTP
+control independently exercises admitted recovery, gate refusal, missing
+record and non-admitted mode with unchanged retained history and no extra
+construction. The no-record branch has not yet been exercised through an
+actual browser reload; preserve its required observation and the mandatory
+browser comparator integration as unfinished. This is an incremental
+implementation of the v3110 roadmap item, not its full qualification.
+
+Remote parent v3109 c366bb56fc07e9945256d3233fb52ac6bd61ab4c, indexed
+parent tree 0d137398747397a1621b321d40b774498ea41d1c matched. OpenJDK
+25.0.2, ordinary offline dev/test basis. CLJS/Node optimistic-htmx-test:
+20 tests / 110 assertions, zero failures/errors. Cognitect
+claim-browser-observation-test, claim-view-test, resolved-operation-test
+and operational-acceptance-jobs-test: 25 tests / 950 assertions, zero
+failures/errors, exit 0. Fresh advanced Claim build passed; SHA-256
+486a63705166d0b21182daf2e8664cf8d28e3123ba1449f1be8447b105f5d50c.
+Direct unresolved-reload Chromium mode: 1 test / 127 assertions, zero
+failures, one error, exit 1; ERR_BLOCKED_BY_ADMINISTRATOR on initial
+navigation. No browser credit, managed Ygg, exact-alias or full-suite
+qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. Next: add the separate pre-delivery-loss browser reload/recovery
+history and bind both histories into the mandatory Operational comparator
+before moving to the v3111 continuity objective.

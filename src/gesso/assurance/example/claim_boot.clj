@@ -151,7 +151,10 @@
               (assoc-in (http/html-response [:html [:head [:meta {:charset "utf-8"}] [:title "Claim example"] [:link {:rel "icon" :href "data:,"}]]
                                 [:body (assoc panel 3 node)
                                  [:p {:id "claim-recovery-status" :role "status" :hidden true}
-                                  "Claim outcome not yet confirmed. Recovery required."]
+                                  "Claim outcome not yet confirmed. Recovery required."
+                                  (when (and (true? (may-claim? ctx)) (seq (csrf-for ctx)))
+                                    [:button {:id "claim-recover" :type "button"
+                                              :data-csrf (csrf-for ctx)} "Recover original outcome"])]
                                  [:script {:src "/claim-assets/htmx.js"}]
                                  [:script {:src "/claim-assets/sse.js"}] (ui/live-script {:src "/claim-assets/runtime.js"})]])
                         [:headers "cache-control"] "no-store"))

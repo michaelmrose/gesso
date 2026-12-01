@@ -1562,13 +1562,14 @@
               action (edn/read-string (:data-gesso-live-optimistic attrs))
               command (protocol/command (assoc (select-keys action [:operation :arguments :observed-basis])
                                          :command-id (:command-id winner) :execution-id (identity/execution-id "boot-claim")))
-              post-wire! (fn [gate principal wire & [async?]]
-                      (let [req (.build (-> (request (:hx-post attrs) principal)
+              post-wire! (fn [gate principal wire & [async? recovery-only?]]
+                      (let [req (.build (cond-> (-> (request (:hx-post attrs) principal)
                                            (.header "fixture-gate" gate)
                                            (.header "x-gesso-proving-csrf" "boot-csrf")
                                            (.header "content-type" "application/x-www-form-urlencoded")
                                            (.POST (HttpRequest$BodyPublishers/ofString
-                                                    (codec/form-encode {transport/command-parameter (pr-str wire)})))))]
+                                                    (codec/form-encode {transport/command-parameter (pr-str wire)}))))
+                                           recovery-only? (.header "x-gesso-recovery-only" "true")))]
                         (if async?
                           (.sendAsync client req (HttpResponse$BodyHandlers/ofString))
                           (.send client req (HttpResponse$BodyHandlers/ofString)))))
@@ -1727,6 +1728,24 @@
                                                       (check-boot-unresolved-cut! node prior before action invocations c)
                                                       (swap! checked inc))
                                    release! #(deliver release true)
+                                   recover-mode! #(reset! submission-mode :reconcile)
+                                   attempt (assoc command :execution-id (identity/execution-id "boot-unresolved-recovery"))
+                                   recover! (fn [gate c] (post-wire! gate "helper-1" (protocol/command->wire c) false true))
+                                   assert-refused! (fn [response]
+                                                     (is (= 403 (.statusCode response)))
+                                                     (is (= "Command request not admitted." (.body response)))
+                                                     (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") ""))))
+                                   ;; Independent no-record and disallowed-mode controls before
+                                   ;; original submission. No synthetic settlement on either.
+                                   _ (let [tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}
+                                           rows (selected-rows node tables)]
+                                       (assert-refused! (recover! "yes" attempt))
+                                       (recover-mode!)
+                                       (assert-refused! (recover! "yes" attempt))
+                                       (is (= rows (selected-rows node tables)))
+                                       (is (= prior (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                       (is (empty? @invocations))
+                                       (reset! submission-mode :submit))
                                    result (try
                                             (if (= :http *source-owned-claim-unresolved-reload*)
                                               ;; Exercise the independent server checks without
@@ -1739,11 +1758,22 @@
                                                   (is (= 200 (.statusCode reloaded)))
                                                   (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
                                                   (is (.contains (.body reloaded) "id=\"claim-recovery-status\"")))
-                                                {:command command})
-                                              (*source-owned-claim-unresolved-reload* base (:artifact-path options) action check-committed! release!))
+                                                (release!)
+                                                (recover-mode!)
+                                                (assert-refused! (recover! "no" attempt))
+                                                (let [response (recover! "yes" attempt)]
+                                                  {:command command :recovery-command attempt
+                                                   :settlement (settlement! {:status (.statusCode response) :body (.body response)})}))
+                                              (*source-owned-claim-unresolved-reload* base (:artifact-path options) action check-committed! release! recover-mode!))
                                             (finally (release!)))]
                                (is (= 1 @checked))
-                               (is (nil? (:settlement result)))
+                               (let [{original :command recovery :recovery-command settled :settlement} result]
+                                 (is (= (dissoc original :execution-id) (dissoc recovery :execution-id)))
+                                 (is (not= (:execution-id original) (:execution-id recovery)))
+                                 (is (= (:command-id recovery) (:command-id settled)))
+                                 (is (= (:execution-id recovery) (:execution-id settled)))
+                                 (is (= :already-incorporated (:resolution settled)))
+                                 (is (= :request/claimed (:outcome settled))))
                                (check-boot-unresolved-cut! node prior before action invocations (:command result))
                                (assoc result :unresolved-reload-checked? true))
                              *source-owned-claim-response-loss*

@@ -768,6 +768,7 @@
                  (#{:submit :reconcile} mode)
                  (every? fn? [construct! may-disclose? project!]))
     (reject! :invalid-resolved-execution-options {}))
+  (adapter/require-recovery-mode! ctx mode)
   (require-target-options! options)
   (require-abort-contract! options)
   (require-mapped-admission! options)

@@ -859,3 +859,24 @@
     (is (= "not a command" (.getItem storage slot)))
     (let [bad #js {:getItem (fn [_] (throw (js/Error. "storage blocked")))}]
       (is (some? (thrown #(checkpoint/record-handoff! bad slot c)))))))
+
+
+(deftest recovery-attempt-retains-original-until-exact-fresh-settlement
+  (let [storage (checkpoint-storage) slot "recovery"
+        original (protocol/command (merge (select-keys base-action [:operation :arguments :observed-basis])
+                                          {:command-id command-id :execution-id execution-id}))
+        attempt (checkpoint/recovery-command original)
+        other (checkpoint/recovery-command original)
+        settled (assoc (settlement :confirmed) :execution-id (:execution-id attempt))]
+    (checkpoint/record-handoff! storage slot original)
+    (is (= (dissoc original :execution-id) (dissoc attempt :execution-id)))
+    (is (not= (:execution-id original) (:execution-id attempt) (:execution-id other)))
+    (is (nil? (checkpoint/record-recovery-settlement! storage slot original other settled)))
+    (is (nil? (checkpoint/record-recovery-settlement! storage slot original attempt (settlement :confirmed))))
+    (is (nil? (checkpoint/record-recovery-settlement! storage slot original (assoc attempt :arguments {}) settled)))
+    (is (= original (checkpoint/read-command storage slot)))
+    (is (true? (checkpoint/record-recovery-settlement! storage slot original attempt settled)))
+    (is (nil? (checkpoint/read-command storage slot)))
+    (checkpoint/record-handoff! storage slot other)
+    (is (nil? (checkpoint/record-recovery-settlement! storage slot original attempt settled)))
+    (is (= other (checkpoint/read-command storage slot)))))

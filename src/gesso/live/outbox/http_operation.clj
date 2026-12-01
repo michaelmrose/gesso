@@ -9,6 +9,7 @@
             [gesso.live.outbox.http-route :as route]
             [gesso.live.outbox :as outbox]
             [gesso.live.optimistic.choreo :as choreo]
+            [gesso.live.optimistic.resolved-operation :as adapter]
             [gesso.live.optimistic.server :as server]
             [gesso.live.ui :as ui])
   (:import [java.io ByteArrayOutputStream InputStream PushbackReader StringReader]
@@ -52,12 +53,16 @@
     (server/run-command prepared context command bind-context)
     (catch clojure.lang.ExceptionInfo failure
       (let [{:keys [error/type error/kind error/details]} (ex-data failure)]
-        ;; Both denial classes have the same public response. Neither is a
-        ;; semantic settlement. Unresolved and arbitrary execution failures
-        ;; must escape, since a transaction may already have committed.
+        ;; Explicit read-only recovery has the same generic refusal for
+        ;; missing records, unavailable disclosure and non-admitted mode.
+        ;; Ordinary unknown commitment and arbitrary failures still escape.
         (if (and (= :gesso.live.optimistic.resolved-operation/invalid-adapter type)
-                 (= :resolution-not-settleable kind)
-                 (#{:unavailable :incompatible} (:status details)))
+                 (or (and (= :resolution-not-settleable kind)
+                          (or (#{:unavailable :incompatible} (:status details))
+                              (and (adapter/recovery-only-request? context)
+                                   (= :unresolved (:status details)))))
+                     (and (adapter/recovery-only-request? context)
+                          (= :recovery-mode-not-admitted kind))))
           nil
           (throw failure))))))
 

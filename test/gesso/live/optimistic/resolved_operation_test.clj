@@ -452,3 +452,18 @@
         (is (= 1 @constructs))
         (is (= 1 @submits)))
       (is (= (claimed-request request) (read-row "requests" (:xt/id request)))))))
+
+
+(deftest recovery-only-restricts-independent-mode-before-model-execution
+  (let [env (fake-environment)
+        ctx {:authenticated-principal principal :headers {adapter/recovery-only-header "true"}}
+        execute #(server/run-command (:server env) ctx (:command env))]
+    (reset! (:mode env) :submit)
+    (is (= :recovery-mode-not-admitted (error-kind execute)))
+    (is (zero? (:read @(:calls env))))
+    (is (zero? (:construct @(:calls env))))
+    (reset! (:mode env) :reconcile)
+    (is (= :resolution-not-settleable (error-kind execute)))
+    (is (= 1 (:read @(:calls env))))
+    (is (zero? (:construct @(:calls env))))
+    (is (zero? (:commit @(:calls env))))))

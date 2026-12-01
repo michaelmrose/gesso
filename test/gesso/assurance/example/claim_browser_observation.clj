@@ -203,8 +203,8 @@
 (defn unresolved-reload!
   "Reload the actual document while the original committed response is held.
    Observe the browser's uncertainty independently of the authoritative row.
-   Never submit a recovery request in this observation."
-  [base artifact-path expected-action check-committed! release!]
+   Then explicitly recover through the independently selected server mode."
+  [base artifact-path expected-action check-committed! release! recover-mode!]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
         harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})
         storage-js "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1')"
@@ -256,7 +256,26 @@
                 (is (empty? @responses)))
               ;; The old response cannot supply authority to the new document.
               (release!)
-              {:command command}))))
+              (recover-mode!)
+              (let [recovery-button (.locator page "#claim-recover")]
+                (is (.isVisible recovery-button))
+                (.click recovery-button)
+                (chromium/wait-for-js! page "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1') === null && document.getElementById('claim-recovery-status')?.hidden === true")
+                (is (= 2 (count @posts)))
+                (is (= 1 (count @responses)))
+                (let [^Response response (first @responses)
+                      attempt (protocol/wire->command (edn/read-string (get (codec/form-decode (.postData (.request response))) transport/command-parameter)))
+                      marker (xml/parse (ByteArrayInputStream. (.getBytes (.text response) StandardCharsets/UTF_8)))
+                      settled (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))]
+                  (is (= 200 (.status response)))
+                  (is (= "true" (get (.headers (.request response)) "x-gesso-recovery-only")))
+                  (is (= (dissoc command :execution-id) (dissoc attempt :execution-id)))
+                  (is (not= (:execution-id command) (:execution-id attempt)))
+                  (is (= (:command-id attempt) (:command-id settled)))
+                  (is (= (:execution-id attempt) (:execution-id settled)))
+                  (is (= :already-incorporated (:resolution settled)))
+                  (is (= :request/claimed (:outcome settled)))
+                  {:command command :recovery-command attempt :settlement settled}))))))
       (finally (release!) (chromium/stop! harness)))))
 
 (defn compete! [base artifact-path expected-action & [_host-observer]]

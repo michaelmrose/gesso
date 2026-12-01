@@ -149,6 +149,20 @@
            {:mode mode}))
   mode)
 
+(def recovery-only-header "x-gesso-recovery-only")
+
+(defn recovery-only-request? [ctx]
+  (= "true" (get-in ctx [:headers recovery-only-header])))
+
+(defn require-recovery-mode!
+  "A client may restrict an attempt to read-only recovery, never choose its
+   mode or grant admission. Refuse before construction if the independently
+   selected server mode does not satisfy that restriction."
+  [ctx mode]
+  (when (and (recovery-only-request? ctx) (not= :reconcile mode))
+    (fail! :recovery-mode-not-admitted "Read-only recovery was not admitted." {}))
+  mode)
+
 (defn- require-projection [context status result]
   (when-not (and (map? result)
                  (contains? result :resolution)
@@ -262,7 +276,7 @@
         (with-meta
           (fn execute-resolved! [context]
             (let [binding (require-context operation context)
-                  mode (require-mode (submission-mode! context))
+                  mode (require-recovery-mode! (:ctx context) (require-mode (submission-mode! context)))
                   result (resolved-operation (:ctx context)
                                              {:binding binding :mode mode})]
               (project-resolution! context result project!)))
