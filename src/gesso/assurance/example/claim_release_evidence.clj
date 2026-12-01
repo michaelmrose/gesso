@@ -1,6 +1,6 @@
 (ns gesso.assurance.example.claim-release-evidence
   "Selected release diagnostic for a current candidate and collected profile.
-   Installation may be observed only inside an explicit fenced host probe."
+   Installation and activation require explicit owned host probes."
   (:require [gesso.assurance.example.claim-candidate-evidence :as candidate]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.release.decision :as decision]))
@@ -37,8 +37,8 @@
      :capabilities (:capabilities scope)
      :requirements (zipmap (:requirements scope) (repeat capability))
      :subjects (into {} (map (fn [phase]
-                              [phase (if (and (= :installation phase) installed)
-                                       (str id "/installation/" (:id installed))
+                              [phase (if (and (#{:installation :activation} phase) installed)
+                                       (str id "/" (name phase) "/" (:id installed))
                                        (str id "/" (name phase)))])) decision/phases)
      :gates (into {} (map (fn [[phase rows]]
                             [phase (mapv (fn [[id requirement kind class boundary]]
@@ -57,26 +57,39 @@
        (= (get-in initial [:candidate :artifact]) (get-in installed [:installation :artifact]))
        (= {:ring-status 503 :worker-status :waiting-for-activation :cycles 0} (:fence installed))))
 
-(defn- assess-current! [current! initial observe-installed!]
-  (let [installed (when observe-installed! (observe-installed!))
+(defn- activation-matches? [installed activated]
+  (and (some? installed) (some? activated)
+       (= {:id (:id installed) :worker-ref (:worker-ref installed)
+           :source-id (get-in installed [:installation :source-id])
+           :artifact (get-in installed [:installation :artifact])
+           :http-status 200 :completed-cycle? true}
+          activated)))
+
+(defn- assess-current! [current! initial observe!]
+  (let [{installed :installation activated :activation :as observation} (when observe! (observe!))
         requested (intent (:binding initial) installed)
         claim-id (:claim-id requested)
         subject! (fn [phase]
                    (let [matched? (case phase
                                     :candidate (= initial (current!))
-                                    :installation (if observe-installed!
+                                    :installation (if installed
                                                     (and (installation-matches? initial installed)
-                                                         (= installed (observe-installed!)))
+                                                         (= observation (observe!)))
                                                     (throw (ex-info "Installed release subject not observed." {:phase phase})))
+                                    :activation (if activated
+                                                  (and (activation-matches? installed activated)
+                                                       (= observation (observe!)))
+                                                  (throw (ex-info "Activated release subject not observed." {:phase phase})))
                                     (throw (ex-info "Release subject not observed." {:phase phase})))]
                      (when matched?
                        {:phase phase :claim-id claim-id
                         :subject-id (get-in requested [:subjects phase])})))
         gate! (fn [{:keys [phase gate subject]}]
                 (cond
-                  (not (#{:candidate :installation} phase)) {:status :unavailable}
+                  (not (#{:candidate :installation :activation} phase)) {:status :unavailable}
                   (not= :selected-checks-passed-only (:status initial)) {:status :incomplete}
                   (and (= :installation phase) (not (installation-matches? initial installed))) {:status :incomplete}
+                  (and (= :activation phase) (not (activation-matches? installed activated))) {:status :incomplete}
                   :else {:status :passed :claim-id claim-id :phase phase
                          :gate-id (:id gate) :requirement-id (:requirement gate)
                          :subject-id (:subject-id subject)
@@ -88,10 +101,10 @@
                                   :subject! subject! :run-gate! gate!})]
     {:format :gesso.assurance/claim-release-evidence :version 1
      :candidate-evidence initial :release-evaluation result
-     :installation-evidence installed
+     :installation-evidence installed :activation-evidence activated
      :phase-observers {:candidate :selected-diagnostic
                        :installation (if installed :fenced-installation-probe :unavailable)
-                       :activation :unavailable :completion :unavailable}
+                       :activation (if activated :owned-activation-probe :unavailable) :completion :unavailable}
      :status (:status result) :release-authority :none
      :runtime-effect-permission :none :certificate :not-issued}))
 
@@ -109,6 +122,21 @@
   (let [current! #(candidate/assess! root bound attempt options)
         initial (current!)]
     (if (= :selected-checks-passed-only (:status initial))
-      (assoc (boot/probe-installation! options #(assess-current! current! initial %))
+      (assoc (boot/probe-installation! options
+                                       (fn [observe!] (assess-current! current! initial
+                                                                     (fn [] {:installation (observe!)}))))
              :probe-lifecycle :retired-before-activation)
+      (assess-current! current! initial nil))))
+
+
+(defn assess-activation!
+  "Explicit owned installation and activation diagnostic. Use a dedicated
+   store; no completion is observed and the host is retired before return.
+   No release authority is issued."
+  [root bound attempt options]
+  (let [current! #(candidate/assess! root bound attempt options)
+        initial (current!)]
+    (if (= :selected-checks-passed-only (:status initial))
+      (assoc (boot/probe-activation! options #(assess-current! current! initial %))
+             :probe-lifecycle :retired-after-activation)
       (assess-current! current! initial nil))))

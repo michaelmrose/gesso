@@ -16372,3 +16372,36 @@ Chromium, exact alias or independent Lean qualification. All 39 general
 CLM-R2 conditions remain open. Next: observe the actual activated Claim
 boundary in a separately explicit, owned diagnostic execution, retaining
 installation and completion independence.
+
+* v3082 — observe owner-activated Claim subject
+
+Add an explicit owned activation diagnostic using the original Claim host
+startup and its pre-traffic inspection. Retain the fenced installation
+snapshot with the actual managed lifecycle reference. After ordinary owner
+activation, require a completed worker cycle, current installed handler,
+writer generation, durable publication and initialization correspondence,
+and actual HTTP 200 runtime bytes matching the selected artifact receipt.
+Use a bounded worker wait and HTTP timeout. Bind installation and activation
+subjects to the same probe identity and reobserve while the owner remains
+live. The retained pre-traffic fence is not a current fence claim. The
+lexical observer expires before normal owner cleanup; cleanup failure does
+not return a successful diagnostic and retains a stop retry. A blocked
+candidate starts no probe. Explicit activation admits traffic and runs
+worker effects; use a dedicated diagnostic store. Completion remains
+unobserved, with both original gates retained. No release credential or
+runtime effect permission is issued; ordinary startup remains unchanged.
+
+Remote parent v3081 1f45662f90373ec42ebb447e681368b37af11d2e, indexed
+parent tree 5a9456e5f7cf8313eef0da6bc0af9ca5b17eae63; all five changed
+v3081 parent blobs matched. OpenJDK 25.0.2, Pacific TZ, ordinary offline
+dev/test basis. Cognitect claim-candidate-evidence-test, claim-candidate-test
+and release decision-test: 22 tests / 764 assertions, zero failures/errors,
+exit 0. Actual fenced-to-activated host, worker and HTTP artifact observed;
+blocked candidate, expired activation observer and independent completion
+blocker tested. Adjacent source-owned-claim-startup-with-recorded-artifact
+var: 1 test / 136 assertions, zero failures/errors, exit 0, direct clojure.test
+runner. Positive aggregate profile observations remain synthetic. No actual
+Shard, fresh Chromium/compiler, exact alias or independent Lean qualification.
+All 39 general CLM-R2 conditions remain open. Next: observe selected
+completion behavior and forbidden-effect refusal at the same activated
+Claim owner, without issuing a release credential or claiming R5.1 closure.

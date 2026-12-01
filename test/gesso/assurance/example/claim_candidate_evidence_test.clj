@@ -70,6 +70,7 @@
        ;; A blocked candidate cannot start an installation probe, even with
        ;; intentionally invalid host options.
        (is (= release-blocked (release-evidence/assess-installation! root r blocked options)))
+       (is (= release-blocked (release-evidence/assess-activation! root r blocked options)))
        (is (= :incomplete (get-in release-blocked [:release-evaluation :decisions :candidate :rows :release-check/current-profile-candidate :status])))
        (is (= :not-examined (get-in release-blocked [:release-evaluation :decisions :installation :status])))
        (is (= :strict-execution-blocked (get-in d [:blockers :profile])))
@@ -114,6 +115,27 @@
                                    (fn [observe!] (reset! escaped observe!) (observe!)))]
                     (is (not= (:id observed) (get-in installed [:installation-evidence :id])))
                     (is (= :installation-probe-expired
+                           (try (@escaped) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))
+                  (let [active (release-evidence/assess-activation! root r positive host-options)
+                        active-report (:release-evaluation active)
+                        installation (:installation-evidence active)
+                        activation (:activation-evidence active)]
+                    (is (= :blocked (:status active)))
+                    (is (= :retired-after-activation (:probe-lifecycle active)))
+                    (is (= :checks-passed-only (get-in active-report [:decisions :installation :status])
+                           (get-in active-report [:decisions :activation :status])))
+                    (is (= :subject-unavailable (get-in active-report [:decisions :completion :blockers :subject])))
+                    (is (= (:id installation) (:id activation)))
+                    (is (= (:worker-ref installation) (:worker-ref activation)))
+                    (is (= (:artifact receipt) (:artifact activation)))
+                    (is (= 200 (:http-status activation)))
+                    (is (true? (:completed-cycle? activation)))
+                    (is (= :none (:release-authority active) (:runtime-effect-permission active)))
+                    (is (= :not-issued (:activation-eligibility active-report) (:completion-claim active-report))))
+                  (let [escaped (atom nil)]
+                    (boot/probe-activation! host-options
+                      (fn [observe!] (reset! escaped observe!) (observe!)))
+                    (is (= :activation-probe-expired
                            (try (@escaped) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))
                   (is (thrown? clojure.lang.ExceptionInfo
                                (release-evidence/assess-installation! root r positive

@@ -21,7 +21,10 @@
             [gesso.live.outbox.writer-policy :as writer-policy]
             [gesso.live.ui :as ui]
             [gesso.model.inductive-plan :as induction])
-  (:import [java.nio.charset StandardCharsets]
+  (:import [java.net URI]
+           [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
+           [java.time Duration]
+           [java.nio.charset StandardCharsets]
            [java.nio.file Files]
            [java.security MessageDigest]
            [java.util HexFormat]))
@@ -281,6 +284,7 @@
                                                                             (zero? (:cycles worker))
                                                                             (false? (:in-cycle? worker))) :installation-not-fenced)
                                                              {:id id :candidate-report report :browser-receipt receipt
+                                                              :worker-ref (str (lifecycle/lifecycle-reference (get system managed/handle-key)))
                                                               :source-fingerprint (get-in prepared [:original :source-fingerprint])
                                                               :installation (inspect-installation! system)
                                                               :fence {:ring-status ring-status :worker-status (:status worker)
@@ -296,12 +300,13 @@
                 :assembled-fragments {:resolve-id resolve-id}
                 :assembled-sse {:resolve-id resolve-id :session-authorized? may-read? :sse-options {:keepalive-ms 50} :max-connections 6}}
         system (host/start! assembly delegate config)]
-    {:system system :assembly assembly :browser-receipt receipt :candidate-report report
+    (cond-> {:system system :assembly assembly :browser-receipt receipt :candidate-report report
      :installation (merge @observed {:source-fingerprint (get-in prepared [:original :source-fingerprint])
                     :operation-summary (application/operation-summary (:operation-acquisition-assembly assembly))
                     :activation :checked-before-request-admission
                     :writer :matched-current-owned-generation :initializer :matched-durable-marker
-                    :authority :none :certificate :not-issued})}))
+                    :authority :none :certificate :not-issued})}
+      inspect! (assoc :inspect-current-installation! #(inspect-installation! system)))))
 
 (defn start!
   "Start the selected Biff-owned Claim host using trusted deployment inputs."
@@ -330,3 +335,71 @@
         (if (identical? stop error) @result (throw error))))))
 
 (defn stop! [running] (host/stop! (:system running)))
+
+
+(defn- await-activated-worker! [worker]
+  (let [deadline (+ (System/nanoTime) 10000000000)]
+    (loop []
+      (let [{:keys [status cycles stop-requested?] :as observed} (lifecycle/status worker)]
+        (cond
+          (and (#{:running :idle} status) (pos? cycles) (false? stop-requested?)) observed
+          (or (not (#{:starting :waiting-for-activation :running :idle} status))
+              stop-requested? (>= (System/nanoTime) deadline))
+          (require! false :activated-worker-not-observed)
+          :else (do (Thread/sleep 10) (recur)))))))
+
+(defn probe-activation!
+  "Opt-in diagnostic on a dedicated store. Capture the fenced installation,
+   let the normal host owner activate that same system, and inspect its
+   actual HTTP asset and completed worker cycle. The observer expires before
+   owner cleanup; no running host or activation credential is returned.
+   This starts a real worker and may leave durable initialization effects."
+  [options inspect!]
+  (require! (fn? inspect!) :invalid-activation-probe)
+  (let [fenced (atom nil)
+        running (start-owned! options (fn [observe!] (reset! fenced (observe!))))
+        system (:system running)
+        worker (get system managed/handle-key)
+        installed @fenced
+        active? (atom true)
+        lock (Object.)]
+    (try
+      (require! (and installed
+                     (= (:worker-ref installed) (str (lifecycle/lifecycle-reference worker)))
+                     (= (:candidate-report installed) (:candidate-report running))
+                     (= (:browser-receipt installed) (:browser-receipt running)))
+                :activation-installation-mismatch)
+      (await-activated-worker! worker)
+      (with-open [client (HttpClient/newHttpClient)]
+        (let [observe! (fn []
+                         (locking lock
+                           (require! @active? :activation-probe-expired)
+                           (let [current ((:inspect-current-installation! running))
+                                 response (.send client
+                                                 (-> (HttpRequest/newBuilder
+                                                      (URI/create (str (get-in system [host/listener-key :base-url])
+                                                                       "/claim-assets/runtime.js")))
+                                                     (.timeout (Duration/ofSeconds 10)) .GET .build)
+                                                 (HttpResponse$BodyHandlers/ofByteArray))
+                                 actual (descriptor (.body response))
+                                 state (lifecycle/status worker)]
+                             (require! (and (= current (:installation installed))
+                                            (= 200 (.statusCode response))
+                                            (= actual (get-in installed [:browser-receipt :artifact]))
+                                            (= (:source-id current) (:source-id state))
+                                            (#{:running :idle} (:status state))
+                                            (pos? (:cycles state))
+                                            (false? (:stop-requested? state)))
+                                       :activation-observation-mismatch)
+                             {:installation installed
+                              :activation {:id (:id installed) :worker-ref (:worker-ref installed)
+                                           :source-id (:source-id current)
+                                           :artifact actual :http-status (.statusCode response)
+                                           :completed-cycle? true}})))]
+          (try (inspect! observe!)
+               (finally (locking lock (reset! active? false))))))
+      (finally
+        (try (stop! running)
+             (catch Throwable error
+               (throw (ex-info "Claim activation probe cleanup is blocked."
+                               {:cleanup/stop! #(stop! running)} error))))))))

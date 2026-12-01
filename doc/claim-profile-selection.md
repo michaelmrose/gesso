@@ -265,6 +265,18 @@ candidate never starts a probe. Initialization may have durable effects on the
 supplied store; choose a dedicated diagnostic store. Even a matching installation
 stops at activation, and the completion phase remains unexamined. The returned
 installation evidence is historical after retirement, not a current running subject.
+The explicit `assess-activation!` diagnostic captures that same fenced
+installation, permits normal owner activation, then observes the actual
+listener returning the bound runtime bytes and the same managed lifecycle
+having completed a worker cycle. It rechecks installed correspondence and
+live activation evidence while the lexical observer is valid. Installation
+and activation IDs bind the same probe identity; the pre-activation fence
+is a retained observation, not a claim that the active host is still fenced.
+The completion subject remains unavailable, including both completion gates.
+The owner retires the host before returning the diagnostic; the observer
+expires and any cleanup failure prevents successful return. Use a dedicated
+store: unlike the fenced installation probe, this probe starts a real worker
+and admits traffic through the selected listener during its lifetime.
 No runtime effect permission or release credential is issued, and ordinary startup
 is unchanged. This selected scope is not the complete R5.1 release denominator.
 
