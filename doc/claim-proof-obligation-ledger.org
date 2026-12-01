@@ -16604,3 +16604,35 @@ exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open. No closure credit. Next: connect selected replay
 and command dispatch observations to the original alternatives without
 crediting unexercised paths or successful process exit alone.
+
+* v3090 — correlate selected HTTP replays with original alternatives
+
+Derive the four read-only alternatives from the original Claim catalog.
+Compare trusted serial same-host HTTP observations against the source
+fingerprint, original invocation and durable binding, declared outcome,
+new execution identity, exact replay projection, settlement and unchanged
+retained history and command record. Read the actual HTTP method and path.
+The installed race followed by winner submit replay and loser reconcile
+replay matches helper-1 replay-accepted and helper-2 replay-rejected; both
+return HTTP 200 without another observed construction or retained write.
+Actual denied replay returns 403 and earns no coverage. Omitted, altered
+and duplicate observations fail comparison. The other two alternatives and
+fragment/SSE dispatch remain unobserved by this diagnostic. The samples
+rely on a trusted observer, not authenticated evidence, generation
+correspondence, complete provider-call exclusion or physical refinement.
+No authority or certificate is issued. The fixture captures the observation
+switch lexically across HTTP threads and waits for publication to settle;
+its shorter worker poll applies only to the selected replay observer lane.
+
+Remote parent v3089 8c1fb9df855701c46e4cb3e517220b661d0a98c2, indexed
+parent tree 15145b82deea4378776b5d8b99f93f01f266c73d matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Initial run failed
+seven comparisons because the HTTP thread did not inherit the observer
+binding; corrected the capture and reran. Final Cognitect
+operational-replay-inventory-test, operational-writer-inventory-test,
+operational-installation-inventory-test and operational-source-inventory-test:
+5 tests / 570 assertions, zero failures/errors, exit 0. Actual XTDB/JDK HTTP
+with recorded fixture artifact; no fresh browser build, Chromium, strict
+Shard, full-suite or exact-alias qualification. All 32 O+Q packets and 39
+CLM-R2 conditions remain open; no closure credit. Next: correlate selected
+fragment and SSE dispatch, authorization and acquisition observations.

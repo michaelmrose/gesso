@@ -934,6 +934,7 @@
 (def ^:dynamic *source-owned-claim-retirement* false)
 (def ^:dynamic *source-owned-claim-advisory* false)
 (def ^:dynamic *command-control-facts* nil)
+(def ^:dynamic *source-owned-claim-replay-observer* nil)
 
 (defn- observe-command-facts! [node prior after action invocations commands settlements puts journal-txs]
   (when *command-control-facts*
@@ -1411,7 +1412,7 @@
                           :report (:candidate-report error) :reason (:error/kind error)
                           :provider-starts @starts}))))))
 
-(defn- check-source-owned-boot! [options winner before invocations pending-gate submission-mode response-gate]
+(defn- check-source-owned-boot! [options winner before invocations pending-gate submission-mode response-gate projection-observations]
   (when *source-owned-claim-release-events* (check-broken-candidate! options))
   (let [root (Files/createTempDirectory "gesso-miswired-claim-" (make-array FileAttribute 0))]
     (try
@@ -1620,7 +1621,14 @@
                               (*source-owned-claim-compete* base (:artifact-path options) action
                                 {:subscription-count #(-> system :gesso.live/system :source live-source/stats :subscription-count)
                                  :await-worker-ack! #(await-worker-state! worker (fn [s] (pos? (:total-dispatch-accepted s))))}))]
-                (check-boot-race! node prior before action invocations results))
+                (check-boot-race! node prior before action invocations results)
+                (when *source-owned-claim-replay-observer*
+                  (await-worker-state! worker #(and (= :idle (:status %)) (pos? (:total-dispatch-accepted %))))
+                  (*source-owned-claim-replay-observer*
+                   {:node node :source-fingerprint (:source-fingerprint install)
+                    :commands (mapv :command results) :invocations invocations
+                    :projections projection-observations :submission-mode submission-mode
+                    :post! post! :settlement! settlement!})))
               (let [result (cond
                              *source-owned-claim-retirement*
                              (do (retirement/exercise! running options (post! "yes" "helper-1" command true)
@@ -1759,6 +1767,7 @@
         boot-invocations (atom [])
         reader-revoked? (atom false)
         boot-race? (and boot-artifact *source-owned-claim-compete*)
+        replay-observer? (boolean *source-owned-claim-replay-observer*)
         pending-gate (when (and boot-artifact *source-owned-claim-pending*)
                        {:prepared (promise) :release (promise)})
         response-gate (when (and boot-artifact *source-owned-claim-response-loss*)
@@ -1823,7 +1832,7 @@
                                                 {:required-post-state-values v :allowed-post-state-values v}))
               :outcome-contract! (fn [_ b] {:expected-outcome (accepted (actor b))})
               :project! (fn [{:keys [ctx command-id execution-id]} result]
-                          (when (or response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery?)
+                          (when (or replay-observer? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery?)
                             (swap! projection-observations conj {:command-id command-id :execution-id execution-id
                                                                  :status (:status result) :outcome (:outcome result)}))
                           (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ? AND a._id = ?" "r1" "primary-r1"])]
@@ -1972,8 +1981,8 @@
                                     ((get-in host-config [:assembled-operations :authorize-request?]) %))
           :mapped-source mapped-source :admission admit :initializer seed :xtdb-config config
           :source-id source-id :worker-options (cond-> (:worker-options host-config)
-                                               *source-owned-claim-advisory* (assoc :poll-ms 5000))
-          :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before boot-invocations pending-gate submission-mode response-gate)
+                                               (or *source-owned-claim-advisory* replay-observer?) (assoc :poll-ms 5000))
+          :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before boot-invocations pending-gate submission-mode response-gate projection-observations)
         (fixture/with-surfaced-application
         {:operations assembled-operations :route-capabilities (fixture/route-capabilities assembled-operations)
          :rendered-surfaces {:board surface} :principal-fn principal-fn}
