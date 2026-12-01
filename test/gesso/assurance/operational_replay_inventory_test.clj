@@ -1,6 +1,10 @@
 (ns gesso.assurance.operational-replay-inventory-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.set :as set]
+            [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-replay-inventory :as inventory]
+            [gesso.assurance.operational-writer-inventory :as writer]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.live.outbox.host :as host]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.choreo.identity :as identity]
@@ -76,3 +80,61 @@
           (is (empty? (:observed-read-only r)))
           (is (empty? (:observed-dispatch r)))))
       (is (= #{0 1} (:unmatched-sample-indices (inventory/compare-replays! [a a])))))))
+
+
+(defn- observe-order! [mode winning-helper losing-helper]
+  (let [start host/start! stop boot/stop! owner (atom nil) report (atom nil) samples (atom nil)]
+    (binding [fixture/*source-owned-claim-compete* mode
+              fixture/*source-owned-claim-replay-observer*
+              (fn [{:keys [commands submission-mode] :as ctx}]
+                (let [[winner loser] commands
+                      attempt (fn [original helper mode suffix]
+                                (reset! submission-mode mode)
+                                (sample! ctx original
+                                         (assoc original :execution-id
+                                                (identity/execution-id (str helper "-" suffix)))
+                                         helper "yes"))]
+                  (reset! samples [(attempt winner winning-helper :submit "accepted")
+                                   (attempt loser losing-helper :reconcile "rejected")])))]
+      (with-redefs [host/start! (fn [assembly delegate config]
+                                 (let [system (start assembly delegate config)]
+                                   (reset! owner [system assembly delegate (get-in config [:mapped-writer-policy :admission])])
+                                   system))
+                    boot/stop! (fn [running]
+                                 (try
+                                   (when (identical? (:system running) (first @owner))
+                                     (reset! report (apply writer/observe-claim! @owner)))
+                                   (finally (stop running))))]
+        (fixture/check-source-owned-claim-startup-with-recorded-artifact!)))
+    {:writer @report :replay (inventory/compare-replays! @samples)}))
+
+(deftest complementary-installed-orders
+  (let [first-order (observe-order! :http "helper-1" "helper-2")
+        second-order (observe-order! :http-reversed "helper-2" "helper-1")
+        [w1 w2] (mapv :writer [first-order second-order])
+        [r1 r2] (mapv :replay [first-order second-order])
+        committed-1 #{:fixture.claim.helper-1/accept :fixture.claim.helper-2/refuse}
+        committed-2 #{:fixture.claim.helper-2/accept :fixture.claim.helper-1/refuse}
+        replay-1 #{accepted rejected}]
+    (doseq [[w r commits replays aborted] [[w1 r1 committed-1 replay-1 :fixture.claim.helper-2/accept]
+                                          [w2 r2 committed-2 remaining :fixture.claim.helper-1/accept]]]
+      (is (= :observed (:retained-cut w)))
+      (is (= commits (:committed-alternatives w)))
+      (is (= #{aborted} (:aborted-alternatives w)))
+      (is (= [true false true] (mapv :committed (:transactions w))))
+      (is (empty? (:unmatched-transactions w)))
+      (is (= replays (:observed-read-only r)))
+      (is (empty? (:unmatched-sample-indices r)))
+      (is (= #{route} (:observed-dispatch r)))
+      (is (= :none (:authority w) (:authority r)))
+      (is (= :not-established (:generation-correspondence w) (:generation-correspondence r))))
+    ;; Keep the two histories separate: the same tx IDs or command IDs in
+    ;; independent stores are not interchangeable evidence.
+    (is (= (:required-writers w1) (:required-writers w2) (set/union committed-1 committed-2)))
+    (is (= (:required-read-only r1) (:required-read-only r2) (set/union replay-1 remaining)))
+    (is (= committed-2 (:missing-committed-alternatives w1)))
+    (is (= committed-1 (:missing-committed-alternatives w2)))
+    (is (= remaining (:unobserved-read-only r1)))
+    (is (= replay-1 (:unobserved-read-only r2)))
+    (is (= (:source-fingerprint w1) (:source-fingerprint w2)
+           (:source-fingerprint r1) (:source-fingerprint r2)))))

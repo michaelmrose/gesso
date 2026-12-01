@@ -927,6 +927,11 @@
 (def ^:dynamic *source-owned-claim-browser-observer* nil)
 (def ^:dynamic *source-owned-claim-browser-submit* nil)
 (def ^:dynamic *source-owned-claim-compete* nil)
+
+(defn- race-helpers []
+  (if (= :http-reversed *source-owned-claim-compete*)
+    ["helper-2" "helper-1"]
+    ["helper-1" "helper-2"]))
 (def ^:dynamic *source-owned-claim-pending* nil)
 (def ^:dynamic *source-owned-claim-response-loss* false)
 (def ^:dynamic *source-owned-claim-incompatible-wire* false)
@@ -968,18 +973,19 @@
     (throw (ex-info "Claim did not reach the held preparation boundary." {}))))
 
 (defn- check-boot-race! [node prior before action invocations results]
-  (let [[winner loser] (mapv :command results)
+  (let [[winning-helper losing-helper] (race-helpers)
+        [winner loser] (mapv :command results)
         settlements (mapv :settlement results)
         binding (fn [c helper] (resolution/require-binding
                                (assoc (select-keys c [:command-id :operation :arguments])
                                       :principal (identity/principal helper))))
-        bindings [(binding winner "helper-1") (binding loser "helper-2")]
-        accepted {:outcome :request/claimed :helper "helper-1"}
+        bindings [(binding winner winning-helper) (binding loser losing-helper)]
+        accepted {:outcome :request/claimed :helper winning-helper}
         refused {:outcome :request/not-claimable :reason :already-claimed}
         records [(resolution/command-record (first bindings) accepted "t1")
                  (resolution/command-record (second bindings) refused "t2")]
         request-row (assoc before :status :claimed :revision 1 :updated-at "t1")
-        assignment-row {:xt/id "primary-r1" :request-id "r1" :helper "helper-1"
+        assignment-row {:xt/id "primary-r1" :request-id "r1" :helper winning-helper
                         :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}
         after (coverage/observe-local-processed-retained-replay-inputs! node)
         old (:replay-inputs prior) history (:replay-inputs after)
@@ -997,7 +1003,7 @@
       (is (some #{(assoc b :execution-id (:execution-id c) :observed-basis (:observed-basis c))} @invocations))
       (is (= (:command-id c) (:command-id settled)))
       (is (= (:execution-id (or (:recovery-command result) c)) (:execution-id settled)))
-      (is (= {:status :claimed :helper "helper-1"} (get-in settled [:authoritative :projection]))))
+      (is (= {:status :claimed :helper winning-helper} (get-in settled [:authoritative :projection]))))
     (is (= [:confirmed :rejected] (mapv :resolution settlements)))
     (is (= [:request/claimed :request/not-claimable] (mapv :outcome settlements)))
     (is (= (set records) (set (live-xtdb/q-from node "SELECT * FROM gesso_commands"))))
@@ -1008,10 +1014,10 @@
     (is (= 3 (count journal-txs)))
     (is (= [true false true]
            (mapv #(-> (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id %)]) first :committed) journal-txs)))
-    (is (= [(first records) (resolution/command-record (second bindings) {:outcome :request/claimed :helper "helper-2"} "t1") (second records)]
+    (is (= [(first records) (resolution/command-record (second bindings) {:outcome :request/claimed :helper losing-helper} "t1") (second records)]
            (mapv #(first (puts % :gesso_commands)) journal-txs)))
     (is (= [[request-row] [request-row] []] (mapv #(puts % :requests) journal-txs)))
-    (is (= [[assignment-row] [(assoc assignment-row :helper "helper-2")] []] (mapv #(puts % :request_assignments) journal-txs)))))
+    (is (= [[assignment-row] [(assoc assignment-row :helper losing-helper)] []] (mapv #(puts % :request_assignments) journal-txs)))))
 
 (defn- check-boot-claim-correlation! [node prior before expected-action invocations command settled recovery-command & [retained-before-activation]]
   (let [binding (resolution/require-binding
@@ -1441,6 +1447,8 @@
                           :provider-starts @starts}))))))
 
 (defn- check-source-owned-boot! [options winner before invocations pending-gate submission-mode response-gate projection-observations]
+  (when (and (= :http-reversed *source-owned-claim-compete*) *source-owned-claim-response-loss*)
+    (throw (ex-info "Reversed race does not support the response-loss fixture." {})))
   (when *source-owned-claim-release-events* (check-broken-candidate! options))
   (let [root (Files/createTempDirectory "gesso-miswired-claim-" (make-array FileAttribute 0))]
     (try
@@ -1492,7 +1500,8 @@
                                                (.timeout (Duration/ofSeconds 30))
                                                (.header "fixture-principal" principal)))
               get! (fn [path principal] (.send client (.build (request path principal)) (HttpResponse$BodyHandlers/ofString)))
-              helper (get! "/claim-observer" "helper-1")
+              [page-helper _] (race-helpers)
+              helper (get! "/claim-observer" page-helper)
               initial (atom [])
               reader (if (= :late-interest *source-owned-claim-advisory*)
                        (let [original frontier/q-with-basis!]
@@ -1568,7 +1577,7 @@
                                    :route (:hx-post attrs) :activation (:activation install)
                                    :http-statuses (mapv #(.statusCode %) [helper reader js])
                                    :worker-cycles (:cycles (lifecycle/status worker))}))
-          (let [helper-fragment (get! "/fragments/request-list?scope=l1" "helper-1")
+          (let [helper-fragment (get! "/fragments/request-list?scope=l1" page-helper)
                 reader-fragment (get! "/fragments/request-list?scope=l1" "reader")]
             (is (= 200 (.statusCode helper-fragment) (.statusCode reader-fragment)))
             (is (.contains (.body helper-fragment) "id=\"claim-request\""))
@@ -1583,7 +1592,7 @@
           (let [tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}
                 before-denial (when *source-owned-claim-release-events* (selected-rows node tables))
                 calls @invocations
-                response (post! "no" "helper-1" command)]
+                response (post! "no" page-helper command)]
             (is (= 403 (.statusCode response)))
             (when *source-owned-claim-release-events*
               (release-event! {:case :valid :boundary :operation-refusal
@@ -1599,8 +1608,9 @@
                                  {:command c :http-status (.statusCode response)
                                   :settlement (settlement! {:status (.statusCode response) :body (.body response)})}))]
             (if *source-owned-claim-compete*
-              (let [results (if (= :http *source-owned-claim-compete*)
-                              (let [other (get! "/claim-observer" "helper-2")
+              (let [[winning-helper losing-helper] (race-helpers)
+                    results (if (#{:http :http-reversed} *source-owned-claim-compete*)
+                              (let [other (get! "/claim-observer" losing-helper)
                                     other-action (-> (re-find #"<button\b[^>]*id=\"claim-request\"[^>]*>.*?</button>" (.body other))
                                                      (.getBytes StandardCharsets/UTF_8) ByteArrayInputStream. xml/parse :attrs
                                                      :data-gesso-live-optimistic edn/read-string)
@@ -1609,7 +1619,7 @@
                                                                       :execution-id (identity/execution-id "boot-competitor-execution")))
                                     _ (is (= 200 (.statusCode other)))
                                     _ (is (= action other-action))
-                                    a (future (submit-http! "helper-1" command))]
+                                    a (future (submit-http! winning-helper command))]
                                 (if (= :loser *source-owned-claim-response-loss*)
                                   (let [pending (post! "yes" "helper-2" other-command true)
                                         tables #{:requests :request_assignments :gesso_commands}
@@ -1644,7 +1654,7 @@
                                       (is (= committed (coverage/observe-local-processed-retained-replay-inputs! node)))
                                       (is (= 2 (count @invocations)))
                                       [winning (assoc result :command other-command :recovery-command recovery-command)]))
-                                  (let [b (future (submit-http! "helper-2" other-command))]
+                                  (let [b (future (submit-http! losing-helper other-command))]
                                     [@a @b])))
                               (*source-owned-claim-compete* base (:artifact-path options) action
                                 {:subscription-count #(-> system :gesso.live/system :source live-source/stats :subscription-count)
@@ -1795,6 +1805,7 @@
         boot-invocations (atom [])
         reader-revoked? (atom false)
         boot-race? (and boot-artifact *source-owned-claim-compete*)
+        [race-winner race-loser] (race-helpers)
         replay-observer? (boolean *source-owned-claim-replay-observer*)
         pending-gate (when (and boot-artifact *source-owned-claim-pending*)
                        {:prepared (promise) :release (promise)})
@@ -1869,7 +1880,7 @@
                               (deliver (:projected response-gate) true)
                               (when-not (= true (deref (:release response-gate) 30000 ::timeout))
                                 (throw (ex-info "Committed Claim response barrier timed out." {}))))
-                            (when (and boot-race? (= (accepted "helper-1") (:outcome result)))
+                            (when (and boot-race? (= (accepted race-winner) (:outcome result)))
                               (deliver winner-projected true))
                             {:resolution (cond (= refused (:outcome result)) :rejected
                                                (= :replay (:status result)) :already-incorporated
@@ -1925,7 +1936,7 @@
                                            (when-not (= true (deref (:release pending-gate) 20000 ::timeout))
                                              (throw (ex-info "Held Claim release timed out." {}))))
                                          (when boot-race?
-                                           (if (= "helper-2" (actor invocation))
+                                           (if (= race-loser (actor invocation))
                                              (do (deliver loser-prepared true) (await-race! winner-projected))
                                              (await-race! loser-prepared)))
                                          (when (and (not boot-race?) (= "helper-2" (actor invocation)))

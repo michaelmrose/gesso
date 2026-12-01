@@ -16667,3 +16667,33 @@ exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open. No closure credit. Next: exercise the complementary
 helper ordering to expose the two remaining writer and replay alternatives
 and retain independent evidence for each selected execution.
+
+* v3092 — exercise complementary installed Claim alternatives
+
+Extend the existing installed race fixture with an explicit reversed HTTP
+ordering. Both contenders obtain their own original rendered action;
+select the winner at the existing preparation/projection barriers, not
+by replacing the executor or provider result. In separate initialized
+XTDB stores the two orders each produce one committed accept, one aborted
+competing accept and one committed refusal. Both original bindings are
+replayed via the installed HTTP command route, with unchanged history.
+Compare retained writer and replay inventories separately for each store;
+all four committed alternatives and all four read-only alternatives are
+observed across the pair. Each individual execution retains its missing
+alternatives. Do not merge transaction identities across stores or infer
+same-generation correspondence, provider exclusion or universal refinement.
+The reversed fixture does not support response loss; the original order
+and its response-loss branch remain unchanged. Test-only changes.
+
+Remote parent v3091 345014efbd53ad857c5525ff444d119c684219b8, indexed
+parent tree 8d5769085a459abeeb4791d30f6844a5c27182c5 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. First run interrupted
+by execution timeout without a test summary. Final Cognitect
+operational-replay-inventory-test and operational-writer-inventory-test:
+3 tests / 694 assertions, zero failures/errors, exit 0. Actual XTDB/JDK
+HTTP with recorded fixture artifact; no fresh browser build, Chromium,
+strict Shard, full-suite or exact-alias qualification. All 32 O+Q packets
+and 39 general CLM-R2 conditions remain open; no closure credit. Next:
+associate the selected execution and acquisition inventories with explicit
+acceptance job requirements and prevent a successful partial job set from
+substituting for the original Operational requirements.
