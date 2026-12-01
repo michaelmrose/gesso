@@ -18145,3 +18145,35 @@ only. All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
 Next v3136: continue packet 01, independent original semantic identities
 and mandatory use sites, not expanded Profile C. Defer the C sequence
 until O qualifies, without reducing its original scope.
+
+* v3136 — retain original selected rule identities at preparation
+
+Continue O packet 01. On exact v3135 tree, reproduce three omissions:
+Claim prepares without ownership-and-journal, Reservation without
+at-most-one-claim, and Claim with an unsupported initial-rule operator.
+A closed catalog relative to its own declarations is insufficient to retain
+an independent requirement. Add the reviewed selected catalog identity and
+five invariant identities, requiring the initial predicate and exact named
+invariant set before existing operation-set checking. Claim now checks the
+complete typed catalog at prepare-backbone!, not on every render; Reservation
+uses the same requirement at its existing describe!/catalog boundary.
+Preserve existing guard, assignment, frame and obligation semantics. Reject
+missing or renamed predicates, absent initial predicate, invalid syntax and
+non-Boolean rule type before shared authoring; restore the source and prepare
+both real backbones. The negative cases use source mutation and an authoring
+sentinel. No executor or query/render callback is invoked.
+
+Exact v3135 indexed parent tree b48d385b564c1e70e7e28142f8c1353f7714527f.
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+original-rule-requirements-test, claim-requirements-test,
+reservation-assembly-test, shared-authoring-test and
+operational-source-inventory-test: 13 tests / 251 assertions, zero
+failures/errors, exit 0. An earlier broader candidate run timed out;
+its repeated Claim catalog checking was removed from describe! before
+retesting. No fresh physical host, browser or managed qualification.
+This is a selected identity floor, not an exhaustive supported rule/use-site
+census, proof of business meaning, evaluation correspondence or release
+authority. A well-typed weakened predicate under the same identity is not
+excluded by this floor alone. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next: continue packet 01 with independent supported
+rule/operand use-site obligations and targeted omission controls.

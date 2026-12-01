@@ -3,7 +3,7 @@
    assembly boundaries. Preparation is not installation or certification."
   (:require [clojure.set :as set]
             [gesso.assurance.example.single-node-proving :as pilot]
-            [gesso.assurance.proof.operation-set :as operation-set]
+            [gesso.assurance.example.original-rule-requirements :as original-rules]
             [gesso.assurance.subject :as subject]
             [gesso.choreo.project :as project]
             [gesso.http :as http]
@@ -25,7 +25,7 @@
   "Recompute requirements from the original typed catalog, not executors."
   []
   (let [catalog (pilot/reservation-catalog)
-        ids (:declared-operation-ids (operation-set/check-operation-set! catalog))
+        ids (:declared-operation-ids (original-rules/require-original-rules! application-id catalog))
         routes (into {} (map (fn [op]
                                [op {:method :post
                                     :path (str "/__gesso_proving/" (namespace op) "/" (name op))
