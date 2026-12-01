@@ -16517,3 +16517,30 @@ O+Q packets and 39 general CLM-R2 conditions remain open. No actual strict
 Shard, Chromium, full-suite or exact-alias qualification. Next: refine the
 original supported rule/operation and installed-route inventories with
 concrete Claim and Reservation source transfer and omission controls.
+
+* v3087 — derive selected Operational source and route inventory
+
+Use original Claim and Reservation catalogs, the existing typed operation
+set checker, and source-owned public command/Live route declarations to
+inventory 26 entries: two catalog identities, two initial rules, five
+invariants, ten abstract operations and seven managed routes. Distinguish
+Claim's eight alternatives from its single public command. Compare exact
+source rows and the selected command/fragment/stream routes of current
+prepared backbones; retain missing, changed and unexpected entries. A
+valid smaller Reservation backbone omits Release and fails the comparison;
+a valid wrong fragment route and cross-application substitution also fail.
+No executor runs. This is a selected-example diagnostic, not a complete
+framework rule vocabulary or physical installed route census. Page, static,
+recovery and other routes remain outside this comparison. No certificate,
+authority, profile expansion or closure credit.
+
+Remote parent v3086 bef56c042ddeb93ec64c472360e9d0e370751f9d, indexed
+parent tree 834085d289c75f8b0ac8243b16b8113aa57fdda3 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-source-inventory-test, operational-inventory-test,
+claim-requirements-test and reservation-assembly-test: 10 tests / 314
+assertions, zero failures/errors, exit 0. No strict Shard, Chromium,
+physical installation, full-suite or exact-alias qualification. All 32
+O+Q packets and 39 general CLM-R2 conditions remain open. Next: connect
+source-owned selected requirements to actual installed route and writer
+inventories, keeping physical observation separate from prepared coverage.
