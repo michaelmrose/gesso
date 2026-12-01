@@ -17837,3 +17837,37 @@ failure witness, not exhaustive activation fault coverage, deployment
 writer isolation, cross-generation browser recovery or release authority.
 Full suite, managed Shard and Chromium qualification remain open.
 No O+Q packet or general CLM-R2 condition is closed.
+
+* v3126 — recover outstanding Claim across compatible owners
+
+Add a separate ordinary JVM regression using the original source-owned
+Claim response cancellation and physical command correlation. Stop the
+committed owner, reopen the retained store with a distinct node and
+writer token, retain the original initialization root and exact browser
+receipt. Compare all three actual HTTP asset byte sequences and the
+protected temporal rows across owners. Submit recovery-only using the
+original rendered action's wire binding and a new execution identity;
+refuse unsupported wire versions 2/4 and unauthorized disclosure before
+any new construction. The original handler remains fenced. The actual
+settlement is already-incorporated, with one original journal transaction
+and one durable assignment. No production code changed.
+
+Exact v3125 indexed parent tree d303b0a3da654f854963d999953561e2884fd394.
+Supplied OpenJDK 25.0.2, Pacific TZ, offline dev/test classpath: new
+claim-generation-test ordinary recorded-artifact lane 1 test / 192
+assertions; fresh advanced-compiled artifact lane 1 test / 192 assertions;
+existing incompatible-wire and failed-candidate rollback vars 2 tests /
+345 assertions. All four test executions pass, zero failures or errors.
+Babashka jvm:inventory discovers the new namespace. Fresh runtime size
+611660 bytes, SHA-256 ecd45530210c15a5f4606abd700a9a2a0cfb97d5a30c54a32d30ac4450df573a.
+Actual installed JDK HTTP, Biff, persistent XTDB, selected worker lifecycle
+and server wire decoder. Separate existing Playwright unresolved-reload
+lane with the compiled artifact: 1 test / 127 assertions, 0 failures,
+1 error; navigation to the initial Claim page failed with
+ERR_BLOCKED_BY_ADMINISTRATOR before browser handoff. Not a browser pass.
+Both successor and predecessor use the same build/source/decoder; the
+incompatible wire tests mutate a version field, not an independently
+built incompatible generation. Cross-generation same-origin browser
+checkpoint recovery, changed-build compatibility, deployment isolation,
+managed Shard and full-suite qualification remain open. No O+Q packet
+or general CLM-R2 condition is closed.

@@ -316,3 +316,31 @@ observations and the first missing observation; an incomplete, failed or
 empty run exits nonzero. It issues no certificate or admission. The matrix
 is opt-in, and does not by itself qualify response-loss/reload, revocation
 after server handoff, selection restoration or every browser history.
+
+## Compatible owner recovery over HTTP
+
+The ordinary `gesso.assurance.claim-generation-test` exercises a committed
+Claim whose response was cancelled, then a separately activated owner on
+the same retained store. It preserves the original command binding, changes
+only its execution attempt, and submits the recovery-only wire to the new
+owner. The test compares all three served asset byte sequences, the original
+initialization root, protected temporal rows and the single committed
+journal transaction. Unsupported wire versions and denied recovery cannot
+perform another construction. The retired handler remains fenced.
+
+To repeat this test with a freshly built runtime, build the artifact as
+above and select it explicitly:
+
+```bash
+GESSO_CLAIM_GENERATION_ARTIFACT=/tmp/claim.js \
+  clojure -M:dev:test -n gesso.assurance.claim-generation-test
+```
+
+The ordinary lane uses opaque recorded fixture bytes when this environment
+variable is absent. The compiled lane checks the actual generated asset and
+its receipt, not the execution of JavaScript in a browser. Both owners use
+the same compatible source and decoder; the unsupported-version requests
+are deliberate wire mutations, not an independently built incompatible
+historical generation. A real old browser surviving a generation change at
+its original origin, browser checkpoint recovery and compatibility across
+changed builds remain separate qualification obligations.

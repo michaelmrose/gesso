@@ -1,0 +1,114 @@
+(ns gesso.assurance.claim-generation-fixture
+  "Selected cross-generation HTTP recovery, not a browser observation."
+  (:require [clojure.test :refer [is]]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.reference-source-coverage :as coverage]
+            [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.optimistic.protocol :as protocol]
+            [gesso.live.outbox.biff :as managed]
+            [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.http-operation :as transport]
+            [gesso.live.outbox.lifecycle :as lifecycle]
+            [ring.util.codec :as codec])
+  (:import [java.net URI]
+           [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
+           [java.time Duration]
+           [java.util Arrays]))
+
+(def ^:private assets
+  ["/claim-assets/runtime.js" "/claim-assets/htmx.js" "/claim-assets/sse.js"])
+(def ^:private tables
+  #{:requests :request_assignments :memberships :gesso_commands
+    :gesso_transition_evidence :gesso_initializations :gesso_publication_manifests})
+
+(defn- rows [node]
+  (into {} (map (fn [table]
+                  [table (set (xtdb/q-from node (str "SELECT *, _system_from, _system_to FROM "
+                                                   (name table) " FOR ALL SYSTEM_TIME")))])) tables))
+
+(defn- request [base path]
+  (-> (HttpRequest/newBuilder (URI/create (str base path)))
+      (.timeout (Duration/ofSeconds 30))
+      (.header "fixture-principal" "helper-1")))
+
+(defn- get-assets! [client base]
+  (into {} (for [path assets
+                 :let [r (.send client (.build (request base path)) (HttpResponse$BodyHandlers/ofByteArray))]]
+             (do (is (= 200 (.statusCode r)))
+                 (is (pos? (alength ^bytes (.body r))))
+                 [path (.body r)]))))
+
+(defn- post! [client base path wire gate]
+  (.send client (-> (request base path)
+                    (.header "fixture-gate" gate)
+                    (.header "x-gesso-proving-csrf" "boot-csrf")
+                    (.header "x-gesso-recovery-only" "true")
+                    (.header "content-type" "application/x-www-form-urlencoded")
+                    (.POST (HttpRequest$BodyPublishers/ofString
+                            (codec/form-encode {transport/command-parameter (pr-str wire)})))
+                    .build)
+         (HttpResponse$BodyHandlers/ofString)))
+
+(defn exercise!
+  "Recover a committed, unsettled original command on a newly activated
+   compatible owner. A version mutation tests the refusal boundary, not a
+   historical incompatible binary. check! consumes the actual settlement."
+  [running options path original-wire recovery-command invocations submission-mode check!]
+  (let [old (:system running)
+        old-node (:xtdb/connectable old)
+        old-token (xtdb/current-submission-policy-token old-node)
+        old-worker (get old managed/handle-key)
+        old-base (get-in old [host/listener-key :base-url])
+        before (rows old-node)
+        calls @invocations
+        old-wire (protocol/command->wire recovery-command)
+        ;; Only the attempt identity changes; the retained command binding
+        ;; was produced from the original rendered action before commitment.
+        wire (assoc original-wire :execution-id (:execution-id old-wire))]
+    (is (= old-wire wire))
+    (is (= (dissoc original-wire :execution-id) (dissoc wire :execution-id)))
+    (is (not= (:execution-id original-wire) (:execution-id wire)))
+    (with-open [client (HttpClient/newHttpClient)]
+      (let [retained-assets (get-assets! client old-base)]
+        (boot/stop! running)
+        (is (= :stopped (:status (lifecycle/status old-worker))))
+        (is (nil? (xtdb/current-submission-policy-token old-node)))
+        (let [next (boot/start! (assoc-in options [:worker-options :worker-id] "compatible-successor"))
+              system (:system next)
+              node (:xtdb/connectable system)
+              base (get-in system [host/listener-key :base-url])]
+          (try
+            (is (not (identical? old-node node)))
+            (is (some? (xtdb/current-submission-policy-token node)))
+            (is (not (identical? old-token (xtdb/current-submission-policy-token node))))
+            (is (= 503 (:status ((:biff.ring/handler old) {:request-method :post :uri path}))))
+            (is (= (get-in running [:installation :initialization-root])
+                   (get-in next [:installation :initialization-root])))
+            (is (= (:browser-receipt running) (:browser-receipt next)))
+            (is (= before (rows node)))
+            (let [served (get-assets! client base)
+                  page (.send client (.build (request base "/claim-observer")) (HttpResponse$BodyHandlers/ofString))
+                  retained (coverage/observe-local-processed-retained-replay-inputs! node)]
+              (doseq [asset assets]
+                (is (Arrays/equals ^bytes (retained-assets asset) ^bytes (served asset)) asset))
+              (is (= 200 (.statusCode page)))
+              (is (.contains (.body page) "data-field=\"status\">claimed<"))
+              (is (.contains (.body page) "data-field=\"helper\">helper-1<"))
+              (is (.contains (.body page) "id=\"claim-recover\""))
+              (is (not (.contains (.body page) "id=\"claim-request\"")))
+              (is (= :observed (:status retained)))
+              (reset! submission-mode :reconcile)
+              (doseq [version ["2" "4"]]
+                (let [r (post! client base path (assoc wire :protocol-version version) "yes")]
+                  (is (= 400 (.statusCode r)))
+                  (is (= "Command request not admitted." (.body r)))
+                  (is (= "no-store" (.orElse (.firstValue (.headers r) "cache-control") "")))
+                  (is (= calls @invocations))
+                  (is (= before (rows node)))))
+              (is (= 403 (.statusCode (post! client base path wire "no"))))
+              (let [r (post! client base path wire "yes")]
+                (is (= 200 (.statusCode r)))
+                (is (= calls @invocations))
+                (is (= before (rows node)))
+                (check! node {:status (.statusCode r) :body (.body r)} retained)))
+            (finally (boot/stop! next))))))))

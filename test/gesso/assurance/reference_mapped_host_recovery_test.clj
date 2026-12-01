@@ -11,6 +11,7 @@
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.claim-reader-ordering-fixture :as reader-ordering]
             [gesso.assurance.claim-rollback-fixture :as rollback]
+            [gesso.assurance.claim-generation-fixture :as generation]
             [gesso.assurance.claim-retirement-fixture :as retirement]
             [gesso.live.browser.build :as browser-build]
             [gesso.live.browser.adapter :as adapter]
@@ -940,6 +941,7 @@
 (def ^:dynamic *source-owned-claim-response-loss* false)
 (def ^:dynamic *source-owned-claim-incompatible-wire* false)
 (def ^:dynamic *source-owned-claim-rollback* false)
+(def ^:dynamic *source-owned-claim-compatible-generation* false)
 (def ^:dynamic *source-owned-claim-retirement* false)
 (def ^:dynamic *source-owned-claim-advisory* false)
 (def ^:dynamic *source-owned-claim-acquisition-observer* nil)
@@ -1870,12 +1872,21 @@
                                         [committed rows])))
                                    recovery-command (assoc command :execution-id (identity/execution-id "boot-claim-recovery"))]
                                (is (not= (:execution-id command) (:execution-id recovery-command)))
-                               (if *source-owned-claim-rollback*
+                               (cond
+                                 *source-owned-claim-compatible-generation*
+                                 (do (generation/exercise! running options (:hx-post attrs) (protocol/command->wire command)
+                                       recovery-command invocations submission-mode
+                                       (fn [restored-node response retained]
+                                         (check-boot-claim-correlation! restored-node prior before action invocations
+                                                                       command (settlement! response) recovery-command retained)))
+                                     {:rollback-checked? true})
+                                 *source-owned-claim-rollback*
                                  (do (rollback/exercise! running options recovery-command invocations submission-mode
                                        (fn [restored-node response retained]
                                          (check-boot-claim-correlation! restored-node prior before action invocations
                                                                        command (settlement! response) recovery-command retained)))
                                      {:rollback-checked? true})
+                                 :else
                                  (do
                                    (when *source-owned-claim-incompatible-wire*
                                      (check-incompatible! recovery-command))
