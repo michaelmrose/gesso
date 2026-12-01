@@ -10,9 +10,12 @@
 (def routes #{stream fragment})
 
 (deftest installed-reader-dispatch-and-acquisition
-  (let [sample (atom nil)]
+  (let [sample (atom nil) reconnect (atom nil)]
     (binding [fixture/*source-owned-claim-advisory* :refresh
               fixture/*source-owned-claim-acquisition-observer* #(reset! sample %)]
+      (fixture/check-source-owned-claim-startup-with-recorded-artifact!))
+    (binding [fixture/*source-owned-claim-advisory* :reconnect
+              fixture/*source-owned-claim-acquisition-observer* #(reset! reconnect %)]
       (fixture/check-source-owned-claim-startup-with-recorded-artifact!))
     (let [s @sample compare! inventory/compare-acquisition! report (compare! s)]
       (is (= routes (:required-dispatch report) (:observed-dispatch report) (:observed-denials report)))
@@ -22,9 +25,29 @@
       (is (= :none (:authority report)))
       (is (= :not-issued (:certificate report)))
       (let [id :operational-job/claim-acquisition
-            offered {id {:reader {:acquisition report}}}
+            reconnect-report (inventory/compare-reconnect! @reconnect)
+            offered {id {:reader {:acquisition report} :reconnect reconnect-report}}
             reviewed (jobs/review! offered)]
-        (observation/emit! id (get offered id))
+        (is (= :not-observed (:browser-adoption reconnect-report)))
+        (is (= #{id} (:mismatched-jobs (jobs/review! (update offered id dissoc :reconnect)))))
+        (doseq [bad [(assoc @reconnect :source-fingerprint "foreign")
+                     (assoc-in @reconnect [:reconnect :worker-counts 1] 99)
+                     (assoc-in @reconnect [:reconnect :dispatches 0 :receipt-id] (random-uuid))
+                     (assoc-in @reconnect [:reconnect :dispatches 0 :lease-id] (random-uuid))
+                     (assoc-in @reconnect [:reconnect :outbox-after] #{})
+                     (update-in @reconnect [:reconnect :dispatches] pop)
+                     (assoc-in @reconnect [:reconnect :fragment :reads 0 :minimum] nil)
+                     (assoc-in @reconnect [:reconnect :interests 1 :subscription-count] 1)
+                     (assoc-in @reconnect [:reconnect :interests 4 :indexed-scope-count] 1)
+                     (assoc-in @reconnect [:reconnect :denied-stream :status] 200)
+                     (assoc-in @reconnect [:reconnect :reopened-stream :principal] "other")
+                     (assoc-in @reconnect [:reconnect :fragment :response :progression-header] "old")
+                     (assoc-in @reconnect [:reconnect :fragment :reads] [])
+                     (assoc-in @reconnect [:reconnect :fragment :denied-reads] [{}])
+                     (assoc-in @reconnect [:reconnect :fragment :replacement :attrs :id] "foreign")]]
+          (is (thrown? clojure.lang.ExceptionInfo (inventory/compare-reconnect! bad))))
+        (when (= #{id} (:matched-jobs reviewed))
+          (observation/emit! id (get offered id)))
         (is (= #{id} (:matched-jobs reviewed)))
         (is (= #{:operational-job/claim-orders :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser :operational-job/claim-recovery} (:missing-jobs reviewed)))
         (is (= :not-performed (:qualification reviewed)))

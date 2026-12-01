@@ -17470,3 +17470,37 @@ packets and 39 general CLM-R2 conditions remain open. Next: the original
 v3114 roadmap objective, interrupted delivery, interest retirement and
 subsequent authorized reacquisition, with browser adoption unknown until
 observed.
+
+* v3115 — require acknowledged disconnect and authorized reacquisition
+
+Reuse the installed Claim reader reconnect fixture. Observe the managed
+worker's completed dispatch cycle and retained outbox rows before closing
+the original reader stream. Match the two original Claim publication
+contributions, command identity, lease, owner and receipt identities.
+Require retirement of subscription, consumer and indexed scope; an
+unauthorized stream request must not recreate interest. Reopen the
+original authorized reader, acquire a fresh fragment without transmitting
+the discarded progression header, then retire the new interest. The
+server-selected read frontier and returned basis must satisfy both
+acknowledged dispatch progressions and the original commit. Compare
+unchanged outbox rows and worker counts. Require this separate report in
+the mandatory Claim acquisition job. No replay of the discarded notice
+is needed; no browser adoption is inferred from acknowledgment, stream
+receipt, HTTP response or modeled adapter events. This is selected
+same-host acquisition evidence, not general delivery or refinement.
+
+Remote parent v3114 60a645c277839323e93b2b1b475649cea7c5fa2b, indexed
+parent tree 1034ce5d7e82325550b8b5048f23d7933c382ee5 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-acquisition-inventory-test, operational-acceptance-jobs-test
+and operational-execution-plan-test: 9 tests / 1250 assertions, zero
+failures/errors, exit 0. Initial run: 9 tests / 1207 assertions, one
+comparator error. Independent actual fixture capture established two
+acknowledged dispatches but one observed frame, and a trusted server
+frontier despite a headerless request. Corrected both comparisons and
+added adversarial controls before the final passing run. Actual installed
+HTTP/SSE/XTDB and worker observations; modeled adapter steps, not physical
+browser execution. No new Chromium attempt, advanced compilation, managed
+Ygg, exact-alias or full-suite qualification. All 32 O+Q packets and 39
+general CLM-R2 conditions remain open. Next: original v3115 roadmap
+objective, exact toolchain and artifact receipts and stale-build refusal.

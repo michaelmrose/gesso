@@ -8,6 +8,7 @@
             [gesso.assurance.operational-inventory :as operational]
             [gesso.assurance.operational-portable-rules :as portable]
             [gesso.assurance.operational-browser-inventory :as browser]
+            [gesso.assurance.operational-acquisition-inventory :as acquisition-inventory]
             [gesso.assurance.operational-reservation-browser-inventory :as reservation-browser]
             [gesso.assurance.operational-recovery-inventory :as recovery]
             [gesso.assurance.subject :as subject]))
@@ -41,7 +42,7 @@
     :remaining #{:unresolved-command-reload :full-continuity :obsolete-effect-refusal :reservation-browser}}
    :operational/live
    {:jobs #{:operational-job/claim-acquisition :operational-job/reservation-installed}
-    :selected "Authorized SSE and progression-aware fragment observations and reader denials."
+    :selected "Authorized SSE and progression-aware fragment observations, reader denials and acknowledged disconnect/reacquisition."
     :remaining #{:complete-mutation-to-intent-coverage :interest-retirement :dom-adoption :interrupted-delivery}}
    :operational/host
    {:jobs #{:operational-job/claim-orders :operational-job/reservation-installed}
@@ -152,7 +153,8 @@
                                                       :observed-denials acquisition
                                                       :unobserved-dispatch #{} :unobserved-denials #{}
                                                       :observer-premise :trusted-same-host-sample
-                                                      :browser-adoption :not-observed})}}}
+                                                      :browser-adoption :not-observed})}
+                         :reconnect (acquisition-inventory/required-reconnect-report)}}
               :operational-job/reservation-installed
               {:namespace "gesso.assurance.example.reservation-installed-test"
                :lane :jvm :artifact :recorded-fixture

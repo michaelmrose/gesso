@@ -5,6 +5,7 @@
             [clojure.string :as str]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.choreo.identity :as identity]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.progression :as progression]
             [gesso.live.progression.http :as http]))
@@ -82,3 +83,78 @@
      :observer-premise :trusted-same-host-sample :browser-adoption :not-observed
      :generation-correspondence :not-established :physical-refinement :not-established
      :authority :none :certificate :not-issued}))
+
+(defn required-reconnect-report []
+  {:scope :selected-claim-interrupted-reader-acquisition
+   :source-fingerprint (:source-fingerprint (requirements/describe! (model/model-source)))
+   :worker-acknowledgment :matched-retained-receipt
+   :interest-retirement :observed :authorized-reconnect :observed
+   :headerless-reacquisition :observed :additional-dispatch :not-observed
+   :browser-adoption :not-observed :observer-premise :trusted-same-host-sample
+   :qualification :not-performed :authority :none :certificate :not-issued})
+
+(defn compare-reconnect!
+  "Match acknowledged dispatch, interrupted reader interest and authorized
+   HTTP reacquisition, without inferring physical browser adoption."
+  [{:keys [source-fingerprint settlement stream reconnect]}]
+  (let [{:keys [requirements] fingerprint :source-fingerprint}
+        (requirements/describe! (model/model-source))
+        reader (:claim/reader requirements)
+        commit (get-in settlement [:authoritative :basis])
+        projection (get-in settlement [:authoritative :projection])
+        requirement (when commit (stream-requirement reader commit stream))
+        {:keys [worker-counts dispatches outbox-before outbox-after interests denied-stream reopened-stream fragment]} reconnect
+        connected {:subscription-count 1 :active-consumer-count 1 :indexed-scope-count 1}
+        retired {:subscription-count 0 :active-consumer-count 0 :indexed-scope-count 0}
+        {:keys [minimum result]} (first (:reads fragment))]
+    (when-not
+     (and (= fingerprint source-fingerprint)
+          (= :confirmed (:resolution settlement)) (= :request/claimed (:outcome settlement))
+          (= {:status :claimed :helper "helper-1"} projection)
+          (some? requirement)
+          (= [connected retired retired connected retired] interests)
+          (vector? dispatches) (seq dispatches)
+          (= [(count dispatches) (count dispatches)] worker-counts)
+          (set? outbox-before) (= outbox-before outbox-after)
+          (= (count dispatches) (count outbox-before))
+          (= (set (map :intent-id dispatches)) (set (map :xt/id outbox-before)))
+          (= (count dispatches) (count (set (map :receipt-id dispatches))))
+          (= #{:request :request-assignment} (set (map :gesso.live.outbox/topic outbox-before)))
+          (every? (fn [{:keys [intent-id lease-id receipt-id worker-id status progression]}]
+                    (let [row (some #(when (= intent-id (:xt/id %)) %) outbox-before)]
+                      (and (= :dispatch-accepted status (:gesso.live.outbox/status row))
+                           (uuid? intent-id) (uuid? lease-id) (uuid? receipt-id)
+                           (= lease-id (:gesso.live.outbox/lease-id row))
+                           (= receipt-id (:gesso.live.outbox/dispatch-receipt-id row))
+                           (= worker-id (:gesso.live.outbox/lease-owner row))
+                           (= :gesso.live/synchronous-source (:gesso.live.outbox/dispatch-adapter row))
+                           (= (identity/raw-value (:command-id settlement)) (:gesso.live.outbox/command-id row))
+                           (= :request/claim (:gesso.live.outbox/operation row))
+                           (= (:scope reader) (:gesso.live.outbox/subject-id row))
+                           (= :gesso.live/refresh (:gesso.live.outbox/purpose row))
+                           (some? progression)))) dispatches)
+          ;; A client may discard the connection after the first frame. Both
+          ;; source dispatches remain part of the provider-side oracle.
+          (progression/covers? (apply progression/compose (map :progression dispatches)) requirement)
+          (response-matches? denied-stream (:stream-route reader) (:scope reader) "other" 403)
+          (response-matches? reopened-stream (:stream-route reader) (:scope reader) "reader" 200)
+          (str/starts-with? (or (:content-type reopened-stream) "") "text/event-stream;")
+          (nil? (:progression-header reopened-stream))
+          (response-matches? (:response fragment) (:fragment-route reader) (:scope reader) "reader" 200)
+          (nil? (get-in fragment [:response :progression-header]))
+          (= "no-store" (get-in fragment [:response :cache-control]))
+          (= 1 (count (:reads fragment))) (some? minimum)
+          ;; Headerless HTTP still selects a trusted server read frontier.
+          (satisfies-basis? (:basis result) minimum)
+          (every? #(satisfies-basis? (:basis result) (:progression %)) dispatches)
+          (satisfies-basis? (:basis result) requirement)
+          (satisfies-basis? (:basis result) (progression/requirement commit))
+          (= [projection] (:rows result))
+          (= (reader-observation/expected-fragment (:target-id reader) "claimed" "helper-1") (:replacement fragment))
+          (response-matches? (:denied fragment) (:fragment-route reader) (:scope reader) "other" 403)
+          (= "no-store" (get-in fragment [:denied :cache-control]))
+          (= "Fragment request not admitted." (get-in fragment [:denied :body]))
+          (= [] (:denied-reads fragment)))
+      (throw (ex-info "Selected interrupted reader acquisition incomplete or mismatched."
+                      {:error/type ::invalid-reconnect-observation})))
+    (required-reconnect-report)))

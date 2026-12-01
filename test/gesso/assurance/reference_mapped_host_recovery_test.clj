@@ -1274,35 +1274,56 @@
                                    (progression/compose missed (progression/requirement committed))))))
       result)))
 
-(defn- check-reader-reconnect! [client request reader source worker input requirement]
-  ;; Discard the first connection after observing publication, but before
-  ;; adopting any replacement. The old notice is only the test oracle.
-  (.close input)
+(defn- reader-interest [source]
+  (select-keys (live-source/stats source) [:subscription-count :active-consumer-count :indexed-scope-count]))
+
+(defn- await-reader-retirement! [source]
   (let [deadline (+ (System/nanoTime) 10000000000)]
     (loop []
-      (when-not (zero? (:subscription-count (live-source/stats source)))
-        (when (> (System/nanoTime) deadline)
-          (throw (ex-info "Reader disconnect did not release interest" {})))
-        (Thread/sleep 25)
-        (recur))))
-  (is (zero? (:active-consumer-count (live-source/stats source))))
+      (let [interest (reader-interest source)]
+        (if (every? zero? (vals interest))
+          interest
+          (do (when (> (System/nanoTime) deadline)
+                (throw (ex-info "Reader disconnect did not release interest" {:interest interest})))
+              (Thread/sleep 25)
+              (recur)))))))
+
+(defn- check-reader-reconnect! [client request reader source worker node input requirement]
+  ;; Observe terminal acknowledgment before disconnect, not DOM adoption.
   (let [done (await-worker-state! worker #(pos? (:total-dispatch-accepted %)))
         accepted (:total-dispatch-accepted done)
-        response (.send client (.build (request "/streams/request-list?scope=l1" "reader"))
-                        (HttpResponse$BodyHandlers/ofInputStream))]
-    (with-open [reconnected (.body response)]
-      (is (= 200 (.statusCode response)))
-      (is (= 1 (:subscription-count (live-source/stats source))))
-      ;; The successful reconnect produces a headerless advisory. Do not
-      ;; inject the discarded progression or read a replayed SSE frame.
-      (let [[state effects] (adapter/step (adapter/initial-state)
-                                         {:event :live/advisory-observed
-                                          :fragment-id "request-list-l1"})]
-        (is (empty? effects))
-        (is (empty? (get-in state [:fragments "request-list-l1" :queued-requirements])))
-        (is (true? (get-in state [:fragments "request-list-l1" :queued-advisory?])))
-        (check-reader-refresh! client request reader state nil requirement))
-      (is (= accepted (:total-dispatch-accepted (lifecycle/status worker)))))))
+        dispatched (filterv #(= :dispatch-accepted (:status %)) (get-in done [:last-cycle :results]))
+        outbox #(set (live-xtdb/q-from node "SELECT * FROM gesso_live_outbox"))
+        rows (outbox)
+        connected (reader-interest source)
+        _ (.close input)
+        retired (await-reader-retirement! source)
+        path "/streams/request-list?scope=l1"
+        denied (.send client (.build (request path "other")) (HttpResponse$BodyHandlers/ofString))
+        after-denial (reader-interest source)
+        response (.send client (.build (request path "reader")) (HttpResponse$BodyHandlers/ofInputStream))
+        recovered (with-open [reconnected (.body response)]
+                    (is (= 200 (.statusCode response)))
+                    (let [interest (reader-interest source)
+                          ;; Reconnect is headerless; do not replay the old notice.
+                          [state effects] (adapter/step (adapter/initial-state)
+                                                       {:event :live/advisory-observed :fragment-id "request-list-l1"})]
+                      (is (empty? effects))
+                      (is (empty? (get-in state [:fragments "request-list-l1" :queued-requirements])))
+                      (is (true? (get-in state [:fragments "request-list-l1" :queued-advisory?])))
+                      {:interest interest :fragment (check-reader-refresh! client request reader state nil requirement)}))
+        final-interest (await-reader-retirement! source)]
+    (is (seq dispatched))
+    (is (= 403 (.statusCode denied)))
+    (is (= connected (:interest recovered)))
+    (is (= retired after-denial final-interest))
+    (is (= accepted (:total-dispatch-accepted (lifecycle/status worker))))
+    (is (= rows (outbox)))
+    {:worker-counts [accepted (:total-dispatch-accepted (lifecycle/status worker))]
+     :dispatches dispatched :outbox-before rows :outbox-after (outbox)
+     :interests [connected retired after-denial (:interest recovered) final-interest]
+     :denied-stream (acquisition-response denied) :reopened-stream (acquisition-response response)
+     :fragment (:fragment recovered)}))
 
 (defn- check-reader-revoked-refresh! [client request state requirement revoked?]
   (let [id "request-list-l1"
@@ -1385,9 +1406,16 @@
                                :fragment fragment})))
                 :revoked-refresh (check-reader-revoked-refresh! client request state requirement revoked?)
                 :ordered-refresh (reader-ordering/check! client request older requirement)
-                :reconnect (check-reader-reconnect! client request reader
-                                                     (:source (:gesso.live/system system))
-                                                     worker input requirement)
+                :reconnect (let [reconnect (check-reader-reconnect! client request reader source worker
+                                                                   (:xtdb/connectable system) input requirement)]
+                             (when *source-owned-claim-acquisition-observer*
+                               (*source-owned-claim-acquisition-observer*
+                                {:source-fingerprint source-fingerprint :settlement (:settlement result)
+                                 :stream {:response (acquisition-response response) :payload payload
+                                          :denied (acquisition-response unauthorized)
+                                          :subscriptions-before before :subscriptions-after-denial after-denial
+                                          :subscriptions-after after-open}
+                                 :reconnect reconnect})))
                 nil))
             ;; The retained HTML is a fixture observation, not a live DOM.
             (is (.contains (.body reader) "data-field=\"status\">open<"))
