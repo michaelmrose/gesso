@@ -37,6 +37,101 @@ numbered-revision forecast. Without demonstrated acceptance
 throughput improvements, the more conservative planning center
 moves toward 452. Neither number is a proven delivery bound.
 
+## Profile scope amendment — v3068 (v3067 source baseline)
+
+The project owner selects the broader operation portfolio for Profile C
+and the stronger completion targets. This amendment governs current
+release planning; the dated v2319–v2322 definitions, 62-package ledger,
+footprint counts and forecasts below remain historical accounting, not
+updated requirement denominators. No existing R5.1 requirement is
+removed. The amendment does not itself implement executable gates,
+qualify an operation, issue a certificate or change Gessoplan R5.1.
+
+- **O — Operational:** unchanged. Qualify the existing supported
+  vocabulary, installed representative application, assurance CLI and
+  operational/release boundaries. Do not delay O for portfolio breadth.
+- **C — Compositional:** retain all original C requirements, including
+  genuine HumanHelp Claim using public production models, and require
+  reusable compositional certification of the operation portfolio below.
+- **Formal single-node framework (excluding HumanHelp):** a distinct
+  engineering target, not C's HumanHelp acceptance milestone. Require
+  O, framework-owned compositional certification across the expanded
+  vocabulary, independent S0–S4 and applicable production transfer,
+  within the declared single-node envelope. Exclude HumanHelp and
+  multi-node product acceptance, not the generic framework duties that
+  those applications would depend on.
+- **F — Full R5.1 plus portfolio:** retain all original F requirements,
+  including complete HumanHelp and real multi-node qualification; inherit
+  the expanded vocabulary and its applicable formal/physical obligations.
+  Distinguish this expanded release intent from canonical R5.1 itself.
+
+### Portfolio acceptance scope
+
+Use [the operation portfolio](gesso-provable-operation-portfolio.org)
+as the design basis. Its proposed families become required planning
+subjects for C and stronger targets, not prequalified features:
+
+| ID | Required family or capability |
+|---|---|
+| P01 | Nominal lifecycle and guarded conditional replacement; monotonic versions, epochs and generations |
+| P02 | Creation, deletion, identity, uniqueness and referential integrity |
+| P03 | Relationship updates, set membership, cardinality, disjointness and scoped quantification |
+| P04 | Exact arithmetic, bounded quantities and inventory allocation |
+| P05 | Fixed-point monetary domains and conserved-quantity transfers |
+| P06 | Deterministic aggregation over authoritative selections |
+| P07 | Temporal intervals, nonoverlap, expiration and leases |
+| P08 | Atomic compound effects and command incorporation, replay and recovery |
+| P09 | Hierarchical authorization, delegation and scoped capability lifecycle |
+| P10 | Durable multistage workflows, compensation and progress |
+| P11 | External-effect intent, dispatch, receipts, retry and reconciliation |
+| P12 | Authorized reads, disclosure, caches, invalidation and presentation |
+| P13 | Checked cross-family composition and permanent transfer regressions |
+
+These IDs are planning groups, not an authoritative gate count. For each
+family freeze supported domains, original-source obligations, typed
+semantics, dependency/effect/frame rules, applicable proof and execution
+correspondence, initialization and nonvacuous positive cases, adverse
+mutations, and fail-closed admission at the actual enforcing boundary.
+Use the portfolio's seven-step qualification discipline. Preserve exact
+source and subject identity, protected predicate dependencies, permitted
+premises and unsupported cases; no blanket claims about arbitrary Clojure,
+external providers, unbounded liveness or general noninterference.
+Stronger formal targets additionally require independent applicable
+soundness and production transfer, not merely finite model checks.
+
+Prefer small transfer fixtures (lifecycle, quantity reservation, ledger
+transfer, booking, organization administration, fulfillment, messaging)
+that reuse the same constructions and lowering. They need not become
+seven production applications, and no fixture replaces real HumanHelp.
+Close the current Claim vertical slice first. Broaden reusable semantics
+rather than adding domain-specific executors; rerun affected earlier
+examples when shared primitives change. No expansion of O's acceptance
+scope or diversion from its current qualification path is authorized.
+
+### Provisional planning scenario
+
+From v3067, conversation-level engineering estimates were 50 revisions
+for O, 115 for original C, 180 for formal single-node excluding HumanHelp,
+and 350 for original F. The portfolio increment is roughly 100–150 for
+compositional breadth (central 125), or 150–220 for independently
+verified breadth including that compositional work (central 185).
+The latter increment is not additive to the former.
+
+| Target | Central remaining revisions from v3067 | Illustrative checkpoint |
+|---|---:|---:|
+| O (unchanged) | 50 | v3117 |
+| Expanded C | 240 | v3307 |
+| Expanded formal single-node, excluding HumanHelp | 365 | v3432 |
+| Expanded F | 535 | v3602 |
+
+These are unvalidated cumulative scenarios, not an audited package budget,
+measured closure rate, upper bound or release decision. Overlap with
+existing R5.1 duties and new research gaps must be reconciled before a
+fresh cost ledger is claimed. The 39 general CLM-R2 conditions and 32
+historical Operational packets remain open; the full original denominator
+is unverified. No closure credit is earned by this documentation revision.
+
+
 ## Three explicit release profiles and measured nearness — v2321 review (v2322)
 
 **Authority and date.** This is a human-readable planning view
