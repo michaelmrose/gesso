@@ -55,7 +55,7 @@
            evaluate #(run/evaluate-collected-attempt! %1 root %2)
            input (make-input r 1 {requirements 0} true)
            stopped (evaluate r input)
-           first (retry/recover! r root [stopped] (id 2))
+           first (#'retry/replay-history! r root [stopped] (id 2))
            next-run (:next-run first)
            failed-input (make-input next-run 2 {subject 7} false)
            timeout-input (-> failed-input
@@ -64,14 +64,14 @@
                              (update-in [:supervisor-report :jobs]
                                         #(mapv (fn [row] (assoc row :status :timed-out :exit-code nil)) %)))
            timeout (evaluate next-run timeout-input)
-           second (retry/recover! r root [stopped timeout] (id 3))
+           second (#'retry/replay-history! r root [stopped timeout] (id 3))
            failed-run (:next-run second)
            failed (evaluate failed-run (make-input failed-run 3 {subject 7} false))
-           third (retry/recover! r root [stopped timeout failed] (id 4))
+           third (#'retry/replay-history! r root [stopped timeout failed] (id 4))
            final-run (:next-run third)
            success-input (make-input final-run 4 {subject 0} true)
            success (evaluate final-run success-input)
-           history (retry/recover! r root [stopped timeout failed success] (id 5))]
+           history (#'retry/replay-history! r root [stopped timeout failed success] (id 5))]
        (is (= #{subject} (:retry-job-ids first) (:retry-job-ids second) (:retry-job-ids third)))
        (is (= :selected-execution-complete (:status history)))
        (is (= (:managed-source stopped) (get-in history [:jobs requirements :managed-source])))
@@ -93,9 +93,9 @@
                     (update-in input [:supervisor-report :jobs 0] dissoc :start-evidence)]]
          (is (thrown? clojure.lang.ExceptionInfo (evaluate r bad))))
        (is (thrown? clojure.lang.ExceptionInfo
-                    (retry/recover! r root [stopped (#'retry-fixture/attempt next-run {subject 7} false)] (id 3))))
+                    (#'retry/replay-history! r root [stopped (#'retry-fixture/attempt next-run {subject 7} false)] (id 3))))
        (let [duplicate (evaluate next-run (make-input next-run 1 {subject 7} false))]
-         (is (thrown? clojure.lang.ExceptionInfo (retry/recover! r root [stopped duplicate] (id 3)))))
+         (is (thrown? clojure.lang.ExceptionInfo (#'retry/replay-history! r root [stopped duplicate] (id 3)))))
        (is (thrown? clojure.lang.ExceptionInfo (evaluate final-run (assoc success-input :managed-source (:managed-source stopped)))))
        (spit (io/file root "tracked") "changed")
        (#'inventory/commit! root)
@@ -135,7 +135,11 @@
            (is (= :incomplete (:shard-overall result)))
            (is (= :not-observed (get-in result [:collection-boundary :workspace])))
            (is (= result (run/evaluate-collected-attempt! r root (:attempt-input result))))
-           (is (= #{subject} (:retry-job-ids (retry/recover! r root [result] (id 2))))))
+           (is (= #{subject} (:retry-job-ids (retry/recover! r root [result] (id 2)))))
+           (spit source-file (pr-str (assoc-in source [:preflight :duration-ms] 3)))
+           (is (= :managed-retry-basket-changed
+                  (:reason (temp/error-data #(retry/recover! r root [result] (id 2))))))
+           (spit source-file (pr-str source)))
          (reset! reports 0) (reset! mode :changed)
          (is (= :report-changed-during-collection
                 (:reason (temp/error-data #(run/collect! r root (str basket))))))

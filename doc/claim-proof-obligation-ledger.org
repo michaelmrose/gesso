@@ -18028,3 +18028,36 @@ census or proof of every residual duty; release, execution and envelope
 still have no selected supplemental job links. No production release
 credential, installation authority or physical writer isolation established.
 All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+
+* v3132 — recheck current retry lineage and proof registration
+
+Separate internal descriptive history replay from the public retry API.
+Rebind the original full run against the clean current checkout, environment,
+and original artifact receipt before and after replay. Recollect every
+managed attempt from its original basket and insist on exact equality;
+standalone inputs retain the trusted collection premise. Do not shrink
+the original binding to the next selection. Keep only the existing two
+nominal JVM jobs eligible for historical reuse inside an unchanged lineage.
+No historical result becomes release evidence. Tests use actual temporary
+Git repositories, artifact receipts and original nominal control functions:
+localized retry retains the requirements result while the subject job is
+rerun; a newly recorded artifact rejects old lineage, and fresh observations
+retain the new binding. Restoring the exact artifact restores applicability;
+dirty and newly committed checkout changes reject. A changed managed source
+record refuses current retry. At actual selected release candidate admission,
+a previously issued mapped admission with a separately issued current proof
+registration refuses at current-induction; the fresh registration passes
+that requirement but the incomplete profile still prevents installation.
+
+Exact v3131 indexed parent tree 47e0cd2e4c589d1fab6dc4f29dffe16c1adf3a80.
+OpenJDK 25.0.2, Pacific TZ, supplied ordinary dev/test classpath plus
+integration source path: claim-current-retry-test, claim-managed-collection-test
+and claim-profile-retry-test: 32 tests / 225 assertions, zero failures/errors,
+exit 0. Actual Git, receipt verification, conditional induction construction,
+source control functions and disk collection. Job exits and supervisor records
+are fixtures; artifact bytes are opaque test fixtures. No real managed dispatch,
+new artifact compilation, full proof gate or physical release activation in
+this revision. Reuse across changed revisions is conservatively unsupported;
+no transitive per-job dependency attestation, atomic observation snapshot or
+independent worker termination established. All 32 O+Q packets and 39 general
+CLM-R2 conditions remain open.

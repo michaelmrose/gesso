@@ -322,6 +322,19 @@ attempt records lacking these inputs must be recollected where applicable;
 they are not silently upgraded. Replay checks consistency under the trusted
 collection premise, not authenticity or actual worker termination.
 
+Current retry (including the direct JVM API, not only the CLI) rebinds the
+original full plan against the actual clean checkout, environment and original
+artifact receipt before and after reconstruction. Each managed attempt is
+recollected from its original stopped basket; any difference blocks retry.
+Changing the checkout or even recording a new valid artifact receipt requires
+a new run, not relabeling previous successful rows. Only the two existing
+source/nominal JVM jobs may retain completed observations inside an unchanged
+original run lineage; artifact, physical and external observer jobs remain
+non-reusable. Standalone stored collection is still a trusted premise. These
+are discrete observations, not a snapshot, child dependency attestation or
+independent worker termination proof. Retry history remains inadmissible as
+release candidate evidence.
+
 Each run binding fingerprints the independent job disposition inventory
 (ID, lane, original controls and supporting controls). Historical comparison
 checks this inventory, job counts, blockers and original control routes,

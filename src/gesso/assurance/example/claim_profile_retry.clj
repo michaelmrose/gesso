@@ -4,6 +4,7 @@
             [clojure.java.io :as io]
             [clojure.set :as set]
             [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.example.claim-profile-selection :as selection])
   (:import [java.io PushbackReader]
            [java.util UUID]))
@@ -45,10 +46,9 @@
       (reject! :altered-attempt-result))
     reconstructed))
 
-(defn recover!
-  "Recheck ordered, trusted stopped attempts against the exact original run.
-   Retry selections are derived, not caller-selected. Reused jobs retain their
-   original binding; no merged control report or admission claim is issued."
+(defn- replay-history!
+  "Reconstruct historical descriptions. This internal replay does not
+   establish that the bound checkout or managed basket remains current."
   [original root attempts next-run-id]
   (when (get-in original [:plan :selection :operational-supplement])
     (reject! :operational-supplement-retry-unsupported))
@@ -119,6 +119,28 @@
                    (rebind! (next-plan original retry-ids) next-run-id binding))
        :status (if (seq retry-ids) :retry-required :selected-execution-complete)
        :qualification :not-performed :authority :none :certificate :not-issued})))
+
+(defn recover!
+  "Derive a current retry from ordered stopped attempts. The original full
+   run binding must still match the observed checkout, including its artifact,
+   even when the next selection has no artifact-dependent jobs. Recollect
+   managed baskets; standalone stored inputs retain the trusted collection
+   premise. No historical observation is upgraded to release evidence."
+  [original root attempts next-run-id]
+  (let [root (.getCanonicalPath (io/file root))
+        current! (fn []
+                   (when-not (= original (run/bind-checkout! (:plan original)
+                                                            (get-in original [:binding :run-id]) root))
+                     (reject! :stale-retry-origin)))]
+    (current!)
+    (let [history (replay-history! original root attempts next-run-id)]
+      (doseq [attempt (:attempts history)
+              :let [source (:managed-source attempt)]
+              :when source]
+        (when-not (= attempt (run/collect! (:run attempt) root (managed/basket-path root source)))
+          (reject! :managed-retry-basket-changed)))
+      (current!)
+      history)))
 
 (defn- read-one! [path]
   (with-open [reader (PushbackReader. (io/reader path))]
