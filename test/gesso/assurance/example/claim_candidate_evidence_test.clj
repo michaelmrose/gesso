@@ -4,6 +4,7 @@
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-candidate-evidence :as evidence]
+            [gesso.assurance.example.claim-release-evidence :as release-evidence]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.example.claim-profile-jobs :as jobs]
@@ -56,6 +57,7 @@
            assess #(evidence/assess! root r % options)
            blocked (attempt input)
            d (assess blocked)
+           release-blocked (release-evidence/assess! root r blocked options)
            evaluate controls/evaluate!
            ;; Substitute control dispositions ONLY for the positive aggregate
            ;; test; no actual browser observation is produced or emitted.
@@ -63,6 +65,9 @@
                       (update (apply evaluate args) :controls
                               (fn [rows] (into {} (map (fn [[id row]] [id (assoc row :status :observed-match)])) rows))))]
        (is (= :blocked (:status d)))
+       (is (= :blocked (:status release-blocked)))
+       (is (= :incomplete (get-in release-blocked [:release-evaluation :decisions :candidate :rows :release-check/current-profile-candidate :status])))
+       (is (= :not-examined (get-in release-blocked [:release-evaluation :decisions :installation :status])))
        (is (= :strict-execution-blocked (get-in d [:blockers :profile])))
        (is (= 21 (count (get-in d [:profile :required-gates]))))
        (is (= 11 (count (get-in d [:profile :required-job-ids]))))
@@ -73,9 +78,27 @@
        (with-redefs [controls/evaluate! matching]
          (let [positive (attempt input)
                result (assess positive)
+               release-result (release-evidence/assess! root r positive options)
+               release-report (:release-evaluation release-result)
                standalone (assess (attempt (assoc-in input [:collection-boundary :workspace] :not-observed)))
                failed (assess (attempt (assoc-in input [:supervisor-report :overall] :fail)))]
            (is (= :selected-checks-passed-only (:status result)))
+           (is (= :blocked (:status release-result)))
+           (is (= :checks-passed-only (get-in release-report [:decisions :candidate :status])))
+           (is (= :subject-unavailable (get-in release-report [:decisions :installation :blockers :subject])))
+           (is (= :not-examined (get-in release-report [:decisions :activation :status])
+                                (get-in release-report [:decisions :completion :status])))
+           (is (= #{:release-check/current-profile-candidate :release-check/installed-correspondence
+                    :release-check/activated-boundary :release-check/required-behavior
+                    :release-check/forbidden-effect-refusal} (:required-gates release-report)))
+           (is (= 21 (count (get-in release-result [:candidate-evidence :profile :required-gates]))))
+           (is (= 11 (count (get-in release-result [:candidate-evidence :profile :required-job-ids]))))
+           (is (= :none (:release-authority release-result) (:release-authority release-report)
+                        (:runtime-effect-permission release-report)))
+           (is (= :not-issued (:installation-eligibility release-report) (:activation-eligibility release-report)
+                              (:completion-claim release-report)))
+           (is (thrown? clojure.lang.ExceptionInfo
+                        (release-evidence/assess! root r (:gate-report positive) options)))
            (is (= :none (:release-authority result) (:runtime-effect-permission result)))
            (is (= :not-issued (:candidate-admission result) (:certificate result)))
            (is (= :not-performed (:qualification result) (:release-evaluation result)))
@@ -89,6 +112,13 @@
              (build/record-generated-artifact! browser other)
              (is (thrown? clojure.lang.ExceptionInfo
                           (evidence/assess! root r positive (assoc options :artifact-path other)))))
+           (let [original-assess evidence/assess! calls (atom 0)
+                 drift (with-redefs [evidence/assess! (fn [& args]
+                                                       (cond-> (apply original-assess args)
+                                                         (> (swap! calls inc) 1) (assoc :status :blocked)))]
+                         (release-evidence/assess! root r positive options))]
+             (is (= :subject-diverged (get-in drift [:release-evaluation :decisions :candidate :blockers :subject])))
+             (is (= :not-examined (get-in drift [:release-evaluation :decisions :installation :status]))))
            (spit path "/* substituted */")
            (build/record-generated-artifact! browser path)
            (is (thrown? clojure.lang.ExceptionInfo (assess positive)))

@@ -241,6 +241,23 @@ activation or four-phase release evaluation is performed. This is an
 explicit evidence applicability interface, not a new prerequisite for
 ordinary example startup or authentication of stored observations.
 
+## Selected current-candidate release evaluation
+
+`gesso.assurance.example.claim-release-evidence/assess!` connects the current
+candidate assessment to the existing four-phase release evaluator. Its fixed
+selected scope retains independent installation, activation, completion and
+adverse completion gates. The candidate gate retains the entire original
+21-control and 11-job diagnostic and all conditional induction obligations.
+Reconstruct the complete candidate assessment at each candidate subject
+observation; changes block progression. No caller-defined release intent or
+gate callbacks are accepted. The phase subject IDs name run-relative slots,
+not independently observed installed resources. This adapter deliberately
+has no installation, activation or completion observer. A matching candidate
+therefore stops at installation with an unavailable subject; later phases
+remain unexamined. No listener starts, no runtime effect permission or release
+credential is issued, and ordinary startup is unchanged. This selected scope
+is not the complete R5.1 release denominator.
+
 ## Retry and historical job accounting
 
 Retry completion requires both a passed job disposition and every original

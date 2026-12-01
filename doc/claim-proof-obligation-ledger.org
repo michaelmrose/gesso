@@ -16306,3 +16306,33 @@ Chromium, fresh compiler, exact alias or independent Lean qualification.
 All 39 general CLM-R2 conditions remain open. Next: connect the candidate
 evidence assessment to the explicit release evaluation scope while retaining
 separate installation, activation and completion obligations.
+
+* v3080 — integrate current Claim candidate with selected release evaluation
+
+Use the existing four-phase non-authoritative release evaluator through a
+fixed selected Claim adapter. The candidate gate consumes the reconstructed
+current candidate assessment, retaining all 21 original control rows, 11
+mandatory job rows and conditional induction obligations. Reassess the
+complete candidate at each subject observation and refuse drift. Freeze
+separate installation, activation and positive/adverse completion gate
+requirements independently of candidate success. Later phase slots are
+run-relative names, not observed installed subjects; those observers are
+explicitly unavailable in this adapter. A passing candidate stops at
+installation, and later phases remain unexamined. No caller-defined intent
+or gate callbacks, no ordinary startup changes, no runtime permission or
+release credential. Selected scope only, not the full R5.1 denominator.
+
+Remote parent v3079 328083ea37f224da1e94d27e329c08ae6cd9de4d, indexed
+parent tree 0f9b960e325436dcf552c44986893d6326ed8bd9 verified. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect:
+claim-candidate-evidence-test, claim-candidate-test and release
+decision-test: 22 tests / 737 assertions, zero failures/errors, exit 0.
+Real candidate preparation and checkout/artifact checks; substituted
+profile receipts and positive control dispositions only exercise the
+aggregate diagnostic. Blocked candidate, selected candidate pass with
+unavailable installation, retained original inventories, detached report
+refusal and candidate observation drift checked. No actual Shard, Chromium,
+fresh compiler, exact alias, independent Lean or installed release observer
+qualification. All 39 general CLM-R2 conditions remain open. Next: connect
+an actual installed Claim subject to the selected installation gate, without
+inferring activation or completion from the candidate.
