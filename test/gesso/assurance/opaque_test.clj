@@ -8,7 +8,8 @@
    protect that boundary along with exact bindings, fingerprint invalidation,
    effect/timeout caveats, and intentionally acceptable-but-wrong results."
   (:require [clojure.test :refer [deftest is testing]]
-            [gesso.assurance.opaque :as opaque]))
+            [gesso.assurance.opaque :as opaque]
+            [gesso.assurance.rule-normalize :as normalize]))
 
 (def ^:private input-id :input/id)
 (def ^:private status :result/status)
@@ -390,3 +391,27 @@
     (is (nil? (:transaction-id observed)))
     (is (nil? (:commit-status observed)))
     (is (nil? (:side-effects-performed observed)))))
+
+(deftest original-interface-semantics-survive-contract-description
+  (let [normalize-rule normalize/normalize-rule!]
+    (doseq [[boundary path value reason]
+            [[:input [:expression 2] [:literal -1] :interface-rule-source-mismatch]
+             [:output [:expression 2 2] [:literal 0] :interface-rule-source-mismatch]
+             [:output [:readers] #{status} :interface-rule-source-mismatch]
+             [:input [:reader-types input-id :nullable?] true nil]
+             [:output [:reader-types status :name] :other/status nil]]]
+      (let [original (get-in sample [boundary :rule])
+            error (with-redefs [normalize/normalize-rule!
+                                (fn [rule types]
+                                  (cond-> (normalize-rule rule types)
+                                    (= original rule) (assoc-in (into [:semantics] path) value)))]
+                    (error-data #(opaque/describe-contract sample)))]
+        (is (= (if reason ::opaque/invalid-opaque-contract
+                   ::normalize/reader-type-source-mismatch) (:error/type error)))
+        (is (= [boundary] (:at error)))
+        (when reason (is (= reason (:reason error))))))
+    (is (= (opaque/describe-contract sample)
+           (opaque/describe-contract
+            (-> sample (assoc-in [:input :rule :expression 2] [:literal 0N])
+                (update-in [:input :reader-types input-id]
+                           assoc :optional? false :nullable? false)))))))

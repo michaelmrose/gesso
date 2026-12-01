@@ -148,6 +148,33 @@
              {:state-field state-field :result-field result-field}))
   [:eq [:post state-field] [:input result-field]])
 
+(defn- require-contract-description!
+  "Retain the original contract's open duty identities and declared policies
+   at the proof consumer. A matching report is still unadmitted data."
+  [contract description normalized-output]
+  (let [normalized-input (normalize/normalize-rule! (get-in contract [:input :rule])
+                                                     (get-in contract [:input :reader-types]))
+        expected {:type opaque-contract/description-type
+                  :version opaque-contract/contract-version
+                  :input-rule-fingerprint (:fingerprint normalized-input)
+                  :output-rule-fingerprint (:fingerprint normalized-output)
+                  :effects (:effects contract)
+                  :termination (:termination contract)
+                  :open-obligations (opaque-contract/required-obligations contract)
+                  :effect-assurance :not-established
+                  :termination-assurance :not-established
+                  :checking :syntax-and-types
+                  :evaluation :not-performed
+                  :proof-status :not-proved
+                  :admission :not-admitted
+                  :runtime-enforcement :not-established
+                  :authority :none}
+        mismatched (into #{} (remove #(= (get expected %) (get description %)))
+                         (keys expected))]
+    (when (seq mismatched)
+      (reject! :opaque-contract-description-mismatch [:opaque-contract]
+               {:mismatched mismatched}))))
+
 (defn- checked-source! [source]
   (exact-map! source source-keys [])
   (let [{:keys [opaque-contract construction result-writes]} source
@@ -162,6 +189,7 @@
         result-types (get-in normalized-output [:semantics :reader-types])
         result-fields (set (keys result-types))
         state-fields (set (keys (:state-types semantics)))]
+    (require-contract-description! opaque-contract opaque-description normalized-output)
     ;; Keep callback identity tied to the exact operation subject. This is a
     ;; naming/structural equality, NOT evidence about deployed code provenance.
     (when-not (and (= :operation (get-in construction [:subject :kind]))

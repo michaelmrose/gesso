@@ -11,6 +11,7 @@
    invariant, runtime effect isolation, or an XTDB commit. These tests keep
    those missing guarantees visible, including for a leap-year-like oracle."
   (:require [clojure.test :refer [deftest is]]
+            [gesso.assurance.opaque :as contract]
             [gesso.assurance.proof.derivation :as derivation]
             [gesso.assurance.proof.opaque :as opaque]))
 
@@ -492,3 +493,33 @@
     (is (= :not-proved (:invariant-preservation description)))
     (is (= :not-proved (:invariant-preservation report)))
     (is (= :none (:authority report)))))
+
+(deftest original-contract-duties-survive-proof-construction
+  (let [s (-> source
+              (assoc-in [:opaque-contract :effects]
+                        {:mode :declared-external :external-effects #{:service/audit}})
+              (assoc-in [:opaque-contract :termination]
+                        {:mode :requested-timeout :timeout-ms 1000}))
+        describe contract/describe-contract
+        cases (concat
+               (for [duty [:opaque/source-provenance :opaque/business-correctness
+                           :opaque/effects-and-isolation :opaque/termination-and-cancellation
+                           :opaque/authoritative-enforcement :opaque/runtime-correspondence
+                           :opaque/external-effect-completeness :opaque/timeout-enforcement]]
+                 #(update % :open-obligations disj duty))
+               [#(update % :open-obligations conj :opaque/invented-duty)
+                #(assoc % :effects {:mode :assumed-pure :external-effects #{}})
+                #(assoc % :termination {:mode :unknown :timeout-ms nil})
+                #(assoc % :authority :transaction)
+                #(assoc % :output-rule-fingerprint "substituted")
+                #(assoc % :input-rule-fingerprint "substituted")])]
+    (doseq [mutate cases]
+      (with-redefs [contract/describe-contract #(mutate (describe %))]
+        (let [error (exception-data #(opaque/describe-opaque-transition! s))]
+          (is (= opaque-error (:error/type error)))
+          (is (= :opaque-contract-description-mismatch (:reason error)))
+          (is (= [:opaque-contract] (:at error))))))
+    (let [report (opaque/describe-opaque-transition! s)]
+      (assert-open-obligations! report)
+      (is (every? (:open-obligations report)
+                  #{:opaque/external-effect-completeness :opaque/timeout-enforcement})))))

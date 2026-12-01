@@ -95,8 +95,13 @@
   (exact-map! interface interface-keys at)
   ;; Never trust reports from previous phases. This rechecks original source
   ;; syntax, nominal types and interpreter/normalization semantics each time.
-  (let [{:keys [rule reader-types]} interface]
-    (rule-normalize/normalize-rule! rule reader-types)))
+  (let [{:keys [rule reader-types]} interface
+        normalized (rule-normalize/normalize-rule! rule reader-types)
+        semantics (:semantics normalized)]
+    (when-not (= rule (select-keys semantics [:readers :expression]))
+      (reject! :interface-rule-source-mismatch at {}))
+    (rule-normalize/require-original-reader-types! reader-types (:reader-types semantics) at)
+    normalized))
 
 (defn- effects! [value]
   (exact-map! value effect-keys [:effects])
@@ -145,7 +150,10 @@
     (termination! (:termination contract))
     {:input input :output output}))
 
-(defn- obligations [contract]
+(defn required-obligations
+  "Derive the required open duty identities from original validated contract
+   declarations, not from a description. This is not validation or discharge."
+  [contract]
   ;; These are NOT v1213 discharged premise objects. These explicit symbolic
   ;; obligations can later be turned into subject-bound v1213 assumptions by
   ;; a proof admission layer; merely listing them does not discharge them.
@@ -185,7 +193,7 @@
      :output-rule-fingerprint (:fingerprint output)
      :effects (:effects contract)
      :termination (:termination contract)
-     :open-obligations (obligations contract)
+     :open-obligations (required-obligations contract)
      :effect-assurance :not-established
      :termination-assurance :not-established
      :checking :syntax-and-types

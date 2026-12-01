@@ -18359,3 +18359,35 @@ correspondence, semantic soundness or proof of opaque computations. All 32
 O+Q packets and 39 general CLM-R2 conditions remain open. Next: continue
 packet 01 at the original opaque contract construction and proof boundary;
 identify omitted or substituted contract duties independently.
+
+* v3142 — retain original opaque contract duties
+
+Continue O packet 01 on exact v3141 tree
+b7f1cb9f5978ad47400ec7fd31b19dba97aeee61. At opaque contract construction,
+compare normalized input and output predicates, reader sets and nominal
+reader descriptors against their original validated declarations. Reuse the
+nominal retention check; preserve integer and default-false equivalences.
+At the guarded opaque proof consumer, require the original contract's exact
+open duty identities, declared effect and termination policies, input/output
+rule fingerprints and unadmitted report classifications before deriving
+conditional facts. Derive the duty inventory from original declarations,
+not the returned description. No new evaluator or opaque execution.
+
+Baseline fault injection: 63 tests / 2720 assertions, 52 expected failures,
+zero errors. Five interface mutations and thirteen report mutations were
+accepted on v3141, including every individual required duty omission.
+The final candidate adds the input fingerprint substitution control (nineteen
+mutations total). All now refuse. Valid equivalent source and the original
+external-effect and timeout obligations remain accepted and explicitly open.
+These controls simulate faulty intermediate reports, not spontaneous failures.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+opaque-test, proof.opaque-test, rule-normalize-test, proof.transition-test and
+proof.derivation-test: 138 tests / 5547 assertions, zero failures/errors,
+exit 0. No fresh physical host, browser, managed or whole-suite qualification.
+Report field retention is not report authenticity, opaque implementation
+correctness, effect containment, cancellation or actual enforcement. The
+proof witness consumer still needs independent observation binding checks.
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open. Next:
+retain original opaque input/result observation bindings and classifications
+at the actual witness consumer; do not promote them to execution authority.
