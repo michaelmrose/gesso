@@ -16817,3 +16817,33 @@ exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open; no closure credit. Next: extend the Operational
 acceptance denominator beyond Claim, starting with Reservation's installed
 execution and managed route/writer coverage.
+
+* v3097 — transfer installed route inventory to Reservation
+
+Extract the common exact-owner route comparison from Claim's installation
+review, retaining Claim's mapped writer checks. Apply the comparison to
+Reservation's original two commands, fragment and stream routes. Extend the
+existing installed Reservation fixture to mount assembled SSE with the
+existing session and scope checks and require the selected route inventory
+before initialization and traffic. An actual separate host omitting the
+stream wrapper is refused before its initializer runs. Copied and foreign
+owner/delegate inputs and retired owners cannot earn route coverage. The
+existing Reserve/Release HTTP lifecycle, precondition refusal, reader
+write denial and physical frame/transition checks remain successful.
+Reservation uses trusted example executors, not a mapped admission: both
+original operations and the bootstrap writer remain explicit unqualified
+writer requirements. Route installation is not SSE dispatch, complete
+writer coverage, release authority or certification.
+
+Remote parent v3096 26f089ac4de54dbcdc1ea2ee979fd54fa2a4c435, indexed
+parent tree 3c06c2855d8e3b7c583003802f248b96c94e338b matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+reservation-installed-test, reservation-assembly-test,
+operational-source-inventory-test and operational-installation-inventory-test:
+7 tests / 312 assertions, zero failures/errors, exit 0. Actual local
+XTDB/JDK HTTP hosts, recorded browser fixture bytes. No Reservation SSE
+frame observation, fresh browser build, Chromium, managed Shard, full-suite
+or exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open; no closure credit. Next: connect Reservation's
+actual initializer, Reserve and Release executions to source-owned writer
+and transaction observations, retaining unobserved paths explicitly.

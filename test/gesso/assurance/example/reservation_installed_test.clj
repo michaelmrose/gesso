@@ -8,6 +8,7 @@
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.example.reservation-view :as view]
             [gesso.assurance.example.reservation-transition :as transition]
+            [gesso.assurance.operational-installation-inventory :as inventory]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.application-dependency :as dependency]
             [gesso.choreo.identity :as identity]
@@ -116,16 +117,33 @@
               _ (is (some-> (:repair (ex-data rejected)) (.contains "integer operands")))
               _ (is (empty? @calls))
               {:keys [assembly]} (reservation/prepare! (assoc inputs :artifact-path artifact))
-              system (host/start! assembly (constantly {:status 404 :body "Not found"})
-                                  {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
-                                   :worker-options {:worker-id "reservation-installed" :poll-ms 20}
-                                   :live-options {:rules [{:when-topic :gesso-proving-reservation
-                                                           :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
-                                   :pre-traffic-check! (fn [s]
-                                                         (let [ctx {:biff.xtdb/node (:xtdb/connectable s)}]
-                                                           (= :committed (:commit/status (physical/initialize-slot! ctx slot)))))
-                                   :http-jdk {} :assembled-operations {:authorize-request? allowed?}
-                                   :assembled-fragments {:resolve-id (fn [ctx _] (when (= "scope=s1" (:query-string ctx)) slot))}})
+              delegate (constantly {:status 404 :body "Not found"})
+              install (atom nil) seeds (atom 0)
+              resolve-id (fn [ctx _] (when (= "scope=s1" (:query-string ctx)) slot))
+              config {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
+                      :worker-options {:worker-id "reservation-installed" :poll-ms 20}
+                      :live-options {:rules [{:when-topic :gesso-proving-reservation
+                                              :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
+                      :pre-traffic-check! (fn [system]
+                                            (reset! install (inventory/require-reservation-routes! system assembly delegate))
+                                            (swap! seeds inc)
+                                            (let [ctx {:biff.xtdb/node (:xtdb/connectable system)}]
+                                              (= :committed (:commit/status (physical/initialize-slot! ctx slot)))))
+                      :http-jdk {} :assembled-operations {:authorize-request? allowed?}
+                      :assembled-fragments {:resolve-id resolve-id}
+                      :assembled-sse {:resolve-id resolve-id :sse-options {:keepalive-ms 50}
+                                      :session-authorized? #(contains? #{:actor/writer :actor/reader} (who %))}}
+              ;; Start a real smaller host, not a fabricated diagnostic. The
+              ;; selected gate refuses before the initializer or traffic.
+              omitted (try (host/start! assembly delegate (dissoc config :assembled-sse))
+                           (catch clojure.lang.ExceptionInfo e e))
+              _ (when (map? omitted) (host/stop! omitted))
+              report (:report (ex-data omitted))
+              _ (is (= ::inventory/incomplete-installation (:error/type (ex-data omitted))))
+              _ (is (= :matched (:host report)))
+              _ (is (= #{[:example/reservation :stream-route :reservation-slot]} (:missing report)))
+              _ (is (zero? @seeds))
+              system (host/start! assembly delegate config)
               base (:base-url (get system host/listener-key))
               client (HttpClient/newHttpClient)
               ctx {:xtdb/connectable (:xtdb/connectable system)}
@@ -146,6 +164,20 @@
                       (send! credential (get-in original [:routes op :path])
                              (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))]
           (try
+            (is (= 1 @seeds))
+            (is (= :selected-installation-matched (:status @install)))
+            (is (= (:source-fingerprint original) (:source-fingerprint @install)))
+            (is (= 4 (count (:required-routes @install))))
+            (is (= (:required-routes @install) (:observed-routes @install)))
+            (is (= #{:slot/reserve :slot/release} (:required-writer-operations @install)))
+            (is (= #{} (:observed-writer-operations @install)))
+            (is (= :required-unqualified (:bootstrap-writer @install)))
+            (is (= :not-established (:writer-generation @install)))
+            (is (= :not-established (:complete-writer-coverage @install)))
+            (is (= :none (:authority @install)))
+            (is (= :not-issued (:certificate @install)))
+            (is (= :unobserved (:host (inventory/observe-reservation! (with-meta system {:copy true}) assembly delegate))))
+            (is (= :unobserved (:host (inventory/observe-reservation! system assembly (constantly nil)))))
             (let [initial (read-slot! ctx slot)]
               (is (= :available (get-in initial [:state :slot/status])))
               ;; Writer is admitted, but the current business prestate refuses Release.
@@ -210,4 +242,8 @@
                 (is (= "preserved" (get-in final [:row :audit-tag])))
                 (is (= [:slot/release :slot/reserve :slot/release] @calls))
                 (is (= 2 (count (intent-ids ctx))))))
-            (finally (host/stop! system)))))))))
+            (finally (host/stop! system)))
+          (let [retired (inventory/observe-reservation! system assembly delegate)]
+            (is (= :unobserved (:host retired)))
+            (is (= 4 (count (:missing retired))))
+            (is (= :incomplete-or-mismatched (:status retired))))))))))
