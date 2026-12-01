@@ -1,7 +1,8 @@
 (ns gesso.assurance.example.claim-completion-observation
   "Selected HTTP/XTDB completion observations on a dedicated Claim store.
    The supplied request headers select trusted deployment access paths."
-  (:require [clojure.edn :as edn]
+  (:require [gesso.assurance.example.claim-reader-observation :as reader-observation]
+            [clojure.edn :as edn]
             [clojure.xml :as xml]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as requirements]
@@ -29,12 +30,10 @@
   (:attrs (element text)))
 
 (defn- reader-fragment-matches? [target status helper body]
-  ;; The selected reader has exactly this two-field section. Substring
+  ;; The selected reader has exactly the declared fields and local controls. Substring
   ;; matches could accept a foreign root, duplicate fields or extra controls.
   (try
-    (= {:tag :section :attrs {:id target}
-        :content [{:tag :span :attrs {:data-field "status"} :content [status]}
-                  {:tag :span :attrs {:data-field "helper"} :content [helper]}]}
+    (= (reader-observation/expected-fragment target status helper)
        (element body))
     (catch Exception _ false)))
 

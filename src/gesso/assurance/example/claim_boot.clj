@@ -65,7 +65,8 @@
   (let [ctx (ui/with-optimistic-operation-capabilities {:anti-forgery-token anti-forgery-token} capabilities)
         control (view/claim-control source ctx observed)]
     (cond-> [:section {:id id} [:span {:data-field "status"} (some-> (:status row) name)]
-             [:span {:data-field "helper"} (or (:helper row) "unassigned")]]
+             [:span {:data-field "helper"} (or (:helper row) "unassigned")]
+             (view/reader-local-controls)]
       control (conj control))))
 
 (defn- publication-profile [source]
@@ -146,6 +147,7 @@
                           {:fragment-url (str fragment-route "?scope=" scope)
                            :stream-url (str stream-route "?scope=" scope)
                            :event "live-update"
+                           :client-continuity view/reader-continuity
                            :acquisition-policy (get acquisition-policies
                                                     (if (true? (may-claim? ctx)) :claim-capable :read-only))})]
               (assoc-in (http/html-response [:html [:head [:meta {:charset "utf-8"}] [:title "Claim example"] [:link {:rel "icon" :href "data:,"}]]

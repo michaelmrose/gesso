@@ -1,5 +1,6 @@
 (ns gesso.assurance.reference-mapped-host-recovery-test
-  (:require [clojure.java.io :as io]
+  (:require [gesso.assurance.example.claim-reader-observation :as reader-observation]
+            [clojure.java.io :as io]
             [clojure.edn :as edn]
             [clojure.xml :as xml]
             [clojure.string :as str]
@@ -1193,9 +1194,7 @@
     (is (= "/fragments/request-list?scope=l1" (:hx-get root)))
     (is (= "#request-list-l1" (:hx-target root)))
     (is (str/starts-with? (:hx-swap root) "outerHTML"))
-    (is (= {:tag :section :attrs {:id id}
-            :content [{:tag :span :attrs {:data-field "status"} :content ["open"]}
-                      {:tag :span :attrs {:data-field "helper"} :content ["unassigned"]}]} prior))
+    (is (= (reader-observation/expected-fragment id "open" "unassigned") prior))
     (is (= 1 (count effects)))
     (is (= :fragment/refresh kind))
     (is (= id fragment-id))
@@ -1211,9 +1210,7 @@
                                   (keep #(live-xtdb/progression-witness % basis)
                                         (progression/required-bases minimum))))
     (is (= [{:status :claimed :helper "helper-1"}] rows))
-    (is (= {:tag :section :attrs {:id id}
-            :content [{:tag :span :attrs {:data-field "status"} :content ["claimed"]}
-                      {:tag :span :attrs {:data-field "helper"} :content ["helper-1"]}]} replacement))
+    (is (= (reader-observation/expected-fragment id "claimed" "helper-1") replacement))
     (is (not= prior replacement))
     (is (= requirements (get-in unadopted [:fragments id :queued-requirements])))
     (when missed

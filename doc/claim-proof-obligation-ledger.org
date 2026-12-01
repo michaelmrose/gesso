@@ -17350,3 +17350,43 @@ qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open. This finishes the implementation slice deferred from v3110; next:
 focus, selection and scroll continuity through competition and repeated
 authorized Refresh, the original v3111 roadmap objective.
+
+* v3112 — require selected reader continuity through successive Refresh
+
+Render local selection, note and scroll controls in the selected Claim
+fragment and declare inputs, anchor-scroll and focus continuity on the
+stable managed root. The controls are presentation-only and have no form
+or command binding. Preserve the exact independent expected reader
+surface in the HTTP acquisition, completion and ordering comparators.
+Extend the existing three-session Chromium matrix: observe local state
+before competition and after advisory, then two authorized Refresh
+swaps with distinct note, caret and scroll states. Hold each GET before
+forwarding to allow the reader to regain focus before framework capture.
+Require actual captured/restored events for the old/new targets, preserved
+selection, note, focus, caret and scroll, canonical claimed projection,
+no Claim control, two distinct replacements and stable refresh owner and
+trigger. Require the second observation in the original matrix and its
+Operational comparator. The observer sets up interaction state before
+release only, not restoration afterward. Reject missing or substituted
+continuity evidence. This is selected reader continuity, not universal
+browser refinement, full continuity or release authority.
+
+Remote parent v3111 ada8b618281c1cbe2ded4f126fcfe69fc8b05812, indexed
+parent tree 9a1b9b7bcadeb7df99e875c5279964da0503eb35 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+claim-browser-observation-test, claim-candidate-evidence-test,
+claim-view-test, operational-acceptance-jobs-test,
+operational-acquisition-inventory-test and operational-execution-plan-test:
+21 tests / 1332 assertions, zero failures/errors, exit 0. Adjacent
+reference-mapped-host-claim-reader-test and continuity-test:
+27 tests / 1176 assertions, zero failures/errors, exit 0. An initial
+adjacent var-selection command did not resolve the var; reran the two
+namespaces successfully. Actual installed HTTP/provider acquisition and
+ordering, modeled adapter events and synthetic browser comparisons.
+Direct Chromium matrix with reverified v3110 advanced artifact: 1 test /
+118 assertions, zero failures, one error, exit 1, blocked at initial
+navigation by ERR_BLOCKED_BY_ADMINISTRATOR. No physical continuity
+credit, fresh advanced build, managed Ygg, exact-alias or full-suite
+qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. Next: the original v3112 roadmap objective, delay an acquisition
+and observe obsolete-effect refusal and successful current acquisition.

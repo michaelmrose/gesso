@@ -2,6 +2,7 @@
   (:require [clojure.test :as t :refer [deftest is]]
             [gesso.assurance.example.claim-browser-observation :as observation]
             [gesso.assurance.example.claim-browser-matrix-observation :as matrix]
+            [gesso.assurance.example.claim-reader-observation :as reader-observation]
             [gesso.assurance.operational-browser-inventory :as operational]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.example.claim-command-observation :as command]
@@ -22,7 +23,7 @@
 (def ^:private boundaries
   [:chromium-launch [:page-ready "helper-1"] [:page-ready "helper-2"]
    [:page-ready "reader"] :three-subscriptions :competing-settlements
-   :worker-acknowledgment :reader-advisory :reader-wrong-target-refused :reader-refresh-adopted])
+   :worker-acknowledgment :reader-advisory :reader-wrong-target-refused :reader-refresh-adopted :reader-second-refresh-adopted])
 
 (def ^:private passing-counts {:test 1 :pass 99 :fail 0 :error 0})
 
@@ -92,14 +93,26 @@
                 (t/test-vars [#'recovery/source-owned-claim-startup-with-recorded-artifact]))
             req (progression/requirement :basis/fixture)
             wire (progression/requirement->wire req)
-            reader {:notices [{:invalidation {:topic :example/request-list :id "l1" :progression wire}
+            first-state {:selected "r1" :note "first local note" :focus "claim-local-note"
+                         :selection [1 5 "forward"] :scroll 48}
+            second-state {:selected "r1" :note "second local note" :focus "claim-local-note"
+                          :selection [2 7 "backward"] :scroll 96}
+            swap (fn [state n]
+                   {:before state :after state :method "GET" :status 200 :counts [n n]
+                    :stable-root? true :stable-refresh? true :replaced-target? true
+                    :trigger "gesso:live-refresh" :captures [{:count 3 :target-matches? true}]
+                    :restores [{:count 3 :target-matches? true}]
+                    :canonical {:target "request-list-l1" :status "claimed" :helper "helper-1" :claim-control-count 0}})
+            reader {:continuity {:before-competition first-state :after-advisory first-state
+                                 :swaps [(swap first-state 2) (swap second-state 3)]}
+                    :notices [{:invalidation {:topic :example/request-list :id "l1" :progression wire}
                                :progression wire}]
                     :header (progression-http/encode-request-progression req)
                     :requests-before 0 :requests-after 2 :responses-after 2 :method "GET" :status 200
                     :before {:target "request-list-l1" :status "open" :helper "unassigned"}
                     :after {:target "request-list-l1" :status "claimed" :helper "helper-1" :claim-control-count 0}
                     :stable-root? true :stable-refresh? true :replaced-target? true
-                    :wrong-target (let [body "<section id=\"request-list-l1\"><span data-field=\"status\">claimed</span><span data-field=\"helper\">helper-1</span></section>"]
+                    :wrong-target (let [body (str "<section id=\"request-list-l1\"><span data-field=\"status\">claimed</span><span data-field=\"helper\">helper-1</span>" reader-observation/local-controls-html "</section>")]
                                     {:source-body body :response-body (matrix/wrong-body! "request-list-l1" body)
                                      :source-status 200 :response-status 200 :method "GET"
                                      :header (progression-http/encode-request-progression req)
@@ -177,6 +190,18 @@
                    #(assoc-in % [:reader :requests-after] 3)
                    #(assoc-in % [:reader :after :claim-control-count] 1)
                    #(assoc-in % [:reader :replaced-target?] false)
+                   #(assoc-in % [:reader :continuity :after-advisory :focus] "foreign")
+                   #(assoc-in % [:reader :continuity :swaps 0 :after :selection] [0 0 "none"])
+                   #(assoc-in % [:reader :continuity :swaps 1 :after :selected] "none")
+                   #(assoc-in % [:reader :continuity :swaps 1 :after :scroll] 0)
+                   #(assoc-in % [:reader :continuity :swaps 1 :after :note] "first local note")
+                   #(assoc-in % [:reader :continuity :swaps 1 :stable-refresh?] false)
+                   #(assoc-in % [:reader :continuity :swaps 1 :trigger] "load")
+                   #(assoc-in % [:reader :continuity :swaps 1 :replaced-target?] false)
+                   #(assoc-in % [:reader :continuity :swaps 1 :counts] [2 2])
+                   #(assoc-in % [:reader :continuity :swaps 1 :restores 0 :target-matches?] false)
+                   #(update-in % [:reader :continuity :swaps] pop)
+                   #(update-in % [:reader] dissoc :continuity)
                    #(assoc-in % [:reader :wrong-target :response-body] (get-in % [:reader :wrong-target :source-body]))
                    #(assoc-in % [:reader :wrong-target :swap :prevented] false)
                    #(assoc-in % [:reader :wrong-target :swap :should-swap] true)

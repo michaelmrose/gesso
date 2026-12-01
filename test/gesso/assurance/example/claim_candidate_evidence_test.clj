@@ -1,5 +1,6 @@
 (ns gesso.assurance.example.claim-candidate-evidence-test
-  (:require [clojure.java.io :as io]
+  (:require [gesso.assurance.example.claim-reader-observation :as reader-observation]
+            [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-boot :as boot]
@@ -215,7 +216,7 @@
 (deftest completion-refuses-foreign-fragments-and-altered-durable-rows
   (let [matches? #'completion/reader-fragment-matches?
         target "request-list-l1"
-        body "<section id=\"request-list-l1\"><span data-field=\"status\">claimed</span><span data-field=\"helper\">helper-1</span></section>"
+        body (str "<section id=\"request-list-l1\"><span data-field=\"status\">claimed</span><span data-field=\"helper\">helper-1</span>" reader-observation/local-controls-html "</section>")
         field "<span data-field=\"status\">claimed</span>"
         before {:xt/id "r1" :status :open :revision 0 :created-at "t0"
                 :updated-at "t0" :request/location-id "l1"}

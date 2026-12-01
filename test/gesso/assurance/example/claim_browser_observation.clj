@@ -345,6 +345,26 @@
                  (finish-claim! b rb expected-action :rejected)])))))
       (finally (chromium/stop! harness)))))
 
+(defn- local-snapshot [^Page reader]
+  (json/read-str
+   (chromium/evaluate reader "() => {
+     const note = document.getElementById('claim-local-note');
+     return JSON.stringify({selected: document.getElementById('claim-selected-request').value,
+       note: note.value, focus: document.activeElement.id,
+       selection: [note.selectionStart, note.selectionEnd, note.selectionDirection],
+       scroll: document.getElementById('claim-local-scroll').scrollTop});
+   }") :key-fn keyword))
+
+(defn- prepare-local-state! [^Page reader second?]
+  ;; User-local interaction setup, not a continuity implementation. Do not
+  ;; write local state after either authoritative response is released.
+  (.selectOption (.locator reader "#claim-selected-request") "r1")
+  (.fill (.locator reader "#claim-local-note") (if second? "second local note" "first local note"))
+  (chromium/evaluate reader (if second?
+    "() => { const n = document.getElementById('claim-local-note'); n.focus({preventScroll:true}); n.setSelectionRange(2, 7, 'backward'); document.getElementById('claim-local-scroll').scrollTop = 96; }"
+    "() => { const n = document.getElementById('claim-local-note'); n.focus({preventScroll:true}); n.setSelectionRange(1, 5, 'forward'); document.getElementById('claim-local-scroll').scrollTop = 48; }"))
+  (local-snapshot reader))
+
 (defn- observe-reader! [^Page reader base]
   (let [requests (atom []) responses (atom [])
         fragment-url (str base "/fragments/request-list?scope=l1")]
@@ -360,13 +380,19 @@
       const root = document.querySelector('[data-gesso-live-fragment]');
       const target = document.getElementById('request-list-l1');
       const refresh = document.querySelector('button[data-gesso-live-refresh]');
-      window.claimMatrix = {root, target, refresh, notices: []};
+      window.claimMatrix = {root, target, refresh, notices: [], captures: [], restores: []};
+      for (const [event, list] of [['captured', 'captures'], ['restored', 'restores']]) {
+        root.addEventListener('gesso:live-continuity:' + event, e => {
+          if (e.detail?.targetId === 'request-list-l1') window.claimMatrix[list].push({target: e.detail.target, count: e.detail.count});
+        });
+      }
       document.addEventListener('htmx:sseBeforeMessage', event => {
         if (event.detail?.elt?.getAttribute('data-gesso-live-invalidation') === 'request-list-l1')
           window.claimMatrix.notices.push(event.detail.data);
       });
     }")
-    {:requests requests :responses responses :fragment-url fragment-url}))
+    {:requests requests :responses responses :fragment-url fragment-url
+     :local-before (prepare-local-state! reader false)}))
 
 (defn- reader-snapshot [^Page reader]
   {:target (chromium/evaluate reader "() => document.getElementById('request-list-l1').id")
@@ -432,44 +458,87 @@
         facts)
       (finally (.unroute reader fragment-url handler)))))
 
-(defn- refresh-reader! [^Page reader {:keys [requests responses] :as observations}]
+(defn- refresh-with-continuity! [^Page reader {:keys [requests responses fragment-url]} expected-count second?]
+  (when second? (prepare-local-state! reader true))
+  (let [held (atom nil)
+        handler (reify Consumer (accept [_ route] (reset! held route)))
+        _ (chromium/evaluate reader "() => { const f = window.claimMatrix; f.previous = document.getElementById('request-list-l1'); f.captureStart = f.captures.length; f.restoreStart = f.restores.length; }")]
+    (.route reader fragment-url handler)
+    (try
+      (.click (.locator reader "button[data-gesso-live-refresh='request-list-l1']"))
+      (.waitForCondition reader (reify BooleanSupplier (getAsBoolean [_] (some? @held))))
+      ;; Continue interacting during the actual in-flight refresh. Clicking
+      ;; Refresh normally focuses its stable button; the note regains focus
+      ;; while the response is held, before framework capture at beforeSwap.
+      (chromium/evaluate reader "() => document.getElementById('claim-local-note').focus({preventScroll:true})")
+      (let [before (local-snapshot reader)]
+        (.resume ^Route @held)
+        (.waitForCondition reader (reify BooleanSupplier (getAsBoolean [_] (= expected-count (count @responses)))))
+        (chromium/wait-for-js! reader "() => window.claimMatrix.restores.length > window.claimMatrix.restoreStart")
+        (let [^Response response (nth @responses (dec expected-count))
+              physical (json/read-str
+                        (chromium/evaluate reader "() => {
+                          const f = window.claimMatrix, current = document.getElementById('request-list-l1');
+                          return JSON.stringify({
+                            'stable-root?': f.root === document.querySelector('[data-gesso-live-fragment]'),
+                            'stable-refresh?': f.refresh === document.querySelector('button[data-gesso-live-refresh]'),
+                            'replaced-target?': current !== f.previous && !f.previous.isConnected,
+                            trigger: f.root.getAttribute('hx-trigger'),
+                            captures: f.captures.slice(f.captureStart).map(x => ({count:x.count, 'target-matches?':x.target === f.previous})),
+                            restores: f.restores.slice(f.restoreStart).map(x => ({count:x.count, 'target-matches?':x.target === current}))});
+                        }") :key-fn keyword)
+              after (local-snapshot reader)
+              facts (merge physical {:before before :after after
+                                     :method (.method (.request response)) :status (.status response)
+                                     :counts [(count @requests) (count @responses)]
+                                     :canonical (assoc (reader-snapshot reader) :claim-control-count (.count (.locator reader "#claim-request")))})]
+          (is (= before after))
+          (is (= [{:count 3 :target-matches? true}] (:captures facts) (:restores facts)))
+          (is (every? true? (map facts [:stable-root? :stable-refresh? :replaced-target?])))
+          (is (= [expected-count expected-count] (:counts facts)))
+          (is (= "GET" (:method facts)))
+          (is (= 200 (:status facts)))
+          facts))
+      (finally (.unroute reader fragment-url handler)))))
+
+(defn- refresh-reader! [^Page reader {:keys [requests responses local-before] :as observations}]
   (let [advisory
         (stage! :reader-advisory
           (fn []
             (chromium/wait-for-js! reader "() => window.claimMatrix.notices.length > 0")
             (is (true? (chromium/evaluate reader "() => window.claimMatrix.target === document.getElementById('request-list-l1') && window.claimMatrix.target.querySelector('[data-field=status]').textContent === 'open' && window.claimMatrix.target.querySelector('[data-field=helper]').textContent === 'unassigned'")))
             (is (empty? @requests))
-            (let [notices (mapv edn/read-string (chromium/evaluate reader "() => window.claimMatrix.notices.slice()"))]
+            (let [notices (mapv edn/read-string (chromium/evaluate reader "() => window.claimMatrix.notices.slice()"))
+                  local-after (local-snapshot reader)]
+              (is (= local-before local-after))
               (doseq [event notices]
                 (is (= {:topic :example/request-list :id "l1"}
                        (select-keys (:invalidation event) [:topic :id])))
                 (is (= (:progression event) (get-in event [:invalidation :progression])))
                 (progression/wire->requirement (:progression event)))
-              {:notices notices :before (reader-snapshot reader) :requests-before (count @requests)})))
+              {:notices notices :before (reader-snapshot reader) :requests-before (count @requests)
+               :local-after-advisory local-after})))
         refused (stage! :reader-wrong-target-refused #(refuse-wrong-target! reader observations))
         adopted
         (stage! :reader-refresh-adopted
           (fn []
-            (.click (.locator reader "button[data-gesso-live-refresh='request-list-l1']"))
-            (.waitForCondition reader (reify BooleanSupplier (getAsBoolean [_] (= 2 (count @responses)))))
-            (let [^Response response (second @responses)
+            (let [swap (refresh-with-continuity! reader observations 2 false)
+                  ^Response response (second @responses)
                   header (.headerValue (.request response) progression-http/request-header-name)
                   carried (progression-http/decode-request-progression header)]
-              (is (= 200 (.status response)))
-              (is (= "GET" (.method (.request response))))
               (is (every? #(progression/covers? carried (progression/wire->requirement (:progression %))) (:notices advisory)))
-              (chromium/wait-for-js! reader "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'claimed' && document.querySelector('#request-list-l1 [data-field=helper]')?.textContent === 'helper-1'")
-              (let [facts {:header header :method (.method (.request response)) :status (.status response)
-                           :stable-root? (chromium/evaluate reader "() => window.claimMatrix.root === document.querySelector('[data-gesso-live-fragment]')")
-                           :stable-refresh? (chromium/evaluate reader "() => window.claimMatrix.refresh === document.querySelector('button[data-gesso-live-refresh]')")
-                           :replaced-target? (chromium/evaluate reader "() => window.claimMatrix.target !== document.getElementById('request-list-l1')")
-                           :after (assoc (reader-snapshot reader) :claim-control-count (.count (.locator reader "#claim-request")))
-                           :requests-after (count @requests) :responses-after (count @responses)}]
-                (is (every? true? (map facts [:stable-root? :stable-refresh? :replaced-target?])))
-                (is (= 0 (get-in facts [:after :claim-control-count])))
-                (is (= 2 (:requests-after facts) (:responses-after facts)))
-                facts))))]
-    (when *reader-observation* (reset! *reader-observation* (merge advisory adopted {:wrong-target refused})))))
+              (merge (select-keys swap [:method :status :stable-root? :stable-refresh? :replaced-target?])
+                     {:header header :after (:canonical swap)
+                      :requests-after (first (:counts swap)) :responses-after (second (:counts swap))
+                      :first-swap swap}))))
+        second-swap (stage! :reader-second-refresh-adopted
+                            #(refresh-with-continuity! reader observations 3 true))]
+    (when *reader-observation*
+      (reset! *reader-observation*
+              (merge (dissoc advisory :local-after-advisory) (dissoc adopted :first-swap)
+                     {:wrong-target refused
+                      :continuity {:before-competition local-before :after-advisory (:local-after-advisory advisory)
+                                   :swaps [(:first-swap adopted) second-swap]}})))))
 
 (defn matrix! [base artifact-path expected-action {:keys [subscription-count await-worker-ack!]}]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))

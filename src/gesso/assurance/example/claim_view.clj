@@ -5,6 +5,7 @@
   (:require [clojure.data.json :as json]
             [clojure.string :as str]
             [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.live.continuity :as continuity]
             [gesso.live.ui :as ui]))
 
 (defn claim-control
@@ -38,3 +39,21 @@
                                             :target-id target-id}
                        :button-attrs {:id id
                                       :hx-headers (json/write-str {"x-gesso-proving-csrf" csrf})}}))))
+
+(def reader-continuity
+  ;; These fields are presentation preferences, never operation arguments.
+  (continuity/boxes
+   (continuity/inputs {:selector "#claim-local-note, #claim-selected-request"})
+   (continuity/anchor-scroll {:selector "#claim-scroll-anchor" :container-selector "#claim-local-scroll"})
+   (continuity/focus "#claim-local-note")))
+
+(defn reader-local-controls []
+  [:div {:id "claim-local-controls"}
+   [:label {:for "claim-selected-request"} "Selected request"]
+   [:select {:id "claim-selected-request"}
+    [:option {:value "none"} "None"]
+    [:option {:value "r1"} "Request r1"]]
+   [:label {:for "claim-local-note"} "Local note"]
+   [:input {:id "claim-local-note" :type "text"}]
+   [:div {:id "claim-local-scroll" :style {:height "80px" :overflow "auto"}}
+    [:div {:id "claim-scroll-anchor" :style {:height "240px"}} "Request r1"]]])

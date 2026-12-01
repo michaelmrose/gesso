@@ -19,6 +19,7 @@
    :boundaries matrix/boundaries
    :competing-settlements :observed :explicit-refresh :observed
    :wrong-target :refused :stable-reader-shell :observed
+   :selected-reader-continuity :observed :successive-refresh :observed
    :pending-command :unobserved :reload-recovery :unobserved
    :full-continuity :not-established
    :observer-premise :trusted-local-build-and-browser

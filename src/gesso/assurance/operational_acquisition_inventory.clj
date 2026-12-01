@@ -1,6 +1,7 @@
 (ns gesso.assurance.operational-acquisition-inventory
   "Selected Claim trusted HTTP acquisition samples, not browser or release evidence."
-  (:require [clojure.set :as set]
+  (:require [gesso.assurance.example.claim-reader-observation :as reader-observation]
+            [clojure.set :as set]
             [clojure.string :as str]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as requirements]
@@ -43,9 +44,7 @@
            (= 1 (count reads)) (progression/covers? minimum requirement)
            (satisfies-basis? basis requirement) (satisfies-basis? basis (progression/requirement commit))
            (= [projection] rows)
-           (= {:tag :section :attrs {:id (:target-id reader)}
-               :content [{:tag :span :attrs {:data-field "status"} :content [(name (:status projection))]}
-                         {:tag :span :attrs {:data-field "helper"} :content [(:helper projection)]}]}
+           (= (reader-observation/expected-fragment (:target-id reader) (name (:status projection)) (:helper projection))
               replacement)))
     (catch clojure.lang.ExceptionInfo _ false)))
 

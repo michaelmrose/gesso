@@ -2,6 +2,7 @@
   "Selected browser matrix evidence. Browser and fixture observers are trusted."
   (:require [clojure.string :as str]
             [gesso.assurance.example.claim-command-observation :as command]
+            [gesso.assurance.example.claim-reader-observation :as reader-observation]
             [gesso.assurance.example.claim-startup-observation :as startup]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as requirements]
@@ -34,6 +35,7 @@
          (= response-body (wrong-body! target source-body))
          (str/includes? source-body "data-field=\"status\">claimed<")
          (str/includes? source-body "data-field=\"helper\">helper-1<")
+         (str/includes? source-body reader-observation/local-controls-html)
          (= {:target target :response-target wrong-target :should-swap false :prevented true} swap)
          (true? preserved?) (= [1 1 1] counts)
          (some? rejected) (progression/covers? carried rejected)
@@ -43,7 +45,22 @@
 (def boundaries
   [:chromium-launch [:page-ready "helper-1"] [:page-ready "helper-2"]
    [:page-ready "reader"] :three-subscriptions :competing-settlements
-   :worker-acknowledgment :reader-advisory :reader-wrong-target-refused :reader-refresh-adopted])
+   :worker-acknowledgment :reader-advisory :reader-wrong-target-refused :reader-refresh-adopted :reader-second-refresh-adopted])
+
+(defn- continuity-matches? [target facts]
+  (let [first-state {:selected "r1" :note "first local note" :focus "claim-local-note"
+                     :selection [1 5 "forward"] :scroll 48}
+        second-state {:selected "r1" :note "second local note" :focus "claim-local-note"
+                      :selection [2 7 "backward"] :scroll 96}
+        swap (fn [state count]
+               {:before state :after state :method "GET" :status 200 :counts [count count]
+                :stable-root? true :stable-refresh? true :replaced-target? true
+                :trigger "gesso:live-refresh"
+                :captures [{:count 3 :target-matches? true}]
+                :restores [{:count 3 :target-matches? true}]
+                :canonical {:target target :status "claimed" :helper "helper-1" :claim-control-count 0}})]
+    (= {:before-competition first-state :after-advisory first-state
+        :swaps [(swap first-state 2) (swap second-state 3)]} facts)))
 
 (defn matches? [binding facts]
   (try
@@ -59,12 +76,13 @@
            (= {:completed boundaries :first-missing-observation nil} matrix)
            (command/browser-race-matches? binding race)
            (= #{:notices :header :requests-before :requests-after :responses-after
-                :method :status :before :after :stable-root? :stable-refresh? :replaced-target? :wrong-target} (set (keys reader)))
+                :method :status :before :after :stable-root? :stable-refresh? :replaced-target? :wrong-target :continuity} (set (keys reader)))
            (= {:target target :status "open" :helper "unassigned"} (:before reader))
            (= {:target target :status "claimed" :helper "helper-1" :claim-control-count 0} (:after reader))
            (= 0 (:requests-before reader))
            (= 2 (:requests-after reader) (:responses-after reader))
            (refusal-matches? target reader carried)
+           (continuity-matches? target (:continuity reader))
            (= "GET" (:method reader)) (= 200 (:status reader))
            (every? true? (map reader [:stable-root? :stable-refresh? :replaced-target?]))
            (vector? notices) (seq notices)

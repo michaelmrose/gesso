@@ -1,7 +1,8 @@
 (ns gesso.assurance.claim-reader-ordering-fixture
   "Physical Claim reads with explicitly modeled response/adoption scheduling.
    Neither retained HTTP bodies nor adapter events establish actual DOM changes."
-  (:require [clojure.string :as str]
+  (:require [gesso.assurance.example.claim-reader-observation :as reader-observation]
+            [clojure.string :as str]
             [clojure.test :refer [is]]
             [clojure.xml :as xml]
             [gesso.live.browser.adapter :as adapter]
@@ -21,9 +22,7 @@
   (xml/parse (ByteArrayInputStream. (.getBytes text StandardCharsets/UTF_8))))
 
 (defn- replacement [status helper]
-  {:tag :section :attrs {:id id}
-   :content [{:tag :span :attrs {:data-field "status"} :content [status]}
-             {:tag :span :attrs {:data-field "helper"} :content [helper]}]})
+  (reader-observation/expected-fragment id status helper))
 
 (defn- start-read! [client request state path request-id expected-requirements]
   (let [[started effects] (adapter/step state refresh)
