@@ -18544,3 +18544,34 @@ refinement. No fresh browser, managed or whole-suite qualification. All 32
 O+Q packets and 39 general CLM-R2 conditions remain open. Next: inspect
 remaining proof consumers of independent transition reports for omitted
 original witness joins before crediting preservation arguments.
+
+* v3148 — require original preservation witness envelopes
+
+Continue O packet 01 on exact v3147 tree
+2117007e44cd16fdf94a733580e06049cae8cb78. Require the shared independent
+observation envelope before the frame, literal-assignment and same-origin
+copy witness audits use relation results. Replace the incomplete local
+literal and copy report comparisons, preserving their rejection diagnostic
+and propagating unrelated failures. Frame now checks the same envelope.
+Retain the extensionality challenge with a structurally consistent false
+frame report, rather than relying on a malformed partial report.
+
+Baseline fault injection: 3 tests / 27 assertions, 21 expected failures,
+zero errors. Each of the three consumers accepted seven report mutations:
+fabricated physical observation or runtime enforcement, changed semantics,
+frame or state domains, altered presence and invented certificate. All now
+refuse; original positive witnesses remain unchanged. These are deliberate
+report mutations, not evidence of spontaneous interpreter failures.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+proof.frame-soundness-test, proof.literal-assignment-soundness-test,
+proof.field-copy-soundness-test, proof.preservation-composition-soundness-test
+and proof.independent-transition-semantics-test: 186 tests / 9710 assertions,
+zero failures/errors, exit 0. Structural correspondence is not interpreter
+soundness or authenticated evidence. No fresh physical host, browser,
+managed or whole-suite qualification. Composition's captured observer and
+its separate partial envelope check remain to inspect, along with remaining
+selected example consumers. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next: unify the composed witness envelope without
+weakening its captured-observer substitution defense; review selected
+example consumers for missing joins.

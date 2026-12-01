@@ -204,6 +204,13 @@
   [declaration invariant before inputs after]
   (let [lemma (derive-frame-lemma! declaration invariant)
         observed (independent/observe-transition! declaration before inputs after)
+        _ (try
+            (independent/require-original-observation!
+             declaration before inputs after observed)
+            (catch clojure.lang.ExceptionInfo e
+              (if (= :observation-source-mismatch (:reason (ex-data e)))
+                (reject! :independent-observation-contract-changed [:witness] {})
+                (throw e))))
         readers (:readers lemma)
         types (select-keys (:state-types declaration) readers)
         pre-value (:value (presence/evaluate-expression!

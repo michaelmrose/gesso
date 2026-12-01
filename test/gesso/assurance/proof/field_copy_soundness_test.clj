@@ -617,3 +617,22 @@
           (is (:post-fields-follow-common-origin? r)))
         (is (= :none (:authority r)))))
     (is (= (* (count statuses) 2 2 2 2 2 2) @total))))
+
+(deftest original-witness-envelope-is-required
+  (let [report (independent/observe-transition! base before {} after)
+        audit #(copy/audit-copy-witness! base both before {} after)
+        expected (audit)
+        cases [(assoc report :physical-observation :established)
+               (assoc report :runtime-enforcement :established)
+               (assoc report :semantics :other)
+               (update report :frame-fields conj :invented/field)
+               (update report :state-fields conj :invented/field)
+               (assoc-in report [:state-presence :before :present-readers] #{})
+               (assoc report :certificate :invented)]]
+    (doseq [substitute cases]
+      (let [error (with-redefs [independent/observe-transition! (constantly substitute)]
+                    (try (audit) nil
+                         (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+        (is (= :independent-observation-contract-changed (:reason error)))))
+    (is (= expected (audit)))
+    (is (= :none (:authority expected)))))

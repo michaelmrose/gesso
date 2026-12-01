@@ -190,27 +190,6 @@
       :pre (get before field)
       :input (get inputs field))))
 
-(defn- consistent-observation! [observed declaration before inputs after]
-  ;; Reports are copyable. Verify every contract field used to make a witness
-  ;; claim rather than trusting a substituted or partially forged report.
-  (let [m (:matches? observed)]
-    (when-not (and (= independent/report-type (:type observed))
-                   (= independent/semantics-version (:version observed))
-                   (= declaration (:source-declaration observed))
-                   (= before (:before observed))
-                   (= inputs (:inputs observed))
-                   (= after (:after observed))
-                   (= :independent-typed-guarded-relation (:checking observed))
-                   (every? #(instance? Boolean (get observed %))
-                           [:guard-holds? :assignments-hold? :frame-holds? :matches?])
-                   (= m (and (:guard-holds? observed)
-                             (:assignments-hold? observed)
-                             (:frame-holds? observed)))
-                   (= :not-proved (:proof-status observed))
-                   (= :not-admitted (:admission observed))
-                   (= :none (:authority observed)))
-      (reject! :independent-observation-contract-changed [:witness] {}))))
-
 (defn audit-copy-witness!
   "Compare one caller-supplied before/input/after sample against the
    independent guarded relation and the post-equality schema. Never use an
@@ -218,7 +197,13 @@
   [declaration invariant before inputs after]
   (let [lemma (derive-copy-lemma! declaration invariant)
         observed (independent/observe-transition! declaration before inputs after)
-        _ (consistent-observation! observed declaration before inputs after)
+        _ (try
+            (independent/require-original-observation!
+             declaration before inputs after observed)
+            (catch clojure.lang.ExceptionInfo e
+              (if (= :observation-source-mismatch (:reason (ex-data e)))
+                (reject! :independent-observation-contract-changed [:witness] {})
+                (throw e))))
         fields (:post-fields lemma)
         origin (:shared-total-origin lemma)
         matching? (:matches? observed)

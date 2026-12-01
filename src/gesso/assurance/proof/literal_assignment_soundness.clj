@@ -169,6 +169,13 @@
   [declaration invariant before inputs after]
   (let [lemma (derive-literal-lemma! declaration invariant)
         observed (independent/observe-transition! declaration before inputs after)
+        _ (try
+            (independent/require-original-observation!
+             declaration before inputs after observed)
+            (catch clojure.lang.ExceptionInfo e
+              (if (= :observation-source-mismatch (:reason (ex-data e)))
+                (reject! :independent-observation-contract-changed [:witness] {})
+                (throw e))))
         readers (:readers lemma)
         types (select-keys (:state-types declaration) readers)
         before-value (:value (presence/evaluate-expression!
@@ -181,25 +188,6 @@
         matches? (:matches? observed)
         fixed? (fixed-reader-projection?
                 after readers (:literal-writes lemma))]
-    ;; The independent observation remains copyable data. Refuse a partial,
-    ;; substituted, or internally inconsistent observation before using it as
-    ;; a witness. Even a well-formed observation is NOT authoritative proof.
-    (when-not (and (= independent/report-type (:type observed))
-                   (= independent/semantics-version (:version observed))
-                   (= declaration (:source-declaration observed))
-                   (= before (:before observed))
-                   (= inputs (:inputs observed))
-                   (= after (:after observed))
-                   (= :independent-typed-guarded-relation (:checking observed))
-                   (every? #(instance? Boolean (get observed %))
-                           [:guard-holds? :assignments-hold? :frame-holds? :matches?])
-                   (= matches? (and (:guard-holds? observed)
-                                    (:assignments-hold? observed)
-                                    (:frame-holds? observed)))
-                   (= :not-proved (:proof-status observed))
-                   (= :not-admitted (:admission observed))
-                   (= :none (:authority observed)))
-      (reject! :independent-observation-contract-changed [:witness] {}))
     (when (and matches? eligible?
                (or (not fixed?)
                    (not= (:fixed-post-invariant lemma) after-value)))

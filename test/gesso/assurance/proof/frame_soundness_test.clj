@@ -389,11 +389,14 @@
 (deftest v1354-forged-transition-observation-is-challenged
   ;; A substituted observer saying "matched" cannot turn a modified frame
   ;; into the conditional theorem's valid premise.
-  (with-redefs [independent/observe-transition! (fn [& _] {:matches? true})]
-    (is (= :independent-frame-extensionality-disagreement
-           (exception-reason
-            #(frame/audit-frame-witness! claim stable-ver pre inp
-                                         (assoc post :request/version 17)))))))
+  (let [bad-post (assoc post :request/version 17)
+        ;; A structurally consistent lie must still fail the frame check.
+        forged (assoc (independent/observe-transition! claim pre inp bad-post)
+                      :frame-holds? true :matches? true)]
+    (with-redefs [independent/observe-transition! (constantly forged)]
+      (is (= :independent-frame-extensionality-disagreement
+             (exception-reason
+              #(frame/audit-frame-witness! claim stable-ver pre inp bad-post)))))))
 
 (deftest v1354-syntactic-limit-rejection
   (let [too-deep (nth (iterate (fn [e] [:not e]) [:literal true]) 70)
@@ -443,3 +446,22 @@
           (is (= expected (:reader-projections-equal? r)))
           (is (= (if expected :checked-conditional-frame-instance :nonmatching-transition)
                  (:status r))))))))
+
+(deftest original-witness-envelope-is-required
+  (let [report (independent/observe-transition! claim pre inp post)
+        audit #(frame/audit-frame-witness! claim stable-ver pre inp post)
+        expected (audit)
+        cases [(assoc report :physical-observation :established)
+               (assoc report :runtime-enforcement :established)
+               (assoc report :semantics :other)
+               (update report :frame-fields conj :invented/field)
+               (update report :state-fields conj :invented/field)
+               (assoc-in report [:state-presence :before :present-readers] #{})
+               (assoc report :certificate :invented)]]
+    (doseq [substitute cases]
+      (let [error (with-redefs [independent/observe-transition! (constantly substitute)]
+                    (try (audit) nil
+                         (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+        (is (= :independent-observation-contract-changed (:reason error)))))
+    (is (= expected (audit)))
+    (is (= :none (:authority expected)))))
