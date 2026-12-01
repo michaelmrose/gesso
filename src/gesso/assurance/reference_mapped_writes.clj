@@ -85,8 +85,10 @@
         after (reduce-kv (fn [m field [op value]]
                            (assoc m field (case op :literal value :read (get env value))))
                          before (:replacements original))
-        checked (independent/observe-transition! (:transition (construction/build-guarded-replacement! original))
-                                                  before inputs after)
+        transition (:transition (construction/build-guarded-replacement! original))
+        checked (independent/require-original-observation!
+                 transition before inputs after
+                 (independent/observe-transition! transition before inputs after))
         _ (when-not (:matches? checked) (reject! :abstract-relation-mismatch))
         rows (reduce (fn [m [_ table id :as address]]
                        (let [[mode prior] (get predicates address)

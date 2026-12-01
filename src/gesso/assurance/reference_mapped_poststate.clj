@@ -94,9 +94,10 @@
                                                    (temporal/visible-at prediction (:system-time (peek prior)) instant)
                                                    {}) spec)
                     after (project-visible! coordinates (temporal/visible-at prediction instant instant) spec)
-                    checked (independent/observe-transition!
-                             (:transition (construction/build-guarded-replacement! original))
-                             before (:inputs spec) after)]
+                    transition (:transition (construction/build-guarded-replacement! original))
+                    checked (independent/require-original-observation!
+                             transition before (:inputs spec) after
+                             (independent/observe-transition! transition before (:inputs spec) after))]
                 (if (:matches? checked)
                   (assoc base :status :matched :abstract-transition :matched-retained-projection)
                   (fail :mismatch :selected-retained-abstract-transition-mismatch)))))))

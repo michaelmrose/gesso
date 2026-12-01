@@ -1,6 +1,7 @@
 (ns gesso.assurance.reference-mapped-poststate-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-mapped-poststate :as poststate]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution])
   (:import (java.time Instant)))
@@ -78,3 +79,25 @@
         retry (tx 2 puts)]
     (is (= :selected-abstract-transaction-not-committed (:reason (check! [initial aborted retry] aborted spec))))
     (is (= :matched (:status (check! [initial aborted retry] retry spec))))))
+
+(deftest retained-poststate-refuses-substituted-relation-observations
+  (let [history [initial selected later]
+        observe independent/observe-transition!
+        check #(check! history selected spec)
+        expected (check)
+        cases [(fn [d b i a] (observe d (assoc b :example/count 9) i a))
+               (fn [d b i a] (observe d b (assoc i :example/next-count 9)
+                                        (assoc a :example/count 9)))
+               (fn [d b i a] (assoc (observe d b i a) :source-declaration
+                                     (assoc-in d [:subject :id] :example/other)))
+               (fn [d b i a] (update-in (observe d b i a) [:state-presence :before :present-readers]
+                                         disj :example/count))
+               (fn [d b i a] (assoc (observe d b i a) :assignments-hold? false))
+               (fn [d b i a] (assoc (observe d b i a) :proof-status :proved))]]
+    (doseq [substitute cases]
+      (let [report (with-redefs [independent/observe-transition! substitute] (check))]
+        (is (= :unsupported (:status report)))
+        (is (not (contains? report :abstract-transition)))
+        (is (= :none (:authority report)))))
+    (is (= expected (check)))
+    (is (= :matched (:status expected)))))

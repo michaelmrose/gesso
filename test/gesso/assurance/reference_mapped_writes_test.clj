@@ -2,6 +2,7 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-mapped-writes :as writes]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.choreo.identity :as identity]
             [gesso.model.certified-plan :as plan]
             [gesso.model.command-resolution :as resolution]
@@ -167,3 +168,30 @@
           (is (= :matched (:status (check! node (peek history) fresh))))
           (is (= :selected-retained-command-id-present (:reason (check! node (second history) spec))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
+
+(deftest retained-write-derivation-refuses-substituted-relation-observations
+  (let [row {:xt/id "r1" :amount 2 :enabled true}
+        docs {:gesso_requests [row] :gesso_assignments []}
+        binding {:command-id (identity/command-id "c1") :principal (identity/principal "helper-a")
+                 :operation :example/claim :arguments {:request-id "r1"}}
+        spec {:inputs {:example/next-count 3} :effects {[:document :gesso_requests "r1"] {}
+                                                       [:document :gesso_assignments "a1"] {}}
+              :binding binding :outcome {:status :claimed} :now "t1" :outcome-key :status}
+        observe independent/observe-transition!
+        derive #(writes/derive-transition! source targets docs [] spec)
+        expected (derive)
+        cases [(fn [d b i a] (observe d (assoc b :example/count 9) i a))
+               (fn [d b i a] (observe d b (assoc i :example/next-count 9)
+                                        (assoc a :example/count 9)))
+               (fn [d b i a] (assoc (observe d b i a) :source-declaration
+                                     (assoc-in d [:subject :id] :example/other)))
+               (fn [d b i a] (assoc (observe d b i a) :frame-holds? false))
+               (fn [d b i a] (assoc (observe d b i a) :authority :transaction))]]
+    (doseq [substitute cases]
+      (let [error (with-redefs [independent/observe-transition! substitute]
+                    (try (derive) nil
+                         (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+        (is (= :observation-source-mismatch (:reason error)))))
+    (is (= expected (derive)))
+    (is (= 2 (get-in expected [:before :example/count])))
+    (is (= 3 (get-in expected [:after :example/count])))))

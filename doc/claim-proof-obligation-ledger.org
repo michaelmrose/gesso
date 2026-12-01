@@ -18513,3 +18513,34 @@ establish independent soundness. No fresh browser, managed or full-suite
 qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open. Next: inspect historical mapped replay consumers for independently
 retained source and observation bindings before crediting physical evidence.
+
+* v3147 — bind retained mapped replay observations
+
+Continue O packet 01 on exact v3146 tree
+22dae26bbef99e9ef35ebe9842b2320289a079cd. Require the independent
+observer's original declaration and complete supplied witness envelope at
+both retained mapped write derivation and retained poststate comparison.
+Reuse the v3146 independent observation validator before inspecting
+:matches?. A substituted report cannot justify expected puts or a matched
+historical projection. Preserve the existing unsupported diagnostic for
+invalid retained projection sources, and mismatch for a genuine false
+relation. No additional interpreter, report authority or source language.
+
+Baseline fault injection: 2 tests / 28 assertions, 17 expected failures,
+zero errors. Five substituted write observations and six substituted
+poststate observations were accepted on v3146. All eleven now refuse,
+including substituted prestate, inputs and poststate, source identity,
+presence, inconsistent components and fabricated authority/proof status.
+Original valid derivation and matched retained projection remain unchanged.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+reference-mapped-writes-test, reference-mapped-poststate-test,
+reference-mapped-abstract-bracket-test, reference-mapped-envelope-test,
+proof.independent-transition-semantics-test and reference-mapped-recovery-test:
+46 tests / 7605 assertions, zero failures/errors, exit 0, including embedded
+XTDB and retained recovery regressions. Structural retention is not
+independent interpreter soundness, authenticated acquisition or provider
+refinement. No fresh browser, managed or whole-suite qualification. All 32
+O+Q packets and 39 general CLM-R2 conditions remain open. Next: inspect
+remaining proof consumers of independent transition reports for omitted
+original witness joins before crediting preservation arguments.
