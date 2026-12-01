@@ -2,7 +2,7 @@
   "Independent rule identity floor for the two selected O applications.
    Not a census of all supported rules or proof of their business meaning."
   (:require [clojure.set :as set]
-            [gesso.assurance.proof.operation-set :as operation-set]))
+            [gesso.assurance.rule-use-sites :as use-sites]))
 
 ;; Reviewed against original application duties, not generated from the
 ;; proposed catalog, its obligations, or the prepared execution registry.
@@ -54,25 +54,10 @@
     [:guards :slot/reserve] (left-reads := {:slot/status 1})
     [:guards :slot/release] (left-reads := {:slot/status 1})}})
 
-(defn- reader-uses
-  "Inspect only syntax already validated by the original catalog checker.
-   Do not traverse literal payloads or interpret the rule's truth value."
-  [expression]
-  (letfn [(uses [[op operand :as expr] parent position]
-            (case op
-              :literal []
-              :read [[parent position operand]]
-              (mapcat (fn [index] (uses (nth expr index) op index))
-                      (range 1 (count expr)))))]
-    (frequencies (uses expression :root 0))))
-
-(defn- require-reader-uses! [application catalog]
+(defn- require-reader-uses! [application sites]
   (let [required (get required-reader-uses application)
-        actual (into {[:initial-condition] (reader-uses (get-in catalog [:initial-condition :expression]))}
-                     (concat (for [[id rule] (:invariants catalog)]
-                               [[:invariants id] (reader-uses (:expression rule))])
-                             (for [{:keys [id construction]} (:operations catalog)]
-                               [[:guards id] (reader-uses (get-in construction [:guard :expression]))])))
+        actual (into {} (for [[site nodes] sites :when (not= :replacements (first site))]
+                          [site (use-sites/operand-uses nodes :read)]))
         missing (set/difference (set (keys required)) (set (keys actual)))
         unexpected (set/difference (set (keys actual)) (set (keys required)))
         mismatched (into {} (keep (fn [[site expected]]
@@ -83,6 +68,55 @@
                       {:error/type ::rule-use-site-mismatch :application application
                        :missing-use-sites missing :unexpected-use-sites unexpected
                        :mismatched-use-sites mismatched})))))
+
+;; Independently selected write duties, not derived from the candidate's
+;; declared writes or frame. Exact RHS is intentional for these fixed models.
+(defn- claim-replacements []
+  (into {}
+        (for [[helper journal] [["helper-1" :journal/one] ["helper-2" :journal/two]]
+              [alternative writes] [["accept" {:request/status :claimed :request/revision 1
+                                                :assignment/helper helper journal :accepted}]
+                                    ["refuse" {journal :rejected}]]
+              [target value] writes]
+          [[:replacements (keyword (str "fixture.claim." helper) alternative) target]
+           {[] {:operator :literal :operand value}}])))
+
+(def ^:private required-replacements
+  {:example/two-helper-claim (claim-replacements)
+   :example/reservation
+   (into {} (for [[id status claims] [[:slot/reserve :reserved 1] [:slot/release :available 0]]
+                  [target value] {:slot/status status :slot/active-claims claims}]
+              [[:replacements id target] {[] {:operator :literal :operand value}}]))})
+
+;; Preserve the literal bounds and status domain in the selected Reservation
+;; predicates. Reader counts alone cannot distinguish e.g. capacity 1 and 2.
+;; Claim predicate literal completeness remains an independent open duty.
+(def ^:private reservation-literal-uses
+  {[:initial-condition] {[:in 2 #{:available :reserved}] 1 [:>= 2 0] 1 [:<= 2 1] 1}
+   [:invariants :slot/status-domain] {[:in 2 #{:available :reserved}] 1}
+   [:invariants :slot/nonnegative-claims] {[:>= 2 0] 1}
+   [:invariants :slot/at-most-one-claim] {[:<= 2 1] 1}
+   [:guards :slot/reserve] {[:= 2 :available] 1}
+   [:guards :slot/release] {[:= 2 :reserved] 1}})
+
+(defn- require-value-uses! [application sites]
+  (let [required (get required-replacements application)
+        actual (into {} (filter (fn [[site _]] (= :replacements (first site)))) sites)
+        missing (set/difference (set (keys required)) (set (keys actual)))
+        unexpected (set/difference (set (keys actual)) (set (keys required)))
+        mismatched (into {} (for [[site expected] required
+                                  :when (and (contains? actual site) (not= expected (get actual site)))]
+                              [site {:expected expected :actual (get actual site)}]))
+        literals (when (= :example/reservation application)
+                   (into {} (for [[site expected] reservation-literal-uses
+                                  :let [observed (use-sites/operand-uses (get sites site) :literal)]
+                                  :when (not= expected observed)]
+                              [site {:expected expected :actual observed}])))]
+    (when (or (seq missing) (seq unexpected) (seq mismatched) (seq literals))
+      (throw (ex-info "Original selected application value use sites are incomplete or mismatched."
+                      {:error/type ::value-use-site-mismatch :application application
+                       :missing-replacements missing :unexpected-replacements unexpected
+                       :mismatched-replacements mismatched :mismatched-literals literals})))))
 
 (defn require-original-rules!
   "At source preparation, require the independently named initial predicate
@@ -104,6 +138,7 @@
                        :actual-catalog (:id catalog)
                        :missing-invariants missing :unexpected-invariants unexpected
                        :initial-condition-present? (contains? catalog :initial-condition)})))
-    (let [checked (operation-set/check-operation-set! catalog)]
-      (require-reader-uses! application catalog)
-      checked)))
+    (let [{:keys [catalog-report sites]} (use-sites/describe-operation-set! catalog)]
+      (require-reader-uses! application sites)
+      (require-value-uses! application sites)
+      catalog-report)))

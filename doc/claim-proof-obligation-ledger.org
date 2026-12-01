@@ -18215,3 +18215,41 @@ this inventory. No proof or release authority. All 32 O+Q packets and 39
 general CLM-R2 conditions remain open. Next: advance the independent
 framework rule/operator and operand obligations beyond this selected floor,
 with explicit literal/assignment and omitted use-site controls.
+
+* v3138 — retain literal and replacement use sites
+
+Continue O packet 01 on exact v3137 tree
+012907ab7c51bcbe440782a14e3589f6ab3f5a9a. Introduce reusable source-owned
+rule-use-sites inventory over original validated syntax and typed catalogs.
+Retain each operator occurrence by exact operand path, leaf values,
+operation/target identity of replacements, and per-operation declared frame.
+Reuse the existing catalog check once and preserve its unadmitted report.
+The syntax vocabulary regression covers all fourteen currently documented
+operators, including atomic literal sets and nil, and the catalog controls
+retain literal/read replacements and empty frames. This is an observed
+inventory, not an independently exhaustive required framework inventory.
+
+Selected preparation now projects the prior reader counts from this shared
+inventory, compares independent Reservation predicate literal requirements
+and requires the exact selected Claim and Reservation replacement targets
+and RHS values. Six well-typed adverse sources refuse before shared authoring:
+widened capacity, changed reserve guard status, wrong claim count, literal
+replaced by a reader, omitted write with coordinated frame change, and wrong
+Claim assignee. Existing positive preparation and fault-injection controls
+remain. No new rule evaluator or application authoring syntax.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+rule-use-sites-test, original-rule-requirements-test, claim-requirements-test,
+reservation-assembly-test, shared-authoring-test, operational-source-inventory-test
+and proof.operation-set-test: 79 tests / 745 assertions, zero failures/errors,
+exit 0. After adding a test-only read assignment and empty frame control,
+rerun rule-use-sites-test: 3 tests / 19 assertions, zero failures/errors,
+exit 0. Production candidate unchanged between runs. No browser, physical
+host, managed or whole-suite qualification. No claim of predicate equivalence:
+Claim predicate literals, enclosing connective structure, typed operator
+semantics, independent mandatory framework use-site coverage and actual
+runtime correspondence remain open. No proof or release authority; all 32
+O+Q packets and 39 general CLM-R2 conditions remain open. Next: strengthen
+independent operator/operand requirements, including Claim predicate values
+and enclosing connective roles; connect the framework vocabulary to original
+checked rule/type/evaluation use sites rather than duplicate model policy.

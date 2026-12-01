@@ -110,3 +110,49 @@
               (is (= ::original/rule-use-site-mismatch (:error/type err)))
               (is (contains? (:mismatched-use-sites err) path)))))))
     (is (empty? @calls))))
+
+(deftest original-value-use-sites-cannot-disappear-before-preparation
+  (let [claim-source (model/model-source)
+        claim-catalog (:catalog claim-source)
+        reserve-catalog (pilot/reservation-catalog)
+        calls (atom [])
+        sentinel (fn [& _] (swap! calls conj :unexpected)
+                   (throw (ex-info "Reached shared authoring" {:error/type :test/reached-authoring})))
+        common {:principal-fn (constantly fixture/trusted-principal)}
+        claim-input (merge common {:executor sentinel :may-read? (constantly true)
+                                  :may-claim? (constantly true) :csrf-for (constantly "token")})
+        reserve-input (merge common {:executors {:slot/reserve sentinel :slot/release sentinel}
+                                    :authorized? (constantly true) :query sentinel :render sentinel})
+        accept-id :fixture.claim.helper-1/accept
+        accept-index (first (keep-indexed #(when (= accept-id (:id %2)) %1) (:operations claim-catalog)))
+        replacement [:operations 0 :construction :replacements]
+        capacity [:invariants :slot/at-most-one-claim]
+        missing-target [:replacements :slot/reserve :slot/active-claims]
+        cases [[:reservation (assoc-in reserve-catalog (conj capacity :expression 2) [:literal 2])
+                :mismatched-literals capacity]
+               [:reservation (assoc-in reserve-catalog [:operations 0 :construction :guard :expression 2] [:literal :reserved])
+                :mismatched-literals [:guards :slot/reserve]]
+               [:reservation (assoc-in reserve-catalog (conj replacement :slot/active-claims) [:literal 0])
+                :mismatched-replacements missing-target]
+               [:reservation (assoc-in reserve-catalog (conj replacement :slot/status) [:read :slot/status])
+                :mismatched-replacements [:replacements :slot/reserve :slot/status]]
+               [:reservation (-> reserve-catalog
+                                 (update-in replacement dissoc :slot/active-claims)
+                                 (update-in [:operations 0 :construction :writes] disj :slot/active-claims)
+                                 (update-in [:operations 0 :construction :frame] conj :slot/active-claims))
+                :missing-replacements missing-target]
+               [:claim (assoc-in claim-catalog [:operations accept-index :construction :replacements :assignment/helper] [:literal "helper-2"])
+                :mismatched-replacements [:replacements accept-id :assignment/helper]]]]
+    (doseq [[app bad diagnostic site] cases]
+      (is (= (:declared-operation-ids bad)
+             (:declared-operation-ids (operation-set/check-operation-set! bad))))
+      (let [[source-var source prepare] (case app
+                                         :claim [#'model/model-source (assoc claim-source :catalog bad) #(claim/prepare-backbone! claim-input)]
+                                         :reservation [#'pilot/reservation-catalog bad #(reservation/prepare-backbone! reserve-input)])]
+        (with-redefs-fn {source-var (constantly source)
+                         #'authoring/prepare-backbone! sentinel}
+          (fn []
+            (let [err (fixture/error-data prepare)]
+              (is (= ::original/value-use-site-mismatch (:error/type err)))
+              (is (contains? (get err diagnostic) site)))))))
+    (is (empty? @calls))))
