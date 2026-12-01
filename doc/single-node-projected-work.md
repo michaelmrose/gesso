@@ -132,6 +132,15 @@ historical Operational packets remain open; the full original denominator
 is unverified. No closure credit is earned by this documentation revision.
 
 
+## Current Operational closure checkpoint — v3085
+
+See [Operational closure review](operational-closure-v3085.md) for the
+v3084 source-based 32-packet crosswalk, remaining acceptance boundaries
+and next execution order. The selected Claim infrastructure now has all
+21 observation contracts and five release gate observers, not a qualified
+strict run or an independently complete O denominator. No scope, historical
+cost or completion decision changes.
+
 ## Three explicit release profiles and measured nearness — v2321 review (v2322)
 
 **Authority and date.** This is a human-readable planning view

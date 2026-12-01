@@ -16468,3 +16468,28 @@ or independent Lean qualification. All 39 general CLM-R2 conditions remain
 open. Next: reconcile the selected diagnostic with Operational completion
 requirements and identify the remaining actual execution and acceptance
 obligations without granting closure from synthetic profile inputs.
+
+* v3085 — reconcile Operational completion boundaries
+
+Review exact v3084 source and the existing v2319/v2322 Profile O
+scope, v3068 amendment and v3060 crosswalk. Add a current planning
+checkpoint in doc/operational-closure-v3085.md and link it from the
+completion profiles. All 32 original O+Q packets remain open; retain
+all 39 general CLM-R2 conditions without adding universal CLM-R2 as
+an O requirement. Distinguish 21 implemented selected control contracts,
+11 job routes, five observer lanes and five release gates from actual
+strict execution and an independently complete O denominator. Identify
+remaining source inventory, managed CLI, physical enforcement and
+recovery, compatibility/rollback, load envelope and release acceptance
+work. No new infrastructure, portfolio expansion, closure or forecast.
+
+Remote parent v3084 10b8477c80f38d6b48303d406b749878ba739092, indexed
+parent tree a81815909c69658e39706396e9a3b9b8ac4ecb34 verified. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+claim-profile-test, claim-profile-jobs-test and claim-profile-selection-test:
+8 tests / 194 assertions, zero failures/errors, exit 0. Independently
+compare all 32 unique crosswalk IDs with the original O/Q ledger rows
+and check cited revision headings. No production or test source edits;
+no actual strict Shard, Chromium, full-suite, exact-alias or independent
+Lean qualification. Next: source-owned supported O capability inventory
+and independent omission controls, not a reduced successful Claim set.
