@@ -90,9 +90,9 @@ implemented observation contract is `:unsupported`. Implemented controls
 without observations remain incomplete (or missing if no receipt exists).
 A failed job or contradictory observation cannot qualify its control.
 
-The twenty implemented contracts (two construction, two subject-admission,
+The twenty-one implemented contracts (two construction, two subject-admission,
 three physical authorization, four transaction/recovery, two bounded model,
-two static, one Aleph delivery, two browser matrix and two paired startup controls) can produce `:passed` only for their named observed
+two static, one Aleph delivery, three browser matrix and two paired startup controls) can produce `:passed` only for their named observed
 scenarios, with evidence class `:tested`. The construction job checks the real Claim backbone and a valid smaller
 execution assembly at the same original-inventory preflight. Both reports
 retain the complete original inventory, including the explicitly unobserved
@@ -130,16 +130,19 @@ errors from four targeted invalid-source mutations. The collector rederives
 ordered case identities from current source, checks the exact positive and
 negative results and rejects contradictory paired facts. This is selected
 shape checking, not a universal typing, authorization or refinement proof.
-The browser matrix job requires all nine ordered observation stages and
+The browser matrix job requires all ten ordered observation stages and
 successful installed-host cleanup. It binds the verified job-time artifact
 and paired startup observations to the actual browser command identities,
 settlements and retained XTDB race history. The reader's captured advisory
 payloads, carried progression header, request counts, before/after DOM and
-stable owner/refresh elements must match. Both controls use the same facts;
+stable owner/refresh elements must match. The first real reader fragment
+response is intercepted and only its root ID changed to the foreign target.
+Observe cancellation of beforeSwap, unchanged target and owner identities,
+no foreign insertion, and the original progression carried again by the
+second, unmodified response. All three controls use the same facts;
 missing, crossed or contradictory evidence cannot pass. The collector test
 uses real HTTP/XTDB and explicitly synthetic browser facts and receipts;
-that test is not browser qualification. Actual Chromium remains required,
-and the Claim-specific wrong-target control is still unmapped.
+that test is not browser qualification. Actual Chromium remains required.
 The Aleph job retains the existing framework HTTP/1 qualification and
 adds the original Claim race fixture served through an explicit lexical
 Aleph test listener around the exact installed host handler. It observes
@@ -188,9 +191,8 @@ and skipped gates; ties sort by control ID. This is a diagnostic priority,
 not a causal ordering or a change to required controls. Each blocker names
 the Claim operation, original requirement keys, expected boundary, observed
 facts (if any), selected jobs and a suggested next action. No observation
-means no observed target or refusing boundary. The missing Claim-specific
-wrong-target browser control names its original declared `request-list-l1`
-target but remains missing until its actual browser observer is implemented.
+means no observed target or refusing boundary. The Claim-specific wrong-target browser control names its original declared
+`request-list-l1` target and requires an actual correlated browser observation.
 
 An invalid Claim view declaration is separately refused before Hiccup
 button construction. For example, a control target of `request-list-l2`

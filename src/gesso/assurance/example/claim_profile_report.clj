@@ -59,7 +59,7 @@
                            " is " (name status) ". " repair)}
       target-control?
       (assoc :declared-target (:target-id original-control)
-             :observed-target (get-in observation [:facts :observed-target])
+             :observed-target (get-in observation [:facts :reader :wrong-target :observed-target])
              :source-path [:control :target-id]
              :message (str "Claim must update " (pr-str (:target-id original-control))
                            ". " (if observation "Inspect the observed target. "

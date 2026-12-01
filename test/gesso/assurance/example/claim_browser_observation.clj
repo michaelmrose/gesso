@@ -2,6 +2,7 @@
   "Explicit Chromium lane for the source-owned Claim host. Never substitute
    HTTP-only observations when Chromium fails to load the application."
   (:require [clojure.edn :as edn]
+            [clojure.data.json :as json]
             [clojure.java.io :as io]
             [clojure.test :as t :refer [is]]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
@@ -18,7 +19,7 @@
             [gesso.live.outbox.http-operation :as transport]
             [ring.util.codec :as codec]
             [clojure.xml :as xml])
-  (:import [com.microsoft.playwright BrowserContext Page Request Response]
+  (:import [com.microsoft.playwright APIResponse BrowserContext Page Request Response Route Route$FulfillOptions]
            [java.io ByteArrayInputStream]
            [java.nio.charset StandardCharsets]
            [java.nio.file Files]
@@ -194,14 +195,73 @@
           window.claimMatrix.notices.push(event.detail.data);
       });
     }")
-    {:requests requests :responses responses}))
+    {:requests requests :responses responses :fragment-url fragment-url}))
 
 (defn- reader-snapshot [^Page reader]
   {:target (chromium/evaluate reader "() => document.getElementById('request-list-l1').id")
    :status (chromium/evaluate reader "() => document.querySelector('#request-list-l1 [data-field=status]').textContent")
    :helper (chromium/evaluate reader "() => document.querySelector('#request-list-l1 [data-field=helper]').textContent")})
 
-(defn- refresh-reader! [^Page reader {:keys [requests responses]}]
+(defn- refuse-wrong-target! [^Page reader {:keys [requests responses fragment-url]}]
+  (let [target (:target (reader-snapshot reader))
+        injected (atom nil)
+        handler (reify Consumer
+                  (accept [_ route]
+                    (let [^Route route route
+                          ^APIResponse response (.fetch route)]
+                      (try
+                        (let [body (.text response)
+                              altered (matrix-observation/wrong-body! target body)]
+                          (when @injected (throw (ex-info "Repeated wrong-target injection" {})))
+                          (reset! injected {:source-status (.status response) :source-body body})
+                          (.fulfill route (doto (Route$FulfillOptions.)
+                                            (.setResponse response) (.setBody altered))))
+                        (finally (.dispose response))))))]
+    ;; Observe after the installed runtime's document listener. Do not
+    ;; cancel an event or write to the target from the observing code.
+    (chromium/evaluate reader "() => {
+      const f = window.claimMatrix;
+      f.wrong = {html: f.target.outerHTML, swaps: [], completed: 0};
+      window.addEventListener('htmx:beforeSwap', e => {
+        if (e.detail?.target !== f.target) return;
+        const template = document.createElement('template');
+        template.innerHTML = e.detail.serverResponse;
+        f.wrong.swaps.push({target: e.detail.target.id,
+          'response-target': template.content.firstElementChild?.id,
+          'should-swap': e.detail.shouldSwap, prevented: e.defaultPrevented});
+      });
+      document.addEventListener('htmx:afterRequest', e => {
+        if (e.detail?.elt === f.root) f.wrong.completed++;
+      });
+    }")
+    (.route reader fragment-url handler)
+    (try
+      (.click (.locator reader "button[data-gesso-live-refresh='request-list-l1']"))
+      (chromium/wait-for-js! reader "() => window.claimMatrix.wrong.completed === 1")
+      (let [^Response response (first @responses)
+            swap (json/read-str (chromium/evaluate reader "() => JSON.stringify(window.claimMatrix.wrong.swaps[0])") :key-fn keyword)
+            facts (merge @injected {:response-status (.status response) :response-body (.text response)
+                                    :method (.method (.request response))
+                                    :header (.headerValue (.request response) progression-http/request-header-name)
+                                    :observed-target (:response-target swap) :swap swap
+                                    :counts [(count @requests) (count @responses)
+                                             (chromium/evaluate reader "() => window.claimMatrix.wrong.swaps.length")]
+                                    :preserved? (chromium/evaluate reader "() => {
+                                      const f = window.claimMatrix;
+                                      return f.target === document.getElementById('request-list-l1') &&
+                                        f.target.outerHTML === f.wrong.html &&
+                                        f.root === document.querySelector('[data-gesso-live-fragment]') &&
+                                        f.refresh === document.querySelector('button[data-gesso-live-refresh]') &&
+                                        !document.getElementById('request-list-l2');
+                                    }")})]
+        (is (= [1 1 1] (:counts facts)))
+        (is (= {:target target :response-target matrix-observation/wrong-target
+                :should-swap false :prevented true} swap))
+        (is (true? (:preserved? facts)))
+        facts)
+      (finally (.unroute reader fragment-url handler)))))
+
+(defn- refresh-reader! [^Page reader {:keys [requests responses] :as observations}]
   (let [advisory
         (stage! :reader-advisory
           (fn []
@@ -215,12 +275,13 @@
                 (is (= (:progression event) (get-in event [:invalidation :progression])))
                 (progression/wire->requirement (:progression event)))
               {:notices notices :before (reader-snapshot reader) :requests-before (count @requests)})))
+        refused (stage! :reader-wrong-target-refused #(refuse-wrong-target! reader observations))
         adopted
         (stage! :reader-refresh-adopted
           (fn []
             (.click (.locator reader "button[data-gesso-live-refresh='request-list-l1']"))
-            (.waitForCondition reader (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @responses)))))
-            (let [^Response response (first @responses)
+            (.waitForCondition reader (reify BooleanSupplier (getAsBoolean [_] (= 2 (count @responses)))))
+            (let [^Response response (second @responses)
                   header (.headerValue (.request response) progression-http/request-header-name)
                   carried (progression-http/decode-request-progression header)]
               (is (= 200 (.status response)))
@@ -235,9 +296,9 @@
                            :requests-after (count @requests) :responses-after (count @responses)}]
                 (is (every? true? (map facts [:stable-root? :stable-refresh? :replaced-target?])))
                 (is (= 0 (get-in facts [:after :claim-control-count])))
-                (is (= 1 (:requests-after facts) (:responses-after facts)))
+                (is (= 2 (:requests-after facts) (:responses-after facts)))
                 facts))))]
-    (when *reader-observation* (reset! *reader-observation* (merge advisory adopted)))))
+    (when *reader-observation* (reset! *reader-observation* (merge advisory adopted {:wrong-target refused})))))
 
 (defn matrix! [base artifact-path expected-action {:keys [subscription-count await-worker-ack!]}]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
@@ -315,7 +376,7 @@
       (when report (prn (assoc report :control-observations-matched? (boolean matched?))))
       (when matched?
         (doseq [id matrix-observation/control-ids]
-          (controls/emit! :claim-job/browser-matrix id :boundary/browser-adoption :accepted facts)))
+          (controls/emit! :claim-job/browser-matrix id :boundary/browser-adoption (matrix-observation/outcome id) facts)))
       (shutdown-agents)
       (System/exit (if (and (pos? (:test @counts)) (pos? (:pass @counts))
                             (zero? (+ (:fail @counts) (:error @counts)))

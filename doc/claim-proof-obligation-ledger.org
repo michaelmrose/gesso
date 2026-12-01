@@ -16040,3 +16040,41 @@ actual Shard, independent Lean or whole-suite qualification. All 39
 general CLM-R2 conditions remain open. Next: implement Claim-specific
 wrong-target adoption refusal at the actual browser boundary, with
 positive target control and explicit unqualified observer status.
+
+* v3072 — connect Claim wrong-target browser control
+
+Original v2975 follow-through. Extend the existing three-session Claim
+matrix with an adverse reader refresh before the positive refresh. Use
+Playwright route interception on the selected actual fragment URL: fetch
+the real installed response, change only the declared section root ID to
+request-list-l2, and fulfill with the mutated body. Observe the actual
+beforeSwap disposition after the installed runtime's document listener;
+the test observer does not cancel the event or mutate the live DOM.
+Require one completed request/response/swap observation, suppressed swap,
+unchanged target content and identity, stable owner/refresh control and
+no foreign insertion. Remove the interception and require the second
+actual refresh to carry the refused progression and adopt the correct
+target. Collector rechecks the exact body transformation, source-derived
+target, observed HTTP and cancellation, preserved DOM and progression,
+and agreement with the original startup, race and positive reader facts.
+All three browser markers share the same ten-stage matrix; the negative
+marker names the actual browser-adoption boundary. All 21 original
+selected controls now have mapped observation contracts. Supporting
+framework browser job remains; no actual browser success is inferred.
+
+Remote parent v3071 7e7bad384a69da4d065318156580817039355653, indexed
+parent tree 8fee086ee8b404a7a01c51294955e24f314410a7 verified. Supplied
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath. Initial
+namespace load failed on an unmatched delimiter; corrected and reran
+Cognitect: claim-browser-observation-test and six claim-profile namespaces
+(jobs, selection, run, retry, compare, profile), 36 tests / 579 outer
+assertions, zero failures/errors, exit 0. Actual nested HTTP/XTDB startup
+and race fixture; synthetic browser facts and Shard receipts only exercise
+the collector. Mutation regressions reject unmodified body, permitted
+swap, wrong observed target, changed DOM, absent carried progression,
+wrong counts and missing refusal. No fresh Chromium execution (prior
+administrator restriction), no actual Shard or full suite, no independent
+Lean or general physical refinement. All 39 general CLM-R2 conditions
+remain open. Next: review the now fully mapped selected profile for
+strict admission gaps, beginning with pre-dispatch artifact identity and
+applicability; actual Chromium and Shard qualification remain required.

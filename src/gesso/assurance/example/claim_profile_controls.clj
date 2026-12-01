@@ -66,6 +66,8 @@
       {:job-id :claim-job/browser-matrix :boundary :boundary/browser-adoption :outcome :accepted}
       :claim-control/explicit-refresh
       {:job-id :claim-job/browser-matrix :boundary :boundary/browser-adoption :outcome :accepted}
+      :claim-control/wrong-target
+      {:job-id :claim-job/browser-matrix :boundary :boundary/browser-adoption :outcome :refused}
       :claim-control/aleph-delivery
       {:job-id :claim-job/aleph :boundary :boundary/live-acquisition :outcome :accepted}
       :claim-control/typed-source

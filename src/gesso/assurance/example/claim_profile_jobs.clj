@@ -40,7 +40,7 @@
         #{:claim-control/aleph-delivery}
         {:entry :main :scope :claim-and-framework-http1})
    (job :claim-job/browser-matrix :chromium 'gesso.assurance.example.claim-browser-observation
-        #{:claim-control/strict-browser-settlement :claim-control/explicit-refresh}
+        #{:claim-control/strict-browser-settlement :claim-control/explicit-refresh :claim-control/wrong-target}
         {:entry :main :artifact-required? true :mode "matrix"})
    (job :claim-job/browser-framework :chromium 'gesso.live.browser.chromium-integration #{}
         {:entry :task :task "test:browser:integration" :scope :framework-only

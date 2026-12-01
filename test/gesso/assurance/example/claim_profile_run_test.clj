@@ -251,7 +251,7 @@
       (is (nil? (:observed-target wrong)))
       (is (nil? (:refusing-boundary wrong)))
       (is (= :boundary/browser-adoption (:expected-boundary wrong)))
-      (is (= :missing (:status wrong)))
+      (is (= :skipped (:status wrong)))
       (is (= [:control :target-id] (:source-path wrong))))
     (let [first (:first-blocker contradicted)]
       (is (= negative (:control first)))
@@ -264,7 +264,7 @@
     (is (= :unknown (get-in contradicted [:gates negative :evidence-class])))
     (is (= :incomplete (get-in full [:gates :claim-control/original-assembly :status])))
     (is (= :skipped (get-in full [:gates :claim-control/typed-source :status])))
-    (is (= :missing (get-in full [:gates :claim-control/wrong-target :status])))
+    (is (= :skipped (get-in full [:gates :claim-control/wrong-target :status])))
     (is (= #{} (:accepted-premises none)))
     (is (false? (:conditional? none)))
     (is (true? (:conditional? full)))

@@ -19,7 +19,7 @@
 (def ^:private boundaries
   [:chromium-launch [:page-ready "helper-1"] [:page-ready "helper-2"]
    [:page-ready "reader"] :three-subscriptions :competing-settlements
-   :worker-acknowledgment :reader-advisory :reader-refresh-adopted])
+   :worker-acknowledgment :reader-advisory :reader-wrong-target-refused :reader-refresh-adopted])
 
 (def ^:private passing-counts {:test 1 :pass 99 :fail 0 :error 0})
 
@@ -92,10 +92,18 @@
             reader {:notices [{:invalidation {:topic :example/request-list :id "l1" :progression wire}
                                :progression wire}]
                     :header (progression-http/encode-request-progression req)
-                    :requests-before 0 :requests-after 1 :responses-after 1 :method "GET" :status 200
+                    :requests-before 0 :requests-after 2 :responses-after 2 :method "GET" :status 200
                     :before {:target "request-list-l1" :status "open" :helper "unassigned"}
                     :after {:target "request-list-l1" :status "claimed" :helper "helper-1" :claim-control-count 0}
-                    :stable-root? true :stable-refresh? true :replaced-target? true}
+                    :stable-root? true :stable-refresh? true :replaced-target? true
+                    :wrong-target (let [body "<section id=\"request-list-l1\"><span data-field=\"status\">claimed</span><span data-field=\"helper\">helper-1</span></section>"]
+                                    {:source-body body :response-body (matrix/wrong-body! "request-list-l1" body)
+                                     :source-status 200 :response-status 200 :method "GET"
+                                     :header (progression-http/encode-request-progression req)
+                                     :observed-target "request-list-l2"
+                                     :swap {:target "request-list-l1" :response-target "request-list-l2"
+                                            :should-swap false :prevented true}
+                                     :preserved? true :counts [1 1 1]})}
             facts {:startup {:receipt receipt :counts @counts :events @events}
                    :matrix {:completed boundaries :first-missing-observation nil}
                    :race @race :reader reader}
@@ -109,7 +117,7 @@
             m (assoc inventory :format :shard/jobs :version 1 :inventory-sha256 (#'run/inventory-sha256 inventory))
             j (first (:jobs m)) job (:id j)
             rows (mapv #(controls/observation {:binding (:binding r) :job-id job-id} job-id %
-                                              :boundary/browser-adoption :accepted facts) matrix/control-ids)
+                                              :boundary/browser-adoption (matrix/outcome %) facts) matrix/control-ids)
             corr (fn [exit]
                    (run/correlate! r root m
                      [{:format :shard/job-result :version 1 :id job :runtime (:runtime j)
@@ -123,13 +131,13 @@
         (is (zero? (+ (:fail @counts) (:error @counts))))
         (is (command/race-matches? (:binding r) @race))
         (is (matrix/matches? (:binding r) facts))
-        (is (= [:passed :passed] (statuses rows 0)))
+        (is (= [:passed :passed :passed] (statuses rows 0)))
         (is (= 21 (count (:required-gates (evaluate rows 0)))))
         (is (= :blocked (:status (evaluate rows 0))))
         (is (= :none (:release-authority (evaluate rows 0))))
-        (is (= [:incomplete :incomplete] (statuses [] 0)))
-        (is (= [:passed :incomplete] (statuses [(first rows)] 0)))
-        (is (= [:failed :failed] (statuses rows 1)))
+        (is (= [:incomplete :incomplete :incomplete] (statuses [] 0)))
+        (is (= [:passed :incomplete :incomplete] (statuses [(first rows)] 0)))
+        (is (= [:failed :failed :failed] (statuses rows 1)))
         (doseq [f [#(update-in % [:matrix :completed] pop)
                    #(assoc-in % [:matrix :first-missing-observation] :reader-refresh-adopted)
                    #(assoc-in % [:startup :counts :fail] 1)
@@ -141,10 +149,18 @@
                    #(assoc-in % [:reader :notices 0 :invalidation :id] "l2")
                    #(assoc-in % [:reader :header] nil)
                    #(assoc-in % [:reader :requests-before] 1)
-                   #(assoc-in % [:reader :requests-after] 2)
+                   #(assoc-in % [:reader :requests-after] 3)
                    #(assoc-in % [:reader :after :claim-control-count] 1)
-                   #(assoc-in % [:reader :replaced-target?] false)]]
-          (is (= [:failed :failed] (statuses (mapv #(update % :facts f) rows) 0))))
-        (is (= [:failed :failed] (statuses (assoc-in rows [1 :facts :reader :stable-root?] false) 0)))
+                   #(assoc-in % [:reader :replaced-target?] false)
+                   #(assoc-in % [:reader :wrong-target :response-body] (get-in % [:reader :wrong-target :source-body]))
+                   #(assoc-in % [:reader :wrong-target :swap :prevented] false)
+                   #(assoc-in % [:reader :wrong-target :swap :should-swap] true)
+                   #(assoc-in % [:reader :wrong-target :observed-target] "request-list-l1")
+                   #(assoc-in % [:reader :wrong-target :preserved?] false)
+                   #(assoc-in % [:reader :wrong-target :header] nil)
+                   #(assoc-in % [:reader :wrong-target :counts] [2 2 1])
+                   #(update-in % [:reader] dissoc :wrong-target)]]
+          (is (= [:failed :failed :failed] (statuses (mapv #(update % :facts f) rows) 0))))
+        (is (= [:failed :failed :failed] (statuses (assoc-in rows [1 :facts :reader :stable-root?] false) 0)))
         (doseq [bad [(assoc-in rows [0 :binding :run-id] "crossed") (conj rows (first rows))]]
           (is (thrown? clojure.lang.ExceptionInfo (evaluate bad 0))))))))

@@ -32,7 +32,7 @@
         (is (= #{:id :gate :runtime :unit :command :depends-on :timeout-ms :requires} (set (keys unit))))))
     (is (= ["clojure" "-M:outbox-browser" "-m" "gesso.assurance.example.claim-browser-observation" "target/claim.js" "matrix"]
            (:command (units :claim-job/browser-matrix))))
-    (is (= #{:claim-control/wrong-target} (:missing-controls report)))))
+    (is (= #{} (:missing-controls report)))))
 
 (deftest selection-does-not-rewrite-requirements-or-admit-altered-config
   (let [full (selection/freeze! request)

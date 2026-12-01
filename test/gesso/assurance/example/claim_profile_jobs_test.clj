@@ -16,9 +16,9 @@
         unseen (jobs/selection! all {})]
     (is (= (count all) (count (jobs/jobs))))
     (is (= #{} (:missing-lanes full)))
-    (is (= #{:claim-control/wrong-target} (:missing-controls full)))
-    (is (= (:missing-controls full) (:supporting-controls full)))
-    (is (= :incomplete-selection (:selection-status full)))
+    (is (= #{} (:missing-controls full)))
+    (is (= #{:claim-control/wrong-target} (:supporting-controls full)))
+    (is (= :ready-to-dispatch (:selection-status full)))
     (is (= #{:chromium} (:missing-lanes removed)))
     (is (every? (:missing-controls removed) #{:claim-control/strict-browser-settlement :claim-control/explicit-refresh :claim-control/wrong-target}))
     (is (= #{} (:missing-lanes blocked)))
