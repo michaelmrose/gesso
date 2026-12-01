@@ -16493,3 +16493,27 @@ and check cited revision headings. No production or test source edits;
 no actual strict Shard, Chromium, full-suite, exact-alias or independent
 Lean qualification. Next: source-owned supported O capability inventory
 and independent omission controls, not a reduced successful Claim set.
+
+* v3086 — establish initial Operational capability inventory
+
+Introduce framework-owned descriptive scope independent of selected Claim
+jobs. Twelve review groups cross-reference all 32 historical O+Q packets,
+with positive and adverse acceptance subjects, source anchors, intended
+boundaries and limits. Compare proposed descriptions against the fixed
+original, retaining missing, unexpected and altered entries. Matching
+inventory descriptions grant no authority, certificate or qualification.
+This is an initial review partition, not an exhaustive route, writer or
+operation census. No new closure credit or Profile O scope expansion.
+
+Remote parent v3085 c4b7073fe4df5e51786be24523b7f0dfef7fb5b7, indexed
+parent tree 846e0223c052df75c7713ea62bff768588fb3dd1 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-inventory-test, claim-profile-test, claim-profile-jobs-test
+and claim-profile-selection-test: 10 tests / 391 assertions, zero
+failures/errors. Every group and required field omitted independently;
+Claim-only substitution, unknown entries and malformed proposals tested.
+These are descriptive checks, not physical observations. All 32 historical
+O+Q packets and 39 general CLM-R2 conditions remain open. No actual strict
+Shard, Chromium, full-suite or exact-alias qualification. Next: refine the
+original supported rule/operation and installed-route inventories with
+concrete Claim and Reservation source transfer and omission controls.
