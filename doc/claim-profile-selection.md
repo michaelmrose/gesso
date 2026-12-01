@@ -90,9 +90,9 @@ implemented observation contract is `:unsupported`. Implemented controls
 without observations remain incomplete (or missing if no receipt exists).
 A failed job or contradictory observation cannot qualify its control.
 
-The seventeen implemented contracts (two construction, two subject-admission,
+The eighteen implemented contracts (two construction, two subject-admission,
 three physical authorization, four transaction/recovery, two bounded model,
-two static and two paired startup controls) can produce `:passed` only for their named observed
+two static, one Aleph delivery and two paired startup controls) can produce `:passed` only for their named observed
 scenarios, with evidence class `:tested`. The construction job checks the real Claim backbone and a valid smaller
 execution assembly at the same original-inventory preflight. Both reports
 retain the complete original inventory, including the explicitly unobserved
@@ -130,6 +130,18 @@ errors from four targeted invalid-source mutations. The collector rederives
 ordered case identities from current source, checks the exact positive and
 negative results and rejects contradictory paired facts. This is selected
 shape checking, not a universal typing, authorization or refinement proof.
+The Aleph job retains the existing framework HTTP/1 qualification and
+adds the original Claim race fixture served through an explicit lexical
+Aleph test listener around the exact installed host handler. It observes
+the authorized reader's actual SSE frame and HTTP fragment response,
+original winning journal and publication intents, actual worker lease
+transaction bases, and the request and read progression. The collector
+requires the delivered bases to be observed leases for those intents,
+advancing the Claim commit, and the read to cover the delivered requirement.
+It checks source, route, scope, authority, returned projection, target,
+HTTP version, no-store and confirmed channel retirement. This selected
+external test adapter is not the host's production listener or a browser
+adoption observer. No server write or subprocess exit alone counts as delivery.
 The bounded job executes Recife/TLC on the original and deliberately mutated
 Claim catalogs at depth two. Its paired observations identify the current
 source, both catalog fingerprints, initial state, domains and ordered operation

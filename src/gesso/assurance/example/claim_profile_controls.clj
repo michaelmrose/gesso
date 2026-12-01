@@ -8,6 +8,7 @@
             [gesso.assurance.example.claim-command-observation :as command]
             [gesso.assurance.example.claim-bounded-observation :as bounded]
             [gesso.assurance.example.claim-static-observation :as static]
+            [gesso.assurance.example.claim-aleph-observation :as aleph]
             [gesso.assurance.example.claim-startup-observation :as startup]))
 
 (def marker-prefix "GESSO-ASSURANCE-CONTROL ")
@@ -60,6 +61,8 @@
       {:job-id :claim-job/commands :boundary :boundary/command-admission :outcome :accepted}
       :claim-control/conflicting-replay
       {:job-id :claim-job/conflicting-replay :boundary :boundary/command-admission :outcome :refused}
+      :claim-control/aleph-delivery
+      {:job-id :claim-job/aleph :boundary :boundary/live-acquisition :outcome :accepted}
       :claim-control/typed-source
       {:job-id :claim-job/static :boundary :boundary/static-checker :outcome :accepted}
       :claim-control/typed-invalid-source
@@ -156,6 +159,9 @@
                                            :claim-job/conflicting-replay
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 (command/conflict-matches? binding (:facts observed)))
+                                           :claim-job/aleph
+                                           (and (= expected (select-keys observed [:job-id :boundary :outcome]))
+                                                (aleph/matches? binding (:facts observed)))
                                            :claim-job/static
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 @static-match?)

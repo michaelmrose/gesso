@@ -16,7 +16,7 @@
         unseen (jobs/selection! all {})]
     (is (= (count all) (count (jobs/jobs))))
     (is (= #{} (:missing-lanes full)))
-    (is (= #{:claim-control/aleph-delivery :claim-control/wrong-target} (:missing-controls full)))
+    (is (= #{:claim-control/wrong-target} (:missing-controls full)))
     (is (= (:missing-controls full) (:supporting-controls full)))
     (is (= :incomplete-selection (:selection-status full)))
     (is (= #{:chromium} (:missing-lanes removed)))
@@ -57,7 +57,7 @@
            (:command (inventory :claim-job/bounded))))
     (is (= ["clojure" "-M:typed" "-m" "gesso.assurance.example.claim-static-check"]
            (:command (inventory :claim-job/static))))
-    (is (= ["clojure" "-M:aleph-integration" "-m" "gesso.live.outbox.http-aleph-qualification-main"]
+    (is (= ["clojure" "-M:aleph-integration" "-m" "gesso.assurance.example.claim-aleph-check"]
            (:command (inventory :claim-job/aleph))))
     (is (= ["clojure" "-M:outbox-browser" "-m" "gesso.assurance.example.claim-browser-observation" :claim-artifact-path "matrix"]
            (:command (inventory :claim-job/browser-matrix))))

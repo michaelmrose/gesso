@@ -15962,3 +15962,46 @@ strict browser, independent Lean or full suite run. All 39 general CLM-R2
 conditions remain open. Next: Claim-specific Aleph delivery observation
 at the original publication/acquisition boundary; preserve unsupported
 browser controls until the required observer can be qualified.
+
+* v3070 — connect actual Claim Aleph delivery control
+
+Original v2975 follow-through. Map the original Aleph delivery control
+and retain the framework HTTP/1 qualification main as a prerequisite.
+Run the valid existing Claim race against an explicit lexical Aleph
+HTTP/1 test listener around the exact installed Biff host handler; the
+ordinary JDK listener and default recovery variants remain unchanged.
+Capture the reader's real SSE frame, selected winning command and retained
+journal/publication rows, actual committed worker lease bases, authorized
+fragment request header, read-context progression and returned HTML.
+The selected outbox intents retain their actual IDs, topics and winning
+command binding. Require the delivered bases to belong to those observed
+leases and advance the original Claim commit under the XTDB comparator;
+lease progression is not equality with the originating commit basis.
+Recheck original source, installed handler identity, stream/fragment
+routes, HTTP/1, scope, principal, projection, no-store, target and channel
+retirement. Reject stale, missing, regressed, crossed, duplicate and
+contradictory observations and failed receipts. Eighteen of 21 original
+controls now have observation contracts; three browser controls remain.
+No claim of production Aleph hosting, arbitrary transport drain, exactly
+once delivery, browser adoption or release authority.
+
+Remote parent v3069 b5f81d0b55b7cb25b9a5c4e6dc5ecbc2273e4999; indexed
+parent tree 98200693aa57f682a11e3856d6e237c833c1f1f8. OpenJDK 25.0.2,
+Pacific TZ. Actual selected Aleph test on mixed offline formal basis
+with integration root: 1 test / 33 outer assertions plus separately
+counted nested Claim physical fixture 1 / 436, zero failures/errors,
+exit 0. The first run passed 436 nested assertions but failed the new
+contract (lease basis differs from commit); corrected using captured
+lease transactions and reran. Ordinary dev/test basis: six profile
+namespaces plus claim-physical-test and http-aleph-optin-test, 38 / 1751,
+zero failures/errors, exit 0, before final opt-in lease instrumentation.
+Final ordinary rerun of six profile namespaces and http-aleph-optin-test:
+35 / 527, zero failures/errors, exit 0. Do not add repeated assertions
+or nested counts to outer totals. The combined framework-plus-Claim
+main was not freshly run end-to-end; the new Claim test ran directly.
+Synthetic collector Shard receipts, actual HTTP/XTDB/Aleph observations.
+No exact alias, actual Shard, browser, independent Lean or whole-suite
+qualification. All 39 general CLM-R2 conditions remain open. Next:
+connect explicit source-bound strict browser observations without
+promoting unavailable Chromium to a pass; retain the original browser
+controls and actual-observer qualification requirements.

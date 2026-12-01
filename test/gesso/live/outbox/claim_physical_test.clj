@@ -57,12 +57,18 @@
           (recur))))))
 
 (def ^:dynamic *claim-browser-observer?* false)
+;; Optional lexical test listener around the exact installed host handler.
+;; The ordinary JDK fixture retains its default path; no production adapter
+;; selection or release authority is inferred from this diagnostic.
+(def ^:dynamic *claim-test-listener* nil)
+(def ^:dynamic *claim-delivery-observer* nil)
+(def ^:dynamic *claim-recovery-modes* [:valid :wrong-outcome :missing-guard :domain-write])
 ;; Internal provider API is deliberately excluded from the ordinary gate.
 (def ^:dynamic *claim-source-log-observer?* false)
 
 (deftest distinct-claim-commands-contend-for-one-primary-assignment
   (doseq [bound [(semantics/bound-inductive-source!)]
-          recovery-mode [:valid :wrong-outcome :missing-guard :domain-write]]
+          recovery-mode *claim-recovery-modes*]
    (session/with-session-authority!
     #{:fixture/helper-1 :fixture/helper-2 :fixture/reader}
     (fn [{:keys [source issue! revoke!]}]
@@ -113,6 +119,10 @@
         observer (atom nil)
         page-basis (atom nil)
         fragment-reads (atom [])
+        physical-facts (atom nil)
+        list-stream (atom nil)
+        lease-observations (atom #{})
+        observe-delivery? (some? *claim-delivery-observer*)
         credentials {"a" (issue! :fixture/helper-1) "b" (issue! :fixture/helper-2)
                      "reader" (issue! :fixture/reader)
                      "revoked" (issue! :fixture/reader)}
@@ -279,6 +289,11 @@
                       (try
                         (let [result (execute-api node ops options)]
                           (swap! writers conj (assoc kind :result :committed :ops ops))
+                          (when (and observe-delivery? (= :leased (:status kind)))
+                            (swap! lease-observations conj
+                                   (assoc (select-keys kind [:intent-id :command-id])
+                                          :topic (:gesso.live.outbox/topic (peek (peek ops)))
+                                          :basis (xtdb/tx-result-basis result))))
                           result)
                         (catch Exception e
                           (swap! writers conj (assoc kind :result (:xtdb.error/code (ex-data e)) :ops ops))
@@ -303,7 +318,8 @@
                     (let [row (first (live/q ctx ["SELECT r.status, a.helper FROM requests r LEFT JOIN request_assignments a ON r._id = a.request_id WHERE r.request$location_id = ? AND r._id = ?" id "r1"]))]
                       (swap! fragment-reads conj {:uri (:uri ctx) :id id
                                                   :progression (live/progression ctx) :row row
-                                                  :wire (get-in ctx [:headers progression-http/request-header-name])})
+                                                  :wire (get-in ctx [:headers progression-http/request-header-name])
+                                                  :auth ((:acquire-principal! source) ctx)})
                       {:fragment/id (str (last (str/split (:uri ctx) #"/")) "-" id)
                        :row row}))
                   fixture/generic-render
@@ -347,16 +363,25 @@
                                        :basis basis :open? (= :open (:status row))})))
                          (fn [_] (g/html-response [:div "fallback"])))
               started (host/start! assembly delegate config)
+             listener (when *claim-test-listener*
+                        (try (let [selected (*claim-test-listener* (:biff.ring/handler started))]
+                               (when-not (and (string? (:base-url selected)) (fn? (:close! selected))
+                                              (identical? (:handler selected) (:biff.ring/handler started)))
+                                 (when (fn? (:close! selected)) ((:close! selected)))
+                                 (throw (ex-info "Invalid selected Claim test listener" {})))
+                               selected)
+                             (catch Throwable t (host/stop! started) (throw t))))
+             base-url (or (:base-url listener) (get-in started [host/listener-key :base-url]))
              node (:xtdb/connectable started)
              fragment! (fn [path headers]
                          (let [builder (HttpRequest/newBuilder
-                                        (URI/create (str (get-in started [host/listener-key :base-url]) path)))]
+                                        (URI/create (str base-url path)))]
                            (.timeout builder (Duration/ofSeconds 10))
                            (doseq [[k v] headers] (.header builder k v))
                            (.send client (.build builder) (HttpResponse$BodyHandlers/ofString))))
              stream! (fn [path headers]
                        (let [builder (HttpRequest/newBuilder
-                                      (URI/create (str (get-in started [host/listener-key :base-url]) path)))]
+                                      (URI/create (str base-url path)))]
                          (.timeout builder (Duration/ofSeconds 10))
                          (doseq [[k v] headers] (.header builder k v))
                          (let [response (.send client (.build builder) (HttpResponse$BodyHandlers/ofInputStream))]
@@ -368,7 +393,7 @@
                               body (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire cmd))})]
                           (if network?
                             (let [builder (HttpRequest/newBuilder
-                                           (URI/create (str (get-in started [host/listener-key :base-url]) "/operations/request/claim")))]
+                                           (URI/create (str base-url "/operations/request/claim")))]
                               (doseq [[k v] headers] (.header builder k v))
                               (let [response (.send client (-> builder (.timeout (Duration/ofSeconds 35))
                                                                (.POST (HttpRequest$BodyPublishers/ofString body)) .build)
@@ -454,6 +479,10 @@
                                  same-reads? (= before-reads @fragment-reads)
                                  list-response (stream! (str path "?scope=l1") (headers-for "reader"))
                                  allowed-subscriptions (subscriptions)
+                                 _ (reset! list-stream {:path (str path "?scope=l1")
+                                                       :status (.statusCode list-response)
+                                                       :version (str (.version list-response))
+                                                       :content-type (.orElse (.firstValue (.headers list-response) "content-type") "")})
                                  _ (swap! access-observations assoc :wrong-scope
                                           {:auth ((:acquire-principal! source) {:request-method :get :headers wrong-headers})
                                            :path path :scope (get wrong-headers "fragment-id")
@@ -474,11 +503,11 @@
                              [(future (read-claim-invalidation (.body list-response)))
                               (future (read-claim-invalidation (.body toolbar-response)))]))
                  _ (when (and *claim-browser-observer?* (= :valid recovery-mode))
-                     (reset! observer (browser/open! (get-in started [host/listener-key :base-url])
+                     (reset! observer (browser/open! base-url
                                                     (get credentials "reader")
                                                     #(= 3 (:subscription-count (live-source/stats (get-in started [:gesso.live/system :source])))))))
                  results (if-let [opened @observer]
-                           (browser/compete! opened (get-in started [host/listener-key :base-url]) credentials
+                           (browser/compete! opened base-url credentials
                                              #(= % (:subscription-count (live-source/stats (get-in started [:gesso.live/system :source])))))
                            (browser/http-race! invoke))]
              (let [winner-index (if (= :confirmed (get-in (first results) [:settlement :resolution])) 0 1)
@@ -535,6 +564,7 @@
                                      (physical/matches? (select-keys original [:application-id :source-fingerprint]) facts))]
                    (is matches? (pr-str facts))
                    (when matches?
+                     (reset! physical-facts facts)
                      (control-fixture/verify! facts)
                      (controls/emit! :claim-job/physical :claim-control/authorized-command :boundary/http-admission :accepted facts)
                      (controls/emit! :claim-job/physical :claim-control/reader-write :boundary/http-admission :refused facts)
@@ -599,7 +629,22 @@
                            (is (= (inc (count before-reads)) (count @fragment-reads)))
                            (is (= {:uri path :id "l1" :row {:status :claimed :helper helper}}
                                   (select-keys read [:uri :id :row])))
-                           (is (progression/covers? (:progression read) requirement))))))))
+                           (is (progression/covers? (:progression read) requirement))
+                           (when (and *claim-delivery-observer* (= topic :fixture/request-list))
+                             (*claim-delivery-observer*
+                              {:physical @physical-facts :stream @list-stream
+                               :event (select-keys payload [:invalidation :progression])
+                               :commit-basis (:commit-basis (first (filter #(and (= :committed (:result %))
+                                                                        (= (semantics/alternative-id helper :accept)
+                                                                           (get-in % [:identity :alternative]))) @submissions)))
+                               :outbox (set (xt/q node ["SELECT _id AS intent_id, gesso$live$outbox$topic AS topic, gesso$live$outbox$command_id AS command_id FROM gesso_live_outbox"]))
+                               :leases @lease-observations
+                               :installed-handler? (identical? (:handler listener) (:biff.ring/handler started))
+                               :read read
+                               :fragment {:path (str path "?scope=l1") :status (.statusCode response)
+                                          :version (str (.version response))
+                                          :cache-control (.orElse (.firstValue (.headers response) "cache-control") "")
+                                          :body (.body response)}}))))))))
                (let [before-snapshot (semantics/snapshot-at-frontier! node)
                      before-count (count @submissions)
                      replay (invoke session id "winner-replay")
@@ -977,7 +1022,8 @@
            (finally
              (when-let [opened @observer] (browser/close! opened))
              (doseq [input @streams] (.close input))
-             (host/stop! started)
+             (try (when listener ((:close! listener)))
+                  (finally (host/stop! started)))
              (is (= :inactive (:status (host/assurance-status started))))
              (is (= :closed (:phase (host/history-status started))))))))))))))))
 

@@ -36,9 +36,9 @@
         {:entry :main :scope :claim-and-shared-source-boundary})
    (job :claim-job/bounded :formal 'gesso.assurance.example.claim-bounded-recife-test
         #{:claim-control/bounded-original :claim-control/mutated-guard})
-   (job :claim-job/aleph :aleph 'gesso.live.outbox.http-aleph-qualification-main #{}
-        {:entry :main :scope :framework-only
-         :supporting-controls #{:claim-control/aleph-delivery}})
+   (job :claim-job/aleph :aleph 'gesso.assurance.example.claim-aleph-check
+        #{:claim-control/aleph-delivery}
+        {:entry :main :scope :claim-and-framework-http1})
    (job :claim-job/browser-matrix :chromium 'gesso.assurance.example.claim-browser-observation
         #{:claim-control/strict-browser-settlement :claim-control/explicit-refresh}
         {:entry :main :artifact-required? true :mode "matrix"})
