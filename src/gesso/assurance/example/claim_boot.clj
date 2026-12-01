@@ -121,8 +121,8 @@
   "Prepare the selected application; no provider or listener is started."
   [{:keys [artifact-path] :as inputs}]
   (require! (string? artifact-path) :invalid-preparation-input)
-  (let [{:keys [backbone] :as prepared} (prepare-backbone! inputs)]
-    (assoc prepared :assembly (authoring/require-application! requirements/application-id backbone artifact-path))))
+  (let [prepared (prepare-backbone! inputs)]
+    (assoc prepared :assembly (authoring/require-authored-application! requirements/application-id prepared inputs))))
 
 (defn- descriptor [^bytes bytes]
   {:algorithm :sha-256 :digest (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") bytes))
@@ -217,7 +217,7 @@
                                       {:receipt receipt :bytes bytes})))
         _ (swap! report assoc :artifact (:artifact receipt) :browser-stamp (:stamp receipt))
         assembly (candidate-step! report :candidate/application-assembly
-                   #(authoring/require-application! requirements/application-id (:backbone prepared) artifact-path))]
+                   #(authoring/require-authored-application! requirements/application-id prepared options))]
     {:prepared (assoc prepared :assembly assembly) :receipt receipt :bytes bytes
      :report (assoc @report :status :selected-checks-passed-only)}))
 

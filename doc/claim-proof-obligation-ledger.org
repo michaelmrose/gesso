@@ -18061,3 +18061,39 @@ this revision. Reuse across changed revisions is conservatively unsupported;
 no transitive per-job dependency attestation, atomic observation snapshot or
 independent worker termination established. All 32 O+Q packets and 39 general
 CLM-R2 conditions remain open.
+
+* v3133 — check authored Claim and Reservation surfaces
+
+Expose optional author-owned :render-surfaces at the shared final authoring
+boundary. The callback receives the derived browser capabilities, returns
+named Hiccup samples and supplies no proof or independently authored plan.
+Use the existing canonical ApplicationAssembly preflight for the samples;
+wire both public prepare! paths and Claim's actual startup candidate path
+through this boundary. The omitted option preserves dynamic-only preparation.
+Reject non-function and empty-map samples rather than silently downgrade.
+Derive the operation cards, affordance closure and open obligations with
+application/explain. Exercise original Claim, Reserve and Release helpers;
+substitute anonymous HTMX and native POST requests to their semantic routes.
+The canonical refusal identifies the surface and operation, and the actual
+Claim startup candidate refuses before invoking the host. The Reservation
+preparation similarly refuses before the host call can be evaluated. Repair
+only the supplied Hiccup and recover the original operation inventory.
+Keep sample enumeration, deployment adoption and opaque model conformance
+open. Document the public workflow in both example guides.
+
+Exact v3132 indexed parent tree 111654a8aae4ec6eb081dceeec225d6f72233a54.
+OpenJDK 25.0.2, Pacific TZ, supplied ordinary dev/test classpath with
+integration source path. Shared-authoring-test: 3 tests / 53 assertions;
+selected source-owned Claim startup and installed Reservation lifecycle plus
+claim-requirements-test and reservation-assembly-test: 9 tests / 380
+assertions. Both runs exit 0, zero failures/errors, combined 12 tests / 433
+assertions. Original business-rule mutations and installed HTTP/Biff/XTDB
+paths exercised in the adjacent run; new authored surface checks use opaque
+recorded artifact receipts, synthetic view states and a host-call sentinel
+for the negative cases. The installed positive run uses the existing
+omitted-option path. No fresh browser compilation, managed execution or
+complete assurance proof. Source-specific preparation and trusted policy,
+executor, physical admission and initialization inputs are still required;
+this is not a demonstration of arbitrary application synthesis or a
+release credential. All 32 O+Q packets and 39 general CLM-R2 conditions
+remain open.

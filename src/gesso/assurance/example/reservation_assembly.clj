@@ -147,6 +147,6 @@
 (defn prepare!
   "Require the same final ApplicationAssembly as Claim, using supplied browser
    artifact and receipt. Does not start a physical application."
-  [{:keys [artifact-path] :as inputs}]
-  (let [{:keys [backbone] :as prepared} (prepare-backbone! inputs)]
-    (assoc prepared :assembly (authoring/require-application! application-id backbone artifact-path))))
+  [inputs]
+  (let [prepared (prepare-backbone! inputs)]
+    (assoc prepared :assembly (authoring/require-authored-application! application-id prepared inputs))))

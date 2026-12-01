@@ -63,3 +63,19 @@
   (application/require-application-assembly!
    {:name application-id :operation-acquisition-assembly backbone
     :browser-artifact-path artifact-path}))
+
+(defn require-authored-application!
+  "Finish a prepared application using its derived browser capabilities.
+   Optional :render-surfaces is a trusted author callback receiving those
+   capabilities and returning named Hiccup snapshots. The canonical
+   application preflight derives the affordance checks from the snapshots;
+   it does not establish their completeness or invoke the executor."
+  [application-id {:keys [backbone capabilities]} {:keys [artifact-path render-surfaces] :as options}]
+  (when (and (contains? options :render-surfaces) (not (fn? render-surfaces)))
+    (throw (ex-info "Authoring :render-surfaces must be a function."
+                    {:error/type ::invalid-render-surfaces :application-id application-id})))
+  (if (contains? options :render-surfaces)
+    (application/require-application-assembly!
+     {:name application-id :operation-acquisition-assembly backbone
+      :browser-artifact-path artifact-path :rendered-surfaces (render-surfaces capabilities)})
+    (require-application! application-id backbone artifact-path)))

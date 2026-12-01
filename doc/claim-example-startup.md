@@ -344,3 +344,36 @@ are deliberate wire mutations, not an independently built incompatible
 historical generation. A real old browser surviving a generation change at
 its original origin, browser checkpoint recovery and compatibility across
 changed builds remain separate qualification obligations.
+
+## Check authored Claim Hiccup at preparation
+
+The optional `:render-surfaces` callback is shared with the Reservation
+public authoring path (see `reservation-authoring.md`). Supply it to
+`claim/prepare!` or to `claim/start!`; it receives the actual derived browser
+capabilities and returns a nonempty map of named Hiccup samples. In the
+startup path the canonical application-assembly check runs before host
+acquisition. For example, using the original Claim view helper:
+
+```clojure
+(require '[gesso.assurance.example.claim-model :as model]
+         '[gesso.assurance.example.claim-view :as view]
+         '[gesso.live.ui :as ui]
+         '[gesso.live.application-preflight :as preflight])
+
+(defn samples [capabilities]
+  {:board [:section {:id "request-list-l1"}
+           (view/claim-control (model/model-source)
+             (ui/with-optimistic-operation-capabilities {} capabilities)
+             {:may-claim? true :open? true :csrf "sample-only"
+              :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}})]})
+
+(preflight/explain (:assembly (claim/prepare! (assoc options :render-surfaces samples))))
+```
+
+`options` is the normal trusted configuration; these synthetic view values
+are not proof or authorization. A bare `hx-post` to the Claim semantic route
+without its Choreo declaration now refuses the supplied snapshot in this
+public startup path, with `:candidate-requirement :candidate/application-assembly`
+and the canonical preflight error. The sample check does not enumerate all
+possible view states or certify opaque executor/policy callbacks. Existing
+canonical dynamic HTML checks and installation requirements still apply.

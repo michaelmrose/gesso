@@ -2,11 +2,18 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-boot :as claim]
             [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.assurance.example.claim-model :as claim-model]
+            [gesso.assurance.example.claim-view :as claim-view]
+            [gesso.assurance.example.reservation-view :as reservation-view]
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.live.application-authoring :as authoring]
             [gesso.live.application-preflight :as application]
             [gesso.live.application-preflight.fixture :as fixture]
-            [gesso.live.model :as model]))
+            [gesso.live.model :as model]
+            [gesso.live.outbox.claim-semantic-fixture :as mapped]
+            [gesso.live.outbox.host :as host]
+            [gesso.live.ui :as ui]
+            [gesso.model.inductive-plan :as induction]))
 
 (deftest both-original-applications-use-the-same-authoring-entry
   (fixture/with-temp-dir
@@ -55,3 +62,82 @@
              :live-declaration (fn [_] (swap! calls inc))}]
     (is (= ::authoring/invalid-inventory (:error/type (fixture/error-data #(authoring/prepare-backbone! bad)))))
     (is (zero? @calls))))
+
+(defn- claim-surfaces [caps]
+  {:board [:section {:id "request-list-l1"}
+           (claim-view/claim-control (claim-model/model-source)
+             (ui/with-optimistic-operation-capabilities {} caps)
+             {:may-claim? true :open? true :csrf "sample-csrf"
+              :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}})]})
+
+(defn- reservation-surfaces [caps]
+  (let [ctx (ui/with-optimistic-operation-capabilities {} caps)
+        observed {:slot-id "s1" :permitted-operations #{:slot/reserve :slot/release}
+                  :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}
+                  :csrf "sample-csrf"}]
+    (into {} (for [[surface op status] [[:available :slot/reserve :available]
+                                        [:reserved :slot/release :reserved]]]
+               [surface [:section {:id "reservation-slot-s1"}
+                         (reservation-view/operation-control ctx op
+                           (assoc observed :state {:slot/status status}))]]))))
+
+(deftest public-authoring-derives-and-enforces-sampled-affordances
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [calls (atom [])
+           execute (fn [& args] (swap! calls conj args))
+           c-input {:executor execute :principal-fn (constantly fixture/trusted-principal)
+                    :may-read? (constantly true) :may-claim? (constantly true)
+                    :csrf-for (constantly "token") :render-surfaces claim-surfaces}
+           r-input {:executors {:slot/reserve execute :slot/release execute}
+                    :principal-fn (constantly fixture/trusted-principal)
+                    :authorized? (constantly true) :query (fn [_ id] {:id id})
+                    :render (fn [{:keys [id]}] [:section {:id id}])
+                    :render-surfaces reservation-surfaces}
+           c-path (fixture/child-path dir "claim.js")
+           r-path (fixture/child-path dir "reservation.js")
+           c-input (assoc c-input :artifact-path c-path)
+           r-input (assoc r-input :artifact-path r-path)]
+       (fixture/record-artifact! (:backbone (claim/prepare-backbone! c-input)) c-path)
+       (fixture/record-artifact! (:backbone (reservation/prepare-backbone! r-input)) r-path)
+       (doseq [[app ops names] [[(claim/prepare! c-input) #{:request/claim} #{:board}]
+                                [(reservation/prepare! r-input) #{:slot/reserve :slot/release} #{:available :reserved}]]]
+         (let [explain (application/explain (:assembly app))
+               audit (:semantic-audit explain)]
+           (is (= ops (set (keys (:operations explain)))
+                  (set (keys (:operation-cards audit))) (set (map :operation (:affordances explain)))))
+           (is (= names (:rendered-surface-names explain)))
+           (is (= :closed-relative-to-supplied-rendered-surfaces (get-in explain [:affordance-closure :status])))
+           (is (= (count ops) (get-in explain [:affordance-closure :affordance-count])))
+           (is (= #{:rendered-surface-enumeration-completeness-not-yet-modeled}
+                  (set (map :kind (:open-obligations explain)))))
+           (is (= :not-carried-by-application-assembly (get-in explain [:canonical-html-enforcement :installation-proof])))
+           (is (false? (get-in audit [:inspection-scope :complete-business-policy-inventory?])))
+           (is (= ops (set (map :operation (:opaque-model-boundaries audit)))))
+           (is (every? (comp false? :discharged?) (:opaque-model-boundaries audit)))
+           (is (= :none (get-in app [:original :authority])))))
+       (let [bad-c (assoc c-input :render-surfaces (fn [_] {:board [:button {:hx-post "/operations/request/claim"} "Claim"]}))
+             bad-r (assoc r-input :render-surfaces (fn [_] {:reserved [:form {:method "post" :action "/__gesso_proving/slot/release"} [:button "Release"]]}))
+             mapped-source (mapped/physical-mapped-admission-source (mapped/bound-inductive-source!))
+             admission (induction/build-inductive-mapped-admission! mapped-source)
+             host-calls (atom 0)
+             check! (fn [err surface operation]
+                      (is (= :application-backbone-preflight-failed (:error/kind err)))
+                      (is (some #(and (= :rendered-semantic-route-without-choreo-operation (:kind %))
+                                      (= surface (:surface %)) (= #{operation} (:candidate-operations %)))
+                                (get-in err [:preflight :errors]))))]
+         (with-redefs [host/start! (fn [& _] (swap! host-calls inc) (throw (ex-info "Unexpected host startup" {})))]
+           (let [err (fixture/error-data #(claim/start! (assoc bad-c :mapped-source mapped-source :admission admission
+                                                      :initializer [] :authorize-request? (constantly true) :observe! identity)))]
+             (check! err :board :request/claim)
+             (is (= :candidate/application-assembly (:candidate-requirement err))))
+           (check! (fixture/error-data #(host/start! (:assembly (reservation/prepare! bad-r)) identity {})) :reserved :slot/release)
+           (is (zero? @host-calls)))
+         (is (= ::authoring/invalid-render-surfaces
+                (:error/type (fixture/error-data #(reservation/prepare! (assoc r-input :render-surfaces nil))))))
+         (is (= :invalid-rendered-surfaces
+                (:error/kind (fixture/error-data #(claim/prepare! (assoc c-input :render-surfaces (constantly {}))))))))
+       ;; Repair the authored view, not the assurance inventory.
+       (is (application/application-assembly? (:assembly (claim/prepare! c-input))))
+       (is (application/application-assembly? (:assembly (reservation/prepare! r-input))))
+       (is (empty? @calls))))))
