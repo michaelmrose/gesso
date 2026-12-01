@@ -1,6 +1,7 @@
 (ns gesso.assurance.operational-acquisition-inventory-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-acquisition-inventory :as inventory]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]))
 
 (def stream [:example/two-helper-claim :stream-route :request-list])
@@ -19,6 +20,14 @@
       (is (= :not-observed (:browser-adoption report)))
       (is (= :none (:authority report)))
       (is (= :not-issued (:certificate report)))
+      (let [id :operational-job/claim-acquisition
+            offered {id {:reader {:acquisition report}}}
+            reviewed (jobs/review! offered)]
+        (is (= #{id} (:matched-jobs reviewed)))
+        (is (= #{:operational-job/claim-orders} (:missing-jobs reviewed)))
+        (is (= :not-performed (:qualification reviewed)))
+        (is (= #{id} (:mismatched-jobs
+                      (jobs/review! (assoc-in offered [id :reader :acquisition :observed-denials] #{}))))))
       ;; Alter captured observations, not the installed provider.
       (doseq [bad [(assoc s :source-fingerprint "foreign")
                    (assoc-in s [:stream :payload :invalidation :id] "wrong")

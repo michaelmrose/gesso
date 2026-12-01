@@ -2,6 +2,7 @@
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-replay-inventory :as inventory]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-writer-inventory :as writer]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.live.outbox.host :as host]
@@ -128,6 +129,18 @@
       (is (= #{route} (:observed-dispatch r)))
       (is (= :none (:authority w) (:authority r)))
       (is (= :not-established (:generation-correspondence w) (:generation-correspondence r))))
+    (let [id :operational-job/claim-orders
+          offered {id {:helper-1 first-order :helper-2 second-order}}
+          report (jobs/review! offered)]
+      (is (= #{id} (:matched-jobs report)))
+      (is (= #{:operational-job/claim-acquisition} (:missing-jobs report)))
+      (is (= :incomplete-or-mismatched (:selected-status report)))
+      (doseq [bad [(dissoc (get offered id) :helper-2)
+                   {:helper-1 first-order :helper-2 first-order}
+                   {:helper-1 second-order :helper-2 first-order}
+                   (assoc-in (get offered id) [:helper-2 :writer :aborted-alternatives] #{})
+                   {:status :passed :exit-code 0}]]
+        (is (= #{id} (:mismatched-jobs (jobs/review! {id bad}))))))
     ;; Keep the two histories separate: the same tx IDs or command IDs in
     ;; independent stores are not interchangeable evidence.
     (is (= (:required-writers w1) (:required-writers w2) (set/union committed-1 committed-2)))

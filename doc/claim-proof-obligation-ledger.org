@@ -16697,3 +16697,31 @@ and 39 general CLM-R2 conditions remain open; no closure credit. Next:
 associate the selected execution and acquisition inventories with explicit
 acceptance job requirements and prevent a successful partial job set from
 substituting for the original Operational requirements.
+
+* v3093 — require selected Operational observation jobs
+
+Declare two selected JVM job requirements with original Claim source and
+Operational inventory fingerprints: complementary installed orders and
+reader acquisition. Bind the two orders separately to their expected
+committed, aborted and replay alternatives and the command route; bind
+reader acquisition to both positive routes and authorization denials.
+Compare job-indexed trusted diagnostic reports, not process exit alone.
+An omitted job, omitted or substituted order, missing abort, missing
+reader denial, or unexpected job cannot satisfy the selected comparison.
+Actual installed fixture reports exercise both job contracts; synthetic
+reports test comparison mechanics only. Even matching all selected jobs
+leaves all twelve original O capability groups explicitly unqualified.
+This is not the full O job denominator, authenticated execution receipts,
+managed Ygg dispatch or an enforcing release decision. No authority issued.
+
+Remote parent v3092 5f60ae44406ff90ca088e67e110e1d5c946b83d5, indexed
+parent tree ed15c1e742351e45791d8b36567d65ff294b1c88 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-acceptance-jobs-test, operational-inventory-test,
+operational-replay-inventory-test and operational-acquisition-inventory-test:
+6 tests / 951 assertions, zero failures/errors, exit 0. Actual XTDB/JDK HTTP
+and SSE with recorded fixture artifact. No fresh browser build, Chromium,
+strict Shard, full-suite or exact-alias qualification. All 32 O+Q packets
+and 39 general CLM-R2 conditions remain open; no closure credit. Next:
+connect the selected job requirements to the existing execution planning
+and receipt boundary without weakening the original Claim job denominator.
