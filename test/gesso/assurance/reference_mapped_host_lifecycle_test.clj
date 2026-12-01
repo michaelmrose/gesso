@@ -211,6 +211,24 @@
                              (with-redefs [xtdb/owned-submission-policy-state (constantly {:phase :open :in-flight 0})]
                                (is (= :installed-classification-boundary-replaced (:reason (classify! node admission)))))
                              (is (= 8 (count (:alternative-identities qualified))))
+                             (let [{:keys [mediated unmediated-paths required-open-premises] :as account} (:ingress-account qualified)]
+                               (is (= :deployment-isolation-required (:status account)))
+                               (is (= :reviewed-ingress-not-exhaustive (:inventory-scope account)))
+                               (is (= #{:requests :request_assignments :memberships :gesso_commands
+                                        :gesso_initializations :gesso_publication_manifests
+                                        :gesso_transition_evidence :gesso_live_outbox} (:protected-store-tables account)))
+                               (is (= 4 (count (:alternatives mediated)) (count (:read-only-alternatives mediated))))
+                               (is (= (:reviewed-policy-branches qualified) (:policy-branches mediated)))
+                               (is (= #{:requests :memberships} (get-in mediated [:initializer :seed-write-tables])))
+                               (is (= #{:requests :memberships :gesso_initializations} (get-in mediated [:initializer :write-tables])))
+                               (is (= #{:requests :request_assignments :memberships :gesso_commands
+                                        :gesso_live_outbox :gesso_transition_evidence} (get-in mediated [:initializer :empty-table-guards])))
+                               (is (= (get-in config [:writer-isolation :premise-ids]) required-open-premises))
+                               (is (= #{:raw-provider :alternate-connectable :biff-execute :biff-submit}
+                                      (into #{} (keep (fn [[k v]] (when (= :known-owner-bypass (:status v)) k))) unmediated-paths)))
+                               (is (every? required-open-premises (map :premise (vals unmediated-paths))))
+                               (is (= :not-established (:closure account)))
+                               (is (= :none (:authority account))))
                              (is (= :not-established (:writer-coverage qualified) (:universal-refinement qualified)))
                              (is (= :not-performed (:proof-discharge qualified)))
                              (is (= (select-keys initial [:source-id :manifest-tx-id :initialization-tx-id :system-time :initialization-fingerprint])
@@ -361,7 +379,10 @@
                     (is (= :none (:authority observed)))
                     (is (= :not-established (:writer-coverage classification)
                            (:continuous-mediation classification) (:universal-refinement classification)))
-                    (is (= :not-performed (:proof-discharge classification)))))
+                    (is (= :not-performed (:proof-discharge classification)))
+                    (is (= :deployment-isolation-required (get-in classification [:ingress-account :status])))
+                    (is (= :known-owner-bypass (get-in classification [:ingress-account :unmediated-paths :raw-provider :status])))
+                    (is (= :not-established (get-in classification [:ingress-account :closure])))))
                 (finally (host/stop! started)))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
 

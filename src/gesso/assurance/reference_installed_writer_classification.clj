@@ -29,6 +29,44 @@
 (defn- reject! [reason]
   (throw (ex-info "Unqualified installed writer classification" {:reason reason})))
 
+(defn- ingress-account [classified description initializer]
+  ;; Review the known ingress, not an exhaustive capability census. Include
+  ;; infrastructure outside the abstract invariant in the store boundary.
+  (let [domain (:protected-tables classified)
+        mapped-tables (disj domain :gesso_commands)
+        seed-tables (into #{} (map second) initializer)
+        infrastructure #{:gesso_initializations :gesso_publication_manifests
+                         :gesso_transition_evidence :gesso_live_outbox}
+        premise #(keyword "gesso.assurance.reference-writer-isolation" (name %))
+        local (premise :in-process-writer-exclusion)
+        external (premise :external-writer-exclusion)
+        storage (premise :storage-and-log-writer-exclusion)]
+    {:status :deployment-isolation-required
+     :inventory-scope :reviewed-ingress-not-exhaustive
+     :protected-store-tables (into (into domain infrastructure) seed-tables)
+     :mediated {:alternatives (:journal-writing-alternatives classified)
+                :read-only-alternatives (:read-only-alternatives classified)
+                :policy-branches (:reviewed-policy-branches classified)
+                :submission :exact-registered-node-or-issued-adapter
+                :initializer {:seed-write-tables seed-tables
+                              :write-tables (conj seed-tables :gesso_initializations)
+                              :empty-table-guards (into (into mapped-tables seed-tables)
+                                                       #{:gesso_commands :gesso_live_outbox :gesso_transition_evidence})
+                              :restart :exact-retained-root-not-reinitialization}
+                :auxiliary-tables (:auxiliary-tables description)}
+     :unmediated-paths
+     {:raw-provider {:status :known-owner-bypass :premise local}
+      :alternate-connectable {:status :known-owner-bypass :premise local}
+      :biff-execute {:status :known-owner-bypass :premise local}
+      :biff-submit {:status :known-owner-bypass :premise local}
+      :diagnostic-provider-calls {:status :reviewed-not-excluded :premise local}
+      :external-provider-clients {:status :not-excluded :premise external}
+      :storage-log-restore {:status :not-excluded :premise storage}}
+     :required-open-premises #{local external storage (premise :database-owner-binding)
+                               (premise :lifecycle-isolation)}
+     :premise-interval :acquisition-through-drain-and-close
+     :closure :not-established :authority :none}))
+
 (defn derive!
   "Recheck the exact issued admission, registered decoder and mapping, then
    match the live policy's captured manifest/initializer cut. Recheck the
@@ -93,6 +131,7 @@
                        :declared-alternative-coverage :complete
                        :alternative-identities identities :protected-tables (:protected-tables classified)
                        :reviewed-policy-branches (:reviewed-policy-branches classified)
+                       :ingress-account (ingress-account classified description initializer)
                        :activation-root (select-keys observation [:source-id :manifest-tx-id :initialization-tx-id
                                                                   :system-time :initialization-fingerprint])
                        :remaining-conditions (into (:remaining-conditions classified)

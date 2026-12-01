@@ -17776,3 +17776,33 @@ These are finite host comparisons, not universal semantics or execution
 correspondence. Installed-host, Chromium, actual managed ZFS/Bubblewrap
 execution, independent termination and whole-project qualification remain
 open. No O+Q packet or general CLM-R2 condition is closed by this evidence.
+
+* v3124 — account for installed protected-store ingress
+
+Extend the exact current installed writer classification with a separate
+reviewed ingress account, retaining the original abstract protected set.
+Include the captured seed tables and empty-table guards, durable marker,
+manifest, transition evidence and outbox; retain the classified operation
+partition and all six reviewed policy branches. Link known raw provider,
+alternate connection and Biff execute/submit bypasses, reviewed diagnostic
+paths and unexcluded external/storage paths to the existing five open
+writer-isolation premises. Document their deployment scope from acquisition
+through close in claim-writer-ingress-audit.org. The selected premise is
+owner-bound exclusive mediated access, not mere policy registration or a
+configured acceptance declaration. No physical exclusion is established.
+
+Exact v3123 parent f1b2847cb3b47732230ccab71388067cb1fc898c, indexed tree
+c5a36e0a8d5fd47ce76c53f4c54bc89b8c23b0cb matched before editing.
+Supplied OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath:
+reference-mapped-host-lifecycle-test, xtdb-adapter-handle-test and
+reference-writer-classification-test: 10 tests / 520 assertions, zero
+failures or errors, exit 0. Actual disposable installed XTDB generations:
+reproduced guarded initializer and unframed adapter refusal, direct opaque
+handle refusal, and raw/alternate JDBC/Biff bypass writes. The latter
+remain unclassified in retained history even after restoring the row.
+The ingress account remains explicitly open before and after the bypass.
+The existing owner lifecycle and configured assumption checks passed.
+This is not exhaustive writer discovery, a new restriction, provider
+privilege qualification or a release decision. Actual deployment isolation,
+full suite, managed execution and Chromium qualification remain open.
+No O+Q packet or general CLM-R2 condition is closed.

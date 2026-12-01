@@ -175,3 +175,61 @@ calls fail. The old issued-handle regression remains green.
 No production execution path changed. Full project gates, host lifecycle
 and assurance suites were not rerun. Historical judgments remain
 unchanged; all original premises remain open.
+
+* v3124 selected installed deployment account
+
+The current installed classification now exposes =:ingress-account=, after
+checking the exact issued mapping and the activated manifest/initializer root.
+The original abstract protected tables are not redefined: the separate
+protected-store inventory also includes seed tables, initialization markers,
+publication manifests, transition evidence and the durable outbox. The
+initializer's seed table footprint is derived from the captured initializer;
+its empty-table guards cover mapped tables even when no row is seeded, plus
+seed tables and the journal, transition evidence and outbox. The exact
+source-specific absence guard on the initialization marker is separate.
+Restart requires the retained root, not authority to repeat the seed. The
+existing classified alternatives and six policy branches are retained.
+
+The following is the precise deployment premise for this selected local
+mapped host. It is a requirement, not an observed restriction or a grant:
+
+- =database-owner-binding=: the deployment owner, actual protected database
+  and its durable history must be the same subject as the issued mapping,
+  retained root and selected host generation. A node object's identity or
+  owner-chosen labels do not identify a physical database independently.
+- =in-process-writer-exclusion=: the trusted host owner alone may hold raw
+  provider capabilities for lifecycle and qualified adapter internals. No
+  downstream handler, resolver, effect handler, plugin, diagnostic, task or
+  alternate connection may use a raw node, JDBC connection, Biff execute or
+  submit API, or other bypass to mutate the protected store. Restrict trusted
+  code and dependency loading accordingly; do not treat a Clojure namespace
+  or the opaque request handle as a hostile-code sandbox.
+- =external-writer-exclusion=: no other process, network SQL client, provider
+  credential or service may exercise unmediated write access to that store.
+  The selected host must own its provider access and deploy without such
+  reachable write privileges; loopback alone is not sufficient evidence.
+- =storage-and-log-writer-exclusion=: no external mutation, replacement,
+  restoration or alternate writer of protected storage or transaction log is
+  permitted outside qualified owner-controlled lifecycle operations.
+- =lifecycle-isolation=: the preceding exclusions must hold from before node
+  acquisition and initial manifest/seed effects through activation, all
+  admitted work, draining and provider close, including failure and retry.
+  Reopening a retained store requires the same binding and isolation again.
+
+The pinned adapter check and issued request handle justify a narrower local
+restriction, not these environmental premises. The disposable installed-host
+witness demonstrates the distinction: direct provider use of the issued
+handle fails and adapter submissions of the seed, guarded initializer and
+unframed write fail before provider effect; misuse of the owner node and
+alternate JDBC/Biff paths nevertheless commits protected writes. The first
+prohibited raw provider effect is possible. Returning the row to its prior
+value does not erase the retained unclassified transactions. A configured
+acceptance of the five premises cannot repair a deployment that violates
+them. The new report deliberately retains the known bypasses even on a
+successfully activated generation or after such a violation. It is not an
+automatic census, does not discover all dynamically loaded writers, and does
+not establish that a real deployment has implemented the exclusions.
+
+Operational release remains blocked on independently established applicable
+isolation or an explicit, justified deployment contract at the required
+release boundary. No CLM-R2 condition is discharged by this account.
