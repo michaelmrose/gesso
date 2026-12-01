@@ -334,7 +334,8 @@
                     (= required-controls (:required-gates gate-report) (set (keys (:gates gate-report))))
                     (= :selected-checks-passed-only (:status gate-report))))
           (conj :incomplete-claim-gates)
-          (not (and (= (:fingerprint original) (:fingerprint observations) (:fingerprint exits))
+          (not (and (= (:binding run) (:binding observations))
+                    (= (:fingerprint original) (:fingerprint observations) (:fingerprint exits))
                     (= supplemental-ids (:required-job-ids observations) (:required-job-ids exits))
                     (= supplemental-ids (:matched-jobs observations))
                     (= :descriptions-matched (:selected-status observations))))
@@ -344,6 +345,7 @@
      :required-supplement-jobs supplemental-ids
      :claim-job-blockers claim-jobs :claim-control-blockers claim-controls
      :supplement-job-blockers supplement-jobs :boundary-blockers boundary-blockers
+     :recovery-diagnostics (:recovery-diagnostics observations)
      :status (if (every? empty? [claim-jobs claim-controls supplement-jobs boundary-blockers])
                :selected-checks-passed-only :blocked)
      :unqualified-capabilities (:required-capabilities original)

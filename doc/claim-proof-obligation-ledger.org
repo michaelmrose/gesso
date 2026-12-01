@@ -17184,3 +17184,38 @@ Ring/XTDB recovery path, not a network revocation round trip. No managed
 Ygg, Chromium, exact-alias or full-suite qualification. All 32 O+Q packets
 and 39 general CLM-R2 conditions remain open; no closure credit. Next:
 bind recovery evidence to the selected run and store, and explain deficits.
+
+* v3108 — bind Operational recovery observations to run and store
+
+Extend the frozen supplemental recovery description with six local store
+roles and 25 required captures. The existing installed fixtures register
+actual connectables at opening, including the original, reopened and copied
+restart stores. Each opening has a fresh reference bound to the run
+fingerprint and role. Captures resolve the registered node by object
+identity; a different node, duplicate role or reused node is refused.
+The collector requires distinct valid opening references and exact capture
+counts/references in the recovery report, in addition to the existing
+scenario comparison and correlated successful terminal receipt. Preserve
+run binding in the evaluated report and carry scenario and origin deficits
+into the combined execution summary. Test wrong-run, swapped-store,
+same-role foreign-opening, duplicate-opening and omitted/extra-role inputs,
+including actual receipt-log ingestion. These are trusted local fixture
+observations, not authenticated receipts or durable storage identity or
+lineage. A party able to fabricate the entire observation can forge its
+references. No authority or closure credit follows.
+
+Remote parent v3107 2b73d95ae1281ae0ec5a94c20c4b9b1773ad2df9, indexed
+parent tree d8df234b60955bde2f7e2ce181e4f15aea37e327 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-recovery-inventory-test, operational-acceptance-jobs-test and
+operational-execution-plan-test: 10 tests / 1805 assertions, zero failures
+or errors, exit 0. After extending only the receipt-log regression,
+operational-execution-plan-test, operational-acceptance-jobs-test and
+claim-profile-run-test: 24 tests / 1148 assertions, zero failures or
+errors, exit 0. The runs overlap; counts are not additive. Physical
+installed HTTP/Ring/XTDB fixture histories; synthetic receipt, supervisor
+and checkout comparisons. No managed Ygg, Chromium, exact-alias or
+full-suite qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next: exercise reload while the original Claim
+outcome is unresolved, preserving command identity and the visible
+pending/unknown state before recovery.

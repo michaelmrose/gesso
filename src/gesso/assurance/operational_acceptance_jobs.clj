@@ -200,20 +200,31 @@
    A job exit code, copied fingerprint or successful subset is insufficient.
    Reports are not authenticated here. Even agreement with every selected
    report leaves full Operational qualification explicitly unperformed."
-  [offered]
-  (when-not (map? offered)
-    (throw (ex-info "Expected job-indexed observation reports." {:error/type ::invalid-reports})))
-  (let [{:keys [jobs required-capabilities capability-inventory] :as original} (describe!)
-        present (set (keys offered))
-        missing (set/difference required-job-ids present)
-        unexpected (set/difference present required-job-ids)
-        mismatched (into #{} (remove #(matches? (get-in jobs [% :reports]) (get offered %)))
-                         (set/intersection present required-job-ids))
-        matched (set/difference required-job-ids missing mismatched)]
-    (assoc original :required-job-ids required-job-ids :matched-jobs matched
-           :missing-jobs missing :unexpected-jobs unexpected :mismatched-jobs mismatched
-           :selected-status (if (every? empty? [missing unexpected mismatched])
-                              :descriptions-matched :incomplete-or-mismatched)
-           :capability-coverage (review-capabilities capability-inventory matched)
-           :unqualified-capabilities required-capabilities
-           :qualification :not-performed :authority :none :certificate :not-issued)))
+  ([offered] (review! offered nil))
+  ([offered binding]
+    (when-not (map? offered)
+      (throw (ex-info "Expected job-indexed observation reports." {:error/type ::invalid-reports})))
+    (let [{:keys [jobs required-capabilities capability-inventory] :as original} (describe!)
+          present (set (keys offered))
+          missing (set/difference required-job-ids present)
+          unexpected (set/difference present required-job-ids)
+          recovery-report (get-in offered [recovery/job-id :recovery])
+          recovery-origin (when binding (recovery/origin-diagnostics binding (:origin recovery-report)))
+          mismatched (into #{} (remove #(and (matches? (get-in jobs [% :reports]) (get offered %))
+                                              (or (not= recovery/job-id %) (nil? binding)
+                                                  (= :matched-local-store-observations (:status recovery-origin)))))
+                           (set/intersection present required-job-ids))
+          matched (set/difference required-job-ids missing mismatched)]
+      (assoc original :required-job-ids required-job-ids :matched-jobs matched
+             :missing-jobs missing :unexpected-jobs unexpected :mismatched-jobs mismatched
+             :selected-status (if (every? empty? [missing unexpected mismatched])
+                                :descriptions-matched :incomplete-or-mismatched)
+             :capability-coverage (review-capabilities capability-inventory matched)
+             :recovery-diagnostics (merge (select-keys (when (map? recovery-report) recovery-report)
+                                                      [:missing-scenarios :mismatched-scenarios :unexpected-scenarios])
+                                          {:report-status (cond (missing recovery/job-id) :unobserved
+                                                                (mismatched recovery/job-id) :mismatched
+                                                                :else :matched)
+                                           :origin (or recovery-origin {:status :not-run-bound})})
+             :unqualified-capabilities required-capabilities
+             :qualification :not-performed :authority :none :certificate :not-issued))))

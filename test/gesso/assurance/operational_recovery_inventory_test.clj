@@ -5,21 +5,65 @@
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]))
 
+(defn- local-store-observer [run-binding]
+  (let [nodes (atom {}) opened (atom {}) captures (atom {})]
+    {:captures captures :opened opened
+     :observe! (fn [event node role]
+                 (case event
+                   :open (do (when (or (not (contains? inventory/required-store-observations role))
+                                       (nil? node) (contains? @nodes role)
+                                       (some #(identical? node %) (vals @nodes)))
+                               (throw (ex-info "Unexpected recovery store opening." {:role role})))
+                             (swap! nodes assoc role node)
+                             (swap! opened assoc role (inventory/store-reference run-binding role (str (random-uuid)))))
+                   :capture (let [actual (some (fn [[id registered]] (when (identical? registered node) id)) @nodes)]
+                              (when-not (and actual (= role actual))
+                                (throw (ex-info "Recovery capture from a different store." {:expected role :actual actual})))
+                              (swap! captures update role (fnil conj []) (get @opened actual)))))}))
+
+(deftest local-store-observer-refuses-substitution
+  (let [run-binding {:run-fingerprint "test-run"}
+        {:keys [observe! captures opened]} (local-store-observer run-binding)
+        original (Object.) other (Object.)]
+    (observe! :open original :restart-origin)
+    (observe! :open other :restart-copy)
+    (is (thrown? clojure.lang.ExceptionInfo (observe! :capture other :restart-origin)))
+    (is (thrown? clojure.lang.ExceptionInfo (observe! :capture (Object.) :restart-origin)))
+    (is (thrown? clojure.lang.ExceptionInfo (observe! :open other :restart-reopened)))
+    (is (thrown? clojure.lang.ExceptionInfo (observe! :open (Object.) :restart-origin)))
+    (is (empty? @captures))
+    (observe! :capture original :restart-origin)
+    (is (= {:restart-origin [(get @opened :restart-origin)]} @captures))))
+
 (deftest selected-installed-recovery-and-deficits
-  (let [loss (atom {}) restart (atom {}) conflict (atom {}) revoked (atom {})]
-    (binding [fixture/*source-owned-claim-response-loss* true
+  (let [loss (atom {}) restart (atom {}) conflict (atom {}) revoked (atom {})
+        run-binding (or (:binding (observation/current-context)) {:run-fingerprint (str (random-uuid))})
+        {:keys [observe! captures opened]} (local-store-observer run-binding)]
+    (binding [fixture/*recovery-store-observer* observe!
+              fixture/*recovery-store-role* :response-loss
+              fixture/*source-owned-claim-response-loss* true
               fixture/*command-control-facts* loss]
       (fixture/check-source-owned-claim-startup-with-recorded-artifact!))
-    (binding [fixture/*restart-control-facts* restart]
+    (binding [fixture/*recovery-store-observer* observe!
+              fixture/*recovery-store-role* :restart-origin
+              fixture/*restart-control-facts* restart]
       (fixture/check-assembled-recovery! true false true true false false false true))
-    (binding [fixture/*command-control-facts* conflict]
+    (binding [fixture/*recovery-store-observer* observe!
+              fixture/*recovery-store-role* :conflicting-replay
+              fixture/*command-control-facts* conflict]
       (fixture/check-assembled-recovery! false false true false true true))
-    (binding [fixture/*command-control-facts* revoked]
+    (binding [fixture/*recovery-store-observer* observe!
+              fixture/*recovery-store-role* :revoked-recovery
+              fixture/*command-control-facts* revoked]
       (fixture/check-assembled-recovery! false false true false false false true))
     (let [samples {:response-loss @loss :restart @restart :conflicting-replay @conflict
                    :revoked-recovery @revoked}
           report (inventory/compare! samples)
-          offered {inventory/job-id {:recovery report}}]
+          origin {:run-fingerprint (:run-fingerprint run-binding) :opened @opened :stores @captures}
+          offered {inventory/job-id {:recovery (assoc report :origin origin)}}]
+      (is (= (inventory/required-origin run-binding @opened) origin) (pr-str origin))
+      (is (= #{inventory/job-id} (:matched-jobs (jobs/review! offered run-binding))))
+      (is (= #{inventory/job-id} (:mismatched-jobs (jobs/review! offered (assoc run-binding :run-fingerprint "another-run")))))
       (is (= (inventory/required-report) report) (pr-str report))
       (is (= #{inventory/job-id} (:matched-jobs (jobs/review! offered))))
       (doseq [id inventory/required-scenarios]
@@ -56,5 +100,6 @@
           (is (= #{inventory/job-id} (:mismatched-jobs (jobs/review! {inventory/job-id {:recovery r}}))))))
       (is (= #{:other} (:unexpected-scenarios (inventory/compare! (assoc samples :other {})))))
       (is (= :not-performed (:qualification report)))
-      (when (= (inventory/required-report) report)
+      (when (and (= (inventory/required-report) report)
+                 (= (inventory/required-origin run-binding @opened) origin))
         (observation/emit! inventory/job-id (get offered inventory/job-id))))))

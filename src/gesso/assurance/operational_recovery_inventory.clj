@@ -10,6 +10,52 @@
 (def job-id :operational-job/claim-recovery)
 (def required-scenarios #{:response-loss :restart :conflicting-replay :revoked-recovery})
 
+;; Distinct local connectables, not durable identity or lineage proof.
+(def required-store-observations
+  {:response-loss 2 :restart-origin 1 :restart-reopened 2 :restart-copy 2
+   :conflicting-replay 9 :revoked-recovery 9})
+
+(defn store-reference [binding role opening-id]
+  [(:run-fingerprint binding) role opening-id])
+
+(defn required-origin [binding opened]
+  {:run-fingerprint (:run-fingerprint binding)
+   :opened opened
+   :stores (into {} (map (fn [[role n]]
+                           [role (vec (repeat n (get opened role)))]))
+                 required-store-observations)})
+
+(defn- opening-matches? [binding role reference]
+  (and (vector? reference) (= 3 (count reference))
+       (= (store-reference binding role (peek reference)) reference)
+       (string? (peek reference))
+       (re-matches #"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}" (peek reference))))
+
+(defn origin-diagnostics [binding offered]
+  (let [opened (if (map? (:opened offered)) (:opened offered) {})
+        stores (if (map? (:stores offered)) (:stores offered) {})
+        expected (required-origin binding opened)
+        required (set (keys required-store-observations))
+        present (set/intersection (set (keys opened)) (set (keys stores)))
+        opening-ids (frequencies (map #(when (vector? %) (peek %)) (vals opened)))
+        invalid-openings (into #{} (remove (fn [role]
+                                             (let [reference (get opened role)]
+                                               (and (opening-matches? binding role reference)
+                                                    (= 1 (get opening-ids (peek reference)))))))
+                               (set/intersection required (set (keys opened))))
+        mismatched (into #{} (remove #(= (get-in expected [:stores %]) (get stores %)))
+                         (set/intersection required present))
+        run-matches? (and (string? (:run-fingerprint binding))
+                          (= (:run-fingerprint expected) (:run-fingerprint offered)))]
+    {:status (if (and run-matches? (empty? invalid-openings)
+                      (= required (set (keys opened))) (= expected offered))
+               :matched-local-store-observations :incomplete-or-mismatched)
+     :run-matches? (boolean run-matches?)
+     :missing-store-roles (set/difference required present)
+     :unexpected-store-roles (set/difference (set/union (set (keys opened)) (set (keys stores))) required)
+     :invalid-opening-roles invalid-openings :mismatched-store-roles mismatched
+     :storage-identity :not-established}))
+
 (defn- original [] (requirements/describe! (model/model-source)))
 
 (defn- record [helper id branch time]
@@ -49,6 +95,7 @@
    :source-fingerprint (:source-fingerprint (original))
    :required-scenarios required-scenarios :observed-scenarios required-scenarios
    :missing-scenarios #{} :mismatched-scenarios #{} :unexpected-scenarios #{}
+   :required-store-observations required-store-observations
    :observer-premise :trusted-installed-fixtures
    :qualification :not-performed :authority :none :certificate :not-issued})
 

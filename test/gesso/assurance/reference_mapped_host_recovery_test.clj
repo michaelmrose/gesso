@@ -941,10 +941,17 @@
 (def ^:dynamic *source-owned-claim-acquisition-observer* nil)
 (def ^:dynamic *command-control-facts* nil)
 (def ^:dynamic *restart-control-facts* nil)
+(def ^:dynamic *recovery-store-observer* nil)
+(def ^:dynamic *recovery-store-role* nil)
+
+(defn- recovery-store! [event node role]
+  (when *recovery-store-observer*
+    (*recovery-store-observer* event node role)))
 (def ^:dynamic *source-owned-claim-replay-observer* nil)
 
 (defn- observe-command-facts! [node prior after action invocations commands settlements puts journal-txs]
   (when *command-control-facts*
+    (recovery-store! :capture node *recovery-store-role*)
     (let [old (:replay-inputs prior)
           history (:replay-inputs after)]
       (swap! *command-control-facts* merge
@@ -1465,6 +1472,7 @@
         worker (get system managed/handle-key)
         base (get-in system [host/listener-key :base-url])]
     (try
+      (recovery-store! :open node *recovery-store-role*)
       (is (= :idle (:status (await-empty-cycle! worker))))
       (when failed (check-activation-retry! failed running))
       (is (= (:source-fingerprint (requirements/describe! (example-model/model-source)))
@@ -1717,6 +1725,7 @@
                                      (is same-history?)
                                      (is (= 1 invocation-count))
                                      (when *command-control-facts*
+                                       (recovery-store! :capture node *recovery-store-role*)
                                        (swap! *command-control-facts* assoc
                                               :http-statuses [(:http-status result)]
                                               :recovery-command (select-keys recovery-command [:command-id :execution-id :operation :arguments])
@@ -2045,6 +2054,7 @@
                                         :request-gate :locally-accepted :evidence :matched-canonical-htmx-handoff}
                                  authority-binding (assoc :authority-binding authority-binding))]
             (try
+              (recovery-store! :open node *recovery-store-role*)
               (reset! handler* (:biff.ring/handler started))
               (reset! worker* worker)
               (reset! host* started)
@@ -2148,6 +2158,7 @@
                     (is (= :not-established (:observation-storage-identity local)))
                     (is (= :not-established (:authorized-historical-lineage local)))
                     (when *restart-control-facts*
+                      (recovery-store! :capture node *recovery-store-role*)
                       (reset! *restart-control-facts*
                               {:source-fingerprint
                                (:source-fingerprint
@@ -2225,6 +2236,7 @@
                                                       "content-type" "text/plain; charset=utf-8"}
                                 :body "Command request not admitted."}]
                     (when (and (or binding-conflict? revoked-recovery?) *command-control-facts*)
+                      (recovery-store! :capture node *recovery-store-role*)
                       (reset! *command-control-facts*
                               {:source-fingerprint
                                (:source-fingerprint
@@ -2263,6 +2275,7 @@
                             response (:result capture)
                             sample-after (coverage/observe-local-processed-retained-replay-inputs! node)]
                         (when (and (or binding-conflict? revoked-recovery?) *command-control-facts*)
+                          (recovery-store! :capture node *recovery-store-role*)
                           (swap! *command-control-facts* update :attempts conj
                                  (cond-> {:mode @submission-mode :execution-id execution
                                   :disclosure (peek @disclosure-observations)
@@ -3068,6 +3081,7 @@
                                    fresh-node (:xtdb/connectable fresh)
                                    fresh-worker (get fresh managed/handle-key)]
                                (try
+                                 (recovery-store! :open fresh-node (case label "original" :restart-reopened "copy" :restart-copy))
                                  (reset! handler* (:biff.ring/handler fresh))
                                  (is (not (identical? node fresh-node)))
                                  (is (not (identical? token (live-xtdb/current-submission-policy-token fresh-node))))
@@ -3106,6 +3120,7 @@
                                          readback (publication/read-framed-submission-observation! admit observation)
                                          settlement (settlement! (:result capture))]
                                      (when *restart-control-facts*
+                                       (recovery-store! :capture fresh-node (case label "original" :restart-reopened "copy" :restart-copy))
                                        (let [history-after (coverage/observe-local-processed-retained-replay-inputs! fresh-node)]
                                          (swap! *restart-control-facts* update :attempts conj
                                                 {:store label :requested b :execution-id execution

@@ -13,9 +13,12 @@
     {:format :gesso.assurance/operational-observation :version 1
      :binding (:binding context) :job-id job-id :reports reports}))
 
+(defn current-context []
+  (some-> (System/getenv controls/context-variable) edn/read-string))
+
 (defn emit! [job-id reports]
-  (when-let [raw (System/getenv controls/context-variable)]
-    (when-let [row (observation (edn/read-string raw) job-id reports)]
+  (when-let [context (current-context)]
+    (when-let [row (observation context job-id reports)]
       (binding [*print-length* nil *print-level* nil]
         (println (str marker-prefix (pr-str row)))
         (flush)))))
@@ -57,4 +60,5 @@
                    (assoc acc job-id (:reports row)) acc))
                acc)) {} markers)]
       (when (get-in run [:plan :selection :operational-supplement])
-        (assoc (jobs/review! reports) :receipt-premise :trusted-correlated-terminal-results)))))
+        (assoc (jobs/review! reports binding) :binding binding
+               :receipt-premise :trusted-correlated-terminal-results)))))

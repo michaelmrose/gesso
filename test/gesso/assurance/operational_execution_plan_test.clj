@@ -12,6 +12,7 @@
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.example.claim-profile-retry :as retry]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-recovery-inventory :as recovery-inventory]
             [gesso.assurance.operational-job-observation :as observation]))
 
 (def claim-id :claim-job/requirements)
@@ -28,6 +29,16 @@
 
 (defn- bind! [plan]
   (run/bind-run! plan run-id revision (run/environment)))
+
+(defn- synthetic-origin [r]
+  (let [binding (:binding r)]
+    (recovery-inventory/required-origin
+     binding (into {} (map (fn [role] [role (recovery-inventory/store-reference binding role (str (random-uuid)))]))
+                   (keys recovery-inventory/required-store-observations)))))
+
+(defn- synthetic-reports [r id]
+  (cond-> (get-in (jobs/describe!) [:jobs id :reports])
+    (= recovery id) (assoc-in [:recovery :origin] (synthetic-origin r))))
 
 (defn- manifest [r]
   (let [inventory (-> (run/shard-config! r root) (dissoc :version)
@@ -135,7 +146,7 @@
         r (bind! p) m (manifest r)
         units (into {} (map (juxt #(get-in % [:unit :profile-job-id]) identity)) (:jobs m))
         shard-id #(get-in units [% :id])
-        reports (into {} (map (fn [[id row]] [id (:reports row)])) (:jobs (jobs/describe!)))
+        reports (into {} (map (fn [id] [id (synthetic-reports r id)])) jobs/required-job-ids)
         row #(observation/observation {:binding (:binding r) :job-id %} % (reports %))
         rows (into {} (map (fn [id] [(shard-id id) [(row id)]])) jobs/required-job-ids)
         input {:manifest m :receipts (mapv #(receipt m % 0) (:jobs m))
@@ -149,6 +160,27 @@
     (is (= :selected-observations-matched (:operational-supplement-status (run/execution-summary r result))))
     (is (= :blocked (:strict-status (run/execution-summary r result))))
     (is (= :not-performed (get-in result [:operational-observations :qualification])))
+    (is (= :matched-local-store-observations
+           (get-in result [:operational-observations :recovery-diagnostics :origin :status])))
+    (let [path [(shard-id recovery) 0 :reports :recovery :origin]
+          origin (get-in rows path)
+          other (run/bind-run! p "00000000-0000-0000-0000-000000000002" revision (run/environment))]
+      (doseq [[changed diagnostic value]
+              [[(synthetic-origin other) :run-matches? false]
+               [(assoc-in origin [:stores :restart-reopened] (get-in origin [:stores :restart-copy]))
+                :mismatched-store-roles #{:restart-reopened}]
+               [(assoc-in origin [:stores :restart-origin]
+                          (get-in (synthetic-origin r) [:stores :restart-origin]))
+                :mismatched-store-roles #{:restart-origin}]
+               [(assoc-in origin [:opened :restart-copy] (get-in origin [:opened :restart-reopened]))
+                :invalid-opening-roles #{:restart-copy :restart-reopened}]
+               [(update origin :stores dissoc :response-loss) :missing-store-roles #{:response-loss}]
+               [(assoc-in origin [:stores :foreign] []) :unexpected-store-roles #{:foreign}]]]
+        (let [bad (review (assoc input :operational-markers (assoc-in rows path changed)))
+              explanation (run/execution-summary r bad)]
+          (is (= #{recovery} (get-in bad [:operational-observations :mismatched-jobs])))
+          (is (= value (get-in explanation [:combined-selected :recovery-diagnostics :origin diagnostic])))
+          (is (= :mismatched (get-in explanation [:combined-selected :supplement-job-blockers recovery]))))))
     (is (nil? (observation/observation {:binding (:binding r) :job-id claim-id} orders (reports orders))))
     (is (= #{orders} (get-in (review (update input :operational-markers dissoc (shard-id orders)))
                             [:operational-observations :missing-jobs])))
@@ -170,40 +202,47 @@
         (is (= :unobserved (get-in (review bad) [:operational-exits :jobs orders :observation-report])))))))
 
 (deftest collect-supplemental-marker-from-receipt-log
-  (fixture/with-temp-dir
-   (fn [dir]
-     (let [r (bind! (selection/freeze! (assoc request :selected-operational-job-ids #{acquisition})))
-           m (manifest r)
-           j (first (filter #(= acquisition (get-in % [:unit :profile-job-id])) (:jobs m)))
-           ar (receipt m j 0)
-           report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
-                   :overall :incomplete :unpublished []
-                   :jobs (mapv (fn [job] (if (= (:id j) (:id job)) ar
-                                            (assoc (select-keys job [:id :runtime]) :status :ready))) (:jobs m))}
-           row (observation/observation {:binding (:binding r) :job-id acquisition} acquisition
-                                        (get-in (jobs/describe!) [:jobs acquisition :reports]))
-           log (io/file dir (:log ar))
-           write! (fn [rows] (spit log (str "GESSO-ASSURANCE-EXECUTION " (pr-str (marker r j 0)) "\n"
-                                            (apply str (map #(str observation/marker-prefix (pr-str %) "\n") rows)))))]
-       (.mkdir (io/file dir "results"))
-       (.mkdir (io/file dir "logs"))
-       (spit (io/file dir "jobs.edn") (pr-str m))
-       (spit (io/file dir "results" (str (:id j) ".edn")) (pr-str ar))
-       ;; Actual log ingestion, synthetic supervisor and checkout observation.
-       (with-redefs [run/revision! (constantly revision)
-                     shell/sh (constantly {:exit 1 :out (pr-str report) :err ""})]
-         (write! [row])
-         (let [result (run/collect! r root dir)]
-           (is (= #{acquisition} (get-in result [:operational-observations :matched-jobs])))
-           (is (= #{orders reservation portable browser recovery} (get-in result [:operational-observations :missing-jobs])))
-           (is (= {(:id j) [row]} (get-in result [:attempt-input :operational-markers])))
-           (is (= :blocked (get-in result [:execution-summary :strict-status]))))
-         (write! [])
-         (is (= jobs/required-job-ids (get-in (run/collect! r root dir) [:operational-observations :missing-jobs])))
-         (write! [row row])
-         (is (thrown? clojure.lang.ExceptionInfo (run/collect! r root dir)))
-         (write! [(assoc row :job-id orders)])
-         (is (thrown? clojure.lang.ExceptionInfo (run/collect! r root dir))))))))
+  (doseq [selected [acquisition recovery]]
+    (fixture/with-temp-dir
+     (fn [dir]
+       (let [r (bind! (selection/freeze! (assoc request :selected-operational-job-ids #{selected})))
+             m (manifest r)
+             j (first (filter #(= selected (get-in % [:unit :profile-job-id])) (:jobs m)))
+             ar (receipt m j 0)
+             report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                     :overall :incomplete :unpublished []
+                     :jobs (mapv (fn [job] (if (= (:id j) (:id job)) ar
+                                              (assoc (select-keys job [:id :runtime]) :status :ready))) (:jobs m))}
+             row (observation/observation {:binding (:binding r) :job-id selected} selected
+                                          (synthetic-reports r selected))
+             log (io/file dir (:log ar))
+             write! (fn [rows] (spit log (str "GESSO-ASSURANCE-EXECUTION " (pr-str (marker r j 0)) "\n"
+                                              (apply str (map #(str observation/marker-prefix (pr-str %) "\n") rows)))))]
+         (.mkdir (io/file dir "results"))
+         (.mkdir (io/file dir "logs"))
+         (spit (io/file dir "jobs.edn") (pr-str m))
+         (spit (io/file dir "results" (str (:id j) ".edn")) (pr-str ar))
+         ;; Actual log ingestion, synthetic supervisor and checkout observation.
+         (with-redefs [run/revision! (constantly revision)
+                       shell/sh (constantly {:exit 1 :out (pr-str report) :err ""})]
+           (write! [row])
+           (let [result (run/collect! r root dir)]
+             (is (= #{selected} (get-in result [:operational-observations :matched-jobs])))
+             (is (= (disj jobs/required-job-ids selected) (get-in result [:operational-observations :missing-jobs])))
+             (is (= {(:id j) [row]} (get-in result [:attempt-input :operational-markers])))
+             (is (= :blocked (get-in result [:execution-summary :strict-status]))))
+           (when (= recovery selected)
+             (let [foreign (assoc-in row [:reports :recovery :origin :run-fingerprint] "foreign")]
+               (write! [foreign])
+               (let [result (run/collect! r root dir)]
+                 (is (= #{recovery} (get-in result [:operational-observations :mismatched-jobs])))
+                 (is (false? (get-in result [:execution-summary :combined-selected :recovery-diagnostics :origin :run-matches?]))))))
+           (write! [])
+           (is (= jobs/required-job-ids (get-in (run/collect! r root dir) [:operational-observations :missing-jobs])))
+           (write! [row row])
+           (is (thrown? clojure.lang.ExceptionInfo (run/collect! r root dir)))
+           (write! [(assoc row :job-id orders)])
+           (is (thrown? clojure.lang.ExceptionInfo (run/collect! r root dir)))))))))
 
 
 (deftest combined-selected-evidence-retains-both-denominators
@@ -217,7 +256,7 @@
         shard-id #(str (namespace %) "-" (name %))
         rows (into {} (map (fn [id] [(shard-id id) [(observation/observation
                                                    {:binding (:binding r) :job-id id} id
-                                                   (get-in (jobs/describe!) [:jobs id :reports]))]]))
+                                                   (synthetic-reports r id))]]))
                    jobs/required-job-ids)
         input {:manifest m :receipts (mapv #(receipt m % 0) (:jobs m))
                :exit-markers (into {} (map (fn [j] [(:id j) [(marker r j 0)]])) (:jobs m))
@@ -272,5 +311,6 @@
                  (update result :jobs dissoc (shard-id support))
                  (assoc result :shard-overall :incomplete)
                  (assoc result :shard-unpublished [(shard-id orders)])
-                 (assoc-in result [:operational-observations :fingerprint] "foreign")]]
+                 (assoc-in result [:operational-observations :fingerprint] "foreign")
+                 (assoc-in result [:operational-observations :binding :run-id] "foreign")]]
       (is (= :blocked (get-in (summarize bad) [:combined-selected :status]))))))
