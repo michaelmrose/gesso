@@ -48,12 +48,12 @@
                :operational/host #{:operational-job/claim-orders :operational-job/reservation-installed}
                :operational/acceptance (disj jobs/required-job-ids :operational-job/portable-rules)
                :operational/release #{} :operational/execution #{}
-               :operational/envelope #{} :operational/build #{}}]
+               :operational/envelope #{} :operational/build #{:operational-job/claim-browser :operational-job/portable-rules}}]
     (is (= original (into {} (map (fn [[id row]] [id (:original row)])) rows)))
     (is (= links (into {} (map (fn [[id row]] [id (:jobs row)])) rows)))
     (is (= 32 (count (set (mapcat #(get-in % [:original :packets]) (vals rows))))))
-    (is (= 4 (count (filter #(= :no-selected-job (:status %)) (vals rows)))))
-    (is (= 8 (count (filter #(= :selected-descriptions-matched (:status %)) (vals rows)))))
+    (is (= 3 (count (filter #(= :no-selected-job (:status %)) (vals rows)))))
+    (is (= 9 (count (filter #(= :selected-descriptions-matched (:status %)) (vals rows)))))
     (doseq [[id row] rows]
       (is (= (:jobs row) (:matched-jobs row)))
       (is (empty? (:missing-jobs row)))

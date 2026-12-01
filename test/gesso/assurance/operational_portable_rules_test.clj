@@ -1,6 +1,7 @@
 (ns gesso.assurance.operational-portable-rules-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-portable-rules :as portable]
+            [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.proof.jvm-cljs-semantics-test :as corpus]))
 
@@ -18,7 +19,7 @@
     (is (= 41 (count portable/required-typed-ids)))
     (is (= portable/required-typed-ids (set (map first (corpus/typed-admission-cases)))))
     (is (= (count cases) (:case-count report)))
-    (is (= #{portable/job-id} (:matched-jobs (jobs/review! {portable/job-id {:portable report}}))))
+    (is (= #{portable/job-id} (:matched-jobs (jobs/review! {portable/job-id {:portable report :build-inputs (inputs/required-report :node)}}))))
     (is (= #{portable/job-id} (:mismatched-jobs (jobs/review! {portable/job-id {:portable (assoc report :hosts #{:jvm})}}))))
     (doseq [bad [{:exit 0 :out ""}
                  (assoc passing :exit 7)

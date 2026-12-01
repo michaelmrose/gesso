@@ -8,6 +8,7 @@
             [gesso.assurance.operational-inventory :as operational]
             [gesso.assurance.operational-portable-rules :as portable]
             [gesso.assurance.operational-browser-inventory :as browser]
+            [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-acquisition-inventory :as acquisition-inventory]
             [gesso.assurance.operational-reservation-browser-inventory :as reservation-browser]
             [gesso.assurance.operational-recovery-inventory :as recovery]
@@ -59,7 +60,9 @@
    :operational/envelope
    {:jobs #{} :remaining #{:bounded-load :fault-recovery :security-envelope :resource-cleanup}}
    :operational/build
-   {:jobs #{} :remaining #{:fresh-browser-artifact :exact-dependency-basis :reproducible-release-inputs}}})
+   {:jobs #{browser/job-id portable/job-id}
+    :selected "Observed compiler inputs and artifact identities for the selected fresh browser and portable builds."
+    :remaining #{:fresh-browser-artifact :exact-dependency-basis :reproducible-release-inputs}}})
 
 (defn- capability-inventory! [original jobs]
   (let [rows (:capabilities original)]
@@ -132,12 +135,13 @@
                :command ["clojure" "-M:dev:outbox-browser" "-m" "gesso.assurance.operational-claim-browser-job"]
                :reports {:browser (browser/required-report) :pending-reload (browser/pending-required-report)
                          :unresolved-reload (browser/unresolved-required-report)
-                         :reservation-browser (reservation-browser/required-report)}}
+                         :reservation-browser (reservation-browser/required-report)
+                         :build-inputs (inputs/required-report :browser)}}
               portable/job-id
               {:namespace "gesso.assurance.operational-portable-rule-job"
                :lane :node :artifact :fresh-node :entry :main
                :command ["clojure" "-M:dev:portable-rule-job" "-m" "gesso.assurance.operational-portable-rule-job"]
-               :reports {:portable portable/required-report}}
+               :reports {:portable portable/required-report :build-inputs (inputs/required-report :node)}}
               :operational-job/claim-orders
               {:namespace "gesso.assurance.operational-replay-inventory-test"
                :lane :jvm :artifact :recorded-fixture
@@ -217,7 +221,12 @@
           recovery-origin (when binding (recovery/origin-diagnostics binding (:origin recovery-report)))
           mismatched (into #{} (remove #(and (matches? (get-in jobs [% :reports]) (get offered %))
                                               (or (not= recovery/job-id %) (nil? binding)
-                                                  (= :matched-local-store-observations (:status recovery-origin)))))
+                                                  (= :matched-local-store-observations (:status recovery-origin)))
+                                              (or (nil? binding)
+                                                  (case %
+                                                    :operational-job/claim-browser (inputs/matches-report? binding :browser (get offered %))
+                                                    :operational-job/portable-rules (inputs/matches-report? binding :node (get offered %))
+                                                    true))))
                            (set/intersection present required-job-ids))
           matched (set/difference required-job-ids missing mismatched)]
       (assoc original :required-job-ids required-job-ids :matched-jobs matched

@@ -13,6 +13,7 @@
             [gesso.assurance.example.claim-profile-retry :as retry]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-recovery-inventory :as recovery-inventory]
+            [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-job-observation :as observation]))
 
 (def claim-id :claim-job/requirements)
@@ -36,9 +37,37 @@
      binding (into {} (map (fn [role] [role (recovery-inventory/store-reference binding role (str (random-uuid)))]))
                    (keys recovery-inventory/required-store-observations)))))
 
+(defn- synthetic-build-report [r id reports]
+  (let [lane (if (= browser id) :browser :node)
+        sha (apply str (repeat 64 "a"))
+        file {:size 1 :sha256 sha}
+        directory {:files 1 :sha256 sha}
+        executable {:path "/fixture/tool" :bytes file}
+        snapshot {:lane lane :declared-aliases (:declared-aliases (inputs/required-report lane))
+                  :source {:configuration (mapv #(vector % file) ["deps.edn" "bb.edn" "build.clj"])
+                           :classpath (mapv #(vector [:checkout %] [:directory directory]) ["src" "test" "resources"])}
+                  :toolchain {:java-version "25.0.2" :java-vendor "Fixture" :java executable
+                              :runtime-image file :jvm-library file :jvm-arguments-sha256 sha
+                              :clojure "1.12.5" :clojurescript "1.12.145"
+                              (if (= lane :browser) :browser-launcher :node) (assoc executable :version "Fixture")}}
+        claim {:algorithm :sha-256 :digest sha :size 1}
+        reservation (assoc claim :size 2)
+        artifacts (if (= lane :browser) {:claim claim :reservation reservation}
+                      {:runner file :compiled-tree directory})
+        report (assoc (inputs/report! snapshot snapshot artifacts artifacts)
+                      :run-fingerprint (get-in r [:binding :run-fingerprint]))]
+    (cond-> (assoc reports :build-inputs report)
+      (= lane :browser) (assoc-in [:browser :artifact] claim)
+      (= lane :browser) (assoc-in [:pending-reload :artifact] claim)
+      (= lane :browser) (assoc-in [:unresolved-reload :artifact] claim)
+      (= lane :browser) (assoc-in [:reservation-browser :artifact] reservation))))
+
 (defn- synthetic-reports [r id]
-  (cond-> (get-in (jobs/describe!) [:jobs id :reports])
-    (= recovery id) (assoc-in [:recovery :origin] (synthetic-origin r))))
+  (let [reports (get-in (jobs/describe!) [:jobs id :reports])]
+    (cond
+      (= recovery id) (assoc-in reports [:recovery :origin] (synthetic-origin r))
+      (contains? #{browser portable} id) (synthetic-build-report r id reports)
+      :else reports)))
 
 (defn- manifest [r]
   (let [inventory (-> (run/shard-config! r root) (dissoc :version)
@@ -162,6 +191,15 @@
     (is (= :not-performed (get-in result [:operational-observations :qualification])))
     (is (= :matched-local-store-observations
            (get-in result [:operational-observations :recovery-diagnostics :origin :status])))
+    (doseq [[id path value] [[browser [:build-inputs :run-fingerprint] "foreign"]
+                             [browser [:build-inputs :snapshot :toolchain :java-version] "21.0.1"]
+                             [browser [:browser :artifact :size] 99]
+                             [browser [:build-inputs :input-sha256] "foreign"]
+                             [portable [:build-inputs :snapshot :source :classpath] []]
+                             [portable [:build-inputs :artifacts :runner :size] 0]
+                             [portable [:build-inputs :snapshot] nil]]]
+      (is (= #{id} (get-in (review (assoc-in input (into [:operational-markers (shard-id id) 0 :reports] path) value))
+                            [:operational-observations :mismatched-jobs]))))
     (let [path [(shard-id recovery) 0 :reports :recovery :origin]
           origin (get-in rows path)
           other (run/bind-run! p "00000000-0000-0000-0000-000000000002" revision (run/environment))]

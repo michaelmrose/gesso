@@ -17504,3 +17504,51 @@ browser execution. No new Chromium attempt, advanced compilation, managed
 Ygg, exact-alias or full-suite qualification. All 32 O+Q packets and 39
 general CLM-R2 conditions remain open. Next: original v3115 roadmap
 objective, exact toolchain and artifact receipts and stale-build refusal.
+
+* v3116 — bind selected compiler inputs and emitted artifacts to the run
+
+Require an independent compiler-input report in the existing mandatory
+browser and portable-rule jobs. Observe Java 25, actual Java launcher and
+selected runtime image/JVM library bytes, JVM argument digest, pinned
+Clojure and CLJS versions, ordered resolved classpath files and directory
+contents, project configuration bytes, and selected Node executable or
+Chromium launcher/version. Checkout-relative classpath identities permit
+comparison in a second checkout. Recheck inputs before observation and
+after execution, bind exact Claim and Reservation artifact descriptors
+and the Node runner and compiled tree, and execute Node by its observed
+path. The run-bound collector checks the detailed snapshot fingerprint,
+run identity, required classpath roots and consistency with the browser
+artifact reports rather than just accepting success labels. Map the two
+existing jobs to the build capability without removing any remaining
+build obligations. These are trusted local observations, not a complete
+native toolchain inventory, exact tools.deps alias resolution, compiler
+correctness, reproducibility, authenticated attestation or release authority.
+The Chromium launcher may be a wrapper; its digest does not identify the
+entire browser installation. Snapshot equality at observation boundaries
+is not protection against transient changes or a compromised observer.
+
+Remote parent v3115 5eeb0181b921f6beada56ed2633774895084c08e, indexed
+parent tree 188021edd18f5bdd0fe23c0efbc90bfe7eedc444 matched. OpenJDK
+25.0.2 Void, Clojure 1.12.5, CLJS 1.12.145, Node 22.16.0, Chromium
+launcher 144.0.7559.96, Pacific TZ, ordinary offline dev/test classpath
+(270 entries). Final Cognitect operational-build-inputs-test,
+operational-acceptance-jobs-test, operational-portable-rules-test,
+operational-execution-plan-test and claim-browser-observation-test:
+20 tests / 1099 assertions, zero failures/errors, exit 0. Initial
+19 / 1091 and strengthened 19 / 1098 runs passed; the actual browser
+probe exposed unsupported Path coercion, corrected with a regression.
+Final actual portable-rule job: JVM 28 tests / 1338 assertions and Node
+26 tests / 1081 assertions, zero failures/errors, 1012 serialized cases
+byte-identical; receipt EDN round-trip and detailed comparison passed.
+Fresh advanced Claim build in a clean reconstructed candidate checkout:
+SHA-256 f98f7b78d2bfc4b62724c53e9d0cf97948d434ce02655495b1cf308768a9b947.
+Second clean checkout initially matched; committed realization input
+change rejected as :stale-build-inputs while original bytes/stamp still
+matched. Direct Chromium matrix using this fresh artifact: 1 test / 118
+assertions, zero failures, one error, exit 1, blocked on initial navigation
+by ERR_BLOCKED_BY_ADMINISTRATOR. No physical browser credit or fresh
+Reservation build this revision. No exact CLI alias, managed Ygg, complete
+native toolchain or full-suite qualification. All 32 O+Q packets and 39
+CLM-R2 conditions remain open. Next: collect original strict jobs and
+applicable Operational supplements on the same candidate and checkout,
+retaining missing supervisor, protected-store and browser evidence.

@@ -1,0 +1,72 @@
+(ns gesso.assurance.operational-build-inputs-test
+  (:require [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
+            [clojure.test :refer [deftest is]]
+            [gesso.assurance.operational-build-inputs :as inputs]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.live.application-preflight.fixture :as fixture]))
+
+(defn- git! [dir & args]
+  (let [{:keys [exit out err]} (apply shell/sh (concat ["git"] args [:dir (str dir)]))]
+    (when-not (zero? exit) (throw (ex-info "Test Git command failed." {:args args :error err})))
+    out))
+
+(defn- commit! [dir]
+  (git! dir "add" ".")
+  (git! dir "-c" "user.name=Fixture" "-c" "user.email=fixture@example.invalid" "commit" "-m" "Fixture"))
+
+(deftest stale-build-refused-in-second-clean-checkout
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [first (io/file dir "first") second (io/file dir "second")
+           input "src/example.cljs"
+           artifact (io/file dir "compiled.js")
+           capture #(inputs/source-inputs! % ["src" "resources"])]
+       (.mkdirs (io/file first "src"))
+       (.mkdirs (io/file first "resources"))
+       (doseq [name ["deps.edn" "bb.edn" "build.clj"]] (spit (io/file first name) "{}\n"))
+       (spit (io/file first input) "(ns example) (def x 1)\n")
+       (spit (io/file first "resources" "empty") "")
+       (git! first "init")
+       (commit! first)
+       (git! dir "clone" (str first) (str second))
+       (spit artifact "/* test-only emitted bytes */")
+       (let [source (capture first)
+             recorded {:lane :browser :source source :toolchain {:fixture true}}
+             artifacts {:claim (inputs/file-identity! artifact)}
+             current #(assoc recorded :source (capture second))
+             report #(inputs/report! recorded (current) artifacts {:claim (inputs/file-identity! artifact)})]
+         (is (= "" (git! first "status" "--porcelain") (git! second "status" "--porcelain")))
+         (is (= recorded (inputs/require-current! recorded (current))))
+         (is (= (inputs/fingerprint recorded) (:input-sha256 (report))))
+         (is (= artifacts (:artifacts (report))))
+         (spit (io/file second input) "(ns example) (def x 2)\n")
+         (commit! second)
+         (is (= "" (git! second "status" "--porcelain")))
+         (is (not= source (capture second)))
+         (is (= :stale-build-inputs (:reason (fixture/error-data report))))
+         ;; Unchanged output bytes cannot rescue a stale source receipt.
+         (is (= artifacts {:claim (inputs/file-identity! artifact)}))
+         (spit (io/file second input) "(ns example) (def x 1)\n")
+         (commit! second)
+         (is (= recorded (inputs/require-current! recorded (current))))
+         (spit artifact "/* different emitted bytes */")
+         (is (= :stale-build-artifacts (:reason (fixture/error-data report))))
+         (is (not= source (inputs/source-inputs! second ["resources" "src"])))
+         (spit (io/file second "resources" "new-input") "new")
+         (is (not= source (capture second)))
+         (is (= :missing-input (:reason (fixture/error-data #(inputs/source-inputs! second ["missing.jar"]))))))))))
+
+(deftest selected-build-report-is-mandatory
+  (let [original (jobs/describe!)
+        reports (into {} (map (fn [[id row]] [id (:reports row)])) (:jobs original))]
+    (doseq [[id lane] [[:operational-job/claim-browser :browser] [:operational-job/portable-rules :node]]]
+      (is (= (inputs/required-report lane) (get-in reports [id :build-inputs])))
+      (is (= #{id} (:mismatched-jobs (jobs/review! (update reports id dissoc :build-inputs)))))
+      (is (= #{id} (:mismatched-jobs (jobs/review! (assoc-in reports [id :build-inputs :java-feature] 21)))))
+      (is (= #{id} (:mismatched-jobs (jobs/review! (assoc-in reports [id :build-inputs :alias-qualification] :qualified))))))))
+
+(deftest executable-probe-accepts-the-resolved-path-object
+  (let [java (io/file (System/getProperty "java.home") "bin"
+                      (if (.startsWith (System/getProperty "os.name") "Windows") "java.exe" "java"))]
+    (is (= (#'inputs/executable! java) (#'inputs/executable! (.toPath java))))))

@@ -125,13 +125,20 @@
     (prn {:reservation-browser-counts @counts})
     (contract/compare! built (verify!) (assoc @facts :receipt built :passed? (and (= 1 (:test @counts)) (zero? (+ (:fail @counts) (:error @counts))))))))
 
-(defn build-and-execute! []
-  (fixture/with-temp-dir
-   (fn [dir]
-     (let [path (fixture/child-path dir "reservation.js")
-           built (build/build-application-artifact! (reservation/browser-declaration) path
-                   {:realization-options-var 'gesso.assurance.example.reservation-browser/realization-options})]
-       (execute! path built)))))
+(defn build-and-execute!
+  ([] (:report (build-and-execute! (constantly nil))))
+  ([require-inputs!]
+   (fixture/with-temp-dir
+    (fn [dir]
+      (require-inputs!)
+      (let [path (fixture/child-path dir "reservation.js")
+            built (build/build-application-artifact! (reservation/browser-declaration) path
+                    {:realization-options-var 'gesso.assurance.example.reservation-browser/realization-options})]
+        (require-inputs!)
+        (let [report (execute! path built)
+              verified (build/verify-generated-artifact! (entrypoint/compile-browser-assembly! (reservation/browser-declaration)) path)]
+          (require-inputs!)
+          {:report report :built built :verified verified}))))))
 
 (defn -main [& args]
   (try

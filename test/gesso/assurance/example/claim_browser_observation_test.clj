@@ -4,6 +4,7 @@
             [gesso.assurance.example.claim-browser-matrix-observation :as matrix]
             [gesso.assurance.example.claim-reader-observation :as reader-observation]
             [gesso.assurance.operational-browser-inventory :as operational]
+            [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-reservation-browser-inventory :as reservation-browser]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.example.claim-command-observation :as command]
@@ -276,13 +277,14 @@
             job operational/job-id
             reports {:browser (operational/required-report) :pending-reload compared
                      :unresolved-reload (operational/unresolved-required-report)
-                     :reservation-browser (reservation-browser/required-report)}]
+                     :reservation-browser (reservation-browser/required-report)
+                     :build-inputs (inputs/required-report :browser)}]
         (is (= 1 (:test @counts)))
         (is (zero? (+ (:fail @counts) (:error @counts))))
         (is (= (operational/pending-required-report) (dissoc compared :artifact :counts)))
         (is (= #{job} (:matched-jobs (jobs/review! {job reports}))))
         (doseq [bad [(dissoc reports :browser) (dissoc reports :pending-reload) (dissoc reports :unresolved-reload)
-                     (dissoc reports :reservation-browser)
+                     (dissoc reports :reservation-browser) (dissoc reports :build-inputs)
                      (assoc-in reports [:pending-reload :host] :jvm)
                      (assoc-in reports [:pending-reload :settled-reload] :unobserved)]]
           (is (= #{job} (:mismatched-jobs (jobs/review! {job bad})))))

@@ -6,6 +6,8 @@
             [gesso.assurance.example.claim-browser-observation :as browser]
             [gesso.assurance.example.reservation-browser-observation :as reservation-browser]
             [gesso.assurance.operational-browser-inventory :as contract]
+            [gesso.assurance.operational-build-inputs :as inputs]
+            [gesso.live.browser.chromium :as chromium]
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint])
@@ -18,7 +20,11 @@
         verify! #(build/verify-generated-artifact!
                    (entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)]
     (try
-      (let [built (boot/build-browser! path)
+      (let [observe-inputs! #(inputs/observe! :browser (chromium/chromium-executable))
+            before (observe-inputs!)
+            require-inputs! #(inputs/require-current! before (observe-inputs!))
+            built (boot/build-browser! path)
+            _ (require-inputs!)
             _ (when-not (= built (verify!))
                 (throw (ex-info "Fresh Claim artifact changed before browser execution." {})))
             observed (browser/run-observation! path "matrix")
@@ -29,9 +35,13 @@
             committed (browser/run-observation! path "unresolved-reload")
             missing (browser/run-observation! path "missing-reload")
             unresolved (contract/compare-unresolved! built (verify!) committed missing)
-            reservation (reservation-browser/build-and-execute!)
+            reservation (reservation-browser/build-and-execute! require-inputs!)
+            input-report (assoc (inputs/report! before (observe-inputs!)
+                                  {:claim (:artifact built) :reservation (get-in reservation [:built :artifact])}
+                                  {:claim (:artifact (verify!)) :reservation (get-in reservation [:verified :artifact])})
+                           :run-fingerprint (get-in (observation/current-context) [:binding :run-fingerprint]))
             reports {:browser report :pending-reload held :unresolved-reload unresolved
-                     :reservation-browser reservation}]
+                     :reservation-browser (:report reservation) :build-inputs input-report}]
         (observation/emit! contract/job-id reports)
         reports)
       (finally

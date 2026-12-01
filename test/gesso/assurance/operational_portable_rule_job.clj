@@ -4,6 +4,7 @@
             [clojure.test :as t]
             [gesso.assurance.proof.jvm-cljs-semantics-test :as corpus]
             [gesso.assurance.operational-portable-rules :as contract]
+            [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-job-observation :as observation])
   (:import [java.nio.file Files]
            [java.util.concurrent TimeUnit]))
@@ -25,7 +26,9 @@
    "-Xss2m" "-cp" (System/getProperty "java.class.path") "clojure.main"])
 
 (defn execute-corpus! []
-  (let [jvm (t/run-tests 'gesso.assurance.proof.jvm-cljs-semantics-test)
+  (let [observe-inputs! #(inputs/observe! :node nil)
+        before (observe-inputs!)
+        jvm (t/run-tests 'gesso.assurance.proof.jvm-cljs-semantics-test)
         serialized (pr-str (corpus/shared-corpus-results))
         target (io/file "target")
         _ (.mkdirs target)
@@ -40,11 +43,17 @@
                                (str dir "/compile.log") 600)]
         (when-not (zero? (:exit compiled))
           (throw (ex-info "Portable rule compilation failed." compiled)))
-        (let [node (execute! ["node" output] (str dir "/node.log") 180)
-              report (contract/compare! serialized jvm compiled node)]
+        (inputs/require-current! before (observe-inputs!))
+        (let [output-identities #(hash-map :runner (inputs/file-identity! output)
+                                           :compiled-tree (inputs/tree-identity! (str dir "/out")))
+              artifacts (output-identities)
+              node (execute! [(get-in before [:toolchain :node :path]) output] (str dir "/node.log") 180)
+              report (contract/compare! serialized jvm compiled node)
+              input-report (assoc (inputs/report! before (observe-inputs!) artifacts (output-identities))
+                             :run-fingerprint (get-in (observation/current-context) [:binding :run-fingerprint]))]
           (println "Portable rule job matched" (:case-count report) "cases;" (:node-summary report))
-          (observation/emit! contract/job-id {:portable report})
-          report))
+          (observation/emit! contract/job-id {:portable report :build-inputs input-report})
+          (assoc report :build-inputs input-report)))
       (finally
         (doseq [file (reverse (file-seq (io/file dir)))] (io/delete-file file true))))))
 
