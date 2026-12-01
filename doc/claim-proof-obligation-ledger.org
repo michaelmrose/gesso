@@ -15923,3 +15923,42 @@ qualification, actual Shard, strict browser or independent Lean run.
 All 39 general CLM-R2 conditions remain open. Next: static checker
 controls, binding original Claim source and invalid-source refusal to
 actual Typed Clojure observations rather than shared unrelated fixtures.
+
+* v3069 — connect Claim static checker controls
+
+Original v2975 follow-through. Route the static job to an opt-in Claim
+checker, retaining the existing shared admission-boundary checker. Read
+unique original definitions from the loaded source namespaces; require
+surface and alternative declarations to match loaded values. Check the
+actual operation and role fields, alternatives vector and alternative-ID
+function under explicit Typed Clojure contracts without evaluating the
+checked forms. Four targeted mutations replace a keyword with a string;
+require no positive errors and exactly the structured type-mismatch
+error in each negative case, not arbitrary exceptions. Bind the ordered
+source-form/contract/mutation fingerprints and observed errors to the
+original Claim source. The collector recomputes these case identities
+and rejects changed source, missing cases/results, wrong error kinds,
+contradictory pairs, wrong boundary, crossed/duplicate records and failed
+receipts. Seventeen of 21 controls have observation contracts; the
+original denominator, strict blockage and absence of authority remain.
+These are selected static shape checks, not proof of identity, business
+semantics, authorization, checker soundness or physical refinement.
+
+Remote parent v3068 d576df6b025ba72661f1a233c002459db281891b; local indexed
+parent tree 9b404729e646be127637b054eccab2b43ec64985 matches that published
+tree (archive HEAD v3067 plus exact v3068 documentation). OpenJDK 25.0.2,
+Pacific TZ: ordinary offline dev/test basis, Cognitect runner, six
+claim-profile namespaces (run, jobs, retry, compare, selection, profile):
+32 tests / 503 assertions, zero failures/errors, exit 0. Actual opt-in
+claim-static-check main on ordinary offline basis plus selected Typed
+Clojure 1.4.0 dependencies: retained shared admission-boundary checker
+passed, four positive and four negative Claim cases matched, collector
+1 test / 22 assertions, zero failures/errors, exit 0. Initial attempts
+encountered startup timeout, missing transitive fully-satisfies dependency
+and invalid descriptor interface; corrected the local classpath and
+interface before the successful final runs. Not an exact resolved alias
+qualification. Collector receipts are synthetic; no actual Shard,
+strict browser, independent Lean or full suite run. All 39 general CLM-R2
+conditions remain open. Next: Claim-specific Aleph delivery observation
+at the original publication/acquisition boundary; preserve unsupported
+browser controls until the required observer can be qualified.

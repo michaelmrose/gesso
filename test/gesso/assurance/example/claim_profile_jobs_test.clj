@@ -55,7 +55,7 @@
         (is (.isFile (io/file path)) path)))
     (is (= ["clojure" "-M:test:formal" "-n" "gesso.assurance.example.claim-bounded-recife-test"]
            (:command (inventory :claim-job/bounded))))
-    (is (= ["clojure" "-M:typed" "-m" "gesso.assurance.typed-admission-boundary-check"]
+    (is (= ["clojure" "-M:typed" "-m" "gesso.assurance.example.claim-static-check"]
            (:command (inventory :claim-job/static))))
     (is (= ["clojure" "-M:aleph-integration" "-m" "gesso.live.outbox.http-aleph-qualification-main"]
            (:command (inventory :claim-job/aleph))))

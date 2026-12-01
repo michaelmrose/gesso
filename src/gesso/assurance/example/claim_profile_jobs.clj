@@ -31,9 +31,9 @@
         #{:claim-control/winning-claim :claim-control/losing-claim :claim-control/response-loss-recovery})
    (job :claim-job/conflicting-replay :jvm 'gesso.assurance.reference-mapped-host-command-transport-test
         #{:claim-control/conflicting-replay})
-   (job :claim-job/static :typed 'gesso.assurance.typed-admission-boundary-check
+   (job :claim-job/static :typed 'gesso.assurance.example.claim-static-check
         #{:claim-control/typed-source :claim-control/typed-invalid-source}
-        {:entry :main :scope :shared-source-boundary})
+        {:entry :main :scope :claim-and-shared-source-boundary})
    (job :claim-job/bounded :formal 'gesso.assurance.example.claim-bounded-recife-test
         #{:claim-control/bounded-original :claim-control/mutated-guard})
    (job :claim-job/aleph :aleph 'gesso.live.outbox.http-aleph-qualification-main #{}

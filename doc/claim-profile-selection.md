@@ -90,9 +90,9 @@ implemented observation contract is `:unsupported`. Implemented controls
 without observations remain incomplete (or missing if no receipt exists).
 A failed job or contradictory observation cannot qualify its control.
 
-The fifteen implemented contracts (two construction, two subject-admission,
-three physical authorization, four transaction/recovery, two bounded model
-and two paired startup controls) can produce `:passed` only for their named observed
+The seventeen implemented contracts (two construction, two subject-admission,
+three physical authorization, four transaction/recovery, two bounded model,
+two static and two paired startup controls) can produce `:passed` only for their named observed
 scenarios, with evidence class `:tested`. The construction job checks the real Claim backbone and a valid smaller
 execution assembly at the same original-inventory preflight. Both reports
 retain the complete original inventory, including the explicitly unobserved
@@ -122,6 +122,14 @@ both submit/reconcile modes. It checks exact no-disclosure responses,
 actual disclosure callbacks, adapter/frame capture origins, unchanged
 retained rows and history, and no new construction, projection or
 submission. This is not a separate network or browser observation.
+The static job retains the shared structural-admission check and checks
+actual Claim source: the surface operation and role fields, alternative
+vector and alternative-ID constructor. It extracts the original forms,
+checks them without evaluation and requires structured type-mismatch
+errors from four targeted invalid-source mutations. The collector rederives
+ordered case identities from current source, checks the exact positive and
+negative results and rejects contradictory paired facts. This is selected
+shape checking, not a universal typing, authorization or refinement proof.
 The bounded job executes Recife/TLC on the original and deliberately mutated
 Claim catalogs at depth two. Its paired observations identify the current
 source, both catalog fingerprints, initial state, domains and ordered operation

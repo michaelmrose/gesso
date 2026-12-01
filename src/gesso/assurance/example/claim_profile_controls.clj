@@ -7,6 +7,7 @@
             [gesso.assurance.example.claim-physical-observation :as physical]
             [gesso.assurance.example.claim-command-observation :as command]
             [gesso.assurance.example.claim-bounded-observation :as bounded]
+            [gesso.assurance.example.claim-static-observation :as static]
             [gesso.assurance.example.claim-startup-observation :as startup]))
 
 (def marker-prefix "GESSO-ASSURANCE-CONTROL ")
@@ -59,6 +60,10 @@
       {:job-id :claim-job/commands :boundary :boundary/command-admission :outcome :accepted}
       :claim-control/conflicting-replay
       {:job-id :claim-job/conflicting-replay :boundary :boundary/command-admission :outcome :refused}
+      :claim-control/typed-source
+      {:job-id :claim-job/static :boundary :boundary/static-checker :outcome :accepted}
+      :claim-control/typed-invalid-source
+      {:job-id :claim-job/static :boundary :boundary/static-checker :outcome :refused}
       :claim-control/bounded-original
       {:job-id :claim-job/bounded :boundary :boundary/model-checker :outcome :accepted}
       :claim-control/mutated-guard
@@ -125,6 +130,9 @@
           bounded-facts (map :facts (keep records bounded/control-ids))
           bounded-match? (delay (and (seq bounded-facts) (apply = bounded-facts)
                                      (bounded/matches? binding (first bounded-facts))))
+          static-facts (map :facts (keep records static/control-ids))
+          static-match? (delay (and (seq static-facts) (apply = static-facts)
+                                    (static/matches? binding (first static-facts))))
           results
           (into {}
                 (map (fn [[id declaration]]
@@ -148,6 +156,9 @@
                                            :claim-job/conflicting-replay
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 (command/conflict-matches? binding (:facts observed)))
+                                           :claim-job/static
+                                           (and (= expected (select-keys observed [:job-id :boundary :outcome]))
+                                                @static-match?)
                                            :claim-job/bounded
                                            (and (= expected (select-keys observed [:job-id :boundary :outcome]))
                                                 @bounded-match?)
