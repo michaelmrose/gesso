@@ -15,6 +15,7 @@
    [gesso.live.browser.dom :as dom]
    [gesso.live.browser.optimistic :as optimistic]
    [gesso.live.browser.optimistic-htmx :as bridge]
+   [gesso.live.browser.recovery-checkpoint :as checkpoint]
    [gesso.live.browser.shell :as shell]
    [gesso.live.optimistic.choreo :as optimistic-choreo]
    [gesso.live.optimistic.protocol :as protocol]))
@@ -265,7 +266,7 @@
   ([]
    (runtime-fixture {}))
   ([{:keys [action project-provisional settlement-value settlement-from-event
-             previous-send previous-transport]
+             previous-send previous-transport checkpoint-options]
      :or {action base-action
           project-provisional
           (fn [{:keys [arguments]}]
@@ -315,7 +316,7 @@
          (bridge/create
           core-runtime
           optimistic-runtime
-          {:plan-for (constantly browser-plan)
+          (merge {:plan-for (constantly browser-plan)
            :command-id-fn (constantly command-id)
            :execution-id-fn (constantly execution-id)
            :settlement-from-event
@@ -323,7 +324,7 @@
                (fn [_runtime _event _record]
                  (when settlement-value
                    @settlement-value)))
-           :on-error #(swap! errors conj %)})]
+           :on-error #(swap! errors conj %)} checkpoint-options))]
      {:target target
       :source source
       :errors errors
@@ -785,3 +786,76 @@
                  (is (= #{} (:active-executions
                              (bridge/diagnostics (:bridge fixture))))))
                (done))))))
+
+
+(defn- checkpoint-storage []
+  (let [values (atom {})]
+    #js {:getItem #(get @values %)
+         :setItem #(swap! values assoc %1 %2)
+         :removeItem #(swap! values dissoc %)}))
+
+(deftest handoff-checkpoint-survives-new-bridge-and-network-uncertainty
+  (async done
+    (let [storage (checkpoint-storage)
+          slot "test-claim"
+          commands (atom [])
+          options {:record-handoff! (fn [c] (swap! commands conj c)
+                                         (checkpoint/record-handoff! storage slot c))
+                   :record-settlement! #(checkpoint/record-settlement! storage slot %1 %2)}
+          fixture (runtime-fixture {:checkpoint-options options})
+          x (:xhr (xhr))]
+      (config-request! fixture)
+      (is (nil? (checkpoint/read-command storage slot)))
+      (is (false? @(:prevented? (before-request! fixture x))))
+      (is (= (first @commands) (checkpoint/read-command storage slot)))
+      (let [sent ((:wait-for! (:bus fixture)) transport-success?)]
+        (before-send! fixture x)
+        (.then sent
+               (fn [_]
+                 (after-request! fixture x false)
+                 (is (= (first @commands) (checkpoint/read-command storage slot)))
+                 ;; A fresh runtime with the same storage cannot overwrite it.
+                 (let [fresh (runtime-fixture {:checkpoint-options options})
+                       x2 (xhr)]
+                   (config-request! fresh)
+                   (is (true? @(:prevented? (before-request! fresh (:xhr x2)))))
+                   (is (= (first @commands) (checkpoint/read-command storage slot)))
+                   (is (= #{} (:active-executions (bridge/diagnostics (:bridge fresh)))))
+                   (is (empty? (filter transport-success? @(:transitions (:bus fresh))))))
+                 (done)))))))
+
+(deftest checkpoint-retired-only-by-correlated-response
+  (async done
+    (let [storage (checkpoint-storage) slot "test-claim"
+          settlement* (atom nil)
+          fixture (runtime-fixture {:settlement-value settlement*
+                                    :checkpoint-options
+                                    {:record-handoff! #(checkpoint/record-handoff! storage slot %)
+                                     :record-settlement! #(checkpoint/record-settlement! storage slot %1 %2)}})
+          x (:xhr (xhr))]
+      (config-request! fixture)
+      (before-request! fixture x)
+      (let [c (checkpoint/read-command storage slot)
+            sent ((:wait-for! (:bus fixture)) transport-success?)]
+        (is (nil? (checkpoint/record-settlement! storage slot c
+                                                 (assoc (settlement :confirmed) :command-id (identity/command-id "foreign")))))
+        (is (nil? (checkpoint/record-settlement! storage slot c
+                                                 (assoc (settlement :confirmed) :execution-id (identity/execution-id "foreign")))))
+        (is (= c (checkpoint/read-command storage slot)))
+        (before-send! fixture x)
+        (.then sent (fn [_]
+                      (reset! settlement* (settlement :confirmed))
+                      (after-request! fixture x true)
+                      (is (nil? (checkpoint/read-command storage slot)))
+                      (done)))))))
+
+(deftest malformed-or-unavailable-checkpoint-refuses-replacement
+  (let [storage (checkpoint-storage) slot "test-claim"
+        c (protocol/command (merge (select-keys base-action [:operation :arguments :observed-basis])
+                                    {:command-id command-id :execution-id execution-id}))]
+    (.setItem storage slot "not a command")
+    (is (some? (thrown #(checkpoint/read-command storage slot))))
+    (is (some? (thrown #(checkpoint/record-handoff! storage slot c))))
+    (is (= "not a command" (.getItem storage slot)))
+    (let [bad #js {:getItem (fn [_] (throw (js/Error. "storage blocked")))}]
+      (is (some? (thrown #(checkpoint/record-handoff! bad slot c)))))))

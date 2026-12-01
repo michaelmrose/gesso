@@ -933,6 +933,7 @@
     ["helper-2" "helper-1"]
     ["helper-1" "helper-2"]))
 (def ^:dynamic *source-owned-claim-pending* nil)
+(def ^:dynamic *source-owned-claim-unresolved-reload* nil)
 (def ^:dynamic *source-owned-claim-response-loss* false)
 (def ^:dynamic *source-owned-claim-incompatible-wire* false)
 (def ^:dynamic *source-owned-claim-rollback* false)
@@ -1062,6 +1063,37 @@
       (is (= [record] (vec (puts tx :gesso_commands))))
       (is (= [request-row] (vec (puts tx :requests))))
       (is (= [assignment-row] (vec (puts tx :request_assignments)))))))
+
+(defn- check-boot-unresolved-cut! [node prior before action invocations command]
+  ;; No settlement is available to the browser. Independently check the
+  ;; exact committed journal and original physical invocation, not a made-up
+  ;; settlement supplied to the ordinary correlation checker.
+  (let [binding (resolution/require-binding
+                 (assoc (select-keys command [:command-id :operation :arguments])
+                        :principal (identity/principal "helper-1")))
+        record (resolution/command-record binding {:outcome :request/claimed :helper "helper-1"} "t1")
+        request-row (assoc before :status :claimed :revision 1 :updated-at "t1")
+        assignment-row {:xt/id "primary-r1" :request-id "r1" :helper "helper-1"
+                        :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}
+        sample (coverage/observe-local-processed-retained-replay-inputs! node)
+        old (:replay-inputs prior) history (:replay-inputs sample)
+        puts (fn [tx table] (vec (mapcat (fn [[op target & docs]]
+                                          (when (and (= :put-docs op) (= table target)) docs)) (:ops tx))))
+        txs (filter #(seq (puts % :gesso_commands)) (drop (count old) history))]
+    (is (= (select-keys action [:operation :arguments :observed-basis])
+           (select-keys command [:operation :arguments :observed-basis])))
+    (is (= [(assoc binding :execution-id (:execution-id command) :observed-basis (:observed-basis command))] @invocations))
+    (is (= [record] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
+    (is (= [request-row] (live-xtdb/q-from node "SELECT * FROM requests")))
+    (is (= [assignment-row] (live-xtdb/q-from node "SELECT * FROM request_assignments")))
+    (is (= :observed (:status prior) (:status sample)))
+    (is (= old (vec (take (count old) history))))
+    (is (= 1 (count txs)))
+    (when-let [tx (first txs)]
+      (is (= true (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))))
+      (is (= [record] (puts tx :gesso_commands)))
+      (is (= [request-row] (puts tx :requests)))
+      (is (= [assignment-row] (puts tx :request_assignments))))))
 
 (defn- cancel-held-claim-response! [pending response-gate observe!]
   (let [{:keys [projected release]} response-gate]
@@ -1685,6 +1717,35 @@
                                                           current-node prior before action invocations command
                                                           (settlement! {:status (.statusCode response) :body (.body response)}) nil)))
                                  {:rollback-checked? true})
+                             *source-owned-claim-unresolved-reload*
+                             (let [{:keys [projected release]} response-gate
+                                   checked (atom 0)
+                                   check-committed! (fn [c]
+                                                      (when-not (= true (deref projected 20000 ::timeout))
+                                                        (throw (ex-info "Claim did not reach the response barrier." {})))
+                                                      (is (not (realized? release)))
+                                                      (check-boot-unresolved-cut! node prior before action invocations c)
+                                                      (swap! checked inc))
+                                   release! #(deliver release true)
+                                   result (try
+                                            (if (= :http *source-owned-claim-unresolved-reload*)
+                                              ;; Exercise the independent server checks without
+                                              ;; giving an HTTP client browser-observation credit.
+                                              (let [pending (post! "yes" "helper-1" command true)]
+                                                (check-committed! command)
+                                                (is (not (.isDone pending)))
+                                                (is (.cancel pending true))
+                                                (let [reloaded (get! "/claim-observer" "helper-1")]
+                                                  (is (= 200 (.statusCode reloaded)))
+                                                  (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
+                                                  (is (.contains (.body reloaded) "id=\"claim-recovery-status\"")))
+                                                {:command command})
+                                              (*source-owned-claim-unresolved-reload* base (:artifact-path options) action check-committed! release!))
+                                            (finally (release!)))]
+                               (is (= 1 @checked))
+                               (is (nil? (:settlement result)))
+                               (check-boot-unresolved-cut! node prior before action invocations (:command result))
+                               (assoc result :unresolved-reload-checked? true))
                              *source-owned-claim-response-loss*
                              (let [pending (post! "yes" "helper-1" command true)
                                    [committed rows]
@@ -1777,7 +1838,7 @@
                              *source-owned-claim-browser-submit*
                              (*source-owned-claim-browser-submit* base (:artifact-path options) action)
                              :else (submit-http! "helper-1" command))]
-                (when-not (:rollback-checked? result)
+                (when-not (or (:rollback-checked? result) (:unresolved-reload-checked? result))
                   (check-boot-claim-correlation! node prior before action invocations (:command result) (:settlement result) (:recovery-command result))
                   (when *source-owned-claim-release-events*
                     (release-event! {:case :valid :boundary :operation-commit
@@ -1826,7 +1887,8 @@
         replay-observer? (boolean *source-owned-claim-replay-observer*)
         pending-gate (when (and boot-artifact *source-owned-claim-pending*)
                        {:prepared (promise) :release (promise)})
-        response-gate (when (and boot-artifact *source-owned-claim-response-loss*)
+        response-gate (when (and boot-artifact (or *source-owned-claim-response-loss*
+                                                   *source-owned-claim-unresolved-reload*))
                         {:projected (promise) :release (promise)
                          :outcome (if (= :loser *source-owned-claim-response-loss*) refused (accepted "helper-1"))})
         loser-prepared (promise) winner-projected (promise)

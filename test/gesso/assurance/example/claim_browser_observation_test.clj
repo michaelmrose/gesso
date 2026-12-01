@@ -249,3 +249,20 @@
                      (assoc-in sample [:facts :pending-reload :reload :snapshot :helper] "helper-2")]]
           (is (thrown? clojure.lang.ExceptionInfo (operational/compare-pending! receipt receipt bad))))
         (is (thrown? clojure.lang.ExceptionInfo (operational/compare-pending! receipt nil sample)))))))
+
+
+(deftest unresolved-reload-server-cut-without-browser-credit
+  (fixture/with-temp-dir
+    (fn [dir]
+      (let [path (fixture/child-path dir "claim.js")
+            _ (spit path "/* opaque held-response HTTP artifact */")
+            _ (build/record-generated-artifact!
+               (entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
+            counts (ref t/*initial-report-counters*)]
+        (binding [t/*report-counters* counts
+                  recovery/*source-owned-claim-artifact* path
+                  recovery/*source-owned-claim-unresolved-reload* :http]
+          (t/test-vars [#'recovery/source-owned-claim-startup-with-recorded-artifact]))
+        (is (= 1 (:test @counts)))
+        (is (pos? (:pass @counts)))
+        (is (zero? (+ (:fail @counts) (:error @counts))))))))

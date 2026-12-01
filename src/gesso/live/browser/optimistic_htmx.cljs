@@ -119,6 +119,8 @@
     :settlement-from-event
     :command-id-fn
     :execution-id-fn
+    :record-handoff!
+    :record-settlement!
     :on-error})
 
 ;; =============================================================================
@@ -847,7 +849,14 @@
                     (reset! (:execution-ref record) execution-ref)
                     (weak-delete! (:preflights-by-source runtime) source)
                     (if (and execution-ref transport)
-                      true
+                      (do
+                        ;; Last cancellable boundary. Record possible delivery,
+                        ;; not evidence that the request reached authority.
+                        (when-let [record! (:record-handoff! runtime)]
+                          (when (some? (record! (:command record)))
+                            (throw (bridge-error :invalid-checkpoint-result
+                                                 "Handoff checkpoint must complete synchronously and return nil." {}))))
+                        true)
                       (do
                         ;; An asynchronous semantic projector has not yet
                         ;; reached the transport boundary. HTMX beforeRequest
@@ -874,7 +883,7 @@
                   (catch :default error
                     (prevent-request! event)
                     (weak-delete! (:preflights-by-source runtime) source)
-                    (remove-active-record! runtime record)
+                    (cancel-record! runtime record :htmx-command-not-ready)
                     (report-error!
                      runtime
                      :before-request
@@ -996,7 +1005,14 @@
         (optimistic/settle!
          (:optimistic runtime)
          execution-ref
-         settlement)))
+         settlement)
+        ;; Only a validated response correlated to this exact request may
+        ;; retire its checkpoint. Network failure and DOM supersession cannot.
+        (when (and @(:handed-off? record)
+                   (= (record-command-id record) (:command-id settlement))
+                   (= (record-execution-id record) (:execution-id settlement)))
+          (when-let [record! (:record-settlement! runtime)]
+            (record! (:command record) settlement)))))
     (catch :default error
       (if (incompatible-protocol-error? error)
         (retire-incompatible-protocol! runtime record error)
@@ -1098,6 +1114,13 @@
      :command-id-fn / :execution-id-fn
        Zero-arity typed Choreo identity constructors. Defaults use random UUIDs.
 
+     :record-handoff! / :record-settlement!
+       Optional synchronous physical checkpoint callbacks, receiving the
+       command or command and correlated settlement respectively. Handoff
+       failure cancels the request at beforeRequest, before physical send.
+       A checkpoint can survive a subsequent cancellation. Neither callback
+       supplies authority.
+
      :on-error
        Read-only diagnostic callback receiving host-resource-free maps.
 
@@ -1130,6 +1153,8 @@
          _ (require-callable! "Optimistic HTMX :command-id-fn" command-id-fn)
          _ (require-callable! "Optimistic HTMX :execution-id-fn" execution-id-fn)
          _ (require-optional-callable! "Optimistic HTMX :on-error" on-error)
+         _ (require-optional-callable! "Optimistic HTMX :record-handoff!" (:record-handoff! options))
+         _ (require-optional-callable! "Optimistic HTMX :record-settlement!" (:record-settlement! options))
          choreo-runtime (optimistic/choreo-runtime optimistic-runtime)
          previous-send-payload (browser-choreo/send-payload-handler choreo-runtime)
          previous-transport (browser-choreo/transport-handler choreo-runtime)
@@ -1149,6 +1174,8 @@
           :command-id-fn command-id-fn
           :execution-id-fn execution-id-fn
           :on-error on-error
+          :record-handoff! (:record-handoff! options)
+          :record-settlement! (:record-settlement! options)
           :preflights-by-source (js/WeakMap.)
           :requests-by-xhr (js/WeakMap.)
           :active-by-execution (atom {})

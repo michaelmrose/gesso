@@ -17219,3 +17219,50 @@ full-suite qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next: exercise reload while the original Claim
 outcome is unresolved, preserving command identity and the visible
 pending/unknown state before recovery.
+
+* v3109 — preserve unresolved Claim command identity across reload
+
+Add optional physical checkpoint callbacks to the existing optimistic HTMX
+bridge. Record a possible delivery at the last cancellable beforeRequest
+boundary, before sending; checkpoint failure cancels the request and retires
+its local correlation. A checkpoint is not evidence of delivery. Only an
+exact correlated, validated response invokes settlement recording. Network
+failure, local retirement and authoritative fragment supersession cannot
+clear the checkpoint. The selected Claim realization uses one tab-local
+sessionStorage slot and a separate recovery notice outside the replaceable
+fragment. Refuse overwriting unresolved or malformed storage. Clear only
+on the selected durable Claim outcome vocabulary. No automatic resubmission,
+restored semantic execution, authorization or principal/storage identity
+qualification. The slot is a selected example, not a general downstream
+recovery policy; storage can be lost or altered and grants no authority.
+
+Add an explicit unresolved-reload Chromium observer using the existing
+post-commit response barrier. Require pending browser presentation and the
+original checkpoint, reload with the response still held, fresh document
+and exact asset bytes, preserved checkpoint and visible recovery notice
+alongside canonical claimed data, and one POST with no observed response.
+Check the original physical invocation, retained transaction, journal and
+one primary assignment independently before and after the reload boundary.
+The HTTP-only control cancels a held response and reloads the server page;
+it does not substitute for the browser observer. Recovery of the retained
+command and the allowed still-unresolved branch remain next steps. The
+new explicit mode is not yet part of the mandatory supplemental comparator;
+retain its existing unresolved-command deficit.
+
+Remote parent v3108 b9fbf3614175d9868206aa959e7eb1230a87dff6, indexed
+parent tree 77571be0a9090f6eb57b584b17252de584da1adb matched. OpenJDK
+25.0.2, ordinary offline dev/test basis. Focused CLJS compilation and Node
+optimistic-htmx-test: 19 tests / 100 assertions, zero failures/errors,
+exit 0 (simulated storage and physical event objects, not Chromium).
+Cognitect claim-browser-observation-test, claim-view-test and
+operational-acceptance-jobs-test: 10 tests / 835 assertions, zero failures
+or errors, exit 0; includes separately counted actual held HTTP/provider
+checks. Fresh advanced application build passed; artifact SHA-256
+7b281e113ee66710ca5838f7bfb965237537c360ad09eed1c76afc59454da19b.
+Direct unresolved-reload Chromium mode: 1 test / 118 assertions, zero
+failures, one error, exit 1; initial navigation blocked by
+ERR_BLOCKED_BY_ADMINISTRATOR, before click or reload. No browser credit
+or substitute, managed Ygg, exact-alias or full-suite qualification. All
+32 O+Q packets and 39 general CLM-R2 conditions remain open. Next: complete
+authorized recovery of the original command with fresh execution identity,
+including the still-unresolved branch and mandatory browser comparison.

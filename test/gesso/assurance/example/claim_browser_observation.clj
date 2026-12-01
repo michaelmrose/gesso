@@ -200,6 +200,65 @@
                      #(pending-claim! % base expected-action check-held! release!))
       (finally (release!) (chromium/stop! harness)))))
 
+(defn unresolved-reload!
+  "Reload the actual document while the original committed response is held.
+   Observe the browser's uncertainty independently of the authoritative row.
+   Never submit a recovery request in this observation."
+  [base artifact-path expected-action check-committed! release!]
+  (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
+        harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})
+        storage-js "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1')"
+        notice-js "() => document.getElementById('claim-recovery-status')?.hidden === false"]
+    (try
+      (observe-page! harness base bytes expected-action "helper-1" true
+        (fn [^Page page]
+          (let [posts (atom []) responses (capture-claim! page base) assets (atom [])]
+            (.onRequest page (reify Consumer
+                               (accept [_ request]
+                                 (when (and (= (str base "/operations/request/claim") (.url ^Request request))
+                                            (= "POST" (.method ^Request request)))
+                                   (swap! posts conj request)))))
+            (.onResponse page (reify Consumer
+                                (accept [_ response]
+                                  (when (= (str base "/claim-assets/runtime.js") (.url ^Response response))
+                                    (swap! assets conj response)))))
+            (is (nil? (chromium/evaluate page storage-js)))
+            (is (false? (chromium/evaluate page notice-js)))
+            (chromium/evaluate page "() => { window.claimOriginalDocument = document; }")
+            (.click (.locator page "#claim-request"))
+            (.waitForCondition page (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @posts)))))
+            (chromium/wait-for-js! page "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'pending'")
+            (let [wire (get (codec/form-decode (.postData ^Request (first @posts))) transport/command-parameter)
+                  command (protocol/wire->command (edn/read-string wire))]
+              (is (= (select-keys expected-action [:operation :arguments :observed-basis])
+                     (select-keys command [:operation :arguments :observed-basis])))
+              (is (= command (protocol/wire->command (edn/read-string (chromium/evaluate page storage-js)))))
+              (check-committed! command)
+              (is (= "pending" (:status (pending-snapshot page))))
+              (is (= 1 (:active (pending-snapshot page))))
+              (is (= 1 (count @posts)))
+              (is (empty? @responses))
+              (is (true? (chromium/evaluate page notice-js)))
+              (let [navigation (.reload page)]
+                (is (= 200 (.status ^Response navigation)))
+                (chromium/wait-for-js! page "() => !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'claimed'")
+                (is (true? (chromium/evaluate page "() => typeof window.claimOriginalDocument === 'undefined'")))
+                (is (= {:target "request-list-l1" :status "claimed" :helper "helper-1" :active 0 :controls 0}
+                       (pending-snapshot page)))
+                (is (= command (protocol/wire->command (edn/read-string (chromium/evaluate page storage-js)))))
+                (is (.isVisible (.locator page "#claim-recovery-status")))
+                (is (true? (chromium/evaluate page notice-js)))
+                (is (= 1 (count @assets)))
+                (when-let [^Response asset (first @assets)]
+                  (is (= 200 (.status asset)))
+                  (is (Arrays/equals ^bytes bytes ^bytes (.body asset))))
+                (is (= 1 (count @posts)))
+                (is (empty? @responses)))
+              ;; The old response cannot supply authority to the new document.
+              (release!)
+              {:command command}))))
+      (finally (release!) (chromium/stop! harness)))))
+
 (defn compete! [base artifact-path expected-action & [_host-observer]]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
         harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})]
@@ -391,7 +450,7 @@
   "Run an installed Chromium observation without terminating the owning JVM.
    Matrix and pending-reload yield separate paired source-bound facts."
   [artifact-path mode]
-  (when-not (contains? #{nil "submit" "compete" "pending" "matrix" "pending-reload"} mode)
+  (when-not (contains? #{nil "submit" "compete" "pending" "matrix" "pending-reload" "unresolved-reload"} mode)
     (throw (ex-info "Unknown browser qualification mode." {:mode mode})))
   (when-not (and artifact-path (.isFile (io/file artifact-path)))
     (throw (ex-info "Supply the actual compiled Claim browser artifact and its adjacent receipt." {})))
@@ -414,6 +473,7 @@
               recovery/*source-owned-claim-browser-submit* (when (= "submit" mode) submit!)
               recovery/*source-owned-claim-compete* (case mode "compete" compete! "matrix" matrix! nil)
               recovery/*source-owned-claim-advisory* (when (= "matrix" mode) :browser-matrix)
+              recovery/*source-owned-claim-unresolved-reload* (when (= "unresolved-reload" mode) unresolved-reload!)
               recovery/*source-owned-claim-pending* (when (#{"pending" "pending-reload"} mode) pending!)]
       (t/test-vars [#'recovery/source-owned-claim-startup-with-recorded-artifact]))
     (t/do-report (assoc @counts :type :summary))

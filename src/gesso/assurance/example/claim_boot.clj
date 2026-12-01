@@ -149,7 +149,10 @@
                            :acquisition-policy (get acquisition-policies
                                                     (if (true? (may-claim? ctx)) :claim-capable :read-only))})]
               (assoc-in (http/html-response [:html [:head [:meta {:charset "utf-8"}] [:title "Claim example"] [:link {:rel "icon" :href "data:,"}]]
-                                [:body (assoc panel 3 node) [:script {:src "/claim-assets/htmx.js"}]
+                                [:body (assoc panel 3 node)
+                                 [:p {:id "claim-recovery-status" :role "status" :hidden true}
+                                  "Claim outcome not yet confirmed. Recovery required."]
+                                 [:script {:src "/claim-assets/htmx.js"}]
                                  [:script {:src "/claim-assets/sse.js"}] (ui/live-script {:src "/claim-assets/runtime.js"})]])
                         [:headers "cache-control"] "no-store"))
             {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})
