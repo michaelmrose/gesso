@@ -11,6 +11,8 @@
             [gesso.assurance.example.reservation-transition :as transition]
             [gesso.assurance.operational-installation-inventory :as inventory]
             [gesso.assurance.operational-reservation-writer-inventory :as writers]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.operational-reservation-acquisition-inventory :as acquisition]
             [gesso.live.core :as live]
             [gesso.live.source :as live-source]
@@ -78,7 +80,7 @@
    (fn [{:keys [source issue! revoke!]}]
      (fixture/with-temp-dir
       (fn [dir]
-        (let [slot "s1" calls (atom []) refusals (atom []) caps (atom nil) samples (atom []) reads (atom []) publications (atom [])
+        (let [slot "s1" calls (atom []) refusals (atom []) caps (atom nil) samples (atom []) reads (atom []) publications (atom []) acquisition-report (atom nil)
               writer (issue! :actor/writer) reader (issue! :actor/reader)
               revoked (issue! :actor/reader) _ (revoke! (:session-id revoked))
               original (reservation/describe!)
@@ -314,6 +316,7 @@
                         report (compare! sample)
                         routes #{[:example/reservation :stream-route :reservation-slot]
                                  [:example/reservation :fragment-route :reservation-slot]}]
+                    (reset! acquisition-report report)
                     (is (= (:operation-ids original) (:observed-publications report) (:observed-fragment-operations report)) (pr-str report))
                     (is (= routes (:observed-dispatch report) (:observed-denials report)) (pr-str report))
                     (is (= :not-observed (:browser-adoption report)))
@@ -347,6 +350,20 @@
                 (is (= :not-established (:complete-writer-coverage report)))
                 (is (= :none (:authority report)))
                 (is (= :not-issued (:certificate report)))
+                (let [id :operational-job/reservation-installed
+                      offered {:lifecycle {:writer report :acquisition @acquisition-report}}
+                      reviewed (jobs/review! {id offered})]
+                  (is (= #{id} (:matched-jobs reviewed)))
+                  (is (= #{:operational-job/claim-orders :operational-job/claim-acquisition} (:missing-jobs reviewed)))
+                  (is (= :not-performed (:qualification reviewed)))
+                  (doseq [bad [(update offered :lifecycle dissoc :writer)
+                               (update offered :lifecycle dissoc :acquisition)
+                               (assoc-in offered [:lifecycle :writer :unmatched-version-times] 1)
+                               (assoc-in offered [:lifecycle :acquisition :observed-publications] #{:slot/reserve})
+                               (assoc-in offered [:lifecycle :acquisition :observed-denials] #{})
+                               (assoc-in offered [:lifecycle :writer :source-fingerprint] "foreign")]]
+                    (is (= #{id} (:mismatched-jobs (jobs/review! {id bad})))))
+                  (observation/emit! id offered))
                 (doseq [i (range 3)]
                   (let [missing (observe (into [] (keep-indexed #(when (not= i %1) %2)) @samples))]
                     (is (= #{(:path (nth @samples i))} (:missing-writers missing)))
@@ -372,6 +389,9 @@
                   (is (some? (:tx-result receipt)))
                   (is (= required (:observed-writers extra)))
                   (is (= 1 (:unmatched-version-times extra)))
+                  (is (= #{:operational-job/reservation-installed}
+                         (:mismatched-jobs (jobs/review! {:operational-job/reservation-installed
+                                                        {:lifecycle {:writer extra :acquisition @acquisition-report}}}))))
                   (is (= :not-established (:complete-writer-coverage extra))))))
             (finally (host/stop! system)))
           (let [retired (inventory/observe-reservation! system assembly delegate)]

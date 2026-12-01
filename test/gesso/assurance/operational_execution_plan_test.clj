@@ -17,6 +17,7 @@
 (def claim-id :claim-job/requirements)
 (def orders :operational-job/claim-orders)
 (def acquisition :operational-job/claim-acquisition)
+(def reservation :operational-job/reservation-installed)
 (def request {:profile-id profile/profile-id :selected-job-ids #{claim-id}})
 (def root "/checkout/gesso")
 (def revision (apply str (repeat 40 "a")))
@@ -51,12 +52,12 @@
       (is (= (dissoc (:selection p) :jobs :operational-supplement) (dissoc (:selection claim) :jobs)))
       (is (= (jobs/describe!) (get-in p [:selection :operational-supplement :original])))
       (is (not= (:plan-fingerprint claim) (:plan-fingerprint p))))
-    (is (= #{acquisition} (get-in small [:selection :operational-supplement :missing-job-ids])))
+    (is (= #{acquisition reservation} (get-in small [:selection :operational-supplement :missing-job-ids])))
     (is (= jobs/required-job-ids (get-in omitted [:selection :operational-supplement :missing-job-ids])))
-    (is (= 3 (count (get-in full [:selection :jobs]))))
+    (is (= 4 (count (get-in full [:selection :jobs]))))
     (let [config (selection/shard-config! full root)
           units (into {} (map (juxt #(get-in % [:unit :profile-job-id]) identity)) (:jobs config))]
-      (is (= #{claim-id orders acquisition} (set (keys units))))
+      (is (= #{claim-id orders acquisition reservation} (set (keys units))))
       (doseq [id jobs/required-job-ids]
         (is (= ["clojure" "-M:test" "-n" (get-in (jobs/describe!) [:jobs id :namespace])]
                (:command (units id))))))
@@ -83,7 +84,7 @@
     (is (= claim-jobs/required-job-ids (get-in result [:gate-report :required-job-ids])))
     (is (= 21 (count (get-in result [:gate-report :gates]))))
     (is (= jobs/required-job-ids (get-in result [:operational-exits :required-job-ids])))
-    (is (= #{acquisition} (get-in result [:operational-exits :missing-job-ids])))
+    (is (= #{acquisition reservation} (get-in result [:operational-exits :missing-job-ids])))
     (is (= {:correlation :correlated-exit :receipt-status :passed :observation-report :not-collected}
            (get-in result [:operational-exits :jobs orders])))
     (is (= :not-performed (get-in result [:operational-exits :qualification])))
@@ -190,7 +191,7 @@
          (write! [row])
          (let [result (run/collect! r root dir)]
            (is (= #{acquisition} (get-in result [:operational-observations :matched-jobs])))
-           (is (= #{orders} (get-in result [:operational-observations :missing-jobs])))
+           (is (= #{orders reservation} (get-in result [:operational-observations :missing-jobs])))
            (is (= {(:id j) [row]} (get-in result [:attempt-input :operational-markers])))
            (is (= :blocked (get-in result [:execution-summary :strict-status]))))
          (write! [])
@@ -258,6 +259,9 @@
       (is (= :blocked (:status bad))))
     (let [bad (:combined-selected (summarize (evaluate (omit orders))))]
       (is (= :incomplete-execution (get-in bad [:supplement-job-blockers orders])))
+      (is (= :blocked (:status bad))))
+    (let [bad (:combined-selected (summarize (evaluate (update input :operational-markers dissoc (shard-id reservation)))))]
+      (is (= :unobserved (get-in bad [:supplement-job-blockers reservation])))
       (is (= :blocked (:status bad))))
     (doseq [bad [(update-in result [:gate-report :gates] dissoc :claim-control/winning-claim)
                  (assoc-in result [:gate-report :required-job-ids] #{})

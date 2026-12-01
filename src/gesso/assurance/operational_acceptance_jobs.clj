@@ -4,11 +4,13 @@
   (:require [clojure.set :as set]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as claim]
+            [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.operational-inventory :as operational]
             [gesso.assurance.subject :as subject]))
 
 (def required-job-ids
-  #{:operational-job/claim-orders :operational-job/claim-acquisition})
+  #{:operational-job/claim-orders :operational-job/claim-acquisition
+    :operational-job/reservation-installed})
 
 (defn describe! []
   (let [{:keys [application-id source-fingerprint requirements]}
@@ -39,6 +41,15 @@
                                                          (model/alternative-id loser :replay-rejected)}
                                    :unmatched-sample-indices #{} :observed-dispatch command
                                    :observer-premise :trusted-same-host-sample})}))
+        reservation-source (reservation/describe!)
+        reservation-ops (:operation-ids reservation-source)
+        reservation-writers (conj reservation-ops :initializer/bootstrap)
+        reservation-app (:application-id reservation-source)
+        reservation-fragment (get-in reservation-source [:surface :fragment])
+        reservation-routes #{[reservation-app :fragment-route reservation-fragment]
+                             [reservation-app :stream-route reservation-fragment]}
+        reservation-common (assoc common :source-fingerprint (:source-fingerprint reservation-source)
+                                  :observer-premise :trusted-same-host-sample)
         jobs {:operational-job/claim-orders
               {:namespace "gesso.assurance.operational-replay-inventory-test"
                :lane :jvm :artifact :recorded-fixture
@@ -54,11 +65,32 @@
                                                       :observed-denials acquisition
                                                       :unobserved-dispatch #{} :unobserved-denials #{}
                                                       :observer-premise :trusted-same-host-sample
-                                                      :browser-adoption :not-observed})}}}}
+                                                      :browser-adoption :not-observed})}}}
+              :operational-job/reservation-installed
+              {:namespace "gesso.assurance.example.reservation-installed-test"
+               :lane :jvm :artifact :recorded-fixture
+               :reports {:lifecycle
+                         {:writer (merge reservation-common
+                                         {:scope :selected-reservation-retained-writer-inventory
+                                          :required-writers reservation-writers :observed-writers reservation-writers
+                                          :missing-writers #{} :unmatched-sample-indices #{}
+                                          :retained-snapshot :observed :unmatched-version-times 0
+                                          :complete-writer-coverage :not-established})
+                          :acquisition (merge reservation-common
+                                              {:scope :selected-reservation-acquisition-observation-comparison
+                                               :required-operations reservation-ops
+                                               :observed-publications reservation-ops
+                                               :observed-fragment-operations reservation-ops
+                                               :missing-publications #{} :missing-fragment-operations #{}
+                                               :required-dispatch reservation-routes :observed-dispatch reservation-routes
+                                               :observed-denials reservation-routes
+                                               :unobserved-dispatch #{} :unobserved-denials #{}
+                                               :browser-adoption :not-observed})}}}}
         description {:scope :selected-operational-observation-jobs
                      :profile-id (:profile-id original)
                      :operational-fingerprint (:fingerprint original)
                      :source-fingerprint source-fingerprint
+                     :reservation-source-fingerprint (:source-fingerprint reservation-source)
                      :required-capabilities (set (keys (:capabilities original)))
                      :jobs jobs}]
     (when-not (and (= required-job-ids (set (keys jobs)))

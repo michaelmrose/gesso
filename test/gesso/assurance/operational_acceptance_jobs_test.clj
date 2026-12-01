@@ -7,9 +7,10 @@
 
 (deftest selected-denominator-and-report-comparison
   (let [original (jobs/describe!)
-        ids #{:operational-job/claim-orders :operational-job/claim-acquisition}
+        ids #{:operational-job/claim-orders :operational-job/claim-acquisition
+              :operational-job/reservation-installed}
         ;; Synthetic descriptions test comparison mechanics only. Actual
-        ;; report matching is exercised in the two installed fixture tests.
+        ;; report matching is exercised in the installed fixture tests.
         reports (into {} (map (fn [[id row]] [id (:reports row)])) (:jobs original))
         complete (jobs/review! reports)]
     (is (= ids jobs/required-job-ids (set (keys (:jobs original)))))
