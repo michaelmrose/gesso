@@ -9,6 +9,8 @@
             [gesso.assurance.example.reservation-view :as view]
             [gesso.assurance.example.reservation-transition :as transition]
             [gesso.assurance.operational-installation-inventory :as inventory]
+            [gesso.assurance.operational-reservation-writer-inventory :as writers]
+            [gesso.live.consistency.xtdb :as xtdb]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.application-dependency :as dependency]
             [gesso.choreo.identity :as identity]
@@ -42,13 +44,18 @@
   (let [marker (xml/parse (ByteArrayInputStream. (.getBytes (.body response) StandardCharsets/UTF_8)))]
     (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))))
 
+(defn- writer-sample [path result before after]
+  (merge (select-keys (xtdb/tx-consistency (:tx-result result)) [:tx-id :system-time])
+         {:path path :before before :after after :commit-status (:commit/status result)
+          :intents (get result :outbox/intents [])}))
+
 (deftest installed-reserve-release-preserves-original-frame
   (session/with-session-authority!
    #{:actor/writer :actor/reader}
    (fn [{:keys [source issue!]}]
      (fixture/with-temp-dir
       (fn [dir]
-        (let [slot "s1" calls (atom []) refusals (atom []) caps (atom nil)
+        (let [slot "s1" calls (atom []) refusals (atom []) caps (atom nil) samples (atom [])
               writer (issue! :actor/writer) reader (issue! :actor/reader)
               original (reservation/describe!)
               catalog (:catalog original)
@@ -63,7 +70,8 @@
                            (when-not (= {:slot-id slot} arguments)
                              (throw (ex-info "Unexpected slot locator" {})))
                            (swap! calls conj op)
-                           (let [attempt (try
+                           (let [before (:row (read-slot! ctx slot))
+                                 attempt (try
                                            {:result (physical/execute-slot! ctx slot op :durable-outbox)}
                                            (catch clojure.lang.ExceptionInfo e
                                              ;; Only the exact known pre-plan rejection is a
@@ -77,9 +85,10 @@
                                (do (swap! refusals conj [op refusal])
                                    {:resolution :rejected :reason refusal})
                                (let [result (:result attempt)
-                                     {:keys [state basis]} (read-slot! (:ctx result) slot)]
+                                     {:keys [state basis row]} (read-slot! (:ctx result) slot)]
                                  (when-not (= :committed (:commit/status result))
                                    (throw (ex-info "Missing commit" {})))
+                                 (swap! samples conj (writer-sample op result before row))
                                  {:resolution :confirmed :outcome op
                                   :authoritative (protocol/authoritative {:presence :present :basis basis :projection state})})))))
               inputs {:executors (into {} (map (fn [op] [op (executor op)])) (:operation-ids original))
@@ -128,7 +137,10 @@
                                             (reset! install (inventory/require-reservation-routes! system assembly delegate))
                                             (swap! seeds inc)
                                             (let [ctx {:biff.xtdb/node (:xtdb/connectable system)}]
-                                              (= :committed (:commit/status (physical/initialize-slot! ctx slot)))))
+                                              (let [result (physical/initialize-slot! ctx slot)
+                                                    row (:row (read-slot! (:ctx result) slot))]
+                                                (swap! samples conj (writer-sample writers/bootstrap result nil row))
+                                                (= :committed (:commit/status result)))))
                       :http-jdk {} :assembled-operations {:authorize-request? allowed?}
                       :assembled-fragments {:resolve-id resolve-id}
                       :assembled-sse {:resolve-id resolve-id :sse-options {:keepalive-ms 50}
@@ -241,9 +253,49 @@
                 (is (= 0 (get-in final [:row :claims])))
                 (is (= "preserved" (get-in final [:row :audit-tag])))
                 (is (= [:slot/release :slot/reserve :slot/release] @calls))
-                (is (= 2 (count (intent-ids ctx))))))
+                (is (= 2 (count (intent-ids ctx)))))
+              (let [observe #(writers/observe! system assembly delegate slot %)
+                    required #{writers/bootstrap :slot/reserve :slot/release}
+                    report (observe @samples)]
+                (is (= [writers/bootstrap :slot/reserve :slot/release] (mapv :path @samples)))
+                (is (= :observed (:retained-snapshot report)))
+                (is (= required (:required-writers report) (:observed-writers report)) (pr-str report))
+                (is (empty? (:missing-writers report)))
+                (is (empty? (:unmatched-sample-indices report)))
+                (is (= 0 (:unmatched-version-times report)))
+                (is (= (:source-fingerprint original) (:source-fingerprint report)))
+                (is (= :not-established (:complete-writer-coverage report)))
+                (is (= :none (:authority report)))
+                (is (= :not-issued (:certificate report)))
+                (doseq [i (range 3)]
+                  (let [missing (observe (into [] (keep-indexed #(when (not= i %1) %2)) @samples))]
+                    (is (= #{(:path (nth @samples i))} (:missing-writers missing)))
+                    (is (= 1 (:unmatched-version-times missing)))))
+                (doseq [bad [(assoc-in @samples [1 :tx-id] (get-in @samples [2 :tx-id]))
+                             (assoc-in @samples [1 :intents] [])
+                             (assoc-in @samples [1 :commit-status] :aborted)
+                             (assoc-in @samples [1 :after :audit-tag] "wrong")
+                             (assoc-in @samples [1 :before :revision] 99)]]
+                  (let [r (observe bad)]
+                    (is (contains? (:missing-writers r) :slot/reserve))
+                    (is (contains? (:unmatched-sample-indices r) 1))))
+                (let [foreign (writers/observe! (with-meta system {:copy true}) assembly delegate slot @samples)]
+                  (is (= required (:missing-writers foreign)))
+                  (is (= :unavailable (:retained-snapshot foreign))))
+                ;; Deliberately introduce a real, unobserved domain version
+                ;; after the normal lifecycle. A complete selected path set
+                ;; is not sufficient to explain even this table's history.
+                (let [row (:row (read-slot! ctx slot))
+                      receipt (xtdb/execute-tx! (:xtdb/connectable system)
+                                               [[:put-docs physical/table (assoc row :audit-tag "outside")]])
+                      extra (observe @samples)]
+                  (is (some? (:tx-result receipt)))
+                  (is (= required (:observed-writers extra)))
+                  (is (= 1 (:unmatched-version-times extra)))
+                  (is (= :not-established (:complete-writer-coverage extra))))))
             (finally (host/stop! system)))
           (let [retired (inventory/observe-reservation! system assembly delegate)]
             (is (= :unobserved (:host retired)))
             (is (= 4 (count (:missing retired))))
-            (is (= :incomplete-or-mismatched (:status retired))))))))))
+            (is (= :incomplete-or-mismatched (:status retired)))
+            (is (= :unavailable (:retained-snapshot (writers/observe! system assembly delegate slot @samples)))))))))))

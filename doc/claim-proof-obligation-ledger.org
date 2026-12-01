@@ -16847,3 +16847,37 @@ or exact-alias qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open; no closure credit. Next: connect Reservation's
 actual initializer, Reserve and Release executions to source-owned writer
 and transaction observations, retaining unobserved paths explicitly.
+
+* v3098 — correlate selected Reservation writer histories
+
+Derive the selected Reserve and Release requirements from the original
+Reservation catalog and retain the initializer as an independent writer
+requirement. Capture actual writer receipts and before/after rows at the
+installed fixture sites. Within one pinned XTDB snapshot, match the
+reported transaction ID and commit time to xt.txs, the historical slot
+rows immediately before and at that time, the original typed initial
+condition or transition, preserved physical fields, and the command's
+original pending publication intent. The existing refusal and unauthorized
+command produce no committed sample. All three selected writer paths
+match. Missing samples, duplicate transaction IDs, absent intents, altered
+pre/post rows and noncommitted reports lose credit; copied and retired
+owners cannot supply evidence. An actual additional unobserved domain
+write remains visible as an unmatched version time, despite all three
+selected paths matching. These are trusted serial observations against
+bitemporal rows, not retained source-byte replay, authentication, a
+complete enumeration of row coordinates or exclusion of other writers.
+No certificate, admission or refinement authority is established.
+
+Remote parent v3097 9e98ece7b1f4caaee07b059dc2c8d823922aa516, indexed
+parent tree 7a5cae03773703f3a1ec9e080dc50819572e300e matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Corrected an initial
+reader syntax error and a subsequent XTDB system-from key mismatch.
+Final Cognitect reservation-installed-test, reservation-transition-test
+and reservation-assembly-test: 6 tests / 189 assertions, zero failures
+or errors, exit 0. Actual volatile XTDB/JDK HTTP hosts with recorded
+browser fixture artifact. No Reservation SSE frame observation, fresh
+browser build, Chromium, managed Shard, full-suite or exact-alias
+qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open; no closure credit. Next: exercise Reservation's actual SSE and
+progression-aware fragment acquisition, including authorized and denied
+reader paths and both Reserve and Release publication observations.
