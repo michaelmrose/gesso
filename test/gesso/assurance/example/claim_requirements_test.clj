@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-choreo :as choreo]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.optimistic.execution-preflight :as execution]
@@ -102,3 +103,39 @@
                     :boundary/application-preflight :accepted facts)
     (controls/emit! :claim-job/requirements :claim-control/missing-operation
                     :boundary/application-preflight (if refused :refused :accepted) facts)))
+
+(deftest original-reader-and-role-dependencies-fail-before-action-availability
+  (let [source (claim/model-source)
+        calls (atom [])
+        inputs {:executor (fn [& args] (swap! calls conj args))
+                :principal-fn (constantly fixture/trusted-principal)
+                :may-read? (constantly true) :may-claim? (constantly true)
+                :csrf-for (constantly "token")}
+        prepared (boot/prepare-backbone! inputs)
+        declaration (boot/browser-declaration)
+        derived (choreo/derive! source)
+        alternative :fixture.claim.helper-1/accept
+        idx (first (keep-indexed (fn [i entry] (when (= alternative (:id entry)) i))
+                                 (get-in source [:catalog :operations])))
+        guard-path [:catalog :operations idx :construction :guard :readers]]
+    (is (execution/execution-assembly? (get-in prepared [:backbone :execution-assembly])))
+    (is (contains? (:plans declaration) :request/claim))
+    (is (contains? (get-in source guard-path) :membership/one))
+    (doseq [mutated [(update-in source guard-path disj :membership/one)
+                     (update-in source guard-path conj :membership/two)]]
+      (with-redefs [claim/model-source (constantly mutated)]
+        (doseq [prepare [boot/browser-declaration #(boot/prepare-backbone! inputs)]]
+          (let [error (fixture/error-data prepare)]
+            (is (= ::requirements/invalid-source (:error/type error)))
+            (is (= :invalid-alternative (:reason error)))
+            (is (= alternative (:alternative error)))))))
+    ;; The authority plan is itself a real verified projection; replacing
+    ;; the browser plan with it must nevertheless fail browser preflight.
+    (with-redefs [boot/browser-declaration
+                  (constantly (assoc-in declaration [:plans :request/claim]
+                                       (get-in derived [:command-plans :authority])))]
+      (let [error (fixture/error-data #(boot/prepare-backbone! inputs))]
+        (is (some? error))
+        (is (= :gesso.choreo.preflight/error (:error/type error)))
+        (is (some #(= :unexpected-plan-role (:kind %)) (get-in error [:preflight :errors])))))
+    (is (empty? @calls))))

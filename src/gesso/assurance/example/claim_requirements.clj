@@ -3,6 +3,7 @@
    Model declarations supply mapped targets, alternatives and publications;
    the application owns its public surface. Diagnostic only."
   (:require [gesso.assurance.subject :as subject]
+            [gesso.assurance.transition :as transition]
             [gesso.live.optimistic.execution-preflight :as execution]))
 
 (def application-id :example/two-helper-claim)
@@ -42,6 +43,16 @@
                    (= (count alternatives) (count entries))
                    (= alternatives (set (keys publication-derivations))))
               :catalog-alternative-inventory-mismatch)
+    ;; Validate the original guard/read/assignment/frame declarations before
+    ;; deriving any browser or execution assembly. A source fingerprint alone
+    ;; is not a check of the guarded relation.
+    (doseq [{:keys [id construction]} (:operations catalog)]
+      (try
+        (transition/build-guarded-replacement! construction)
+        (catch clojure.lang.ExceptionInfo e
+          (throw (ex-info "Invalid Claim alternative in original model."
+                          {:error/type ::invalid-source :reason :invalid-alternative
+                           :alternative id :construction-error (ex-data e)} e)))))
     (require! (and (= #{operation} (set (map #(nth % 2) journal-targets)))
                    (= (:helpers access) (set (map second journal-targets)))
                    (= (count (:helpers access)) (count journal-targets)))
