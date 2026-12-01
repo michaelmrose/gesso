@@ -32,8 +32,8 @@
     :remaining #{:complete-writer-exclusion :first-forbidden-effect-refusal :deployment-isolation}}
    :operational/commit-recovery
    {:jobs #{:operational-job/claim-orders recovery/job-id}
-    :selected "Both competing orders, exact replay, response loss, retained restart and conflicting replay."
-    :remaining #{:revoked-recovery}}
+    :selected "Both competing orders, exact replay, response loss, retained restart, conflicting replay and revoked disclosure."
+    :remaining #{:complete-recovery-coverage :unresolved-command-browser-recovery}}
    :operational/browser
    {:jobs #{browser/job-id}
     :selected "Selected Chromium competition, wrong-target refusal, held command, settled reload and stable shell identities."

@@ -17155,3 +17155,32 @@ Ygg execution, exact-alias, Chromium or full-suite qualification. All
 32 O+Q packets and 39 general CLM-R2 conditions remain open; no closure
 credit. Next: require revoked recovery with original binding, disclosure
 refusal and absence of another write.
+
+* v3107 — require revoked-command recovery observations
+
+Extend the existing mandatory Operational recovery report with revoked
+recovery. Observe the installed command handler for both original journal
+bindings, in both submit and reconcile modes, after revoking and then
+restoring disclosure permission. Require the actual decision and generic
+no-store 403 without an outcome or projection on denial, the original
+settlement and authoritative projection on restored permission, unchanged
+rows, journal, history, policy events and preparations, and zero captured
+submission calls, claims or frame events. All eight attempts must match;
+missing or altered revocation observations fail the selected job. Preserve
+complete recovery coverage and unresolved-command browser recovery as
+explicit deficits. The selected handler observes a fixture-owned disclosure
+policy, not a general proof of durable authorization revocation.
+
+Remote parent v3106 533630581cf748d4baabc9a7b5ed1f69d790deec, indexed
+parent tree 227ebf36249e41fbba1f16683f787dc3c59959d4 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+operational-recovery-inventory-test, operational-acceptance-jobs-test and
+operational-execution-plan-test: 9 tests / 1776 assertions, zero failures
+or errors, exit 0. Initial run reported 15 comparator assertion failures
+from an incorrect initial projection count; corrected against a separate
+actual revoked fixture observation (eight matching attempts). Twelve new
+adversarial mutations plus missing-scenario controls. Actual assembled
+Ring/XTDB recovery path, not a network revocation round trip. No managed
+Ygg, Chromium, exact-alias or full-suite qualification. All 32 O+Q packets
+and 39 general CLM-R2 conditions remain open; no closure credit. Next:
+bind recovery evidence to the selected run and store, and explain deficits.

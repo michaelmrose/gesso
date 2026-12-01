@@ -8,7 +8,7 @@
             [gesso.model.command-resolution :as resolution]))
 
 (def job-id :operational-job/claim-recovery)
-(def required-scenarios #{:response-loss :restart :conflicting-replay})
+(def required-scenarios #{:response-loss :restart :conflicting-replay :revoked-recovery})
 
 (defn- original [] (requirements/describe! (model/model-source)))
 
@@ -59,7 +59,8 @@
         present (set (keys samples))
         matchers {:response-loss command/recovery-matches?
                   :restart restart-matches?
-                  :conflicting-replay command/conflict-matches?}
+                  :conflicting-replay command/conflict-matches?
+                  :revoked-recovery command/revoked-matches?}
         observed (into #{} (keep (fn [[id matches?]]
                                    (when (and (contains? samples id) (map? (samples id)) (matches? binding (samples id))) id))) matchers)]
     (assoc (required-report)

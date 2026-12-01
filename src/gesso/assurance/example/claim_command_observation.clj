@@ -164,3 +164,47 @@
          (= #{:source-fingerprint :journals :attempts} (set (keys facts)))
          (= #{accepted rejected} (:journals facts))
          (= expected (:attempts facts)))))
+
+(defn revoked-matches?
+  "Both original bindings lose and regain disclosure permission after commitment.
+   Denial must not project the outcome; restored permission only reads it."
+  [binding facts]
+  (let [rejected (journal (command "claim-2" "e-claim-2") "helper-2" :refuse "t2")
+        denied {:status 403 :headers {"cache-control" "no-store"
+                                      "content-type" "text/plain; charset=utf-8"}
+                :body "Command request not admitted."}
+        expected (vec
+                  (for [[i [mode record]] (map-indexed vector
+                                                      (for [mode [:submit :reconcile]
+                                                            record [accepted rejected]]
+                                                        [mode record]))
+                        allowed? [false true]
+                        :let [original (:gesso.command/binding record)
+                              outcome (get-in record [:gesso.command/outcome :outcome])
+                              execution (identity/execution-id
+                                         (str "conflict-" (name mode) "-" (resolution/record-id original) "-" allowed?))
+                              n (+ 2 i)]]
+                    {:mode mode :execution-id execution
+                     :revoked-principals (if allowed? #{} #{(:principal original)})
+                     :disclosure {:requested original :record record :allowed? allowed?}
+                     :disclosure-count 1
+                     :response (if allowed?
+                                 {:status 200
+                                  :settlement {:command-id (:command-id original) :execution-id execution
+                                               :resolution (if (= record accepted) :already-incorporated :rejected)
+                                               :outcome outcome}
+                                  :projection {:status :claimed :helper "helper-1"}}
+                                 denied)
+                     :policy {:outcome :returned :window :matched-local-policy-outcome-window
+                              :origin? true :calls 0}
+                     :frames {:outcome :returned :window :matched-local-policy-window
+                              :origin? true :same-capture? true :claims 0 :events 0}
+                     :projection-counts [n (if allowed? (inc n) n)]
+                     :construction-count 2 :recovery-count 1
+                     :history-status :observed :same-history? true :same-rows? true
+                     :same-policy-events? true :same-preparations? true
+                     :retained-records [record]}))]
+    (and (subject-matches? binding facts)
+         (= #{:source-fingerprint :journals :attempts} (set (keys facts)))
+         (= #{accepted rejected} (:journals facts))
+         (= expected (:attempts facts)))))

@@ -2224,7 +2224,7 @@
                         denied {:status 403 :headers {"cache-control" "no-store"
                                                       "content-type" "text/plain; charset=utf-8"}
                                 :body "Command request not admitted."}]
-                    (when (and binding-conflict? *command-control-facts*)
+                    (when (and (or binding-conflict? revoked-recovery?) *command-control-facts*)
                       (reset! *command-control-facts*
                               {:source-fingerprint
                                (:source-fingerprint
@@ -2262,9 +2262,9 @@
                             issued (publication/read-framed-submission-observation! admit observation)
                             response (:result capture)
                             sample-after (coverage/observe-local-processed-retained-replay-inputs! node)]
-                        (when (and binding-conflict? *command-control-facts*)
+                        (when (and (or binding-conflict? revoked-recovery?) *command-control-facts*)
                           (swap! *command-control-facts* update :attempts conj
-                                 {:mode @submission-mode :execution-id execution
+                                 (cond-> {:mode @submission-mode :execution-id execution
                                   :disclosure (peek @disclosure-observations)
                                   :disclosure-count (- (count @disclosure-observations) disclosure-before)
                                   :response (select-keys response [:status :headers :body])
@@ -2283,7 +2283,15 @@
                                   :same-policy-events? (= events-before @policy-events)
                                   :same-preparations? (= snapshots-before @snapshots)
                                   :retained-records (live-xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?"
-                                                                            (resolution/record-id original)])}))
+                                                                            (resolution/record-id original)])}
+                                   revoked-recovery?
+                                   (assoc :revoked-principals @revoked-principals)
+                                   (and revoked-recovery? (= 200 (:status response)))
+                                   (assoc :response
+                                          (let [settled (settlement! response)]
+                                            {:status (:status response)
+                                             :settlement (select-keys settled [:command-id :execution-id :resolution :outcome])
+                                             :projection (get-in settled [:authoritative :projection])})))))
                         (is (= :returned (:outcome window)))
                         (is (= :matched-local-policy-outcome-window (:policy-window window)))
                         (is (live-xtdb/policy-capture-origin-matches? window node))
