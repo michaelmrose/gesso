@@ -135,7 +135,7 @@
           report (jobs/review! offered)]
       (observation/emit! id (get offered id))
       (is (= #{id} (:matched-jobs report)))
-      (is (= #{:operational-job/claim-acquisition :operational-job/reservation-installed :operational-job/portable-rules} (:missing-jobs report)))
+      (is (= #{:operational-job/claim-acquisition :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser} (:missing-jobs report)))
       (is (= :incomplete-or-mismatched (:selected-status report)))
       (doseq [bad [(dissoc (get offered id) :helper-2)
                    {:helper-1 first-order :helper-2 first-order}

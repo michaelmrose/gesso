@@ -69,7 +69,7 @@
            (every? true? (map reader [:stable-root? :stable-refresh? :replaced-target?]))
            (vector? notices) (seq notices)
            (every? (fn [event]
-                     (and (= {:topic :example/request-list :id (:scope surface)}
+                     (and (= {:topic (:topic surface) :id (:scope surface)}
                              (select-keys (:invalidation event) [:topic :id]))
                           (= (:progression event) (get-in event [:invalidation :progression]))
                           (progression/covers? carried (progression/wire->requirement (:progression event))))) notices)))

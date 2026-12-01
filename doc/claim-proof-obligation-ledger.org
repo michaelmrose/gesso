@@ -17053,3 +17053,38 @@ qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open; no closure credit. Next: connect original browser adoption and
 continuity requirements to executable acceptance observations, retaining
 actual Chromium and fresh advanced artifact requirements.
+
+* v3104 — require a fresh Claim Chromium matrix job
+
+Add an independent supplemental Chromium-lane job that invokes the owned
+advanced Claim browser build in a unique temporary directory, verifies
+its exact receipt before and after the existing installed three-session
+matrix, and rechecks all original paired startup, command and reader
+facts. Extract the reusable observation entry without changing the
+original Claim main's control markers or exit criteria. Use the original
+reader topic declaration in the matrix comparison. Require competing
+settlements, explicit refresh, wrong-target refusal and stable reader
+shell identity; leave pending command, reload recovery, obsolete effects,
+full continuity and Reservation browser acceptance open. The fresh-build
+premise relies on the trusted job, not on receipt shape alone. Five
+supplemental jobs now link to eight of the twelve capability groups;
+all twelve remain unqualified. No HTTP or Node substitution is admitted.
+
+Remote parent v3103 46af785245c39da34394eebccee31b0ed80bf5d6, indexed
+parent tree b2c413760f21f4ee8618dc958d23420b6e9b3736 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Cognitect
+claim-browser-observation-test, operational-acceptance-jobs-test,
+operational-execution-plan-test and operational-portable-rules-test:
+13 tests / 846 assertions, zero failures/errors, exit 0. Synthetic matrix
+browser facts and receipt inputs exercise comparison; underlying HTTP
+race and startup are actual. Fresh advanced build through boot/build-browser!
+passed (607904 bytes). Both original Chromium matrix and new dedicated
+job launched Chromium but failed first helper navigation with
+ERR_BLOCKED_BY_ADMINISTRATOR. Each ran 1 test / 118 assertions (117
+passes, one error), exit 1; the new job emitted no positive report.
+Initial new main had a delimiter error corrected before this actual run.
+No bypass of local policy, no browser adoption, managed Shard, exact-alias
+or full-suite qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open; no closure credit. Next: connect pending/reload
+and actual continuity scenarios to the browser denominator and retain
+physical browser qualification as blocked until a permitted runner passes.

@@ -344,7 +344,10 @@
                            :installed-host-or-cleanup))
      :authority :none :certificate :not-issued}))
 
-(defn -main [& [artifact-path mode]]
+(defn run-observation!
+  "Run an installed Chromium observation without terminating the owning JVM.
+   Only the original matrix mode yields paired source-bound facts."
+  [artifact-path mode]
   (when-not (contains? #{nil "submit" "compete" "pending" "matrix"} mode)
     (throw (ex-info "Unknown browser qualification mode." {:mode mode})))
   (when-not (and artifact-path (.isFile (io/file artifact-path)))
@@ -373,11 +376,16 @@
                  :matrix @observations :race @race :reader @reader}
           matched? (and (= :passed (:status report))
                         (matrix-observation/matches? (assoc (profile/describe!) :artifact-binding {:receipt receipt}) facts))]
-      (when report (prn (assoc report :control-observations-matched? (boolean matched?))))
-      (when matched?
-        (doseq [id matrix-observation/control-ids]
-          (controls/emit! :claim-job/browser-matrix id :boundary/browser-adoption (matrix-observation/outcome id) facts)))
-      (shutdown-agents)
-      (System/exit (if (and (pos? (:test @counts)) (pos? (:pass @counts))
-                            (zero? (+ (:fail @counts) (:error @counts)))
-                            (or (nil? report) matched?)) 0 1)))))
+      {:report report :facts facts :matched? (boolean matched?)
+       :passed? (and (pos? (:test @counts)) (pos? (:pass @counts))
+                     (zero? (+ (:fail @counts) (:error @counts)))
+                     (or (nil? report) matched?))})))
+
+(defn -main [& [artifact-path mode]]
+  (let [{:keys [report facts matched? passed?]} (run-observation! artifact-path mode)]
+    (when report (prn (assoc report :control-observations-matched? matched?)))
+    (when matched?
+      (doseq [id matrix-observation/control-ids]
+        (controls/emit! :claim-job/browser-matrix id :boundary/browser-adoption (matrix-observation/outcome id) facts)))
+    (shutdown-agents)
+    (System/exit (if passed? 0 1))))

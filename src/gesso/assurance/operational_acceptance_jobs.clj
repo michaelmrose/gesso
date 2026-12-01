@@ -7,11 +7,12 @@
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.operational-inventory :as operational]
             [gesso.assurance.operational-portable-rules :as portable]
+            [gesso.assurance.operational-browser-inventory :as browser]
             [gesso.assurance.subject :as subject]))
 
 (def required-job-ids
   #{:operational-job/claim-orders :operational-job/claim-acquisition
-    :operational-job/reservation-installed :operational-job/portable-rules})
+    :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser})
 
 ;; Explicit relevance, not a coverage proof. In particular, a job's successful
 ;; report cannot establish a capability outside its selected observation contract.
@@ -33,7 +34,9 @@
     :selected "Both committed and aborted competing orders and exact command replays."
     :remaining #{:response-loss :restart :conflicting-replay :revoked-recovery}}
    :operational/browser
-   {:jobs #{} :remaining #{:actual-browser-adoption :continuity :obsolete-effect-refusal :reload-recovery}}
+   {:jobs #{browser/job-id}
+    :selected "Selected actual Chromium competition, wrong-target refusal and stable reader shell after explicit refresh."
+    :remaining #{:pending-command :full-continuity :obsolete-effect-refusal :reload-recovery :reservation-browser}}
    :operational/live
    {:jobs #{:operational-job/claim-acquisition :operational-job/reservation-installed}
     :selected "Authorized SSE and progression-aware fragment observations and reader denials."
@@ -116,7 +119,12 @@
                              [reservation-app :stream-route reservation-fragment]}
         reservation-common (assoc common :source-fingerprint (:source-fingerprint reservation-source)
                                   :observer-premise :trusted-same-host-sample)
-        jobs {portable/job-id
+        jobs {browser/job-id
+              {:namespace "gesso.assurance.operational-claim-browser-job"
+               :lane :chromium :artifact :fresh-advanced :entry :main
+               :command ["clojure" "-M:dev:outbox-browser" "-m" "gesso.assurance.operational-claim-browser-job"]
+               :reports {:browser (browser/required-report)}}
+              portable/job-id
               {:namespace "gesso.assurance.operational-portable-rule-job"
                :lane :node :artifact :fresh-node :entry :main
                :command ["clojure" "-M:dev:portable-rule-job" "-m" "gesso.assurance.operational-portable-rule-job"]

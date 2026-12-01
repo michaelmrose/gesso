@@ -2,6 +2,8 @@
   (:require [clojure.test :as t :refer [deftest is]]
             [gesso.assurance.example.claim-browser-observation :as observation]
             [gesso.assurance.example.claim-browser-matrix-observation :as matrix]
+            [gesso.assurance.operational-browser-inventory :as operational]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.example.claim-command-observation :as command]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-controls :as controls]
@@ -131,6 +133,28 @@
         (is (zero? (+ (:fail @counts) (:error @counts))))
         (is (command/race-matches? (:binding r) @race))
         (is (matrix/matches? (:binding r) facts))
+        ;; Synthetic browser facts exercise only the comparison, not the fresh
+        ;; build or Chromium premise of the explicit job.
+        (let [sample {:passed? true :matched? true
+                      :report (observation/matrix-report (:matrix facts) @counts)
+                      :facts facts}
+              compared (operational/compare! receipt receipt sample)]
+          (is (= (operational/required-report) (dissoc compared :artifact :counts)))
+          (is (= #{operational/job-id} (:matched-jobs (jobs/review! {operational/job-id {:browser compared}}))))
+          (is (= :not-established (:full-continuity compared)))
+          (doseq [bad [(assoc sample :passed? false)
+                       (assoc sample :matched? false)
+                       (assoc-in sample [:report :status] :incomplete)
+                       (update-in sample [:report :completed] pop)
+                       (assoc-in sample [:facts :reader :stable-refresh?] false)
+                       (assoc-in sample [:facts :startup :receipt :artifact :digest] "foreign")]]
+            (is (thrown? clojure.lang.ExceptionInfo (operational/compare! receipt receipt bad))))
+          (is (thrown? clojure.lang.ExceptionInfo (operational/compare! receipt nil sample)))
+          (doseq [bad [(assoc compared :host :jvm)
+                       (assoc compared :compilation :recorded-fixture)
+                       (assoc compared :boundaries [])
+                       (assoc compared :wrong-target :unobserved)]]
+            (is (= #{operational/job-id} (:mismatched-jobs (jobs/review! {operational/job-id {:browser bad}}))))))
         (is (= [:passed :passed :passed] (statuses rows 0)))
         (is (= 21 (count (:required-gates (evaluate rows 0)))))
         (is (= :blocked (:status (evaluate rows 0))))
