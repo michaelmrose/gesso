@@ -118,6 +118,84 @@
                        :missing-replacements missing :unexpected-replacements unexpected
                        :mismatched-replacements mismatched :mismatched-literals literals})))))
 
+;; These fixed selected predicates have only total scalar comparisons over
+;; required bindings. Compare the reviewed grouping and field/value pairing,
+;; not incidental order within their AND/OR groups. This is NOT a generic
+;; rewrite or equivalence rule: order matters for optional-reader guards.
+(defn- group [operator children]
+  [operator (frequencies children)])
+
+(defn- comparison [operator field value]
+  [operator [:read field] [:literal value]])
+
+(defn- conjunction [field-values]
+  (group :and (map (fn [[field value]] (comparison := field value)) field-values)))
+
+(def ^:private selected-open-state
+  {:request/status :open :request/revision 0 :assignment/helper nil
+   :journal/one nil :journal/two nil})
+
+(defn- winner-predicate [helper own other]
+  (group :and [(conjunction {:request/status :claimed :request/revision 1
+                            :assignment/helper helper own :accepted})
+               (group :or [(comparison := other nil)
+                           (comparison := other :rejected)])]))
+
+(defn- claim-guard-predicates []
+  (into {}
+        (for [[helper slot member] [["helper-1" :journal/one :membership/one]
+                                    ["helper-2" :journal/two :membership/two]]
+              [alternative predicate]
+              [["accept" (conjunction {:request/status :open :request/revision 0
+                                        :assignment/helper nil slot nil member true})]
+               ["refuse" (conjunction {:request/status :claimed :request/revision 1 slot nil})]
+               ["replay-accepted" (comparison := slot :accepted)]
+               ["replay-rejected" (comparison := slot :rejected)]]]
+          [[:guards (keyword (str "fixture.claim." helper) alternative)] predicate])))
+
+(def ^:private required-predicates
+  (let [revision (comparison :>= :request/revision 0)
+        status (comparison :in :slot/status #{:available :reserved})
+        nonnegative (comparison :>= :slot/active-claims 0)
+        capacity (comparison :<= :slot/active-claims 1)]
+    {:example/two-helper-claim
+     (merge {[:initial-condition] (group :and [(conjunction selected-open-state) revision])
+             [:invariants :claim/ownership-and-journal]
+             (group :or [(conjunction selected-open-state)
+                         (winner-predicate "helper-1" :journal/one :journal/two)
+                         (winner-predicate "helper-2" :journal/two :journal/one)])
+             [:invariants :claim/nonnegative-revision] revision}
+            (claim-guard-predicates))
+     :example/reservation
+     {[:initial-condition] (group :and [status nonnegative capacity])
+      [:invariants :slot/status-domain] status
+      [:invariants :slot/nonnegative-claims] nonnegative
+      [:invariants :slot/at-most-one-claim] capacity
+      [:guards :slot/reserve] (comparison := :slot/status :available)
+      [:guards :slot/release] (comparison := :slot/status :reserved)}}))
+
+(defn- predicate-shape [nodes path]
+  (let [{:keys [operator operand arity]} (get nodes path)]
+    (if (#{:read :literal} operator)
+      [operator operand]
+      (let [children (mapv #(predicate-shape nodes (conj path %)) (range 1 (inc arity)))]
+        (if (#{:and :or} operator)
+          (group operator children)
+          (into [operator] children))))))
+
+(defn- require-predicate-structure! [application sites]
+  ;; Earlier identity/reader checks establish the exact site set. The generic
+  ;; inventory retains every original path; only this selected comparison
+  ;; projects the commutative group shape, retaining nesting and multiplicity.
+  (let [mismatched (into {} (for [[site expected] (get required-predicates application)
+                                  :let [actual (predicate-shape (get sites site) [])]
+                                  :when (not= expected actual)]
+                              [site {:expected expected :actual actual}]))]
+    (when (seq mismatched)
+      (throw (ex-info "Original selected predicate structure is mismatched."
+                      {:error/type ::predicate-structure-mismatch :application application
+                       :mismatched-predicates mismatched})))))
+
 (defn require-original-rules!
   "At source preparation, require the independently named initial predicate
    and invariant identities, then recheck the original catalog. The existing
@@ -141,4 +219,5 @@
     (let [{:keys [catalog-report sites]} (use-sites/describe-operation-set! catalog)]
       (require-reader-uses! application sites)
       (require-value-uses! application sites)
+      (require-predicate-structure! application sites)
       catalog-report)))

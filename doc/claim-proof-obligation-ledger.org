@@ -18253,3 +18253,39 @@ O+Q packets and 39 general CLM-R2 conditions remain open. Next: strengthen
 independent operator/operand requirements, including Claim predicate values
 and enclosing connective roles; connect the framework vocabulary to original
 checked rule/type/evaluation use sites rather than duplicate model policy.
+
+* v3139 — retain selected predicate grouping and value bindings
+
+Continue O packet 01 on exact v3138 tree
+fa6b441ff95ff20c4e728846bc4578a4197c6661. Seven well-typed source
+mutations reached the shared authoring sentinel on v3138: negative
+revision bound, altered ownership root and nested journal connectives,
+swapped journal literals preserving counts, disjunctive acceptance guard,
+disjunctive Reservation initialization, and negated capacity predicate.
+The baseline regression returned 4 tests / 119 assertions, 15 expected
+failures, zero errors. Retain independently reviewed comparison pairs and
+nested connective groups for the selected predicates, reusing the original
+validated use-site inventory. Compare AND/OR child multiplicities without
+requiring incidental order only in these fixed total predicate groups;
+retain ordered operands for other operators. This is not generic Boolean
+normalization, nor a new downstream rule language or evaluator. The prior
+identity, reader and value diagnostics remain. All seven mutations now
+refuse before shared authoring, and both selected catalogs accept reordered
+initial conjunctions. Original positive preparation controls remain.
+
+Cross the actual syntax, type and evaluation boundaries with independently
+specified finite witnesses for all fourteen supported rule operators.
+Retain the original expression and non-authority classifications. This is
+operator witness coverage, not universal soundness or a census of all
+framework use sites. OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath
+plus integration: original-rule-requirements-test, claim-requirements-test,
+reservation-assembly-test, shared-authoring-test, operational-source-inventory-test,
+rule-use-sites-test, rule-test, rule-type-test and rule-eval-test:
+82 tests / 2232 assertions, zero failures/errors, exit 0. Earlier invocations
+were interrupted by the tool timeout; the completed run supersedes them.
+No fresh physical host, browser, managed or full-suite qualification.
+No new proof, accepted premise or release authority. All 32 O+Q packets
+and 39 general CLM-R2 conditions remain open. Next: continue packet 01 at
+the reusable framework boundary, joining independent required operator/use
+identities to rule-bearing construction sites and rejecting missing use-site
+coverage; avoid further duplicating selected business policy.

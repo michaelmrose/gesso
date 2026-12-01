@@ -156,3 +156,59 @@
               (is (= ::original/value-use-site-mismatch (:error/type err)))
               (is (contains? (get err diagnostic) site)))))))
     (is (empty? @calls))))
+
+(deftest selected-predicate-structure-retains-value-bindings-and-connectives
+  (let [claim-source (model/model-source)
+        catalog (:catalog claim-source)
+        reserve-catalog (pilot/reservation-catalog)
+        ownership [:invariants :claim/ownership-and-journal]
+        revision [:invariants :claim/nonnegative-revision]
+        accept-id :fixture.claim.helper-1/accept
+        accept-index (first (keep-indexed #(when (= accept-id (:id %2)) %1) (:operations catalog)))
+        guard [:operations accept-index :construction :guard :expression]
+        ;; Swapping journal literals preserves both reader and literal counts.
+        swap-journal-values (fn [expr]
+                              (let [a (get-in expr [2 1 4 2])
+                                    b (get-in expr [2 2 1 2])]
+                                (-> expr (assoc-in [2 1 4 2] b)
+                                    (assoc-in [2 2 1 2] a))))
+        cases [[:claim (assoc-in catalog (conj revision :expression 2) [:literal -1]) revision]
+               [:claim (assoc-in catalog (conj ownership :expression 0) :and) ownership]
+               [:claim (assoc-in catalog (conj ownership :expression 2 2 0) :and) ownership]
+               [:claim (update-in catalog (conj ownership :expression) swap-journal-values) ownership]
+               [:claim (assoc-in catalog (conj guard 0) :or) [:guards accept-id]]
+               [:reservation (assoc-in reserve-catalog [:initial-condition :expression 0] :or) [:initial-condition]]
+               [:reservation (update-in reserve-catalog [:invariants :slot/at-most-one-claim :expression]
+                                        #(vector :not %)) [:invariants :slot/at-most-one-claim]]]
+        calls (atom [])
+        sentinel (fn [& _] (swap! calls conj :unexpected)
+                   (throw (ex-info "Reached shared authoring" {:error/type :test/reached-authoring})))
+        common {:principal-fn (constantly fixture/trusted-principal)}
+        claim-input (merge common {:executor sentinel :may-read? (constantly true)
+                                  :may-claim? (constantly true) :csrf-for (constantly "token")})
+        reserve-input (merge common {:executors {:slot/reserve sentinel :slot/release sentinel}
+                                    :authorized? (constantly true) :query sentinel :render sentinel})]
+    (doseq [[app bad site] cases]
+      (is (= (:declared-operation-ids bad)
+             (:declared-operation-ids (operation-set/check-operation-set! bad))))
+      (let [[source-var source prepare] (case app
+                                         :claim [#'model/model-source (assoc claim-source :catalog bad) #(claim/prepare-backbone! claim-input)]
+                                         :reservation [#'pilot/reservation-catalog bad #(reservation/prepare-backbone! reserve-input)])]
+        (with-redefs-fn {source-var (constantly source)
+                         #'authoring/prepare-backbone! sentinel}
+          (fn []
+            (let [err (fixture/error-data prepare)]
+              (is (= ::original/predicate-structure-mismatch (:error/type err)))
+              (is (contains? (:mismatched-predicates err) site)))))))
+    (is (empty? @calls))))
+
+(deftest selected-total-conjunctions-do-not-require-incidental-source-order
+  ;; Only the fixed reviewed total predicate groups allow this projection;
+  ;; the generic rule-use-sites inventory still preserves original order.
+  (doseq [[app catalog] [[:example/two-helper-claim (:catalog (model/model-source))]
+                         [:example/reservation (pilot/reservation-catalog)]]]
+    (let [reordered (update-in catalog [:initial-condition :expression]
+                               #(into [(first %)] (reverse (rest %))))]
+      (is (not= (:initial-condition catalog) (:initial-condition reordered)))
+      (is (= (:declared-operation-ids reordered)
+             (:declared-operation-ids (original/require-original-rules! app reordered)))))))

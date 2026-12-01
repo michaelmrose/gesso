@@ -1,6 +1,8 @@
 (ns gesso.assurance.rule-use-sites-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.rule-use-sites :as sites]
+            [gesso.assurance.rule-type :as rule-type]
+            [gesso.assurance.rule-eval :as rule-eval]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.live.application-preflight.fixture :as fixture]))
 
@@ -63,3 +65,36 @@
     (is (= #{} (get-in result [:frames :slot/reserve])))
     (is (= #{:slot/audit-tag} (get-in result [:frames :slot/release])))
     (is (= :none (:authority result)))))
+
+
+(deftest supported-operator-witnesses-cross-original-checking-boundaries
+  ;; Each operator is required independently here. Each witness retains its
+  ;; original path and exercises the actual typed/evaluated rule, not a mock
+  ;; interpreter. Finite witness coverage is not universal semantic soundness.
+  (let [x :field/x
+        cases [[:literal [:literal true] {} {} true]
+               [:read [:read x] {x {:type :boolean}} {x false} false]
+               [:present [:present [:read x]] {x {:type :integer :optional? true}} {} false]
+               [:not [:not [:literal false]] {} {} true]
+               [:and [:and [:literal true] [:literal false]] {} {} false]
+               [:or [:or [:literal false] [:literal true]] {} {} true]
+               [:= [:= [:read x] [:literal 2]] {x {:type :integer}} {x 2} true]
+               [:not= [:not= [:literal 2] [:literal 2]] {} {} false]
+               [:< [:< [:literal 1] [:literal 2]] {} {} true]
+               [:<= [:<= [:literal 2] [:literal 1]] {} {} false]
+               [:> [:> [:literal 2] [:literal 1]] {} {} true]
+               [:>= [:>= [:literal 1] [:literal 2]] {} {} false]
+               [:in [:in [:literal :a] [:literal #{:b :c}]] {} {} false]
+               [:implies [:implies [:literal true] [:literal false]] {} {} false]]]
+    (is (= #{:literal :read :present :not :and :or := :not= :< :<= :> :>= :in :implies}
+           (set (map first cases))))
+    (doseq [[operator expression types bindings expected] cases]
+      (let [source {:readers (set (keys types)) :expression expression}
+            inventory (sites/describe-rule! source)
+            typed (rule-type/check-rule-type! source types)
+            evaluated (rule-eval/evaluate-rule! source types bindings)]
+        (is (= operator (get-in inventory [:sites [] :operator])))
+        (is (= expression (:expression typed) (:expression evaluated)))
+        (is (= :boolean (:result-type typed)))
+        (is (= expected (:value evaluated)))
+        (is (= :none (:authority inventory) (:authority typed) (:authority evaluated)))))))
