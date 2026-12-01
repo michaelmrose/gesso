@@ -67,3 +67,46 @@
         ;; Restore the original rules and execute the real preparation path.
         (is (backbone/operation-acquisition-assembly? (:backbone (prepare))))))
     (is (empty? @calls))))
+
+(deftest original-reader-use-sites-cannot-disappear-before-preparation
+  (let [claim-source (model/model-source)
+        claim-catalog (:catalog claim-source)
+        reserve-catalog (pilot/reservation-catalog)
+        calls (atom [])
+        sentinel (fn [& _] (swap! calls conj :authoring-reached)
+                   (throw (ex-info "Reached shared authoring" {:error/type :test/reached-authoring})))
+        common {:principal-fn (constantly fixture/trusted-principal)}
+        claim-input (merge common {:executor sentinel :may-read? (constantly true)
+                                  :may-claim? (constantly true) :csrf-for (constantly "token")})
+        reserve-input (merge common {:executors {:slot/reserve sentinel :slot/release sentinel}
+                                    :authorized? (constantly true) :query sentinel :render sentinel})
+        ownership [:invariants :claim/ownership-and-journal]
+        capacity [:invariants :slot/at-most-one-claim]
+        accept-id :fixture.claim.helper-1/accept
+        accept-index (first (keep-indexed #(when (= accept-id (:id %2)) %1) (:operations claim-catalog)))
+        guard-path [:operations accept-index :construction :guard]
+        cases [[:claim (update-in claim-catalog (conj ownership :expression 2 2)
+                                  #(nth % 1)) ownership]
+               [:claim (-> claim-catalog
+                           (update-in (conj guard-path :readers) disj :membership/one)
+                           (update-in (conj guard-path :expression)
+                                      #(into [:and] (remove (fn [expr] (= [:read :membership/one] (second expr))) (rest %))))
+                           (update-in [:operations accept-index :construction :reads] disj :membership/one))
+                [:guards accept-id]]
+               [:reservation (update-in reserve-catalog [:initial-condition :expression] pop) [:initial-condition]]
+               [:reservation (assoc-in reserve-catalog (conj capacity :expression) [:>= [:read :slot/active-claims] [:literal 1]]) capacity]
+               [:reservation (assoc-in reserve-catalog (conj capacity :expression) [:>= [:literal 1] [:read :slot/active-claims]]) capacity]]]
+    (doseq [[app bad path] cases]
+      ;; The old identity and typed catalog checks accept these declarations.
+      (is (= (:declared-operation-ids bad)
+             (:declared-operation-ids (operation-set/check-operation-set! bad))))
+      (let [[source-var source prepare] (case app
+                                         :claim [#'model/model-source (assoc claim-source :catalog bad) #(claim/prepare-backbone! claim-input)]
+                                         :reservation [#'pilot/reservation-catalog bad #(reservation/prepare-backbone! reserve-input)])]
+        (with-redefs-fn {source-var (constantly source)
+                         #'authoring/prepare-backbone! sentinel}
+          (fn []
+            (let [err (fixture/error-data prepare)]
+              (is (= ::original/rule-use-site-mismatch (:error/type err)))
+              (is (contains? (:mismatched-use-sites err) path)))))))
+    (is (empty? @calls))))

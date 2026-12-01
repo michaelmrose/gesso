@@ -3,6 +3,8 @@
             [gesso.assurance.example.claim-model :as claim]
             [gesso.assurance.example.claim-requirements :as claim-requirements]
             [gesso.assurance.example.reservation-assembly :as reservation]
+            [gesso.assurance.example.original-rule-requirements :as original-rules]
+            [gesso.assurance.proof.operation-set :as operation-set]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.live.application-preflight :as application]
             [gesso.live.application-preflight.fixture :as fixture]
@@ -53,18 +55,24 @@
         incomplete (update input :executors dissoc :slot/release)
         original (reservation/describe!)
         error (fixture/error-data #(reservation/prepare-backbone! incomplete))
-        ;; A fully consistent smaller product, built using the same public
-        ;; preparation path but a deliberately reduced source. Restore the
-        ;; original source before comparing, as at the selected app boundary.
+        ;; A fully consistent smaller product must now be refused at the
+        ;; selected source boundary. Fault-inject the older catalog-only
+        ;; check to construct the adversarial product for the downstream
+        ;; coverage control; restore the real checks before comparing.
         reduced (-> (:catalog original)
                     (update :declared-operation-ids disj :slot/release)
                     (update :operations #(filterv (fn [entry] (= :slot/reserve (:id entry))) %)))
-        smaller (with-redefs [pilot/reservation-catalog (constantly reduced)]
+        source-error (with-redefs [pilot/reservation-catalog (constantly reduced)]
+                       (fixture/error-data #(reservation/prepare-backbone! incomplete)))
+        smaller (with-redefs [pilot/reservation-catalog (constantly reduced)
+                              original-rules/require-original-rules! (fn [_ catalog] (operation-set/check-operation-set! catalog))]
                   (get-in (reservation/prepare-backbone! incomplete)
                           [:backbone :execution-assembly]))
         report (reservation/compare-prepared! smaller)]
     (is (= ::reservation/invalid-preparation (:error/type error)))
     (is (= #{:slot/release} (:missing error)))
+    (is (= ::original-rules/rule-use-site-mismatch (:error/type source-error)))
+    (is (= #{[:guards :slot/release]} (:missing-use-sites source-error)))
     (is (execution/execution-assembly? smaller))
     (is (= #{:slot/reserve :slot/release} (:operation-ids report)))
     (is (= (:source-fingerprint original) (:source-fingerprint report)))

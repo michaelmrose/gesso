@@ -3,6 +3,8 @@
             [gesso.assurance.operational-source-inventory :as inventory]
             [gesso.assurance.example.claim-boot :as claim]
             [gesso.assurance.example.reservation-assembly :as reservation]
+            [gesso.assurance.example.original-rule-requirements :as original-rules]
+            [gesso.assurance.proof.operation-set :as operation-set]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.live.application-preflight.fixture :as fixture]))
 
@@ -72,7 +74,12 @@
         full (:backbone (reservation/prepare-backbone! (reservation-inputs #{:slot/reserve :slot/release} calls)))
         reduced (-> catalog (update :declared-operation-ids disj :slot/release)
                     (update :operations #(filterv (fn [entry] (= :slot/reserve (:id entry))) %)))
-        smaller (with-redefs [pilot/reservation-catalog (constantly reduced)]
+        source-error (with-redefs [pilot/reservation-catalog (constantly reduced)]
+                       (fixture/error-data #(reservation/prepare-backbone! (reservation-inputs #{:slot/reserve} calls))))
+        ;; Deliberate source-gate fault injection, only for the independent
+        ;; route comparison control. The real selected preparation refuses.
+        smaller (with-redefs [pilot/reservation-catalog (constantly reduced)
+                              original-rules/require-original-rules! (fn [_ catalog] (operation-set/check-operation-set! catalog))]
                   (:backbone (reservation/prepare-backbone! (reservation-inputs #{:slot/reserve} calls))))
         wrong (with-redefs [reservation/surface (assoc reservation/surface :fragment-route "/wrong-fragment")]
                 (:backbone (reservation/prepare-backbone! (reservation-inputs #{:slot/reserve :slot/release} calls))))
@@ -86,6 +93,8 @@
       (is (= :not-established (:physical-coverage r))))
     (is (= 3 (count (:required-routes claim-report))))
     (is (= 4 (count (:required-routes reservation-report))))
+    (is (= ::original-rules/rule-use-site-mismatch (:error/type source-error)))
+    (is (= #{[:guards :slot/release]} (:missing-use-sites source-error)))
     (is (= :current (:prepared-assembly missing)))
     (is (= #{[reservation-id :command-route :slot/release]} (:missing missing)))
     (is (= :incomplete-or-mismatched (:status missing)))

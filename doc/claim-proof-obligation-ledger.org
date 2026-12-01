@@ -18177,3 +18177,41 @@ authority. A well-typed weakened predicate under the same identity is not
 excluded by this floor alone. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next: continue packet 01 with independent supported
 rule/operand use-site obligations and targeted omission controls.
+
+* v3137 — retain selected rule reader operand uses
+
+Continue O packet 01 on exact v3136 tree
+1714295d1fbdbb82683c80688f5bc239225aeb1d. Independently enumerate
+reader occurrences for the selected initial predicates, five invariants and
+ten operation guards. Each occurrence retains the reader, immediate parent
+operator and operand position; multiplicities retain repeated reads lost
+without changing the declaration's reader set. Inspect the original syntax
+only after existing catalog validation. Reject missing, unexpected and
+mismatched sites at the existing preparation boundary, without adding a
+second evaluator or deriving the required inventory from the candidate.
+
+Before the change, five typed mutations reached the shared authoring
+sentinel: repeated Claim journal use removed, accept membership guard
+removed, Reservation initial capacity conjunct removed, capacity comparison
+changed, and its operand roles changed. The new regression reproduced all
+five (2 tests / 78 assertions, 11 expected failures, zero errors on v3136).
+All five now refuse before shared authoring. Coordinated removal of the
+Reservation release operation also refuses. Two older smaller-product
+controls initially errored because they used the newly guarded path; retain
+their independent downstream comparisons with explicitly scoped catalog-only
+fault injection and assert that normal source preparation refuses first.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+original-rule-requirements-test, claim-requirements-test,
+reservation-assembly-test, shared-authoring-test and
+operational-source-inventory-test: 14 tests / 271 assertions, zero
+failures/errors, exit 0. Restore original source and real selected backbone
+preparation. No fresh browser, physical host, managed or full-suite run.
+Selected reader occurrence inventory only; not predicate equivalence,
+literal value or Boolean connective completeness, an exhaustive framework
+rule/operator/assignment use-site census, or physical correspondence.
+Changing a comparison's literal or an enclosing connective can still pass
+this inventory. No proof or release authority. All 32 O+Q packets and 39
+general CLM-R2 conditions remain open. Next: advance the independent
+framework rule/operator and operand obligations beyond this selected floor,
+with explicit literal/assignment and omitted use-site controls.
