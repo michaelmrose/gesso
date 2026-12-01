@@ -16881,3 +16881,34 @@ qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open; no closure credit. Next: exercise Reservation's actual SSE and
 progression-aware fragment acquisition, including authorized and denied
 reader paths and both Reserve and Release publication observations.
+
+* v3099 — correlate Reservation publication and acquisition observations
+
+Extend the installed Reservation HTTP lifecycle with one authenticated
+reader SSE connection spanning Reserve and Release. For each confirmed
+operation, receive its actual publication, compare the source-declared
+topic and slot scope, and request the original fragment with the received
+progression. Match the original typed transition, committed settlement,
+request-local minimum, authoritative XTDB basis and exact reader HTML.
+Both operations are required for positive route coverage. A separately
+revoked session is denied both routes without an observed subscription
+or fragment query. Missing or duplicate publications, wrong scope,
+missing progression, absent reads, wrong target and changed denial
+observations retain deficits. Negative comparison controls alter captured
+observations rather than physical provider state. These are trusted
+serial same-host observations, not authenticated evidence, browser
+adoption, generation correspondence, universal refinement or authority.
+
+Remote parent v3098 db0940748e0483a18747534d66fd378fd090c3ad, indexed
+parent tree a20bf9b1ec1ea729053875a27d214fc46f246975 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis. Initial run had five
+failed assertions from comparing an attribute-free XML span to an empty
+attribute map instead of nil. Corrected the comparison and removed the
+debug output. Final Cognitect reservation-installed-test,
+reservation-transition-test and reservation-assembly-test: 6 tests / 200
+assertions, zero failures/errors, exit 0. Actual XTDB/JDK HTTP and SSE with
+recorded browser fixture artifact. No fresh browser build, Chromium,
+managed Shard, full-suite or exact-alias qualification. All 32 O+Q packets
+and 39 general CLM-R2 conditions remain open; no closure credit. Next:
+add Reservation's installed writer and acquisition observations to the
+selected Operational job requirements and run-bound report collection.

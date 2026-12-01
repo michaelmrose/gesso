@@ -1,6 +1,7 @@
 (ns gesso.assurance.example.reservation-installed-test
   "Selected installed HTTP/XTDB lifecycle; no browser execution or certificate."
   (:require [clojure.edn :as edn]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [clojure.xml :as xml]
             [gesso.assurance.example.physical-single-node-proving :as physical]
@@ -10,6 +11,11 @@
             [gesso.assurance.example.reservation-transition :as transition]
             [gesso.assurance.operational-installation-inventory :as inventory]
             [gesso.assurance.operational-reservation-writer-inventory :as writers]
+            [gesso.assurance.operational-reservation-acquisition-inventory :as acquisition]
+            [gesso.live.core :as live]
+            [gesso.live.source :as live-source]
+            [gesso.live.progression :as progression]
+            [gesso.live.progression.http :as progression-http]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.application-dependency :as dependency]
@@ -21,7 +27,7 @@
             [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.ui :as ui]
             [ring.util.codec :as codec])
-  (:import [java.io ByteArrayInputStream]
+  (:import [java.io ByteArrayInputStream BufferedReader InputStreamReader]
            [java.net URI]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
            [java.nio.charset StandardCharsets]
@@ -49,14 +55,32 @@
          {:path path :before before :after after :commit-status (:commit/status result)
           :intents (get result :outbox/intents [])}))
 
+(defn- reader-response [response credential principal]
+  (let [request (.request response)]
+    {:method (.method request) :path (.getPath (.uri request)) :query (.getRawQuery (.uri request))
+     :principal (when (= (:cookie credential) (.orElse (.firstValue (.headers request) "cookie") nil)) principal)
+     :status (.statusCode response)
+     :content-type (.orElse (.firstValue (.headers response) "content-type") "")
+     :cache-control (.orElse (.firstValue (.headers response) "cache-control") "")
+     :progression-header (.orElse (.firstValue (.headers request) progression-http/request-header-name) nil)}))
+
+(defn- next-publication! [^BufferedReader input]
+  (loop []
+    (when-let [line (.readLine input)]
+      (if (= "event: live-update" line)
+        (let [data (.readLine input)]
+          (when (and data (str/starts-with? data "data: ")) (edn/read-string (subs data 6))))
+        (recur)))))
+
 (deftest installed-reserve-release-preserves-original-frame
   (session/with-session-authority!
    #{:actor/writer :actor/reader}
-   (fn [{:keys [source issue!]}]
+   (fn [{:keys [source issue! revoke!]}]
      (fixture/with-temp-dir
       (fn [dir]
-        (let [slot "s1" calls (atom []) refusals (atom []) caps (atom nil) samples (atom [])
+        (let [slot "s1" calls (atom []) refusals (atom []) caps (atom nil) samples (atom []) reads (atom []) publications (atom [])
               writer (issue! :actor/writer) reader (issue! :actor/reader)
+              revoked (issue! :actor/reader) _ (revoke! (:session-id revoked))
               original (reservation/describe!)
               catalog (:catalog original)
               graph (dependency/build-application-dependency-graph! catalog)
@@ -94,8 +118,9 @@
               inputs {:executors (into {} (map (fn [op] [op (executor op)])) (:operation-ids original))
                       :principal-fn #(when (allowed? %) (identity/principal "actor/writer"))
                       :authorized? (fn [ctx id] (and (= slot id) (contains? #{:actor/writer :actor/reader} (who ctx))))
-                      :query (fn [ctx id] (let [principal (who ctx)]
-                                            (assoc (read-slot! ctx id) :slot-id id
+                      :query (fn [ctx id] (let [principal (who ctx) result (read-slot! ctx id)]
+                                            (swap! reads conj {:minimum (live/progression ctx) :result result})
+                                            (assoc result :slot-id id
                                                    :csrf ((:browser-csrf-token! source) ctx principal)
                                                    :permitted-operations (if (= :actor/writer principal)
                                                                            (:operation-ids original) #{}))))
@@ -167,6 +192,16 @@
                         (when body (.header b "content-type" "application/x-www-form-urlencoded")
                               (.POST b (HttpRequest$BodyPublishers/ofString body)))
                         (.send client (.build b) (HttpResponse$BodyHandlers/ofString))))
+              reader-get! (fn [credential path requirement handler]
+                            (let [b (-> (HttpRequest/newBuilder (URI/create (str base path)))
+                                        (.timeout (Duration/ofSeconds 15))
+                                        (.header "cookie" (:cookie credential)))
+                                  header (progression-http/encode-request-progression requirement)]
+                              (when header (.header b progression-http/request-header-name header))
+                              (.send client (.build b) handler)))
+              stream-path (str (get-in original [:surface :stream-route]) "?scope=s1")
+              fragment-path (str (get-in original [:surface :fragment-route]) "?scope=s1")
+              subscriptions #(:subscription-count (live-source/stats (:source (:gesso.live/system system))))
               fragment! #(send! % (str (get-in original [:surface :fragment-route]) "?scope=s1") nil)
               command! (fn [op suffix basis]
                          (protocol/command {:command-id (identity/command-id (str "installed-" suffix))
@@ -210,43 +245,88 @@
                 (is (= history (domain-history ctx)))
                 (is (= #{} intents (intent-ids ctx)))
                 (is (= submitted (frontier/query-options! (:xtdb/connectable ctx)))))
-              (loop [before initial ops [:slot/reserve :slot/release]]
-                (when-let [op (first ops)]
-                  (let [fragment (fragment! writer)
-                        command (command! op (name op) (:basis before))
-                        path (get-in original [:routes op :path])]
-                    (is (= 200 (.statusCode fragment)))
-                    (is (.contains (.body fragment) (str "hx-post=\"" path "\"")))
-                    ;; The reader can see the Reserved slot, but cannot submit Release
-                    ;; even when its business guard would permit the writer to do so.
-                    (when (= :slot/release op)
-                      (let [history (domain-history ctx) intents (intent-ids ctx)
-                            read-response (fragment! reader)
-                            denied (post! reader op (command! op "reader" (:basis before)))]
-                        (is (= :reserved (get-in before [:state :slot/status])))
-                        (is (= 200 (.statusCode read-response)))
-                        (is (.contains (.body read-response) "reserved"))
-                        (is (not (.contains (.body read-response) "hx-post=")))
-                        (is (= 403 (.statusCode denied)))
-                        (is (= "Command request not admitted." (.body denied)))
-                        (is (= [:slot/release :slot/reserve] @calls))
-                        (is (= [[:slot/release :operation-precondition-not-met]] @refusals))
-                        (is (= (:row before) (:row (read-slot! ctx slot))))
-                        (is (= history (domain-history ctx)))
-                        (is (= 1 (count intents)))
-                        (is (= intents (intent-ids ctx)))))
-                    (let [response (post! writer op command)
-                          settlement (settlement-of response)
-                          after (read-slot! ctx slot)]
-                      (is (= 200 (.statusCode response)))
-                      (is (= :confirmed (:resolution settlement)))
-                      (is (= (:command-id command) (:command-id settlement)))
-                      (is (= (:execution-id command) (:execution-id settlement)))
-                      (is (= (:state after) (get-in settlement [:authoritative :projection])))
-                      (is (= :matched-abstract-transition (:status (transition/require-transition! graph closure op (:state before) {} (:state after)))))
-                      (is (= (inc (get-in before [:row :revision])) (get-in after [:row :revision])))
-                      (is (= (get-in before [:row :audit-tag]) (get-in after [:row :audit-tag])))
-                      (recur after (next ops))))))
+              (let [before-sub (subscriptions)
+                    denied-stream (reader-get! revoked stream-path nil (HttpResponse$BodyHandlers/ofString))
+                    after-denial (subscriptions)
+                    stream (reader-get! reader stream-path nil (HttpResponse$BodyHandlers/ofInputStream))
+                    after-open (subscriptions)
+                    _ (reset! reads [])
+                    denied-fragment (reader-get! revoked fragment-path nil (HttpResponse$BodyHandlers/ofString))
+                    denied-reads @reads]
+                (with-open [input (BufferedReader. (InputStreamReader. (.body stream) StandardCharsets/UTF_8))]
+                  (loop [before initial ops [:slot/reserve :slot/release]]
+                    (when-let [op (first ops)]
+                      (let [fragment (fragment! writer)
+                            command (command! op (name op) (:basis before))
+                            path (get-in original [:routes op :path])]
+                        (is (= 200 (.statusCode fragment)))
+                        (is (.contains (.body fragment) (str "hx-post=\"" path "\"")))
+                        ;; The reader can see the Reserved slot, but cannot submit Release
+                        ;; even when its business guard would permit the writer to do so.
+                        (when (= :slot/release op)
+                          (let [history (domain-history ctx) intents (intent-ids ctx)
+                                read-response (fragment! reader)
+                                denied (post! reader op (command! op "reader" (:basis before)))]
+                            (is (= :reserved (get-in before [:state :slot/status])))
+                            (is (= 200 (.statusCode read-response)))
+                            (is (.contains (.body read-response) "reserved"))
+                            (is (not (.contains (.body read-response) "hx-post=")))
+                            (is (= 403 (.statusCode denied)))
+                            (is (= "Command request not admitted." (.body denied)))
+                            (is (= [:slot/release :slot/reserve] @calls))
+                            (is (= [[:slot/release :operation-precondition-not-met]] @refusals))
+                            (is (= (:row before) (:row (read-slot! ctx slot))))
+                            (is (= history (domain-history ctx)))
+                            (is (= 1 (count intents)))
+                            (is (= intents (intent-ids ctx)))))
+                        (let [response (post! writer op command)
+                              settlement (settlement-of response)
+                              after (read-slot! ctx slot)]
+                          (is (= 200 (.statusCode response)))
+                          (is (= :confirmed (:resolution settlement)))
+                          (is (= (:command-id command) (:command-id settlement)))
+                          (is (= (:execution-id command) (:execution-id settlement)))
+                          (is (= (:state after) (get-in settlement [:authoritative :projection])))
+                          (is (= :matched-abstract-transition (:status (transition/require-transition! graph closure op (:state before) {} (:state after)))))
+                          (is (= (inc (get-in before [:row :revision])) (get-in after [:row :revision])))
+                          (is (= (get-in before [:row :audit-tag]) (get-in after [:row :audit-tag])))
+                          (let [pending (future (next-publication! input))
+                                payload (deref pending 25000 ::timeout)]
+                            (when-not (map? payload)
+                              (do (.close (.body stream))
+                                  (throw (ex-info "Reservation publication missing." {:payload payload}))))
+                            (let [requirement (progression/wire->requirement (:progression payload))
+                                  _ (reset! reads [])
+                                  response (reader-get! reader fragment-path requirement (HttpResponse$BodyHandlers/ofString))
+                                  replacement (xml/parse (ByteArrayInputStream. (.getBytes (.body response) StandardCharsets/UTF_8)))]
+                              (swap! publications conj {:operation op :before (:state before) :settlement settlement
+                                                        :payload payload :reads @reads
+                                                        :fragment (assoc (reader-response response reader :reader) :replacement replacement)})))
+                          (recur after (next ops))))))
+                  (let [sample {:source-fingerprint (:source-fingerprint original) :slot slot
+                                :stream (reader-response stream reader :reader)
+                                :denied-stream (reader-response denied-stream revoked :anonymous)
+                                :denied-fragment (assoc (reader-response denied-fragment revoked :anonymous) :body (.body denied-fragment))
+                                :denied-reads denied-reads :subscriptions-before before-sub
+                                :subscriptions-after-denial after-denial :subscriptions-after after-open
+                                :publications @publications}
+                        compare! acquisition/compare-acquisition!
+                        report (compare! sample)
+                        routes #{[:example/reservation :stream-route :reservation-slot]
+                                 [:example/reservation :fragment-route :reservation-slot]}]
+                    (is (= (:operation-ids original) (:observed-publications report) (:observed-fragment-operations report)) (pr-str report))
+                    (is (= routes (:observed-dispatch report) (:observed-denials report)) (pr-str report))
+                    (is (= :not-observed (:browser-adoption report)))
+                    (is (= :none (:authority report)))
+                    (doseq [bad [(update sample :publications pop)
+                                 (assoc-in sample [:publications 0 :payload :invalidation :id] "wrong")
+                                 (update sample :publications conj (first @publications))]]
+                      (is (contains? (:unobserved-dispatch (compare! bad)) [:example/reservation :stream-route :reservation-slot])))
+                    (doseq [bad [(assoc-in sample [:publications 1 :fragment :progression-header] nil)
+                                 (assoc-in sample [:publications 1 :reads] [])
+                                 (assoc-in sample [:publications 1 :fragment :replacement :attrs :id] "wrong")]]
+                      (is (= #{:slot/release} (:missing-fragment-operations (compare! bad)))))
+                    (is (= routes (:unobserved-denials (compare! (assoc sample :denied-reads [{}] :subscriptions-after-denial 1))))))))
               (let [final (read-slot! ctx slot)]
                 (is (= (:state initial) (:state final)))
                 (is (= 2 (get-in final [:row :revision])))
