@@ -21,8 +21,13 @@
                       {:error/type ::unknown-operation :operation operation})))
     (let [built (construction/build-guarded-replacement! source)
           transition (:transition built)
-          observed (abstract/observe-transition! transition before inputs after)
-          other (independent/observe-transition! transition before inputs after)
+          observed (abstract/require-original-observation!
+                    (:subject-fingerprint built) (:transition-fingerprint built)
+                    before inputs after
+                    (abstract/observe-transition! transition before inputs after))
+          other (independent/require-original-observation!
+                 transition before inputs after
+                 (independent/observe-transition! transition before inputs after))
           checks [:guard-holds? :assignments-hold? :frame-holds? :matches?]]
       (when-not (and (= (:transition-fingerprint contract)
                        (:transition-fingerprint built) (:transition-fingerprint observed))

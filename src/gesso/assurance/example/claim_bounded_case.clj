@@ -57,9 +57,14 @@
             after (reduce-kv (fn [s field [kind value]]
                                (assoc s field (case kind :literal value :read (get before value))))
                              before (:replacements construction))
-            observed (transition/observe-transition! declaration before {} after)
-            separate (independent/observe-transition! declaration before {} after)]
-        (when-not (and (:matches? observed) (:matches? separate))
+            observed (transition/require-original-observation!
+                      (:subject-fingerprint built) (:transition-fingerprint built)
+                      before {} after
+                      (transition/observe-transition! declaration before {} after))
+            separate (independent/require-original-observation!
+                      declaration before {} after
+                      (independent/observe-transition! declaration before {} after))]
+        (when-not (and (true? (:matches? observed)) (true? (:matches? separate)))
           (throw (ex-info "Derived step does not match its original transition" {:operation id})))
         {:operation id :source-coordinate [:operations index :construction :guard]
          :catalog-fingerprint (:fingerprint (subject/describe-subject

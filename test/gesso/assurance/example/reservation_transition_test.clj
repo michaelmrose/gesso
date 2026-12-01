@@ -2,6 +2,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.assurance.example.claim-model :as claim]
             [gesso.assurance.example.reservation-transition :as reservation]
+            [gesso.assurance.proof.transition :as abstract]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.application-dependency :as dependency]
             [gesso.assurance.proof.claim-proof-binding :as claim-binding]
@@ -66,3 +68,21 @@
     (is (= :unrecognized-closure-handle (:reason (fixture/error-data #(check! graph binding)))))
     (is (= :unrecognized-closure-handle (:reason (fixture/error-data #(check! graph (:observation binding))))))
     (is (= :matched-abstract-transition (:status (check! graph closure))))))
+
+(deftest selected-reservation-requires-both-original-observations
+  (let [[graph closure] (checked-source (pilot/reservation-catalog))
+        check #(reservation/require-transition! graph closure :slot/reserve available {} reserved)
+        primary abstract/observe-transition!
+        secondary independent/observe-transition!
+        cases [[#'abstract/observe-transition!
+                (fn [d b i a] (primary d (assoc b :slot/active-claims 9) i a))]
+               [#'abstract/observe-transition!
+                (fn [d b i a] (assoc (primary d b i a) :authority :transaction))]
+               [#'independent/observe-transition!
+                (fn [d b i a] (secondary d (assoc b :slot/active-claims 9) i a))]
+               [#'independent/observe-transition!
+                (fn [d b i a] (assoc (secondary d b i a) :proof-status :proved))]]]
+    (doseq [[target substitute] cases]
+      (is (= :observation-source-mismatch
+             (:reason (with-redefs-fn {target substitute} #(fixture/error-data check))))))
+    (is (= :matched-abstract-transition (:status (check))))))

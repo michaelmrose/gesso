@@ -18575,3 +18575,32 @@ selected example consumers. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next: unify the composed witness envelope without
 weakening its captured-observer substitution defense; review selected
 example consumers for missing joins.
+
+* v3149 — require complete composed and selected witness envelopes
+
+Continue O packet 01 on exact v3148 tree
+0e3a2374aaa42cb6a3541b21d6c0f6c3f46ff8e3. Replace composition's partial
+independent observation comparison with the shared complete validator;
+retain the captured/public observer equality defense and the existing
+rejection classification. Require both original observation envelopes at
+selected Reservation screening and bounded Claim replay before accepting
+relation results. No new interpreter or selected business policy.
+
+Baseline fault injection: 3 tests / 17 assertions, 13 expected failures,
+zero errors. Five captured composition report mutations, four Reservation
+observation substitutions and four bounded Claim observation substitutions
+escaped on v3148. All now refuse. Original positive witnesses, public
+observer substitution refusal and bounded mutant counterexample replay
+remain. The first baseline invocation lacked namespace selection and hit
+an unavailable Recife dependency; scoped baseline superseded it.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+proof.preservation-composition-soundness-test,
+proof.independent-transition-semantics-test, reservation-transition-test
+and claim-bounded-case-test: 79 tests / 7702 assertions, zero failures/errors,
+exit 0. No fresh physical host, browser, managed, Recife or whole-suite
+qualification. Structural report retention is not authenticated provenance,
+interpreter soundness or universal proof. All 32 O+Q packets and 39 general
+CLM-R2 conditions remain open. Next: inspect captured observer envelopes
+at the declared-observation correspondence and typed XTDB gateway seams;
+preserve their existing upstream identity checks.

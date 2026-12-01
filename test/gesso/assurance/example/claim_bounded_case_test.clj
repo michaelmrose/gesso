@@ -2,6 +2,8 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-bounded-case :as bounded]
             [gesso.assurance.example.claim-model :as claim]
+            [gesso.assurance.proof.transition :as abstract]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.proof.finite-model-oracle :as oracle]))
 
 (deftest source-derived-guard-counterexample
@@ -58,3 +60,25 @@
       (is (thrown? clojure.lang.ExceptionInfo (bounded/replay-paths! mutant [[] p])))
       (is (thrown? clojure.lang.ExceptionInfo (bounded/replay-paths! mutant [[] [(first p)]])))
       (is (thrown? clojure.lang.ExceptionInfo (bounded/replay-paths! mutant [[(first p)] p]))))))
+
+(deftest bounded-replay-requires-both-original-observations
+  (let [source (bounded/source :original)
+        index ((zipmap (bounded/operation-ids source) (range))
+               (claim/alternative-id "helper-1" :accept))
+        check #(bounded/replay! source [index])
+        expected (check)
+        primary abstract/observe-transition!
+        secondary independent/observe-transition!
+        cases [[#'abstract/observe-transition!
+                (fn [d b i a] (assoc (primary d b i a) :authority :transaction))]
+               [#'abstract/observe-transition!
+                (fn [d b i a] (dissoc (primary d b i a) :bindings-fingerprints))]
+               [#'independent/observe-transition!
+                (fn [d b i a] (assoc (secondary d b i a) :proof-status :proved))]
+               [#'independent/observe-transition!
+                (fn [d b i a] (assoc (secondary d b i a) :before (assoc b :request/revision 9)))]]]
+    (doseq [[target substitute] cases]
+      (let [error (with-redefs-fn {target substitute}
+                    #(try (check) nil (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+        (is (= :observation-source-mismatch (:reason error)))))
+    (is (= expected (check)))))

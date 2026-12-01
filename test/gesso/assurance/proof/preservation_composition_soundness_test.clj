@@ -491,3 +491,24 @@
         (is (= truth (:after-invariant actual)))
         (is (= (>= version 0) truth))
         (is (= :checked-conditional-composition-instance (:status actual)))))))
+
+(deftest captured-observer-also-requires-complete-envelope
+  (let [genuine independent/observe-transition!
+        captured (ns-resolve 'gesso.assurance.proof.preservation-composition-soundness
+                             'captured-observer)
+        audit #(compose/audit-composed-witness! transition frame-and-literal before inputs after)
+        expected (audit)
+        cases [#(assoc % :physical-observation :established)
+               #(assoc % :runtime-enforcement :established)
+               #(update % :state-fields conj :invented/field)
+               #(assoc-in % [:state-presence :before :present-readers] #{})
+               #(assoc % :certificate :invented)]]
+    (doseq [mutate cases]
+      (let [fault (fn [& args] (mutate (apply genuine args)))
+            ;; Simulate a malformed captured implementation, not merely a
+            ;; public Var replacement (the latter has its own defense).
+            error (with-redefs-fn {captured fault #'independent/observe-transition! fault}
+                    #(failure-data audit))]
+        (is (= :independent-observation-contract-changed (:reason error)))))
+    (is (= expected (audit)))
+    (is (= :none (:authority expected)))))

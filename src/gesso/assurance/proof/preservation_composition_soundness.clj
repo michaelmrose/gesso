@@ -258,30 +258,13 @@
       (when-not (= report (independent/observe-transition!
                            declaration before inputs after))
         (reject! :substituted-transition-observation [:witness] {})))
-    (when-not (and (= independent/report-type (:type report))
-                   (= independent/semantics-version (:version report))
-                   (= declaration (:source-declaration report))
-                   (= before (:before report))
-                   (= inputs (:inputs report))
-                   (= after (:after report))
-                   (= :independent-typed-guarded-relation (:checking report))
-                   (= :prestate-guard-simultaneous-writes-exact-frame
-                      (:semantics report))
-                   (= (:writes declaration) (:writes report))
-                   (= (set/difference (set (keys (:state-types declaration)))
-                                      (:writes declaration))
-                      (:frame-fields report))
-                   (every? #(instance? Boolean (get report %))
-                           [:guard-holds? :assignments-hold?
-                            :frame-holds? :matches?])
-                   (= (:matches? report)
-                      (and (:guard-holds? report)
-                           (:assignments-hold? report)
-                           (:frame-holds? report)))
-                   (= :not-proved (:proof-status report))
-                   (= :not-admitted (:admission report))
-                   (= :none (:authority report)))
-      (reject! :independent-observation-contract-changed [:witness] {}))
+    (try
+      (independent/require-original-observation!
+       declaration before inputs after report)
+      (catch clojure.lang.ExceptionInfo e
+        (if (= :observation-source-mismatch (:reason (ex-data e)))
+          (reject! :independent-observation-contract-changed [:witness] {})
+          (throw e))))
     report))
 
 (defn audit-composed-witness!
