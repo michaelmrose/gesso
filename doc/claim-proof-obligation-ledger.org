@@ -17898,3 +17898,46 @@ source-owned-claim-retires-in-flight-response-and-hands-off-work var:
 XTDB and worker lifecycle. No fresh browser compilation or Chromium run
 in this revision; managed dispatch, deployment isolation and whole-project
 qualification remain open. No O+Q packet or general CLM-R2 condition closed.
+
+* v3128 — exercise single-node pressure and interrupted workers
+
+Declare one dispatcher thread, two queued jobs, throw-on-overflow, one
+source consumer, one unresolved put per consumer, four retained source
+errors, two SSE connections and two pending authorizations before startup.
+Hold one expansion callback and queue two real committed writes; a third
+write commits but its submission is refused at capacity two with the
+post-commit delivery failure classification. The three rows remain present.
+An unread direct source tap occupies the consumer slot; actual JDK HTTP
+returns 403 for denied and 503 for authorized subscription during pressure,
+without leaking route slots. Interrupt the real dispatcher thread, observe
+its original cause and restored interrupt flag at the error hook, and let
+both queued jobs finish. The slow tap is retired once, outstanding puts
+return to zero, authorization remains mandatory, authorized HTTP 200
+resumes, and a fresh provider read finds the overflow row. Host teardown
+leaves no dispatcher jobs, live workers, source consumers or HTTP writers.
+Fix both predicate and expansion exception wrappers to restore a direct
+InterruptedException's JVM flag before preserving the original cause.
+
+Separately seed one actual durable outbox intent and request; interrupt
+its worker inside expansion after physical lease acquisition. The failed
+worker retains the original lease and unknown source acceptance, no silent
+retry, no ack or emission. Explicit lifecycle reconciliation/redelivery
+starts a distinct worker with a fresh lease (1500 ms original, 10000 ms
+successor, max one item per cycle). The provider admits reclaim and records
+one terminal receipt; the consuming tap receives the notice and the original
+business row remains unchanged. Stop the lineage and close its source.
+These are actual finite in-process interruption and source backpressure
+witnesses, not an OS crash, physical slow socket, browser adoption, an
+exhaustive capacity census, a heap bound or sustained throughput guarantee.
+
+Exact v3127 indexed parent tree cea44da1c9e82ac1237a0633ee75a7296b7237e2.
+Supplied OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath.
+Initial pressure/invalidation run: 50 tests / 154 assertions, two failures
+in the direct interrupt-flag check after invoking the test reporter;
+corrected to capture and clear the flag before reporting. Both physical
+pressure tests passed. Final Cognitect run: resource-pressure-test,
+invalidation-test, dispatch-test, bounded-backlog-test and lifecycle-test:
+115 tests / 669 assertions, zero failures or errors, exit 0. Actual local
+JDK HTTP, XTDB, Live dispatch and worker lifecycle. Full project, Chromium,
+managed Shard, raw-provider isolation and release qualification remain open.
+No O+Q packet or general CLM-R2 condition is closed.

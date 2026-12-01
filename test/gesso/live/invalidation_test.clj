@@ -511,3 +511,19 @@
        clojure.lang.ExceptionInfo
        #"Invalid gesso.live invalidation"
        (invalidation/simple-invalidation :request nil))))
+
+(deftest interrupted-rule-callbacks-retain-thread-cancellation
+  (doseq [field [:when :expand]]
+    (let [original (InterruptedException. "rule interrupted")
+          rule (assoc {:when-topic :request :expand (fn [_ c] [c])}
+                      field (fn [& _] (throw original)))]
+      (try
+        (Thread/interrupted)
+        (let [e (try (invalidation/expand [rule] {} {:topic :request :id "r"})
+                     nil (catch clojure.lang.ExceptionInfo e e))
+              interrupted? (.isInterrupted (Thread/currentThread))]
+          ;; Observe and clear before invoking the test reporter.
+          (Thread/interrupted)
+          (is (identical? original (ex-cause e)))
+          (is interrupted?))
+        (finally (Thread/interrupted))))))

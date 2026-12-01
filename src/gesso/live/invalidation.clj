@@ -216,6 +216,8 @@
     (try
       (boolean (pred ctx change))
       (catch Exception e
+        (when (instance? InterruptedException e)
+          (.interrupt (Thread/currentThread)))
         (throw
          (ex-info "gesso.live invalidation rule predicate failed."
                   {:rule rule
@@ -266,6 +268,8 @@
   (let [output (try
                  ((:expand rule) ctx change)
                  (catch Exception e
+                   (when (instance? InterruptedException e)
+                     (.interrupt (Thread/currentThread)))
                    (throw
                     (ex-info "gesso.live invalidation rule expansion failed."
                              {:rule rule
