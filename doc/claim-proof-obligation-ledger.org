@@ -18289,3 +18289,37 @@ and 39 general CLM-R2 conditions remain open. Next: continue packet 01 at
 the reusable framework boundary, joining independent required operator/use
 identities to rule-bearing construction sites and rejecting missing use-site
 coverage; avoid further duplicating selected business policy.
+
+* v3140 — preserve original rule-bearing sites in obligation derivation
+
+Continue O packet 01 on exact v3139 tree
+e8c4d1a14ce885a66e336010fb57ae76b43bf118. Compare the independently
+required original initialization, named invariants, guard and replacement
+sites with the normalized semantic descriptions actually used by the
+shared obligation generator. Require exact reader sets, operators, ordered
+operands, values and target identities, retaining permitted integer and
+map/set representation equivalences. Refuse missing, unexpected and
+mismatched sites before generating obligations. This adds no selected
+application policy, rule language, evaluator or caller-supplied evidence.
+
+Six deliberate intermediate-report fault injections reproduce the gap:
+changed initialization bound, replaced invariant, changed guard literal,
+changed RHS, omitted assignment and extra assignment. The previous
+obligation generator accepted all six; baseline regression on v3139:
+28 tests / 510 assertions, 18 expected failures, zero errors. The revised
+generator refuses all six at their original source coordinates; unchanged
+source and equivalent integer representation remain accepted. These are
+fault-injection witnesses, not claims of spontaneous normalizer failures.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+proof.obligation-test, proof.operation-set-test, proof.transition-test,
+rule-normalize-test, rule-use-sites-test and original-rule-requirements-test:
+156 tests / 3310 assertions, zero failures/errors, exit 0. No fresh physical
+host, browser, managed or whole-suite qualification. Structural retention
+relative to original source does not establish missing business declarations,
+nominal descriptor correspondence, interpreter correctness, independent
+framework-wide use-site completeness or release authority. All 32 O+Q
+packets and 39 general CLM-R2 conditions remain open. Next: extend packet
+01 at original construction boundaries not covered by this obligation
+path, including nominal reader/type bindings and opaque contracts, with
+independent omission controls rather than more selected business policy.

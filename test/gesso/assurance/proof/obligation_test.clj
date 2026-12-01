@@ -9,6 +9,7 @@
   (:require [clojure.set :as set]
             [clojure.test :refer [deftest is testing]]
             [gesso.assurance.proof.obligation :as obligations]
+            [gesso.assurance.rule-normalize :as normalize]
             [gesso.assurance.proof.transition :as abstract]
             [gesso.assurance.transition :as construction]))
 
@@ -490,3 +491,61 @@
     (is (= [:initial-condition] (:rule-path initial-error)))
     (is (= [:initial-condition :expression] (:source-path initial-error)))
     (is (= :all-obligations-open (:status (derive! baseline))))))
+
+
+(deftest original-rule-bearing-sites-survive-obligation-derivation
+  (let [source (assoc baseline :initial-condition
+                      {:readers #{:request/version}
+                       :expression [:= [:read :request/version] [:literal 0]]})
+        describe abstract/describe-transition!
+        normalize-rule normalize/normalize-rule!
+        initial-source (:initial-condition source)
+        invariant-source (get-in source [:invariants :request/claimed-has-owner])
+        error-type :gesso.assurance.proof.obligation/invalid-obligation-source
+        cases [[:initial-condition
+                {#'normalize/normalize-rule!
+                 (fn [rule types]
+                   (cond-> (normalize-rule rule types)
+                     (= rule initial-source)
+                     (assoc-in [:semantics :expression 2] [:literal 1])))}]
+               [[:invariants :request/claimed-has-owner]
+                {#'normalize/normalize-rule!
+                 (fn [rule types]
+                   (cond-> (normalize-rule rule types)
+                     (= rule invariant-source)
+                     (assoc-in [:semantics :expression] [:literal true])))}]
+               [[:construction :guard]
+                {#'abstract/describe-transition!
+                 (fn [declaration]
+                   (assoc-in (describe declaration) [:semantics :guard :expression 2]
+                             [:literal :claimed]))}]
+               [[:construction :replacements :request/status]
+                {#'abstract/describe-transition!
+                 (fn [declaration]
+                   (assoc-in (describe declaration) [:semantics :assignments :request/status]
+                             [:literal :done]))}]
+               [[:construction :replacements :request/owner]
+                {#'abstract/describe-transition!
+                 (fn [declaration]
+                   (update-in (describe declaration) [:semantics :assignments]
+                              dissoc :request/owner))}]
+               [[:construction :replacements :request/version]
+                {#'abstract/describe-transition!
+                 (fn [declaration]
+                   (assoc-in (describe declaration) [:semantics :assignments :request/version]
+                             [:literal 1]))}]]]
+    (doseq [[site redefs] cases]
+      (testing (str site)
+        (let [error (with-redefs-fn redefs #(failure source))]
+          (is (= error-type (:error/type error)))
+          (is (= :rule-source-coverage-mismatch (:reason error)))
+          (is (contains? (set/union (:missing error) (:unexpected error) (:mismatched error))
+                         (if (keyword? site) [site] site))))))
+    ;; Normal original construction and integer canonicalization remain valid.
+    (let [report (derive! source)]
+      (is (= :none (:authority report)))
+      (is (= (:initial-condition source)
+             (select-keys (:initial-condition report) [:readers :expression])))
+      (is (= (:fingerprint report)
+             (:fingerprint (derive! (assoc-in source [:initial-condition :expression 2]
+                                               [:literal 0N]))))))))

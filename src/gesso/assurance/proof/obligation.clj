@@ -242,6 +242,39 @@
      :state-projection (set (keys (:state-types source)))
      :status :open}))
 
+(defn- rule-bearing-sites
+  [initial invariants guard assignments]
+  (into {[:initial-condition] (select-keys initial [:readers :expression])
+         [:construction :guard] (select-keys guard [:readers :expression])}
+        (concat (for [[id rule] invariants]
+                  [[:invariants id] (select-keys rule [:readers :expression])])
+                (for [[field expression] assignments]
+                  [[:construction :replacements field] expression]))))
+
+(defn- require-original-rule-coverage!
+  "Compare the independently required original rule-bearing sites with the
+   actual normalized semantics used to derive obligations. All original
+   operators, operands, order and reader identities must survive. Clojure
+   data equality permits the normalizer's mathematical integer and map/set
+   representation equivalences; it does not permit Boolean simplification.
+   This checks retention, not completeness of the application's declaration,
+   correctness of the evaluator or authenticity of the description."
+  [source description initial invariants]
+  (let [construction (:construction source)
+        semantics (:semantics description)
+        required (rule-bearing-sites (:initial-condition source) (:invariants source)
+                                     (:guard construction) (:replacements construction))
+        observed (rule-bearing-sites initial invariants (:guard semantics) (:assignments semantics))
+        required-ids (set (keys required))
+        observed-ids (set (keys observed))
+        missing (set/difference required-ids observed-ids)
+        unexpected (set/difference observed-ids required-ids)
+        mismatched (into #{} (remove #(= (get required %) (get observed %)))
+                         (set/intersection required-ids observed-ids))]
+    (when (or (seq missing) (seq unexpected) (seq mismatched))
+      (reject! :rule-source-coverage-mismatch []
+               {:missing missing :unexpected unexpected :mismatched mismatched}))))
+
 (defn derive-obligations!
   "Recheck original source declarations and enumerate complete, open
    initial/preservation/assumption/implementation obligations. The ONLY input
@@ -280,6 +313,7 @@
         (into (sorted-map)
               (for [[id rule] invariant-rules]
                 [id (checked-state-rule! rule state-types [:invariants id])]))
+        _ (require-original-rule-coverage! source description initial invariant-semantics)
         ;; Recheck source on EVERY call, but compute the same v1233 semantic
         ;; description only once rather than once per invariant.
         preservation-obligations
