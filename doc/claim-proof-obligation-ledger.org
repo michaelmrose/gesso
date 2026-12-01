@@ -17675,3 +17675,36 @@ and 39 general CLM-R2 conditions remain open. Next: add compatible
 Shard managed assurance selection and prepared wrapper admission at the
 existing preflight barrier, then correlate source/basket/preflight and
 worker identities without accepting standalone or fabricated receipts.
+
+* v3121 — correlate managed collection and conservative retry
+
+Use the existing v3119 prepared inventory comparison and standalone
+correlation, extending collection to exact v2 managed manifests. Require
+the v3120 upstream selection marker, preflight command/status/revision,
+source inventory digest, Ygg snapshot/run/clone descriptors and exact
+basket location. Re-read source.edn alongside the manifest and Shard
+report; correlate terminal worker IDs and start timestamps/deadlines
+with the report. Do not treat a declared clone as an observed workspace
+or an operator's stopped-worker premise as measured termination. No
+worker-to-clone attribution is inferred from records lacking that link.
+Preserve original managed source in reusable job rows and attempt
+dispositions; reject mixed standalone/managed histories and repeated
+basket identities. Retain the existing conservative reusable subset,
+required denominators, failures/timeouts, and no-authority result. The
+existing Operational supplement retry restriction remains unchanged.
+
+Ygg main v3120 fc2e6af818c8d42cd3f391342fcc8338a860fb84 adds the
+selection; supplied Ygg archive matches the earlier e98f4984 shard blob.
+Gesso remote parent v3119 65b898f22c4585786ea3ad51ba6af12fdcba46cc,
+reconstructed complete archive tree dd5abde5375b64de0fb09b914648fb4740e59bfc
+matched (3241 entries). OpenJDK 25.0.2, Pacific TZ, offline dev/test basis.
+Cognitect claim-managed-collection-test, claim-profile-retry-test,
+claim-profile-managed-inventory-test and claim-profile-run-test: initial
+41 tests / 609 assertions, final 43 tests / 627 assertions, both zero
+failures/errors, exit 0. Real temporary Git checkouts and disk-backed
+collection fixtures; synthetic managed source, reports and receipts,
+including interruption, timeout, failed exit, retry and changed source.
+Actual ZFS/Bubblewrap managed dispatch, interruption, worker-to-clone
+correspondence, independent termination, Chromium and full suite remain
+unqualified. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. Keep these blockers separate from successful diagnostic replay.

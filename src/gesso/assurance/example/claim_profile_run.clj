@@ -7,6 +7,7 @@
             [clojure.set :as set]
             [clojure.string :as str]
             [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.operational-job-observation :as operational]
             [gesso.assurance.example.claim-profile-report :as report]
@@ -284,19 +285,22 @@
      :authority :none :certificate :not-issued}))
 
 (defn correlate!
-  "Compare the original request against a version-1 Shard manifest, raw
+  "Compare the original request against a standalone or managed Shard manifest, raw
    terminal results and wrapper exit markers grouped by job ID. The caller
    must obtain the manifest/results from Shard's validated run directory;
    this check is not authentication of arbitrary supplied EDN."
   [run root manifest receipts markers]
   (require-run! run)
-  (let [inventory (expected-inventory run root)
+  (let [managed? (= 2 (:version manifest))
+        _ (when managed? (compare-managed-manifest! run root manifest))
+        inventory (if managed? manifest (expected-inventory run root))
         jobs (into {} (map (juxt :id identity)) (:jobs inventory))
         digest (:inventory-sha256 manifest)
         ids (set (keys jobs))]
-    (when-not (and (= :shard/jobs (:format manifest)) (= 1 (:version manifest))
-                   (= inventory (select-keys manifest [:project-root :runtimes :jobs]))
-                   (= digest (inventory-sha256 inventory)))
+    (when-not (or managed?
+                  (and (= :shard/jobs (:format manifest)) (= 1 (:version manifest))
+                       (= inventory (select-keys manifest [:project-root :runtimes :jobs]))
+                       (= digest (inventory-sha256 inventory))))
       (reject! :wrong-manifest))
     (when-not (and (vector? receipts) (every? map? receipts) (map? markers)
                    (every? vector? (vals markers)))
@@ -526,26 +530,33 @@
   "Reconstruct the full stopped-run diagnostic, including the supervisor
    disposition and observed collection boundary. Trusted input, not proof
    that a stored report or checkout observation is authentic."
-  [run root {:keys [manifest receipts supervisor-report collection-boundary] :as input}]
-  (when-not (and (= (cond-> #{:manifest :receipts :exit-markers :control-markers
-                             :supervisor-report :collection-boundary}
-                       (or (get-in run [:plan :selection :operational-supplement])
-                           (contains? input :operational-markers)) (conj :operational-markers))
-                     (set (keys input)))
-                 (= #{:origin :workspace :worker-termination} (set (keys collection-boundary)))
-                 (= :rechecked (:origin collection-boundary))
-                 (#{:rechecked :not-observed} (:workspace collection-boundary))
-                 (= :trusted-stopped-run-premise (:worker-termination collection-boundary)))
-    (reject! :missing-or-invalid-collection-boundary))
-  (require-run! run)
-  (let [supervisor (report-descriptor! manifest supervisor-report)
-        _ (when-not (= supervisor supervisor-report) (reject! :wrong-report))
-        _ (verify-report-rows! (expected-inventory run root) supervisor receipts)
-        result (assoc (evaluate-attempt! run root input)
-                      :shard-overall (:overall supervisor)
-                      :shard-unpublished (:unpublished supervisor)
-                      :collection-boundary collection-boundary)]
-    (assoc result :execution-summary (execution-summary run result))))
+  [run root {:keys [manifest receipts supervisor-report collection-boundary managed-source] :as input}]
+  (let [managed? (= 2 (:version manifest))]
+    (when-not (and (= (cond-> #{:manifest :receipts :exit-markers :control-markers
+                               :supervisor-report :collection-boundary}
+                         managed? (conj :managed-source)
+                         (or (get-in run [:plan :selection :operational-supplement])
+                             (contains? input :operational-markers)) (conj :operational-markers))
+                       (set (keys input)))
+                   (= #{:origin :workspace :worker-termination} (set (keys collection-boundary)))
+                   (= :rechecked (:origin collection-boundary))
+                   (if managed? (= :not-observed (:workspace collection-boundary))
+                     (#{:rechecked :not-observed} (:workspace collection-boundary)))
+                   (= :trusted-stopped-run-premise (:worker-termination collection-boundary)))
+      (reject! :missing-or-invalid-collection-boundary))
+    (require-run! run)
+    (let [supervisor (report-descriptor! manifest supervisor-report)
+          _ (when-not (= supervisor supervisor-report) (reject! :wrong-report))
+          _ (verify-report-rows! (if managed? manifest (expected-inventory run root)) supervisor receipts)
+          _ (when managed?
+              (managed/verify-source! (:binding run) (.getCanonicalPath (io/file root)) manifest managed-source)
+              (managed/verify-dispositions! manifest supervisor receipts))
+          result (cond-> (assoc (evaluate-attempt! run root input)
+                        :shard-overall (:overall supervisor)
+                        :shard-unpublished (:unpublished supervisor)
+                        :collection-boundary collection-boundary)
+                   managed? (assoc :managed-source managed-source))]
+      (assoc result :execution-summary (execution-summary run result)))))
 
 (defn- collect-run!
   "Use Shard's own report validation first. Exit 1 is a valid unsuccessful
@@ -558,8 +569,15 @@
   (when workspace (verify-observation! (:binding run) workspace))
   (let [dir (.getCanonicalFile (io/file run-dir))
         manifest (read-file! (io/file dir "jobs.edn"))
+        managed? (= 2 (:version manifest))
+        source (when managed? (read-file! (io/file dir "source.edn")))
+        _ (when managed?
+            (managed/verify-source! (:binding run) (.getCanonicalPath (io/file root)) manifest source)
+            (when-not (and (nil? workspace) (= (str dir) (managed/basket-path (.getCanonicalPath (io/file root)) source)))
+              (reject! :wrong-managed-basket))
+            (compare-managed-manifest! run root manifest))
         report (shard-report! root dir manifest)
-        inventory (expected-inventory run root)
+        inventory (if managed? manifest (expected-inventory run root))
         expected-ids (set (map :id (:jobs inventory)))
         receipts (mapv (fn [f]
                          (let [r (read-file! f)]
@@ -588,7 +606,8 @@
         operational-markers (into {} (keep (fn [[id row]]
                                               (when (seq (:operational row)) [id (:operational row)]))) observations)
         _ (when-not (and (= manifest (read-file! (io/file dir "jobs.edn")))
-                         (= report (shard-report! root dir manifest)))
+                         (= report (shard-report! root dir manifest))
+                         (or (not managed?) (= source (read-file! (io/file dir "source.edn")))))
             (reject! :report-changed-during-collection))
         result (evaluate-collected-attempt!
                 run root (cond-> {:manifest manifest :receipts receipts
@@ -597,6 +616,7 @@
                           :collection-boundary {:origin :rechecked
                                                 :workspace (if workspace :rechecked :not-observed)
                                                 :worker-termination :trusted-stopped-run-premise}}
+                           managed? (assoc :managed-source source)
                            (or (seq operational-markers) (get-in run [:plan :selection :operational-supplement]))
                            (assoc :operational-markers operational-markers)))]
     (verify-observation! (:binding run) root)

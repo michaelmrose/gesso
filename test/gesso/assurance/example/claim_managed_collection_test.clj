@@ -1,0 +1,143 @@
+(ns gesso.assurance.example.claim-managed-collection-test
+  (:require [clojure.test :refer [deftest is]]
+            [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
+            [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-managed-collection :as managed]
+            [gesso.assurance.example.claim-profile-managed-inventory-test :as inventory]
+            [gesso.assurance.example.claim-profile-run-test :as fixture]
+            [gesso.assurance.example.claim-profile-retry-test :as retry-fixture]
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.example.claim-profile-retry :as retry]
+            [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.live.application-preflight.fixture :as temp]))
+
+(defn- managed-input [root r n standalone]
+  (let [m (#'inventory/manifest root (run/managed-inventory! r root))
+        digest (:inventory-sha256 m)
+        basket (format "20261201-000000-%08x" n)
+        head (get-in r [:binding :revision])
+        worker "00000000-0000-0000-0000-000000000099"
+        started "2026-12-01T00:00:00Z"
+        receipts (mapv #(assoc % :inventory-sha256 digest :worker-id worker
+                              :started-at started :completed-at "2026-12-01T00:01:00Z"
+                              :duration-ms 60000) (:receipts standalone))
+        by-id (into {} (map (juxt :id identity)) receipts)
+        rows (mapv (fn [j]
+                     (if-let [receipt (by-id (:id j))]
+                       (assoc receipt :start-evidence {:worker-id worker :started-at started
+                                                       :timeout-ms (:timeout-ms j)})
+                       (assoc (select-keys j [:id :runtime]) :status :claimed-without-result))) (:jobs m))]
+    (assoc standalone :manifest m :receipts receipts
+           :supervisor-report (assoc (:supervisor-report standalone) :inventory-sha256 digest :jobs rows)
+           :managed-source {:format :shard/source :version 1 :selection :gesso-assurance
+                            :git-head head :scope nil :path nil :namespace nil
+                            :preflight {:format :shard/preflight :version 1 :status :passed :git-head head
+                                        :command ["bb" "script/gesso_test.clj" "preflight"]
+                                        :duration-ms 1 :completed-at started}
+                            :ygg-run-id basket :ygg-snapshot (str "pool/gesso@ygg-" basket)
+                            :inventory-sha256 digest
+                            :clones [{:dataset (str "pool/gesso/ygg-" basket "-1")
+                                      :mountpoint (str (io/file root ".ygg" "workers" "1"))
+                                      :guid (str n) :mounted? true}]})))
+
+(defn- id [n] (format "00000000-0000-0000-0000-%012d" n))
+(def requirements :claim-job/requirements)
+(def subject :claim-job/subject-admission)
+
+(deftest managed-interruption-and-retry-retain-original-evidence
+  (temp/with-temp-dir
+   (fn [dir]
+     (let [root (#'inventory/checkout! dir)
+           r (run/bind-checkout! (selection/freeze! fixture/request) (id 1) root)
+           make-input (fn [r n exits observe?]
+                        (managed-input root r n (:attempt-input (#'retry-fixture/attempt r exits observe?))))
+           evaluate #(run/evaluate-collected-attempt! %1 root %2)
+           input (make-input r 1 {requirements 0} true)
+           stopped (evaluate r input)
+           first (retry/recover! r root [stopped] (id 2))
+           next-run (:next-run first)
+           failed-input (make-input next-run 2 {subject 7} false)
+           timeout-input (-> failed-input
+                             (assoc :exit-markers {})
+                             (update :receipts #(mapv (fn [row] (assoc row :status :timed-out :exit-code nil)) %))
+                             (update-in [:supervisor-report :jobs]
+                                        #(mapv (fn [row] (assoc row :status :timed-out :exit-code nil)) %)))
+           timeout (evaluate next-run timeout-input)
+           second (retry/recover! r root [stopped timeout] (id 3))
+           failed-run (:next-run second)
+           failed (evaluate failed-run (make-input failed-run 3 {subject 7} false))
+           third (retry/recover! r root [stopped timeout failed] (id 4))
+           final-run (:next-run third)
+           success-input (make-input final-run 4 {subject 0} true)
+           success (evaluate final-run success-input)
+           history (retry/recover! r root [stopped timeout failed success] (id 5))]
+       (is (= #{subject} (:retry-job-ids first) (:retry-job-ids second) (:retry-job-ids third)))
+       (is (= :selected-execution-complete (:status history)))
+       (is (= (:managed-source stopped) (get-in history [:jobs requirements :managed-source])))
+       (is (= (:binding r) (get-in history [:jobs requirements :binding])))
+       (is (= (:managed-source success) (get-in history [:jobs subject :managed-source])))
+       (is (= [:incomplete :fail :fail :pass] (mapv :shard-overall (:attempt-dispositions history))))
+       (is (= :timed-out (get-in timeout [:jobs "claim-job-subject-admission" :receipt :status])))
+       (is (= 7 (get-in failed [:jobs "claim-job-subject-admission" :receipt :exit-code])))
+       (is (= :none (:authority history)))
+       (is (= :not-performed (:qualification history)))
+       (doseq [bad [(dissoc input :managed-source)
+                    (assoc-in input [:collection-boundary :workspace] :rechecked)
+                    (assoc-in input [:managed-source :selection] :ordinary)
+                    (assoc-in input [:managed-source :preflight :status] :failed)
+                    (assoc-in input [:managed-source :inventory-sha256] "foreign")
+                    (assoc-in input [:managed-source :git-head] fixture/revision)
+                    (assoc-in input [:managed-source :clones 0 :mountpoint] "/foreign")
+                    (assoc-in input [:supervisor-report :jobs 0 :start-evidence :worker-id] "foreign")
+                    (update-in input [:supervisor-report :jobs 0] dissoc :start-evidence)]]
+         (is (thrown? clojure.lang.ExceptionInfo (evaluate r bad))))
+       (is (thrown? clojure.lang.ExceptionInfo
+                    (retry/recover! r root [stopped (#'retry-fixture/attempt next-run {subject 7} false)] (id 3))))
+       (let [duplicate (evaluate next-run (make-input next-run 1 {subject 7} false))]
+         (is (thrown? clojure.lang.ExceptionInfo (retry/recover! r root [stopped duplicate] (id 3)))))
+       (is (thrown? clojure.lang.ExceptionInfo (evaluate final-run (assoc success-input :managed-source (:managed-source stopped)))))
+       (spit (io/file root "tracked") "changed")
+       (#'inventory/commit! root)
+       (is (thrown? clojure.lang.ExceptionInfo (retry/recover! r root [stopped] (id 2))))))))
+
+(deftest managed-basket-collection-rechecks-source-and-origin
+  (temp/with-temp-dir
+   (fn [dir]
+     (let [root (#'inventory/checkout! dir)
+           r (run/bind-checkout! (selection/freeze! fixture/request) (id 1) root)
+           input (managed-input root r 1 (:attempt-input (#'retry-fixture/attempt r {requirements 0} true)))
+           source (:managed-source input)
+           basket (io/file (managed/basket-path root source))
+           source-file (io/file basket "source.edn")
+           mode (atom :stable)
+           reports (atom 0)
+           shell! shell/sh]
+       (.mkdirs (io/file basket "results"))
+       (.mkdirs (io/file basket "logs"))
+       (spit (io/file basket "jobs.edn") (pr-str (:manifest input)))
+       (spit source-file (pr-str source))
+       (doseq [{:keys [id log] :as row} (:receipts input)]
+         (spit (io/file basket "results" (str id ".edn")) (pr-str row))
+         (spit (io/file basket log)
+               (apply str (concat (map #(str "GESSO-ASSURANCE-EXECUTION " (pr-str %) "\n")
+                                       (get-in input [:exit-markers id]))
+                                  (map #(str controls/marker-prefix (pr-str %) "\n")
+                                       (get-in input [:control-markers id]))))))
+       (with-redefs [shell/sh (fn [& args]
+                                (if (= ["shard" "report"] (vec (take 2 args)))
+                                  (do (when (and (= 2 (swap! reports inc)) (= :changed @mode))
+                                        (spit source-file (pr-str (assoc-in source [:preflight :duration-ms] 2))))
+                                      {:exit 1 :out (pr-str (:supervisor-report input)) :err ""})
+                                  (apply shell! args)))]
+         (let [result (run/collect! r root (str basket))]
+           (is (= source (:managed-source result)))
+           (is (= :incomplete (:shard-overall result)))
+           (is (= :not-observed (get-in result [:collection-boundary :workspace])))
+           (is (= result (run/evaluate-collected-attempt! r root (:attempt-input result))))
+           (is (= #{subject} (:retry-job-ids (retry/recover! r root [result] (id 2))))))
+         (reset! reports 0) (reset! mode :changed)
+         (is (= :report-changed-during-collection
+                (:reason (temp/error-data #(run/collect! r root (str basket))))))
+         (spit source-file (pr-str (assoc source :ygg-run-id "20261201-000000-00000002")))
+         (is (thrown? clojure.lang.ExceptionInfo (run/collect! r root (str basket)))))))))

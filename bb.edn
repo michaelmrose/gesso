@@ -102,7 +102,7 @@
                 "gesso.assurance.example.claim-profile-run" "dispatch-narrow" *command-line-args*)}
 
   assurance:collect
-  {:doc "Correlate a stopped standalone Shard run and evaluate original controls."
+  {:doc "Correlate a stopped standalone or managed assurance Shard run and evaluate original controls."
    :task (apply shell "clojure" "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "collect" *command-line-args*)}
 

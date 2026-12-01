@@ -24,10 +24,11 @@
         complete? (and (= :passed (:status gate))
                        (= (:controls job) (set (keys controls)))
                        (every? #(= :passed (:status %)) (vals controls)))]
-    {:binding (:binding attempt) :execution row :gate gate :controls controls
-     :completed? complete?
-     :reusable? (and complete? (contains? reusable-jobs id)
-                     (= :jvm (:lane job)) (not (:artifact-required? job)))}))
+    (cond-> {:binding (:binding attempt) :execution row :gate gate :controls controls
+             :completed? complete?
+             :reusable? (and complete? (contains? reusable-jobs id)
+                             (= :jvm (:lane job)) (not (:artifact-required? job)))}
+      (:managed-source attempt) (assoc :managed-source (:managed-source attempt)))))
 
 (defn- next-plan [original ids]
   (selection/freeze! (assoc (get-in original [:plan :request]) :selected-job-ids ids)))
@@ -57,6 +58,11 @@
     (when-not (and (vector? attempts) (seq attempts) (seq ids)
                    (= original (rebind! (:plan original) (:run-id binding) binding)))
       (reject! :invalid-original-or-empty-history))
+    (when-not (apply = (map #(boolean (:managed-source %)) attempts))
+      (reject! :mixed-supervisor-history))
+    (when (and (:managed-source (first attempts))
+               (not= (count attempts) (count (distinct (map #(get-in % [:managed-source :ygg-run-id]) attempts)))))
+      (reject! :duplicate-managed-basket))
     (let [{:keys [results retry-ids seen dispositions]}
           (reduce (fn [{:keys [results retry-ids seen dispositions]} attempt]
                     (let [id (get-in attempt [:binding :run-id])
@@ -71,7 +77,7 @@
                                        (get-in expected [:plan :selection :jobs]))
                           unfinished (into #{} (remove #(get-in latest [% :completed?])) ids)
                           reusable (into #{} (filter #(get-in latest [% :reusable?])) ids)
-                          disposition (select-keys checked [:binding :shard-overall :shard-unpublished :collection-boundary])
+                          disposition (select-keys checked [:binding :shard-overall :shard-unpublished :collection-boundary :managed-source])
                           supervisor-passed? (and (= :pass (:shard-overall checked))
                                                   (empty? (:shard-unpublished checked)))
                           ;; If every job appears complete but the supervisor
