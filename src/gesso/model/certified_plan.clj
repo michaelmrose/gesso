@@ -299,12 +299,12 @@
                            (= expected (get current-document field)))
               (reject! :stale-update-check
                        [:plan :commands 0 :model/expected] {})))
-          (let [observation
-                (abstract/observe-transition!
-                 (:transition built)
-                 (project-document actual-before field-map)
-                 inputs
-                 (project-document actual-after field-map))]
+          (let [before (project-document actual-before field-map)
+                after (project-document actual-after field-map)
+                observation (abstract/observe-transition! (:transition built) before inputs after)]
+            (abstract/require-original-observation!
+             (:subject-fingerprint built) (:transition-fingerprint built)
+             before inputs after observation)
             (when-not (:guard-holds? observation)
               (reject! :current-state-guard-failed [:current-document] {}))
             (when-not (:assignments-hold? observation)

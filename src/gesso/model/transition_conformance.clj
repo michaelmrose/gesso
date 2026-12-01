@@ -143,23 +143,27 @@
          (and (set/subset? required actual)
               (set/subset? actual allowed)))))
 
-(defn- abstract-observation [transition before inputs after field-map]
-  (try
-    (abstract/observe-transition! transition
-                                  (projected before field-map)
-                                  inputs
-                                  (projected after field-map))
-    (catch clojure.lang.ExceptionInfo e
-      ;; A real document may contain a wrong type. That is a mismatch, not
-      ;; proof that the whole observation source has been authenticated.
-      (if (or (= :gesso.assurance.proof.transition/invalid-transition
-                 (:error/type (ex-data e)))
-              (and (= :gesso.assurance.rule-eval/invalid-rule-evaluation
-                      (:error/type (ex-data e)))
-                   (contains? #{:wrong-binding-type :missing-binding}
-                              (:reason (ex-data e)))))
-        nil
-        (throw e)))))
+(defn- abstract-observation [built before inputs after field-map]
+  (let [before (projected before field-map)
+        after (projected after field-map)
+        ;; Keep the invalid-physical-value diagnostic separate from a malformed
+        ;; observation envelope. An omitted or substituted report must refuse,
+        ;; not be treated as a legitimate nonmatching relation.
+        observed (try
+                   [(abstract/observe-transition! (:transition built) before inputs after)]
+                   (catch clojure.lang.ExceptionInfo e
+                     (if (or (= :gesso.assurance.proof.transition/invalid-transition
+                                (:error/type (ex-data e)))
+                             (and (= :gesso.assurance.rule-eval/invalid-rule-evaluation
+                                     (:error/type (ex-data e)))
+                                  (contains? #{:wrong-binding-type :missing-binding}
+                                             (:reason (ex-data e)))))
+                       nil
+                       (throw e))))]
+    (when observed
+      (abstract/require-original-observation!
+       (:subject-fingerprint built) (:transition-fingerprint built)
+       before inputs after (first observed)))))
 
 (defn check-observed-transition!
   "Compare the supplied v1298 observation with its ORIGINAL typed construction.
@@ -213,7 +217,7 @@
                                 :execution {:status :committed}
                                 :observed-after (:observed-after w)})
           abstract-result (when (and shape-before? shape-after?)
-                            (abstract-observation (:transition built)
+                            (abstract-observation built
                                                   actual-before inputs actual-after
                                                   field-map))
           checks {:declared-prestate before-match?

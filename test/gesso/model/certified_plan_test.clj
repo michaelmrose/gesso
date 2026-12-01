@@ -12,6 +12,7 @@
             [gesso.assurance.admission :as admission]
             [gesso.assurance.dependency :as dependency]
             [gesso.assurance.proof.certificate :as certificate]
+            [gesso.assurance.proof.transition :as abstract]
             [gesso.choreo.identity :as identity]
             [gesso.model.certified-operation :as certified]
             [gesso.model.certified-plan :as gate]
@@ -630,3 +631,29 @@
       (reject-plan! :document-target-mismatch
                     #(registered {} (invocation :submit))))
     (is (zero? @submissions))))
+
+(deftest substituted-observation-cannot-reach-durable-submit
+  (let [env (environment)
+        registered (gate/build-certified-plan-operation! (:source env))
+        observe abstract/observe-transition!
+        submissions (atom [])
+        cases [(fn [d b i a] (observe d (assoc b :request/score 13) i
+                                        (assoc a :request/score 13)))
+               (fn [d b i a] (observe d b (assoc i :input/next-version 4)
+                                        (assoc a :request/version 4)))
+               (fn [d b i a] (observe d (assoc b :request/note nil) i
+                                        (assoc a :request/note nil)))
+               (fn [d b i a] (assoc (observe d b i a) :guard-holds? :truthy))
+               (fn [d b i a] (assoc (observe d b i a) :authority :transaction))
+               (fn [d b i a] (dissoc (observe d b i a) :bindings-fingerprints))]]
+    (with-redefs [tx/transact! (fn [_ plan]
+                                 (swap! submissions conj plan)
+                                 {:commit/status :committed :tx-result :simulated-commit})]
+      (doseq [substitute cases]
+        (with-redefs [abstract/observe-transition! substitute]
+          (let [error (failure #(registered {} (invocation :submit)))]
+            (is (= :gesso.assurance.proof.transition/invalid-transition (:error/type error)))
+            (is (= :observation-source-mismatch (:reason error))))))
+      (is (empty? @submissions))
+      (is (= :incorporated (:status (registered {} (invocation :submit)))))
+      (is (= 1 (count @submissions))))))

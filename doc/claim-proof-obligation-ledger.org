@@ -18454,3 +18454,34 @@ shared observer have not been migrated or freshly qualified here. All 32
 O+Q packets and 39 general CLM-R2 conditions remain open. Next: inspect the
 certified-plan and physical correspondence consumers of abstract observations;
 retain original witness joins before accepting any pre-submit conclusions.
+
+* v3145 — bind certified and physical transition observations
+
+Continue O packet 01 on exact v3144 tree
+bbed4d3b90addd18200589a2cb780cc0b51ec43f. Apply the existing exact
+original observation envelope check inside certified-plan/check-candidate!,
+before the canonical executor can reach transaction submission, and at
+transition-conformance/check-observed-transition! for the observed physical
+projection. Use original constructed subject/transition identities and the
+actual projected before/input/after values. Preserve the diagnostic mismatch
+for ill-typed physical rows; malformed returned observations refuse outside
+that exception handler. Keep existing report shape and classifications.
+
+Baseline fault injection: 60 tests / 580 assertions, 22 expected failures,
+zero errors. Six substituted candidate observations reached the simulated
+submission boundary; four substituted observations escaped rejection in
+physical comparison after a valid candidate check. All ten now refuse.
+The restored original executor reaches one simulated tx/transact! call,
+not a physical commit. Physical comparison regression uses an actual
+committed embedded XTDB sample and checks the diagnostic path separately.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+certified-plan-test, transition-conformance-test, proof.transition-test and
+inductive-plan-test: 101 tests / 1637 assertions, zero failures/errors,
+exit 0. An interrupted initial candidate run was superseded by this complete
+run. No fresh browser, managed or whole-suite qualification. Structural
+binding does not authenticate observer truth, acquisition or submission.
+Mapped multi-record projection and its independent observer remain separate
+consumers to inspect. All 32 O+Q packets and 39 general CLM-R2 conditions
+remain open. Next: retain both original observation bindings in the shared
+mapped projection relation gate and exercise refusal before mapped writes.

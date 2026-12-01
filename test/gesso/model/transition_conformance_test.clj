@@ -7,6 +7,7 @@
    provenance nor universal XTDB refinement: the witness is a caller-owned,
    copyable map. That limitation is tested rather than concealed."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
+            [gesso.assurance.proof.transition :as abstract]
             [gesso.choreo.identity :as identity]
             [gesso.model.command :as command]
             [gesso.model.command-resolution :as resolution]
@@ -372,3 +373,27 @@
     (is (= :not-established (:general-refinement r)))
     (is (= :caller-supplied-copyable-v1298-report
            (:observation-provenance r)))))
+
+(deftest physical-comparison-refuses-substituted-abstract-observation
+  (let [sample (committed-sample! :normal)
+        observe abstract/observe-transition!
+        cases [(fn [d b i a] (observe d (assoc b :request/score 13) i
+                                        (assoc a :request/score 13)))
+               (fn [d b i a] (assoc (observe d b i a) :matches? false))
+               (fn [d b i a] (assoc (observe d b i a) :proof-status :proved))
+               (fn [d b i a] (dissoc (observe d b i a) :bindings-fingerprints))]]
+    (doseq [substitute cases]
+      (let [calls (atom 0)
+            error (with-redefs [abstract/observe-transition!
+                                (fn [d b i a]
+                                  ;; Preserve the first, declared-plan candidate check.
+                                  (if (= 1 (swap! calls inc))
+                                    (observe d b i a)
+                                    (substitute d b i a)))]
+                    (error-data #(check! sample)))]
+        (is (= 2 @calls))
+        (is (= :gesso.assurance.proof.transition/invalid-transition (:error/type error)))
+        (is (= :observation-source-mismatch (:reason error)))))
+    (let [report (check! sample)]
+      (is (true? (:corresponds? report)))
+      (is (= :none (:transaction-authority report))))))
