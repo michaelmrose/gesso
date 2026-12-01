@@ -51,10 +51,10 @@
                                       :missing-job-ids (set/difference operational/required-job-ids supplemental)})
                      original (update :jobs into
                                       (map (fn [id]
-                                             (let [{:keys [namespace lane]} (get-in original [:jobs id])]
-                                               {:id id :namespace namespace :lane lane :entry :test-namespace
+                                             (let [{:keys [namespace lane entry command]} (get-in original [:jobs id])]
+                                               {:id id :namespace namespace :lane lane :entry (or entry :test-namespace)
                                                 :scope :operational-supplement :controls #{} :supporting-controls #{}
-                                                :command ["clojure" "-M:test" "-n" namespace]}))
+                                                :command (or command ["clojure" "-M:test" "-n" namespace])}))
                                            (sort supplemental))))
           selection (update selected :jobs
                             (fn [rows]

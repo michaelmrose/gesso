@@ -6,17 +6,20 @@
             [gesso.assurance.example.claim-requirements :as claim]
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.operational-inventory :as operational]
+            [gesso.assurance.operational-portable-rules :as portable]
             [gesso.assurance.subject :as subject]))
 
 (def required-job-ids
   #{:operational-job/claim-orders :operational-job/claim-acquisition
-    :operational-job/reservation-installed})
+    :operational-job/reservation-installed :operational-job/portable-rules})
 
 ;; Explicit relevance, not a coverage proof. In particular, a job's successful
 ;; report cannot establish a capability outside its selected observation contract.
 (def ^:private capability-links
   {:operational/rules
-   {:jobs #{} :remaining #{:portable-rule-corpus :unsupported-rule-refusal}}
+   {:jobs #{portable/job-id}
+    :selected "Selected typed rule corpus independently executed in JVM and Node."
+    :remaining #{:complete-portable-language-coverage :portable-wire-codec :checker-soundness}}
    :operational/construction
    {:jobs #{:operational-job/claim-orders :operational-job/reservation-installed}
     :selected "Original Claim alternatives and Reservation lifecycle correspondence."
@@ -40,7 +43,7 @@
     :selected "Owner-local installed writer and retained snapshot observations."
     :remaining #{:complete-installed-boundary-coverage :failed-activation :cleanup-and-stop-retry}}
    :operational/acceptance
-   {:jobs required-job-ids
+   {:jobs (disj required-job-ids portable/job-id)
     :selected "Selected installed behavior of two independently specified applications."
     :remaining #{:complete-representative-acceptance :actual-browser-acceptance}}
    :operational/release
@@ -113,7 +116,12 @@
                              [reservation-app :stream-route reservation-fragment]}
         reservation-common (assoc common :source-fingerprint (:source-fingerprint reservation-source)
                                   :observer-premise :trusted-same-host-sample)
-        jobs {:operational-job/claim-orders
+        jobs {portable/job-id
+              {:namespace "gesso.assurance.operational-portable-rule-job"
+               :lane :node :artifact :fresh-node :entry :main
+               :command ["clojure" "-M:dev:portable-rule-job" "-m" "gesso.assurance.operational-portable-rule-job"]
+               :reports {:portable portable/required-report}}
+              :operational-job/claim-orders
               {:namespace "gesso.assurance.operational-replay-inventory-test"
                :lane :jvm :artifact :recorded-fixture
                :reports {:helper-1 (order "helper-1" "helper-2")

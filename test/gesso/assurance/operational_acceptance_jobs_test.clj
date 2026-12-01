@@ -8,7 +8,7 @@
 (deftest selected-denominator-and-report-comparison
   (let [original (jobs/describe!)
         ids #{:operational-job/claim-orders :operational-job/claim-acquisition
-              :operational-job/reservation-installed}
+              :operational-job/reservation-installed :operational-job/portable-rules}
         ;; Synthetic descriptions test comparison mechanics only. Actual
         ;; report matching is exercised in the installed fixture tests.
         reports (into {} (map (fn [[id row]] [id (:reports row)])) (:jobs original))
@@ -39,21 +39,21 @@
         reports (into {} (map (fn [[id row]] [id (:reports row)])) (:jobs description))
         complete (jobs/review! reports)
         rows (:capability-coverage complete)
-        links {:operational/rules #{}
+        links {:operational/rules #{:operational-job/portable-rules}
                :operational/construction #{:operational-job/claim-orders :operational-job/reservation-installed}
-               :operational/authority jobs/required-job-ids
+               :operational/authority (disj jobs/required-job-ids :operational-job/portable-rules)
                :operational/commit-recovery #{:operational-job/claim-orders}
                :operational/browser #{}
                :operational/live #{:operational-job/claim-acquisition :operational-job/reservation-installed}
                :operational/host #{:operational-job/claim-orders :operational-job/reservation-installed}
-               :operational/acceptance jobs/required-job-ids
+               :operational/acceptance (disj jobs/required-job-ids :operational-job/portable-rules)
                :operational/release #{} :operational/execution #{}
                :operational/envelope #{} :operational/build #{}}]
     (is (= original (into {} (map (fn [[id row]] [id (:original row)])) rows)))
     (is (= links (into {} (map (fn [[id row]] [id (:jobs row)])) rows)))
     (is (= 32 (count (set (mapcat #(get-in % [:original :packets]) (vals rows))))))
-    (is (= 6 (count (filter #(= :no-selected-job (:status %)) (vals rows)))))
-    (is (= 6 (count (filter #(= :selected-descriptions-matched (:status %)) (vals rows)))))
+    (is (= 5 (count (filter #(= :no-selected-job (:status %)) (vals rows)))))
+    (is (= 7 (count (filter #(= :selected-descriptions-matched (:status %)) (vals rows)))))
     (doseq [[id row] rows]
       (is (= (:jobs row) (:matched-jobs row)))
       (is (empty? (:missing-jobs row)))

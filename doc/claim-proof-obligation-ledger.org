@@ -17016,3 +17016,40 @@ build, strict Shard, full-suite or exact-alias qualification. All 32 O+Q
 packets and 39 general CLM-R2 conditions remain open; no closure credit.
 Next: connect the selected typed portable corpus to the Operational job
 inventory, keeping actual Node execution distinct from JVM-only receipts.
+
+* v3103 — require the portable rule correspondence job
+
+Extend the supplemental denominator with a dedicated Node-lane job. The
+frozen command runs the original JVM corpus and tests, compiles a fresh
+unoptimized CLJS runner in a unique output directory, runs Node with a
+bounded subprocess lifetime, and checks both host test results and exact
+serialized corpus equality before emitting a run-bound report. Require at
+least 1012 distinct cases including every one of the 41 original typed case
+identities. Refuse missing, duplicate, malformed, unsuccessful and
+mismatched process observations, including equal-count typed case
+substitution. Preserve ordinary JVM test discovery and the original eleven
+Claim jobs and 21 controls. Four supplemental jobs now link to seven of the
+twelve original O capability groups; the other five remain unlinked.
+All twelve remain unqualified. The job report relies on trusted process
+observations, not authenticated evidence or universal checker soundness.
+
+Remote parent v3102 7b64468cc4a0f7577391a8905e9ec7fe78317362, indexed
+parent tree 727a67d904d43c7e23753da91ac83b7642e6f2a4 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary offline dev/test basis, Node 22.16.0 and
+ClojureScript 1.12.145. Cognitect operational-portable-rules-test,
+operational-acceptance-jobs-test, operational-execution-plan-test,
+claim-profile-selection-test, operational-replay-inventory-test,
+operational-acquisition-inventory-test and reservation-installed-test:
+15 tests / 1599 assertions, zero failures/errors, exit 0. Corrected an
+initial arity error in a synthetic negative-control test-data builder.
+Direct and wrapped portable jobs each executed 28 JVM tests / 1338
+assertions and 26 Node tests / 1081 assertions, zero failures/errors;
+1012 serialized cases matched exactly. Wrapped execute-job! used an
+offline clojure shim and substituted checkout revision observation; actual
+marker and exit correlated against a synthetic Shard receipt. Portable
+job matched; three application jobs remained missing; strict blocked.
+No exact-alias, managed Shard, advanced browser, Chromium or full-suite
+qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open; no closure credit. Next: connect original browser adoption and
+continuity requirements to executable acceptance observations, retaining
+actual Chromium and fresh advanced artifact requirements.
