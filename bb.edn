@@ -81,6 +81,16 @@
    :task (apply shell "clojure" "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "config" *command-line-args*)}
 
+  assurance:managed-inventory
+  {:doc "Export run-bound prepared assurance jobs for a compatible managed supervisor (no execution)."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-run" "managed-inventory" *command-line-args*)}
+
+  assurance:managed-manifest
+  {:doc "Compare a default-timeout managed enumeration with the frozen assurance inventory."
+   :task (apply shell "clojure" "-M" "-m"
+                "gesso.assurance.example.claim-profile-run" "managed-manifest" *command-line-args*)}
+
   assurance:run-shard
   {:doc "Run a bound Claim selection in an independent clean checkout via standalone Shard."
    :task (apply shell "clojure" "-M" "-m"

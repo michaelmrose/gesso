@@ -168,11 +168,20 @@
         (reject! :worker-artifact-mismatch {:path path})))
     observed))
 
-(defn execute-job!
+(defn- execution-command! [{:keys [id command]} prepared?]
+  (if (and prepared? (= :claim-job/browser-framework id))
+    ;; Preserve the same advanced build and browser gate, but leave
+    ;; repository integrity to the managed supervisor.
+    (do (when-not (= ["bb" "test:browser:integration"] command)
+          (reject! :unrecognized-prepared-support-command))
+        ["bb" "script/gesso_test.clj" "gate:prepared" "browser:integration"])
+    command))
+
+(defn- execute-job*
   "Run only the original selected command. Check the wrapper JVM and clean
    Git source on both sides of execution; emit one exit observation. The
    Shard supervisor, not this marker, owns process termination and status."
-  [{:keys [request binding job-id] :as input} root shard-id]
+  [{:keys [request binding job-id] :as input} root shard-id prepared?]
   (let [plan (selection/freeze! request)
         run (bind-run! plan (:run-id binding) (:revision binding) (:environment binding)
                                    (get-in binding [:artifact-binding :receipt]))
@@ -181,7 +190,8 @@
                    (= shard-id (str (namespace job-id) "-" (name job-id))))
       (reject! :wrong-job-request))
     (verify-observation! binding root)
-    (let [builder (doto (ProcessBuilder. ^java.util.List (:command job))
+    (let [command (execution-command! job prepared?)
+          builder (doto (ProcessBuilder. ^java.util.List command)
                     (.directory (io/file root)) (.inheritIO))
           _ (.put (.environment builder) controls/context-variable
                   (pr-str {:binding binding :job-id job-id}))
@@ -190,11 +200,45 @@
       {:format :gesso.assurance/job-exit :version 1 :binding binding
        :job-id job-id :shard-job-id shard-id :exit-code exit})))
 
+(defn execute-job!
+  "Standalone execution does not establish invocation-level preflight."
+  [input root shard-id]
+  (execute-job* input root shard-id false))
+
+(def preflight-commit-environment "GESSO_SHARD_PREFLIGHT_COMMIT")
+
+(defn execute-prepared-job!
+  "Require the managed coordinator's preflight commit binding before the
+   existing worker checks or child launch. This environment value is a
+   trusted supervisor premise, not proof that integrity actually ran."
+  [input root shard-id preflight-commit]
+  (when-not (and (string? preflight-commit)
+                 (re-matches #"(?:[a-f0-9]{40}|[a-f0-9]{64})" preflight-commit)
+                 (= preflight-commit (get-in input [:binding :revision])))
+    (reject! :missing-or-foreign-preflight-binding))
+  (execute-job* input root shard-id true))
+
+(defn managed-inventory!
+  "Project the frozen, checkout-bound selection into Shard's project
+   inventory wire shape. The supervisor must admit the prepared entrypoint
+   explicitly; this function does not perform or attest project preflight."
+  [run root]
+  (require-run! run)
+  (let [root (.getCanonicalPath (io/file root))]
+    (verify-observation! (:binding run) root)
+    (let [config (shard-config! run root)
+          inventory (-> config
+                        (select-keys [:runtimes :jobs])
+                        (update :jobs (fn [rows]
+                                        (mapv #(assoc-in % [:command 4] "prepared-job") rows))))]
+      (verify-observation! (:binding run) root)
+      inventory)))
+
 (defn- expected-inventory [run root]
   (-> (shard-config! run root) (dissoc :version) (update :jobs #(vec (sort-by :id %)))))
 
 (defn- inventory-sha256 [inventory]
-  ;; Shard v1 canonical EDN wire digest (one trailing newline).
+  ;; Shard canonical EDN wire digest (one trailing newline).
   (letfn [(stable [v]
             (cond
               (map? v) (into (sorted-map-by #(compare (pr-str %1) (pr-str %2)))
@@ -205,6 +249,39 @@
     (.formatHex (HexFormat/of)
                 (.digest (MessageDigest/getInstance "SHA-256")
                          (.getBytes (str (pr-str (stable inventory)) "\n") StandardCharsets/UTF_8)))))
+
+(defn compare-managed-manifest!
+  "Check the exact selected jobs against a supervisor's enumeration. The
+   current managed Shard publishes v2 even with default timeouts. Initially
+   admit only unchanged hard deadlines and disabled soft timeouts. This is
+   inventory correspondence, not execution or a trusted collection receipt."
+  [run root manifest]
+  (let [root (.getCanonicalPath (io/file root))
+        inventory (-> (managed-inventory! run root)
+                      (assoc :project-root root)
+                      (update :jobs #(vec (sort-by :id %))))
+        timeout-policy {:format :shard/timeout-policy :version 1 :options {}
+                        :jobs (into {} (map (fn [{:keys [id timeout-ms]}]
+                                             [id {:hard-timeout-ms timeout-ms :soft-state :disabled
+                                                  :soft-deadline-ms nil}])) (:jobs inventory))}
+        expected (assoc inventory :timeout-policy timeout-policy)
+        offered (select-keys manifest [:project-root :runtimes :jobs :timeout-policy])
+        expected-ids (set (map :id (:jobs inventory)))
+        offered-ids (set (map :id (:jobs manifest)))]
+    (when-not (and (= :shard/jobs (:format manifest)) (= 2 (:version manifest))
+                   (= expected offered)
+                   (= (:inventory-sha256 manifest) (inventory-sha256 expected)))
+      (reject! :wrong-managed-manifest
+               {:missing-job-ids (set/difference expected-ids offered-ids)
+                :unexpected-job-ids (set/difference offered-ids expected-ids)}))
+    {:status :inventory-matched :binding (:binding run)
+     :inventory-sha256 (:inventory-sha256 manifest)
+     :selected-job-ids (set (map #(get-in % [:unit :profile-job-id]) (:jobs inventory)))
+     :required-strict-job-ids (get-in run [:plan :selection :required-job-ids])
+     :required-operational-job-ids (when-let [supplement (get-in run [:plan :selection :operational-supplement])]
+                                     (into (:selected-job-ids supplement) (:missing-job-ids supplement)))
+     :execution :not-observed :qualification :not-performed
+     :authority :none :certificate :not-issued}))
 
 (defn correlate!
   "Compare the original request against a version-1 Shard manifest, raw
@@ -578,6 +655,10 @@
                      (let [run (require-run! (read-file! arg))]
                        (verify-observation! (:binding run) root)
                        (prn (shard-config! run root))))
+        "managed-inventory" (do (when (or (nil? arg) extra) (reject! :usage))
+                                (prn (managed-inventory! (read-file! arg) root)))
+        "managed-manifest" (do (when-not (and arg extra) (reject! :usage))
+                               (prn (compare-managed-manifest! (read-file! arg) root (read-file! extra))))
         ("dispatch" "dispatch-narrow")
         (do (when-not (and arg extra fourth) (reject! :usage))
             (let [result (dispatch! (read-file! arg) root extra fourth)]
@@ -585,8 +666,13 @@
               (when-not (zero? (dispatch-exit-code mode result)) (System/exit 1))))
         "collect" (do (when-not (and arg extra) (reject! :usage))
                       (prn (collect! (read-file! arg) root extra)))
-        "job" (do (when (or (nil? arg) extra) (reject! :usage))
-                  (let [observation (execute-job! (read-one! arg) root (System/getenv "SHARD_JOB_ID"))]
+        ("job" "prepared-job")
+        (do (when (or (nil? arg) extra) (reject! :usage))
+            (let [input (read-one! arg)
+                  shard-id (System/getenv "SHARD_JOB_ID")
+                  observation (if (= "prepared-job" mode)
+                                (execute-prepared-job! input root shard-id (System/getenv preflight-commit-environment))
+                                (execute-job! input root shard-id))]
                     (println (str marker-prefix (pr-str observation))) (flush)
                     (System/exit (:exit-code observation))))
         (reject! :usage)))))

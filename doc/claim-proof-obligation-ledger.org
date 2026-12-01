@@ -17631,3 +17631,47 @@ the final run. No managed Ygg, Chromium, exact-alias or full-suite
 qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open; no closure or release authority. O remains blocked. Next: resume the
 original v3118 managed Ygg/Shard selection and inventory objective.
+
+* v3119 — prepare frozen assurance inventory for managed execution
+
+Inspect the actual Ygg/Shard main source at e98f498419b6980411530748b99738e76ba0efbc.
+Its managed Gesso path rejects legacy --inventory, discovers only the
+ordinary prepared test inventory and admits only two existing prepared
+entrypoints. It publishes version-2 manifests with a timeout envelope.
+Do not bypass that barrier or present standalone Shard as managed.
+
+Add the Gesso-side managed inventory projection of the existing frozen
+run, rechecking checkout and selected artifact on either side. Preserve
+all 11 original strict jobs (including support-only browser framework),
+21 original controls and six supplemental jobs. Emit the existing
+project inventory wire shape with an explicit prepared-job wrapper.
+Require a matching supervisor preflight commit binding before the same
+worker source/artifact checks and original child execution. Adapt only
+the exact framework-only browser task to its existing prepared gate so
+it does not repeat integrity. Compare the exact selected v2 manifest,
+including default timeout envelope and digest; refuse omissions,
+duplicates, substituted commands and altered timeouts. Retain original
+denominators on narrow selection. This is inventory correspondence and
+a trusted supervisor premise, not proof of exactly-once preflight,
+managed collection, worker isolation or qualification. The ordinary v1
+standalone path remains separate. Document the explicit upstream
+extension required before actual managed selection can run.
+
+Remote parent v3118 7e9ff59e2acdfbb028cbaf9d7594dec5d369d0df, indexed
+parent tree cbea18346fe7c14a6331b574247c664842ef1719 matched. OpenJDK
+25.0.2, Pacific TZ, ordinary relocated offline 270-entry dev/test basis.
+Cognitect claim-profile-managed-inventory-test, claim-profile-run-test,
+claim-profile-selection-test and operational-execution-plan-test:
+26 tests / 680 assertions, zero failures or errors, exit 0. Initial run
+had one incorrect assertion reading :reason instead of :error/kind
+for artifact mismatch; corrected to the exact build error. New focused
+rerun: 2 tests / 129 assertions, zero failures/errors. Actual temporary
+Git checkouts and child process with test-only substituted command;
+synthetic v2 manifests, not an actual Shard enumeration or preflight.
+Ygg/Shard not installed here, no local ZFS tooling or direct GitHub
+network; upstream source reviewed via connector. No managed execution,
+Chromium, exact-alias or full-suite qualification. All 32 O+Q packets
+and 39 general CLM-R2 conditions remain open. Next: add compatible
+Shard managed assurance selection and prepared wrapper admission at the
+existing preflight barrier, then correlate source/basket/preflight and
+worker identities without accepting standalone or fabricated receipts.

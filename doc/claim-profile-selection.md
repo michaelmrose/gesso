@@ -385,3 +385,48 @@ The diagnostic exit distinction and missing-browser report have local
 fixture regression coverage. Actual Shard dispatch remains to be exercised
 in a Ygg-capable checkout; this example is a procedure, not a recorded
 successful Shard run.
+
+## Prepared managed inventory boundary
+
+The run-bound prepared projection is available separately from standalone
+Shard dispatch:
+
+```sh
+bb assurance:managed-inventory /tmp/claim-run.edn
+bb assurance:managed-manifest /tmp/claim-run.edn /path/to/jobs.edn
+```
+
+The first command emits only the project inventory (`:jobs`, `:runtimes`)
+for the unchanged frozen selection, after reobserving the bound checkout
+and any selected artifact. The second compares an independently supplied
+version-2 managed manifest against that exact inventory, canonical root,
+job ordering, runtime descriptors and digest, including the complete
+original strict and supplemental denominators in its diagnostic report.
+The initial contract accepts only the original hard deadlines and disabled
+soft timeouts. It refuses altered timeout policies rather than silently
+normalizing them. Neither command executes or qualifies a job.
+
+The projected command is the existing assurance wrapper's `prepared-job`
+entrypoint with the frozen request, binding and job ID embedded as one EDN
+argument. A managed coordinator must provide `SHARD_JOB_ID` and
+`GESSO_SHARD_PREFLIGHT_COMMIT` after its actual successful preflight. The
+wrapper checks the binding, worker source and artifact before launch, and
+rechecks source and artifact after the child exits. The support-only
+framework browser job retains its original advanced-build and integration
+work through `gate:prepared browser:integration`, not the ordinary task
+that repeats repository integrity. No control is credited to that job.
+
+**Upstream dependency:** Ygg/Shard main at
+`e98f498419b6980411530748b99738e76ba0efbc` rejects `--inventory` for a Gesso
+project in `run!`; `prepare-run-plan!` calls the ordinary prepared inventory
+and `verify-prepared-jobs!` admits only the existing prepared Gesso test
+entrypoints. A compatible Shard extension must explicitly select this
+run-bound inventory and admit its exact wrapper while preserving the
+one-time preflight and clone barrier. Do not use legacy `--inventory` as a
+workaround, remove the project marker, or forge the preflight environment.
+Current managed Shard manifests include a version-2 timeout envelope;
+the existing standalone version-1 collector is not a managed collector.
+Source/basket, preflight, worker and terminal receipt correlation for the
+managed path remain subsequent work. The prepared inventory and manifest
+comparison are tested locally with synthetic supervisor manifests; no
+managed enumeration or execution is claimed.
