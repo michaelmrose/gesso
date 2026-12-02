@@ -11,7 +11,8 @@
             [gesso.live.outbox.history-coverage :as audit]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.physical-correspondence :as correspondence]
-            [gesso.model.inductive-plan :as induction])
+            [gesso.model.inductive-plan :as induction]
+            [xtdb.node :as xtn])
   (:import [java.net URI]
            [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
            [java.nio.file Files StandardCopyOption]
@@ -103,6 +104,7 @@
                               :indexer {:rows-per-block 1}
                               :log [:local {:path (str dir "/log")}]
                               :storage [:local {:path (str dir "/storage")}]}
+                :local-custody {:root dir :uid 65533 :gid 65533}
                 :source-id "network-isolation-probe" :rules-context {} :live-options {}
                 :http-jdk {:host "127.0.0.1"} :worker-options {:worker-id "network-isolation" :poll-ms 60000}
                 :assembled-publication mapping
@@ -114,6 +116,20 @@
       (fn [{:keys [assembly]}]
         (require! assembly :assembly-refused)
         (let [handler (fn [_] (g/html-response surface))]
+          (when (= mode "retained")
+            (let [calls (atom 0)]
+              (doseq [[candidate expected]
+                      [[(assoc-in config [:local-custody :uid] 65534) :local-custody-process-mismatch]
+                       [(assoc-in config [:xtdb-config :storage] [:local {:path (str dir "/log")}])
+                        :local-custody-provider-mismatch]]]
+                (let [error (with-redefs [xtn/start-node (fn [& _] (swap! calls inc)
+                                                         (throw (ex-info "Unexpected acquisition" {})))]
+                              (try (host/start! assembly handler candidate) nil
+                                   (catch clojure.lang.ExceptionInfo e e)))]
+                  (require! (some #(= expected (:reason (ex-data %)))
+                                  (take-while some? (iterate ex-cause error)))
+                            :local-custody-negative-control-failed)))
+              (require! (zero? @calls) :local-custody-acquired-provider)))
           (if (= mode "incompatible")
             (do (require-incompatible-startup! assembly handler config events)
                 (publish! dir "refused" "initialization-evidence-mismatch"))

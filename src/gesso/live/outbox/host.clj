@@ -44,6 +44,7 @@
             [gesso.live.outbox.http-recovery :as recovery]
             [gesso.live.outbox.http-sse :as assembled-sse]
             [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.outbox.local-custody :as local-custody]
             [gesso.live.outbox.model-publication :as publication]
             [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.writer-policy :as writer-policy]
@@ -72,7 +73,7 @@
 
 (def ^:private allowed-config
   #{:xtdb-config :xtdb-submission-policy! :mapped-writer-policy :history-audit :live-options :source-id :worker-options :rules-context
-    :pre-traffic-check! :stop-timeout-ms :http-jdk :authorized-sse :sse-recovery :assembled-operations :assembled-fragments :assembled-sse :assembled-publication :storage-trust :writer-isolation :provider-trust :worker-authority})
+    :pre-traffic-check! :stop-timeout-ms :http-jdk :authorized-sse :sse-recovery :assembled-operations :assembled-fragments :assembled-sse :assembled-publication :storage-trust :writer-isolation :provider-trust :worker-authority :local-custody})
 (def ^:private allowed-live-options
   #{:rules :source-options :dispatch-options})
 
@@ -297,6 +298,8 @@
     (when-not (:mapped-writer-policy config)
       (reject! :history-audit-requires-mapped-writer {}))
     (history-controller/validate-options! (:history-audit config)))
+  (when (and (contains? config :local-custody) (not (:mapped-writer-policy config)))
+    (reject! :local-custody-requires-mapped-writer {}))
   (validate-storage-trust! config)
   (validate-writer-isolation! config)
   (validate-provider-trust! config)
@@ -390,7 +393,9 @@
     (reject! :missing-managed-worker-lineage {}))
   (let [config (get system config-key)
         node-config (if (:mapped-writer-policy config)
-                      (mapped-provider-config! (:xtdb-config config))
+                      (cond-> (mapped-provider-config! (:xtdb-config config))
+                        (contains? config :local-custody)
+                        (local-custody/require-custody! (:local-custody config)))
                       (:xtdb-config config))
         release (atom nil)
         owned-policy (atom nil)

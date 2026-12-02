@@ -20180,3 +20180,52 @@ No production host change or new accepted premise. All five writer-isolation
 premises, 32 O+Q packets and 39 general CLM-R2 conditions remain open.
 Next move the demonstrated custody constraints into a supported deployment
 boundary that refuses incompatible ownership before provider acquisition.
+
+* v3185 — enforce selected local provider custody before acquisition
+
+Add opt-in :local-custody {:root absolute-path :uid uid :gid gid} to
+actual mapped-host configuration. Refuse the option on generic hosts.
+After resolving the pinned XTDB configuration and its listener restrictions,
+require the actual local log and storage factories to refer to root/log
+and root/storage exactly. Require positive non-root UID/GID and all four
+observed process UID/GID fields to match. Require existing canonical private
+mode-0700 directories, with matching numeric ownership and no symlink path
+resolution, for the root and both provider paths. Do not create or repair
+these directories during startup. Refuse unsupported or unobservable
+configuration before acquiring the XTDB node. Pin the new source and
+changed host in the existing reviewed writer classification.
+
+Exercise the gate in the three-start namespace experiment, including
+wrong service UID and substituted storage path at the actual host boundary
+with an acquisition sentinel; neither reaches xtn/start-node. Preserve
+original initialization refusal, retained state, HTTP and isolation checks.
+The first run refused a valid startup at the observation boundary. Replace
+slurp of procfs status with NIO readAllLines and preserve IO causes; no
+passing credit for the first run. Add an opt-in non-root Linux regression
+covering valid resolved config, malformed declaration, wrong process,
+non-local provider, excessive directory permissions, missing directory
+and symlink substitution.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+- Complete three-start experiment, exit 0, two admitted generations, one
+  incompatible initializer refused, two pre-acquisition custody refusals,
+  fourteen distinct-UID adverse operations denied. Log SHA-256
+  3f1a32044885bf87956402b352bdeca69b1364605e91fe9b741d5a520437557a.
+- gesso.assurance.local-provider-custody-test under UID/GID 65533:
+  1 test / 8 assertions, zero failures/errors, exit 0. Log SHA-256
+  ffeb7d474d866865f927fb39f96e303d58948717f5d7b747d2ac615e8e99d888.
+- reference-writer-classification-test, host-activation-failure-test,
+  host-test: 28 tests / 364 assertions, zero failures/errors, exit 0.
+
+Parent tree matched remote v3184 exactly (4748118687c80ebb8fa7d2f838b8c73af3a74632).
+The selected check is a pre-acquisition configuration and DAC observation,
+not continuous custody or a proof of exclusive writing. It does not bind
+retained directory identity across restarts in production, prevent a
+privileged or same-UID process from substituting paths after the check,
+qualify ancestors or all retained files, constrain all provider extensions,
+or establish namespace/capability confinement itself. The option is not
+mandatory for existing mapped hosts. No accepted premise or release
+qualification. All five writer-isolation premises, 32 O+Q packets and 39
+general CLM-R2 conditions remain open. Next bind the selected deployment
+custody to retained provider identity and enforce the relevant startup
+conditions without treating mutable filesystem observations as authority.
