@@ -238,9 +238,12 @@
     (field-map! before [:before])
     (field-map! inputs [:inputs])
     (field-map! after [:after])
-    (let [pre-observation (values/observe-state! state-types before)
-          input-observation (values/observe-state! input-types inputs)
-          post-observation (values/observe-state! state-types after)
+    (let [pre-observation (values/require-original-observation!
+                           state-types before (values/observe-state! state-types before))
+          input-observation (values/require-original-observation!
+                             input-types inputs (values/observe-state! input-types inputs))
+          post-observation (values/require-original-observation!
+                            state-types after (values/observe-state! state-types after))
           before-input (merge before inputs)
           guard-state (select-keys before-input (:readers guard))
           guard-types (select-keys all-types (:readers guard))

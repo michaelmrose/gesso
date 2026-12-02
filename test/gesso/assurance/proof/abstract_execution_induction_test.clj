@@ -11,6 +11,7 @@
             [gesso.assurance.proof.preservation-composition-soundness :as compose]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.proof.typed-presence-semantics :as presence]
+            [gesso.assurance.proof.typed-value-semantics :as values]
             [gesso.assurance.proof.literal-assignment-soundness-test :as fixture]
             [gesso.assurance.proof.preservation-composition-soundness-test :as comp-fixture]))
 
@@ -773,3 +774,31 @@
         (is (= :transition-observation-contract-changed (:reason error)))))
     (is (= expected (audit)))
     (is (= 1 (:steps-matching expected)))))
+
+(deftest induction-requires-original-full-state-observation
+  (let [original values/observe-state!
+        types (:state-types base)
+        outside (assoc state :request/owner :user/outside)
+        schema #(a/derive-induction-schema! base)
+        history #(a/audit-finite-history! base outside [])
+        expected-schema (schema)
+        expected-history (history)]
+    ;; The owner is outside the invariant's reader set; the full-state
+    ;; observation cannot be replaced by the valid projected predicate.
+    (doseq [[snapshot run] [[state schema] [outside history]]
+            mutate [#(assoc-in % [:fields :request/owner :value] :user/other)
+                    #(assoc % :authority :transaction)
+                    #(dissoc % :absent-readers)
+                    (constantly nil)]]
+      (let [fault (fn [t s]
+                    (let [report (original t s)]
+                      (if (and (= types t) (= snapshot s))
+                        (mutate report) report)))
+            error (with-redefs [values/observe-state! fault] (failure run))]
+        (is (= :observation-source-mismatch (:reason error)))))
+    (is (= expected-schema (schema)))
+    (is (= expected-history (history)))
+    (is (= :conditional-declared-induction-schema (:status expected-schema)))
+    (is (= :outside-declared-initial-set (:status expected-history)))
+    (no-authority! expected-schema)
+    (no-authority! expected-history)))

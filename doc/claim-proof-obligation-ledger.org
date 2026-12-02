@@ -18786,3 +18786,42 @@ theorem qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next: apply original typed-state observation
 validation at independent transition and induction consumers, preserving
 their existing identity checks and error classifications.
+
+* v3155 — validate full transition and induction state observations
+
+Continue O packet 01. At the independent transition interpreter, require
+the complete original prestate, input and poststate observations before
+guard evaluation, assignment and frame comparison. At abstract induction,
+validate the full shared state at invariant evaluation and the supplied
+history initial state, not just the projection used by the invariant.
+Reuse v3153's closed value observer validation. Retain all existing
+identity defenses and error classifications; a legitimate nonmatching
+transition remains a nonmatch, and an outside initial state is not
+credited as an inductive base. No new authority or proof status.
+
+On exact v3154 executable source, three new regression tests produced
+21 expected failures: twelve malformed reports across the three
+transition snapshots, eight malformed reports across induction
+schema/history consumers, and one ill-typed frame bypass. The last
+substitutes a valid observation of an integer for the actual invalid
+string in both pre/post states; the old interpreter could accept the
+matching frame even though its value violates the declared domain.
+The mutations target full-state reports rather than the smaller guard
+or invariant reader projection. Restored positive observations retain
+their exact prior results and non-authority classifications.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath:
+baseline independent-transition-semantics-test and
+abstract-execution-induction-test: 91 tests / 7691 assertions,
+21 expected failures, zero errors. Final combined run of these plus
+preservation-composition-soundness-test, typed-value-observation-test,
+frame-soundness-test, literal-assignment-soundness-test and
+field-copy-soundness-test: 251 tests / 10308 assertions, zero
+failures/errors, exit 0. Local parent executable subtrees match
+v3154; four candidate code/test blobs and complete src/test subtree
+hashes verified against publication. Historical documentation retained
+from exact remote parent. No fresh physical, browser, managed, whole
+suite or independent theorem qualification. All 32 O+Q packets and
+39 general CLM-R2 conditions remain open. Next: inspect reference
+mapped-input and retained state-observation consumers for discarded
+or insufficiently bound validation reports.

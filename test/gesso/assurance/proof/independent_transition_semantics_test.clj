@@ -1,7 +1,8 @@
 (ns gesso.assurance.proof.independent-transition-semantics-test
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
-            [gesso.assurance.proof.transition :as production]))
+            [gesso.assurance.proof.transition :as production]
+            [gesso.assurance.proof.typed-value-semantics :as values]))
 
 (def claim
   {:subject {:kind :operation :id :example/claim :interface {:operation :example/claim}}
@@ -487,3 +488,39 @@
     (is (= :not-proved (:proof-status (observe claim pre inp post))))
     (is (= :not-established (:physical-observation
                             (observe claim pre inp post))))))
+
+(deftest transition-requires-original-full-typed-observations
+  (let [original values/observe-state!
+        check #(observe claim pre inp post)
+        expected (check)]
+    (doseq [[types snapshot field replacement]
+            [[(:state-types claim) pre :request/version 99]
+             [(:input-types claim) inp :input/actor :user/other]
+             [(:state-types claim) post :request/version 99]]
+            mutate [#(assoc-in % [:fields field :value] replacement)
+                    #(assoc % :authority :transaction)
+                    #(dissoc % :present-readers)
+                    (constantly nil)]]
+      (let [fault (fn [t s]
+                    (let [report (original t s)]
+                      (if (and (= types t) (= snapshot s))
+                        (mutate report) report)))
+            error (with-redefs [values/observe-state! fault]
+                    (try (check) nil
+                         (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+        (is (= :observation-source-mismatch (:reason error)))))
+    (is (= expected (check)))
+    (is (true? (:matches? expected)))
+    (is (false? (:matches? (observe claim pre inp (assoc post :request/version 8)))))
+    (is (= :none (:authority expected)))))
+
+(deftest unrelated-ill-typed-frame-cannot-bypass-closed-value-check
+  (let [original values/observe-state!
+        invalid-pre (assoc pre :request/version "invalid")
+        invalid-post (assoc post :request/version "invalid")
+        fault (fn [types snapshot]
+                (original types (if (contains? snapshot :request/version)
+                                  (assoc snapshot :request/version 7) snapshot)))]
+    (is (reject? #(observe claim invalid-pre inp invalid-post)))
+    (is (with-redefs [values/observe-state! fault]
+          (reject? #(observe claim invalid-pre inp invalid-post))))))

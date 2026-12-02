@@ -109,7 +109,8 @@
 (defn- invariant-truth! [invariant state-types state]
   ;; Closed, typed states are checked against the FULL shared projection,
   ;; not merely the invariant's readers.
-  (values/observe-state! state-types state)
+  (values/require-original-observation!
+   state-types state (values/observe-state! state-types state))
   (let [readers (:readers invariant)]
     (checked-evaluation! (:expression invariant)
                          (select-keys state-types readers)
@@ -272,7 +273,8 @@
                                  (:operations catalog)))
         invariant (:invariant catalog)
         types (:state-types catalog)]
-    (values/observe-state! types initial-state)
+    (values/require-original-observation!
+     types initial-state (values/observe-state! types initial-state))
     (let [initial-holds? (invariant-truth! invariant types initial-state)
           observation
           (if-not initial?
