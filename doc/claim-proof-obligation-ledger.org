@@ -21107,3 +21107,40 @@ Chromium and exact alias resolution remain unqualified here. No new O
 packet or C-family discharge; 32 O+Q packets, five isolation premises
 and 39 general CLM-R2 conditions remain open. Continue independent
 Operational work while the supported managed run remains outstanding.
+
+* v3212 — export independent selected dependency lanes
+
+The older all-alias archive resolves :dev:test:formal:typed:ansatz:
+aleph-integration:outbox-browser:build (one combined classpath), not the
+selected jobs' dependency bases. Its :build replacement excludes root
+Biff, XTDB and Arrow dependencies. The supplied ordinary :dev:test
+archive contains them. Neither archive has the current portable alias
+in its recorded deps.edn. Do not combine them and call that exact
+resolution.
+
+Use =bb script/extract_deps.clj --selected-lanes --output PATH= on the
+supported host. Each of twelve invocation bases is independently resolved
+by the CLI, including the framework browser's derived :gesso-cljs-test
+alias; the ordinary :dev:test and opt-in :typed:ansatz bases are included
+separately. The archive shares copied external paths but preserves each
+ordered classpath and metadata under metadata/lanes/ID. The root
+metadata/lanes.edn indexes the bases; relocated external paths are relative
+to the archive root, project paths to the checkout. No merged :build
+basis is selected. Missing external entries refuse publication. Legacy
+single-basis exports remain supported. This is transport of trusted
+local resolutions, not authenticated dependency or loaded-code evidence.
+
+Babashka 1.12.215: four Python subprocess controls of the actual exporter
+passed (controlled CLI, not Maven). Independently resolved argument lists,
+ordering, shared storage, derived browser alias, legacy layout and
+missing-entry/merged-option refusal exercised. Java 25.0.2: the old
+all-alias archive failed the selected claim-physical-test namespace load
+with missing xtdb/db_catalog, exit 1; the ordinary diagnostic archive
+passed that same namespace, 3 tests / 1224 assertions, exit 0. This does
+not compare all jobs against the reconstructed union used at v3130.
+Executable candidate tree cf92e025a17c7df0136550188f9f93ae7a92e8de.
+Actual tools.deps per-lane resolution, native managed execution and
+browser qualification remain outstanding; run the new export on the
+supported host. No new O packet, isolation premise or C-family discharge.
+32 O+Q packets, five isolation premises and 39 general CLM-R2 conditions
+remain open.

@@ -18,6 +18,7 @@
 
      --output PATH       archive destination
      --aliases ALIASES   tools.deps aliases, default :dev:test
+     --selected-lanes   resolve independent selected lanes into one archive
      --clojure PATH      Clojure CLI executable, default $CLOJURE or clojure
      --strict            fail if any classpath entry reported by tools.deps is missing
      --help
@@ -27,6 +28,7 @@
    relative entries in metadata/relocated-classpath.txt."
   (:require
    [babashka.fs :as fs]
+   [clojure.edn :as edn]
    [clojure.string :as str])
   (:import
    [java.io File]
@@ -48,6 +50,7 @@
    "Options:\n"
    "  --output PATH       Archive destination (default: " default-output ")\n"
    "  --aliases ALIASES   tools.deps aliases (default: " default-aliases ")\n"
+   "  --selected-lanes    Export separate exact lane classpaths (strict)\n"
    "  --clojure PATH      Clojure CLI executable (default: $CLOJURE or clojure)\n"
    "  --strict            Fail if tools.deps reports any missing classpath entry\n"
    "  --help              Show this help\n"))
@@ -81,6 +84,10 @@
         (recur (next remaining)
                (assoc opts :help? true))
 
+        "--selected-lanes"
+        (recur (next remaining)
+               (assoc opts :selected-lanes? true :strict? true))
+
         "--strict"
         (recur (next remaining)
                (assoc opts :strict? true))
@@ -94,7 +101,7 @@
         "--aliases"
         (if-let [value (second remaining)]
           (recur (nnext remaining)
-                 (assoc opts :aliases value))
+                 (assoc opts :aliases value :explicit-aliases? true))
           (fail! "--aliases requires an alias string such as :dev:test."))
 
         "--clojure"
@@ -245,12 +252,14 @@
        (fs/path metadata-root filename)))))
 
 (defn- clojure-classpath
-  [repo-root {:keys [clojure aliases]}]
+  [repo-root {:keys [clojure aliases sdeps]}]
   (let [alias-arg
         (when-not (str/blank? aliases)
           (str "-A" aliases))
         command
         (cond-> [clojure "-Spath"]
+          sdeps
+          (into ["-Sdeps" (pr-str sdeps)])
           alias-arg
           (conj alias-arg))]
     (let [classpath
@@ -284,7 +293,7 @@
   output)
 
 (defn- package-classpath!
-  [repo-root staging classpath]
+  [repo-root staging classpath shared]
   (let [metadata-root (fs/path staging "metadata")
         deps-root (fs/path staging "deps")
         raw-entries
@@ -332,13 +341,14 @@
 
             :else
             (let [kind (classify-external resolved)
-                  destination-root
-                  (fs/path deps-root
-                           (str dependency-index))
+                  ;; Shared only across independently resolved lane lists.
+                  ;; Never merge or reorder the lists themselves.
                   copied-path
-                  (copy-entry!
-                   resolved
-                   destination-root)
+                  (or (get @shared resolved)
+                      (let [path (copy-entry! resolved
+                                             (fs/path deps-root (str (inc (count @shared)))))]
+                        (swap! shared assoc resolved path)
+                        path))
                   bundled-relative
                   (str
                    (fs/relativize
@@ -363,8 +373,8 @@
          :relocated relocated}))))
 
 (defn- metadata!
-  [repo-root staging {:keys [aliases clojure]} classpath packaged]
-  (let [metadata-root (fs/path staging "metadata")
+  [repo-root staging {:keys [aliases clojure metadata-dir sdeps]} classpath packaged]
+  (let [metadata-root (fs/path staging (or metadata-dir "metadata"))
         copied (:copied packaged)
         missing (:missing packaged)
         project-name
@@ -374,6 +384,8 @@
      repo-root metadata-root "deps.edn")
     (copy-metadata-file!
      repo-root metadata-root "bb.edn")
+    (when sdeps
+      (spit (str (fs/path metadata-root "sdeps.edn")) (str (pr-str sdeps) "\n")))
 
     (spit
      (str (fs/path metadata-root "classpath.txt"))
@@ -479,7 +491,7 @@
             (clojure-classpath repo-root opts)
             packaged
             (package-classpath!
-             repo-root staging classpath)
+             repo-root staging classpath (atom {}))
             packaged
             (metadata!
              repo-root staging opts classpath packaged)]
@@ -531,13 +543,65 @@
         (when (fs/exists? staging)
           (fs/delete-tree staging))))))
 
+(defn- selected-lanes [repo-root]
+  ;; These are invocation identities, not an inferred dependency union.
+  ;; Framework browser integration derives its extra alias from :test, just
+  ;; as gesso_test.clj does, including the generated source path.
+  (let [test-alias (get-in (edn/read-string (slurp (str (fs/path repo-root "deps.edn")))) [:aliases :test])
+        framework-sdeps {:aliases {:gesso-cljs-test
+                                   (-> test-alias
+                                       (dissoc :main-opts)
+                                       (update :extra-paths (fnil conj []) "target/gesso-test/generated-src"))}}]
+    (when-not (map? test-alias)
+      (fail! "Missing :test alias for framework browser resolution."))
+    [{:id :base :aliases ""}
+     {:id :jvm :aliases ":test"}
+     {:id :formal :aliases ":test:formal"}
+     {:id :typed :aliases ":typed"}
+     {:id :aleph :aliases ":aleph-integration"}
+     {:id :browser :aliases ":outbox-browser"}
+     {:id :browser-build :aliases ":dev:outbox-browser"}
+     {:id :portable :aliases ":dev:portable-rule-job"}
+     {:id :advanced :aliases ":dev"}
+     {:id :framework-browser :aliases ":gesso-cljs-test" :sdeps framework-sdeps}
+     {:id :dev-test :aliases ":dev:test"}
+     {:id :ansatz :aliases ":typed:ansatz"}]))
+
+(defn- run-selected! [{:keys [output explicit-aliases?] :as opts}]
+  (when explicit-aliases?
+    (fail! "--selected-lanes and --aliases are mutually exclusive."))
+  (let [root (repository-root)
+        destination (fs/absolutize (fs/path root output))
+        staging (fs/path root "target" (str "extract-selected-deps-" (UUID/randomUUID)))
+        shared (atom {})
+        lanes (selected-lanes root)]
+    (try
+      (doseq [{:keys [id] :as lane} lanes]
+        (let [options (merge opts lane {:metadata-dir (str "metadata/lanes/" (name id))})
+              classpath (clojure-classpath root options)
+              packaged (package-classpath! root staging classpath shared)]
+          (when (seq (:missing packaged))
+            (fail! (str "Missing classpath entries for lane " id) {:missing (:missing packaged)}))
+          (metadata! root staging options classpath packaged)
+          (println "Resolved" id (:aliases lane) "entries:" (:raw-count packaged))))
+      (spit (str (fs/path staging "metadata/lanes.edn"))
+            (str (pr-str {:format :gesso.dependency-lanes/v1
+                          :classpath-paths-relative-to :archive-root
+                          :lanes lanes}) "\n"))
+      (archive! root staging destination)
+      (println "Selected dependency archive:" (str destination)
+               "unique external entries:" (count @shared))
+      destination
+      (finally
+        (when (fs/exists? staging) (fs/delete-tree staging))))))
+
 (defn -main
   [& args]
   (let [{:keys [help?] :as opts}
         (parse-args args)]
     (if help?
       (print (usage))
-      (run! opts))))
+      (if (:selected-lanes? opts) (run-selected! opts) (run! opts)))))
 
 (try
   (apply -main *command-line-args*)
