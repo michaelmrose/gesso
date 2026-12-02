@@ -263,7 +263,9 @@
 
    Required data keys: :reader-types, :binding-domains, :seed (nonnegative int),
    :max-expressions (1..256), :max-cases (1..8192), and :max-total-cases
-   (max-cases..32768). Never accepts user callbacks or prior proof reports."
+   (max-cases..32768). Budgets and reported counts describe selected cases,
+   not the additional replay or shrink work. Never accepts user callbacks
+   or prior proof reports."
   [config]
   (try
     (validate! config)
@@ -287,23 +289,28 @@
                      :expressions-checked checked :cases-checked cases
                      :expression-corpus-size (count pool))
               (let [result (atom/audit-typed-atom! source)
-                    next-checked (inc checked)
-                    next-cases (+ cases (or (:cases-checked result) 0))]
+                    next-checked (inc checked)]
                 (case (:status result)
                   :bounded-agreement
-                  (recur (next remaining) next-checked next-cases
-                         (+ total-true (:true-cases result))
-                         (+ total-false (:false-cases result))
-                         (and all-finite?
-                              (= :complete-declared-finite-values
-                                 (:domain-coverage result))))
+                  (if (atom/original-agreement? source result)
+                    (recur (next remaining) next-checked
+                           (+ cases (:cases-checked result))
+                           (+ total-true (:true-cases result))
+                           (+ total-false (:false-cases result))
+                           (and all-finite?
+                                (= :complete-declared-finite-values
+                                   (:domain-coverage result))))
+                    (assoc base :status :generation-error
+                           :reason :atom-audit-mismatch :source source
+                           :expressions-checked checked :cases-checked cases
+                           :expression-corpus-size (count pool)))
                   :divergence
                   (assoc base :status :divergence
                          :reason (:reason result)
                          :counterexample (:counterexample result)
                          :source source :shrunk (shrink-divergence config source result)
                          :expressions-checked next-checked
-                         :cases-checked next-cases
+                         :cases-checked (+ cases (or (:cases-checked result) 0))
                          :expression-corpus-size (count pool))
                   :budget-exceeded
                   (assoc base :status :budget-exceeded

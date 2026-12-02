@@ -508,3 +508,46 @@
     (is (not (contains? r :certificate)))
     (is (= :not-established (:expression-language-exhaustiveness r)))
     (is (= :not-established (:atomic-semantics-universality r)))))
+
+(deftest positive-audit-must-match-original-generated-source
+  (let [c (config {:request/active bool} {:request/active [false]} 2 5)
+        original independent/audit-typed-atom!
+        baseline (audit c)]
+    (doseq [forge [(constantly {:status :bounded-agreement})
+                   #(assoc % :cases-checked "not-a-count")
+                   #(assoc % :cases-checked 0 :true-cases 0 :false-cases 0)
+                   #(update % :domain-coverage
+                            (fn [coverage]
+                              (if (= :complete-declared-finite-values coverage)
+                                :representative-values
+                                :complete-declared-finite-values)))
+                   #(assoc % :authority :transaction)
+                   #(with-meta % {:forged true})
+                   #(update % :reader-ids with-meta {:forged true})]]
+      (let [calls (atom 0)]
+        (with-redefs [independent/audit-typed-atom!
+                      (fn [source]
+                        (let [r (original source)]
+                          (if (= 2 (swap! calls inc)) (forge r) r)))]
+          (let [r (failure! c :generation-error :atom-audit-mismatch)]
+            (is (= 2 @calls))
+            (is (= 1 (:expressions-checked r)))
+            (is (= 1 (:cases-checked r)))
+            (is (not (contains? r :true-cases)))
+            (is (not (contains? r :domain-coverage)))))))
+    (is (= :bounded-agreement (:status baseline)))
+    (is (= baseline (audit c)))))
+
+(deftest positive-audit-cannot-hide-current-divergence
+  (let [c (config {} {} 1 5)
+        original independent/audit-typed-atom!
+        actual production/evaluate-rule!]
+    (with-redefs [independent/audit-typed-atom!
+                  (fn [source]
+                    (with-redefs [production/evaluate-rule! actual]
+                      (original source)))
+                  production/evaluate-rule!
+                  (fn [& args] (update (apply actual args) :value not))]
+      (let [r (failure! c :generation-error :atom-audit-mismatch)]
+        (is (= 0 (:expressions-checked r)))
+        (is (= 0 (:cases-checked r)))))))

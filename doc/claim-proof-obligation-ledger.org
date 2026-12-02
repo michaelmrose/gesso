@@ -19346,3 +19346,40 @@ typed atom fuzz/mutation report consumers and positive-evidence
 validation contracts; consolidate the source/use-site census and
 identify outstanding packet 01 boundaries rather than treating
 finite replay as universal proof.
+
+* v3168 — validate generated positive atom-audit aggregation
+
+Finish the identified positive finite atom-audit consumer pass by
+applying the existing original-source replay check to the generated
+expression cross-check, before incrementing credited expressions,
+cases or truth counts or accepting domain coverage. A mismatched
+positive result yields a generation error with :atom-audit-mismatch;
+only earlier accepted cases remain counted. Bare reports and
+nonnumeric counts do not reach arithmetic. Genuine divergence,
+shrinking and both selection budgets retain their existing behavior.
+The counts describe selected cases, not extra replay or shrink work.
+
+Adversarial tests substitute missing, malformed, zeroed, changed
+coverage, authoritative and metadata-bearing reports after an accepted
+expression; a separately substituted agreement hides a current
+production divergence. The pre-fix targeted run reproduced the
+defect (2 tests, 15 passes, 5 failures, 1 error). The post-fix focused
+Java 25 run covers typed-atom-fuzz, typed-atom-mutation, typed-atom-oracle,
+typed-proposition-bridge and literal-partition: 147 tests, 6541
+assertions, no failures or errors. An initially overbroad runner
+invocation encountered the unavailable Recife dependency; it was not
+a qualified suite run. No benchmark or full-suite result is claimed.
+
+Reconstructed parent executable source and test subtrees and all
+other files matched the v3167 tree using the exact remote ledger
+blob identity; preserved the full historical ledger from the remote
+parent. The selected diagnostic now reuses v3167 replay rather than
+introducing another proof mechanism. This is repeatable finite
+diagnostic evidence only, not authentication, universal checker
+soundness or release/admission authority. Negative reports are not
+independently qualified by this check. All 32 O+Q packets and 39
+general CLM-R2 conditions remain open. Prioritize the operational
+profile next: consolidate the supported original-source identity
+and mandatory use-site inventory for packet 01 and target a concrete
+unmet operational boundary rather than extending stronger formal
+claims by default.
