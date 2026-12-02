@@ -170,3 +170,28 @@
         (is (= #{key} (:mismatched report)))
         (is (= :none (:authority report)))))
     (is (= :description-matched (:status (inventory/compare-source! entries))))))
+
+(deftest selected-requirements-retain-original-owners-and-open-source-duties
+  (let [{:keys [entries source-owners unresolved-source-duties fingerprint]} (inventory/describe!)]
+    (is (= (set (keys entries)) (set (keys source-owners))))
+    (is (= 52 (count source-owners)))
+    (is (= "gesso.assurance.example.claim-model/catalog"
+           (get source-owners [claim-id :initial-rule :fixture/claim-epoch])))
+    (is (= "gesso.assurance.example.claim-requirements/surface-declaration"
+           (get source-owners [claim-id :reader :request-list])))
+    (is (= "gesso.assurance.example.single-node-proving/reservation-catalog"
+           (get source-owners [reservation-id :abstract-operation :slot/release])))
+    (is (= "gesso.assurance.example.reservation-assembly/describe!"
+           (get source-owners [reservation-id :command-route :slot/release])))
+    (is (= #{:supported-public-constructors :role-knowledge :rendered-surfaces
+             :claim-deployment :claim-writers :reservation-deployment
+             :reservation-writers :reservation-initializer}
+           (set (keys unresolved-source-duties))))
+    (doseq [source (distinct (concat (vals source-owners) (map :source (vals unresolved-source-duties))))]
+      (is (var? (requiring-resolve (symbol source))) source))
+    (is (every? keyword? (map :missing (vals unresolved-source-duties))))
+    (let [reduced (inventory/compare-source! (dissoc entries [reservation-id :command-route :slot/release]))]
+      (is (= source-owners (:source-owners reduced)))
+      (is (= unresolved-source-duties (:unresolved-source-duties reduced)))
+      (is (= fingerprint (:fingerprint reduced)))
+      (is (= :incomplete-or-mismatched (:status reduced))))))

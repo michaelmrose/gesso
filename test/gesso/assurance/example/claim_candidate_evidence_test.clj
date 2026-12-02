@@ -180,10 +180,10 @@
                                       {:kind :application :id id :interface interface})))
         ;; Rehash a coordinated reduced proposal. A consistent caller digest
         ;; must not be allowed to replace the original source denominator.
-        rebind (fn [entries]
-                 (let [inventory (assoc original :entries entries :fingerprint
-                                         (fingerprint :operational-profile/selected-source-inventory-v2
-                                                      {:entries entries}))
+        rebind (fn [proposed]
+                 (let [inventory (assoc proposed :fingerprint
+                                         (fingerprint :operational-profile/selected-source-inventory-v3
+                                                      (select-keys proposed [:entries :source-owners :unresolved-source-duties])))
                        plan (assoc-in (dissoc (:plan r) :plan-fingerprint)
                                       [:selection :source-inventory] inventory)
                        plan (assoc plan :plan-fingerprint (fingerprint profile/profile-id plan))
@@ -192,8 +192,8 @@
                                       :operational-source-fingerprint (:fingerprint inventory))]
                    (assoc r :plan plan :binding
                           (assoc binding :run-fingerprint (run/binding-fingerprint binding)))))
-        reduced (rebind (dissoc (:entries original) omitted))
-        changed (rebind (assoc (:entries original) substituted [:literal true]))
+        reduced (rebind (update original :entries dissoc omitted))
+        changed (rebind (assoc-in original [:entries substituted] [:literal true]))
         fail (fn [& _] (throw (AssertionError. "unexpected host probe")))]
     (is (= (:fingerprint original) (get-in r [:binding :operational-source-fingerprint])))
     (with-redefs [boot/probe-installation! fail boot/probe-activation! fail boot/probe-completion! fail]
@@ -201,6 +201,8 @@
                                     :missing (set (keys (:entries original)))]
                                    [reduced :missing #{omitted}]
                                    [changed :mismatched #{substituted}]
+                                   [(rebind (update original :source-owners dissoc omitted)) :missing #{}]
+                                   [(rebind (update original :unresolved-source-duties dissoc :claim-deployment)) :missing #{}]
                                    [(assoc-in r (conj path :fingerprint) "foreign") :missing #{}]
                                    [(assoc-in r [:binding :operational-source-fingerprint] "foreign") :missing #{}]]
               entry [release-evidence/assess! release-evidence/assess-installation!

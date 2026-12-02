@@ -21549,3 +21549,33 @@ d44fe9d825f3f242df4f50ecaf2df64885e347da before ledger addition.
 This is trusted selected observation attribution, not authentication,
 compiler correctness or a new P13/O/C discharge. 32 O+Q packets, five
 isolation premises and 39 general CLM-R2 conditions remain open.
+
+* v3227 — retain selected requirement owners and source gaps
+
+Keep all 52 selected entries and bind their reviewed declaration locators
+and eight unresolved source-enumeration duties into the version 3 source
+inventory and frozen plan. The original Claim model and surface, and the
+Reservation catalog and surface, own the selected requirements; the
+independent original-rule floor still checks the catalog declarations.
+The v3171/v3173 public source crosswalk remains the broader reviewed floor.
+Generic authoring, role knowledge and rendered-surface boundaries do not
+supply an independent complete required inventory. Claim startup takes
+caller-owned policy and initialization; its writer policy does not prove
+complete protected/maintenance writer coverage. Reservation preparation
+accepts trusted deployment callbacks, and its physical execute-slot! and
+initialize-slot! are separate writer paths, not a complete writer census.
+Keep these gaps explicit even if every selected entry matches. Old frozen
+plans must be regenerated; no change to the release gate denominator.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+operational-source-inventory-test, claim-profile-selection-test and an
+isolated invocation of the existing check-original-source-release! test
+helper (synthetic plan/run binding, no host probe) passed 7 tests / 244
+assertions, zero failures/errors, exit 0. Locators resolve to actual Vars.
+Rehashed owner/duty omissions refuse at all four release entry points.
+The preliminary and broader candidate-evidence runs were stopped without
+final totals; do not infer a physical installation regression pass.
+Executable candidate tree d018d2939610ad38f8468c108c7d2f49b389759e before
+ledger addition. No new managed/browser qualification or P13/O/C
+closure. 32 O+Q packets, five isolation premises and 39 general CLM-R2
+conditions remain open.

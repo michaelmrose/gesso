@@ -40,6 +40,63 @@
                 [id declaration] declarations]
             [[application-id kind id] declaration]))))
 
+;; Reviewed declaration locators, independent of prepared registries and jobs.
+(def ^:private catalog-kinds #{:catalog :initial-rule :invariant :abstract-operation})
+
+(defn- source-owner [[app kind _]]
+  (case app
+    :example/two-helper-claim
+    (cond
+      (catalog-kinds kind) "gesso.assurance.example.claim-model/catalog"
+      (= :application-source kind) "gesso.assurance.example.claim-requirements/describe!"
+      (#{:mapped-target :outcome :publication} kind)
+      "gesso.assurance.example.claim-model/model-source"
+      (#{:roles :access :reader :browser-control :command-route :fragment-route :stream-route} kind)
+      "gesso.assurance.example.claim-requirements/surface-declaration")
+    :example/reservation
+    (cond
+      (catalog-kinds kind) "gesso.assurance.example.single-node-proving/reservation-catalog"
+      (#{:surface :fragment-route :stream-route} kind)
+      "gesso.assurance.example.reservation-assembly/surface"
+      (#{:application-source :command-route} kind)
+      "gesso.assurance.example.reservation-assembly/describe!")
+    nil))
+
+;; Boundary locators are not proofs of callback meaning or physical coverage.
+;; These are open source-enumeration duties, not additional release packets.
+(def ^:private unresolved-source-duties
+  {:supported-public-constructors
+   {:source "gesso.live.application-authoring/prepare-backbone!"
+    :missing :independent-supported-constructor-and-rule-use-site-inventory}
+   :role-knowledge
+   {:source "gesso.choreo.verify/verify!"
+    :missing :independent-required-role-knowledge-and-recovery-inventory}
+   :rendered-surfaces
+   {:source "gesso.live.application-authoring/require-authored-application!"
+    :missing :complete-page-static-recovery-and-affordance-inventory}
+   :claim-deployment
+   {:source "gesso.assurance.example.claim-boot/start!"
+    :missing :original-deployment-owned-principal-policy-and-initializer}
+   :claim-writers
+   {:source "gesso.live.outbox.writer-policy/build-policy!"
+    :missing :complete-protected-writer-and-maintenance-inventory}
+   :reservation-deployment
+   {:source "gesso.assurance.example.reservation-assembly/prepare-backbone!"
+    :missing :original-deployment-owned-principal-policy-read-and-render}
+   :reservation-writers
+   {:source "gesso.assurance.example.physical-single-node-proving/execute-slot!"
+    :missing :complete-installed-writer-and-callback-inventory}
+   :reservation-initializer
+   {:source "gesso.assurance.example.physical-single-node-proving/initialize-slot!"
+    :missing :complete-initializer-inventory-and-physical-adoption}})
+
+(defn- source-owners! [entries]
+  (into {} (for [id (keys entries)]
+             (if-let [owner (source-owner id)]
+               [id owner]
+               (throw (ex-info "Selected requirement has no reviewed source owner."
+                               {:error/type ::missing-source-owner :requirement id}))))))
+
 (defn describe! []
   (let [model (claim/model-source)
         {:keys [requirements application-id] :as original} (claim-requirements/describe! model)
@@ -52,12 +109,14 @@
                         [(:application-id reserve) :surface (:application-id reserve)] (:surface reserve)}
                        (catalog-entries (:application-id reserve) (:catalog reserve))
                        (route-entries (:application-id reserve) (:routes reserve) (:surface reserve)))
+        description {:entries entries :source-owners (source-owners! entries)
+                     :unresolved-source-duties unresolved-source-duties}
         identity (subject/describe-subject
-                  {:kind :application :id :operational-profile/selected-source-inventory-v2
-                   :interface {:entries entries}})]
-    {:scope :selected-claim-and-reservation-source
-     :entries entries :fingerprint (:fingerprint identity)
-     :physical-coverage :not-established :authority :none :certificate :not-issued}))
+                  {:kind :application :id :operational-profile/selected-source-inventory-v3
+                   :interface description})]
+    (assoc description :scope :selected-claim-and-reservation-source
+           :fingerprint (:fingerprint identity)
+           :physical-coverage :not-established :authority :none :certificate :not-issued)))
 
 (defn- differences [required offered]
   (let [r (set (keys required)) o (set (keys offered))
