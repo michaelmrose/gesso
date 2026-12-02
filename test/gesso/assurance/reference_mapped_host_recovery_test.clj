@@ -1315,7 +1315,7 @@
               (Thread/sleep 25)
               (recur)))))))
 
-(defn- check-reader-reconnect! [client request reader source worker node input requirement]
+(defn- check-reader-reconnect! [client request reader source worker node input requirement revoked?]
   ;; Observe terminal acknowledgment before disconnect, not DOM adoption.
   (let [done (await-worker-state! worker #(pos? (:total-dispatch-accepted %)))
         accepted (:total-dispatch-accepted done)
@@ -1328,6 +1328,23 @@
         path "/streams/request-list?scope=l1"
         denied (.send client (.build (request path "other")) (HttpResponse$BodyHandlers/ofString))
         after-denial (reader-interest source)
+        dispatch-stats #(select-keys (live-source/stats source) [:fanout-count :attempted-count :accepted-count])
+        before-reconnect (dispatch-stats)
+        revoked (try
+                  (reset! revoked? true)
+                  (let [stream (.send client (.build (request path "reader")) (HttpResponse$BodyHandlers/ofString))
+                        reads (atom [])
+                        original frontier/q-with-basis!
+                        fragment (with-redefs [frontier/q-with-basis!
+                                              (fn [ctx query]
+                                                (swap! reads conj (:uri ctx))
+                                                (original ctx query))]
+                                   (.send client (.build (request "/fragments/request-list?scope=l1" "reader"))
+                                          (HttpResponse$BodyHandlers/ofString)))]
+                    {:stream (acquisition-response stream)
+                     :fragment (assoc (acquisition-response fragment) :body (.body fragment))
+                     :reads @reads :interest (reader-interest source)})
+                  (finally (reset! revoked? false)))
         response (.send client (.build (request path "reader")) (HttpResponse$BodyHandlers/ofInputStream))
         recovered (with-open [reconnected (.body response)]
                     (is (= 200 (.statusCode response)))
@@ -1343,13 +1360,17 @@
     (is (seq dispatched))
     (is (= 403 (.statusCode denied)))
     (is (= connected (:interest recovered)))
-    (is (= retired after-denial final-interest))
+    (is (= retired after-denial final-interest (:interest revoked)))
+    (is (= 403 (get-in revoked [:stream :status]) (get-in revoked [:fragment :status])))
+    (is (= [] (:reads revoked)))
+    (is (= before-reconnect (dispatch-stats)))
     (is (= accepted (:total-dispatch-accepted (lifecycle/status worker))))
     (is (= rows (outbox)))
     {:worker-counts [accepted (:total-dispatch-accepted (lifecycle/status worker))]
      :dispatches dispatched :outbox-before rows :outbox-after (outbox)
      :interests [connected retired after-denial (:interest recovered) final-interest]
      :denied-stream (acquisition-response denied) :reopened-stream (acquisition-response response)
+     :revoked revoked :dispatch-stats [before-reconnect (dispatch-stats)]
      :fragment (:fragment recovered)}))
 
 (defn- check-reader-revoked-refresh! [client request state requirement revoked?]
@@ -1451,7 +1472,7 @@
                 :revoked-refresh (check-reader-revoked-refresh! client request state requirement revoked?)
                 :ordered-refresh (reader-ordering/check! client request older requirement)
                 :reconnect (let [reconnect (check-reader-reconnect! client request reader source worker
-                                                                   (:xtdb/connectable system) input requirement)]
+                                                                   (:xtdb/connectable system) input requirement revoked?)]
                              (when *source-owned-claim-acquisition-observer*
                                (*source-owned-claim-acquisition-observer*
                                 {:source-fingerprint source-fingerprint :settlement (:settlement result)

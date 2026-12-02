@@ -102,7 +102,8 @@
    :source-fingerprint (:source-fingerprint (requirements/describe! (model/model-source)))
    :worker-acknowledgment :matched-retained-receipt
    :interest-retirement :observed :authorized-reconnect :observed
-   :headerless-reacquisition :observed :additional-dispatch :not-observed
+   :headerless-reacquisition :observed :revoked-reader-refusal :observed
+   :additional-dispatch :not-observed
    :browser-adoption :not-observed :observer-premise :trusted-same-host-sample
    :qualification :not-performed :authority :none :certificate :not-issued})
 
@@ -116,7 +117,8 @@
         commit (get-in settlement [:authoritative :basis])
         projection (get-in settlement [:authoritative :projection])
         requirement (when commit (stream-requirement reader commit stream))
-        {:keys [worker-counts dispatches outbox-before outbox-after interests denied-stream reopened-stream fragment]} reconnect
+        {:keys [worker-counts dispatches outbox-before outbox-after interests denied-stream reopened-stream fragment
+                revoked dispatch-stats]} reconnect
         connected {:subscription-count 1 :active-consumer-count 1 :indexed-scope-count 1}
         retired {:subscription-count 0 :active-consumer-count 0 :indexed-scope-count 0}
         {:keys [minimum result]} (first (:reads fragment))]
@@ -150,6 +152,17 @@
           ;; source dispatches remain part of the provider-side oracle.
           (progression/covers? (apply progression/compose (map :progression dispatches)) requirement)
           (response-matches? denied-stream (:stream-route reader) (:scope reader) "other" 403)
+          (response-matches? (:stream revoked) (:stream-route reader) (:scope reader) "reader" 403)
+          (response-matches? (:fragment revoked) (:fragment-route reader) (:scope reader) "reader" 403)
+          (nil? (get-in revoked [:fragment :progression-header]))
+          (= "no-store" (get-in revoked [:fragment :cache-control]))
+          (= "Fragment request not admitted." (get-in revoked [:fragment :body]))
+          (= [] (:reads revoked)) (= retired (:interest revoked))
+          (vector? dispatch-stats) (= 2 (count dispatch-stats))
+          (let [[before after] dispatch-stats]
+            (and (= #{:fanout-count :attempted-count :accepted-count} (set (keys before)))
+                 (every? #(and (integer? %) (not (neg? %))) (vals before))
+                 (pos? (:attempted-count before)) (= before after)))
           (response-matches? reopened-stream (:stream-route reader) (:scope reader) "reader" 200)
           (str/starts-with? (or (:content-type reopened-stream) "") "text/event-stream;")
           (nil? (:progression-header reopened-stream))
