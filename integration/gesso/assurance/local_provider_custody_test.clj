@@ -1,5 +1,5 @@
 (ns gesso.assurance.local-provider-custody-test
-  "Opt-in Linux test: run as the non-root service identity."
+  "Opt-in Linux test: run as the confined non-root service in a loopback-only namespace."
   (:require [clojure.test :refer [deftest is]]
             [gesso.live.outbox.local-custody :as custody]
             [xtdb.node :as xtn])
@@ -76,3 +76,19 @@
     (doseq [field ["CapInh" "CapPrm" "CapEff" "CapBnd" "CapAmb"]]
       (is (not (matches? (assoc status field "0000000000000001"))) field)
       (is (not (matches? (assoc status field "invalid"))) field))))
+
+(deftest loopback-only-inventory-requires-complete-device-list
+  (let [header ["Inter-|   Receive                                                |  Transmit"
+                " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed"]
+        counters (apply str (repeat 16 " 0"))
+        inventory (conj header (str "    lo:" counters))
+        matches? #'custody/loopback-only-inventory?]
+    (is (matches? inventory))
+    (is (not (matches? (conj inventory (str "  eth0:" counters)))))
+    (is (not (matches? (conj inventory (str "  gesso-down:" counters)))))
+    (is (not (matches? (conj header (str "  eth0:" counters)))))
+    (is (not (matches? header)))
+    (is (not (matches? (assoc inventory 0 "invalid"))))
+    (is (not (matches? (assoc inventory 1 "invalid"))))
+    (is (not (matches? (assoc inventory 2 "lo: 0"))))
+    (is (not (matches? (assoc inventory 2 (str "lo:" counters " 0")))))))

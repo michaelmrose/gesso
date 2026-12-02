@@ -2,7 +2,8 @@
   "Opt-in Linux local-provider custody check. Observes configuration and
    filesystem permissions before acquisition; not a continuous isolation proof."
   (:require [clojure.string :as str])
-  (:import [java.nio.file Files LinkOption Path]
+  (:import [java.net NetworkInterface]
+           [java.nio.file Files LinkOption Path]
            [xtdb.api Xtdb$Config]
            [xtdb.api.log LocalLog$Factory]
            [xtdb.api.storage Storage$LocalStorageFactory]))
@@ -46,6 +47,25 @@
     (when-not (= expected (str (Files/readSymbolicLink (Path/of path (make-array String 0)))))
       (reject! :local-custody-network-namespace-mismatch))))
 
+(defn- loopback-only-inventory? [lines]
+  ;; procfs includes down and unaddressed devices, which a Java address
+  ;; inventory alone may omit. Require the complete selected Linux format.
+  (and (= 3 (count lines))
+       (re-matches #"Inter-\|\s+Receive\s+\|\s+Transmit\s*" (first lines))
+       (str/starts-with? (second lines) " face |")
+       (re-matches #"\s*lo:\s+[0-9]+(?:\s+[0-9]+){15}\s*" (nth lines 2))))
+
+(defn- require-loopback-topology! []
+  (doseq [path ["/proc/self/net/dev" "/proc/thread-self/net/dev"]]
+    (when-not (loopback-only-inventory?
+               (Files/readAllLines (Path/of path (make-array String 0))))
+      (reject! :local-custody-network-topology-mismatch)))
+  (let [loopback (NetworkInterface/getByName "lo")
+        addresses (when loopback (enumeration-seq (.getInetAddresses loopback)))]
+    (when-not (and loopback (.isLoopback loopback) (.isUp loopback)
+                   (seq addresses) (every? #(.isLoopbackAddress %) addresses))
+      (reject! :local-custody-network-topology-mismatch))))
+
 (def ^:private directory-roles #{:root :log :storage})
 
 (defn- directory-identity? [identity]
@@ -85,6 +105,7 @@
           (reject! :local-custody-provider-mismatch))
         (require-process! uid gid)
         (require-network-namespace! network-namespace)
+        (require-loopback-topology!)
         (doseq [[role directory] [[:root path] [:log (.resolve path "log")]
                                   [:storage (.resolve path "storage")]]]
           (private-directory! directory uid gid (get directory-identities role))))

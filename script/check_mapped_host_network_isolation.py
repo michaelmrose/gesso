@@ -93,9 +93,18 @@ def run_generation(command, root, mode, identity):
         # but no-new-privs is deliberately absent. No provider may be acquired.
         privileges = ([arg for arg in DROP_PRIVILEGES if arg != "--no-new-privs"]
                       if mode == "unconfined" else DROP_PRIVILEGES)
+        # Deliberately leave both veth devices DOWN and unaddressed. The
+        # actual kernel inventory must still cause refusal. Separately test
+        # a namespace with only lo but without bringing it up.
+        setup = "umask 077; "
+        if mode != "down-loopback":
+            setup += "ip link set lo up; "
+        if mode == "extra-interface":
+            setup += "ip link add gesso-test type veth peer name gesso-peer; "
+        setup += 'exec "$@"'
         child = subprocess.Popen(
             [*SERVICE_COMMAND, "unshare", "--user", "--map-current-user", "--keep-caps",
-             "--net", "--", "sh", "-ec", 'umask 077; ip link set lo up; exec "$@"',
+             "--net", "--", "sh", "-ec", setup,
              "isolation-child", *privileges, "sh", "-ec",
              ': > "$1/namespace-ready"; shift; IFS= read -r expected; exec "$@" "$expected"',
              "namespace-handshake", directory, *command, directory, str(port), mode, identities_edn],
@@ -115,9 +124,11 @@ def run_generation(command, root, mode, identity):
             expected_namespace = str(outside) if mode == "wrong-namespace" else provisioned
             child.stdin.write((expected_namespace + "\n").encode("ascii"))
             child.stdin.close()
-            if mode in ("unconfined", "wrong-namespace", "incompatible"):
+            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "incompatible"):
                 expected = {"unconfined": "local-custody-confinement-mismatch",
                             "wrong-namespace": "local-custody-network-namespace-mismatch",
+                            "extra-interface": "local-custody-network-topology-mismatch",
+                            "down-loopback": "local-custody-network-topology-mismatch",
                             "incompatible": "initialization-evidence-mismatch"}[mode]
                 if child.wait(timeout=90) != 0:
                     raise RuntimeError(f"{mode} startup probe failed")
@@ -235,7 +246,7 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
-        for mode in ("unconfined", "wrong-namespace"):
+        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback"):
             run_generation(command, root, mode, identity)
             if identity != directory_identity(root) or any(
                     any((root / name).iterdir()) for name in ("log", "storage")):
