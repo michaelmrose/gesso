@@ -436,7 +436,18 @@
                                   (= (:admission report) :not-admitted)
                                   (= (:authority report) :none)
                                   (= (:runtime-enforcement report) :not-established)
-                                  (instance? Boolean (:value report)))
+                                  (instance? Boolean (:value report))
+                                  ;; Preserve a genuine truth-divergence diagnostic;
+                                  ;; only agreeing reports can qualify a witness.
+                                  (or (not= expected (:value report))
+                                      (try
+                                        (production/require-original-result!
+                                         rule reader-types bindings report)
+                                        true
+                                        (catch clojure.lang.ExceptionInfo e
+                                          (if (= :rule-result-mismatch (:reason (ex-data e)))
+                                            false
+                                            (throw e))))))
                 actual (:value report)]
             (if (and good-report? (= expected actual))
               (recur (next cases) (inc checked)

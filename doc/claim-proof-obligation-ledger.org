@@ -19197,3 +19197,53 @@ general CLM-R2 conditions remain open.
 Next: inspect typed atom-oracle and proposition-bridge production
 evaluation consumers, preserving source identity and independently
 derived semantics.
+
+* v3165 — retain typed atom and proposition evaluation results
+
+Continue O packet 01. Require the complete original production
+evaluation report before the independent typed atom oracle credits
+an agreeing finite witness. Retain its independently derived truth
+comparison, existing invalid-report classification and genuine
+truth-divergence diagnostic: a diverging value never qualifies a
+witness and does not require another evaluation. At the proposition
+bridge, validate each captured production result against the original
+projected binding before composing atom truth values, including after
+the independent per-atom audit has completed. Refuse malformed
+post-audit evidence without emitting a false counterexample or a
+successful bounded diagnostic. Closed evaluator stability and
+independent checker soundness are not established.
+
+Two targeted tests on v3164 exercised eleven malformed-result cases:
+five at the independent oracle and six at the post-audit bridge.
+Baseline 2 tests / 49 assertions, 22 passing, 27 expected failures,
+zero errors. The oracle previously accepted agreeing reports with
+metadata on the report, readers, expression or literal set, and
+list-shaped substituted expressions. The bridge accepted altered
+post-audit truth and report classifications, including a change
+from a genuine concrete counterexample to bounded-no-counterexample.
+Fault injection replaces captured/public roots together and alters
+only the second public evaluation, after the original per-atom audit.
+All eleven now refuse. Genuine agreement, counterexample and
+divergence remain intact.
+
+The first broader run exposed two invocation-count expectations in
+the atom mutation suite: agreement now performs a second closed
+evaluation while a genuine divergence stops immediately. Strengthen
+the assertions to check the exact binding sequence, retaining original
+finite case counts and the boundary-value counterexample.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Targeted run: 2 tests / 49 assertions, zero failures/errors.
+Final six-namespace run: proof.typed-atom-oracle-test,
+proof.typed-proposition-bridge-test, proof.typed-atom-mutation-test,
+proof.typed-atom-fuzz-test, proof.kernel-typed-atom-semantic-correspondence-test
+and proof.literal-partition-test: 154 tests / 6781 assertions,
+zero failures/errors, exit 0. Local executable parent subtrees matched
+remote v3164; five tested code/test blob hashes and both executable
+subtree hashes verified against publication. Historical ledger retained
+from exact remote parent. Re-evaluation overhead not benchmarked.
+No new physical, full-suite, browser, managed execution or independent
+theorem qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next: inspect captured gateway field-check
+evaluation and Reservation view guard consumers; audit remaining
+captured atom-audit evidence separately from evaluator reports.

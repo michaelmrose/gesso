@@ -403,11 +403,13 @@
         (mutate-interpreter! :> defect
                              #(independent/audit-typed-atom! expanded))]
     (is (= :bounded-agreement (:status sampled-report)))
-    (is (= 3 (count sampled-calls)))
+    ;; Agreeing reports are re-evaluated against their original bindings.
+    (is (= [-1 -1 0 0 1 1] (mapv #(get-in % [:bindings score]) sampled-calls)))
     (is (= 3 (:cases-checked sampled-report)))
     (is (= :divergence (:status expanded-report)))
     (is (= {score 9} (get-in expanded-report [:counterexample :bindings])))
-    (is (= 4 (count expanded-calls)))
+    ;; A genuine divergence needs no second evaluation of the failing case.
+    (is (= [-1 -1 0 0 1 1 9] (mapv #(get-in % [:bindings score]) expanded-calls)))
     (is (= :none (:authority expanded-report)))
     (is (= :bounded-agreement
            (:status (independent/audit-typed-atom! expanded))))))

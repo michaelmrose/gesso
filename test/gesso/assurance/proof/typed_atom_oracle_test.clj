@@ -514,3 +514,21 @@
                [(with-meta oracle/absent {:approved true}) false true])
      :invalid-source :metadata-not-allowed
      [:binding-domains :request/flag])))
+
+(deftest agreeing-atom-must-retain-original-production-report
+  (let [s (source [:in [:read :request/score] [:literal #{7 8}]]
+                  {:request/score int-type} {:request/score [7]})
+        evaluate production/evaluate-rule!
+        expected (audit s)]
+    (doseq [mutate [#(with-meta % {:forged true})
+                    #(update % :expression with-meta {:forged true})
+                    #(update % :readers with-meta {:forged true})
+                    #(update-in % [:expression 2 1] with-meta {:forged true})
+                    #(update % :expression (partial apply list))]]
+      (let [r (with-redefs [production/evaluate-rule! (fn [& args] (mutate (apply evaluate args)))]
+                (audit s))]
+        (is (= :divergence (:status r)))
+        (is (= :invalid-production-report (:reason r)))
+        (is (nil? (get-in r [:counterexample :production-value])))))
+    (is (= :bounded-agreement (:status expected)))
+    (is (= expected (audit s)))))

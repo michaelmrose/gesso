@@ -24,9 +24,10 @@
    establishes neither universal atomic soundness nor an unconditional theorem.
    In particular, the bridge does not admit kernel derivations, discharge
    premises, authenticate bindings, or issue certificates or transaction rights.
-   The production evaluator is assumed stable between per-atom audits and
-   concrete connective evaluation; this is not a theorem of the bridge.
-   No assumption of independent checker soundness is made."
+   Concrete connective evaluation rechecks original production results.
+   The closed interpreter and its dependencies must remain stable between
+   per-atom audits and connective evaluation; this is not a theorem of the
+   bridge. No assumption of independent checker soundness is made."
   (:require [clojure.set :as set]
             [gesso.assurance.proof.proposition :as proposition]
             [gesso.assurance.proof.typed-atom-oracle :as atom-oracle]
@@ -251,9 +252,15 @@
                       (into {}
                             (for [rule unique-rules
                                   :let [projected (select-keys bindings (:readers rule))
-                                        result (checked-atom-eval
-                                                rule (select-keys types (:readers rule))
-                                                projected)]]
+                                        reader-types (select-keys types (:readers rule))
+                                        result (try
+                                                 (production/require-original-result!
+                                                  rule reader-types projected
+                                                  (checked-atom-eval rule reader-types projected))
+                                                 (catch clojure.lang.ExceptionInfo e
+                                                   (if (= :rule-result-mismatch (:reason (ex-data e)))
+                                                     (reject! :invalid-production-report [:proposition] {})
+                                                     (throw e))))]]
                               [rule (:value result)]))
                       valuation (mapv values unique-rules)
                       truth (value! (:proposition proposition-source) values)

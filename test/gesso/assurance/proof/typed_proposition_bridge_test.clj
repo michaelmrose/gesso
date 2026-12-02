@@ -458,3 +458,30 @@
     (with-redefs [proposition/describe-proposition!
                   (fn [_] {:fingerprint "sha256:forged"})]
       (failure! s :invalid-source :substituted-checker))))
+
+(deftest post-audit-atom-evaluation-must-retain-original-result
+  (let [s (source {score int-type} (gt 7) {score [6]})
+        evaluate production/evaluate-rule!
+        expected (audit s)]
+    (doseq [mutate [#(assoc % :value true)
+                    #(assoc % :authority :transaction)
+                    #(dissoc % :type-version)
+                    #(with-meta % {:forged true})
+                    #(update % :expression with-meta {:forged true})
+                    #(update % :expression (partial apply list))]]
+      (let [calls (atom 0)
+            fault (fn [& args]
+                    (let [r (apply evaluate args)]
+                      (if (= 2 (swap! calls inc)) (mutate r) r)))
+            r (with-redefs-fn {#'bridge/checked-atom-eval fault
+                               #'production/evaluate-rule! fault}
+                #(audit s))]
+        ;; First call is the independent finite audit's production comparison.
+        ;; Fault only the later valuation used by the connective evaluator.
+        (is (= 2 @calls))
+        (is (= :invalid-source (:status r)))
+        (is (= :invalid-production-report (:reason r)))
+        (is (not (contains? r :counterexample)))
+        (is (= :none (:authority r)))))
+    (is (= :counterexample (:status expected)))
+    (is (= expected (audit s)))))
