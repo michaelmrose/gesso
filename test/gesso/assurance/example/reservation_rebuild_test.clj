@@ -3,6 +3,7 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.admission :as admission]
             [gesso.assurance.example.reservation-assembly :as reservation]
+            [gesso.assurance.example.original-rule-requirements :as original]
             [gesso.assurance.example.reservation-transition :as transition]
             [gesso.assurance.example.reservation-view :as view]
             [gesso.assurance.example.single-node-proving :as pilot]
@@ -36,9 +37,13 @@
                      :authorized? (constantly false) :query (fn [_ id] {:id id})
                      :render (fn [{:keys [id]}] [:section {:id id}])})))
 
-(deftest rule-change-rebuilds-only-valid-dependencies
+(deftest source-change-rebuilds-only-valid-dependencies
   (let [original (pilot/reservation-catalog)
-        changed (strengthen-release original)
+        changed (update original :operations
+                        (fn [ops]
+                          (mapv #(if (= :slot/release (:id %))
+                                   (assoc-in % [:construction :subject :interface :revision] 2)
+                                   %) ops)))
         old (rebuild)
         available {:slot/status :available :slot/active-claims 0 :slot/audit-tag :audit/original}
         reserved (assoc available :slot/status :reserved :slot/active-claims 1)
@@ -97,7 +102,33 @@
           (is (= (get-in fresh [:commands op]) (reservation/require-command! op (get-in fresh [:commands op]))))
           ;; Generic protocol branches do not encode the business guard.
           (is (= (get-in old [:commands op :plans]) (get-in fresh [:commands op :plans]))))
-        (is (nil? (view/operation-control (context fresh) :slot/release observed)))
+        ;; A permitted subject change preserves the fixed business guard.
+        (is (some? (view/operation-control (context fresh) :slot/release observed)))
         (is (some? (view/operation-control (context fresh) :slot/release (assoc observed :state reserved))))
-        (is (= ::transition/transition-mismatch (:error/type (fixture/error-data #(check! fresh empty-reserved)))))
+        (is (= :matched-abstract-transition (:status (check! fresh empty-reserved))))
         (is (= :matched-abstract-transition (:status (check! fresh reserved))))))))
+
+(deftest changed-business-guard-is-not-the-selected-reservation
+  (let [changed (strengthen-release (pilot/reservation-catalog))
+        old (rebuild)
+        before {:slot/status :reserved :slot/active-claims 0 :slot/audit-tag :audit/original}
+        after (assoc before :slot/status :available)
+        observed {:slot-id "s1" :state before :csrf "csrf"
+                  :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}
+                  :permitted-operations #{:slot/release}}
+        context (ui/with-optimistic-operation-capabilities {} (get-in old [:prepared :capabilities]))]
+    (with-redefs [pilot/reservation-catalog (constantly changed)]
+      ;; The generic abstract catalog still supports this business change.
+      ;; It is not the independently selected Operational application.
+      (let [abstract (pilot/assemble-abstract-assurance!)]
+        (is (dependency/checked-application-dependencies? (:closure abstract)))
+        (is (not= (get-in old [:provenance :lineage :catalog-fingerprint])
+                  (get-in abstract [:provenance :lineage :catalog-fingerprint])))
+        (doseq [attempt [rebuild
+                         #(reservation/derive-command! :slot/release)
+                         #(view/operation-control context :slot/release observed)
+                         #(transition/require-transition! (:graph abstract) (:closure abstract)
+                                                          :slot/release before {} after)]]
+          (let [error (fixture/error-data attempt)]
+            (is (= ::original/rule-use-site-mismatch (:error/type error)))
+            (is (contains? (:mismatched-use-sites error) [:guards :slot/release]))))))))
