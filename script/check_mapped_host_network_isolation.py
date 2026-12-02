@@ -4,7 +4,8 @@
 Pass a Java/clojure.main -m gesso.assurance.reference-mapped-host-network-isolation
 command (including the test and integration classpath). No privilege or network
 namespace failure is treated as a skip or success. Requires nsenter and socat
-for the fixed Unix-socket HTTP ingress experiment.
+for the fixed Unix-socket HTTP ingress experiment, and a privileged launcher
+with setpriv for the distinct-UID custody probe.
 """
 import http.client
 import os
@@ -15,6 +16,8 @@ import subprocess
 import sys
 import tempfile
 import time
+
+from check_mapped_host_process_custody import observe_custody
 
 
 class UnixHTTPConnection(http.client.HTTPConnection):
@@ -66,6 +69,10 @@ def run(command):
     outside = pathlib.Path("/proc/self/ns/net").readlink()
     with tempfile.TemporaryDirectory(prefix="gesso-netns-") as directory:
         root = pathlib.Path(directory)
+        # Give the actual local provider directories private permissions before
+        # acquisition rather than relying on its file creation defaults.
+        for name in ("log", "storage"):
+            (root / name).mkdir(mode=0o700)
         # A real outside listener holds the same endpoint while XTDB binds it
         # inside the new namespace. Demonstrate routing before closing it.
         with socket.socket() as listener, (root / "child.log").open("w+") as log:
@@ -120,6 +127,7 @@ def run(command):
                     raise RuntimeError("Relay is not in the selected namespace")
                 observe_http(path)
                 require_refused(port)
+                observe_custody(root, child, path)
                 observe_http(path)
                 require_refused(port)
                 stop_relay(relay)
@@ -138,7 +146,7 @@ def run(command):
                 if (root / "passed").read_text() != "mapped-host-state-unchanged":
                     raise RuntimeError("No final mapped-host observation")
                 print("PASS: distinct namespaces, same-port outside control, outside connection refused,"
-                      " fixed Unix-socket HTTP ingress and retirement, mapped HTTP/read/history"
+                      " fixed Unix-socket HTTP ingress and retirement, distinct-UID custody, mapped HTTP/read/history"
                       " unchanged and host stopped")
             finally:
                 if relay is not None:

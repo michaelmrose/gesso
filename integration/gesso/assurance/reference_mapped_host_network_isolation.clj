@@ -61,6 +61,7 @@
                  (fixture/rendered-operation-button
                         (fixture/render-context operations) :request/claim "/operations/request/claim")]
         config {:xtdb-config {:server {:port port}
+                              :indexer {:rows-per-block 1}
                               :log [:local {:path (str dir "/log")}]
                               :storage [:local {:path (str dir "/storage")}]}
                 :source-id "network-isolation-probe" :rules-context {} :live-options {}

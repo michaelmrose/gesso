@@ -20051,3 +20051,46 @@ requires nsenter and socat as well as the v3180 prerequisites. No production
 host change or new accepted premise. All five writer-isolation premises,
 32 O+Q packets and 39 general CLM-R2 conditions remain open. Next qualify
 process/namespace and persistent storage custody for a supported deployment.
+
+* v3182 — exercise distinct-UID mapped-host custody
+
+Extend the isolated mapped-host experiment with a separately launched
+observer under UID/GID 65534, no supplementary groups, zero inheritable,
+permitted, effective, bounding and ambient capabilities, and no-new-privs.
+The observer checks those credentials before probing. Require private
+root-owned mode-0700 deployment, log and storage directories; create the
+provider directories before acquisition. Configure the test provider with
+one row per block and require actual regular files in both local log and
+storage trees before running the adverse observations.
+
+Positive controls read and open for writing the observer's own file, check
+its own signal permission, and open its own network namespace handle.
+Against the live mapped host require permission errors for signal zero,
+network namespace entry (including opening its handle), the private HTTP
+socket and both read/write opens of an actual file from each provider tree.
+The write opens do not truncate or modify files. A missing file, unexpected
+error, successful adverse operation or stopped host fails the experiment.
+Preserve the v3181 external authorized HTTP and provider refusal observations
+before and after the custody probe, relay retirement and final authoritative
+state/history comparison and shutdown.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+Python syntax checks and one complete standalone experiment passed, exit 0.
+Seven adverse operations were denied (signal EPERM; other six EACCES).
+Log SHA-256 ef9a62f885491e7bf9fada5a18cab0de630a371037d31f4f3592c0faa5a9bda1.
+The first candidate failed because no actual storage file existed yet;
+no passing credit. Reconstructed the exact v3181 parent tree
+fb7da6b70d7dd9b6dc735be1f9b725f1886b54a7 before editing. All three changed
+code blobs match the tested local bytes. No Cognitect count claimed.
+
+This is selected distinct-UID discretionary access evidence, not general
+storage integrity, proof of database ownership, same-UID exclusion, or
+protection from privileged launchers, namespace joiners, inherited handles
+or in-process writers. The selected namespace attempt was refused at handle
+open, not a successful handle acquisition followed by setns refusal. The
+root-owned experiment is not a recommendation to run production as root.
+Requires a privileged launcher, setpriv and Python with os.setns in addition
+to prior prerequisites. No production host change or new accepted premise.
+All five writer-isolation premises, 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next separate trusted launch/HTTP ingress from a
+least-privilege service identity and bind persistent ownership across starts.
