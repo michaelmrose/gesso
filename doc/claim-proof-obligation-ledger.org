@@ -20837,3 +20837,37 @@ remain open. Next qualify the actual selected installed in-process writer
 and lifecycle boundary against this contract, with explicit retained
 bypass controls and release applicability; do not expand Profile O to
 require universal hostile-JVM isolation.
+
+* v3200 — bind reviewed durable store to writer-isolation premise scope
+
+The installed writer classification already distinguishes its abstract
+protected tables from the broader reviewed ingress account (v3124), but
+the issued isolation scope only carried the abstract footprint. Require
+the reviewed protected-store inventory to contain the abstract footprint
+and all five durable infrastructure tables. Carry both separate sets in
+the exact scope of all five existing premises, so their subject identities
+and configured declarations include the broader store. Reject a declaration
+that omits the store inventory or removes the outbox. The existing premise
+IDs, dependencies, and open discharge states are unchanged.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+reference-mapped-host-lifecycle-test and
+reference-installed-writer-history-test: 4 tests / 449 assertions, zero
+failures/errors, exit 0. Log SHA-256
+206e5dd0120805ad4a1bd63df39d1b1d46da00fa6234b734a096e03f856b1611.
+The actual installed local host exercises fresh and retained activation,
+fenced draining, failed startup cleanup, generation retirement and the
+existing disposable raw-provider, alternate-connection and Biff bypass
+controls. Restoring the row still leaves four unclassified transactions.
+The new checks match the full inventory in prepared, explicitly declared
+and configured reports and every premise subject. Git diff check passed;
+exact v3199 parent tree 4e3cba6e811ca27af47d75db6c4e99dc5c8e6c79.
+
+This is stronger scope binding, not a proof of in-process writer exclusion.
+The installed-host lifecycle fixture does not exercise selected namespace
+custody; the full v3199 namespace experiment was not repeated. The reviewed
+inventory is not an exhaustive runtime writer census. No new accepted
+premise or release qualification. All five writer-isolation premises,
+32 O+Q packets and 39 general CLM-R2 conditions remain open. Next connect
+this complete reviewed store scope to independent installed-source and
+release applicability evidence, retaining the known bypass witnesses.

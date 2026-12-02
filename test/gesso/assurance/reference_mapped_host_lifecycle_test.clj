@@ -228,6 +228,17 @@
                                (is (= #{:requests :request_assignments :memberships :gesso_commands
                                         :gesso_initializations :gesso_publication_manifests
                                         :gesso_transition_evidence :gesso_live_outbox} (:protected-store-tables account)))
+                               (doseq [report [isolated accepted configured]]
+                                 (is (= (:protected-tables qualified) (get-in report [:scope :protected-tables])))
+                                 (is (= (:protected-store-tables account) (get-in report [:scope :protected-store-tables])))
+                                 (is (every? #(= (:scope report) (get-in % [:assumption :subject :interface]))
+                                             (:obligations report))))
+                               (is (= :incorrect-isolation-premise-selection
+                                      (:reason (isolation/declare! node admission isolation-handle
+                                                                  (update declaration :scope dissoc :protected-store-tables)))))
+                               (is (= :incorrect-isolation-premise-selection
+                                      (:reason (isolation/declare! node admission isolation-handle
+                                                                  (update-in declaration [:scope :protected-store-tables] disj :gesso_live_outbox)))))
                                (is (= 4 (count (:alternatives mediated)) (count (:read-only-alternatives mediated))))
                                (is (= (:reviewed-policy-branches qualified) (:policy-branches mediated)))
                                (is (= #{:requests :memberships} (get-in mediated [:initializer :seed-write-tables])))

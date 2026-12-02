@@ -93,9 +93,16 @@
           root (when token (original-root node admission token))]
       (current! node admission token root)
       (let [c (original-classify node admission source declarations fingerprint cases)
+            account (:ingress-account c)
+            store-tables (:protected-store-tables account)
             g (original-general source declarations fingerprint cases)]
         (when-not (and (= :conditional-current-installed-writer-classification (:status c))
                        (= :open (:owned-policy-phase c))
+                       (= :deployment-isolation-required (:status account))
+                       (set? store-tables)
+                       (every? store-tables (:protected-tables c))
+                       (every? store-tables #{:gesso_initializations :gesso_publication_manifests
+                                             :gesso_transition_evidence :gesso_live_outbox :gesso_commands})
                        (= fingerprint (:catalog-fingerprint c))
                        (= :conditional-general-admitted-step-derivation (:status g))
                        (= fingerprint (:catalog-fingerprint g))
@@ -106,6 +113,9 @@
                             :catalog-fingerprint fingerprint
                             :induction-fingerprint (:induction-fingerprint c)
                             :protected-tables (:protected-tables c)
+                            ;; Keep the abstract invariant footprint separate from
+                            ;; the wider reviewed durable store under custody.
+                            :protected-store-tables store-tables
                             :activation-root (update (:activation-root c) :system-time str)
                             :interval :one-owned-generation-from-acquisition-through-close})
               required (obligations scope)
