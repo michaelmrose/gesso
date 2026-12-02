@@ -19849,3 +19849,61 @@ writer-exclusion duties and their supported enforcement/deployment
 contract; the native managed and Chromium lanes require an eligible
 host. Preserve the original Operational profile and do not introduce
 stronger-profile requirements merely to substitute for blocked lanes.
+
+* v3178 — prevent owned adapter retirement from reopening write ingress
+
+Direct Operational writer lifecycle hardening. An owned policy's
+fence-and-await! and release! removed its registration; if the owner
+violated the required close-before-release ordering, the exact node
+could then submit through the unrestricted adapter fallback. This
+is distinct from the earlier generic-policy in-flight release
+witness and the existing raw-provider bypasses.
+
+Retain the retired owned object identity using weak references under
+the existing registration lock. Prune cleared references when checking
+or recording retirement. Both adapter write APIs reject an unregistered
+retired identity before provider invocation. A generic registration
+cannot downgrade such an identity; an explicit new owned registration
+remains possible and has a new generation. Previously issued handles
+remain revoked. Ordinary never-owned connectables and the existing
+generic policy lifecycle retain their contracts. This does not verify
+physical provider close, prevent raw XTDB/JDBC/Biff or external writes,
+or authorize an owner to reuse a retired physical database. The weak
+identity scan on unregistered writes and retirement has not been
+benchmarked. No new deployment premise is accepted.
+
+The new regression uses a real disposable XTDB node. Deliberately
+release its fenced and drained policy before physical close. Both
+write APIs and generic registration previously succeeded, with a
+committed row visible. Pre-fix: 1 test / 9 assertions, 5 failures,
+zero errors. Post-fix the row remains absent, both writes and generic
+registration refuse, explicit owned replacement succeeds, the old
+handle remains revoked, and retirement again refuses writes.
+
+The first adjacent run (10 tests / 105 assertions, 0 failures,
+1 error) correctly refused the changed adapter at the pinned
+writer-classification source digest. Reviewed the exact adapter diff
+and updated only the corresponding digest, preserving all classification
+premises and branches. Final focused Java 25.0.2 run, relocated
+ordinary dev/test classpath plus integration, Pacific TZ:
+gesso.live.consistency.xtdb-adapter-handle-test,
+gesso.live.outbox.activation-test,
+gesso.assurance.reference-mapped-host-lifecycle-test and
+gesso.assurance.reference-writer-classification-test.
+13 tests / 551 assertions, zero failures or errors, exit 0.
+The existing raw/alternate/Biff negative witnesses remain intact.
+Red log SHA-256
+6307e759be556428595ee712ab17a9db880f2d7ff6de36335b3b9a95c2518773.
+Final log SHA-256
+e564f526cd90616aa5b0268471c10b4e330838d1b1765795897e5b22ad83fb01.
+
+Verified all 3265 indexed v3177 paths; only the three intended code/test
+changes and the historical local ledger discrepancy remain. Preserve
+the complete remote parent ledger. This revision changes the executable
+subject; prior direct passing job observations are historical evidence,
+not fresh qualification of v3178. No full suite, managed run or browser
+qualification is claimed. The five writer-isolation premises, all 32
+O+Q packets and 39 general CLM-R2 conditions remain open. Next address
+the supported deployment's external provider access and database owner
+binding, preferring actual enforcement and adverse observations over
+additional descriptive assurance.

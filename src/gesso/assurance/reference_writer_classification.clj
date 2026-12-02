@@ -31,7 +31,7 @@
    "gesso/live/outbox/http_listener.clj" "a83df61e56eb2b89dc7a5d5af1e4166082dc00786864a82209659e6942e5e750"
    "gesso/live/outbox/worker_capture.clj" "d521ae73e94a40260e566b80224d5d89713d6c765d40a5a3967ee162612d0f66"
    "gesso/live/outbox/biff.clj" "0a53c933f9c0f8c5cff6e60825cce396d8e49e31a552af5a20a7391d76020e1a"
-   "gesso/live/consistency/xtdb.clj" "63b7e4c6506ffce05909e6b0d6a1533a0e10eefd3800c8168d61580b0f2163fc"})
+   "gesso/live/consistency/xtdb.clj" "914eca103fbfa1750d746772e80dabe94eca0cec69308647bc9ddf58aedde526"})
 
 (defn- reject! [reason]
   (throw (ex-info "Unqualified declared writer classification" {:reason reason})))

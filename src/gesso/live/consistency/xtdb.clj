@@ -157,13 +157,32 @@
              nil)))))
 
 (def ^:private submission-policies (java.util.IdentityHashMap.))
+;; Retain retirement by object identity without retaining closed providers.
+;; Access only under submission-policies' lock; prune cleared references
+;; when checking or recording retirement. Equality is not node identity.
+(def ^:private retired-owned-nodes (java.util.ArrayList.))
+
+(defn- retired-owned-node? [node]
+  (let [iter (.iterator ^java.util.ArrayList retired-owned-nodes)]
+    (loop [found? false]
+      (if (.hasNext iter)
+        (let [referent (.get ^java.lang.ref.WeakReference (.next iter))]
+          (when (nil? referent) (.remove iter))
+          (recur (or found? (and (some? referent) (identical? node referent)))))
+        found?))))
+
+(defn- require-not-retired! [node]
+  (when (retired-owned-node? node)
+    (throw (ex-info "Owned submission identity retired."
+                    {:reason :owned-submission-retired}))))
 
 (defn register-submission-policy!
   "Install a trusted admission predicate for this exact connectable identity.
    Install before exposing the node or starting writers. Both adapter APIs
    require literal true on the exact operations and filtered options. The
    returned zero-arg release function is for use AFTER closing the node;
-   this is not a drain mechanism or protection against raw XTDB callers."
+   this is not a drain mechanism or protection against raw XTDB callers.
+   A retired owned identity cannot be downgraded to this generic policy."
   [connectable admit?]
   (when-not (and connectable (fn? admit?))
     (throw (ex-info "Invalid XTDB submission policy." {:reason :invalid-submission-policy})))
@@ -171,6 +190,7 @@
     (locking submission-policies
       (when (.containsKey submission-policies connectable)
         (throw (ex-info "XTDB submission policy already registered." {:reason :duplicate-submission-policy})))
+      (require-not-retired! connectable)
       (.put submission-policies connectable entry))
     (fn []
       (locking submission-policies
@@ -184,7 +204,10 @@
    submissions. Drain covers synchronous adapter invocations, including
    admission and provider execution, not asynchronous provider completion,
    raw callers, queries or other connectable identities. The owner must
-   close the provider AFTER drainage and BEFORE release."
+   close the provider AFTER drainage and BEFORE release. Release revokes
+   handles and retires the exact identity for unregistered adapter writes;
+   only an explicit new owned registration may admit that identity again.
+   Retirement does not prove provider close or exclude other writers."
   [connectable admit?]
   (when-not (and connectable (fn? admit?))
     (throw (ex-info "Invalid owned submission policy." {:reason :invalid-submission-policy})))
@@ -213,6 +236,9 @@
            (when-not (= {:phase :fenced :in-flight 0} @state)
              (throw (ex-info "Owned submission policy not fenced and drained."
                              {:reason :owned-submission-not-drained})))
+           (when-not (retired-owned-node? connectable)
+             (.add ^java.util.ArrayList retired-owned-nodes
+                   (java.lang.ref.WeakReference. connectable)))
            (.remove submission-policies connectable)
            (swap! state assoc :phase :released)))
        nil)}))
@@ -564,6 +590,7 @@
   (let [[node entry] (locking submission-policies
                        (let [node (physical-connectable! connectable)
                              entry (.get submission-policies node)]
+                         (when-not entry (require-not-retired! node))
                          (enter-owned-submission! entry)
                          [node entry]))]
     (try

@@ -166,3 +166,35 @@
       (is (= :invalid-drain-timeout (reason #(fence-and-await! -1))))
       (is (= {:phase :fenced :in-flight 0} (fence-and-await! 0)))
       (finally (fence-and-await! 0) (release!)))))
+
+(deftest released-owned-node-cannot-fall-back-to-unregistered-writes
+  ;; Deliberately release before physical close on a disposable node. The
+  ;; owner contract still requires close first; adapter retirement must not
+  ;; silently grant unrestricted ingress if that contract is violated.
+  (with-open [node (xtn/start-node {})]
+    (let [owner (adapter/register-owned-submission-policy! node (constantly false))
+          handle (adapter/adapter-connectable! node)
+          ops [[:put-docs :ingress_audit {:xt/id "late" :value 1}]]]
+      (try
+        (is (= :submission-policy-refused (reason #(adapter/execute-tx! node ops))))
+        ((:fence-and-await! owner) 0)
+        ((:release! owner))
+        (is (= :invalid-adapter-connectable (reason #(adapter/execute-tx! handle ops))))
+        (is (= :owned-submission-retired (reason #(adapter/execute-tx! node ops))))
+        (is (= :owned-submission-retired (reason #(adapter/submit-tx! node ops))))
+        (is (= :owned-submission-retired
+               (reason #(let [release (adapter/register-submission-policy! node (constantly true))]
+                          (release)))))
+        (is (empty? (xt/q node ["SELECT * FROM ingress_audit"])))
+        ;; An explicit new owned registration is not an implicit downgrade.
+        (let [replacement (adapter/register-owned-submission-policy! node (constantly true))]
+          (try
+            (is (some? (:tx-result (adapter/execute-tx! node ops))))
+            (is (= :invalid-adapter-connectable (reason #(adapter/execute-tx! handle ops))))
+            (finally
+              ((:fence-and-await! replacement) 0)
+              ((:release! replacement)))))
+        (is (= :owned-submission-retired (reason #(adapter/execute-tx! node ops))))
+        (finally
+          ((:fence-and-await! owner) 0)
+          ((:release! owner)))))))
