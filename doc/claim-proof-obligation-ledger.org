@@ -21354,3 +21354,29 @@ Browser provisional-owner clearing remains unobserved; selected puts
 are not general writer isolation. Packet 12/17/27 and P08 remain open.
 No native managed execution or new O/C discharge. 32 O+Q packets, five
 isolation premises and 39 general CLM-R2 conditions remain open.
+
+* v3220 — refuse revoked Claim disclosure through installed HTTP
+
+The installed response-loss fixture now exercises the existing trusted
+command disclosure callback with a mutable principal revocation set.
+After cancelling the held committed response and observing the completed
+worker acknowledgment, revoke the original helper and send a recovery-only
+HTTP request with valid request gate, original binding and fresh execution
+identity. Require the generic no-store 403, the exact denied callback
+observation, no new projection and unchanged selected rows, retained
+history and invocation inventory. Restore permission and repeat the same
+recovery request; require the exact allowed callback, replay projection
+and original settlement with no additional business write.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+reference-mapped-host-claim-command-test passed 8 tests / 1393 assertions,
+zero failures/errors, exit 0. Actual Biff/XTDB HTTP response cancellation,
+revoked retrieval and restored retrieval were exercised with the recorded
+opaque JVM artifact. The policy change is fixture-local trusted callback
+state, not a durable membership update or production identity authority.
+The worker acknowledgment uses the existing 60-second polling interval.
+Executable candidate tree 97ca9e11e90d876158725bfab3c24fe2a99c17c1
+before ledger addition. P09/P12 and packets 12/17/27 remain open;
+no new O or C discharge, browser observation or managed qualification.
+32 O+Q packets, five isolation premises and 39 general CLM-R2 conditions
+remain open.

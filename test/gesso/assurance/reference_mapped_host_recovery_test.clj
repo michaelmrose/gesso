@@ -940,6 +940,7 @@
 (def ^:dynamic *source-owned-claim-missing-reload* nil)
 (def ^:dynamic *unresolved-reload-facts* nil)
 (def ^:dynamic *source-owned-claim-response-loss* false)
+(def ^:dynamic *source-owned-claim-revoked-recovery* false)
 (def ^:dynamic *source-owned-claim-incompatible-wire* false)
 (def ^:dynamic *source-owned-claim-rollback* false)
 (def ^:dynamic *source-owned-claim-compatible-generation* false)
@@ -1909,6 +1910,53 @@
                                    recovery-command (assoc command :execution-id (identity/execution-id "boot-claim-recovery"))]
                                (is (not= (:execution-id command) (:execution-id recovery-command)))
                                (cond
+                                 *source-owned-claim-revoked-recovery*
+                                 (let [{:keys [revoked disclosures]} (:fixture-command-policy options)
+                                       principal (identity/principal "helper-1")
+                                       tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}
+                                       _ (await-worker-state! worker #(and (= :idle (:status %))
+                                                                           (pos? (:total-dispatch-accepted %))))
+                                       cut (check-boot-unresolved-cut! node prior before action invocations command)
+                                       history (coverage/observe-local-processed-retained-replay-inputs! node)
+                                       rows (selected-rows node tables)
+                                       record (first (:journals cut))
+                                       binding (:gesso.command/binding record)
+                                       projections @projection-observations
+                                       disclosures-before @disclosures
+                                       recover! #(post-wire! "yes" "helper-1" (protocol/command->wire recovery-command) false true)
+                                       unchanged! (fn []
+                                                    (is (= :observed (:status history)))
+                                                    (is (= history (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                                    (is (= rows (selected-rows node tables)))
+                                                    (is (= (:invocations cut) @invocations)))]
+                                   (is (= (dissoc command :execution-id) (dissoc recovery-command :execution-id)))
+                                   (is (= principal (:principal binding)))
+                                   (is (empty? @revoked))
+                                   (reset! submission-mode :reconcile)
+                                   (swap! revoked conj principal)
+                                   (try
+                                     ;; A valid request gate and original binding reach the
+                                     ;; current disclosure policy, rather than failing CSRF.
+                                     (let [denied (recover!)]
+                                       (is (= 403 (.statusCode denied)))
+                                       (is (= "Command request not admitted." (.body denied)))
+                                       (is (= "no-store" (.orElse (.firstValue (.headers denied) "cache-control") ""))))
+                                     (is (= (conj disclosures-before {:requested binding :record record :allowed? false}) @disclosures))
+                                     (is (= projections @projection-observations))
+                                     (unchanged!)
+                                     (finally (swap! revoked disj principal)))
+                                   ;; Restoration is an independent positive control.
+                                   (let [response (recover!)
+                                         settled (settlement! {:status (.statusCode response) :body (.body response)})]
+                                     (is (= 200 (.statusCode response)))
+                                     (is (= (conj disclosures-before {:requested binding :record record :allowed? false}
+                                                                     {:requested binding :record record :allowed? true}) @disclosures))
+                                     (is (= (conj projections {:command-id (:command-id command)
+                                                               :execution-id (:execution-id recovery-command)
+                                                               :status :replay :outcome (:gesso.command/outcome record)})
+                                            @projection-observations))
+                                     (unchanged!)
+                                     {:command command :recovery-command recovery-command :settlement settled}))
                                  *source-owned-claim-compatible-generation*
                                  (do (generation/exercise! running options (:hx-post attrs) (protocol/command->wire command)
                                        recovery-command invocations submission-mode
@@ -2052,6 +2100,7 @@
                                (throw (ex-info "Selected Claim race barrier timed out" {}))))
         projection-observations (atom [])
         disclosure-observations (atom [])
+        boot-revocation? (boolean *source-owned-claim-revoked-recovery*)
         revoked-principals (atom #{})
         worker* (atom nil) host* (atom nil) gap* (atom nil) restart* (atom nil)
         request! (fn [b allowed? & [execution-id]]
@@ -2087,7 +2136,7 @@
                           :outcome-contract! (fn [& _] {:expected-outcome refused})}
         opts {:operation :request/claim :submission-mode! (fn [_] @submission-mode) :mapped-admission admit
               :single-command-per-principal? true
-              :may-disclose? (if (or binding-conflict? revoked-recovery?)
+              :may-disclose? (if (or binding-conflict? revoked-recovery? boot-revocation?)
                                (fn [b record]
                                  (let [allowed? (and (= (:principal b) (get-in record [:gesso.command/binding :principal]))
                                                      (not (contains? @revoked-principals (:principal b))))]
@@ -2106,7 +2155,7 @@
                                                 {:required-post-state-values v :allowed-post-state-values v}))
               :outcome-contract! (fn [_ b] {:expected-outcome (accepted (actor b))})
               :project! (fn [{:keys [ctx command-id execution-id]} result]
-                          (when (or replay-observer? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery?)
+                          (when (or replay-observer? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery? boot-revocation?)
                             (swap! projection-observations conj {:command-id command-id :execution-id execution-id
                                                                  :status (:status result) :outcome (:outcome result)}))
                           (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ? AND a._id = ?" "r1" "primary-r1"])]
@@ -2246,6 +2295,7 @@
         (check-source-owned-boot!
          {:artifact-path boot-artifact :executor executor :principal-fn principal-fn
           :fixture-reader-revoked? reader-revoked?
+          :fixture-command-policy {:revoked revoked-principals :disclosures disclosure-observations}
           :may-read? (fn [ctx]
                        (let [principal (get-in ctx [:headers "fixture-principal"])]
                          (and (contains? #{"helper-1" "helper-2" "reader"} principal)

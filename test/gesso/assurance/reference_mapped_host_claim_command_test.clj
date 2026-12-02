@@ -40,3 +40,8 @@
   (binding [recovery/*source-owned-claim-response-loss* true
             recovery/*source-owned-claim-retirement* true]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-revoked-disclosure-after-response-loss
+  (binding [recovery/*source-owned-claim-response-loss* true
+            recovery/*source-owned-claim-revoked-recovery* true]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
