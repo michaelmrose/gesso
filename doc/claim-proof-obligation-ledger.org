@@ -21680,3 +21680,30 @@ or complete effect coverage. Reservation has no mapped initializer;
 its bootstrap remains a trusted fixture writer. No new managed/browser
 qualification or P13/O/C discharge. 32 O+Q packets, five isolation
 premises and 39 general CLM-R2 conditions remain open.
+
+* v3232 — inventory selected protected writer ingress
+
+Attach a selected writer ingress report to the owner-local Claim and
+Reservation installation inventories. Retain fifteen reviewed entry
+point groups covering model/adapter writes, manifest, initialization,
+worker lease/reclaim/acknowledgment, owner lifecycle, history callbacks
+and raw XTDB, alternate JDBC, Biff and diagnostic provider paths, plus
+external storage. Classify duties to mediate or exclude using the v2858
+writer ingress audit and v3199 deployment contract. Resolve the reviewed
+source locators. Observe the exact installed operation identities,
+explicit function-valued configuration paths, principal and delegate,
+policy token and raw owner connectable. Claim has a current mapped
+adapter policy; Reservation has no registered adapter policy and its
+bootstrap remains unqualified. A retired owner provides no installed
+callback or executor observations. Presence is not proof of callback
+meaning, reachability, authorization or exclusion of arbitrary writers.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+operational-installation-inventory-test and reservation-installed-test
+passed 3 tests / 387 assertions, zero failures/errors, exit 0, including
+actual installed HTTP/XTDB and source-locator checks. Executable
+candidate tree 7d7225e728369fd474b5eca07fc44e45a725d40b before ledger.
+No writer mediation change, new managed/browser qualification or P08/O/C
+discharge. 32 O+Q packets, five isolation premises and 39 general CLM-R2
+conditions remain open. Next: mediate or explicitly exclude a reachable
+unmediated writer and retain the legitimate write positive control.

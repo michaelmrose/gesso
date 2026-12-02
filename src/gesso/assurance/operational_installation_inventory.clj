@@ -5,6 +5,7 @@
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.operational-source-inventory :as source]
+            [gesso.assurance.operational-writer-ingress :as ingress]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.writer-policy :as writer]
@@ -92,6 +93,7 @@
            :source-fingerprint (:source-fingerprint (requirements/describe! original))
            :writer-generation (if current? :current-mapped :unobserved)
            :required-targets expected :observed-targets targets
+           :writer-ingress (ingress/observe! system assembly delegate)
            :status (if matched? :selected-installation-matched :incomplete-or-mismatched))))
 
 (defn require-claim!
@@ -115,7 +117,8 @@
            :required-writer-operations operation-ids
            :bootstrap-writer :required-unqualified
            :writer-generation :not-established
-           :observed-writer-operations #{})))
+           :observed-writer-operations #{}
+           :writer-ingress (ingress/observe! system assembly delegate))))
 
 (defn require-reservation-routes!
   "Require selected route agreement before activation. No writer or release

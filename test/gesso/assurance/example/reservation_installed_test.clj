@@ -282,6 +282,16 @@
             (is (= #{:slot/reserve :slot/release} (:required-writer-operations @install)))
             (is (= #{} (:observed-writer-operations @install)))
             (is (= :required-unqualified (:bootstrap-writer @install)))
+            (let [ingress (:writer-ingress @install)]
+              (is (= :current (:owner ingress)))
+              (is (= :unregistered (:adapter-policy ingress)))
+              (is (= :unqualified (:bootstrap ingress)))
+              (is (= #{:slot/reserve :slot/release} (:operation-executors ingress)))
+              (is (every? (:explicit-config-callbacks ingress)
+                          [[:pre-traffic-check!] [:live-options :rules 0 :expand]
+                           [:assembled-operations :authorize-request?]]))
+              (is (= :not-established (:continuous-mediation ingress)))
+              (is (= :not-established (:callback-body-exclusion ingress))))
             (is (= :not-established (:writer-generation @install)))
             (is (= :not-established (:complete-writer-coverage @install)))
             (is (= :none (:authority @install)))

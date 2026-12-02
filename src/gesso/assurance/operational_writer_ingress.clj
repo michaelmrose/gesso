@@ -1,0 +1,96 @@
+(ns gesso.assurance.operational-writer-ingress
+  "Reviewed selected writer entry points and owner-local callback inventory.
+   Source review and a current installation snapshot are not writer exclusion."
+  (:require [gesso.live.outbox.host :as host]
+            [gesso.live.consistency.xtdb :as xtdb]))
+
+;; The dispositions describe duties of the selected deployment, not proved
+;; reachability or authorization. Retain lifecycle and bypass entries even
+;; when a particular host has no such callback configured.
+(def ^:private reviewed
+  {:model-plan {:sources '[gesso.model.tx/transact! gesso.model.tx/transact-with-outbox!]
+                :phase :operation :duty :mediate}
+   :adapter {:sources '[gesso.live.consistency.xtdb/execute-tx!
+                       gesso.live.consistency.xtdb/submit-tx!
+                       gesso.live.consistency.xtdb/execute-tx-from!
+                       gesso.live.consistency.xtdb/submit-tx-from!
+                       gesso.live.consistency.xtdb/execute-tx-task
+                       gesso.live.consistency.xtdb/submit-tx-task]
+             :phase :operation :duty :mediate}
+   :manifest {:sources '[gesso.live.outbox.publication-manifest/require-compatible!]
+              :phase :startup :duty :mediate}
+   :mapped-initializer {:sources '[gesso.live.outbox.writer-policy/activate-policy!
+                                  gesso.live.outbox.initialization/initialize-and-readback!]
+                        :phase :startup :duty :mediate}
+   :reservation-bootstrap {:sources '[gesso.assurance.example.physical-single-node-proving/initialize-slot!]
+                           :phase :startup :duty :mediate-or-exclude}
+   :reservation-operation {:sources '[gesso.assurance.example.physical-single-node-proving/execute-slot!]
+                           :phase :operation :duty :mediate}
+   :lease {:sources '[gesso.live.outbox.acquisition/acquire-pending!
+                     gesso.live.outbox.acquisition/reclaim-expired!]
+           :phase :worker :duty :mediate}
+   :acknowledgment {:sources '[gesso.live.outbox.acknowledgment/acknowledge-dispatch!]
+                     :phase :worker :duty :mediate}
+   :owner-lifecycle {:sources '[gesso.live.outbox.host/start-xtdb!
+                               gesso.live.outbox.host/stop-xtdb!
+                               gesso.live.outbox.biff/stop-module!
+                               gesso.live.outbox.biff/recover-module!]
+                     :phase :lifecycle :duty :qualify-continuous-mediation}
+   :history-callbacks {:sources '[gesso.live.outbox.history-controller/start!
+                                 gesso.live.outbox.host/audit-history!]
+                       :phase :lifecycle :duty :exclude-unmediated-callback-writes}
+   :raw-provider {:sources '[xtdb.api/execute-tx xtdb.api/submit-tx]
+                  :phase :any :duty :exclude-unmediated-access}
+   :alternate-jdbc {:sources '[java.sql.Connection javax.sql.DataSource]
+                    :phase :any :duty :exclude-unmediated-access}
+   :biff-provider {:sources '[com.biffweb.xtdb/execute-tx com.biffweb.xtdb/submit-tx]
+                   :phase :any :duty :exclude-unmediated-access}
+   :diagnostic-provider {:sources '[gesso.model.resolution-observation/execute-physical!
+                                  gesso.model.tx-refinement-xtdb/execute-definitively!
+                                  gesso.assurance.proof.xtdb-restricted-submission-gateway/prepare-one-shot!
+                                  gesso.assurance.proof.issued-executor-ledger-join/observe-issued-ledger-join!]
+                         :phase :any :duty :exclude-unmediated-access}
+   :external-storage {:sources [] :phase :any :duty :exclude-external-writers}})
+
+(defn reviewed-entry-points [] reviewed)
+
+(defn- callback-paths
+  "Only explicit function-valued leaves in selected map/vector configuration.
+   Opaque objects, Vars, closure captures and dependency effects remain open."
+  [path value]
+  (cond
+    (fn? value) [path]
+    (map? value) (mapcat (fn [[k v]] (callback-paths (conj path k) v)) value)
+    (vector? value) (mapcat (fn [i v] (callback-paths (conj path i) v)) (range) value)
+    :else []))
+
+(defn observe!
+  "Inventory selected entry points on the exact current host. No callbacks
+   are invoked. A retired or copied owner supplies no installation evidence."
+  [system assembly delegate]
+  (let [owned? (host/installed-binding-matches? system assembly delegate)
+        config (when owned? (get system host/config-key))
+        server (when owned? (get-in assembly [:operation-acquisition-assembly :execution-assembly :server]))
+        node (when owned? (:xtdb/connectable system))
+        token (when owned? (:gesso.live.outbox.host/mapped-policy-token system))
+        mapped? (and token (:mapped-writer-policy config)
+                     (identical? token (xtdb/current-submission-policy-token node))
+                     (= :open (:phase (xtdb/owned-submission-policy-state node token))))]
+    {:scope :selected-protected-writer-ingress
+     :owner (if owned? :current :unobserved)
+     :reviewed-entry-points reviewed
+     :operation-executors (if owned? (set (keys (:operations server))) #{})
+     :explicit-config-callbacks (if owned? (set (callback-paths [] config)) #{})
+     :principal-callback (if (and owned? (fn? (:principal-fn server))) :present :unobserved)
+     :delegate-callback (if owned? :present :unobserved)
+     :adapter-policy (cond (not owned?) :unobserved
+                           mapped? :current-mapped
+                           (xtdb/current-submission-policy-token node) :other-registered
+                           :else :unregistered)
+     :raw-owner-connectable (if (and owned? node) :present :unobserved)
+     :bootstrap (cond (not owned?) :unobserved mapped? :mapped-initializer
+                      :else :unqualified)
+     :callback-body-exclusion :not-established
+     :continuous-mediation :not-established
+     :complete-writer-coverage :not-established
+     :authority :none :certificate :not-issued}))

@@ -1,6 +1,7 @@
 (ns gesso.assurance.operational-installation-inventory-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-installation-inventory :as inventory]
+            [gesso.assurance.operational-writer-ingress :as ingress]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
             [gesso.live.outbox.host :as host]))
 
@@ -38,6 +39,20 @@
                                         (is (= :current-mapped (:writer-generation report)))
                                         (is (= :not-observed (:physical-dispatch report)))
                                         (is (= :none (:authority report)))
+                                        (let [writers (:writer-ingress report)]
+                                          (is (= :current (:owner writers)))
+                                          (is (= :current-mapped (:adapter-policy writers)))
+                                          (is (= :mapped-initializer (:bootstrap writers)))
+                                          (is (= #{:request/claim} (:operation-executors writers)))
+                                          (is (= :present (:raw-owner-connectable writers)))
+                                          (is (= :present (:principal-callback writers) (:delegate-callback writers)))
+                                          (is (every? (:explicit-config-callbacks writers)
+                                                      [[:pre-traffic-check!] [:mapped-writer-policy :observe!]
+                                                       [:assembled-operations :authorize-request?]
+                                                       [:assembled-fragments :resolve-id]
+                                                       [:assembled-sse :session-authorized?]]))
+                                          (is (= :not-established (:complete-writer-coverage writers)))
+                                          (is (= :none (:authority writers))))
                                         (is (= :unobserved (:host (observe (with-meta system {:copy true})))))
                                         (is (= :unobserved (:writer-generation
                                                            (inventory/observe-claim! system assembly delegate (constantly nil))))))
@@ -54,4 +69,23 @@
       (is (= :unobserved (:writer-generation retired)))
       (is (= 3 (count (:missing retired))))
       (is (empty? (:observed-targets retired)))
-      (is (= :not-established (:complete-writer-coverage retired))))))
+      (is (= :not-established (:complete-writer-coverage retired)))
+      (is (= :unobserved (get-in retired [:writer-ingress :owner])))
+      (is (= #{} (get-in retired [:writer-ingress :explicit-config-callbacks])))
+      (is (= #{} (get-in retired [:writer-ingress :operation-executors])))
+      (is (= :unobserved (get-in retired [:writer-ingress :raw-owner-connectable]))))))
+
+(deftest reviewed-ingress-retains-lifecycle-and-bypass-duties
+  (let [entries (ingress/reviewed-entry-points)]
+    (is (= #{:model-plan :adapter :manifest :mapped-initializer :reservation-bootstrap
+             :reservation-operation :lease :acknowledgment :owner-lifecycle :history-callbacks
+             :raw-provider :alternate-jdbc :biff-provider :diagnostic-provider :external-storage}
+           (set (keys entries))))
+    (doseq [id [:raw-provider :alternate-jdbc :biff-provider :diagnostic-provider]]
+      (is (= :exclude-unmediated-access (get-in entries [id :duty]))))
+    (doseq [[id {:keys [sources]}] entries source sources]
+      (is (if (namespace source)
+            (let [n (symbol (namespace source))]
+              (require n)
+              (var? (ns-resolve n (symbol (name source)))))
+            (class? (Class/forName (str source)))) [id source]))))
