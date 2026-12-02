@@ -7,6 +7,7 @@ namespace failure is treated as a skip or success. Requires nsenter and socat
 for the fixed Unix-socket HTTP ingress experiment, and a privileged launcher
 with setpriv for the distinct-UID custody probe.
 """
+from contextlib import contextmanager
 import http.client
 import os
 import pathlib
@@ -66,6 +67,16 @@ def stop_relay(relay):
         relay.wait(timeout=5)
 
 
+@contextmanager
+def outside_pipe():
+    read_fd, write_fd = os.pipe()
+    try:
+        yield read_fd, write_fd
+    finally:
+        os.close(read_fd)
+        os.close(write_fd)
+
+
 def run_generation(command, root, mode, identity):
     outside = pathlib.Path("/proc/self/ns/net").readlink()
     directory = str(root)
@@ -85,6 +96,8 @@ def run_generation(command, root, mode, identity):
     # A real outside listener holds the same endpoint while XTDB binds it
     # inside the new namespace. Demonstrate routing before closing it.
     with (socket.socket() as listener,
+          outside_pipe() as pipe,
+          open("/dev/zero", "rb") as device,
           tempfile.NamedTemporaryFile(prefix="gesso-inherited-file-") as protected,
           (root / (mode + ".output.log")).open("wb") as selected_output,
           (root / (mode + ".alternate.log")).open("wb") as alternate_output):
@@ -131,7 +144,9 @@ def run_generation(command, root, mode, identity):
             # or the protected file only in the relevant adverse launch.
             # Normal launches close extra FDs.
             close_fds=True, pass_fds=((listener.fileno(),) if mode == "inherited-socket"
-                                      else (protected.fileno(),) if mode == "inherited-file" else ()))
+                                      else (protected.fileno(),) if mode == "inherited-file"
+                                      else (pipe[1],) if mode == "inherited-pipe"
+                                      else (device.fileno(),) if mode == "inherited-device" else ()))
         relay = None
         try:
             # The launcher observes the prepared child before JVM execution
@@ -160,16 +175,25 @@ def run_generation(command, root, mode, identity):
                     text=True, timeout=5).strip()
                 if inherited != protected.name:
                     raise RuntimeError("Protected file not inherited")
+            if mode in ("inherited-pipe", "inherited-device"):
+                fd = pipe[1] if mode == "inherited-pipe" else device.fileno()
+                inherited = subprocess.check_output(
+                    [*SERVICE_COMMAND, "readlink", f"/proc/{child.pid}/fd/{fd}"],
+                    text=True, timeout=5).strip()
+                if inherited != str(pathlib.Path(f"/proc/self/fd/{fd}").readlink()):
+                    raise RuntimeError("Outside special handle not inherited")
             expected_namespace = str(outside) if mode == "wrong-namespace" else provisioned
             child.stdin.write((expected_namespace + "\n").encode("ascii"))
             child.stdin.close()
-            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "wrong-output", "incompatible"):
+            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-pipe", "inherited-device", "wrong-output", "incompatible"):
                 expected = {"unconfined": "local-custody-confinement-mismatch",
                             "wrong-namespace": "local-custody-network-namespace-mismatch",
                             "extra-interface": "local-custody-network-topology-mismatch",
                             "down-loopback": "local-custody-network-topology-mismatch",
                             "inherited-socket": "local-custody-open-socket",
                             "inherited-file": "local-custody-extra-writable-file",
+                            "inherited-pipe": "local-custody-extra-special-handle",
+                            "inherited-device": "local-custody-extra-special-handle",
                             "wrong-output": "local-custody-standard-io-mismatch",
                             "incompatible": "initialization-evidence-mismatch"}[mode]
                 if child.wait(timeout=90) != 0:
@@ -291,7 +315,7 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
-        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "wrong-output"):
+        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-pipe", "inherited-device", "wrong-output"):
             run_generation(command, root, mode, identity)
             if identity != directory_identity(root) or any(
                     any((root / name).iterdir()) for name in ("log", "storage")):

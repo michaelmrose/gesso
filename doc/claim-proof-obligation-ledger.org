@@ -20559,3 +20559,47 @@ acquisition remain separate obligations. No new accepted premise or release
 qualification. All five writer-isolation premises, 32 O+Q packets and 39
 general CLM-R2 conditions remain open. Next examine residual inherited
 non-regular handles and the trusted launch boundary.
+
+* v3193 — refuse additional special handles before provider acquisition
+
+Extend selected local custody in both descriptor views to reject extra
+special handles, including pipes and non-entropy devices. Preserve the
+existing socket, writable regular file and standard-I/O restrictions.
+Permit the cold JVM's read-only random and urandom devices only after
+matching device/inode/type and Linux device numbers; reject O_PATH for
+those exceptions. Ordinary hosts remain unchanged. Regular files and
+directory handles are not newly qualified by this check.
+
+The integration launcher deliberately retains a real pipe write endpoint
+or read-only /dev/zero descriptor across namespace setup. Verify the
+prepared child's descriptor target, then require actual host refusal
+before provider acquisition, policy events or readiness. Both selected
+adverse launches preserve empty provider directories and their identities.
+A separate fresh generation passes the actual installed host, fixed HTTP
+ingress and distinct-UID controls. The expanded full experiment retains
+all previous modes but has not completed in this environment.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+- local-provider-custody-test: 4 tests / 72 assertions, zero failures/errors.
+  SHA-256 7d26336f348743622bd085860b253983177aa958538b5d9c476eb2b6ee62a788.
+- reference-writer-classification-test: 3 tests / 75 assertions, zero
+  failures/errors. SHA-256 05a6493df237106736b583494a1a0177789b56a893ca12fb5275ab5ff0d71aec.
+- Selected inherited-pipe and inherited-device launches: exit 0 each;
+  SHA-256 e9ed235f5d647585082c668ba2fd153de7eb2b278433752801cac57f92071f4e
+  and c772b995ab4cd90c5a913605f96a361954c723b59a2923f1d17b3ea70658c306.
+- Selected fresh generation: exit 0; seven distinct-UID adverse accesses
+  denied, HTTP/read/history and provider identities preserved. SHA-256
+  18c2d056113d214d594d9349d1d9cb0d8b85a51dbc7fd192c2ee25a6cff8733d.
+- Python syntax check passed. Exact v3192 parent tree verified:
+  ec59d287d18a2c6bad68a23c95d4e7e7a3c73c49.
+
+The first focused invocation had a compile error in the new comprehension;
+corrected before the passing run. The concurrent full integration and
+adjacent host test invocation timed out; neither receives passing credit.
+The earlier combined alias bundle lacked XTDB, so use the ordinary dev/test
+bundle for these checks. Retained-generation and full adjacent host results
+remain unqualified for this revision. This is a selected startup observation,
+not continuous custody or proof of exclusive writing. Trusted launcher,
+read-only file and directory authority, mapped memory and later acquisition
+remain explicit boundaries. No new accepted premise. All five writer-isolation
+premises, 32 O+Q packets and 39 general CLM-R2 conditions remain open.

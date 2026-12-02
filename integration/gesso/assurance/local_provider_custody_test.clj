@@ -79,6 +79,12 @@
                      (reason #(#'custody/require-no-extra-writable-files!)))))
             (is (nil? (#'custody/require-no-extra-writable-files!)))
             (finally (Files/deleteIfExists file))))
+        (with-open [entropy (RandomAccessFile. "/dev/urandom" "r")]
+          (is (nil? (#'custody/require-no-extra-special-handles!))))
+        (with-open [device (RandomAccessFile. "/dev/zero" "r")]
+          (is (= :local-custody-extra-special-handle
+                 (reason #(#'custody/require-no-extra-special-handles!)))))
+        (is (nil? (#'custody/require-no-extra-special-handles!)))
         ;; Socket creation can initialize a persistent JDK-internal Unix
         ;; socket, so exercise this cold-start refusal last.
         (with-open [socket (ServerSocket. 0 1 (InetAddress/getLoopbackAddress))]

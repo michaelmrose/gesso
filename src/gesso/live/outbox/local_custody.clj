@@ -114,6 +114,34 @@
                                                            (make-array LinkOption 0))))
             (reject! :local-custody-extra-writable-file)))))))
 
+(defn- require-no-extra-special-handles! []
+  ;; The selected cold JVM needs read-only entropy devices. Compare actual
+  ;; device/inode/type, not a descriptor number or its symlink spelling.
+  ;; Other special handles can carry authority across the launch boundary.
+  (let [options (make-array LinkOption 0)
+        attributes (fn [path] (Files/readAttributes path "unix:dev,ino,mode,rdev" options))
+        entropy (set (for [[path rdev] [["/dev/random" 264] ["/dev/urandom" 265]]
+                           :let [attrs (attributes (Path/of path (make-array String 0)))]]
+                       (do (when-not (and (= 8192 (bit-and 61440 (get attrs "mode")))
+                                      (= rdev (get attrs "rdev")))
+                         (reject! :local-custody-unobservable))
+                       (select-keys attrs ["dev" "ino" "rdev"]))))]
+    (doseq [base ["/proc/self" "/proc/thread-self"]]
+      (let [fds (Path/of (str base "/fd") (make-array String 0))
+            infos (Path/of (str base "/fdinfo") (make-array String 0))]
+        (with-open [entries (Files/newDirectoryStream fds)]
+          (doseq [entry entries
+                  :let [name (str (.getFileName ^Path entry))]
+                  :when (not (#{"0" "1" "2"} name))]
+            (let [attrs (attributes entry)
+                  kind (bit-and 61440 (get attrs "mode"))
+                  flags (descriptor-flags (Files/readAllLines (.resolve infos name)))]
+              (when-not (or (#{32768 16384} kind)
+                            (and (= 8192 kind)
+                                 (contains? entropy (select-keys attrs ["dev" "ino" "rdev"]))
+                                 (zero? (bit-and 2097155 flags))))
+                (reject! :local-custody-extra-special-handle)))))))))
+
 (def ^:private directory-roles #{:root :log :storage})
 
 (defn- directory-identity? [identity]
@@ -189,6 +217,7 @@
         (require-no-open-sockets!)
         (require-standard-io! standard-io)
         (require-no-extra-writable-files!)
+        (require-no-extra-special-handles!)
         (doseq [[role directory] [[:root path] [:log (.resolve path "log")]
                                   [:storage (.resolve path "storage")]]]
           (private-directory! directory uid gid (get directory-identities role))))
