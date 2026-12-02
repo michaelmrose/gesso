@@ -18909,3 +18909,43 @@ All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
 Next: census typed expression result consumers for missing original
 binding and result-envelope checks, retaining independent comparison
 and existing identity defenses.
+
+* v3158 — validate original typed expression results
+
+Continue O packet 01. Introduce a shared result validator in the
+independent typed presence evaluator. Re-evaluate original expression,
+reader types and bindings through the same closed implementation and
+require the exact diagnostic result, checking metadata and bounded
+collection shapes as well as values. Preserve the public result schema;
+do not expose raw bindings. An equal result from observationally
+equivalent bindings is indistinguishable; this is not authentication,
+an independent proof of interpreter soundness or state provenance.
+Apply the validator to independent transition guards and abstract
+induction invariant evaluation, retaining existing captured/public
+substitution checks and genuine false-result classifications.
+
+On v3157, two new tests reproduced twelve accepted malformed results:
+seven guard controls and five induction controls (12 expected failures,
+5 passing assertions, zero errors). In particular, an evaluation of
+different bindings could convert a genuinely false Claim guard to true.
+Other controls substitute truth values, authority, expression, visited
+paths, presence, enforcement classification or metadata. All twelve
+now refuse. The original matching/nonmatching transitions and conditional
+induction schema remain unchanged. Update reviewed literal-evaluator
+source digest and checked admission handoffs for the extracted closed
+evaluator, its public wrapper and result validator; retain runtime
+identity checks, including the new private comparison helper.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Targeted tests: 17 assertions, zero failures/errors.
+Final five-namespace run: proof.independent-transition-semantics-test,
+proof.abstract-execution-induction-test, proof.typed-value-observation-test,
+proof.typed-presence-semantics-test and proof.literal-evaluator-refinement-test:
+137 tests / 8638 assertions, zero failures/errors, exit 0. Local parent
+source/test subtrees matched remote v3157; seven code/test candidate
+blobs and both executable subtree hashes checked against publication.
+No physical, browser, managed, whole-suite or independent theorem
+qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. Next: apply original typed-expression result validation to other
+preservation and captured reference evaluators, preserving their
+independent correspondence and existing mismatch classifications.

@@ -2,7 +2,8 @@
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.proof.transition :as production]
-            [gesso.assurance.proof.typed-value-semantics :as values]))
+            [gesso.assurance.proof.typed-value-semantics :as values]
+            [gesso.assurance.proof.typed-presence-semantics :as presence]))
 
 (def claim
   {:subject {:kind :operation :id :example/claim :interface {:operation :example/claim}}
@@ -524,3 +525,23 @@
     (is (reject? #(observe claim invalid-pre inp invalid-post)))
     (is (with-redefs [values/observe-state! fault]
           (reject? #(observe claim invalid-pre inp invalid-post))))))
+
+(deftest guard-requires-original-expression-result
+  (let [evaluate presence/evaluate-expression!
+        false-pre (assoc pre :request/owner :user/b)
+        run #(observe claim false-pre inp post)
+        expected (run)
+        cases [(fn [e t _] (evaluate e t (select-keys pre (keys t))))
+               (fn [e t s] (assoc (evaluate e t s) :value true))
+               (fn [e t s] (assoc (evaluate e t s) :authority :transaction))
+               (fn [e t s] (dissoc (evaluate e t s) :evaluated-paths))
+               (fn [e t s] (assoc (evaluate e t s) :expression [:literal true]))
+               (fn [e t s] (with-meta (evaluate e t s) {:forged true}))
+               (fn [e t s] (update (evaluate e t s) :evaluated-paths with-meta {:forged true}))]]
+    (doseq [fault cases]
+      (is (= :expression-result-mismatch
+             (with-redefs [presence/evaluate-expression! fault]
+               (try (run) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))))
+    (is (= expected (run)))
+    (is (false? (:matches? expected)))
+    (is (true? (:matches? (observe claim pre inp post))))))

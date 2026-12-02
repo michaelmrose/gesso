@@ -247,8 +247,10 @@
           before-input (merge before inputs)
           guard-state (select-keys before-input (:readers guard))
           guard-types (select-keys all-types (:readers guard))
-          guard-result (presence/evaluate-expression!
-                        (:expression guard) guard-types guard-state)
+          guard-result (presence/require-original-result!
+                        (:expression guard) guard-types guard-state
+                        (presence/evaluate-expression!
+                         (:expression guard) guard-types guard-state))
           guard-holds? (:value guard-result)
           assignments-hold?
           (every? (fn [field]

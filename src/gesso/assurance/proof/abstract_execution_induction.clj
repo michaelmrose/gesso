@@ -92,9 +92,10 @@
   (let [result (original-evaluate expression types state)]
     (when-not (identical? (var-get #'presence/evaluate-expression!)
                            original-evaluate)
-      (when-not (= result (presence/evaluate-expression!
-                           expression types state))
-        (reject! :substituted-typed-interpreter [:invariant] {})))
+      (let [public-result (presence/evaluate-expression! expression types state)]
+        (when-not (= result public-result)
+          (reject! :substituted-typed-interpreter [:invariant] {}))
+        (presence/require-original-result! expression types state public-result)))
     (when-not (and (= presence/result-type (:type result))
                    (= presence/semantics-version (:version result))
                    (= expression (:expression result))
@@ -104,7 +105,7 @@
                    (= :not-admitted (:admission result))
                    (= :none (:authority result)))
       (reject! :typed-evaluation-contract-changed [:invariant] {}))
-    (:value result)))
+    (:value (presence/require-original-result! expression types state result))))
 
 (defn- invariant-truth! [invariant state-types state]
   ;; Closed, typed states are checked against the FULL shared projection,

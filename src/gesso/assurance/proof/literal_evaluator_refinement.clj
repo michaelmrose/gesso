@@ -22,7 +22,7 @@
                 :sha256 "6c7bb9a129409960faa7c74c2ddecab5d8904d8c9da4507a0cfd87354aebe455"}
    :independent {:path "gesso/assurance/proof/typed_presence_semantics.clj"
                  :namespace 'gesso.assurance.proof.typed-presence-semantics :interpreter 'interpretation!
-                 :sha256 "b986f06356d6b77902e9d9be911e73d10e29a028eafb3a69caa630f63a76139d"}
+                 :sha256 "982966432c3f5785411f9985d6d933232dd29fa245768963a70b57ad8b2e5f02"}
    :observation {:path "gesso/assurance/proof/typed_value_semantics.clj"
                  :namespace 'gesso.assurance.proof.typed-value-semantics
                  :sha256 "45da686d17e60ea9b8069c721e0e5a8b4ae82afe7bbfa33735a9acd1d558e4e8"}
@@ -205,7 +205,7 @@
                                (reject! :observation-source-mismatch [:observation] {}))
                       [0 3] 'observed}]}
    :independent
-   {'evaluate-expression! ['[expression reader-types state] 1
+   {'evaluate-expression* ['[expression reader-types state] 1
                            {[0 0] 'let
                             [0 1] '[observed (values/require-original-observation!
                                       reader-types state (values/observe-state! reader-types state))
@@ -220,7 +220,15 @@
                             [0 4 1] '[visited (atom []) evaluated (interpretation! expression (:fields observed) [:expression] visited)]
                             [0 4 2 :expression] 'expression
                             [0 4 2 :source-readers] 'declared
-                            [0 4 2 :value] 'evaluated}]}})
+                            [0 4 2 :value] 'evaluated}]
+    'evaluate-expression! ['[expression reader-types state] 1
+                           {[0] '(evaluate-expression* expression reader-types state)}]
+    'require-original-result! ['[expression reader-types state result] 1
+                               {[0 0] 'let
+                                [0 1] '[expected (evaluate-expression* expression reader-types state)]
+                                [0 2] '(when-not (exact-result-data? expected result)
+                                         (reject! :expression-result-mismatch [:expression] {}))
+                                [0 3] 'result}]}})
 
 (defn- form-at [form path]
   (reduce (fn [node k]

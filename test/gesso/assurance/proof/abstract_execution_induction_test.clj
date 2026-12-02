@@ -802,3 +802,21 @@
     (is (= :outside-declared-initial-set (:status expected-history)))
     (no-authority! expected-schema)
     (no-authority! expected-history)))
+
+(deftest induction-requires-original-expression-result
+  (let [evaluate presence/evaluate-expression!
+        run #(a/derive-induction-schema! base)
+        expected (run)
+        captured #'a/original-evaluate
+        mutations [#(assoc % :value false)
+                   #(assoc % :runtime-enforcement :established)
+                   #(dissoc % :observed-presence)
+                   #(assoc % :evaluated-paths [])
+                   #(with-meta % {:forged true})]]
+    (doseq [mutate mutations]
+      (let [fault (fn [& args] (mutate (apply evaluate args)))
+            error (with-redefs-fn {captured fault #'presence/evaluate-expression! fault}
+                    #(failure run))]
+        (is (= :expression-result-mismatch (:reason error)))))
+    (is (= expected (run)))
+    (is (= :conditional-declared-induction-schema (:status expected)))))

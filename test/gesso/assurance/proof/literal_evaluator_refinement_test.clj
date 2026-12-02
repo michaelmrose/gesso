@@ -40,7 +40,7 @@
         (is (= #{'check-rule!} (get-in admission [:checked-functions :production-syntax])))
         (is (= #{'check-rule-type!} (get-in admission [:checked-functions :production-typing])))
         (is (= #{'observe-state! 'state-observation! 'observation 'require-original-observation!} (get-in admission [:checked-functions :observation])))
-        (is (= #{'evaluate-expression!} (get-in admission [:checked-functions :independent]))))
+        (is (= #{'evaluate-expression! 'evaluate-expression* 'require-original-result!} (get-in admission [:checked-functions :independent]))))
       (is (contains? (:conditions r) :faithful-clojure-scalar-equality-and-integer-compare))
       (is (= :not-established (:loaded-code-correspondence r) (:universal-evaluator-correspondence r)))
       (is (= :not-performed (:proof-discharge r))))
@@ -80,7 +80,7 @@
         types {:fixture/x {:type :integer}}
         run #(refinement/derive! rule types)
         targets {'gesso.assurance.rule-eval ['interpret! 'check-bindings! 'strict-boolean!]
-                 'gesso.assurance.proof.typed-presence-semantics ['interpretation! 'type-expression!]
+                 'gesso.assurance.proof.typed-presence-semantics ['interpretation! 'type-expression! 'evaluate-expression* 'require-original-result! 'exact-result-data?]
                  'gesso.assurance.proof.typed-value-semantics ['observation 'observe-state! 'state-observation! 'require-original-observation!]
                  'gesso.assurance.rule ['check-rule!]
                  'gesso.assurance.rule-type ['check-rule-type!]}]

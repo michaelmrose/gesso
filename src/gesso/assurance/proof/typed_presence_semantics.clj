@@ -281,7 +281,7 @@
                      (interpretation! a fields (conj at 1) evaluated))
       (reject! :unsupported-operator at {:operator op}))))
 
-(defn evaluate-expression!
+(defn- evaluate-expression*
   "Evaluate a CLOSED, statically admitted Boolean expression in a validated
    partial state, deriving only safe branch-sensitive facts. Optional readers
    need a preceding presence guard on every executable path. Nullable values
@@ -324,3 +324,39 @@
        :snapshot-provenance :not-established
        :jvm-cljs-equivalence :not-established
        :authority :none})))
+
+(defn evaluate-expression!
+  "Evaluate the original closed expression and return a diagnostic result."
+  [expression reader-types state]
+  (evaluate-expression* expression reader-types state))
+
+(defn- exact-result-data? [expected actual]
+  ;; Compare against the bounded, trusted shape, not an arbitrary supplied
+  ;; sequence. Ordinary equality ignores metadata and vector/list identity.
+  (and (nil? (meta actual))
+       (cond
+         (map? expected)
+         (and (or (instance? clojure.lang.PersistentArrayMap actual)
+                  (instance? clojure.lang.PersistentHashMap actual))
+              (= (count expected) (count actual))
+              (every? (fn [[k v]]
+                        (and (contains? actual k) (exact-result-data? v (get actual k))))
+                      expected))
+         (vector? expected)
+         (and (plain-vector? actual) (= (count expected) (count actual))
+              (every? true? (map exact-result-data? expected actual)))
+         (set? expected)
+         (and (plain-set? actual) (= expected actual))
+         :else (= expected actual))))
+
+(defn require-original-result!
+  "Re-evaluate the original expression, types and bindings with the closed
+   interpreter and require its exact diagnostic result. Equal results from
+   observationally equivalent bindings are indistinguishable; this is not
+   authentication, independent interpreter soundness or state provenance.
+   Do not put raw bindings into the public result."
+  [expression reader-types state result]
+  (let [expected (evaluate-expression* expression reader-types state)]
+    (when-not (exact-result-data? expected result)
+      (reject! :expression-result-mismatch [:expression] {}))
+    result))
