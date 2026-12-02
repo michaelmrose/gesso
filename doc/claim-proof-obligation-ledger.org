@@ -20801,3 +20801,39 @@ No new accepted premise or release qualification. All five writer-isolation
 premises, 32 O+Q packets and 39 general CLM-R2 conditions remain open.
 Next consolidate the bounded deployment contract and identify the remaining
 independent evidence needed at the release boundary.
+
+* v3199 — consolidate selected local deployment and integrated qualification
+
+Add doc/operational-local-deployment-v3199.md, a bounded proposed deployment
+contract crosswalking the five existing isolation premises to actual
+pre-exec/provider checks and independent release-bound evidence still
+required. Retain the v3124 bypass witnesses and exact premise dependencies;
+no diagnostic declaration is promoted to admission or proof. Prioritize
+packet 15 and its existing dependent applicability duties rather than
+unbounded descriptor hardening. No executable source or test changed.
+
+Fresh direct tests on exact v3198 executable tree, Java 25.0.2, Pacific
+TZ, ordinary dev/test classpath plus integration:
+- Complete expanded 16-start namespace experiment: exit 0. Eleven
+  provider-negative and two pre-exec negative controls passed; fresh
+  and retained hosts admitted, incompatible retained initializer refused.
+  Fourteen distinct-UID adverse accesses denied. Exact retained root and
+  directory identities matched across startups. Log SHA-256
+  76dc00291d611cbdb9999f06d2d163f50395ee5bc613da9a67e4e5ba529d4948.
+- Launcher Python tests: 8 passed, exit 0. Log SHA-256
+  617ae84642b933d10a5fef157a87f3f795807273c63da0c3904850d7bb1646b1.
+- reference-writer-classification-test: 3 tests / 75 assertions, zero
+  failures/errors, exit 0. Log SHA-256
+  05a6493df237106736b583494a1a0177789b56a893ca12fb5275ab5ff0d71aec.
+- Python syntax checks passed. Manual scan of the 266 explicit JAR paths
+  found no Class-Path main manifest attribute; not a runtime loading census.
+  Exact v3198 parent tree: eb1c8ade4e73255adde7a25978e71d7109e1fb16.
+
+The successful experiment is scoped direct evidence, not an independent
+managed receipt, continuous custody proof, or complete installed writer
+closure. No new accepted premise or release qualification. All five
+writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
+remain open. Next qualify the actual selected installed in-process writer
+and lifecycle boundary against this contract, with explicit retained
+bypass controls and release applicability; do not expand Profile O to
+require universal hostile-JVM isolation.
