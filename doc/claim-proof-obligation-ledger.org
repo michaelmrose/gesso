@@ -21177,3 +21177,29 @@ The mixed supervisor report is synthetic, not a native managed run.
 No new O or C discharge: 32 O+Q packets, five isolation premises and
 39 general CLM-R2 conditions remain open. Native managed execution,
 Chromium and exact host-side dependency resolution remain outstanding.
+
+* v3214 — identify the first Claim page failure
+
+Keep the original matrix boundary sequence and exact successful evidence
+shape. Distinguish navigation, document response, runtime initialization,
+runtime asset identity and application state within page readiness. Retain
+the first failed phase and principal with exception/assertion distinction;
+stop the matrix without advancing the original boundary. A page failure
+cannot produce a passing matrix report. The controls inject failures into
+the phase observer, not into an actual browser session.
+
+Java 25.0.2, Pacific TZ, ordinary diagnostic dev/test classpath, Chromium
+144.0.7559.96: direct installed Claim matrix with the previously advanced
+v3211 artifact and verified adjacent receipt. Before and after the change,
+Chromium launched but the first helper navigation was refused with
+ERR_BLOCKED_BY_ADMINISTRATOR; each run exited 1 (1 test / 118 assertions,
+117 passes, one error). The new diagnostic identified :navigation for
+helper-1. No DOM, runtime initialization, adoption or later browser stage
+was observed. This is not worker-owned or native managed execution.
+Claim-browser-observation-test: 9 tests / 220 assertions, zero failures
+or errors, exit 0. An earlier overlapping invocation was killed (137),
+not counted as passing. Exact executable candidate tree
+c465f1106d63b7f4a4a07fc874361079b22d5dfc before this ledger addition.
+No new assurance discharge; 32 O+Q packets, five isolation premises
+and 39 general CLM-R2 conditions remain open. Browser qualification
+requires the supported host; do not substitute HTTP evidence.

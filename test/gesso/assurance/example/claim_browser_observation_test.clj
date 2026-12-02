@@ -396,3 +396,37 @@
     (is (not (matches? [(assoc resource :location (str base "/foreign"))] [failure])))
     (is (not (matches? [(assoc send :kind :web-error)] [failure])))
     (is (not (matches? [resource resource] [failure])))))
+
+(deftest matrix-page-failure-distinguishes-navigation-initialization-and-assertions
+  (let [phase! @#'observation/page-phase!
+        stage! @#'observation/stage!
+        failure (fn [f] (try (f) nil (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+    (doseq [[phase kind] [[:navigation :exception]
+                          [:document-response :assertion]
+                          [:runtime-initialization :exception]
+                          [:runtime-asset :assertion]
+                          [:application-state :assertion]]]
+      (let [events (atom {:completed [:chromium-launch] :first-missing-observation nil})
+            counters (ref t/*initial-report-counters*)
+            expected {:principal "helper-1" :phase phase :kind kind}
+            [initial later]
+            (binding [observation/*matrix-observations* events t/*report-counters* counters]
+              [(failure #(stage! [:page-ready "helper-1"]
+                           (fn [] (phase! "helper-1" phase
+                                    (fn [] (if (= :exception kind)
+                                             (throw (ex-info "simulated boundary failure" {}))
+                                             (dosync (alter counters update :fail inc))))))))
+               (failure #(phase! "reader" :navigation (fn [] (throw (ex-info "later failure" {})))))])
+            report (observation/matrix-report @events passing-counts)]
+        (is (= [:page-ready "helper-1"] (:first-missing-observation initial)))
+        (is (= {} later))
+        (is (= [:chromium-launch] (:completed report)))
+        (is (= [:page-ready "helper-1"] (:first-missing-observation report)))
+        (is (= expected (:page-failure report)))
+        (is (= :incomplete (:status report)))
+        (is (= :none (:authority report)))))
+    (let [events (atom {:completed [] :first-missing-observation nil})
+          result (binding [observation/*matrix-observations* events t/*report-counters* (ref t/*initial-report-counters*)]
+                   (phase! "reader" :application-state (constantly :ready)))]
+      (is (= :ready result))
+      (is (= {:completed [] :first-missing-observation nil} @events)))))

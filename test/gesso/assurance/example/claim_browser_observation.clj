@@ -138,6 +138,23 @@
                           {:first-missing-observation (:first-missing-observation @*matrix-observations*)}
                           cause)))))))
 
+(defn- page-phase! [principal phase f]
+  (if-not *matrix-observations*
+    (f)
+    (let [before (select-keys @t/*report-counters* [:fail :error])
+          record! (fn [kind]
+                    (swap! *matrix-observations* update :page-failure
+                           #(or % {:principal principal :phase phase :kind kind})))]
+      (try
+        (let [result (f)]
+          (when-not (= before (select-keys @t/*report-counters* [:fail :error]))
+            (record! :assertion)
+            (throw (ex-info "Claim page phase assertions failed." {:phase phase})))
+          result)
+        (catch Throwable cause
+          (record! :exception)
+          (throw cause))))))
+
 (defn- observe-page! [harness base bytes expected-action principal eligible? & [act! check-clean!]]
   (let [context (chromium/new-context! harness)
         responses (atom [])]
@@ -154,24 +171,32 @@
                            (swap! responses conj response)))))
         (stage! [:page-ready principal]
           (fn []
-            (let [response (.navigate ^Page page (str base "/claim-observer"))]
-              (is (= 200 (.status ^Response response))))
-            (chromium/wait-for-js! page "() => !!window.htmx && !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'open'")
-            (is (= 1 (count @responses)))
-            (when-let [^Response response (first @responses)]
-              (is (= 200 (.status response)))
-              (is (Arrays/equals ^bytes bytes ^bytes (.body response))))
-            (is (= "unassigned" (chromium/evaluate page "() => document.querySelector('#request-list-l1 [data-field=helper]').textContent")))
-            (is (= (if eligible? 1 0) (.count (.locator ^Page page "#claim-request"))))
-            (if eligible?
-              (let [button (.locator ^Page page "#claim-request")]
-                (is (.isVisible button))
-                (is (.isEnabled button))
-                (is (= "/operations/request/claim" (.getAttribute button "hx-post")))
-                (is (= expected-action (edn/read-string (.getAttribute button "data-gesso-live-optimistic")))))
-              (do
-                (is (zero? (.count (.locator ^Page page "[data-gesso-live-optimistic]"))))
-                (is (not (.contains (.content ^Page page) "boot-csrf")))))
+            (let [response (page-phase! principal :navigation
+                                        #(.navigate ^Page page (str base "/claim-observer")))]
+              (page-phase! principal :document-response
+                           #(is (= 200 (.status ^Response response)))))
+            (page-phase! principal :runtime-initialization
+                         #(chromium/wait-for-js! page "() => !!window.htmx && !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true"))
+            (page-phase! principal :runtime-asset
+              (fn []
+                (is (= 1 (count @responses)))
+                (when-let [^Response response (first @responses)]
+                  (is (= 200 (.status response)))
+                  (is (Arrays/equals ^bytes bytes ^bytes (.body response))))))
+            (page-phase! principal :application-state
+              (fn []
+                (chromium/wait-for-js! page "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'open'")
+                (is (= "unassigned" (chromium/evaluate page "() => document.querySelector('#request-list-l1 [data-field=helper]').textContent")))
+                (is (= (if eligible? 1 0) (.count (.locator ^Page page "#claim-request"))))
+                (if eligible?
+                  (let [button (.locator ^Page page "#claim-request")]
+                    (is (.isVisible button))
+                    (is (.isEnabled button))
+                    (is (= "/operations/request/claim" (.getAttribute button "hx-post")))
+                    (is (= expected-action (edn/read-string (.getAttribute button "data-gesso-live-optimistic")))))
+                  (do
+                    (is (zero? (.count (.locator ^Page page "[data-gesso-live-optimistic]"))))
+                    (is (not (.contains (.content ^Page page) "boot-csrf")))))))
             true))
         (let [result (when act! (act! page))]
           (is (true? ((or check-clean! chromium/assert-clean!) context)))
@@ -652,18 +677,19 @@
 
 (defn matrix-report
   "Diagnostic for the selected three-session history, not application admission."
-  [{:keys [completed first-missing-observation]} counts]
+  [{:keys [completed first-missing-observation page-failure]} counts]
   (let [prefix-count (count (take-while true? (map = matrix-boundaries completed)))
         next-boundary (get matrix-boundaries prefix-count)
-        passed? (and (= matrix-boundaries completed) (nil? first-missing-observation)
+        passed? (and (= matrix-boundaries completed) (nil? first-missing-observation) (nil? page-failure)
                      (pos? (:test counts 0)) (pos? (:pass counts 0))
                      (zero? (+ (:fail counts 0) (:error counts 0))))]
-    {:completed completed :counts counts
+    (cond-> {:completed completed :counts counts
      :status (if passed? :passed :incomplete)
      :first-missing-observation
      (when-not passed? (or next-boundary first-missing-observation
                            :installed-host-or-cleanup))
-     :authority :none :certificate :not-issued}))
+     :authority :none :certificate :not-issued}
+      page-failure (assoc :page-failure page-failure))))
 
 (defn run-observation!
   "Run an installed Chromium observation without terminating the owning JVM.
