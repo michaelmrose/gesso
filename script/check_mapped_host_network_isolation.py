@@ -3,14 +3,61 @@
 
 Pass a Java/clojure.main -m gesso.assurance.reference-mapped-host-network-isolation
 command (including the test and integration classpath). No privilege or network
-namespace failure is treated as a skip or success.
+namespace failure is treated as a skip or success. Requires nsenter and socat
+for the fixed Unix-socket HTTP ingress experiment.
 """
+import http.client
+import os
 import pathlib
+import signal
 import socket
 import subprocess
 import sys
 import tempfile
 import time
+
+
+class UnixHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, path):
+        super().__init__("localhost", timeout=5)
+        self.path = str(path)
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(self.path)
+
+
+def observe_http(path):
+    client = UnixHTTPConnection(path)
+    try:
+        client.request("GET", "/", headers={"Connection": "close"})
+        response = client.getresponse()
+        if response.status != 200 or b'id="mapped-host-ingress-probe"' not in response.read():
+            raise RuntimeError("External HTTP did not reach the mapped application")
+    finally:
+        client.close()
+
+
+def require_refused(port):
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=5):
+            raise RuntimeError("Outside client reached a provider-port listener")
+    except ConnectionRefusedError:
+        pass
+
+
+def stop_relay(relay):
+    # Kill the whole private relay process group, including any forked streams.
+    try:
+        os.killpg(relay.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    try:
+        relay.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        os.killpg(relay.pid, signal.SIGKILL)
+        relay.wait(timeout=5)
 
 
 def run(command):
@@ -30,13 +77,17 @@ def run(command):
                 ["unshare", "--user", "--map-root-user", "--net", "--",
                  "sh", "-ec", 'ip link set lo up; exec "$@"', "isolation-child",
                  *command, directory, str(port)], stdout=log, stderr=subprocess.STDOUT)
+            relay = None
             try:
                 deadline = time.monotonic() + 90
                 while not (root / "ready").is_file():
                     if child.poll() is not None or time.monotonic() >= deadline:
                         raise RuntimeError("Mapped host did not become ready")
                     time.sleep(0.05)
-                inside = (root / "ready").read_text()
+                inside, http_port_text = (root / "ready").read_text().splitlines()
+                http_port = int(http_port_text)
+                if not 0 < http_port <= 65535 or http_port == port:
+                    raise RuntimeError("Invalid fixed HTTP target")
                 if str(outside) == inside or not inside.startswith("net:["):
                     raise RuntimeError("No distinct network namespace observed")
                 with socket.create_connection(("127.0.0.1", port), timeout=5) as client:
@@ -47,10 +98,38 @@ def run(command):
                 listener.close()
                 if child.poll() is not None:
                     raise RuntimeError("Mapped host stopped before adverse probe")
+                require_refused(port)
+                # The harness joins the selected namespace only to launch a relay.
+                # No TCP interface is added; filesystem Unix sockets cross netns.
+                # The backend is the host's fixed HTTP port, not a client-selected
+                # destination or a general namespace tunnel.
+                path = root / "http.sock"
+                relay = subprocess.Popen(
+                    ["nsenter", "--target", str(child.pid), "--user", "--net", "--",
+                     "socat", f"UNIX-LISTEN:{path},mode=0600,fork",
+                     f"TCP4:127.0.0.1:{http_port}"],
+                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                deadline = time.monotonic() + 5
+                while not path.is_socket():
+                    if relay.poll() is not None or time.monotonic() >= deadline:
+                        raise RuntimeError("Fixed HTTP ingress did not become ready")
+                    time.sleep(0.05)
+                if path.stat().st_mode & 0o777 != 0o600:
+                    raise RuntimeError("Unexpected HTTP socket permissions")
+                if str(pathlib.Path(f"/proc/{relay.pid}/ns/net").readlink()) != inside:
+                    raise RuntimeError("Relay is not in the selected namespace")
+                observe_http(path)
+                require_refused(port)
+                observe_http(path)
+                require_refused(port)
+                stop_relay(relay)
+                relay = None
+                # A stopped relay must no longer accept requests (the socket
+                # pathname may have been removed by socat on shutdown).
                 try:
-                    with socket.create_connection(("127.0.0.1", port), timeout=5):
-                        raise RuntimeError("Outside client reached a listener")
-                except ConnectionRefusedError:
+                    observe_http(path)
+                    raise RuntimeError("Stopped relay still serves HTTP")
+                except (FileNotFoundError, ConnectionRefusedError):
                     pass
                 (root / "proceed.tmp").write_text("outside-refused")
                 (root / "proceed.tmp").replace(root / "proceed")
@@ -59,8 +138,11 @@ def run(command):
                 if (root / "passed").read_text() != "mapped-host-state-unchanged":
                     raise RuntimeError("No final mapped-host observation")
                 print("PASS: distinct namespaces, same-port outside control, outside connection refused,"
-                      " mapped HTTP/read/history unchanged and host stopped")
+                      " fixed Unix-socket HTTP ingress and retirement, mapped HTTP/read/history"
+                      " unchanged and host stopped")
             finally:
+                if relay is not None:
+                    stop_relay(relay)
                 if child.poll() is None:
                     child.kill()
                     child.wait(timeout=10)

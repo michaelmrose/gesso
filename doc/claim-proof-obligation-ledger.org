@@ -20015,3 +20015,39 @@ managed qualification, browser qualification or full-suite pass. All five
 writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
 remain open. Next construct and qualify the restricted deployment's HTTP
 entry and namespace/process custody without exposing the provider listener.
+
+* v3181 — exercise fixed HTTP ingress into isolated mapped host
+
+Extend the v3180 standalone Linux deployment experiment without adding
+an externally routed TCP interface. The mapped host declares loopback
+HTTP and publishes its actual bound HTTP port with its namespace identity.
+Require a positive HTTP port distinct from the provider port. The privileged
+experiment launcher enters that namespace to start socat, which exposes a
+mode-0600 filesystem Unix socket and forwards only to the selected
+127.0.0.1 HTTP endpoint. No request chooses the relay's destination.
+
+The outside Python HTTP client makes two independent GET requests through
+the same relay and checks HTTP 200 and the unique rendered application
+marker. Check the relay namespace and socket mode, and preserve the original
+same-port routing control and outside provider-port connection refusal,
+including a fresh refusal after each HTTP request. Stop the relay and require
+that a new Unix-socket HTTP request cannot connect. The actual mapped host
+then observes unchanged authoritative request state and selected history,
+local HTTP 200 and disabled Flight SQL, and stops normally.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+Python syntax check and one complete standalone experiment passed, exit 0.
+Log SHA-256 12f850236d32d97b3cbfefdc7324cc753ee88ba793fe62686f087ab71641846a.
+The starting reconstructed tree matched v3180 exactly:
+489ae2747f132e3fd69e4d86faf5c6f9248a5b0a. No Cognitect count is claimed.
+
+This is a scoped filesystem HTTP ingress experiment, not a production
+public listener, reverse proxy configuration, SSE or browser qualification.
+The privileged launcher and shared filesystem remain trusted; socket mode
+alone does not exclude same-UID or privileged callers, namespace joiners,
+raw in-process writers or direct log/storage modification. A relay fixed to
+HTTP is not a proof of application-level authorization. The harness now
+requires nsenter and socat as well as the v3180 prerequisites. No production
+host change or new accepted premise. All five writer-isolation premises,
+32 O+Q packets and 39 general CLM-R2 conditions remain open. Next qualify
+process/namespace and persistent storage custody for a supported deployment.

@@ -1,6 +1,7 @@
 (ns gesso.assurance.reference-mapped-host-network-isolation
   "Opt-in Linux deployment experiment. The outside observer supplies a
-   reserved loopback port, then probes it while this mapped host is live."
+   reserved loopback port, then probes it and the fixed HTTP ingress while
+   this mapped host is live."
   (:require [clojure.java.io :as io]
             [gesso.core :as g]
             [gesso.live.application-preflight.fixture :as fixture]
@@ -56,13 +57,14 @@
               [:put-docs :memberships (member "helper-1") (member "helper-2")]]
         operations {:request/claim (fixture/trusted-operation :request/claim
                                        {:published-change-topics #{:request :request-assignment}})}
-        surface [:main (fixture/rendered-operation-button
+        surface [:main {:id "mapped-host-ingress-probe"}
+                 (fixture/rendered-operation-button
                         (fixture/render-context operations) :request/claim "/operations/request/claim")]
         config {:xtdb-config {:server {:port port}
                               :log [:local {:path (str dir "/log")}]
                               :storage [:local {:path (str dir "/storage")}]}
                 :source-id "network-isolation-probe" :rules-context {} :live-options {}
-                :http-jdk {} :worker-options {:worker-id "network-isolation" :poll-ms 60000}
+                :http-jdk {:host "127.0.0.1"} :worker-options {:worker-id "network-isolation" :poll-ms 60000}
                 :assembled-publication mapping
                 :mapped-writer-policy {:admission admission :initializer seed :observe! (constantly nil)}}]
     (fixture/with-surfaced-application
@@ -75,7 +77,10 @@
             (let [before (observe started admission)]
               (require! (= {:port port :flight-port -1 :http 200 :rows [row] :steps []} before)
                         :initial-observation-mismatch)
-              (publish! dir "ready" (netns))
+              (let [http-port (:port (get started host/listener-key))]
+                (require! (and (integer? http-port) (pos? http-port) (not= port http-port))
+                          :invalid-http-ingress-target)
+                (publish! dir "ready" (str (netns) "\n" http-port)))
               (wait-for-observer! dir)
               (require! (= before (observe started admission)) :outside-probe-changed-state))
             (finally (host/stop! started))))))))
