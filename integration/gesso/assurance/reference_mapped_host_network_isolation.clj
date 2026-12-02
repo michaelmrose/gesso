@@ -137,12 +137,13 @@
                             :local-custody-negative-control-failed)))
               (require! (zero? @calls) :local-custody-acquired-provider)))
           (cond
-            (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "inherited-socket" "inherited-file" "inherited-pipe" "inherited-device" "inherited-directory" "wrong-output"} mode)
+            (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "inherited-socket" "inherited-file" "inherited-read-file" "inherited-pipe" "inherited-device" "inherited-directory" "wrong-output"} mode)
             (let [expected (case mode
                              "unconfined" :local-custody-confinement-mismatch
                              "wrong-namespace" :local-custody-network-namespace-mismatch
                              "inherited-socket" :local-custody-open-socket
                              "inherited-file" :local-custody-extra-writable-file
+                             "inherited-read-file" :local-custody-extra-regular-file-authority
                              "inherited-pipe" :local-custody-extra-special-handle
                              "inherited-device" :local-custody-extra-special-handle
                              "inherited-directory" :local-custody-extra-directory-handle
@@ -184,6 +185,6 @@
               (publish! dir "passed" "mapped-host-state-unchanged"))))))))
 
 (defn -main [dir port mode identities-edn standard-io-edn network-namespace]
-  (try (require! (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "inherited-socket" "inherited-file" "inherited-pipe" "inherited-device" "inherited-directory" "wrong-output" "fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
+  (try (require! (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "inherited-socket" "inherited-file" "inherited-read-file" "inherited-pipe" "inherited-device" "inherited-directory" "wrong-output" "fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
        (run! dir (Integer/parseInt port) mode (edn/read-string identities-edn) network-namespace (edn/read-string standard-io-edn))
        (finally (shutdown-agents))))

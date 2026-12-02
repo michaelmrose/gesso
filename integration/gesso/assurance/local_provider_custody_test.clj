@@ -73,24 +73,39 @@
         (let [file (Files/createTempFile root "fd-control-" ".tmp" (make-array FileAttribute 0))]
           (try
             (with-open [reader (RandomAccessFile. (.toFile file) "r")]
-              (is (nil? (#'custody/require-no-extra-writable-files!))))
+              (is (nil? (#'custody/require-no-extra-writable-files!)))
+              (is (nil? (#'custody/require-extra-handle-custody!)))
+              (Files/setPosixFilePermissions file (PosixFilePermissions/fromString "---------"))
+              (try
+                (is (not (Files/isReadable file)))
+                (is (= :local-custody-extra-regular-file-authority
+                       (reason #(#'custody/require-extra-handle-custody!))))
+                (is (= :local-custody-extra-regular-file-authority
+                       (reason #(custody/require-custody! resolved declaration))))
+                (finally
+                  (Files/setPosixFilePermissions file (PosixFilePermissions/fromString "rw-------")))))
             (with-open [writer (RandomAccessFile. (.toFile file) "rw")]
               (is (= :local-custody-extra-writable-file
                      (reason #(#'custody/require-no-extra-writable-files!)))))
             (is (nil? (#'custody/require-no-extra-writable-files!)))
+            (with-open [reader (RandomAccessFile. (.toFile file) "r")]
+              (Files/delete file)
+              (is (= :local-custody-extra-regular-file-authority
+                     (reason #(#'custody/require-extra-handle-custody!)))))
+            (is (nil? (#'custody/require-extra-handle-custody!)))
             (finally (Files/deleteIfExists file))))
         (with-open [entropy (RandomAccessFile. "/dev/urandom" "r")]
-          (is (nil? (#'custody/require-no-extra-special-handles!))))
+          (is (nil? (#'custody/require-extra-handle-custody!))))
         (with-open [device (RandomAccessFile. "/dev/zero" "r")]
           (is (= :local-custody-extra-special-handle
-                 (reason #(#'custody/require-no-extra-special-handles!)))))
-        (is (nil? (#'custody/require-no-extra-special-handles!)))
+                 (reason #(#'custody/require-extra-handle-custody!)))))
+        (is (nil? (#'custody/require-extra-handle-custody!)))
         (with-open [directory (Files/newDirectoryStream root)]
           (is (= :local-custody-extra-directory-handle
-                 (reason #(#'custody/require-no-extra-special-handles!))))
+                 (reason #(#'custody/require-extra-handle-custody!))))
           (is (= :local-custody-extra-directory-handle
                  (reason #(custody/require-custody! resolved declaration)))))
-        (is (nil? (#'custody/require-no-extra-special-handles!)))
+        (is (nil? (#'custody/require-extra-handle-custody!)))
         ;; Socket creation can initialize a persistent JDK-internal Unix
         ;; socket, so exercise this cold-start refusal last.
         (with-open [socket (ServerSocket. 0 1 (InetAddress/getLoopbackAddress))]

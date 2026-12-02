@@ -114,7 +114,21 @@
                                                            (make-array LinkOption 0))))
             (reject! :local-custody-extra-writable-file)))))))
 
-(defn- require-no-extra-special-handles! []
+(defn- readable-regular-target? [^Path target attrs]
+  ;; Check ordinary pathname access with the confined service's credentials,
+  ;; never access through /proc/.../fd. A removed, replaced or inaccessible
+  ;; target cannot justify retaining the read-only descriptor.
+  (and (.isAbsolute target)
+       (Files/isReadable target)
+       (try
+         (let [observed (Files/readAttributes target "unix:dev,ino,mode"
+                                              (make-array LinkOption 0))]
+           (and (= 32768 (bit-and 61440 (get observed "mode")))
+                (= (select-keys attrs ["dev" "ino"])
+                   (select-keys observed ["dev" "ino"]))))
+         (catch java.io.IOException _ false))))
+
+(defn- require-extra-handle-custody! []
   ;; The selected cold JVM needs read-only entropy devices. Compare actual
   ;; device/inode/type, not a descriptor number or its symlink spelling.
   ;; Other special handles can carry authority across the launch boundary.
@@ -139,6 +153,10 @@
             (let [attrs (attributes entry)
                   kind (bit-and 61440 (get attrs "mode"))
                   flags (descriptor-flags (Files/readAllLines (.resolve infos name)))]
+              (when (and (= 32768 kind)
+                         (not (and (zero? (bit-and 2097155 flags))
+                                   (readable-regular-target? (Files/readSymbolicLink entry) attrs))))
+                (reject! :local-custody-extra-regular-file-authority))
               (when (and (= 16384 kind)
                          (not (and (= observer (select-keys attrs ["dev" "ino"]))
                                    (zero? (bit-and 2097155 flags)))))
@@ -224,7 +242,7 @@
         (require-no-open-sockets!)
         (require-standard-io! standard-io)
         (require-no-extra-writable-files!)
-        (require-no-extra-special-handles!)
+        (require-extra-handle-custody!)
         (doseq [[role directory] [[:root path] [:log (.resolve path "log")]
                                   [:storage (.resolve path "storage")]]]
           (private-directory! directory uid gid (get directory-identities role))))

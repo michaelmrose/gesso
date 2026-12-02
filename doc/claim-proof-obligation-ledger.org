@@ -20640,3 +20640,43 @@ were not rerun. Read-only regular files, trusted launcher provenance,
 mapped memory and later acquisition remain separate boundaries. No new
 accepted premise or release qualification. All five writer-isolation
 premises, 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+
+* v3195 — refuse additional read-only regular-file authority
+
+Before selected local provider acquisition, require every extra regular
+file descriptor in both observed inventories to have read-only non-O_PATH
+flags and an ordinarily readable absolute pathname with matching regular
+file device and inode. Keep the existing writable-file, standard-I/O,
+directory, socket and special-handle refusals. Readable JVM classpath and
+module files remain permitted. Update the reviewed source classification.
+This checks current pathname accessibility, not provenance, continuous
+access, an atomic snapshot or a complete launcher trust contract.
+
+Exercise actual inherited read-only access to a private launcher-owned
+regular file that the service cannot read by pathname. Check the prepared
+child's target and read-only flags before JVM execution; require refusal
+before provider acquisition, policy events or readiness. The protected
+file and empty provider directories remain unchanged. Focused regressions
+also refuse descriptors after pathname permissions are removed or a file
+is unlinked. A separate fresh installed host still admits and serves HTTP;
+seven distinct-UID adverse accesses are denied, state and history unchanged.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+- local-provider-custody-test: 4 tests / 81 assertions, zero failures/errors.
+  SHA-256 904e2a666f45479b45770fb406452b7c57203c4cef12f214dacabe5c97524fd4.
+- reference-writer-classification-test: 3 tests / 75 assertions, zero
+  failures/errors. SHA-256 05a6493df237106736b583494a1a0177789b56a893ca12fb5275ab5ff0d71aec.
+- Selected inherited-read-file launch and fresh generation: exit 0 each.
+  SHA-256 259ec957d6184d07c57cd6b36c36d9167186d1c2e5e8de64fcfb5c27de3b9ccb
+  and 92b2f683c2907cb74da4ef95467b22fb4f94d8940cf464bb2fe3e78ef09958f2.
+- Python syntax and git diff checks passed. Exact v3194 parent tree:
+  81e8d23d1b6537dc597073094aa36e61b118336f.
+
+Full expanded experiment, retained generation and adjacent host suites
+were not rerun. A readable pathname check does not establish immutable
+artifact identity, exclude concurrent pathname/credential changes, or
+qualify mappings and subsequent descriptor acquisition. Trusted launch
+and runtime boundaries remain explicit. No new accepted premise or release
+qualification. All five writer-isolation premises, 32 O+Q packets and 39
+general CLM-R2 conditions remain open. Next consolidate the trusted launch
+contract, including pre-execution descriptor closure and memory assumptions.

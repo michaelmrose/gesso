@@ -110,6 +110,7 @@ def run_generation(command, root, mode, identity):
           open("/dev/zero", "rb") as device,
           protected_directory() as directory_handle,
           tempfile.NamedTemporaryFile(prefix="gesso-inherited-file-") as protected,
+          open(protected.name, "rb") as protected_reader,
           (root / (mode + ".output.log")).open("wb") as selected_output,
           (root / (mode + ".alternate.log")).open("wb") as alternate_output):
         # The launcher provisions the expected null input and write-only log
@@ -126,6 +127,9 @@ def run_generation(command, root, mode, identity):
         protected.flush()
         if mode == "inherited-file":
             subprocess.run([*SERVICE_COMMAND, "test", "!", "-w", protected.name],
+                           check=True, timeout=5)
+        if mode == "inherited-read-file":
+            subprocess.run([*SERVICE_COMMAND, "test", "!", "-r", protected.name],
                            check=True, timeout=5)
         if mode == "inherited-directory":
             subprocess.run([*SERVICE_COMMAND, "test", "!", "-x", directory_handle[0]],
@@ -159,6 +163,7 @@ def run_generation(command, root, mode, identity):
             # Normal launches close extra FDs.
             close_fds=True, pass_fds=((listener.fileno(),) if mode == "inherited-socket"
                                       else (protected.fileno(),) if mode == "inherited-file"
+                                      else (protected_reader.fileno(),) if mode == "inherited-read-file"
                                       else (pipe[1],) if mode == "inherited-pipe"
                                       else (device.fileno(),) if mode == "inherited-device"
                                       else (directory_handle[1],) if mode == "inherited-directory" else ()))
@@ -183,13 +188,21 @@ def run_generation(command, root, mode, identity):
                     text=True, timeout=5).strip()
                 if inherited != str(pathlib.Path(f"/proc/self/fd/{fd}").readlink()):
                     raise RuntimeError("Outside socket not inherited")
-            if mode == "inherited-file":
-                fd = protected.fileno()
+            if mode in ("inherited-file", "inherited-read-file"):
+                fd = protected.fileno() if mode == "inherited-file" else protected_reader.fileno()
                 inherited = subprocess.check_output(
                     [*SERVICE_COMMAND, "readlink", f"/proc/{child.pid}/fd/{fd}"],
                     text=True, timeout=5).strip()
                 if inherited != protected.name:
                     raise RuntimeError("Protected file not inherited")
+                if mode == "inherited-read-file":
+                    info = subprocess.check_output(
+                        [*SERVICE_COMMAND, "cat", f"/proc/{child.pid}/fdinfo/{fd}"],
+                        text=True, timeout=5)
+                    flags = [line.split(":", 1)[1].strip() for line in info.splitlines()
+                             if line.startswith("flags:")]
+                    if len(flags) != 1 or int(flags[0], 8) & (os.O_ACCMODE | os.O_PATH):
+                        raise RuntimeError("Protected inherited file is not read-only")
             if mode in ("inherited-pipe", "inherited-device"):
                 fd = pipe[1] if mode == "inherited-pipe" else device.fileno()
                 inherited = subprocess.check_output(
@@ -206,13 +219,14 @@ def run_generation(command, root, mode, identity):
             expected_namespace = str(outside) if mode == "wrong-namespace" else provisioned
             child.stdin.write((expected_namespace + "\n").encode("ascii"))
             child.stdin.close()
-            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output", "incompatible"):
+            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-read-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output", "incompatible"):
                 expected = {"unconfined": "local-custody-confinement-mismatch",
                             "wrong-namespace": "local-custody-network-namespace-mismatch",
                             "extra-interface": "local-custody-network-topology-mismatch",
                             "down-loopback": "local-custody-network-topology-mismatch",
                             "inherited-socket": "local-custody-open-socket",
                             "inherited-file": "local-custody-extra-writable-file",
+                            "inherited-read-file": "local-custody-extra-regular-file-authority",
                             "inherited-pipe": "local-custody-extra-special-handle",
                             "inherited-device": "local-custody-extra-special-handle",
                             "inherited-directory": "local-custody-extra-directory-handle",
@@ -223,7 +237,7 @@ def run_generation(command, root, mode, identity):
                 if ((root / "refused").read_text() != expected
                         or (root / "ready").exists() or (root / "passed").exists()):
                     raise RuntimeError(f"{mode} startup was not refused before admission")
-                if mode == "inherited-file":
+                if mode in ("inherited-file", "inherited-read-file"):
                     protected.seek(0)
                     if protected.read() != b"protected-control":
                         raise RuntimeError("Protected file changed")
@@ -337,7 +351,7 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
-        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output"):
+        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-read-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output"):
             run_generation(command, root, mode, identity)
             if identity != directory_identity(root) or any(
                     any((root / name).iterdir()) for name in ("log", "storage")):
