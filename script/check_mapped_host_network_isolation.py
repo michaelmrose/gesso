@@ -66,6 +66,128 @@ def stop_relay(relay):
         relay.wait(timeout=5)
 
 
+def run_generation(command, root, mode):
+    outside = pathlib.Path("/proc/self/ns/net").readlink()
+    directory = str(root)
+    # Remove only the preceding generation's rendezvous artifacts, never
+    # provider data. Do not chown retained data to manufacture ownership.
+    for name in ("ready", "proceed", "passed", "refused", "root-observation", "http.sock"):
+        (root / name).unlink(missing_ok=True)
+
+    # A real outside listener holds the same endpoint while XTDB binds it
+    # inside the new namespace. Demonstrate routing before closing it.
+    with socket.socket() as listener, (root / (mode + ".log")).open("w+") as log:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        listener.settimeout(5)
+        port = listener.getsockname()[1]
+        child = subprocess.Popen(
+            [*SERVICE_COMMAND, "unshare", "--user", "--map-current-user", "--keep-caps",
+             "--net", "--", "sh", "-ec", 'umask 077; ip link set lo up; exec "$@"',
+             "isolation-child", *DROP_PRIVILEGES, *command, directory, str(port), mode],
+            stdout=log, stderr=subprocess.STDOUT)
+        relay = None
+        try:
+            if mode == "incompatible":
+                if child.wait(timeout=90) != 0:
+                    raise RuntimeError("Incompatible initializer probe failed")
+                if ((root / "refused").read_text() != "initialization-evidence-mismatch"
+                        or (root / "ready").exists() or (root / "passed").exists()):
+                    raise RuntimeError("Incompatible initializer was not refused before admission")
+                print("PASS: incompatible initializer refused, cleanup drained", flush=True)
+                return None
+            deadline = time.monotonic() + 90
+            while not (root / "ready").is_file():
+                if child.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("Mapped host did not become ready")
+                time.sleep(0.05)
+            inside, http_port_text = (root / "ready").read_text().splitlines()
+            http_port = int(http_port_text)
+            if not 0 < http_port <= 65535 or http_port == port:
+                raise RuntimeError("Invalid fixed HTTP target")
+            require_service_process(child)
+            if service_namespace(child) != inside:
+                raise RuntimeError("Host namespace observation mismatch")
+            if str(outside) == inside or not inside.startswith("net:["):
+                raise RuntimeError("No distinct network namespace observed")
+            with socket.create_connection(("127.0.0.1", port), timeout=5) as client:
+                with listener.accept()[0] as server:
+                    server.sendall(b"outside-control")
+                    if client.makefile("rb").read(15) != b"outside-control":
+                        raise RuntimeError("Outside positive control failed")
+            listener.close()
+            if child.poll() is not None:
+                raise RuntimeError("Mapped host stopped before adverse probe")
+            require_refused(port)
+            # The harness joins the selected namespace only to launch a relay.
+            # No TCP interface is added; filesystem Unix sockets cross netns.
+            # The backend is the host's fixed HTTP port, not a client-selected
+            # destination or a general namespace tunnel.
+            path = root / "http.sock"
+            relay = subprocess.Popen(
+                [*SERVICE_COMMAND, "nsenter", "--target", str(child.pid), "--user", "--net",
+                 "--preserve-credentials", "--keep-caps", "--", *DROP_PRIVILEGES,
+                 "socat", f"UNIX-LISTEN:{path},mode=0600,fork",
+                 f"TCP4:127.0.0.1:{http_port}"],
+                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+            deadline = time.monotonic() + 5
+            while not path.is_socket():
+                if relay.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("Fixed HTTP ingress did not become ready")
+                time.sleep(0.05)
+            if (path.stat().st_mode & 0o777 != 0o600
+                    or path.stat().st_uid != SERVICE_ID or path.stat().st_gid != SERVICE_ID):
+                raise RuntimeError("Unexpected HTTP socket ownership or permissions")
+            require_service_process(relay)
+            if service_namespace(relay) != inside:
+                raise RuntimeError("Relay is not in the selected namespace")
+            observe_http(path)
+            require_refused(port)
+            observe_custody(root, child, path)
+            observe_http(path)
+            require_refused(port)
+            stop_relay(relay)
+            relay = None
+            # A stopped relay must no longer accept requests (the socket
+            # pathname may have been removed by socat on shutdown).
+            try:
+                observe_http(path)
+                raise RuntimeError("Stopped relay still serves HTTP")
+            except (FileNotFoundError, ConnectionRefusedError):
+                pass
+            (root / "proceed.tmp").write_text("outside-refused")
+            (root / "proceed.tmp").replace(root / "proceed")
+            if child.wait(timeout=45) != 0:
+                raise RuntimeError("Mapped host failed its final observation or shutdown")
+            if (root / "passed").read_text() != "mapped-host-state-unchanged":
+                raise RuntimeError("No final mapped-host observation")
+            for name in ("log", "storage"):
+                require_private_owner(root / name, directory=True)
+                require_private_owner(persistent_file(root / name))
+            print("PASS: non-root capability-free host and relay, retained service-owned files,"
+                  " distinct namespaces, same-port outside control, outside connection refused,"
+                  " fixed Unix-socket HTTP ingress and retirement, distinct-UID custody, mapped HTTP/read/history"
+                  " unchanged and host stopped", flush=True)
+            return (root / "root-observation").read_bytes()
+        finally:
+            if relay is not None:
+                stop_relay(relay)
+            if child.poll() is None:
+                child.kill()
+                child.wait(timeout=10)
+            log.seek(0)
+            print(log.read(), end="")
+
+
+def directory_identity(root):
+    identities = []
+    for path in (root, root / "log", root / "storage"):
+        require_private_owner(path, directory=True)
+        info = path.lstat()
+        identities.append((info.st_dev, info.st_ino, info.st_uid, info.st_gid))
+    return identities
+
+
 def run(command):
     if not command:
         raise ValueError("Supply the mapped-host JVM command")
@@ -82,100 +204,18 @@ def run(command):
             os.chown(path, SERVICE_ID, SERVICE_ID)
             path.chmod(0o700)
             require_private_owner(path, directory=True)
-        # A real outside listener holds the same endpoint while XTDB binds it
-        # inside the new namespace. Demonstrate routing before closing it.
-        with socket.socket() as listener, (root / "child.log").open("w+") as log:
-            listener.bind(("127.0.0.1", 0))
-            listener.listen(1)
-            listener.settimeout(5)
-            port = listener.getsockname()[1]
-            child = subprocess.Popen(
-                [*SERVICE_COMMAND, "unshare", "--user", "--map-current-user", "--keep-caps",
-                 "--net", "--", "sh", "-ec", 'umask 077; ip link set lo up; exec "$@"',
-                 "isolation-child", *DROP_PRIVILEGES, *command, directory, str(port)],
-                stdout=log, stderr=subprocess.STDOUT)
-            relay = None
-            try:
-                deadline = time.monotonic() + 90
-                while not (root / "ready").is_file():
-                    if child.poll() is not None or time.monotonic() >= deadline:
-                        raise RuntimeError("Mapped host did not become ready")
-                    time.sleep(0.05)
-                inside, http_port_text = (root / "ready").read_text().splitlines()
-                http_port = int(http_port_text)
-                if not 0 < http_port <= 65535 or http_port == port:
-                    raise RuntimeError("Invalid fixed HTTP target")
-                require_service_process(child)
-                if service_namespace(child) != inside:
-                    raise RuntimeError("Host namespace observation mismatch")
-                if str(outside) == inside or not inside.startswith("net:["):
-                    raise RuntimeError("No distinct network namespace observed")
-                with socket.create_connection(("127.0.0.1", port), timeout=5) as client:
-                    with listener.accept()[0] as server:
-                        server.sendall(b"outside-control")
-                        if client.makefile("rb").read(15) != b"outside-control":
-                            raise RuntimeError("Outside positive control failed")
-                listener.close()
-                if child.poll() is not None:
-                    raise RuntimeError("Mapped host stopped before adverse probe")
-                require_refused(port)
-                # The harness joins the selected namespace only to launch a relay.
-                # No TCP interface is added; filesystem Unix sockets cross netns.
-                # The backend is the host's fixed HTTP port, not a client-selected
-                # destination or a general namespace tunnel.
-                path = root / "http.sock"
-                relay = subprocess.Popen(
-                    [*SERVICE_COMMAND, "nsenter", "--target", str(child.pid), "--user", "--net",
-                     "--preserve-credentials", "--keep-caps", "--", *DROP_PRIVILEGES,
-                     "socat", f"UNIX-LISTEN:{path},mode=0600,fork",
-                     f"TCP4:127.0.0.1:{http_port}"],
-                    stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-                deadline = time.monotonic() + 5
-                while not path.is_socket():
-                    if relay.poll() is not None or time.monotonic() >= deadline:
-                        raise RuntimeError("Fixed HTTP ingress did not become ready")
-                    time.sleep(0.05)
-                if (path.stat().st_mode & 0o777 != 0o600
-                        or path.stat().st_uid != SERVICE_ID or path.stat().st_gid != SERVICE_ID):
-                    raise RuntimeError("Unexpected HTTP socket ownership or permissions")
-                require_service_process(relay)
-                if service_namespace(relay) != inside:
-                    raise RuntimeError("Relay is not in the selected namespace")
-                observe_http(path)
-                require_refused(port)
-                observe_custody(root, child, path)
-                observe_http(path)
-                require_refused(port)
-                stop_relay(relay)
-                relay = None
-                # A stopped relay must no longer accept requests (the socket
-                # pathname may have been removed by socat on shutdown).
-                try:
-                    observe_http(path)
-                    raise RuntimeError("Stopped relay still serves HTTP")
-                except (FileNotFoundError, ConnectionRefusedError):
-                    pass
-                (root / "proceed.tmp").write_text("outside-refused")
-                (root / "proceed.tmp").replace(root / "proceed")
-                if child.wait(timeout=45) != 0:
-                    raise RuntimeError("Mapped host failed its final observation or shutdown")
-                if (root / "passed").read_text() != "mapped-host-state-unchanged":
-                    raise RuntimeError("No final mapped-host observation")
-                for name in ("log", "storage"):
-                    require_private_owner(root / name, directory=True)
-                    require_private_owner(persistent_file(root / name))
-                print("PASS: non-root capability-free host and relay, retained service-owned files,"
-                      " distinct namespaces, same-port outside control, outside connection refused,"
-                      " fixed Unix-socket HTTP ingress and retirement, distinct-UID custody, mapped HTTP/read/history"
-                      " unchanged and host stopped")
-            finally:
-                if relay is not None:
-                    stop_relay(relay)
-                if child.poll() is None:
-                    child.kill()
-                    child.wait(timeout=10)
-                log.seek(0)
-                print(log.read(), end="")
+        identity = directory_identity(root)
+        first = run_generation(command, root, "fresh")
+        if not first or identity != directory_identity(root):
+            raise RuntimeError("Fresh generation did not retain database directories")
+        run_generation(command, root, "incompatible")
+        if identity != directory_identity(root):
+            raise RuntimeError("Incompatible generation replaced database directories")
+        second = run_generation(command, root, "retained")
+        if first != second or identity != directory_identity(root):
+            raise RuntimeError("Retained generation changed initialization root or custody")
+        print("PASS: retained database directories and exact initialization root across startups",
+              flush=True)
 
 
 if __name__ == "__main__":

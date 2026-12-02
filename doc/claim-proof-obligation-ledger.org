@@ -20134,3 +20134,49 @@ established. No production host change or new accepted premise. All five
 writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
 remain open. Next exercise retained database ownership and initialization
 across independent service startups with adverse identity controls.
+
+* v3184 — retain mapped initialization across isolated startups
+
+Run the existing least-privilege deployment experiment through three
+independent JVM startups against the same private local log and storage
+paths. Provision directories only once. Between launches remove only
+probe rendezvous files and the retired socket; do not reset, reinitialize,
+or re-chown the database. Compare device, inode, UID and GID for the
+root, log and storage directories, with the existing private mode checks.
+
+For the fresh host require the actual activation observation to identify
+matched retained manifest and initialization envelopes, their ordered
+transaction IDs, the initialization fingerprint and original system time.
+The queried xt.txs ledger must contain exactly those two committed
+transactions. Capture the same scalar observations after the external
+probes; require exactly the manifest and initializer policy events.
+
+For the adverse startup change only the request created-at field. Both
+seeds pass the original mapped initialization checker but produce distinct
+physical initialization fingerprints. Require checked startup failure
+with initialization-evidence-mismatch in the cause chain, drained rollback,
+no policy events and no successful readiness/settlement marker. Reopen
+with the original seed in a third JVM; require the identical original
+root observation and actual two-entry ledger, no new policy submissions,
+unchanged request state and empty selected history, and the same HTTP,
+namespace, distinct-UID and shutdown checks as on the fresh generation.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+Python syntax checks and one complete three-start experiment passed,
+exit 0. Two admitted generations, one specifically refused generation,
+and fourteen distinct-UID adverse operations denied across the admitted
+runs. Log SHA-256 84feff02d96b99cf9ec2b89d3b1ba491a52429594270bcf4bb98adeedf467a43.
+The reconstructed v3183 parent tree was 1da85ce44b81743323f1101b29f49fa9ad2e269c
+with no tracked source differences before editing. Both changed executable
+blobs match the tested local bytes. No Cognitect count is claimed.
+
+Directory identity and matched initialization evidence across these
+selected startups do not authenticate an arbitrary deployment or distinguish
+a copied/restored database with matching evidence. The selected adverse
+identity is a changed seed fingerprint, not a different OS service identity.
+The launcher and relay remain trusted, same-UID exclusion is not established,
+and there is no production enforcement of the retained directory identity.
+No production host change or new accepted premise. All five writer-isolation
+premises, 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+Next move the demonstrated custody constraints into a supported deployment
+boundary that refuses incompatible ownership before provider acquisition.

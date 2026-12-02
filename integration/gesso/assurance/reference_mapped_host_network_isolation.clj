@@ -10,6 +10,7 @@
             [gesso.live.outbox.claim-semantic-fixture :as claim]
             [gesso.live.outbox.history-coverage :as audit]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.physical-correspondence :as correspondence]
             [gesso.model.inductive-plan :as induction])
   (:import [java.net URI]
            [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
@@ -47,7 +48,38 @@
      :rows (xtdb/q node "SELECT * FROM requests")
      :steps (:steps (audit/audit! node admission 16))}))
 
-(defn run! [dir port]
+(defn- retained-root! [node admission]
+  (let [{:keys [source-id manifest-tx-id initialization-tx-id system-time
+                initialization-fingerprint manifest-envelope initialization-envelope]}
+        (correspondence/initialization-observation node admission)
+        transactions (xtdb/q node "SELECT _id, committed FROM xt.txs ORDER BY _id")]
+    (require! (and (= "network-isolation-probe" source-id)
+                   (= :matched manifest-envelope initialization-envelope)
+                   (integer? manifest-tx-id) (integer? initialization-tx-id)
+                   (< manifest-tx-id initialization-tx-id) (some? system-time)
+                   (string? initialization-fingerprint)
+                   (= [{:xt/id manifest-tx-id :committed true}
+                       {:xt/id initialization-tx-id :committed true}] transactions))
+              :invalid-retained-root)
+    ;; Stable scalar observations from actual activation and retained ledger.
+    [source-id manifest-tx-id initialization-tx-id (str system-time)
+     initialization-fingerprint transactions]))
+
+(defn- require-incompatible-startup! [assembly handler config events]
+  (let [error (try
+                (let [started (host/start! assembly handler config)]
+                  (host/stop! started)
+                  nil)
+                (catch clojure.lang.ExceptionInfo e e))]
+    (require! (and (= :gesso.live.outbox/checked-startup-failed
+                      (:error/type (ex-data error)))
+                   (= :drained (:rollback/status (ex-data error)))
+                   (some #(= :initialization-evidence-mismatch (:reason (ex-data %)))
+                         (take-while some? (iterate ex-cause error)))
+                   (empty? @events))
+              :incompatible-initializer-not-refused)))
+
+(defn run! [dir port mode]
   (let [source (claim/physical-mapped-admission-source (claim/bound-inductive-source!))
         admission (induction/build-inductive-mapped-admission! source)
         row {:xt/id "r1" :status :open :revision 0 :created-at "t0" :updated-at "t0"
@@ -55,6 +87,13 @@
         member (fn [id] {:xt/id id :active true :revision 0 :created-at "t0" :updated-at "t0"})
         seed [[:put-docs :requests row]
               [:put-docs :memberships (member "helper-1") (member "helper-2")]]
+        ;; An admissible abstract constructor with a different physical seed
+        ;; must not be allowed to take over the retained initialization.
+        changed-seed (assoc-in seed [0 2 :created-at] "other-owner-seed")
+        _ (require! (not= (:initialization-fingerprint (induction/check-mapped-initialization! admission seed))
+                          (:initialization-fingerprint (induction/check-mapped-initialization! admission changed-seed)))
+                    :initializer-negative-control-not-distinct)
+        events (atom [])
         operations {:request/claim (fixture/trusted-operation :request/claim
                                        {:published-change-topics #{:request :request-assignment}})}
         surface [:main {:id "mapped-host-ingress-probe"}
@@ -67,26 +106,39 @@
                 :source-id "network-isolation-probe" :rules-context {} :live-options {}
                 :http-jdk {:host "127.0.0.1"} :worker-options {:worker-id "network-isolation" :poll-ms 60000}
                 :assembled-publication mapping
-                :mapped-writer-policy {:admission admission :initializer seed :observe! (constantly nil)}}]
+                :mapped-writer-policy {:admission admission :initializer (if (= mode "incompatible") changed-seed seed)
+                                       :observe! #(swap! events conj (:kind %))}}]
     (fixture/with-surfaced-application
       {:operations operations :route-capabilities (fixture/route-capabilities operations)
        :rendered-surfaces {:board surface}}
       (fn [{:keys [assembly]}]
         (require! assembly :assembly-refused)
-        (let [started (host/start! assembly (fn [_] (g/html-response surface)) config)]
-          (try
-            (let [before (observe started admission)]
-              (require! (= {:port port :flight-port -1 :http 200 :rows [row] :steps []} before)
-                        :initial-observation-mismatch)
-              (let [http-port (:port (get started host/listener-key))]
-                (require! (and (integer? http-port) (pos? http-port) (not= port http-port))
-                          :invalid-http-ingress-target)
-                (publish! dir "ready" (str (netns) "\n" http-port)))
-              (wait-for-observer! dir)
-              (require! (= before (observe started admission)) :outside-probe-changed-state))
-            (finally (host/stop! started))))))))
+        (let [handler (fn [_] (g/html-response surface))]
+          (if (= mode "incompatible")
+            (do (require-incompatible-startup! assembly handler config events)
+                (publish! dir "refused" "initialization-evidence-mismatch"))
+            (let [started (host/start! assembly handler config)]
+              (try
+                (let [before (observe started admission)
+                      node (:xtdb/connectable started)
+                      root (retained-root! node admission)]
+                  (require! (= {:port port :flight-port -1 :http 200 :rows [row] :steps []} before)
+                            :initial-observation-mismatch)
+                  (require! (= (if (= mode "fresh") [:manifest :initializer] []) @events)
+                            :unexpected-initialization-submission)
+                  (let [http-port (:port (get started host/listener-key))]
+                    (require! (and (integer? http-port) (pos? http-port) (not= port http-port))
+                              :invalid-http-ingress-target)
+                    (publish! dir "root-observation" (pr-str root))
+                    (publish! dir "ready" (str (netns) "\n" http-port)))
+                  (wait-for-observer! dir)
+                  (require! (and (= before (observe started admission))
+                                 (= root (retained-root! node admission)))
+                            :outside-probe-changed-state))
+                (finally (host/stop! started)))
+              (publish! dir "passed" "mapped-host-state-unchanged"))))))))
 
-(defn -main [dir port]
-  (try (run! dir (Integer/parseInt port))
-       (publish! dir "passed" "mapped-host-state-unchanged")
+(defn -main [dir port mode]
+  (try (require! (#{"fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
+       (run! dir (Integer/parseInt port) mode)
        (finally (shutdown-agents))))
