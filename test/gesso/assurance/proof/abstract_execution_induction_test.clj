@@ -182,8 +182,12 @@
                                       :after state}]))))))
   (with-redefs [presence/evaluate-expression!
                 (fn [& _] {:value true})]
-    (is (= :substituted-typed-interpreter
-           (:reason (failure #(a/derive-induction-schema! base)))))))
+    ;; Composed literal lemmas now validate results against the closed
+    ;; interpreter before induction checks the full invariant.
+    (let [error (failure #(a/derive-induction-schema! base))]
+      (is (true? (:typed-presence-semantics/rejection error)))
+      (is (= :expression-result-mismatch (:reason error)))
+      (is (= [:expression] (:at error))))))
 
 (deftest source-change-rederives-evidence
   (let [changed (assoc-in base [:operations 0 :declaration :assignments :request/note]
@@ -718,10 +722,32 @@
       (is (not= :proved (:proof-status roundtrip))))))
 
 (deftest independent-typed-interpreter-substitution-does-not-upgrade
-  (with-redefs [presence/evaluate-expression! (fn [& _] {:value true
-                                                         :proof-status :proved})]
-    (is (= :substituted-typed-interpreter
-           (fail-reason #(a/derive-induction-schema! base))))))
+  (let [evaluate presence/evaluate-expression!
+        runs [#(a/derive-induction-schema! base)
+              #(a/audit-finite-history! base state [])]
+        expected (mapv (fn [run] (run)) runs)]
+    (with-redefs [presence/evaluate-expression!
+                  (fn [& _] {:value true :proof-status :proved})]
+      (doseq [run runs]
+        (let [error (failure run)]
+          (is (true? (:typed-presence-semantics/rejection error)))
+          (is (= :expression-result-mismatch (:reason error)))
+          (is (= [:expression] (:at error))))))
+    ;; Leave the constituent clause evaluations intact and substitute
+    ;; only the full invariant at the induction boundary.
+    (with-redefs [presence/evaluate-expression!
+                  (fn [expression types bindings]
+                    (let [result (evaluate expression types bindings)]
+                      (if (= expression (:expression invariant))
+                        (assoc result :proof-status :proved)
+                        result)))]
+      (doseq [run runs]
+        (let [error (failure run)]
+          (is (true? (:abstract-execution-induction/rejection error)))
+          (is (= :substituted-typed-interpreter (:reason error)))
+          (is (= [:invariant] (:at error))))))
+    (is (= expected (mapv (fn [run] (run)) runs)))
+    (doseq [report expected] (no-authority! report))))
 
 (deftest independent-transition-observer-substitution-does-not-upgrade
   (with-redefs [independent/observe-transition!
