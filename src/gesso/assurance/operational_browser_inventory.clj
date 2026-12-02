@@ -98,6 +98,22 @@
    :observer-premise :trusted-local-build-and-browser
    :qualification :not-performed :authority :none :certificate :not-issued})
 
+(defn recovery-write-inventory
+  "Count selected document writes in the retained replay suffix, including
+   transactions without a journal. Unsupported payloads must fail the
+   upstream selected replay acquisition."
+  [inputs]
+  (let [tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}]
+    (into []
+          (keep (fn [{:keys [tx-id ops]}]
+                  (let [counts (reduce (fn [counts [op target & docs]]
+                                         (let [table (if (map? target) (:into target) target)]
+                                           (if (and (= :put-docs op) (tables table))
+                                             (update counts table (fnil + 0) (count docs))
+                                             counts))) {} ops)]
+                    (when (seq counts) {:tx-id tx-id :writes counts}))))
+          inputs)))
+
 (defn- recovery-cut-matches? [missing? command cut]
   (let [before {:xt/id "r1" :status :open :revision 0 :created-at "t0"
                 :updated-at "t0" :request/location-id "l1"}
@@ -116,6 +132,9 @@
                                       :observed-basis (:observed-basis command))]
                  :requests [after] :assignments [assignment] :journals [journal]
                  :history-statuses [:observed :observed] :history-prefix? true
+                 :write-inventory [{:tx-id (:tx-id tx)
+                                    :writes {:requests 1 :request_assignments 1
+                                             :gesso_commands 1 :gesso_transition_evidence 1}}]
                  :transactions [{:tx-id (:tx-id tx) :committed true :journals [journal]
                                  :requests [after] :assignments [assignment]}]} cut))))))
 

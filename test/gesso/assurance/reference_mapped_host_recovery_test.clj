@@ -33,6 +33,7 @@
             [gesso.assurance.reference-mapped-worker-envelope :as worker-envelope]
             [gesso.assurance.reference-physical-envelope-argument :as physical-envelope]
             [gesso.assurance.reference-source-coverage :as coverage]
+            [gesso.assurance.operational-browser-inventory :as browser-inventory]
             [gesso.assurance.reference-historical-cut :as cut]
             [gesso.assurance.reference-storage-identity :as storage]
             [gesso.assurance.reference-retained-acquisition :as acquisition]
@@ -1084,7 +1085,9 @@
         old (:replay-inputs prior) history (:replay-inputs sample)
         puts (fn [tx table] (vec (mapcat (fn [[op target & docs]]
                                           (when (and (= :put-docs op) (= table target)) docs)) (:ops tx))))
-        txs (filter #(seq (puts % :gesso_commands)) (drop (count old) history))]
+        suffix (drop (count old) history)
+        txs (filter #(seq (puts % :gesso_commands)) suffix)
+        writes (browser-inventory/recovery-write-inventory suffix)]
     (is (= (select-keys action [:operation :arguments :observed-basis])
            (select-keys command [:operation :arguments :observed-basis])))
     (is (= [(assoc binding :execution-id (:execution-id command) :observed-basis (:observed-basis command))] @invocations))
@@ -1094,6 +1097,9 @@
     (is (= :observed (:status prior) (:status sample)))
     (is (= old (vec (take (count old) history))))
     (is (= 1 (count txs)))
+    (is (= [{:tx-id (:tx-id (first txs))
+             :writes {:requests 1 :request_assignments 1
+                      :gesso_commands 1 :gesso_transition_evidence 1}}] writes))
     (when-let [tx (first txs)]
       (is (= true (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))))
       (is (= [record] (puts tx :gesso_commands)))
@@ -1105,6 +1111,7 @@
      :journals (live-xtdb/q-from node "SELECT * FROM gesso_commands")
      :history-statuses [(:status prior) (:status sample)]
      :history-prefix? (= old (vec (take (count old) history)))
+     :write-inventory writes
      :transactions (mapv (fn [tx] {:tx-id (:tx-id tx)
                                   :committed (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))
                                   :journals (puts tx :gesso_commands)
@@ -1854,6 +1861,7 @@
                                  (is (= :already-incorporated (:resolution settled)))
                                  (is (= :request/claimed (:outcome settled))))
                                (let [after (check-boot-unresolved-cut! node prior before action invocations (:command result))]
+                                 (is (= (:server-before result) after))
                                  (when *unresolved-reload-facts*
                                    (reset! *unresolved-reload-facts* (assoc result :server-after after))))
                                (assoc result :unresolved-reload-checked? true))

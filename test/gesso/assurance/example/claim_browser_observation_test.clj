@@ -386,6 +386,16 @@
                      (assoc-in committed [:facts :recovery :server-before :transactions 0 :committed] false)
                      (assoc-in committed [:facts :recovery :final :notice?] true)]]
           (is (thrown? clojure.lang.ExceptionInfo (compare! bad missing))))
+        ;; Coordinated substitution of both cuts cannot hide journal-less
+        ;; writes or extra documents in the original transaction.
+        (doseq [mutate [#(conj % {:tx-id 999 :writes {:requests 1}})
+                        #(conj % {:tx-id 999 :writes {:gesso_transition_evidence 1}})
+                        #(assoc-in % [0 :writes :request_assignments] 2)
+                        #(assoc-in % [0 :writes :gesso_transition_evidence] 0)]]
+          (let [bad (-> committed
+                        (update-in [:facts :recovery :server-before :write-inventory] mutate)
+                        (update-in [:facts :recovery :server-after :write-inventory] mutate))]
+            (is (thrown? clojure.lang.ExceptionInfo (compare! bad missing)))))
         (is (thrown? clojure.lang.ExceptionInfo (compare! committed nil)))
         (is (thrown? clojure.lang.ExceptionInfo (compare! committed committed)))))))
 
@@ -439,3 +449,16 @@
                    (phase! "reader" :application-state (constantly :ready)))]
       (is (= :ready result))
       (is (= {:completed [] :first-missing-observation nil} @events)))))
+
+(deftest recovery-write-inventory-includes-journal-less-writes
+  (let [inputs [{:tx-id 10 :ops [["ASSERT TRUE"]
+                                 [:put-docs :requests {:xt/id "r1"}]
+                                 [:put-docs {:into :requests :valid-from :fixture} {:xt/id "r1"}]
+                                 [:put-docs :gesso_commands {:xt/id "c1"}]]}
+                {:tx-id 11 :ops [[:put-docs :gesso_live_outbox {:xt/id "outbox"}]]}
+                {:tx-id 12 :ops [[:put-docs :request_assignments {:xt/id "a1"}]]}
+                {:tx-id 13 :ops [[:put-docs :gesso_transition_evidence {:xt/id "c1"}]]}]]
+    (is (= [{:tx-id 10 :writes {:requests 2 :gesso_commands 1}}
+            {:tx-id 12 :writes {:request_assignments 1}}
+            {:tx-id 13 :writes {:gesso_transition_evidence 1}}]
+           (operational/recovery-write-inventory inputs)))))

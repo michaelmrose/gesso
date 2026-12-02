@@ -21303,3 +21303,30 @@ no native managed evidence, new O packet or C-family discharge. 32 O+Q
 packets, five isolation premises and 39 general CLM-R2 conditions
 remain open. Continue unresolved-command reload work independently of
 the blocked browser navigation.
+
+* v3218 — count all selected recovery document writes
+
+The installed unresolved Claim histories already correlate the original
+command and fresh recovery execution, before/after rows and the journal
+transaction. The committed-response-loss cut now also inventories every
+selected document put in the independently acquired retained suffix,
+including journal-less Request, assignment and transition-evidence puts.
+Require exactly one of each selected document in the same committed
+journal transaction and identical cuts across recovery. Count grouped
+puts and option-map targets; unrelated outbox worker puts are outside
+this selected inventory. Unsupported replay payloads must still fail
+acquisition. This is not general writer isolation or arbitrary SQL
+correspondence. The missing-record branch retains its unchanged entire
+history and row requirement.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+claim-browser-observation-test passed 10 tests / 230 assertions, zero
+failures/errors, exit 0. Actual installed Biff/XTDB HTTP committed and
+missing-record recovery cases passed. Synthetic retained inputs exercise
+journal-less writes and grouped puts; coordinated changes to both
+reported cuts cannot inherit a match. Browser snapshots in comparator
+controls remain synthetic. Chromium was not rerun in this revision;
+the v3217 navigation refusal remains outstanding. Executable candidate
+tree 63f30e477ff2c8fa8b514932be31239257ff3030 before ledger addition.
+Packet 12/17/27 and P08 remain open. No new O or C discharge; 32 O+Q
+packets, five isolation premises and 39 general CLM-R2 conditions open.
