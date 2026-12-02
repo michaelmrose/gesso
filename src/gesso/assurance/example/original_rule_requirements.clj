@@ -2,6 +2,7 @@
   "Independent rule identity floor for the two selected O applications.
    Not a census of all supported rules or proof of their business meaning."
   (:require [clojure.set :as set]
+            [gesso.assurance.rule-normalize :as normalize]
             [gesso.assurance.rule-use-sites :as use-sites]))
 
 ;; Reviewed against original application duties, not generated from the
@@ -13,6 +14,35 @@
    :example/reservation
    {:catalog-id :slot/reservation-lifecycle
     :invariants #{:slot/status-domain :slot/nonnegative-claims :slot/at-most-one-claim}}})
+
+;; Selected state domains are independently required, including fields that
+;; occur only in frames. A smaller internally closed catalog is not the
+;; original selected application. Explicit default-false flags are equivalent.
+(def ^:private required-state-types
+  {:example/two-helper-claim
+   {:request/status {:type :keyword}
+    :request/revision {:type :integer}
+    :assignment/helper {:type :string :nullable? true}
+    :journal/one {:type :keyword :nullable? true}
+    :journal/two {:type :keyword :nullable? true}
+    :membership/one {:type :boolean}
+    :membership/two {:type :boolean}}
+   :example/reservation
+   {:slot/status {:type :enum :name :slot/status :values #{:available :reserved}}
+    :slot/active-claims {:type :integer}
+    :slot/audit-tag {:type :keyword :nullable? true}}})
+
+(defn- require-state-domains! [application catalog]
+  ;; The existing operation-set check has already validated descriptors and
+  ;; exact write/frame partitions. Preserve the original nominal domains,
+  ;; without requiring incidental representation of omitted false flags.
+  (doseq [{:keys [id construction]} (:operations catalog)]
+    (normalize/require-original-reader-types!
+     (get required-state-types application)
+     (into {} (map (fn [[field descriptor]]
+                     [field (merge {:optional? false :nullable? false} descriptor)]))
+           (:state-types construction))
+     [:operations id :construction :state-types])))
 
 ;; Independent selected predicate and guard operand requirements. Counts retain
 ;; repeated use of a reader, even if its declared reader set is unchanged.
@@ -201,6 +231,7 @@
    and invariant identities, then recheck the original catalog. The existing
    operation-set checker checks typed initial/invariant predicates, each
    operation's guard, assignments and frame, and derives their obligations.
+   The independent state-domain floor also retains frame-only fields.
    No evaluation, proof, physical enforcement or release authority follows."
   [application catalog]
   (let [{:keys [catalog-id invariants]} (get required-catalogs application)
@@ -220,4 +251,5 @@
       (require-reader-uses! application sites)
       (require-value-uses! application sites)
       (require-predicate-structure! application sites)
+      (require-state-domains! application catalog)
       catalog-report)))

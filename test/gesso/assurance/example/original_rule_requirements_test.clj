@@ -212,3 +212,51 @@
       (is (not= (:initial-condition catalog) (:initial-condition reordered)))
       (is (= (:declared-operation-ids reordered)
              (:declared-operation-ids (original/require-original-rules! app reordered)))))))
+
+(deftest selected-type-domains-and-frame-fields-cannot-change-before-preparation
+  (let [claim-source (model/model-source)
+        catalog (:catalog claim-source)
+        reserve-catalog (pilot/reservation-catalog)
+        calls (atom [])
+        sentinel (fn [& _] (swap! calls conj :authoring-reached)
+                   (throw (ex-info "Reached shared authoring" {:error/type :test/reached-authoring})))
+        common {:principal-fn (constantly fixture/trusted-principal)}
+        claim-input (merge common {:executor sentinel :may-read? (constantly true)
+                                  :may-claim? (constantly true) :csrf-for (constantly "token")})
+        reserve-input (merge common {:executors {:slot/reserve sentinel :slot/release sentinel}
+                                    :authorized? (constantly true) :query sentinel :render sentinel})
+        revise (fn [c f] (update c :operations #(mapv (fn [entry] (update entry :construction f)) %)))
+        cases [[:reservation (revise reserve-catalog #(-> % (update :state-types dissoc :slot/audit-tag)
+                                                            (update :frame disj :slot/audit-tag)))
+                :state-types :missing :slot/audit-tag]
+               [:reservation (revise reserve-catalog #(assoc-in % [:state-types :slot/status :name] :other/status))
+                :state-types :mismatched :slot/status]
+               [:reservation (revise reserve-catalog #(assoc-in % [:state-types :slot/audit-tag :optional?] true))
+                :state-types :mismatched :slot/audit-tag]
+               [:claim (revise catalog #(-> % (assoc-in [:state-types :test/extra] {:type :boolean})
+                                                (update :frame conj :test/extra)))
+                :state-types :unexpected :test/extra]
+               [:claim (revise catalog #(assoc-in % [:state-types :membership/one :nullable?] true))
+                :state-types :mismatched :membership/one]]]
+    (doseq [[app bad domain difference field] cases]
+      ;; The altered catalog is still internally consistent, including frames.
+      (is (= (:declared-operation-ids bad)
+             (:declared-operation-ids (operation-set/check-operation-set! bad))))
+      (let [[source-var source prepare] (case app
+                                         :claim [#'model/model-source (assoc claim-source :catalog bad) #(claim/prepare-backbone! claim-input)]
+                                         :reservation [#'pilot/reservation-catalog bad #(reservation/prepare-backbone! reserve-input)])]
+        (with-redefs-fn {source-var (constantly source)
+                         #'authoring/prepare-backbone! sentinel}
+          (fn []
+            (let [err (fixture/error-data prepare)]
+              (is (= :gesso.assurance.rule-normalize/reader-type-source-mismatch (:error/type err)))
+              (is (= domain (last (:at err))))
+              (is (contains? (get err difference) field)))))))
+    (is (empty? @calls))
+    (is (backbone/operation-acquisition-assembly? (:backbone (claim/prepare-backbone! claim-input))))
+    (is (backbone/operation-acquisition-assembly? (:backbone (reservation/prepare-backbone! reserve-input))))
+    (doseq [[app c] [[:example/two-helper-claim catalog] [:example/reservation reserve-catalog]]]
+      (let [explicit (revise c #(update % :state-types
+                                        (fn [types] (into {} (map (fn [[k t]] [k (merge {:optional? false :nullable? false} t)])) types))))]
+        (is (= (:declared-operation-ids c)
+               (:declared-operation-ids (original/require-original-rules! app explicit))))))))

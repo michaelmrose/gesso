@@ -19383,3 +19383,48 @@ profile next: consolidate the supported original-source identity
 and mandatory use-site inventory for packet 01 and target a concrete
 unmet operational boundary rather than extending stronger formal
 claims by default.
+
+* v3169 — retain selected Operational state domains at preparation
+
+Direct Packet 01 advancement: independently require the original state
+domains for the selected Claim and Reservation catalogs, including fields
+that occur only in frames. The existing typed operation-set checker
+checks each supplied domain and its write/frame partition but cannot
+establish that the application retained its original field inventory.
+The selected requirement now compares every operation's domain using
+the existing nominal-reader-type retention check, allowing explicitly
+false default optional/nullable flags.
+
+Five coordinated, internally valid catalog substitutions previously
+reached shared application preparation: removal of Reservation's
+audit-tag and its frame obligation, renaming its status enum, making
+audit-tag optional, adding a Claim state/frame field, and making a
+Claim membership field nullable. These now fail at the selected source
+preparation boundary with missing, unexpected or mismatched fields and
+an operation-specific path. Restored original Claim and Reservation
+backbones prepare successfully; equivalent explicit false flags remain
+accepted. The test does not claim that arbitrary application state
+domains can be inferred from predicates or that frame preservation has
+been physically proved.
+
+Java 25.0.2, Pacific TZ, ordinary relocated dev/test classpath plus
+integration. Targeted pre-fix run: 1 test / 25 assertions, 16 failures,
+zero errors. Earlier test development excluded an unused extra input
+already rejected by the existing checker. Focused post-fix regression:
+example.original-rule-requirements-test, operational-source-inventory-test,
+rule-use-sites-test, proof.operation-set-test,
+example.reservation-assembly-test and example.reservation-view-test:
+80 tests / 803 assertions, zero failures or errors. An initial runner
+invocation without a namespace encountered the missing ordinary-lane
+Recife dependency; no full-suite run is claimed.
+
+The exact v3168 remote tree identity is the baseline; all local files
+except the historical ledger agree with that tree before the selected
+changes. Preserve the exact remote ledger and verify the two tested
+source/test blobs on publication. Selected state-domain completeness
+is strengthened, not general source ownership, physical coverage or
+release authority. All 32 O+Q packets and 39 general CLM-R2 conditions
+remain open. Continue Operational-first by consolidating the selected
+source/requirement inventory and addressing remaining original-source
+ownership gaps, with explicit closure evidence and no stronger-profile
+work unless it materially benefits the Operational path.
