@@ -3,7 +3,6 @@
    inputs still own physical model execution and access policy."
   (:require [clojure.java.io :as io]
             [gesso.assurance.example.claim-model :as model]
-            [gesso.assurance.example.original-rule-requirements :as original-rules]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.claim-choreo :as choreo]
             [gesso.assurance.example.claim-view :as view]
@@ -94,7 +93,6 @@
   [{:keys [executor principal-fn may-read? may-claim? csrf-for]}]
   (require! (every? fn? [executor principal-fn may-read? may-claim? csrf-for]) :invalid-preparation-input)
   (let [source (model/model-source) original (requirements/describe! source) r (:requirements original)
-        _ (original-rules/require-original-rules! requirements/application-id (:catalog source))
         {:keys [fragment-route stream-route fragment scope target-id topic]} (:claim/reader r)
         op (:claim/operation r) derived (choreo/derive! source)
         pub (publication-profile source)

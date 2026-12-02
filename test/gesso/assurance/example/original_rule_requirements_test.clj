@@ -2,6 +2,8 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-boot :as claim]
             [gesso.assurance.example.claim-model :as model]
+            [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.assurance.operational-source-inventory :as inventory]
             [gesso.assurance.example.original-rule-requirements :as original]
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.example.single-node-proving :as pilot]
@@ -260,3 +262,28 @@
                                         (fn [types] (into {} (map (fn [[k t]] [k (merge {:optional? false :nullable? false} t)])) types))))]
         (is (= (:declared-operation-ids c)
                (:declared-operation-ids (original/require-original-rules! app explicit))))))))
+
+(deftest claim-description-and-browser-use-the-selected-original-rule-floor
+  (let [source (model/model-source)
+        baseline (requirements/describe! source)
+        browser (claim/browser-declaration)
+        inventory-report (inventory/describe!)
+        cases [[(update-in source [:catalog :invariants] dissoc :claim/nonnegative-revision)
+                ::original/rule-inventory-mismatch]
+               [(assoc-in source [:catalog :invariants :claim/nonnegative-revision :expression 2]
+                          [:literal -1])
+                ::original/predicate-structure-mismatch]
+               [(update-in source [:catalog :operations]
+                           #(mapv (fn [entry]
+                                    (assoc-in entry [:construction :state-types :membership/one :nullable?] true)) %))
+                :gesso.assurance.rule-normalize/reader-type-source-mismatch]]]
+    (doseq [[bad expected] cases]
+      (is (= (get-in source [:catalog :declared-operation-ids])
+             (:declared-operation-ids (operation-set/check-operation-set! (:catalog bad)))))
+      (with-redefs [model/model-source (constantly bad)]
+        (doseq [run [#(requirements/describe! bad) claim/browser-declaration inventory/describe!]]
+          (is (= expected (:error/type (fixture/error-data run)))))))
+    (is (= baseline (requirements/describe! source)))
+    (is (= browser (claim/browser-declaration)))
+    (is (= inventory-report (inventory/describe!)))
+    (is (= :none (:authority baseline) (:authority inventory-report)))))

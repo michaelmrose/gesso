@@ -2,7 +2,8 @@
   "Selected Claim requirement inventory, independent of prepared actions.
    Model declarations supply mapped targets, alternatives and publications;
    the application owns its public surface. Diagnostic only."
-  (:require [gesso.assurance.subject :as subject]
+  (:require [gesso.assurance.example.original-rule-requirements :as original-rules]
+            [gesso.assurance.subject :as subject]
             [gesso.assurance.transition :as transition]
             [gesso.live.optimistic.execution-preflight :as execution]))
 
@@ -26,7 +27,9 @@
                     {:error/type ::invalid-source :reason reason}))))
 
 (defn describe!
-  "Derive the original subject without consulting a prepared registry."
+  "Derive the selected original subject without consulting a prepared registry.
+   Require the independent selected rule floor before issuing a description,
+   including when consumed by browser construction or evidence review."
   [{:keys [catalog target-map outcome-declarations publication-derivations] :as model}]
   (let [{:keys [operation roles access reader route control]} surface-declaration
         alternatives (:declared-operation-ids catalog)
@@ -63,6 +66,7 @@
                    (every? alternatives (keys outcome-declarations))
                    (every? #(= (:arguments control) (:arguments %)) (vals outcome-declarations)))
               :mapped-outcome-or-publication-mismatch)
+    (original-rules/require-original-rules! application-id catalog)
     (let [requirements {:claim/operation operation :claim/roles roles :claim/access access
                         :claim/alternatives alternatives :claim/protected-rows row-targets
                         :claim/journal-slots (set journal-targets) :claim/outcomes outcome-declarations

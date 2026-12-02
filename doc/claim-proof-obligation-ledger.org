@@ -19428,3 +19428,55 @@ remain open. Continue Operational-first by consolidating the selected
 source/requirement inventory and addressing remaining original-source
 ownership gaps, with explicit closure evidence and no stronger-profile
 work unless it materially benefits the Operational path.
+
+* v3170 — consolidate selected Claim source admission
+
+Direct Operational Packet 01 advancement. The independently reviewed
+selected Claim rule floor was previously required by prepare-backbone!
+but not by claim-requirements/describe!, from which browser declaration,
+choreography, operational source inventory and evidence reviews derive
+their original subject. A smaller internally valid catalog could be
+described as the original at these earlier boundaries.
+
+Move the existing selected rule requirement to the common description
+boundary, after its existing model/alternative checks and before its
+subject description is returned. Remove the redundant explicit boot
+call; server preparation still consumes that common checked description.
+Do not change the Reservation gate or any declared rule or invariant.
+The original valid description, browser declaration and source inventory
+remain equal.
+
+The regression independently deletes Claim's nonnegative-revision
+invariant, weakens its literal bound, and changes the membership state
+domain to nullable. Each catalog still passes the ordinary operation-set
+checker. Before correction all three substitutions passed each of the
+three original description, browser declaration and Operational inventory
+paths: 1 test / 16 assertions, 9 failures, zero errors. After correction
+all nine observations refuse at the selected rule requirement.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary relocated dev/test classpath plus
+integration. Focused direct Cognitect regression:
+example.original-rule-requirements-test, example.claim-requirements-test,
+example.claim-choreo-test, example.claim-view-test,
+operational-source-inventory-test, example.reservation-assembly-test,
+example.claim-profile-diagnostic-test and example.shared-authoring-test:
+25 tests / 461 assertions, zero failures or errors, exit 0.
+An initial var-only runner invocation loaded unrelated Recife tests and
+failed on the absent ordinary-lane dependency; it is not qualification.
+
+Verified all 3263 indexed paths at parent v3169 except the historical
+ledger, whose exact remote blob identity is retained in the reconstructed
+index. Preserve the complete remote parent ledger on publication and
+compare the three candidate source/test blob hashes to local tested
+bytes. No benchmark of the additional repeated catalog checks on
+description consumers, new advanced browser build, managed run, full
+suite, physical enforcement or release qualification is claimed.
+
+Consolidation closes the demonstrated selected-description bypass, not
+Packet 01 or general source ownership. All 32 O+Q packets and 39 general
+CLM-R2 conditions remain open. The next Operational-first step should
+reconcile the fixed selected predicate, type, assignment and frame
+requirements against the independent framework-wide supported semantic
+identity/use-site inventory, distinguishing covered selected duties
+from still-unqualified construction families. Do not add stronger
+profile requirements to the Operational denominator.
