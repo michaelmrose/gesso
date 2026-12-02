@@ -118,7 +118,8 @@
 
 (defn- check-state? [types state invariants]
   (and (= (set (keys types)) (set (keys state)))
-       (= (set (keys types)) (:present-readers (original-observe-state types state)))
+       (= (set (keys types)) (:present-readers (values/require-original-observation!
+                                           types state (original-observe-state types state))))
        (every? #(holds? types state %) (vals invariants))))
 
 (defn check-projected-invariants!

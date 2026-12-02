@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-transition-refinement :as refinement]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
+            [gesso.assurance.proof.typed-value-semantics :as values]
             [gesso.assurance.reference-mapped-writes :as writes]
             [gesso.assurance.reference-mapped-outcome :as outcome]
             [gesso.choreo.identity :as identity]
@@ -178,3 +179,21 @@
         (is (not (contains? r :relation)))))
     (is (= expected (run)))
     (is (= :conditional-step-correspondence (:status expected)))))
+
+(deftest retained-projection-requires-original-typed-report
+  (let [initial (seed) cases (cases)
+        original (claim/source "helper-1" :accept)
+        run #(#'refinement/typed-projection! original claim/target-map initial cases)
+        observe values/observe-state!
+        expected (run)]
+    (doseq [mutate [#(assoc-in % [:fields :request/revision :value] 9)
+                    #(assoc % :authority :transaction)
+                    #(dissoc % :absent-readers)
+                    #(with-meta % {:forged true})]]
+      (let [fault (fn [t s] (mutate (observe t s)))
+            error (with-redefs-fn {#'refinement/original-observe fault
+                                   #'values/observe-state! fault}
+                    #(try (run) nil (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+        (is (= :observation-source-mismatch (:reason error)))))
+    (is (= expected (run)))
+    (is (= 0 (:request/revision expected)))))

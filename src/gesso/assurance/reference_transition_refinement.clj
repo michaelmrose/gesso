@@ -66,7 +66,8 @@
   (let [state (original-projection coordinates image cases)
         types (:state-types original)]
     (when-not (and (= (set (keys types)) (set (keys state)))
-                   (= (set (keys types)) (:present-readers (original-observe types state))))
+                   (= (set (keys types)) (:present-readers (values/require-original-observation!
+                                                   types state (original-observe types state)))))
       (reject! :incomplete-typed-projection))
     state))
 

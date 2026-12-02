@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-recovery-invariant :as invariant]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
+            [gesso.assurance.proof.typed-value-semantics :as values]
             [gesso.assurance.reference-recovery-expression :as expression]
             [gesso.assurance.reference-recovery-projection :as projection]
             [gesso.assurance.reference-transition-refinement :as refinement]
@@ -400,5 +401,27 @@
         (is (= :unsupported (:status r)))
         (is (= :observation-source-mismatch (:reason r)))
         (is (not (contains? r :conclusion)))))
+    (is (= expected (run)))
+    (is (= :checked (:status expected)))))
+
+(deftest selected-invariant-replay-requires-original-typed-report
+  (let [run #(#'invariant/audit-replay! catalog coordinates {} {:fixture/value 0}
+                                       inputs comparison steps)
+        observe values/observe-state!
+        expected (run)]
+    (doseq [mutate [#(assoc-in % [:fields :fixture/value :value] 9)
+                    #(assoc % :authority :transaction)
+                    #(dissoc % :absent-readers)
+                    #(with-meta % {:forged true})]]
+      (let [calls (atom 0)
+            fault (fn [t s]
+                    (let [r (observe t s)]
+                      ;; Alter the initial full-state report, not later expressions.
+                      (if (= 1 (swap! calls inc)) (mutate r) r)))
+            result (with-redefs-fn {#'invariant/original-observe-state fault
+                                    #'values/observe-state! fault} run)]
+        (is (= :unsupported (:status result)))
+        (is (= :observation-source-mismatch (:reason result)))
+        (is (not (contains? result :conclusion)))))
     (is (= expected (run)))
     (is (= :checked (:status expected)))))

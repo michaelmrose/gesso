@@ -530,3 +530,35 @@
       (is (= (get expected-by-id (:initializer-id row))
              (:constructed-state row))))
     (no-authority! r)))
+
+(deftest original-constructor-and-witness-observations-are-required
+  (let [observe typed/observe-state!
+        outside (assoc state :request/owner :user/outside)
+        ics (initializers [(constructor :initializers/outside (:state-types base) outside)])
+        cases [(fn [] (coverage ics))
+               (fn [] (witness :initializers/one outside))]]
+    (doseq [run cases
+            mutate [#(assoc-in % [:fields :request/owner :value] :user/other)
+                    #(dissoc % :present-readers)
+                    #(assoc % :runtime-enforcement :established)
+                    #(with-meta % {:forged true})]]
+      (let [fault (fn [t s]
+                    (let [r (observe t s)]
+                      (if (= outside s) (mutate r) r)))
+            error (with-redefs-fn {#'cov/source-observe fault #'typed/observe-state! fault}
+                    #(failure run))]
+        (is (= :observation-source-mismatch (:reason error)))))
+    (is (= :open-constructor-outside-base (:status (coverage ics))))
+    (is (= :nonmatching-declared-initializer-witness
+           (:status (witness :initializers/one outside))))
+    (is (= :matching-declared-initializer-witness
+           (:status (witness :initializers/one state))))))
+
+(deftest metadata-only-public-observer-substitution-is-refused
+  (let [observe typed/observe-state!
+        outside (assoc state :request/owner :user/outside)]
+    (with-redefs [typed/observe-state! (fn [t s]
+                                       (cond-> (observe t s)
+                                         (= s outside) (with-meta {:forged true})))]
+      (is (= :observation-source-mismatch
+             (error-reason #(witness :initializers/one outside)))))))

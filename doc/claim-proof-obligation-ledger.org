@@ -18869,3 +18869,43 @@ suite or independent theorem qualification. All 32 O+Q packets and
 reference projection and invariant observations at captured consumers,
 including initial-state coverage, preserving identity defenses and
 genuine mismatch diagnostics.
+
+* v3157 — validate retained reference and initializer observations
+
+Continue O packet 01. Require complete original typed-state observations
+in captured reference transition projection, selected recovery invariant
+checking, literal initializer construction and initializer witness
+checking. Preserve existing captured/public identity defenses, genuine
+mismatch classifications and no-authority result contracts. At initial
+coverage, retain the public-substitution equality check and validate
+both the captured report and any substituted public report; ordinary
+map equality alone ignores metadata. The shared closed value validator
+is reused without adding a second interpreter.
+
+On v3156, four new targeted tests reproduced seventeen malformed-report
+controls (25 expected assertion failures, seven passing assertions,
+zero errors). Four at retained projection, four at selected invariant
+replay, eight across constructor and witness checking, and one
+metadata-only public observer substitution. Captured/public roots are
+replaced together in relevant tests; replay alters only its first
+full-state report, and initializer controls use a distinct outside-base
+state rather than the prior induction projection. All seventeen now
+refuse. Invalid invariant replay returns unsupported with no conclusion.
+Restored projection, replay, matching and nonmatching initializer
+witnesses and outside-base coverage retain prior results.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Four targeted tests: 32 assertions, zero failures/errors.
+Final completed five-namespace run: reference-transition-refinement-test,
+reference-recovery-invariant-test, proof.initial-state-coverage-soundness-test,
+proof.abstract-execution-induction-test, proof.typed-value-observation-test:
+119 tests / 1215 assertions, zero failures/errors, exit 0, including
+embedded XTDB reference recovery tests. No whole-suite, strict browser,
+managed execution or independent theorem qualification. Local executable
+parent subtrees matched remote v3156. Six candidate code/test blob hashes
+and both candidate executable subtree hashes verified against publication;
+historical documentation retained from the exact remote parent.
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+Next: census typed expression result consumers for missing original
+binding and result-envelope checks, retaining independent comparison
+and existing identity defenses.

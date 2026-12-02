@@ -113,8 +113,10 @@
   (let [expected (source-observe types state)]
     (when-not (identical? source-observe
                           (var-get #'values/observe-state!))
-      (when-not (= expected (values/observe-state! types state))
-        (reject! :substituted-state-interpreter at {})))
+      (let [observed (values/observe-state! types state)]
+        (when-not (= expected observed)
+          (reject! :substituted-state-interpreter at {}))
+        (values/require-original-observation! types state observed)))
     (when-not (and (= values/observation-type (:type expected))
                    (= values/semantics-version (:version expected))
                    (= (set (keys types))
@@ -123,7 +125,7 @@
                    (= :not-admitted (:admission expected))
                    (= :none (:authority expected)))
       (reject! :state-interpreter-contract-changed at {}))
-    expected))
+    (values/require-original-observation! types state expected)))
 
 (defn- initializer-source! [source]
   (exact-map! source catalog-keys [:initializer-catalog])
