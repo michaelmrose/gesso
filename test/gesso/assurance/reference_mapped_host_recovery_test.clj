@@ -1622,6 +1622,10 @@
         (is (= :none (:authority root)))
         (is (= :not-issued (:certificate root))))
       (is (= :matched-installed-delegate-and-listener (:handler install)))
+      (is (= :matched (get-in install [:effect-bindings :status])))
+      (is (= :selected-mapped-policy (get-in install [:effect-bindings :initializer-scope])))
+      (is (= {:executor :matched :principal :matched :reader :matched :dispatch :matched :initializer :matched}
+             (get-in install [:effect-bindings :bindings])))
       (is (= (:source-id options) (:source-id install)))
       (is (= :matched-durable-manifest (:publication install)))
       (is (= :pre-traffic-static-delegate (:asset-observation install)))

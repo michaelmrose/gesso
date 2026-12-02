@@ -38,6 +38,37 @@
      :physical-dispatch :not-observed :complete-writer-coverage :not-established
      :authority :none :certificate :not-issued}))
 
+(defn require-effect-bindings!
+  "Compare selected installed effects to original trusted deployment inputs.
+   This is identity correspondence, not proof of callback behavior."
+  [system assembly delegate {:keys [executors principal-fn compiled transport-options mapped-policy]}]
+  (let [owned? (host/installed-binding-matches? system assembly delegate)
+        product (:operation-acquisition-assembly assembly)
+        server (get-in product [:execution-assembly :server])
+        acquisition (:acquisition-assembly product)
+        config (get system host/config-key)
+        actual-executors (into {} (map (fn [[op entry]] [op (:execute! entry)])) (:operations server))
+        transport-keys [:assembled-operations :assembled-fragments :assembled-sse]
+        matches {:executor (and owned? (seq executors)
+                                (= (set (keys executors)) (set (keys actual-executors)))
+                                (every? (fn [[op executor]]
+                                          (and (fn? executor) (identical? executor (get actual-executors op)))) executors))
+                 :principal (and owned? (fn? principal-fn) (identical? principal-fn (:principal-fn server)))
+                 :reader (and owned? (some? compiled) (identical? compiled (:live-app acquisition))
+                              (seq (:realizations acquisition))
+                              (every? #(identical? compiled (:live-app %)) (vals (:realizations acquisition))))
+                 :dispatch (and owned? (= (set transport-keys) (set (keys transport-options)))
+                                (= transport-options (select-keys config transport-keys)))
+                 :initializer (and owned? (= mapped-policy (:mapped-writer-policy config)))}
+        report {:status (if (every? true? (vals matches)) :matched :incomplete-or-mismatched)
+                :bindings (into {} (map (fn [[k v]] [k (if v :matched :unobserved-or-mismatched)])) matches)
+                :initializer-scope (if mapped-policy :selected-mapped-policy :no-mapped-initializer)
+                :authority :none :certificate :not-issued}]
+    (when-not (= :matched (:status report))
+      (throw (ex-info "Selected installed effect bindings differ from their declarations."
+                      {:error/type ::effect-binding-mismatch :report report})))
+    report))
+
 (defn observe-claim!
   "Inspect the exact current owner, assembly and delegate, not a copied
    configuration or a prepared backbone alone. The host installs the selected

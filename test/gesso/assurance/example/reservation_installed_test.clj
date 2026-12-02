@@ -187,19 +187,7 @@
               delegate (browser-shell compiled inputs artifact)
               install (atom nil) seeds (atom 0)
               resolve-id (fn [ctx _] (when (= "scope=s1" (:query-string ctx)) slot))
-              config {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
-                      :worker-options {:worker-id "reservation-installed" :poll-ms 20}
-                      :live-options {:rules [{:when-topic :gesso-proving-reservation
-                                              :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
-                      :pre-traffic-check! (fn [system]
-                                            (reset! install (inventory/require-reservation-routes! system assembly delegate))
-                                            (swap! seeds inc)
-                                            (let [ctx {:biff.xtdb/node (:xtdb/connectable system)}]
-                                              (let [result (physical/initialize-slot! ctx slot)
-                                                    row (:row (read-slot! (:ctx result) slot))]
-                                                (swap! samples conj (writer-sample writers/bootstrap result nil row))
-                                                (= :committed (:commit/status result)))))
-                      :http-jdk {} :assembled-operations
+              transport-options {:assembled-operations
                       {:authorize-request?
                        (fn [ctx]
                          (let [principal (who ctx)
@@ -209,6 +197,23 @@
                       :assembled-fragments {:resolve-id resolve-id}
                       :assembled-sse {:resolve-id resolve-id :sse-options {:keepalive-ms 50}
                                       :session-authorized? #(contains? #{:actor/writer :actor/reader} (who %))}}
+              expected-effects (merge (select-keys inputs [:executors :principal-fn])
+                                      {:compiled compiled :transport-options transport-options})
+              effects (atom nil)
+              config (merge transport-options {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
+                      :worker-options {:worker-id "reservation-installed" :poll-ms 20}
+                      :live-options {:rules [{:when-topic :gesso-proving-reservation
+                                              :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
+                      :pre-traffic-check! (fn [system]
+                                            (reset! install (inventory/require-reservation-routes! system assembly delegate))
+                                            (reset! effects (inventory/require-effect-bindings! system assembly delegate expected-effects))
+                                            (swap! seeds inc)
+                                            (let [ctx {:biff.xtdb/node (:xtdb/connectable system)}]
+                                              (let [result (physical/initialize-slot! ctx slot)
+                                                    row (:row (read-slot! (:ctx result) slot))]
+                                                (swap! samples conj (writer-sample writers/bootstrap result nil row))
+                                                (= :committed (:commit/status result)))))
+                      :http-jdk {}})
               ;; Start a real smaller host, not a fabricated diagnostic. The
               ;; selected gate refuses before the initializer or traffic.
               omitted (try (host/start! assembly delegate (dissoc config :assembled-sse))
@@ -219,6 +224,15 @@
               _ (is (= :matched (:host report)))
               _ (is (= #{[:example/reservation :stream-route :reservation-slot]} (:missing report)))
               _ (is (zero? @seeds))
+              substituted-calls (atom 0)
+              substituted (try (host/start! assembly delegate
+                                            (assoc-in config [:assembled-operations :authorize-request?]
+                                                      (fn [_] (swap! substituted-calls inc) true)))
+                               (catch clojure.lang.ExceptionInfo e e))
+              _ (when (map? substituted) (host/stop! substituted))
+              _ (is (= ::inventory/effect-binding-mismatch (:error/type (ex-data substituted))))
+              _ (is (= :unobserved-or-mismatched (get-in (ex-data substituted) [:report :bindings :dispatch])))
+              _ (is (= 0 @seeds @substituted-calls))
               system (host/start! assembly delegate config)
               base (:base-url (get system host/listener-key))
               client (HttpClient/newHttpClient)
@@ -251,6 +265,16 @@
                              (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))]
           (try
             (is (= 1 @seeds))
+            (is (= :matched (:status @effects)))
+            (is (= :no-mapped-initializer (:initializer-scope @effects)))
+            (doseq [[binding bad] [[:executor (assoc-in expected-effects [:executors :slot/reserve] (constantly nil))]
+                                   [:principal (assoc expected-effects :principal-fn (constantly nil))]
+                                   [:reader (assoc expected-effects :compiled (with-meta compiled {:foreign true}))]
+                                   [:initializer (assoc expected-effects :mapped-policy {:initializer []})]]]
+              (let [error (try (inventory/require-effect-bindings! system assembly delegate bad)
+                               (catch clojure.lang.ExceptionInfo e e))]
+                (is (= ::inventory/effect-binding-mismatch (:error/type (ex-data error))))
+                (is (= :unobserved-or-mismatched (get-in (ex-data error) [:report :bindings binding])))))
             (is (= :selected-installation-matched (:status @install)))
             (is (= (:source-fingerprint original) (:source-fingerprint @install)))
             (is (= 4 (count (:required-routes @install))))

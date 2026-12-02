@@ -21656,3 +21656,27 @@ Selected abstract operation correspondence, not physical execution,
 compiler correctness or a universal theorem. No new managed/browser
 qualification or P13/O/C discharge. 32 O+Q packets, five isolation
 premises and 39 general CLM-R2 conditions remain open.
+
+* v3231 — bind selected installed effect identities
+
+At Claim's normal pre-traffic boundary compare the original deployment
+executors and principal callback to the installed server, the selected
+compiled Live model to every acquisition realization, and the original
+transport options and mapped initializer policy to the exact owned host
+configuration. Retain the existing durable initialization root and
+listener/assembly identity checks. Reservation uses the same comparison
+in its installed fixture. Substitute the command authorization callback
+without changing the route or assembly; actual startup refuses before
+fixture initialization or invocation of the substituted callback. Restore
+the declaration and exercise the installed HTTP/XTDB lifecycle. Reject
+foreign executor, principal, reader and mapped-policy expectations.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+operational-installation-inventory-test and reservation-installed-test
+passed 2 tests / 321 assertions, zero failures/errors, exit 0.
+Executable candidate tree 2d67d4191b6cb0bfb83967032142e01ab26cd982 before ledger addition.
+Trusted local identity correspondence only, not proof of callback bodies
+or complete effect coverage. Reservation has no mapped initializer;
+its bootstrap remains a trusted fixture writer. No new managed/browser
+qualification or P13/O/C discharge. 32 O+Q packets, five isolation
+premises and 39 general CLM-R2 conditions remain open.

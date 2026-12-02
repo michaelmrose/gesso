@@ -240,7 +240,7 @@
            :subsequent-history :not-evaluated :certificate :not-issued)))
 
 (defn- start-owned!
-  [{:keys [admission initializer authorize-request? may-read? may-claim? csrf-for
+  [{:keys [admission initializer authorize-request? may-read? may-claim? csrf-for executor principal-fn
            source-id xtdb-config worker-options observe!] :as options} inspect!]
   (require! (and (every? fn? [authorize-request? may-read? may-claim? csrf-for observe!])
                  (vector? initializer)) :invalid-host-input)
@@ -251,6 +251,14 @@
         resolve-id (fn [ctx _] (when (= (str "scope=" scope) (:query-string ctx)) scope))
         delegate (shell prepared may-read? may-claim? csrf-for bytes)
         publication-descriptor (manifest/descriptor (:compiled prepared) (:subject-keys publication))
+        transport-options {:assembled-operations {:authorize-request? authorize-request?}
+                           :assembled-fragments {:resolve-id resolve-id}
+                           :assembled-sse {:resolve-id resolve-id :session-authorized? may-read?
+                                           :sse-options {:keepalive-ms 50} :max-connections 6}}
+        mapped-policy {:admission admission :initializer initializer :observe! observe!}
+        effect-bindings {:executors {:request/claim executor} :principal-fn principal-fn
+                         :compiled (:compiled prepared) :transport-options transport-options
+                         :mapped-policy mapped-policy}
         observed (atom nil)
         inspect-installation! (fn [system]
                               (let [node (:xtdb/connectable system) token (:gesso.live.outbox.host/mapped-policy-token system)]
@@ -267,7 +275,8 @@
                                           :publication-installation-mismatch)
                                 (let [initial-root (require-initialization-root! node token admission source-id
                                                                                 initializer checked publication-descriptor)
-                                      inventory (installation/require-claim! system assembly delegate admission)]
+                                      inventory (installation/require-claim! system assembly delegate admission)
+                                      effects (installation/require-effect-bindings! system assembly delegate effect-bindings)]
                                 ;; Invoke only the fixed static route on the exact selected
                                 ;; delegate, without providers. Public HTTP is still closed.
                                 (let [asset (delegate {:request-method :get :uri "/claim-assets/runtime.js"})
@@ -277,7 +286,8 @@
                                   {:handler :matched-installed-delegate-and-listener
                                                     :source-id source-id :publication :matched-durable-manifest
                                                     :artifact actual :asset-observation :pre-traffic-static-delegate
-                                                    :initialization-root initial-root :operational-inventory inventory}))))
+                                                    :initialization-root initial-root :operational-inventory inventory
+                                                    :effect-bindings effects}))))
         check-installation! (fn [system]
                               (reset! observed (inspect-installation! system))
                               (when inspect!
@@ -303,13 +313,10 @@
                                   (try (inspect! observe-current!)
                                        (finally (locking lock (reset! active? false))))))
                               true)
-        config {:pre-traffic-check! check-installation! :xtdb-config xtdb-config :source-id source-id :rules-context {} :live-options {}
-                :worker-options worker-options :http-jdk {}
-                :mapped-writer-policy {:admission admission :initializer initializer :observe! observe!}
-                :assembled-publication publication
-                :assembled-operations {:authorize-request? authorize-request?}
-                :assembled-fragments {:resolve-id resolve-id}
-                :assembled-sse {:resolve-id resolve-id :session-authorized? may-read? :sse-options {:keepalive-ms 50} :max-connections 6}}
+        config (merge transport-options
+                      {:pre-traffic-check! check-installation! :xtdb-config xtdb-config :source-id source-id
+                       :rules-context {} :live-options {} :worker-options worker-options :http-jdk {}
+                       :mapped-writer-policy mapped-policy :assembled-publication publication})
         system (host/start! assembly delegate config)]
     (cond-> {:system system :assembly assembly :browser-receipt receipt :candidate-report report
      :installation (merge @observed {:source-fingerprint (get-in prepared [:original :source-fingerprint])
