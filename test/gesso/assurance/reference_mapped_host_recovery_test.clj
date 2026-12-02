@@ -1256,7 +1256,7 @@
     (is (empty? (get-in finished [:fragments id :queued-requirements])))
     (is (false? (get-in finished [:fragments id :queued-advisory?])))
     (is (empty? finish-effects))
-    (merge @denial {:response (acquisition-response response) :reads @observations :replacement replacement})))
+    (merge @denial {:response (acquisition-response response) :reads @observations :prior prior :replacement replacement})))
 
 (defn- check-late-reader-interest! [client request get! reader initial system worker command submit-http!]
   (let [source (:source (:gesso.live/system system))
@@ -1389,7 +1389,7 @@
         (is (= 403 (.statusCode (send!))))
         (is (= 1 (count @observed)))))))
 
-(defn- check-reader-advisory! [client request get! reader system worker command submit-http! revoked? source-fingerprint]
+(defn- check-reader-advisory! [client request get! reader initial system worker command submit-http! revoked? source-fingerprint]
   (let [path "/streams/request-list?scope=l1"
         source (:source (:gesso.live/system system))
         subscriptions #(:subscription-count (live-source/stats source))
@@ -1406,8 +1406,16 @@
         (try
           (let [older (when (= :ordered-refresh *source-owned-claim-advisory*)
                         (reader-ordering/prepare! client request reader))
-                result (submit-http! "helper-1" command)
-                payload (deref pending 25000 ::timeout)]
+                before-refresh (atom [])
+                original frontier/q-with-basis!
+                [result payload]
+                (with-redefs [frontier/q-with-basis!
+                              (fn [ctx query]
+                                (let [read (original ctx query)]
+                                  (when (= "/fragments/request-list" (:uri ctx))
+                                    (swap! before-refresh conj read))
+                                  read))]
+                  [(submit-http! "helper-1" command) (deref pending 25000 ::timeout)])]
             (when-not (map? payload)
               (throw (ex-info "Reader did not receive the Claim advisory." {:payload payload})))
             (is (= {:topic :example/request-list :id "l1"}
@@ -1422,7 +1430,16 @@
               (is (nil? (get-in state [:fragments "request-list-l1" :inflight])))
               (is (= #{requirement} (get-in state [:fragments "request-list-l1" :queued-requirements])))
               (case *source-owned-claim-advisory*
-                :refresh (let [fragment (check-reader-refresh! client request reader state requirement)]
+                :refresh (let [commit (get-in result [:settlement :authoritative :basis])
+                               advisory {:initial-reads initial :fragment-reads @before-refresh
+                                         :effects effects
+                                         :inflight (get-in state [:fragments "request-list-l1" :inflight])
+                                         :queued-requirements (get-in state [:fragments "request-list-l1" :queued-requirements])}
+                               _ (is (= 1 (count initial)))
+                               _ (is (= [{:status :open}] (:rows (first initial))))
+                               _ (is (live-xtdb/basis-advances? (:basis (first initial)) commit))
+                               _ (is (empty? @before-refresh))
+                               fragment (check-reader-refresh! client request reader state requirement)]
                            (when *source-owned-claim-acquisition-observer*
                              (*source-owned-claim-acquisition-observer*
                               {:source-fingerprint source-fingerprint :settlement (:settlement result)
@@ -1430,7 +1447,7 @@
                                         :denied (acquisition-response unauthorized)
                                         :subscriptions-before before :subscriptions-after-denial after-denial
                                         :subscriptions-after after-open}
-                               :fragment fragment})))
+                               :advisory advisory :fragment fragment})))
                 :revoked-refresh (check-reader-revoked-refresh! client request state requirement revoked?)
                 :ordered-refresh (reader-ordering/check! client request older requirement)
                 :reconnect (let [reconnect (check-reader-reconnect! client request reader source worker
@@ -1609,7 +1626,7 @@
               [page-helper _] (race-helpers)
               helper (get! "/claim-observer" page-helper)
               initial (atom [])
-              reader (if (= :late-interest *source-owned-claim-advisory*)
+              reader (if (#{:late-interest :refresh} *source-owned-claim-advisory*)
                        (let [original frontier/q-with-basis!]
                          (with-redefs [frontier/q-with-basis!
                                        (fn [ctx query]
@@ -2037,7 +2054,7 @@
                                  (check-late-reader-interest! client request get! reader (first @initial)
                                                               system worker command submit-http!))
                              *source-owned-claim-advisory*
-                             (check-reader-advisory! client request get! reader system worker command submit-http!
+                             (check-reader-advisory! client request get! reader @initial system worker command submit-http!
                                                      (:fixture-reader-revoked? options) (:source-fingerprint install))
                              *source-owned-claim-browser-submit*
                              (*source-owned-claim-browser-submit* base (:artifact-path options) action)

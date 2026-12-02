@@ -21380,3 +21380,32 @@ before ledger addition. P09/P12 and packets 12/17/27 remain open;
 no new O or C discharge, browser observation or managed qualification.
 32 O+Q packets, five isolation premises and 39 general CLM-R2 conditions
 remain open.
+
+* v3221 — bind reader advisory and Refresh to the original basis
+
+The selected installed HTTP acquisition comparison now requires the
+original reader-page projection at its independently observed completed
+basis, the original open/unassigned fragment and strict advancement
+from that basis to the committed Claim. During submission and receipt
+of the actual SSE advisory observe no fragment projection read. The
+adapter advisory step must issue no effects, have no inflight acquisition
+and queue exactly the observed requirement. The explicit authorized
+Refresh must still carry the requirement, read at a basis covering the
+commit and return the matching claimed fragment. Denial and reconnect
+comparisons remain independent. Missing or substituted original reads,
+nonadvancing bases, changed original rows/fragment, unsolicited reads
+or adapter effects, inflight acquisition and missing queued requirement
+remove positive fragment dispatch credit.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+operational-acquisition-inventory-test and
+reference-mapped-host-claim-reader-test passed 7 tests / 1528 assertions,
+zero failures/errors, exit 0. Actual installed Biff/XTDB SSE and HTTP
+acquisitions were exercised with the recorded opaque JVM artifact.
+Retained page HTML, adapter transitions and the scoped provider read
+observer are not a live browser DOM or proof of absence of all external
+acquisitions. Chromium was not rerun; navigation remains blocked.
+Executable candidate tree 42328076ea87fee12cf959be23718263aee4ac8e
+before this ledger addition. P12 remains open. No native managed
+qualification or new O/C discharge; 32 O+Q packets, five isolation
+premises and 39 general CLM-R2 conditions remain open.

@@ -34,6 +34,18 @@
         requirement))
     (catch clojure.lang.ExceptionInfo _ nil)))
 
+(defn- advisory-matches? [reader requirement commit prior advisory]
+  (try
+    (let [{:keys [initial-reads fragment-reads effects inflight queued-requirements]} advisory
+          {:keys [basis rows]} (first initial-reads)]
+      (and (some? requirement)
+           (= 1 (count initial-reads)) (= [{:status :open}] rows)
+           (xtdb/basis-advances? basis commit)
+           (= (reader-observation/expected-fragment (:target-id reader) "open" "unassigned") prior)
+           (= [] fragment-reads effects) (nil? inflight)
+           (= #{requirement} queued-requirements)))
+    (catch clojure.lang.ExceptionInfo _ false)))
+
 (defn- fragment-matches? [reader projection requirement commit {:keys [response reads replacement]}]
   (try
     (let [{:keys [minimum result]} (first reads)
@@ -52,7 +64,7 @@
 (defn compare-acquisition!
   "Compare one trusted same-host reader sample. Missing or denied reads earn
    no positive route credit. No evidence of browser adoption is inferred."
-  [{:keys [source-fingerprint settlement stream fragment] :as sample}]
+  [{:keys [source-fingerprint settlement stream fragment advisory] :as sample}]
   (when-not (map? sample)
     (throw (ex-info "Expected an acquisition sample map." {:error/type ::invalid-sample})))
   (let [{:keys [application-id requirements] fingerprint :source-fingerprint}
@@ -69,7 +81,8 @@
         fragment-id [application-id :fragment-route (:fragment reader)]
         required #{stream-id fragment-id}
         observed (cond-> #{} requirement (conj stream-id)
-                   (and bound? (fragment-matches? reader projection requirement commit fragment)) (conj fragment-id))
+                   (and bound? (advisory-matches? reader requirement commit (:prior fragment) advisory)
+                        (fragment-matches? reader projection requirement commit fragment)) (conj fragment-id))
         denied (cond-> #{}
                  (and bound? (response-matches? (:denied stream) (:stream-route reader) (:scope reader) "other" 403)
                       (= 0 (:subscriptions-before stream) (:subscriptions-after-denial stream))) (conj stream-id)
