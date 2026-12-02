@@ -23,6 +23,7 @@
 (def portable :operational-job/portable-rules)
 (def browser :operational-job/claim-browser)
 (def recovery :operational-job/claim-recovery)
+(def isolation :operational-job/writer-isolation-lifecycle)
 (def request {:profile-id profile/profile-id :selected-job-ids #{claim-id}})
 (def root "/checkout/gesso")
 (def revision (apply str (repeat 40 "a")))
@@ -95,12 +96,12 @@
       (is (= (dissoc (:selection p) :jobs :operational-supplement) (dissoc (:selection claim) :jobs)))
       (is (= (jobs/describe!) (get-in p [:selection :operational-supplement :original])))
       (is (not= (:plan-fingerprint claim) (:plan-fingerprint p))))
-    (is (= #{acquisition reservation portable browser recovery} (get-in small [:selection :operational-supplement :missing-job-ids])))
+    (is (= #{acquisition reservation portable browser recovery isolation} (get-in small [:selection :operational-supplement :missing-job-ids])))
     (is (= jobs/required-job-ids (get-in omitted [:selection :operational-supplement :missing-job-ids])))
-    (is (= 7 (count (get-in full [:selection :jobs]))))
+    (is (= 8 (count (get-in full [:selection :jobs]))))
     (let [config (selection/shard-config! full root)
           units (into {} (map (juxt #(get-in % [:unit :profile-job-id]) identity)) (:jobs config))]
-      (is (= #{claim-id orders acquisition reservation portable browser recovery} (set (keys units))))
+      (is (= #{claim-id orders acquisition reservation portable browser recovery isolation} (set (keys units))))
       (doseq [id jobs/required-job-ids]
         (let [{:keys [command namespace lane]} (get-in (jobs/describe!) [:jobs id])]
           (is (= (or command ["clojure" "-M:test" "-n" namespace]) (:command (units id))))
@@ -128,7 +129,7 @@
     (is (= claim-jobs/required-job-ids (get-in result [:gate-report :required-job-ids])))
     (is (= 21 (count (get-in result [:gate-report :gates]))))
     (is (= jobs/required-job-ids (get-in result [:operational-exits :required-job-ids])))
-    (is (= #{acquisition reservation portable browser recovery} (get-in result [:operational-exits :missing-job-ids])))
+    (is (= #{acquisition reservation portable browser recovery isolation} (get-in result [:operational-exits :missing-job-ids])))
     (is (= {:correlation :correlated-exit :receipt-status :passed :observation-report :not-collected}
            (get-in result [:operational-exits :jobs orders])))
     (is (= :not-performed (get-in result [:operational-exits :qualification])))
@@ -143,7 +144,12 @@
     (is (thrown? clojure.lang.ExceptionInfo (run/evaluate-attempt! plain root input)))
     (is (thrown? clojure.lang.ExceptionInfo
                  (review (assoc-in input [:exit-markers (:id b) 0 :binding :operational-job-fingerprint] "wrong"))))
-    (is (thrown? clojure.lang.ExceptionInfo (retry/recover! r root [] run-id)))))
+    ;; This run has a synthetic checkout. Exercise the actual retry refusal
+    ;; after the current-binding check, not a failure to find /checkout/gesso.
+    (with-redefs [run/bind-checkout! (constantly r)]
+      (is (= :operational-supplement-retry-unsupported
+             (try (retry/recover! r root [] run-id) nil
+                  (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))))
 
 (deftest supplemental-dispatch-cannot-inherit-claim-success
   ;; Isolate the success-summary guard with a hypothetical passing Claim
@@ -197,7 +203,10 @@
                              [browser [:build-inputs :input-sha256] "foreign"]
                              [portable [:build-inputs :snapshot :source :classpath] []]
                              [portable [:build-inputs :artifacts :runner :size] 0]
-                             [portable [:build-inputs :snapshot] nil]]]
+                             [portable [:build-inputs :snapshot] nil]
+                             [isolation [:lifecycle :retained-retired] :matched]
+                             [isolation [:lifecycle :distinct-scope-refs?] false]
+                             [isolation [:lifecycle :release-authority] :issued]]]
       (is (= #{id} (get-in (review (assoc-in input (into [:operational-markers (shard-id id) 0 :reports] path) value))
                             [:operational-observations :mismatched-jobs]))))
     (let [path [(shard-id recovery) 0 :reports :recovery :origin]
@@ -240,7 +249,7 @@
         (is (= :unobserved (get-in (review bad) [:operational-exits :jobs orders :observation-report])))))))
 
 (deftest collect-supplemental-marker-from-receipt-log
-  (doseq [selected [acquisition recovery]]
+  (doseq [selected [acquisition recovery isolation]]
     (fixture/with-temp-dir
      (fn [dir]
        (let [r (bind! (selection/freeze! (assoc request :selected-operational-job-ids #{selected})))

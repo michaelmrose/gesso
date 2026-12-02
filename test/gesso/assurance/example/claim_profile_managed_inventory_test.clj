@@ -62,7 +62,7 @@
            report (run/compare-managed-manifest! bound root m)
            support (first (filter #(= :claim-job/browser-framework (get-in % [:unit :profile-job-id])) (:jobs inventory)))]
        (is (= #{:runtimes :jobs} (set (keys inventory))))
-       (is (= 17 (count (:jobs inventory))))
+       (is (= 18 (count (:jobs inventory))))
        (is (= (into jobs/required-job-ids operational/required-job-ids) (:selected-job-ids report)))
        (is (= jobs/required-job-ids (:required-strict-job-ids report)))
        (is (= operational/required-job-ids (:required-operational-job-ids report)))

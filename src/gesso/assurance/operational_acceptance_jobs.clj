@@ -16,7 +16,7 @@
 
 (def required-job-ids
   #{:operational-job/claim-orders :operational-job/claim-acquisition
-    :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser recovery/job-id})
+    :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser recovery/job-id :operational-job/writer-isolation-lifecycle})
 
 ;; Explicit relevance, not a coverage proof. In particular, a job's successful
 ;; report cannot establish a capability outside its selected observation contract.
@@ -30,8 +30,8 @@
     :selected "Original Claim alternatives and Reservation lifecycle correspondence."
     :remaining #{:complete-supported-construction-inventory :knowledge-dependency-admission}}
    :operational/authority
-   {:jobs #{:operational-job/claim-orders :operational-job/claim-acquisition :operational-job/reservation-installed}
-    :selected "Mapped Claim transaction observations, retained Reservation rows and reader denials."
+   {:jobs #{:operational-job/claim-orders :operational-job/claim-acquisition :operational-job/reservation-installed :operational-job/writer-isolation-lifecycle}
+    :selected "Mapped Claim transaction observations, retained Reservation rows, reader denials and selected isolation lifecycle scope checks."
     :remaining #{:complete-writer-exclusion :first-forbidden-effect-refusal :deployment-isolation}}
    :operational/commit-recovery
    {:jobs #{:operational-job/claim-orders recovery/job-id}
@@ -46,8 +46,8 @@
     :selected "Authorized SSE and progression-aware fragment observations, reader denials and acknowledged disconnect/reacquisition."
     :remaining #{:complete-mutation-to-intent-coverage :interest-retirement :dom-adoption :interrupted-delivery}}
    :operational/host
-   {:jobs #{:operational-job/claim-orders :operational-job/reservation-installed}
-    :selected "Owner-local installed writer and retained snapshot observations."
+   {:jobs #{:operational-job/claim-orders :operational-job/reservation-installed :operational-job/writer-isolation-lifecycle}
+    :selected "Owner-local installed writer, retained snapshot and isolation scope retirement observations."
     :remaining #{:complete-installed-boundary-coverage :failed-activation :cleanup-and-stop-retry}}
    :operational/acceptance
    {:jobs (disj required-job-ids portable/job-id)
@@ -125,7 +125,22 @@
                              [reservation-app :stream-route reservation-fragment]}
         reservation-common (assoc common :source-fingerprint (:source-fingerprint reservation-source)
                                   :observer-premise :trusted-same-host-sample)
-        jobs {recovery/job-id
+        lifecycle-match {:status :current-release-scope-matched
+                         :qualification :not-performed :release-authority :none
+                         :premise-acceptance :not-performed :proof-discharge :not-performed
+                         :authority :none :certificate :not-issued}
+        jobs {:operational-job/writer-isolation-lifecycle
+              {:namespace "gesso.assurance.reference-mapped-host-lifecycle-test"
+               :lane :jvm :artifact :recorded-fixture
+               :reports {:lifecycle {:fresh lifecycle-match :retained lifecycle-match
+                                     :fresh-retired :writer-isolation-generation-not-open
+                                     :retained-retired :writer-isolation-generation-not-open
+                                     :distinct-scope-refs? true :distinct-premise-fingerprints? true
+                                     :retained-history-matched? true
+                                     :bypass-history :unclassified-steps
+                                     :unclassified-count 4
+                                     :release-authority :none}}}
+              recovery/job-id
               {:namespace "gesso.assurance.operational-recovery-inventory-test"
                :lane :jvm :artifact :recorded-fixture
                :reports {:recovery (recovery/required-report)}}

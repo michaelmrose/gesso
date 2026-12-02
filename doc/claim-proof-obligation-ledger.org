@@ -20932,3 +20932,54 @@ release qualification. All five writer-isolation premises, 32 O+Q packets
 and 39 general CLM-R2 conditions remain open. Next identify how the selected
 managed execution and release subjects can supply independently applicable
 observations without treating this scope match as authority.
+
+* v3203 — schedule the installed isolation lifecycle observation
+
+Add the original selected Operational supplemental job
+:operational-job/writer-isolation-lifecycle to the job description and
+independently reviewed scheduling floor. Require the actual mapped-host
+lifecycle fixture, not a successful process exit alone. Retain all eleven
+strict jobs and twenty-one controls; the supplemental denominator grows
+from six to seven (eighteen total selected jobs). Authority and host
+capability crosswalks include this observation; no open duty is removed.
+
+Emit observed fresh and retained live-scope match results, distinct scope
+and premise-set identities, retired-generation refusals, retained history
+agreement, and the disposable generation's actual unclassified bypass
+history/count. The marker is emitted after host retirement and cleanup.
+Use the existing run-bound supplemental observation/terminal correlation
+and reviewed report comparison. Synthetic regressions exercise missing or
+altered lifecycle fields and actual receipt-log parsing; they do not
+establish a real managed execution. Correct the synthetic retry test to
+check the specific unsupported-supplement refusal after the mocked
+current-checkout comparison rather than depend on /checkout/gesso.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+- reference-mapped-host-lifecycle-test: 2 tests / 498 assertions,
+  zero failures/errors, exit 0; direct test observation context emitted
+  exactly one matching lifecycle-shaped marker. Log SHA-256
+  89e68488a2182248422903225cc3f56b49e31395b5c4b7b3bfe038e3803f442a.
+- operational-execution-plan-test: 6 tests / 169 assertions, zero
+  failures/errors, exit 0. Log SHA-256
+  76b7e8dcb26fafc060c7ecc2fc321b54beb657a96f1ba1700ac03097f44f3805.
+- operational-replay-inventory-test, operational-acquisition-inventory-test,
+  example.reservation-installed-test (gesso.assurance prefix): 4 tests /
+  1084 assertions, zero failures/errors, exit 0. Log SHA-256
+  7a280a59496354563cd981010bc68d8a3338ead47172acb409ad56cfcabb3a2d.
+- operational-acceptance-jobs-test, operational-review-test,
+  example.claim-profile-managed-inventory-test (gesso.assurance prefix):
+  7 tests / 1162 assertions, zero failures/errors, exit 0. Log SHA-256
+  a100df4f86b5e0d33c58e0555bae5a69c43895c9edd1c8aa871b3179ea15d3a2.
+- Initial combined inventory run: one error due to missing synthetic
+  checkout path, corrected and rerun above. Git diff check passed.
+  Exact v3202 parent tree b448712a7d145869d7b083c381e4a5ce6e5f9333.
+
+This is a new scheduled fixture observation, not an authenticated live
+release scope or proof of exclusive writing. Scope matching is observed
+within the original live test generation; collected summaries do not
+transfer its handles or authenticate a production deployment. Actual
+Ygg/Shard managed dispatch, full namespace isolation experiment, and
+release issuer integration remain unqualified. No new accepted premise.
+All five writer-isolation premises, 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next preserve this distinction at the current
+release diagnostic boundary and prepare the integrated reassessment.

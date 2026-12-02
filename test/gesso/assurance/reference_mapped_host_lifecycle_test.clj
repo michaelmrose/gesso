@@ -10,6 +10,7 @@
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.assurance.reference-installed-writer-classification :as installed]
             [gesso.assurance.reference-writer-isolation :as isolation]
+            [gesso.assurance.operational-job-observation :as job-observation]
             [gesso.assurance.reference-writer-classification :as writer-classification]
             [gesso.assurance.reference-xtdb-provider-contract :as provider-contract]
             [gesso.assurance.reference-xtdb-provider-trust :as provider-trust]
@@ -71,6 +72,7 @@
         seed [[:put-docs :requests request-row] [:put-docs :memberships (member "helper-1") (member "helper-2")]]
         policy-events (atom [])
         contexts (atom [])
+        lifecycle-observed (atom {})
         operations {:request/claim (fixture/trusted-operation :request/claim {:published-change-topics #{:request :request-assignment}})}
         surface [:main (fixture/rendered-operation-button (fixture/render-context operations) :request/claim "/operations/request/claim")]
         config {:xtdb-config {:log [:local {:path (str root "/log")}]
@@ -323,6 +325,7 @@
                              {:node node :worker worker :live (:gesso.live/system started) :handler ring-handler
                               :configured-scope (:scope configured) :configured-assumptions (:trusted-assumptions configured)
                               :provider-scope (:scope provider) :provider-assumptions (:trusted-assumptions provider)
+                              :scope-match (match-release! release-scope)
                               :adapter adapter :token token :isolation-handle isolation-handle :declaration declaration :release-scope release-scope :initial initial :observation observation :history history}))
                 run! (fn []
                        (let [started (host/start! assembly handler config)]
@@ -422,7 +425,25 @@
               (is (= (:initial first-run)
                      (get-in (publication/read-framed-submission-observation! admission (:observation first-run))
                              [:activation-root :observation])))
-              (is (= :invalid-adapter-connectable (reason #(xtdb/q (:adapter second-run) "SELECT 1")))))
+              (is (= :invalid-adapter-connectable (reason #(xtdb/q (:adapter second-run) "SELECT 1"))))
+              (let [retired (fn [run] (:reason (isolation/match-current-release-scope!
+                                               (:node run) admission (:isolation-handle run) (:release-scope run))))
+                    matches (mapv :scope-match [first-run second-run])
+                    selected-keys [:status :qualification :release-authority :premise-acceptance
+                                   :proof-discharge :authority :certificate]
+                    report {:fresh (select-keys (first matches) selected-keys)
+                            :retained (select-keys (second matches) selected-keys)
+                            :fresh-retired (retired first-run) :retained-retired (retired second-run)
+                            :distinct-scope-refs? (not= (get-in (first matches) [:scope :scope-ref])
+                                                        (get-in (second matches) [:scope :scope-ref]))
+                            :distinct-premise-fingerprints? (not= (:premise-fingerprints (first matches))
+                                                                (:premise-fingerprints (second matches)))
+                            :retained-history-matched? (= (:history first-run) (:history second-run))
+                            :release-authority :none}]
+                (is (= :writer-isolation-generation-not-open (:fresh-retired report) (:retained-retired report)))
+                (is (true? (:distinct-scope-refs? report)))
+                (is (true? (:distinct-premise-fingerprints? report)))
+                (reset! lifecycle-observed report)))
             ;; Final disposable generation: deliberately misuse owner-only
             ;; capabilities. Do not contaminate the positive restart checks.
             (let [started (host/start! assembly handler config)]
@@ -467,9 +488,12 @@
                     (is (= :not-performed (:proof-discharge classification)))
                     (is (= :deployment-isolation-required (get-in classification [:ingress-account :status])))
                     (is (= :known-owner-bypass (get-in classification [:ingress-account :unmediated-paths :raw-provider :status])))
-                    (is (= :not-established (get-in classification [:ingress-account :closure])))))
+                    (is (= :not-established (get-in classification [:ingress-account :closure])))
+                    (swap! lifecycle-observed assoc :bypass-history (:status observed)
+                           :unclassified-count (count (filter #(= :unclassified (:classification %)) (:steps observed))))))
                 (finally (host/stop! started)))))))
-      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))
+    (job-observation/emit! :operational-job/writer-isolation-lifecycle {:lifecycle @lifecycle-observed})))
 
 
 (deftest arbitrary-registered-policy-cannot-supply-mapped-activation

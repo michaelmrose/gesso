@@ -30,7 +30,7 @@
     (is (= 32 (count (into #{} (mapcat first) (vals review/capabilities)))))
     (is (= 21 (count (:required-controls report))))
     (is (= 10 (count review/negative-boundaries)))
-    (is (= 17 (count scheduled)))
+    (is (= 18 (count scheduled)))
     (is (= (into (:required-strict-jobs report) (:required-supplement-jobs report))
            (set (map #(get-in % [:unit :profile-job-id]) scheduled))))
     (is (= :none (:authority report)))
