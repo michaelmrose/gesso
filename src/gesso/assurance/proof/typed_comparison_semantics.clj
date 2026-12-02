@@ -187,7 +187,9 @@
       (reject! :unsupported-operator [:expression] {:operator operator}))
     ;; This call rejects invalid reader descriptors and incomplete snapshots
     ;; independently of the production type checker and runtime evaluator.
-    (let [observations (:fields (values/observe-state! reader-types state))
+    (let [observations (:fields (values/require-original-observation!
+                                 reader-types state
+                                 (values/observe-state! reader-types state)))
           left (operand! (second expression) reader-types observations [:expression 1])
           right (operand! (nth expression 2) reader-types observations [:expression 2])
           evaluated (interpreted-value! operator left right [:expression])]

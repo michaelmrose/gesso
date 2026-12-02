@@ -294,7 +294,8 @@
    provenance, cross-runtime equivalence and implementation correspondence
    remain outside this diagnostic contract."
   [expression reader-types state]
-  (let [observed (values/observe-state! reader-types state)
+  (let [observed (values/require-original-observation!
+                  reader-types state (values/observe-state! reader-types state))
         used (atom #{})
         budget (atom 0)
         checked-type (type-expression! expression reader-types

@@ -39,7 +39,7 @@
         (is (= #{'evaluate-rule! 'check-bindings!} (get-in admission [:checked-functions :production])))
         (is (= #{'check-rule!} (get-in admission [:checked-functions :production-syntax])))
         (is (= #{'check-rule-type!} (get-in admission [:checked-functions :production-typing])))
-        (is (= #{'observe-state! 'observation} (get-in admission [:checked-functions :observation])))
+        (is (= #{'observe-state! 'state-observation! 'observation 'require-original-observation!} (get-in admission [:checked-functions :observation])))
         (is (= #{'evaluate-expression!} (get-in admission [:checked-functions :independent]))))
       (is (contains? (:conditions r) :faithful-clojure-scalar-equality-and-integer-compare))
       (is (= :not-established (:loaded-code-correspondence r) (:universal-evaluator-correspondence r)))
@@ -81,7 +81,7 @@
         run #(refinement/derive! rule types)
         targets {'gesso.assurance.rule-eval ['interpret! 'check-bindings! 'strict-boolean!]
                  'gesso.assurance.proof.typed-presence-semantics ['interpretation! 'type-expression!]
-                 'gesso.assurance.proof.typed-value-semantics ['observation 'observe-state!]
+                 'gesso.assurance.proof.typed-value-semantics ['observation 'observe-state! 'state-observation! 'require-original-observation!]
                  'gesso.assurance.rule ['check-rule!]
                  'gesso.assurance.rule-type ['check-rule-type!]}]
     (doseq [[n names] targets name names]

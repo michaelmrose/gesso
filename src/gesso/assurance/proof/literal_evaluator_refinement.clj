@@ -22,10 +22,10 @@
                 :sha256 "6c7bb9a129409960faa7c74c2ddecab5d8904d8c9da4507a0cfd87354aebe455"}
    :independent {:path "gesso/assurance/proof/typed_presence_semantics.clj"
                  :namespace 'gesso.assurance.proof.typed-presence-semantics :interpreter 'interpretation!
-                 :sha256 "8c8380d2fb359c828b4d3238cf8759ca5b040f22339929195ecde73c964e1428"}
+                 :sha256 "b986f06356d6b77902e9d9be911e73d10e29a028eafb3a69caa630f63a76139d"}
    :observation {:path "gesso/assurance/proof/typed_value_semantics.clj"
                  :namespace 'gesso.assurance.proof.typed-value-semantics
-                 :sha256 "70cdf9de02d52b9d1287462decc606ea811cb3f007054c0b829a209c5c84728d"}
+                 :sha256 "45da686d17e60ea9b8069c721e0e5a8b4ae82afe7bbfa33735a9acd1d558e4e8"}
    :production-syntax {:path "gesso/assurance/rule.clj" :namespace 'gesso.assurance.rule
                        :sha256 "51f4a99ed469f46a5523a17bc0380c81ff0c9218caf1514ca8b9a8a462232738"}
    :production-typing {:path "gesso/assurance/rule_type.clj" :namespace 'gesso.assurance.rule-type
@@ -182,18 +182,33 @@
                               (reject! :ill-typed-present-value [:state id]
                                        {:reader id :declared-type (:type descriptor) :actual-kind kind}))
                             {:presence :present :kind kind :value value}))}]
-    'observe-state! ['[reader-types state] 1
+    'state-observation! ['[reader-types state] 1
                      {[0 0] 'let
                       [0 1] '[types (types! reader-types) _ (exact-plain-map! state [:state])
                               provided (set (keys state)) unexpected (set/difference provided (set (keys types)))]
                       [0 2] '(when (seq unexpected) (reject! :undeclared-readers [:state] {:unexpected unexpected}))
                       [0 3 0] 'let
                       [0 3 1] '[fields (into {} (map (fn [[id descriptor]] [id (observation id descriptor state)])) types)]
-                      [0 3 2 :fields] 'fields}]}
+                      [0 3 2 :fields] 'fields}]
+    'observe-state! ['[reader-types state] 1
+                     {[0] '(state-observation! reader-types state)}]
+    'require-original-observation! ['[reader-types state observed] 1
+                     {[0 0] 'let
+                      [0 1] '[expected (state-observation! reader-types state)]
+                      [0 2] '(when-not (and (plain-map? observed) (nil? (meta observed))
+                                         (plain-map? (:fields observed)) (nil? (meta (:fields observed)))
+                                         (every? (fn [field] (and (plain-map? field) (nil? (meta field))))
+                                                 (vals (:fields observed)))
+                                         (every? (fn [readers] (and (plain-set? readers) (nil? (meta readers))))
+                                                 [(:present-readers observed) (:absent-readers observed)])
+                                         (= expected observed))
+                               (reject! :observation-source-mismatch [:observation] {}))
+                      [0 3] 'observed}]}
    :independent
    {'evaluate-expression! ['[expression reader-types state] 1
                            {[0 0] 'let
-                            [0 1] '[observed (values/observe-state! reader-types state)
+                            [0 1] '[observed (values/require-original-observation!
+                                      reader-types state (values/observe-state! reader-types state))
                                     used (atom #{}) budget (atom 0)
                                     checked-type (type-expression! expression reader-types {:present #{} :nonnull #{}}
                                                                    [:expression] 0 budget used)

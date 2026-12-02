@@ -161,14 +161,7 @@
                   :actual-kind kind}))
       {:presence :present :kind kind :value value})))
 
-(defn observe-state!
-  "Interpret an exact, well-typed partial reader map. Every declared reader
-   receives one explicit observation. A present false is not absence; a present
-   nil is not absence. Unknown readers, missing required readers, metadata,
-   executable values, and non-enum membership fail closed.
-
-   This is a semantic *snapshot description*, not a claim that the snapshot
-   came from an authoritative source."
+(defn- state-observation!
   [reader-types state]
   (let [types (types! reader-types)
         _ (exact-plain-map! state [:state])
@@ -195,11 +188,40 @@
        :jvm-cljs-equivalence :not-established
        :authority :none})))
 
+(defn observe-state!
+  "Interpret an exact, well-typed partial reader map. Every declared reader
+   receives one explicit observation. A present false is not absence; a present
+   nil is not absence. Unknown readers, missing required readers, metadata,
+   executable values, and non-enum membership fail closed.
+
+   This is a semantic *snapshot description*, not a claim that the snapshot
+   came from an authoritative source."
+  [reader-types state]
+  (state-observation! reader-types state))
+
+(defn require-original-observation!
+  "Require the complete typed observation of the original state and reader
+   declarations. Reuse the closed value semantics, not a substituted public
+   observer or a subset of its report. This checks correspondence to supplied
+   values, not authenticated state provenance."
+  [reader-types state observed]
+  (let [expected (state-observation! reader-types state)]
+    (when-not (and (plain-map? observed) (nil? (meta observed))
+                   (plain-map? (:fields observed)) (nil? (meta (:fields observed)))
+                   (every? (fn [field] (and (plain-map? field) (nil? (meta field))))
+                           (vals (:fields observed)))
+                   (every? (fn [readers] (and (plain-set? readers) (nil? (meta readers))))
+                           [(:present-readers observed) (:absent-readers observed)])
+                   (= expected observed))
+      (reject! :observation-source-mismatch [:observation] {}))
+    observed))
+
 (defn observe-field!
   "Interpret one declared reader in a fully checked partial map. Never
    bypass validation of other declared readers or the closed state footprint."
   [reader-types state reader-id]
-  (let [report (observe-state! reader-types state)]
+  (let [report (require-original-observation!
+                reader-types state (observe-state! reader-types state))]
     (when-not (contains? (:fields report) reader-id)
       (reject! :unknown-reader [:reader-id] {:reader reader-id}))
     (get (:fields report) reader-id)))

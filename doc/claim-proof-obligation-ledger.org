@@ -18701,3 +18701,49 @@ universal provider refinement. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next: independently census remaining observer use
 sites and their evidence consumption, including typed value/presence reports;
 check reviewed-source dependencies when changing reviewed code.
+
+* v3153 — retain original typed-state observations
+
+Continue O packet 01. Require the original complete typed-state report at
+field, presence and comparison consumers. Reuse the closed value
+interpreter to reconstruct the expected report independently of the
+public observer; check original values, exact fields, presence partitions,
+classification and plain metadata-free report containers. Retain absent,
+present nil, false and true as distinct cases. Do not infer authenticated
+provenance or independent soundness of the interpreter. No new source
+language or parallel application semantics.
+
+Baseline isolated fault injection reproduced ten accepted malformed
+reports at the presence and comparison consumers, including two changed
+false results becoming true. The new regression refuses seven mutations
+at each of the three consumers and checks ordinary presence semantics.
+Update the reviewed literal-evaluator source digests and handoff clauses
+together; recomputed source fingerprints alone cannot authorize either
+bypass of the observation handoff or removal of the equality check.
+An adjacent executor regression observed the new earlier explicit
+observation-source-mismatch refusal. Confirmed zero callbacks and zero
+submissions, and extended the specific accepted diagnostic set without
+weakening those controls.
+
+The supplied v3134 archive was reconstructed using the 18-commit GitHub
+comparison. Verified the complete v3152 src and test tree identities,
+7eab0adf42ab70b4a75629472d80f0e85811f191 and
+8c47c1b65ba7e5e417691861b4c186108684f239, plus all other non-doc
+top-level entries against remote parent tree
+509f1684ed621c735e2acc97560098924812d868. The two newer documentation
+files were retained from the exact remote parent rather than rebuilt
+locally; this ledger entry is appended to that parent blob. All seven
+published code/test blobs must match the tested local bytes.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary dev/test offline classpath:
+proof.typed-value-observation-test, proof.typed-presence-semantics-test,
+proof.typed-comparison-semantics-test, proof.literal-evaluator-refinement-test,
+proof.typed-rule-admission-correspondence-test, proof.literal-partition-coverage-test,
+proof.independent-transition-semantics-test, proof.initial-state-coverage-soundness-test
+and proof.executor-typed-input-binding-test. Final combined run:
+199 tests / 18180 assertions, zero failures/errors, exit 0. No fresh
+browser, managed execution, whole-suite or independent theorem
+qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. Next: inspect other typed-state observation consumers, especially
+captured validators whose return is discarded, and retain the exact
+original observations at the consuming boundaries.

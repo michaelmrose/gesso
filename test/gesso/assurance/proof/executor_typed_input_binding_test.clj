@@ -467,7 +467,8 @@
                   typed/observe-state! (fn [& _] {:forged :accept})]
       ;; A source-recheck may reject the substitution even earlier than the
       ;; controlled boundary. Both fail before callbacks or submission.
-      (is (#{:substituted-typed-input-interpreter :read-absent-reader}
+      (is (#{:substituted-typed-input-interpreter :read-absent-reader
+             :observation-source-mismatch}
            (outcome #(controlled/run-controlled-typed-submit!
                      src {:app/actor :user/a}))))
       (is (= 0 @calls))
