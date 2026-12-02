@@ -87,6 +87,16 @@
              :response-body body :replaced-current? true}
             current))))
 
+(defn race-posts-match?
+  "Require one outgoing Claim and one response per initiating page, with
+   the same command identities as the ordered physical race."
+  [commands posts]
+  (and (vector? commands) (= 2 (count commands))
+       (= (into {} (map (fn [helper command]
+                          [helper {:posts [command] :responses 1}])
+                        ["helper-1" "helper-2"] commands))
+          posts)))
+
 (defn matches? [binding facts]
   (try
     (let [{:keys [startup matrix race reader]} facts
@@ -98,7 +108,8 @@
           carried (progression-http/decode-request-progression header)]
       (and (= #{:startup :matrix :race :reader} (set (keys facts)))
            (startup/matches? binding startup)
-           (= {:completed boundaries :first-missing-observation nil} matrix)
+           (= {:completed boundaries :first-missing-observation nil} (dissoc matrix :race-posts))
+           (race-posts-match? (:commands race) (:race-posts matrix))
            (command/browser-race-matches? binding race)
            (= #{:notices :header :requests-before :requests-after :responses-after
                 :method :status :before :after :stable-root? :stable-refresh? :replaced-target? :wrong-target :continuity

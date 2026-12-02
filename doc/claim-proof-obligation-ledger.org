@@ -21276,3 +21276,30 @@ recorded at v3213 and awaits review and kernel regression execution.
 Ten revision slots consumed, not ten percent of requirements discharged.
 Continue independent installed behavior and enforcement work; exercise
 real native release input as soon as available.
+
+* v3217 — correlate competing Claim page requests
+
+The installed two-helper race already correlates the durable accepted
+and refused records, the failed stale transaction and the single primary
+assignment with the initiating command and execution identities. Count
+outgoing Claim POSTs independently of response events in each browser
+page. Require one POST and response per helper, with exact identities,
+operation and arguments matching the ordered physical race. Keep the
+listeners through the reader refresh sequence and recheck the counts.
+The selected matrix comparison now requires these page-specific facts;
+missing, duplicate and crossed-page observations cannot inherit a match.
+
+Java 25.0.2, Pacific TZ, direct ordinary dev/test classpath:
+claim-browser-observation-test passed 9 tests / 225 assertions, zero
+failures/errors, exit 0. Installed Biff/XTDB HTTP race is real; the
+page-specific request records in the collector controls are synthetic.
+Direct Chromium matrix using the existing v3211 advanced artifact and
+receipt launched but refused the first helper navigation with
+ERR_BLOCKED_BY_ADMINISTRATOR (1 test / 118 assertions, 117 passes, one
+error, exit 1). No browser Claim POST or adoption was observed. Exact
+executable candidate tree ef2ec5d788d4cd532b0e40079bf5a57f8204b32a
+before this ledger addition. Packet 12/17/27 and P08 remain open;
+no native managed evidence, new O packet or C-family discharge. 32 O+Q
+packets, five isolation premises and 39 general CLM-R2 conditions
+remain open. Continue unresolved-command reload work independently of
+the blocked browser navigation.

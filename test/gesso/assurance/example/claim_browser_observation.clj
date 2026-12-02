@@ -36,11 +36,35 @@
                             (swap! responses conj response)))))
     responses))
 
+(defn- request-command [^Request request]
+  (let [encoded (get (codec/form-decode (.postData request)) transport/command-parameter)]
+    (protocol/wire->command (edn/read-string encoded))))
+
+(defn- capture-race! [^Page page base]
+  (let [posts (atom [])
+        responses (capture-claim! page base)]
+    (.onRequest page (reify Consumer
+                       (accept [_ request]
+                         (when (and (= (str base "/operations/request/claim") (.url ^Request request))
+                                    (= "POST" (.method ^Request request)))
+                           (swap! posts conj request)))))
+    {:posts posts :responses responses}))
+
+(defn- command-identity [command]
+  (select-keys command [:command-id :execution-id :operation :arguments]))
+
+(defn- check-race-posts! [captures results]
+  (let [facts (into {} (map (fn [helper {:keys [posts responses]}]
+                              [helper {:posts (mapv (comp command-identity request-command) @posts)
+                                       :responses (count @responses)}])
+                            ["helper-1" "helper-2"] captures))]
+    (is (matrix-observation/race-posts-match? (mapv (comp command-identity :command) results) facts))
+    facts))
+
 (defn- finish-claim! [^Page page responses expected-action expected-resolution]
     (.waitForCondition page (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @responses)))))
     (let [^Response response (first @responses)
-          encoded (get (codec/form-decode (.postData (.request response))) transport/command-parameter)
-          command (protocol/wire->command (edn/read-string encoded))
+          command (request-command (.request response))
           marker (xml/parse (ByteArrayInputStream. (.getBytes (.text response) StandardCharsets/UTF_8)))
           settled (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))]
       (is (= 200 (.status response)))
@@ -361,13 +385,15 @@
         (fn [^Page a]
           (observe-page! harness base bytes expected-action "helper-2" true
             (fn [^Page b]
-              (let [ra (capture-claim! a base) rb (capture-claim! b base)]
+              (let [ra (capture-race! a base) rb (capture-race! b base)]
                 ;; Both pages are live before either command. The server
                 ;; barrier holds the stale preparation until the winner commits.
                 (.click (.locator b "#claim-request"))
                 (.click (.locator a "#claim-request"))
-                [(finish-claim! a ra expected-action :confirmed)
-                 (finish-claim! b rb expected-action :rejected)])))))
+                (let [results [(finish-claim! a (:responses ra) expected-action :confirmed)
+                               (finish-claim! b (:responses rb) expected-action :rejected)]]
+                  (check-race-posts! [ra rb] results)
+                  results))))))
       (finally (chromium/stop! harness)))))
 
 (defn- local-snapshot [^Page reader]
@@ -656,7 +682,7 @@
             (fn [^Page b]
               (observe-page! harness base bytes expected-action "reader" false
                 (fn [^Page reader]
-                  (let [ra (capture-claim! a base) rb (capture-claim! b base)
+                  (let [ra (capture-race! a base) rb (capture-race! b base)
                         reader-observations (observe-reader! reader base)]
                     (stage! :three-subscriptions
                       (fn [] (.waitForCondition reader
@@ -665,11 +691,18 @@
                                     (fn []
                                       (.click (.locator b "#claim-request"))
                                       (.click (.locator a "#claim-request"))
-                                      [(finish-claim! a ra expected-action :confirmed)
-                                       (finish-claim! b rb expected-action :rejected)]))]
+                                      (let [results [(finish-claim! a (:responses ra) expected-action :confirmed)
+                                                     (finish-claim! b (:responses rb) expected-action :rejected)]]
+                                        (check-race-posts! [ra rb] results)
+                                        results)))]
                       (stage! :worker-acknowledgment
                         (fn [] (is (pos? (:total-dispatch-accepted (await-worker-ack!))))))
                       (refresh-reader! reader reader-observations)
+                      ;; Keep capturing until the reader sequence finishes,
+                      ;; so later duplicate posts cannot inherit the race.
+                      (let [posts (check-race-posts! [ra rb] results)]
+                        (when *matrix-observations*
+                          (swap! *matrix-observations* assoc :race-posts posts)))
                       results))))))))
       (finally (chromium/stop! harness)))))
 

@@ -135,7 +135,11 @@
                                      :after-swaps 0 :terminal-events 1 :continuity-counts [0 0]}
                            :current (assoc (swap second-state 5) :response-body body :replaced-current? true)})
             facts {:startup {:receipt receipt :counts @counts :events @events}
-                   :matrix {:completed boundaries :first-missing-observation nil}
+                   :matrix {:completed boundaries :first-missing-observation nil
+                            ;; Synthetic page-specific network observations,
+                            ;; not acquired from Chromium in this JVM test.
+                            :race-posts {"helper-1" {:posts [(first (:commands @race))] :responses 1}
+                                         "helper-2" {:posts [(second (:commands @race))] :responses 1}}}
                    :race @race :reader reader}
             job-id :claim-job/browser-matrix root "/checkout/gesso"
             r (run/bind-run! (selection/freeze! {:profile-id profile/profile-id
@@ -192,6 +196,11 @@
         (is (= [:failed :failed :failed] (statuses rows 1)))
         (doseq [f [#(update-in % [:matrix :completed] pop)
                    #(assoc-in % [:matrix :first-missing-observation] :reader-refresh-adopted)
+                   #(update-in % [:matrix] dissoc :race-posts)
+                   #(assoc-in % [:matrix :race-posts "helper-1" :posts] [])
+                   #(update-in % [:matrix :race-posts "helper-2" :posts] (fn [posts] (into posts posts)))
+                   #(assoc-in % [:matrix :race-posts "helper-1" :posts] (get-in % [:matrix :race-posts "helper-2" :posts]))
+                   #(assoc-in % [:matrix :race-posts "helper-2" :responses] 2)
                    #(assoc-in % [:startup :counts :fail] 1)
                    #(assoc-in % [:startup :receipt :stamp] {})
                    #(assoc-in % [:race :source-fingerprint] "stale")
