@@ -8,6 +8,47 @@ import tempfile
 import time
 
 
+# Dedicated experimental service identity, distinct from both launcher and
+# adverse observer. The namespace maps the same non-root numeric identity.
+SERVICE_ID = 65533
+SERVICE_COMMAND = ["setpriv", "--reuid", str(SERVICE_ID), "--regid",
+                   str(SERVICE_ID), "--clear-groups"]
+DROP_PRIVILEGES = ["setpriv", "--bounding-set=-all", "--inh-caps=-all",
+                   "--ambient-caps=-all", "--no-new-privs"]
+
+
+def require_service_process(process):
+    if process.poll() is not None:
+        raise RuntimeError("Service process not live")
+    status = dict(line.split(":", 1) for line in
+                  pathlib.Path(f"/proc/{process.pid}/status").read_text().splitlines()
+                  if ":" in line)
+    if (status["Uid"].split() != [str(SERVICE_ID)] * 4
+            or status["Gid"].split() != [str(SERVICE_ID)] * 4
+            or status["Groups"].split() or status["NoNewPrivs"].strip() != "1"
+            or any(int(status[key], 16) for key in
+                   ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"))):
+        raise RuntimeError("Service identity or capability confinement not established")
+
+
+def service_namespace(process):
+    # Access to another UID's namespace handle can be denied even to the
+    # launcher when it lacks CAP_SYS_PTRACE. Use the dedicated service UID.
+    return subprocess.check_output(
+        [*SERVICE_COMMAND, "readlink", f"/proc/{process.pid}/ns/net"],
+        text=True, timeout=5).strip()
+
+
+def require_private_owner(path, directory=False):
+    info = path.lstat()
+    if (info.st_uid != SERVICE_ID or info.st_gid != SERVICE_ID
+            or (not stat.S_ISDIR(info.st_mode) if directory else
+                not stat.S_ISREG(info.st_mode))
+            or (stat.S_IMODE(info.st_mode) != 0o700 if directory else
+                bool(stat.S_IMODE(info.st_mode) & 0o077))):
+        raise RuntimeError(f"Unexpected service ownership/mode: {path}")
+
+
 # Run in a separate interpreter after dropping every capability and group.
 OBSERVER = '''
 import errno
@@ -82,21 +123,16 @@ def persistent_file(directory):
 
 
 def observe_custody(root, child, ingress):
-    """Require a root-owned private tree and adverse observations by another UID."""
+    """Require a service-owned private tree and adverse observations by another UID."""
     if os.geteuid() != 0:
         raise RuntimeError("Custody experiment requires a privileged launcher")
     for directory in (root, root / "log", root / "storage"):
-        info = directory.lstat()
-        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != 0
-                or stat.S_IMODE(info.st_mode) != 0o700):
-            raise RuntimeError(f"Unexpected private directory ownership/mode: {directory}")
-    if child.poll() is not None:
-        raise RuntimeError("Host not live for custody probe")
-    status = pathlib.Path(f"/proc/{child.pid}/status").read_text()
-    if not any(line.split()[1:] == ["0"] * 4 for line in status.splitlines() if line.startswith("Uid:")):
-        raise RuntimeError("Unexpected host process UID")
+        require_private_owner(directory, directory=True)
+    require_service_process(child)
     log_file = persistent_file(root / "log")
     storage_file = persistent_file(root / "storage")
+    for path in (log_file, storage_file):
+        require_private_owner(path)
     with tempfile.TemporaryDirectory(prefix="gesso-custody-control-") as directory:
         control = pathlib.Path(directory) / "control"
         control.write_bytes(b"control")

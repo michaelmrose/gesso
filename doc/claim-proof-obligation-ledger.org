@@ -20094,3 +20094,43 @@ to prior prerequisites. No production host change or new accepted premise.
 All five writer-isolation premises, 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next separate trusted launch/HTTP ingress from a
 least-privilege service identity and bind persistent ownership across starts.
+
+* v3183 — run isolated mapped host without service privileges
+
+Replace the root-owned v3182 service with a distinct experimental UID/GID
+65533, leaving the trusted launcher under its existing privileged identity
+and the adverse observer at UID/GID 65534. Create private service-owned
+root, log and storage directories before acquisition. Establish the network
+namespace with the service identity mapped to itself; retain the setup
+capabilities only through loopback configuration, then drop all capabilities
+and set no-new-privs before executing the JVM with umask 077. Enter the
+namespace for the fixed HTTP relay using the dedicated identity and discard
+all capabilities before socat executes. Observe both live service processes
+via procfs: all four UID/GID fields, empty supplementary groups, five zero
+capability sets and no-new-privs. Observe both network namespace identities
+and the socket owner/group/mode. Check actual selected regular log and
+storage files for the service owner/group and no group/world permissions,
+both during the custody probe and after normal shutdown.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+Python syntax checks and one complete standalone experiment passed, exit 0.
+All seven distinct-UID adverse accesses were denied (signal EPERM, other six
+EACCES); the existing positive controls, external HTTP, provider refusal,
+relay retirement, unchanged authoritative state/history and shutdown passed.
+Log SHA-256 864870f5e5152211266cb2a6ad711e94f91bff2f09b58b96d490c0a85da3d5d1.
+The first candidate failed when nsenter lost the setup capabilities before
+setpriv could clear the relay bounding set. Retain those capabilities across
+namespace entry only, then require the observed zero sets before accepting
+traffic. That failed run receives no passing credit. Reconstructed the exact
+v3182 parent tree 68a14e8f4a8953f93ace04d948f1ee9b8fba3579 before editing.
+Both changed scripts match the tested local bytes. No Cognitect count claimed.
+
+The service UID is an experiment identity, not a production provisioning
+policy. The relay and JVM deliberately share it, and the trusted launcher
+can still arrange namespace entry. No same-UID exclusion, complete file
+inventory, durable database identity across generations, protection against
+privileged or in-process writers, or production deployment qualification is
+established. No production host change or new accepted premise. All five
+writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
+remain open. Next exercise retained database ownership and initialization
+across independent service startups with adverse identity controls.

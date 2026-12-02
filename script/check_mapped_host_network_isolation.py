@@ -17,7 +17,10 @@ import sys
 import tempfile
 import time
 
-from check_mapped_host_process_custody import observe_custody
+from check_mapped_host_process_custody import (
+    DROP_PRIVILEGES, SERVICE_COMMAND, SERVICE_ID, observe_custody,
+    persistent_file, require_private_owner, require_service_process, service_namespace,
+)
 
 
 class UnixHTTPConnection(http.client.HTTPConnection):
@@ -66,6 +69,8 @@ def stop_relay(relay):
 def run(command):
     if not command:
         raise ValueError("Supply the mapped-host JVM command")
+    if os.geteuid() != 0:
+        raise RuntimeError("Isolation experiment requires a privileged launcher")
     outside = pathlib.Path("/proc/self/ns/net").readlink()
     with tempfile.TemporaryDirectory(prefix="gesso-netns-") as directory:
         root = pathlib.Path(directory)
@@ -73,6 +78,10 @@ def run(command):
         # acquisition rather than relying on its file creation defaults.
         for name in ("log", "storage"):
             (root / name).mkdir(mode=0o700)
+        for path in (root, root / "log", root / "storage"):
+            os.chown(path, SERVICE_ID, SERVICE_ID)
+            path.chmod(0o700)
+            require_private_owner(path, directory=True)
         # A real outside listener holds the same endpoint while XTDB binds it
         # inside the new namespace. Demonstrate routing before closing it.
         with socket.socket() as listener, (root / "child.log").open("w+") as log:
@@ -81,9 +90,10 @@ def run(command):
             listener.settimeout(5)
             port = listener.getsockname()[1]
             child = subprocess.Popen(
-                ["unshare", "--user", "--map-root-user", "--net", "--",
-                 "sh", "-ec", 'ip link set lo up; exec "$@"', "isolation-child",
-                 *command, directory, str(port)], stdout=log, stderr=subprocess.STDOUT)
+                [*SERVICE_COMMAND, "unshare", "--user", "--map-current-user", "--keep-caps",
+                 "--net", "--", "sh", "-ec", 'umask 077; ip link set lo up; exec "$@"',
+                 "isolation-child", *DROP_PRIVILEGES, *command, directory, str(port)],
+                stdout=log, stderr=subprocess.STDOUT)
             relay = None
             try:
                 deadline = time.monotonic() + 90
@@ -95,6 +105,9 @@ def run(command):
                 http_port = int(http_port_text)
                 if not 0 < http_port <= 65535 or http_port == port:
                     raise RuntimeError("Invalid fixed HTTP target")
+                require_service_process(child)
+                if service_namespace(child) != inside:
+                    raise RuntimeError("Host namespace observation mismatch")
                 if str(outside) == inside or not inside.startswith("net:["):
                     raise RuntimeError("No distinct network namespace observed")
                 with socket.create_connection(("127.0.0.1", port), timeout=5) as client:
@@ -112,7 +125,8 @@ def run(command):
                 # destination or a general namespace tunnel.
                 path = root / "http.sock"
                 relay = subprocess.Popen(
-                    ["nsenter", "--target", str(child.pid), "--user", "--net", "--",
+                    [*SERVICE_COMMAND, "nsenter", "--target", str(child.pid), "--user", "--net",
+                     "--preserve-credentials", "--keep-caps", "--", *DROP_PRIVILEGES,
                      "socat", f"UNIX-LISTEN:{path},mode=0600,fork",
                      f"TCP4:127.0.0.1:{http_port}"],
                     stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -121,9 +135,11 @@ def run(command):
                     if relay.poll() is not None or time.monotonic() >= deadline:
                         raise RuntimeError("Fixed HTTP ingress did not become ready")
                     time.sleep(0.05)
-                if path.stat().st_mode & 0o777 != 0o600:
-                    raise RuntimeError("Unexpected HTTP socket permissions")
-                if str(pathlib.Path(f"/proc/{relay.pid}/ns/net").readlink()) != inside:
+                if (path.stat().st_mode & 0o777 != 0o600
+                        or path.stat().st_uid != SERVICE_ID or path.stat().st_gid != SERVICE_ID):
+                    raise RuntimeError("Unexpected HTTP socket ownership or permissions")
+                require_service_process(relay)
+                if service_namespace(relay) != inside:
                     raise RuntimeError("Relay is not in the selected namespace")
                 observe_http(path)
                 require_refused(port)
@@ -145,7 +161,11 @@ def run(command):
                     raise RuntimeError("Mapped host failed its final observation or shutdown")
                 if (root / "passed").read_text() != "mapped-host-state-unchanged":
                     raise RuntimeError("No final mapped-host observation")
-                print("PASS: distinct namespaces, same-port outside control, outside connection refused,"
+                for name in ("log", "storage"):
+                    require_private_owner(root / name, directory=True)
+                    require_private_owner(persistent_file(root / name))
+                print("PASS: non-root capability-free host and relay, retained service-owned files,"
+                      " distinct namespaces, same-port outside control, outside connection refused,"
                       " fixed Unix-socket HTTP ingress and retirement, distinct-UID custody, mapped HTTP/read/history"
                       " unchanged and host stopped")
             finally:
