@@ -218,11 +218,14 @@
               (mapv
                (fn [rule]
                  (let [readers (:readers rule)
-                       result (checked-atom-audit
-                               {:rule rule
-                                :reader-types (select-keys types readers)
-                                :binding-domains (select-keys binding-domains readers)
-                                :max-cases max-cases})]
+                       atom-source {:rule rule
+                                    :reader-types (select-keys types readers)
+                                    :binding-domains (select-keys binding-domains readers)
+                                    :max-cases max-cases}
+                       result (checked-atom-audit atom-source)]
+                   (when (and (= :bounded-agreement (:status result))
+                              (not (atom-oracle/original-agreement? atom-source result)))
+                     (reject! :atom-audit-mismatch [:proposition] {}))
                    {:rule rule :audit result}))
                unique-rules)
               failure (first (filter #(not= :bounded-agreement

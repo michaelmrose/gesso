@@ -472,16 +472,50 @@
       (let [calls (atom 0)
             fault (fn [& args]
                     (let [r (apply evaluate args)]
-                      (if (= 2 (swap! calls inc)) (mutate r) r)))
+                      (if (= 3 (swap! calls inc)) (mutate r) r)))
             r (with-redefs-fn {#'bridge/checked-atom-eval fault
                                #'production/evaluate-rule! fault}
                 #(audit s))]
-        ;; First call is the independent finite audit's production comparison.
+        ;; Initial finite audit and its replay each make one public call.
         ;; Fault only the later valuation used by the connective evaluator.
-        (is (= 2 @calls))
+        (is (= 3 @calls))
         (is (= :invalid-source (:status r)))
         (is (= :invalid-production-report (:reason r)))
         (is (not (contains? r :counterexample)))
         (is (= :none (:authority r)))))
     (is (= :counterexample (:status expected)))
+    (is (= expected (audit s)))))
+
+(deftest positive-atom-audit-requires-original-finite-evidence
+  (let [s (source {score int-type} (gt 7) {score [8]})
+        original oracle/audit-typed-atom!
+        evaluate production/evaluate-rule!
+        expected (audit s)]
+    (doseq [mutate [(constantly {:status :bounded-agreement})
+                    #(assoc % :true-cases 0 :false-cases 1)
+                    #(assoc % :domain-coverage :complete-declared-finite-values)
+                    #(assoc % :transaction-authority :transaction)
+                    #(with-meta % {:forged true})
+                    #(update % :reader-ids with-meta {:forged true})]]
+      (let [fault (fn [src] (mutate (original src)))
+            r (with-redefs-fn {#'bridge/checked-atom-audit fault
+                               #'oracle/audit-typed-atom! fault}
+                #(audit s))]
+        (is (= :invalid-source (:status r)))
+        (is (= :atom-audit-mismatch (:reason r)))
+        (is (not (contains? r :true-cases)))))
+    ;; Fabricate agreement by suppressing the real divergence. A replay of
+    ;; the original finite comparison must still observe the disagreement.
+    (let [report (original {:rule (second (gt 7)) :reader-types {score int-type}
+                            :binding-domains {score [8]} :max-cases 128})
+          fake (constantly report)
+          fault (fn [& args] (update (apply evaluate args) :value not))
+          r (with-redefs-fn {#'bridge/checked-atom-audit fake
+                             #'oracle/audit-typed-atom! fake
+                             #'bridge/checked-atom-eval fault
+                             #'production/evaluate-rule! fault}
+              #(audit s))]
+      (is (= :invalid-source (:status r)))
+      (is (= :atom-audit-mismatch (:reason r))))
+    (is (= :bounded-no-counterexample (:status expected)))
     (is (= expected (audit s)))))

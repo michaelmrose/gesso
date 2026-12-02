@@ -357,7 +357,7 @@
    :proof-status :not-proved :admission :not-admitted
    :authority :none})
 
-(defn audit-typed-atom!
+(defn- audit-typed-atom*
   "Independently static-check and interpret an ORIGINAL typed rule over each
    supplied finite binding combination, then compare with rule-eval's actual
    result. No prior check report or certificate is accepted.
@@ -473,3 +473,22 @@
       (if (:typed-atom-oracle/failure (ex-data e))
         (failure-result (ex-data e))
         (throw e)))))
+
+(defn audit-typed-atom!
+  "Cross-check an original typed atom over supplied finite domains."
+  [source]
+  (audit-typed-atom* source))
+
+(defn original-agreement?
+  "Validate a positive finite audit report by replaying the closed audit
+   against the original source and domains, including the production
+   comparison. This is repeatable finite evidence, not authentication of
+   the earlier execution or independent proof of the checker. Negative
+   diagnostics are not qualified by this function."
+  [source report]
+  (and (plain-map? report) (nil? (meta report))
+       (= :bounded-agreement (:status report))
+       (plain-set? (:reader-ids report)) (nil? (meta (:reader-ids report)))
+       (let [expected (audit-typed-atom* source)]
+         (and (= :bounded-agreement (:status expected))
+              (= expected report)))))

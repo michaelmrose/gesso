@@ -47,3 +47,23 @@
     (let [original production/evaluate-rule!]
       (with-redefs [production/evaluate-rule! (fn [& args] (update (apply original args) :value not))]
         (is (= :not-established (:status (audit rule))))))))
+
+(deftest partition-agreement-requires-original-finite-evidence
+  (let [types {:fixture/x {:type :integer}}
+        rule {:readers #{:fixture/x} :expression [:> [:read :fixture/x] [:literal 0]]}
+        original oracle/audit-typed-atom!
+        run #(partition/audit-rule! rule types)
+        expected (run)]
+    (doseq [mutate [#(assoc % :true-cases 3 :false-cases 0)
+                    #(dissoc % :scope)
+                    #(assoc % :authority :transaction)
+                    #(with-meta % {:forged true})
+                    #(update % :reader-ids with-meta {:forged true})]]
+      (let [fault (fn [src] (mutate (original src)))
+            r (with-redefs-fn {#'partition/original-audit fault
+                               #'oracle/audit-typed-atom! fault} run)]
+        (is (= :not-established (:status r)))
+        (is (= :atom-audit-mismatch (:reason r)))
+        (is (not (contains? r :true-cases)))))
+    (is (= :matched (:status expected)))
+    (is (= expected (run)))))

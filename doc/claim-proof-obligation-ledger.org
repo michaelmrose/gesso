@@ -19294,3 +19294,55 @@ All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
 Next: inspect captured typed atom-audit reports at the proposition
 bridge and kernel correspondence consumers; distinguish exact finite
 evidence validation from independent theorem qualification.
+
+* v3167 — validate retained positive atom-audit evidence
+
+Continue O packet 01. Retain the original finite atom source, reader
+types, domains and budget at the proposition bridge and literal
+partition consumer. Replay the closed atom audit, including independent
+typing, interpretation and production comparison, before crediting
+a positive report. Require exact agreement with the metadata-free
+report and plain reader set. Preserve existing captured/public identity
+defenses, genuine divergence and negative diagnostic behavior. Negative
+reports are not independently validated by this revision; no successful
+evidence may be derived from them. Replaying is finite revalidation,
+not authentication of the earlier execution or independent proof of
+oracle soundness.
+
+Two targeted tests on v3166 exercised twelve adverse cases: seven at
+the bridge and five at literal partition. Baseline 2 tests / 39
+assertions, five passing, 34 expected failures, zero errors. The bridge
+accepted a bare positive status, altered counts, coverage, authority
+and metadata; a genuine production divergence could be hidden by
+a fabricated agreement report (the later production-result check
+refused at the wrong boundary). Literal partition accepted incorrect
+truth counts with the correct total, omitted scope, forged authority
+and report or reader-set metadata. All twelve now refuse before
+crediting positive evidence. Restored valid results remain equal.
+Adjust the existing post-audit bridge fault injection to the third
+public evaluation, after initial audit and replay, preserving its
+original intended activation site.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Targeted 2 tests / 39 assertions pass. Completed eight
+namespace regression: proof.typed-proposition-bridge-test,
+proof.typed-atom-oracle-test, proof.literal-partition-test,
+proof.literal-partition-reduction-test,
+proof.literal-partition-substitution-test,
+proof.typed-result-correspondence-test,
+proof.production-result-consumers-test and
+proof.kernel-typed-atom-semantic-correspondence-test:
+103 tests / 4237 assertions, zero failures/errors, exit 0. Kernel
+semantic correspondence is an adjacent regression, not a direct
+consumer of these oracle reports, so its implementation is unchanged.
+Parent executable src/test subtrees matched remote v3166; five
+candidate code/test blob hashes and both executable subtree hashes
+verified against publication. Historical ledger retained from exact
+remote parent. The additional full finite audit for positive reports
+has not been benchmarked. No new physical, browser, managed, whole
+suite or independent theorem qualification. All 32 O+Q packets and
+39 general CLM-R2 conditions remain open. Next: inspect remaining
+typed atom fuzz/mutation report consumers and positive-evidence
+validation contracts; consolidate the source/use-site census and
+identify outstanding packet 01 boundaries rather than treating
+finite replay as universal proof.

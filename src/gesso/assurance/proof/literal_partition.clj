@@ -88,19 +88,17 @@
         (let [domains (into {} (map (fn [[field constants]]
                                      [field (representatives (types field) constants)])) literals)
               cases (reduce *' 1 (map count (vals domains)))
-              result (original-audit {:rule rule :reader-types types :binding-domains domains
-                                      :max-cases max-cases})]
-          (if (and (= :bounded-agreement (:status result))
-                   (= oracle/report-type (:type result))
-                   (= oracle/oracle-version (:version result))
-                   (= (:readers rule) (:reader-ids result))
-                   (= cases (:cases-planned result) (:cases-checked result))
-                   (= cases (+ (:true-cases result) (:false-cases result))))
+              source {:rule rule :reader-types types :binding-domains domains
+                      :max-cases max-cases}
+              result (original-audit source)]
+          (if (oracle/original-agreement? source result)
             (assoc base :status :matched :rule rule :reader-types types
                    :comparison-literals literals :representative-domains domains
                    :cases-checked cases :true-cases (:true-cases result) :false-cases (:false-cases result)
                    :executable-partition-invariance :not-established)
-            (assoc base :status :not-established :reason (:reason result)
+            (assoc base :status :not-established
+                   :reason (if (= :bounded-agreement (:status result))
+                             :atom-audit-mismatch (:reason result))
                    :oracle-status (:status result)))))
       (catch clojure.lang.ExceptionInfo e
         (if (::unsupported (ex-data e))
