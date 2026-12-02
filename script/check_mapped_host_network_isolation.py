@@ -18,7 +18,7 @@ import sys
 import tempfile
 import time
 
-from exec_mapped_host import SELECTED_ENV, provision_launch
+from exec_mapped_host import SELECTED_ENV, provision_launch, selected_java_classpath
 
 from check_mapped_host_process_custody import (
     DROP_PRIVILEGES, SERVICE_COMMAND, SERVICE_ID, observe_custody,
@@ -90,7 +90,8 @@ def protected_directory():
 
 
 def run_generation(launch, root, mode, identity):
-    command, executable_hash = launch
+    command, launch_hash = launch
+    selected_java_classpath(command)
     outside = pathlib.Path("/proc/self/ns/net").readlink()
     directory = str(root)
     # Provision once in the trusted launcher. Every generation receives the
@@ -132,7 +133,7 @@ def run_generation(launch, root, mode, identity):
         launch_command = ([sys.executable, "-I", "-S",
                            str(pathlib.Path(__file__).with_name("exec_mapped_host.py").resolve()),
                            *map(str, (null_info.st_dev, null_info.st_ino,
-                                      output_info.st_dev, output_info.st_ino)), executable_hash, *command]
+                                      output_info.st_dev, output_info.st_ino)), launch_hash, str(len(command)), *command]
                           if guarded else command)
         # A root-owned 0600 regular file outside the private service tree.
         # The service cannot acquire it by pathname; only the adverse

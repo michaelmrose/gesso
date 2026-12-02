@@ -8,6 +8,7 @@ checks its own post-exec descriptor inventory.
 import errno
 import fcntl
 import hashlib
+import json
 import os
 from pathlib import Path
 import stat
@@ -28,11 +29,67 @@ def executable_digest(path):
         return hashlib.file_digest(executable, "sha256").hexdigest()
 
 
+def classpath_inventory(classpath):
+    """Inventory explicit files and directory trees; no implicit path expansion."""
+    for entry in classpath.split(os.pathsep):
+        path = Path(entry)
+        if not path.is_absolute() or str(path.resolve(strict=True)) != entry:
+            raise ValueError("absolute canonical classpath entry required")
+        if path.is_file():
+            yield (entry, "file", executable_digest(path))
+        elif path.is_dir():
+            yield (entry, "directory")
+            for root, directories, files in os.walk(path, onerror=lambda exc: (_ for _ in ()).throw(exc)):
+                directories.sort()
+                files.sort()
+                for name in directories + files:
+                    child = Path(root) / name
+                    kind = child.lstat().st_mode
+                    if stat.S_ISDIR(kind):
+                        yield (str(child.relative_to(path)), "directory")
+                    elif stat.S_ISREG(kind):
+                        yield (str(child.relative_to(path)), "file", executable_digest(child))
+                    else:
+                        raise ValueError("unsupported classpath tree entry")
+        else:
+            raise ValueError("unsupported classpath entry")
+
+
+MAPPED_MAIN = ["clojure.main", "-m", "gesso.assurance.reference-mapped-host-network-isolation"]
+
+
+def selected_java_classpath(command):
+    if (Path(command[0]).name != "java" or command[-3:] != MAPPED_MAIN
+            or command.count("-cp") != 1 or command[-5] != "-cp"):
+        raise ValueError("direct selected Java command required")
+    # Only JVM options before the explicit classpath; no argfiles, agents,
+    # alternate classpath/launch modes or other unreviewed options.
+    allowed = {"-Xss2m", "--add-opens=java.base/java.nio=ALL-UNNAMED",
+               "--enable-native-access=ALL-UNNAMED",
+               "-Dio.netty.tryReflectionSetAccessible=true", "-Dio.netty.noUnsafe=false"}
+    options = command[1:-5]
+    if len(options) != len(set(options)) or set(options) - allowed:
+        raise ValueError("unselected JVM option")
+    return command[-4]
+
+
+def launch_digest(command):
+    digest = hashlib.sha256()
+    def record(value):
+        digest.update(json.dumps(value, ensure_ascii=True, separators=(",", ":")).encode("ascii") + b"\n")
+    record(("gesso-selected-launch-v2", command, executable_digest(command[0])))
+    if Path(command[0]).name == "java":
+        for item in classpath_inventory(selected_java_classpath(command)):
+            record(item)
+    return digest.hexdigest()
+
+
 def provision_launch(command):
     if not command or not Path(command[0]).is_absolute():
         raise ValueError("absolute executable required")
     path = str(Path(command[0]).resolve(strict=True))
-    return [path, *command[1:]], executable_digest(path)
+    selected = [path, *command[1:]]
+    return selected, launch_digest(selected)
 
 
 def require_clean_launch(stdin_identity, output_identity):
@@ -65,17 +122,24 @@ def require_clean_launch(stdin_identity, output_identity):
 
 def main(args):
     try:
-        if len(args) < 6:
+        if len(args) < 7:
             raise ValueError('missing launch arguments')
         stdin_identity = tuple(map(int, args[:2]))
         output_identity = tuple(map(int, args[2:4]))
         require_clean_launch(stdin_identity, output_identity)
-        digest, command = args[4], args[5:]
+        digest, count, command = args[4], int(args[5]), args[6:]
         executable = Path(command[0])
         if not executable.is_absolute() or str(executable.resolve(strict=True)) != command[0]:
             raise ValueError("absolute canonical executable required")
-        if executable_digest(executable) != digest:
-            raise ValueError("executable digest mismatch")
+        if not 1 <= count <= len(command):
+            raise ValueError("invalid selected command length")
+        # The mapped host appends six provisioned generation arguments after
+        # its fixed main. Other direct guard tests have no dynamic suffix.
+        suffix_count = 6 if executable.name == "java" else 0
+        if len(command) != count + suffix_count:
+            raise ValueError("unexpected launch arguments")
+        if launch_digest(command[:count]) != digest:
+            raise ValueError("launch digest mismatch")
         # Rebuild the environment after the provisioning shell, rather than
         # forwarding even its added variables. The trusted immutable path
         # assumption still covers the check-to-exec interval and dependencies.
