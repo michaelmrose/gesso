@@ -21604,3 +21604,28 @@ before ledger addition. Recorded opaque JVM artifact, not a fresh
 browser build. No production source change, general completeness proof,
 new managed/browser qualification or P13/O/C discharge. 32 O+Q packets,
 five isolation premises and 39 general CLM-R2 conditions remain open.
+
+* v3229 — qualify business-rule meaning across rebuild
+
+Strengthen the public Reservation release guard to require one active
+claim. The original zero-claim reserved witness and rendered control
+are valid before the edit. The changed catalog still builds its generic
+abstract assurance graph, but both independent and primary transition
+observations reject the old witness envelope against the fresh source.
+Fresh observations agree that the zero-claim case fails only the guard,
+while the one-claim case remains eligible. The selected Operational
+application refuses preparation, command derivation, the original
+control context and transition screening at its original-rule floor.
+Retain only structurally identical transitive source dependencies:
+reuse the reserve source handle in the newly checked graph, not the
+changed release source or the old whole-application closure. This is
+local structural reuse, not reuse of a physical or proof certificate.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+reservation-rebuild-test, reservation-transition-test and
+reservation-view-test passed 8 tests / 152 assertions, zero failures
+or errors, exit 0. Executable candidate tree
+7e2895cdbcabea81e598e7a13cd0bc7c441903e8 before ledger addition.
+No production source change, physical/browser/managed execution or
+new P01/P13/O/C discharge. 32 O+Q packets, five isolation premises
+and 39 general CLM-R2 conditions remain open.

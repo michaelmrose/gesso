@@ -9,6 +9,9 @@
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.application-dependency :as dependency]
             [gesso.assurance.proof.operation-interface-provenance :as provenance]
+            [gesso.assurance.proof.independent-transition-semantics :as independent]
+            [gesso.assurance.proof.transition :as abstract-transition]
+            [gesso.assurance.transition :as construction]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.ui :as ui]))
 
@@ -109,18 +112,68 @@
         (is (= :matched-abstract-transition (:status (check! fresh reserved))))))))
 
 (deftest changed-business-guard-is-not-the-selected-reservation
-  (let [changed (strengthen-release (pilot/reservation-catalog))
+  (let [catalog (pilot/reservation-catalog)
+        changed (strengthen-release catalog)
         old (rebuild)
         before {:slot/status :reserved :slot/active-claims 0 :slot/audit-tag :audit/original}
         after (assoc before :slot/status :available)
         observed {:slot-id "s1" :state before :csrf "csrf"
                   :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}
                   :permitted-operations #{:slot/release}}
-        context (ui/with-optimistic-operation-capabilities {} (get-in old [:prepared :capabilities]))]
+        context (ui/with-optimistic-operation-capabilities {} (get-in old [:prepared :capabilities]))
+        build (fn [source operation]
+                (construction/build-guarded-replacement!
+                 (:construction (first (filter #(= operation (:id %)) (:operations source))))))
+        old-release (build catalog :slot/release)
+        old-witness (:observation (transition/require-transition! (:graph old) (:closure old)
+                                                                 :slot/release before {} after))
+        old-independent (independent/observe-transition! (:transition old-release) before {} after)]
+    (is (some? (view/operation-control context :slot/release observed)))
+    (is (true? (:matches? old-witness)))
+    (is (true? (:matches? old-independent)))
     (with-redefs [pilot/reservation-catalog (constantly changed)]
       ;; The generic abstract catalog still supports this business change.
       ;; It is not the independently selected Operational application.
-      (let [abstract (pilot/assemble-abstract-assurance!)]
+      (let [abstract (pilot/assemble-abstract-assurance!)
+            fresh-release (build changed :slot/release)
+            declaration (:transition fresh-release)
+            eligible (assoc before :slot/active-claims 1)
+            old-nodes (nodes-by-id (:graph old))
+            new-nodes (nodes-by-id (:graph abstract))
+            lineage (get-in abstract [:provenance :lineage])
+            reserve-id (get-in lineage [:operations :slot/reserve :source-node-id])
+            release-id (get-in lineage [:operations :slot/release :source-node-id])
+            same? (fn same? [id]
+                    (let [a (old-nodes id) b (new-nodes id)]
+                      (and a b (= (dissoc a :subject-handle) (dissoc b :subject-handle))
+                           (every? (comp same? :id) (:depends-on b)))))
+            retained (into #{} (filter same?) (keys new-nodes))
+            reused (update (:graph abstract) :nodes
+                           (fn [nodes] (mapv #(if (retained (:id %)) (old-nodes (:id %)) %) nodes)))
+            closure (dependency/check-application-dependencies! changed reused)]
+        (is (not= (:transition-fingerprint old-release) (:transition-fingerprint fresh-release)))
+        (is (= (build catalog :slot/reserve) (build changed :slot/reserve)))
+        (is (contains? retained reserve-id))
+        (is (not (contains? retained release-id)))
+        (is (identical? (:subject-handle (old-nodes reserve-id))
+                        (:subject-handle ((nodes-by-id reused) reserve-id))))
+        (is (dependency/checked-application-dependencies? closure))
+        (is (= :stale-application-source
+               (:reason (fixture/error-data #(dependency/require-current-application-dependencies!
+                                              (:closure old) changed reused)))))
+        (is (= :observation-source-mismatch
+               (:reason (fixture/error-data #(abstract-transition/require-original-observation!
+                                              (:subject-fingerprint fresh-release)
+                                              (:transition-fingerprint fresh-release)
+                                              before {} after old-witness)))))
+        (is (= :observation-source-mismatch
+               (:reason (fixture/error-data #(independent/require-original-observation!
+                                              declaration before {} after old-independent)))))
+        (doseq [observe! [abstract-transition/observe-transition! independent/observe-transition!]]
+          (is (= {:guard-holds? false :assignments-hold? true :frame-holds? true :matches? false}
+                 (select-keys (observe! declaration before {} after)
+                              [:guard-holds? :assignments-hold? :frame-holds? :matches?])))
+          (is (true? (:matches? (observe! declaration eligible {} after)))))
         (is (dependency/checked-application-dependencies? (:closure abstract)))
         (is (not= (get-in old [:provenance :lineage :catalog-fingerprint])
                   (get-in abstract [:provenance :lineage :catalog-fingerprint])))
