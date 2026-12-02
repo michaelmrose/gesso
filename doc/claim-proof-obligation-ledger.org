@@ -19563,3 +19563,41 @@ open. Next prioritize the remaining public authoring/preflight source
 crosswalk and its existing qualification cases. Retain the distinction
 between a complete selected description and the required actual
 execution and release evidence; do not expand the original O scope.
+
+* v3173 — reconcile public source contexts and rerun Operational diagnostics
+
+Direct O work, documentation/evidence only. Add
+doc/operational-source-crosswalk-v3173.md, linking the existing public
+source, rule, catalog, opaque, operation, route, executor, acquisition,
+rendered-request and protected-effect boundaries to their original
+positive/adverse cases and remaining applicability obligations. Keep
+the v3172 selected 52-entry inventory and original profile scope. Do not
+add another descriptive checker or stronger-profile proof obligations.
+
+Verified the indexed v3172 parent tree and all 3264 paths before and
+after execution; only the local historical ledger differs, with its
+exact remote identity retained in the index. No source/test edits.
+OpenJDK 25.0.2+-void-r1, Pacific TZ, relocated ordinary dev/test
+classpath plus integration source. Ten source-semantic namespaces:
+255 tests / 7116 assertions, zero failures or errors. Seven generic
+construction preflight namespaces: 143 tests / 838 assertions, zero
+failures or errors. Both direct Cognitect invocations exited 0.
+
+The original operational-portable-rule-job also exited 0, compiling
+fresh ClojureScript and running Node v22.16.0. JVM 28 tests / 1338
+assertions; Node 26 tests / 1081 assertions, zero failures or errors.
+All 1012 cases byte-identical across the two hosts. The original
+build-input and generated-artifact checks completed; no managed
+supervisor context was supplied. Total across the four host/run
+summaries: 452 tests / 10373 assertions, zero failures or errors.
+See the crosswalk for exact namespaces and log SHA-256 identities.
+These are fresh direct diagnostics, not correlated managed receipts,
+exact alias resolution, a full suite or universal semantic proof.
+
+Packets 01/03/05/11 receive current diagnostic evidence and an explicit
+crosswalk, not closure. Preserve the full remote historical ledger.
+Next exercise the existing original construction and installed
+acceptance jobs, and prioritize the actual managed, writer isolation,
+browser and enforcing release boundaries rather than adding further
+descriptive identity checks. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open; no new authority or accepted premise.
