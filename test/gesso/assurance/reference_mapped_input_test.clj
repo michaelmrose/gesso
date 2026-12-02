@@ -1,6 +1,7 @@
 (ns gesso.assurance.reference-mapped-input-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-mapped-input :as input]
+            [gesso.assurance.proof.typed-value-semantics :as values]
             [gesso.assurance.reference-mapped-poststate-test :as fixture]
             [gesso.model.command-resolution :as resolution]))
 
@@ -71,3 +72,29 @@
     (is (= :selected-input-valuation-mismatch (:reason (check! (assoc-in args [6 :inputs :example/actor] "helper-b")))))
     (is (= :invalid-source-input-selectors (:reason (check! (assoc-in args [0 :input-derivations :example/claim :example/actor] 7)))))
     (is (= :invalid-input-catalog-selection (:reason (check! (update-in args [0 :inductive-source :catalog :operations] #(conj % (first %)))))))))
+
+(deftest selected-input-derivation-requires-original-observation
+  (let [binding (assoc-in fixture/command-binding [:arguments :quantity] 3)
+        args (example [:argument :quantity] binding 3)
+        original values/observe-state!
+        types (:input-types fixture/source)
+        expected (check! args)]
+    (doseq [mutate [#(assoc-in % [:fields :example/next-count :value] 9)
+                    #(assoc % :authority :transaction)
+                    #(dissoc % :present-readers)
+                    (constantly nil)]]
+      (let [calls (atom 0)
+            fault (fn [t state]
+                    (let [report (original t state)]
+                      ;; Preserve the earlier relation check; alter only the
+                      ;; subsequently derived input observation.
+                      (if (and (= t types) (= 2 (swap! calls inc)))
+                        (mutate report) report)))
+            result (with-redefs [values/observe-state! fault] (check! args))]
+        (is (= 2 @calls))
+        (is (= :unsupported (:status result)))
+        (is (= :observation-source-mismatch (:reason result)))
+        (is (not (contains? result :input-derivation)))
+        (is (= :none (:authority result)))))
+    (is (= :matched (:status expected)))
+    (is (= expected (check! args)))))

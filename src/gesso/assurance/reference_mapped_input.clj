@@ -61,7 +61,9 @@
                                                   (reject! :missing-selected-input-argument))
                                     :state (if (contains? before k) (get before k)
                                                (reject! :missing-selected-input-state)))])) selectors)]
-    (values/observe-state! (:input-types original) inputs)
+    (values/require-original-observation!
+     (:input-types original) inputs
+     (values/observe-state! (:input-types original) inputs))
     inputs))
 
 (defn compare-selected!

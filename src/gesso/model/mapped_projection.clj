@@ -70,7 +70,9 @@
                                     (get row k))
                                   (if (= :nullable-document kind) nil
                                       (reject! :missing-required-document))))])) coordinates)]
-      (values/observe-state! (:state-types original) state)
+      (values/require-original-observation!
+       (:state-types original) state
+       (values/observe-state! (:state-types original) state))
       state)))
 
 (defn check-transition-relation!

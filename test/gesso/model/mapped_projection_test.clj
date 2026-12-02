@@ -5,6 +5,7 @@
             [gesso.model.mapped-projection :as projection]
             [gesso.assurance.proof.transition :as abstract]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
+            [gesso.assurance.proof.typed-value-semantics :as values]
             [gesso.model.mapped-preparation :as preparation]
             [gesso.model.mapped-frame :as frame]
             [gesso.assurance.proof.mapped-prestate-semantics :as prestate]
@@ -1465,3 +1466,26 @@
       (is (= :none (:authority report)))
       (is (false? (:transaction-submitted? report)))
       (is (not (pending? id "c1"))))))
+
+(deftest mapped-state-and-derived-inputs-require-original-observations
+  (let [observe values/observe-state!
+        before (project rows [])
+        original (assoc source :input-types {:input/count {:type :integer}})
+        binding (:gesso.command/binding (record "c1" "p1"))
+        derive #(#'inductive/derive-inputs! original {:input/count [:state :example/count]}
+                                          binding before)
+        reason (fn [f] (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+    (doseq [[field run] [[:example/count #(project rows [])] [:input/count derive]]
+            mutate [#(assoc-in % [:fields field :value] 9)
+                    #(assoc % :authority :transaction)
+                    #(dissoc % :absent-readers)
+                    (constantly nil)]]
+      (with-redefs [values/observe-state! (fn [types state] (mutate (observe types state)))]
+        (is (= :observation-source-mismatch (reason run)))))
+    ;; A valid report of another row must not hide the actual ill-typed value.
+    (let [invalid (assoc-in rows [:requests 0 :item-count] "2")]
+      (with-redefs [values/observe-state! (fn [types state]
+                                          (observe types (assoc state :example/count 2)))]
+        (is (= :ill-typed-present-value (reason #(project invalid []))))))
+    (is (= before (project rows [])))
+    (is (= {:input/count 2} (derive)))))

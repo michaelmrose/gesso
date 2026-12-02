@@ -18825,3 +18825,47 @@ suite or independent theorem qualification. All 32 O+Q packets and
 39 general CLM-R2 conditions remain open. Next: inspect reference
 mapped-input and retained state-observation consumers for discarded
 or insufficiently bound validation reports.
+
+* v3156 — retain mapped projection and derived input observations
+
+Continue O packet 01. At mapped state projection, inductive mapped
+input derivation and the independent reference mapped input derivation,
+require the complete original typed observation before returning the
+valuation. Previously all three consumers discarded the observer result.
+Reuse the closed value validator, preserving genuine input mismatch,
+type rejection and non-authority classifications. Invalid reference
+observations return unsupported without crediting input derivation.
+No new source language or execution authority.
+
+Two targeted tests on v3155 reproduced 13 adverse controls with 21
+expected assertion failures, 12 passing assertions and zero errors.
+Four mutations at each of three boundaries: changed value, forged
+authority, missing presence partition and nil. The reference control
+preserves the first relation observation and alters only the second
+input-domain observation, at independent selector derivation. A further
+control demonstrates an ill-typed mapped integer row passing when the
+observer substitutes a valid integer report. All thirteen now refuse.
+Restored original row projection and input selector results remain equal.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Initial test-runner var selection inadvertently loaded
+unrelated Recife discovery; the direct two-var baseline supersedes it.
+A five-namespace combined run reached all namespaces and exercised
+embedded XTDB but exceeded the container timeout without a summary.
+Final completed direct clojure.test selection: all vars in
+reference-mapped-input-test, reference-mapped-writes-test and
+reference-mapped-poststate-test, plus eleven mapped-projection-test vars
+covering projection, input derivation, preparations, complete frames,
+framed admission/envelope, witness encoding and substituted observation
+controls. 21 tests / 351 assertions, zero failures/errors, exit 0.
+This does not qualify the full mapped-projection or inductive-plan suite.
+
+Parent executable source and test subtrees matched remote v3155.
+Five candidate code/test blobs and both executable subtree hashes
+verified against publication; historical documentation retained from
+the exact remote parent. No fresh browser, managed execution, whole
+suite or independent theorem qualification. All 32 O+Q packets and
+39 general CLM-R2 conditions remain open. Next: validate retained
+reference projection and invariant observations at captured consumers,
+including initial-state coverage, preserving identity defenses and
+genuine mismatch diagnostics.

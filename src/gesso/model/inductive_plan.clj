@@ -351,7 +351,9 @@
                                              :state (if (contains? before k) (get before k)
                                                         (reject! :missing-mapped-input-source [input] {})))]
                                  [input value]))) selectors)]
-    (values/observe-state! (:input-types construction) inputs)
+    (values/require-original-observation!
+     (:input-types construction) inputs
+     (values/observe-state! (:input-types construction) inputs))
     inputs))
 
 (defn- require-derived-inputs! [construction selectors binding before supplied]
