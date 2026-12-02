@@ -20680,3 +20680,46 @@ and runtime boundaries remain explicit. No new accepted premise or release
 qualification. All five writer-isolation premises, 32 O+Q packets and 39
 general CLM-R2 conditions remain open. Next consolidate the trusted launch
 contract, including pre-execution descriptor closure and memory assumptions.
+
+* v3196 — check selected launcher custody before JVM execution
+
+Add a single-threaded pre-exec guard to the selected Linux experiment.
+After namespace provisioning and handshake, require no extra live file
+descriptors and match actual standard input/output identity, type and
+access to the externally provisioned null device and write-only log.
+Refuse before executing the JVM command. Normal fresh, retained and
+incompatible generations traverse the guard; independent provider-negative
+controls deliberately bypass it to preserve the post-exec enforcement tests.
+No production provider gate is weakened or changed.
+
+The guard belongs to trusted launch code, not an attestation service. Its
+interpreter, script, procfs, environment, executable/loader chain and
+provisioning must be trustworthy. The single-threaded check assumes no
+concurrent acquisition. A successful exec replaces the previous address
+space; it does not exclude subsequent mappings, agents, native code,
+shared memory acquisition or other runtime authority. The provider's
+post-exec checks remain necessary and do not prove continuous custody.
+Same-UID and privileged actors, mutable artifacts, and lifecycle custody
+remain separate deployment obligations.
+
+Python direct subprocess tests: 4 tests passed, covering actual target
+execution and refusal for an extra descriptor, wrong input and wrong
+output. Log SHA-256
+0401cc0e6bf08c371002c9b1b98af0fa9e10bba858254275c4906f250e1a481d.
+Python syntax and git diff checks passed.
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+selected launcher-inherited-read-file and launcher-wrong-output modes
+refused before JVM execution, exit 78, with protected file and empty
+provider directories unchanged. Guarded fresh installed host admitted,
+served HTTP, denied seven distinct-UID adverse accesses, and preserved
+state, history and directory identities. Selected experiment exit 0;
+log SHA-256
+97043dbdea81b0866f5c7a7d8e63be3b823db3120538f92134fb7397d90e25a5.
+Exact v3195 parent tree: 5c6122de7d217cfbb3c7580b2eca6210c617c380.
+
+Full expanded experiment, retained/incompatible generations and JVM
+regression suites were not rerun. No new accepted premise or release
+qualification. All five writer-isolation premises, 32 O+Q packets and 39
+general CLM-R2 conditions remain open. Next qualify the selected launch
+artifact and runtime authority contract without treating a startup check
+as a general proof of exclusive writing.

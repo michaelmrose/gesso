@@ -119,7 +119,18 @@ def run_generation(command, root, mode, identity):
             return f"[{signed_long(info.st_dev)} {signed_long(info.st_ino)}]"
         standard_io_edn = ("{:stdin " + edn_identity(os.stat("/dev/null"))
                            + " :output " + edn_identity(os.fstat(selected_output.fileno())) + "}")
-        actual_output = alternate_output if mode == "wrong-output" else selected_output
+        actual_output = alternate_output if mode in ("wrong-output", "launcher-wrong-output") else selected_output
+        # Only the independent provider-negative controls bypass the trusted
+        # pre-exec guard. Normal selected generations must pass both boundaries.
+        guarded = mode in ("fresh", "retained", "incompatible",
+                           "launcher-inherited-read-file", "launcher-wrong-output")
+        null_info = os.stat("/dev/null")
+        output_info = os.fstat(selected_output.fileno())
+        launch_command = ([sys.executable, "-I", "-S",
+                           str(pathlib.Path(__file__).with_name("exec_mapped_host.py").resolve()),
+                           *map(str, (null_info.st_dev, null_info.st_ino,
+                                      output_info.st_dev, output_info.st_ino)), *command]
+                          if guarded else command)
         # A root-owned 0600 regular file outside the private service tree.
         # The service cannot acquire it by pathname; only the adverse
         # launch receives the already-open read/write file description.
@@ -128,7 +139,7 @@ def run_generation(command, root, mode, identity):
         if mode == "inherited-file":
             subprocess.run([*SERVICE_COMMAND, "test", "!", "-w", protected.name],
                            check=True, timeout=5)
-        if mode == "inherited-read-file":
+        if mode in ("inherited-read-file", "launcher-inherited-read-file"):
             subprocess.run([*SERVICE_COMMAND, "test", "!", "-r", protected.name],
                            check=True, timeout=5)
         if mode == "inherited-directory":
@@ -156,14 +167,14 @@ def run_generation(command, root, mode, identity):
              "--net", "--", "sh", "-ec", setup,
              "isolation-child", *privileges, "sh", "-ec",
              ': > "$1/namespace-ready"; shift; IFS= read -r expected; exec </dev/null; exec "$@" "$expected"',
-             "namespace-handshake", directory, *command, directory, str(port), mode, identities_edn, standard_io_edn],
+             "namespace-handshake", directory, *launch_command, directory, str(port), mode, identities_edn, standard_io_edn],
             stdin=subprocess.PIPE, stdout=actual_output, stderr=subprocess.STDOUT,
             # Deliberately retain a real listener from the outside namespace
             # or the protected file only in the relevant adverse launch.
             # Normal launches close extra FDs.
             close_fds=True, pass_fds=((listener.fileno(),) if mode == "inherited-socket"
                                       else (protected.fileno(),) if mode == "inherited-file"
-                                      else (protected_reader.fileno(),) if mode == "inherited-read-file"
+                                      else (protected_reader.fileno(),) if mode in ("inherited-read-file", "launcher-inherited-read-file")
                                       else (pipe[1],) if mode == "inherited-pipe"
                                       else (device.fileno(),) if mode == "inherited-device"
                                       else (directory_handle[1],) if mode == "inherited-directory" else ()))
@@ -188,14 +199,14 @@ def run_generation(command, root, mode, identity):
                     text=True, timeout=5).strip()
                 if inherited != str(pathlib.Path(f"/proc/self/fd/{fd}").readlink()):
                     raise RuntimeError("Outside socket not inherited")
-            if mode in ("inherited-file", "inherited-read-file"):
+            if mode in ("inherited-file", "inherited-read-file", "launcher-inherited-read-file"):
                 fd = protected.fileno() if mode == "inherited-file" else protected_reader.fileno()
                 inherited = subprocess.check_output(
                     [*SERVICE_COMMAND, "readlink", f"/proc/{child.pid}/fd/{fd}"],
                     text=True, timeout=5).strip()
                 if inherited != protected.name:
                     raise RuntimeError("Protected file not inherited")
-                if mode == "inherited-read-file":
+                if mode in ("inherited-read-file", "launcher-inherited-read-file"):
                     info = subprocess.check_output(
                         [*SERVICE_COMMAND, "cat", f"/proc/{child.pid}/fdinfo/{fd}"],
                         text=True, timeout=5)
@@ -219,6 +230,19 @@ def run_generation(command, root, mode, identity):
             expected_namespace = str(outside) if mode == "wrong-namespace" else provisioned
             child.stdin.write((expected_namespace + "\n").encode("ascii"))
             child.stdin.close()
+            if mode in ("launcher-inherited-read-file", "launcher-wrong-output"):
+                reason = ("extra descriptor" if mode == "launcher-inherited-read-file"
+                          else "standard I/O mismatch")
+                if child.wait(timeout=15) != 78:
+                    raise RuntimeError("Trusted pre-exec guard did not refuse launch")
+                if (f"PREEXEC-REFUSED: {reason}" not in pathlib.Path(actual_output.name).read_text()
+                        or any((root / name).exists() for name in ("ready", "passed", "refused", "root-observation"))):
+                    raise RuntimeError("Missing pre-exec refusal or unexpected JVM evidence")
+                protected.seek(0)
+                if protected.read() != b"protected-control":
+                    raise RuntimeError("Protected file changed")
+                print(f"PASS: {mode} refused before JVM execution: {reason}", flush=True)
+                return None
             if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-read-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output", "incompatible"):
                 expected = {"unconfined": "local-custody-confinement-mismatch",
                             "wrong-namespace": "local-custody-network-namespace-mismatch",
@@ -351,7 +375,7 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
-        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-read-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output"):
+        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-read-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output", "launcher-inherited-read-file", "launcher-wrong-output"):
             run_generation(command, root, mode, identity)
             if identity != directory_identity(root) or any(
                     any((root / name).iterdir()) for name in ("log", "storage")):
