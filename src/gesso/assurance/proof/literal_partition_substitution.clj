@@ -78,6 +78,7 @@
                    (instance? Boolean (:value p))
                    (= (:value p) (:value i)))
       (reject! :unqualified-or-disagreeing-evaluators))
+    (presence/require-original-result! (:expression rule) types bindings i)
     (:value p)))
 
 (defn check-substitution!

@@ -58,6 +58,7 @@
                    (instance? Boolean abstract)
                    (= abstract (:value p) (:value i)))
       (reject! :representative-truth-mismatch))
+    (presence/require-original-result! (:expression rule) types bindings i)
     {:bindings bindings :value abstract}))
 
 (defn- cell-product [cells]

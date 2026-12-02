@@ -148,6 +148,16 @@
                                   (throw (ex-info "Independent semantics report did not retain source."
                                                   {:error/type ::independent-source-mismatch
                                                    :witness witness})))
+                                (try
+                                  (independent/require-original-result!
+                                   (:expression declaration) reader-types state value)
+                                  (catch clojure.lang.ExceptionInfo e
+                                    (if (= :expression-result-mismatch (:reason (ex-data e)))
+                                      (throw (ex-info "Independent semantics report did not retain original result."
+                                                      {:error/type ::independent-source-mismatch
+                                                       :reason :expression-result-mismatch
+                                                       :witness witness} e))
+                                      (throw e))))
                                 {:witness witness :state state
                                  :outcome :evaluated :value (:value value)}))))
                         [:all-present :optional-absent :nullable-nil])

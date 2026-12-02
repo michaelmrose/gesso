@@ -19027,3 +19027,44 @@ All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
 Next: inspect remaining literal partition and typed portability/admission
 correspondence consumers, preserving independent evaluation and refusal
 classifications rather than crediting partial report equality.
+
+* v3161 — retain partition and typed correspondence results
+
+Continue O packet 01. Require the complete original independent typed
+expression result before crediting representative truth in literal
+partition reduction and substitution, synthesized witness evaluation in
+typed rule admission correspondence, and independent evaluation in
+typed portability correspondence. Preserve the original production
+versus independent comparison, captured identity defenses and
+existing source-mismatch classifications. Validate portable and
+nonportable witnesses before either calling the portable probe or
+crediting an independent value. No new interpreter or proof authority.
+
+Three new targeted tests on v3160 exercised 23 malformed-result cases
+across these consumers: eight partition controls, five admission
+controls and ten portability controls. Baseline 3 tests / 75 assertions,
+16 passing, 59 expected failures, zero errors. The controls include
+missing paths, forged provenance, metadata, incorrect presence and
+substituted truth values. Malformed independent results previously
+credited partition or synthesized witness evidence, and portable
+cases could reach the portable probe. All controls now refuse without
+crediting such evidence; valid original results remain unchanged.
+The tests preserve captured/public identity when exercising partition
+consumers. Existing truth disagreement checks remain in place.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Completed six-namespace JVM run:
+proof.typed-result-correspondence-test,
+proof.literal-partition-reduction-test,
+proof.literal-partition-substitution-test,
+proof.typed-rule-admission-correspondence-test,
+proof.jvm-cljs-semantics-test and proof.literal-evaluator-refinement-test:
+77 tests / 2305 assertions, zero failures/errors. Local executable
+parent subtrees matched remote v3160; five candidate code/test blobs
+and executable subtree hashes verified against publication. No
+cross-host CLJS, whole-suite, browser, managed execution or independent
+theorem qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next: review remaining production rule
+evaluation report consumers for incomplete original-result validation;
+retain independent comparisons and avoid replacing proofs with
+re-evaluation claims.

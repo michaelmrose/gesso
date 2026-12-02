@@ -171,6 +171,13 @@
                                      (= :not-admitted (:admission ir))
                                      (= :none (:authority ir)))
                         (unexpected! :independent-source-mismatch {}))
+                    _ (try
+                        (independent/require-original-result!
+                         (:expression rule) reader-types bindings ir)
+                        (catch clojure.lang.ExceptionInfo e
+                          (if (= :expression-result-mismatch (:reason (ex-data e)))
+                            (unexpected! :independent-source-mismatch {})
+                            (throw e))))
                     unsafe (unsafe-integer-inputs (:expression rule) bindings)]
                 (if (seq unsafe)
                   (report source :nonportable
