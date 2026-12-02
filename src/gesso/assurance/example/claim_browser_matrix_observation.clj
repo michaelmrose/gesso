@@ -74,6 +74,7 @@
     (and (= #{:refused :current} (set (keys (:obsolete-acquisition reader))))
          (= {:method "GET" :status 200 :response-body body
              :before canonical :after canonical :counts [4 4]
+             :local-before state :local-after state
              :bound-original? true :replacement-before-response? true
              :original-unchanged? true :replacement-unchanged? true
              :stable-root? true :stable-refresh? true

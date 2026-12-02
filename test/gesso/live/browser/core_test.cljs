@@ -2328,6 +2328,106 @@
         (is (nil? (core/active-request runtime root)))
         (is (empty? (get-in (core/state runtime) [:fragments "fragment-1" :queued-requirements])))))))
 
+(deftest explicit-obsolete-target-refusal-preserves-both-advisories-test
+  ;; Exercise the real core/shell/adapter path, with controlled HTMX/DOM
+  ;; objects. A successful transport is not an admitted physical swap.
+  (let [root (make-element {:fragment-id "panel"
+                            :attrs {"hx-trigger" core/refresh-event-name
+                                    "hx-swap" "outerHTML"
+                                    core/acquisition-policy-attribute "explicit-refresh"}})
+        control (make-element {:closest-root root
+                               :attrs {core/refresh-control-attribute "panel"}})
+        closest (.-closest control)
+        _ (aset control "closest" (fn [selector]
+                                    (if (= selector "button[data-gesso-live-refresh]")
+                                      control (closest selector))))
+        doc (make-document [root])
+        htmx (make-htmx)
+        captures (atom 0)
+        runtime (core/create {:document (:document doc) :htmx (:htmx htmx)
+                              :continuity-capture! (fn [_] (swap! captures inc) #js {})
+                              :request-id-fn (id-generator "stale" "current")})
+        a (progression/requirement {:tx-id 1801 :system-time "2026-08-29T05:00:01Z"})
+        b (progression/requirement {:tx-id 1802 :system-time "2026-08-29T05:00:02Z"})
+        original (.-testPrimaryTarget root)
+        current (.-testPrimaryTarget (make-root "panel"))
+        click! (fn [] (let [event (:event (make-event "click" {:target control}))]
+                        (aset event "isTrusted" true)
+                        (core/on-refresh-click! runtime event)))
+        debt #(get-in (core/state runtime) [:fragments "panel"])
+        trigger! #(js-obj "type" core/refresh-event-name "target" root
+                          "detail" (:detail (last @(:calls htmx))))
+        config! (fn [trigger target]
+                  (let [headers #js {}
+                        event (make-event "htmx:configRequest"
+                                          {:elt root :target target
+                                           :extra-detail {:headers headers :triggeringEvent trigger}})]
+                    (core/on-config-request! runtime (:event event))
+                    {:refused? @(:prevented? event)
+                     :requirement (progression.http/decode-request-progression
+                                   (aget headers progression.http/request-header-name))}))
+        bind! (fn [trigger target]
+                (let [xhr (:xhr (make-xhr 200))
+                      detail {:elt root :target target :xhr xhr
+                              :extra-detail {:requestConfig #js {:elt root :triggeringEvent trigger}}}
+                      before (make-event "htmx:beforeRequest" detail)]
+                  (aset xhr "getAllResponseHeaders" (constantly "Content-Type: text/html"))
+                  (core/on-before-request! runtime (:event before))
+                  (is (not @(:prevented? before)))
+                  (core/on-before-send! runtime (:event (make-event "htmx:beforeSend" detail)))
+                  xhr))]
+    (core/notify-fragment! runtime "panel" a)
+    (is (empty? @(:calls htmx)))
+    (click!)
+    (let [trigger-a (trigger!)
+          _ (is (= {:refused? false :requirement a} (config! trigger-a original)))
+          stale (bind! trigger-a original)
+          stale-generation (:request-generation (core/active-request runtime root))]
+      (core/notify-fragment! runtime "panel" b)
+      ;; Headerless lifecycle debt is independent of versioned requirements.
+      (core/notify-fragment! runtime "panel")
+      (click!) ;; Busy click must not grant a successor.
+      (is (= #{b} (:queued-requirements (debt))))
+      (is (= 1 (count @(:calls htmx))))
+      (aset original "parentElement" nil)
+      (aset current "parentElement" root)
+      (aset root "children" #js [current])
+      (aset root "testPrimaryTarget" current)
+      (let [swap (make-event "htmx:beforeSwap" {:elt root :target original :xhr stale :should-swap true})]
+        (core/on-before-swap! runtime (:event swap))
+        (is @(:prevented? swap))
+        (is (false? (aget (:detail swap) "shouldSwap")))
+        (is (zero? @captures)))
+      (after-request! runtime root stale true)
+      (is (nil? (:inflight (debt))))
+      (is (nil? (core/active-request runtime root)))
+      (is (nil? (core/pending-refresh runtime root)))
+      (is (= #{a b} (:queued-requirements (debt))))
+      (is (true? (:queued-advisory? (debt))))
+      (is (empty? (:continuity (core/state runtime))))
+      (is (= 1 (count @(:calls htmx))))
+      (click!)
+      (let [trigger-b (trigger!)
+            _ (is (= {:refused? true :requirement nil} (config! trigger-a current)))
+            _ (is (= {:refused? false :requirement (progression/compose a b)}
+                     (config! trigger-b current)))
+            fresh (bind! trigger-b current)
+            active (core/active-request runtime root)]
+        (is (< stale-generation (:request-generation active)))
+        (is (= #{a b} (:requirements active)))
+        ;; A late terminal observation of the refused request cannot finish
+        ;; the new one or discard either outstanding requirement.
+        (after-request! runtime root stale true)
+        (is (= active (core/active-request runtime root)))
+        (is (not @(:prevented? (before-swap! runtime root fresh))))
+        (is (= 1 @captures))
+        (after-swap! runtime root fresh)
+        (after-request! runtime root fresh true)
+        (is (nil? (core/active-request runtime root)))
+        (is (empty? (:queued-requirements (debt))))
+        (is (false? (:queued-advisory? (debt))))
+        (is (= 2 (count @(:calls htmx))))))))
+
 (deftest managed-request-rejects-foreign-target-before-binding-test
   (let [{:keys [runtime root]} (runtime-fixture "fragment-1")
         {xhr :xhr} (make-xhr 200)

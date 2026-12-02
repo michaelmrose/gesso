@@ -21434,3 +21434,41 @@ outstanding. Executable candidate tree a1a007e75b4b726bc6e0097597dcafa239f48cab
 before this ledger addition. No general continuity proof, native managed
 qualification or new O/C discharge. 32 O+Q packets, five isolation
 premises and 39 general CLM-R2 conditions remain open.
+
+* v3223 — preserve explicit acquisition debt and live replacement state
+
+The selected obsolete-target observer already holds an actual HTTP
+response over target replacement and requires the original target's swap
+refusal and a subsequent current acquisition. Before releasing the held
+response, interact with the replacement and capture its live selection,
+input, focus, selection range and scroll properties. Require exact
+preservation in addition to the existing element identity, markup and
+zero continuity-effect checks. The collector now refuses missing or
+substituted live-state observations.
+
+Exercise the compiled browser Core/Shell/Adapter with controlled host
+objects under explicit Refresh policy: bind an original requirement,
+observe a different requirement and a headerless advisory during the
+outstanding request, replace its target, and refuse the obsolete swap.
+HTTP success retains both requirements and advisory debt without
+permitting a successor. A fresh trusted click authorizes a new generation
+whose HTTP progression header contains both bases; the old trigger and
+late old terminal event cannot consume that generation. Only its admitted
+swap discharges the debt. This is a runtime regression, not a proof of
+general target, generation or permission changes.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath;
+ClojureScript 1.12.145, Node 22.16.0, direct :none compilation:
+core-test passed 80 tests / 1347 assertions, zero failures/errors,
+exit 0. Initial Node launch failed due to absolute output path resolution;
+corrected launch working directory. First actual test run had one failure
+because the new assertion conflated versioned debt with the separate
+headerless advisory flag; explicitly exercised headerless notification
+and reran. claim-browser-observation-test passed 10 tests / 242 assertions,
+zero failures/errors, exit 0. Real installed HTTP fixtures; browser
+live-state comparator controls synthetic. Executable candidate tree
+44b5e35fcbf2d9a4d9ba557f0719e481c624c196 before ledger addition. The
+Node-only test was corrected during the independent JVM invocation.
+No new Chromium observation, native managed qualification or O/C
+discharge. P12 and the browser packets remain open; 32 O+Q packets,
+five isolation premises and 39 general CLM-R2 conditions remain open.

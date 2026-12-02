@@ -130,6 +130,7 @@
             reader (assoc reader :obsolete-acquisition
                           {:refused {:method "GET" :status 200 :response-body body
                                      :before canonical :after canonical :counts [4 4]
+                                     :local-before second-state :local-after second-state
                                      :bound-original? true :replacement-before-response? true
                                      :original-unchanged? true :replacement-unchanged? true
                                      :stable-root? true :stable-refresh? true
@@ -252,6 +253,11 @@
                    #(assoc-in % [:reader :obsolete-acquisition :refused :after-swaps] 1)
                    #(assoc-in % [:reader :obsolete-acquisition :refused :continuity-counts] [1 1])
                    #(assoc-in % [:reader :obsolete-acquisition :refused :response-body] "foreign")
+                   #(update-in % [:reader :obsolete-acquisition :refused] dissoc :local-before)
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :local-after :note] "overwritten")
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :local-after :focus] "foreign")
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :local-after :selection] [0 0 "none"])
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :local-after :scroll] 0)
                    #(assoc-in % [:reader :obsolete-acquisition :current :replaced-current?] false)
                    #(assoc-in % [:reader :obsolete-acquisition :current :counts] [4 4])
                    #(assoc-in % [:reader :obsolete-acquisition :current :stable-root?] false)

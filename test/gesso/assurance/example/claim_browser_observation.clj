@@ -608,33 +608,39 @@
           replacement.parentElement === f.root && replacement.outerHTML === o.originalHTML;
         o.oldHTML = old.outerHTML; o.newHTML = replacement.outerHTML;
       }")
-      (.resume ^Route @held)
-      (chromium/wait-for-js! reader "() => window.claimMatrix.obsolete.terminal === 1")
-      (let [^Response response (nth @responses 3)
-            physical (json/read-str
-                      (chromium/evaluate reader "() => {
-                        const f = window.claimMatrix, o = f.obsolete;
-                        return JSON.stringify({'bound-original?':o.bound,
-                          'replacement-before-response?':o.replacedBeforeResponse,
-                          'original-unchanged?':o.original.isConnected && o.original.outerHTML === o.oldHTML,
-                          'replacement-unchanged?':o.replacement === document.getElementById('request-list-l1') && o.replacement.outerHTML === o.newHTML,
-                          'stable-root?':f.root === document.querySelector('[data-gesso-live-fragment]'),
-                          'stable-refresh?':f.refresh === document.querySelector('button[data-gesso-live-refresh]'),
-                          swap:o.swaps, 'after-swaps':o.afterSwaps, 'terminal-events':o.terminal,
-                          'continuity-counts':[f.captures.length-o.captureStart,f.restores.length-o.restoreStart]});
-                      }") :key-fn keyword)
-            facts (merge physical {:method (.method (.request response)) :status (.status response)
-                                   :response-body (.text response) :before before :after (reader-snapshot reader)
-                                   :counts [(count @requests) (count @responses)]})]
-        (is (= [{:bound-target? true :should-swap false :prevented true}] (:swap facts)))
-        (is (every? true? (map facts [:bound-original? :replacement-before-response?
-                                     :original-unchanged? :replacement-unchanged? :stable-root? :stable-refresh?])))
-        (is (= [4 4] (:counts facts)))
-        (is (= [0 0] (:continuity-counts facts)))
-        (is (= 0 (:after-swaps facts)))
-        (is (= before (:after facts)))
-        (is (= 200 (:status facts)))
-        facts)
+      ;; Edit the replacement while the obsolete response is still held.
+      ;; DOM attributes alone cannot establish preserved live input values,
+      ;; focus, selection range or scroll position.
+      (let [local-before (prepare-local-state! reader true)]
+        (.resume ^Route @held)
+        (chromium/wait-for-js! reader "() => window.claimMatrix.obsolete.terminal === 1")
+        (let [^Response response (nth @responses 3)
+              physical (json/read-str
+                        (chromium/evaluate reader "() => {
+                          const f = window.claimMatrix, o = f.obsolete;
+                          return JSON.stringify({'bound-original?':o.bound,
+                            'replacement-before-response?':o.replacedBeforeResponse,
+                            'original-unchanged?':o.original.isConnected && o.original.outerHTML === o.oldHTML,
+                            'replacement-unchanged?':o.replacement === document.getElementById('request-list-l1') && o.replacement.outerHTML === o.newHTML,
+                            'stable-root?':f.root === document.querySelector('[data-gesso-live-fragment]'),
+                            'stable-refresh?':f.refresh === document.querySelector('button[data-gesso-live-refresh]'),
+                            swap:o.swaps, 'after-swaps':o.afterSwaps, 'terminal-events':o.terminal,
+                            'continuity-counts':[f.captures.length-o.captureStart,f.restores.length-o.restoreStart]});
+                        }") :key-fn keyword)
+              facts (merge physical {:method (.method (.request response)) :status (.status response)
+                                     :response-body (.text response) :before before :after (reader-snapshot reader)
+                                     :local-before local-before :local-after (local-snapshot reader)
+                                     :counts [(count @requests) (count @responses)]})]
+          (is (= [{:bound-target? true :should-swap false :prevented true}] (:swap facts)))
+          (is (every? true? (map facts [:bound-original? :replacement-before-response?
+                                       :original-unchanged? :replacement-unchanged? :stable-root? :stable-refresh?])))
+          (is (= [4 4] (:counts facts)))
+          (is (= [0 0] (:continuity-counts facts)))
+          (is (= 0 (:after-swaps facts)))
+          (is (= before (:after facts)))
+          (is (= local-before (:local-after facts)))
+          (is (= 200 (:status facts)))
+          facts))
       (finally
         (.unroute reader fragment-url handler)
         ;; Remove only the test's obsolete node, after observing refusal.
