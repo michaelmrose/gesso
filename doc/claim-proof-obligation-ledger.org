@@ -19764,3 +19764,88 @@ general CLM-R2 conditions remain open. Next prioritize exact managed
 execution prerequisites and the real clean-build startup/browser
 boundary, retaining the actual toolchain blockers without substituting
 weaker execution or widening the original Profile O.
+
+* v3177 — compile and exercise actual selected Claim startup
+
+Direct Operational qualification; no executable edits. Parent v3176
+5142725ff73d3d08162ad09e3ed086ee3ae28e63, tree
+d1f79f2c39c2b3a9998ede92167a917b45485c27. Rechecked all 3265 indexed
+paths before and after execution. Only the local historical ledger
+differs; its exact remote blob identity is retained in the index.
+No unexpected nonignored untracked files. Preserve the remote ledger.
+
+OpenJDK 25.0.2+-void-r1, Pacific TZ, relocated ordinary :dev:test
+archive classpath plus integration source. The ordinary archive
+classpath file SHA-256 is
+7ba8ad59a4aaa132755d16f2823b0e19644c64a01acceb442f501dc935978afb.
+These are direct diagnostics, not exact per-job alias resolutions.
+Using the ordinary classpath avoids the Recife externs and combined
+dependency-version problem documented at v3176.
+
+Build into a previously empty target/v3177 directory using
+claim-boot/build-browser! with target/v3177/claim.js, advanced
+ClojureScript compilation (Xmx1800m, Xss2m), exit 0.
+Actual generated JavaScript: 611660 bytes, SHA-256
+517b4799525c2c9c7568bf8e66658a35a781e78f6f65003a321b0bd1e7c74cfc.
+Adjacent receipt SHA-256
+516ca88e3d789cb5bd34623eed59fcf16ab04dec019993c34783f4758d3411b9.
+Source-derived :example/claim-browser manifest and required
+:request/claim plan; :browser role, optimistic HTMX transport.
+Build log SHA-256
+6f1a28de6ce567939c512c557a888ce737c63f84866bfcaf076a21d10bc3544a.
+
+Run the original claim-job/startup entry point:
+clojure.main -m gesso.assurance.example.claim-qualification
+target/v3177/claim.js (Xmx1500m, Xss2m and existing native-access
+flags). Exit 0, 1 test / 136 passing assertions, no failures/errors.
+The actual wrong-initializer host returned 503 for the four pretraffic
+probes, refused with :initializer-not-observed, drained its listener,
+closed Live, and stopped its worker. The valid host also fenced the
+four pretraffic probes until checking the correct initializer. After
+activation it served all three assets with HTTP 200; the actual
+runtime's byte digest and size matched the fresh compiled artifact.
+The report says :selected-http-startup :passed,
+:observation-complete? true, :application-qualification :incomplete,
+:authority :none and :certificate :not-issued. Startup log SHA-256
+0016b92c8d26abadb6b11fb1b0149edca20746b1c4833cb9d54cf4be0bb3e002.
+
+Attempt the original claim-job/browser-matrix main with the same
+artifact and mode matrix, GESSO_CHROMIUM=/usr/bin/chromium
+(Chromium 144.0.7559.96). Actual Chromium launch completed, but
+navigation to the installed loopback Claim observer was refused
+with net::ERR_BLOCKED_BY_ADMINISTRATOR. Exit 1; 1 test, 117 passes,
+0 assertion failures, 1 error. Matrix report :completed
+[:chromium-launch], :status :incomplete, :first-missing-observation
+[:page-ready "helper-1"], :control-observations-matched? false.
+Browser log SHA-256
+aa152281b62bb8a856fc8f5f34de7db6097b430da847dd3c295e2a23a5cd00c5.
+No policy bypass, weakened browser gate, or HTTP-only substitution.
+Do not credit the incomplete browser job or count its assertions
+as a successful job.
+
+The original 17-job inventory now has 14 current direct passing
+observations on the unchanged executable subject. Strict browser
+matrix has a current blocked/incomplete attempt; framework browser
+and supplemental Claim browser remain without current completed
+direct observations. Not a managed result or overall percentage of
+Operational completion. Logs and generated artifact identities are
+local observations, not authenticated receipts.
+
+Actual managed execution remains blocked here: overlay filesystem,
+no zfs/zpool, no /dev/zfs, no bwrap executable, and the reconstructed
+index is not an original Git HEAD checkout. The supplied Ygg/Shard
+archive does contain the explicit --assurance-run selection path.
+Use a real clean checkout and native Ygg/Shard on the supported ZFS
+host with the exact resolved aliases; retain the original preflight,
+worker ownership, receipt collection and termination boundaries.
+Do not forge a commit binding, preflight environment or supervisor
+receipt. No managed execution was attempted with these missing
+prerequisites. No exact dependency qualification, physical browser
+adoption, exclusive writer authority or enforcing release follows.
+
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+The next local engineering priority is the original five
+writer-exclusion duties and their supported enforcement/deployment
+contract; the native managed and Chromium lanes require an eligible
+host. Preserve the original Operational profile and do not introduce
+stronger-profile requirements merely to substitute for blocked lanes.
