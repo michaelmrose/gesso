@@ -5,6 +5,7 @@
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.assurance.example.claim-startup-observation :as startup]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.assurance.release.decision :as decision]
             [gesso.choreo.identity :as identity]
@@ -105,7 +106,7 @@
            (= :checked-before-request-admission (:activation served))
            (= [200 200 200] (:http-statuses served))
            (pos-int? (:worker-cycles served))
-           (= artifact (get-in served [:assets "/claim-assets/runtime.js"]))) :passed :incomplete))
+           (startup/served-assets-match? artifact (:assets served))) :passed :incomplete))
 
 (defn- commit-status [source {:keys [command settlement request-before requests assignments commands invocations http-status]}]
   (if (and (= 200 http-status) (= (get-in source [:requirements :claim/operation]) (:operation command))

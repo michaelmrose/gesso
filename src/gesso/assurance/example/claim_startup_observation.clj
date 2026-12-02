@@ -1,12 +1,34 @@
 (ns gesso.assurance.example.claim-startup-observation
   "Shared paired startup observation contract. Historical fixture evidence,
    never installation authority or browser adoption."
-  (:require [gesso.assurance.example.claim-boot :as boot]
+  (:require [clojure.java.io :as io]
+            [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.live.browser.artifact :as artifact]
             [gesso.live.browser.build :as build]
-            [gesso.live.browser.entrypoint :as entrypoint]))
+            [gesso.live.browser.entrypoint :as entrypoint])
+  (:import [java.nio.charset StandardCharsets]
+           [java.security MessageDigest]
+           [java.util HexFormat]))
+
+(defn- resource-descriptor [path]
+  (when-let [resource (io/resource path)]
+    (let [bytes (.getBytes (slurp resource :encoding "UTF-8") StandardCharsets/UTF_8)]
+      {:algorithm :sha-256
+       :digest (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") bytes))
+       :size (alength bytes)})))
+
+(defn served-assets-match?
+  "Compare the exact selected asset inventory with the runtime receipt and
+   current pinned companion resources. Trusted observation, not authentication."
+  [runtime assets]
+  (let [htmx (resource-descriptor "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js")
+        sse (resource-descriptor "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js")]
+    (boolean (and runtime htmx sse
+                  (= {"/claim-assets/runtime.js" runtime
+                      "/claim-assets/htmx.js" htmx
+                      "/claim-assets/sse.js" sse} assets)))))
 
 (defn report [original receipt counts events]
   (let [artifact (:artifact receipt)
@@ -20,8 +42,7 @@
                            [:valid :pre-traffic-check] [:valid :served-assets]]
                           (mapv (juxt :case :boundary) events))
                        (= fingerprint (:source-fingerprint bad) (:source-fingerprint good) (:source-fingerprint served))
-                       (= artifact (:candidate-artifact bad) (:candidate-artifact good)
-                          (get-in served [:assets "/claim-assets/runtime.js"]))
+                       (= artifact (:candidate-artifact bad) (:candidate-artifact good))
                        (= (assoc closed-probe :expected-marker false) (:probe bad))
                        (= (assoc closed-probe :expected-marker true) (:probe good))
                        (= (:expected-source-id bad) (:expected-source-id good) (:actual-source-id good))
@@ -37,8 +58,7 @@
                           (select-keys refused [:reason :ring-status :listener-drained? :live-closed? :worker-status]))
                        (= (get-in original [:requirements :claim/route :path]) (:route served))
                        (= :checked-before-request-admission (:activation served))
-                       (= #{"/claim-assets/runtime.js" "/claim-assets/htmx.js" "/claim-assets/sse.js"}
-                          (set (keys (:assets served)))))
+                       (served-assets-match? artifact (:assets served)))
         passed? (and complete? (= #{:test :pass :fail :error} (set (keys counts)))
                      (pos-int? (:test counts)) (pos-int? (:pass counts))
                      (= 0 (:fail counts) (:error counts)))]

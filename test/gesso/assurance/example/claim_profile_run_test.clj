@@ -402,6 +402,10 @@
                   #(assoc-in % [:events 3 :source-id] "other")
                   #(assoc-in % [:events 3 :http-statuses] [200 403 200])
                   #(assoc-in % [:events 3 :assets "/claim-assets/runtime.js" :digest] (apply str (repeat 64 "0")))
+                  #(assoc-in % [:events 3 :assets "/claim-assets/htmx.js" :digest] (apply str (repeat 64 "0")))
+                  #(update-in % [:events 3 :assets "/claim-assets/sse.js" :size] inc)
+                  #(update-in % [:events 3 :assets] dissoc "/claim-assets/sse.js")
+                  #(assoc-in % [:events 3 :assets "/claim-assets/extra.js"] (get-in % [:receipt :artifact]))
                   #(update-in % [:receipt :artifact :size] inc)
                   #(let [other (update (get-in % [:receipt :artifact]) :size inc)]
                      (-> % (assoc-in [:receipt :artifact] other)

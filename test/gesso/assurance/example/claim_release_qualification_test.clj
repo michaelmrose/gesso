@@ -37,5 +37,17 @@
          (let [reduced (release/evaluate! frozen (update obs :events #(vec (remove (fn [event] (= boundary (:boundary event))) %))))]
            (is (= [:checks-passed-only :checks-passed-only :checks-passed-only :blocked] (phases reduced :valid)))
            (is (= 5 (count (get-in reduced [:cases :valid :required-gates]))))))
+       ;; Keep the real installation observation and counts intact, but
+       ;; substitute each reported HTTP asset independently. No stale
+       ;; companion may advance the selected activation decision.
+       (doseq [asset ["/claim-assets/runtime.js" "/claim-assets/htmx.js" "/claim-assets/sse.js"]]
+         (let [changed (release/evaluate! frozen
+                         (update obs :events #(mapv (fn [event]
+                                                      (if (= [:valid :served-assets] ((juxt :case :boundary) event))
+                                                        (update-in event [:assets asset :size] inc)
+                                                        event)) %)))]
+           (is (= [:checks-passed-only :checks-passed-only :blocked :not-examined]
+                  (phases changed :valid)))
+           (is (= :none (get-in changed [:cases :valid :release-authority])))))
        (let [changed (release/evaluate! frozen (update obs :events #(mapv (fn [event] (cond-> event (= :operation-refusal (:boundary event)) (assoc :calls-after [:forbidden]))) %)))]
          (is (= :blocked (get-in changed [:cases :valid :decisions :completion :status]))))))))

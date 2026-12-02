@@ -21083,3 +21083,27 @@ premises and 39 general CLM-R2 conditions remain open. Native Ygg, browser
 qualification and complete alias resolution were not exercised. Next
 qualify the original source-bound managed execution on the supported
 checkout, preserving the independent release and deployment requirements.
+
+* v3211 — correlate all selected Claim served assets
+
+O build/installation evidence only: compare the exact observed asset map
+with the selected runtime receipt and the pinned HTMX/SSE resource bytes
+(size and SHA-256). Use the same comparison in paired startup and the
+historical activation diagnostic. Refuse substituted, missing and extra
+asset observations; retain the existing physical stale-artifact refusal.
+
+Java 25.0.2, Pacific TZ, direct ordinary dev/test classpath: fresh owned
+advanced Claim build (611660 bytes, SHA-256
+78e9288bdac3f373f28d10f3ff5ed380d4af429e5945732b62f2814211131738),
+then actual paired Biff/XTDB HTTP startup: 1 test / 136 assertions, exit 0.
+Claim profile run and release qualification: 17 tests / 351 assertions,
+zero failures/errors, exit 0. Tested executable tree
+af706e9dc660ef6f855165c1ab1390aad5c516ab before this ledger addition.
+The runtime served exactly the compiled bytes and both companion assets
+matched pinned resources. Mutating their reported identities blocks the
+selected diagnostic. These controls are not a substituted live browser
+response or authenticated worker receipt. Native managed handoff,
+Chromium and exact alias resolution remain unqualified here. No new O
+packet or C-family discharge; 32 O+Q packets, five isolation premises
+and 39 general CLM-R2 conditions remain open. Continue independent
+Operational work while the supported managed run remains outstanding.
