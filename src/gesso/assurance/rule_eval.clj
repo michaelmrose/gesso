@@ -151,7 +151,7 @@
                      (interpret! a bindings (conj at 1)))
       (reject! :unrecognized-interpreter-operator at {:operator op}))))
 
-(defn evaluate-rule!
+(defn- evaluate-rule*
   "Evaluate the Boolean value of a CLOSED, well-typed rule over a declared
    binding snapshot. Rechecks syntax AND types every time; copied check reports
    are not accepted as proof or admission handles.
@@ -180,3 +180,35 @@
      :admission :not-admitted
      :runtime-enforcement :not-established
      :authority :none}))
+
+(defn evaluate-rule!
+  "Evaluate a closed rule and return its non-authoritative diagnostic report."
+  [declaration reader-types bindings]
+  (evaluate-rule* declaration reader-types bindings))
+
+(defn- exact-result-data? [expected actual]
+  (and (nil? (meta actual))
+       (cond
+         (map? expected)
+         (and (plain-map? actual) (= (count expected) (count actual))
+              (every? (fn [[k v]]
+                        (and (contains? actual k) (exact-result-data? v (get actual k))))
+                      expected))
+         (vector? expected)
+         (and (instance? clojure.lang.APersistentVector actual)
+              (= (count expected) (count actual))
+              (every? true? (map exact-result-data? expected actual)))
+         (set? expected)
+         (and (instance? clojure.lang.PersistentHashSet actual) (= expected actual))
+         :else (= expected actual))))
+
+(defn require-original-result!
+  "Re-evaluate the supplied original source, types and bindings through the
+   closed interpreter; require the exact diagnostic report. This is neither
+   independent interpreter verification nor authenticated state provenance.
+   Observationally equal results do not establish identical execution."
+  [declaration reader-types bindings result]
+  (let [expected (evaluate-rule* declaration reader-types bindings)]
+    (when-not (exact-result-data? expected result)
+      (reject! :rule-result-mismatch [:evaluation] {}))
+    result))

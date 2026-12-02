@@ -219,8 +219,10 @@
   (let [{:keys [input output]} (validate-contract! contract)
         interface (case boundary :input (:input contract) :output (:output contract))
         normalized (case boundary :input input :output output)
-        observed (rule-eval/evaluate-rule!
-                  (:rule interface) (:reader-types interface) bindings)]
+        rule (:rule interface)
+        types (:reader-types interface)
+        observed (rule-eval/require-original-result!
+                  rule types bindings (rule-eval/evaluate-rule! rule types bindings))]
     (when-not (true? (:value observed))
       (reject! (case boundary
                  :input :input-contract-rejected

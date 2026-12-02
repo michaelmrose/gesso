@@ -272,8 +272,9 @@
   ;; The result of :present is irrelevant; its evaluation forces v1223's
   ;; strict required/optional/type/enum/extra-key checks for every field.
   ;; This is not validation of arbitrary opaque effects or persisted state.
-  (rule-eval/evaluate-rule! (presence-probe (set (keys types)))
-                            types bindings)
+  (let [probe (presence-probe (set (keys types)))]
+    (rule-eval/require-original-result!
+     probe types bindings (rule-eval/evaluate-rule! probe types bindings)))
   bindings)
 
 (defn- same-field?
@@ -354,11 +355,12 @@
     (valid-bindings! input-types inputs)
     (valid-bindings! state-types after)
     (let [pre-and-input (merge before inputs)
-          guard-value (:value
-                       (rule-eval/evaluate-rule!
-                        (:guard declaration)
-                        (select-keys all-types (get-in declaration [:guard :readers]))
-                        (select-keys pre-and-input (get-in declaration [:guard :readers]))))
+          guard (:guard declaration)
+          guard-types (select-keys all-types (:readers guard))
+          guard-bindings (select-keys pre-and-input (:readers guard))
+          guard-value (:value (rule-eval/require-original-result!
+                               guard guard-types guard-bindings
+                               (rule-eval/evaluate-rule! guard guard-types guard-bindings)))
           assignments-ok?
           (every? (fn [field]
                     (and (contains? after field)

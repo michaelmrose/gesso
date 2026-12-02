@@ -19068,3 +19068,46 @@ conditions remain open. Next: review remaining production rule
 evaluation report consumers for incomplete original-result validation;
 retain independent comparisons and avoid replacing proofs with
 re-evaluation claims.
+
+* v3162 — validate original production rule results
+
+Continue O packet 01. Retain the original production rule evaluation
+at the full prestate, input and poststate presence probes and the
+abstract transition guard; also at the opaque input and output predicate
+boundaries. Introduce a closed production evaluator wrapper and shared
+production result validator, recomputing from original declarations,
+reader types and bindings before comparing the complete diagnostic
+report, including metadata and collection shapes. Preserve accepted
+vector representations (including subvec), exact integer equivalence
+and the public result schema. Reject list-shaped substituted expressions.
+Do not expose raw bindings or treat equal results as authenticated
+provenance or independently verified interpreter correctness.
+
+Two targeted tests on v3161: 39 assertions, seven passing, 32 expected
+failures, zero errors. Twenty transition snapshot/guard mutations,
+one substituted false guard, one ill-typed frame bypass, and ten
+opaque input/output controls escaped refusal. In particular an
+otherwise rejected predicate could be credited using an observation
+from different valid bindings. The repaired candidate refuses all
+32 controls, preserving genuine guard nonmatches, opaque predicate
+refusals and positive results. Update the reviewed production evaluator
+digest and exact wrapper/validator source handoffs together; reject
+a substituted equality check even with an updated candidate digest.
+Extend runtime identity controls to the new functions.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Completed seven-namespace run: rule-eval-test, opaque-test,
+proof.opaque-test, proof.transition-test,
+proof.literal-evaluator-refinement-test,
+proof.independent-transition-semantics-test and
+proof.literal-partition-reduction-test: 159 tests / 11736 assertions,
+zero failures/errors, exit 0. Local executable parent subtrees matched
+remote v3161. Eight candidate code/test blobs and both executable
+subtree hashes verified against publication; historical ledger retained
+from exact remote parent. No actual transaction under these new fault
+controls, full-suite, browser, managed execution or independent
+theorem qualification. Re-evaluation overhead unbenchmarked. All 32
+O+Q packets and 39 general CLM-R2 conditions remain open.
+Next: extend original production result validation to remaining
+preservation, initial-constructor and captured correspondence consumers,
+preserving existing independent checks and diagnostic classifications.

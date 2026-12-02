@@ -19,7 +19,7 @@
 (def ^:private reviewed-sources
   {:production {:path "gesso/assurance/rule_eval.clj"
                 :namespace 'gesso.assurance.rule-eval :interpreter 'interpret!
-                :sha256 "6c7bb9a129409960faa7c74c2ddecab5d8904d8c9da4507a0cfd87354aebe455"}
+                :sha256 "f9d4a92593d60965d04fe13598e15b0b16d9bb965e7ad1d0a7ee40be381780af"}
    :independent {:path "gesso/assurance/proof/typed_presence_semantics.clj"
                  :namespace 'gesso.assurance.proof.typed-presence-semantics :interpreter 'interpretation!
                  :sha256 "982966432c3f5785411f9985d6d933232dd29fa245768963a70b57ad8b2e5f02"}
@@ -162,7 +162,7 @@
                         [0 3 :reader-types] 'reader-types}]}
    :production
    {'check-bindings! ['[checked bindings] 4 {[3] 'bindings}]
-    'evaluate-rule! ['[declaration reader-types bindings] 1
+    'evaluate-rule* ['[declaration reader-types bindings] 1
                      {[0 0] 'let
                       [0 1] '[checked (rule-type/check-rule-type! declaration reader-types)
                               _ (check-bindings! checked bindings)
@@ -170,7 +170,15 @@
                                                      [:expression])]
                       [0 2 :expression] '(:expression checked)
                       [0 2 :readers] '(:readers checked)
-                      [0 2 :value] 'value}]}
+                      [0 2 :value] 'value}]
+    'evaluate-rule! ['[declaration reader-types bindings] 1
+                     {[0] '(evaluate-rule* declaration reader-types bindings)}]
+    'require-original-result! ['[declaration reader-types bindings result] 1
+                               {[0 0] 'let
+                                [0 1] '[expected (evaluate-rule* declaration reader-types bindings)]
+                                [0 2] '(when-not (exact-result-data? expected result)
+                                         (reject! :rule-result-mismatch [:evaluation] {}))
+                                [0 3] 'result}]}
    :observation
    {'observation ['[id descriptor state] 1
                   {[0] '(if-not (contains? state id)

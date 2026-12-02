@@ -9,7 +9,8 @@
    effect/timeout caveats, and intentionally acceptable-but-wrong results."
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.assurance.opaque :as opaque]
-            [gesso.assurance.rule-normalize :as normalize]))
+            [gesso.assurance.rule-normalize :as normalize]
+            [gesso.assurance.rule-eval :as eval]))
 
 (def ^:private input-id :input/id)
 (def ^:private status :result/status)
@@ -432,3 +433,23 @@
            (:bindings-fingerprint (opaque/validate-input! sample {input-id 1N}))))
     (is (not= (:bindings-fingerprint input) (:bindings-fingerprint output)))
     (is (= :none (:authority input) (:authority output)))))
+
+(deftest opaque-boundaries-require-original-rule-results
+  (let [evaluate eval/evaluate-rule!]
+    (doseq [[boundary good bad] [[:input good-input {input-id 0}]
+                                 [:output good-output (assoc good-output score 0)]]]
+      (let [run #(observation! boundary sample good)
+            expected (run)]
+        (doseq [mutate [#(assoc % :authority :transaction)
+                        #(dissoc % :type-version)
+                        #(with-meta % {:forged true})
+                        #(update % :expression with-meta {:forged true})]]
+          (is (= :rule-result-mismatch
+                 (:reason (with-redefs [eval/evaluate-rule! (fn [& args] (mutate (apply evaluate args)))]
+                            (error-data run))))))
+        (is (= :rule-result-mismatch
+               (:reason (with-redefs [eval/evaluate-rule! (fn [rule types _] (evaluate rule types good))]
+                          (error-data #(observation! boundary sample bad))))))
+        (is (= expected (run)))
+        (is (= (if (= boundary :input) :input-contract-rejected :output-contract-rejected)
+               (:reason (error-data #(observation! boundary sample bad)))))))))

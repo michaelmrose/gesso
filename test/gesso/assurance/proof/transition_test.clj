@@ -7,7 +7,8 @@
    is claimed or exercised by this test namespace."
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.assurance.proof.transition :as transition]
-            [gesso.assurance.rule-normalize :as normalize]))
+            [gesso.assurance.rule-normalize :as normalize]
+            [gesso.assurance.rule-eval :as eval]))
 
 (def ^:private base-subject
   {:kind :operation :id :example/claim
@@ -476,3 +477,39 @@
     (is (= report (transition/require-original-observation!
                    (:subject-fingerprint report) (:transition-fingerprint report)
                    before inputs after report)))))
+
+(deftest production-transition-requires-original-evaluations
+  (let [evaluate eval/evaluate-rule!
+        false-pre (assoc before :request/owner :user/b)
+        run #(observe false-pre inputs after)
+        expected (run)
+        mutations [#(assoc % :authority :transaction)
+                   #(dissoc % :type-version)
+                   #(with-meta % {:forged true})
+                   #(update % :expression with-meta {:forged true})
+                   (constantly nil)]]
+    (doseq [ordinal (range 1 5) mutate mutations]
+      (let [calls (atom 0)
+            fault (fn [& args]
+                    (let [result (apply evaluate args)]
+                      (if (= ordinal (swap! calls inc)) (mutate result) result)))]
+        (is (= :rule-result-mismatch
+               (:reason (with-redefs [eval/evaluate-rule! fault]
+                          (error-data run)))))))
+    (is (= :rule-result-mismatch
+           (:reason (with-redefs [eval/evaluate-rule!
+                                  (fn [rule types bindings]
+                                    (if (= rule (:guard claim))
+                                      (evaluate rule types (select-keys before (:readers rule)))
+                                      (evaluate rule types bindings)))]
+                      (error-data run)))))
+    (is (= :wrong-binding-type
+           (:reason (with-redefs [eval/evaluate-rule!
+                                  (fn [rule types bindings]
+                                    (evaluate rule types (cond-> bindings
+                                                           (contains? bindings :request/version)
+                                                           (assoc :request/version 17))))]
+                      (error-data #(observe (assoc before :request/version "bad") inputs after))))))
+    (is (= expected (run)))
+    (is (false? (:matches? expected)))
+    (is (true? (:matches? (observe before inputs after))))))

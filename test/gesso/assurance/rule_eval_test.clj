@@ -329,3 +329,14 @@
     (is (= :none (:authority report)))
     (is (nil? (:commit-status report)))
     (is (nil? (:transaction-id report)))))
+
+(deftest original-result-retains-accepted-vector-representations
+  (let [expression (subvec [:ignored :literal true] 1)
+        rule (declaration expression {})
+        result (observed! expression {} {})]
+    (is (= result (rule-eval/require-original-result! rule {} {} result)))
+    (is (= result (rule-eval/require-original-result!
+                   rule {} {} (assoc result :expression [:literal true]))))
+    (is (= :rule-result-mismatch
+           (:reason (rejection #(rule-eval/require-original-result!
+                                 rule {} {} (assoc result :expression '(:literal true)))))))))

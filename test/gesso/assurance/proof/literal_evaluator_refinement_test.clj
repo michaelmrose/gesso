@@ -36,7 +36,7 @@
         (is (= :conditional-source-handoff (:status admission)))
         (is (= :original-expression-and-present-scalar-bindings-preserved (:conclusion admission)))
         (is (= :not-established (:validator-acceptance-equivalence admission) (:loaded-code-correspondence admission)))
-        (is (= #{'evaluate-rule! 'check-bindings!} (get-in admission [:checked-functions :production])))
+        (is (= #{'evaluate-rule! 'evaluate-rule* 'require-original-result! 'check-bindings!} (get-in admission [:checked-functions :production])))
         (is (= #{'check-rule!} (get-in admission [:checked-functions :production-syntax])))
         (is (= #{'check-rule-type!} (get-in admission [:checked-functions :production-typing])))
         (is (= #{'observe-state! 'state-observation! 'observation 'require-original-observation!} (get-in admission [:checked-functions :observation])))
@@ -79,7 +79,7 @@
   (let [rule {:readers #{:fixture/x} :expression [:>= [:read :fixture/x] [:literal 0]]}
         types {:fixture/x {:type :integer}}
         run #(refinement/derive! rule types)
-        targets {'gesso.assurance.rule-eval ['interpret! 'check-bindings! 'strict-boolean!]
+        targets {'gesso.assurance.rule-eval ['interpret! 'check-bindings! 'strict-boolean! 'evaluate-rule* 'require-original-result! 'exact-result-data?]
                  'gesso.assurance.proof.typed-presence-semantics ['interpretation! 'type-expression! 'evaluate-expression* 'require-original-result! 'exact-result-data?]
                  'gesso.assurance.proof.typed-value-semantics ['observation 'observe-state! 'state-observation! 'require-original-observation!]
                  'gesso.assurance.rule ['check-rule!]
@@ -125,6 +125,7 @@
           [[:production-syntax ":expression (:expression declaration)" ":expression [:literal true]"]
            [:production-typing ":reader-types reader-types" ":reader-types {}"]
            [:production "(interpret! (:expression checked) bindings" "(interpret! (:expression checked) {}"]
+           [:production "(exact-result-data? expected result)" "true"]
            [:observation ":presence :present :kind kind :value value" ":presence :present :kind kind :value nil"]
            [:independent "(interpretation! expression (:fields observed)" "(interpretation! expression {}"]]]
     (let [spec (get @#'refinement/reviewed-sources side)
