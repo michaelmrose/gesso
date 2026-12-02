@@ -113,6 +113,7 @@
                  :plan-fingerprint (:plan-fingerprint plan)
                  :application-id (get-in plan [:selection :application-id])
                  :source-fingerprint (get-in plan [:selection :source-fingerprint])
+                 :operational-source-fingerprint (get-in plan [:selection :source-inventory :fingerprint])
                  :profile-fingerprint (get-in plan [:selection :profile-fingerprint])
                  :job-inventory-fingerprint (jobs/inventory-fingerprint (jobs/jobs))
                  :artifact-binding (when receipt {:path (get-in plan [:request :artifact-path]) :receipt receipt})}

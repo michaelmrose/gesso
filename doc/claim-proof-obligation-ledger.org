@@ -21038,3 +21038,48 @@ Documentation only; no full suite, managed or browser qualification.
 Next v3206: packet 01 source inventory applicability at the release entry,
 using the existing omission and nonauthoritative release controls. Preserve
 all independent Operational duties before resuming the displaced C plan.
+
+* v3206 — bind original source inventory to selected release entry
+
+Carry the existing selected Claim/Reservation source inventory into every
+frozen selected plan, including strict-only and partial selections. Bind
+its fingerprint explicitly into the run identity; historical comparison
+marks prior passing observations stale for reuse when this fingerprint
+changes. No new independent source catalog is introduced. At the actual
+selected candidate/release entry compare the full offered inventory with
+fresh original source and the bound Claim/source fingerprints; repeat the
+comparison at the final candidate observation. Existing fenced installation,
+activation and completion probes use this current candidate comparison.
+Retain the five release gates and the original execution denominator.
+
+The release-entry regression refuses omitted inventory, coordinated removal
+of a required route or replacement of an invariant with recomputed inventory,
+plan and run fingerprints, substituted fingerprint and changed current
+Reservation source. A valid original subject remains diagnostic only.
+Older frozen plans lacking the new source binding must be regenerated;
+historical reports remain comparable, not current release credentials.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+- claim-profile-selection-test, operational-source-inventory-test,
+  claim-profile-compare-test, operational-execution-plan-test:
+  19 tests / 372 assertions, zero failures/errors, exit 0. Log SHA-256
+  688408070fbb0397e50cec6faedd3b3345318be7d31358aa7a74b40ca6b573dc.
+- example.claim-candidate-evidence-test: 2 tests / 187 assertions, zero
+  failures/errors, exit 0. Log SHA-256
+  5910f038a58280edba48c153a0b185b9082ca8b5198aa8d46e9a190aa4e34bf6.
+  Actual fenced installation, activation and completion diagnostic probes
+  passed alongside the source omission/substitution controls.
+- example.claim-profile-run-test and operational-review-test:
+  19 tests / 566 assertions, zero failures/errors, exit 0. Log SHA-256
+  2372ac0c57ccc9e5e062ac16fb7b172cea0b6d7c9f9c54a8df2894c31b20743e.
+Exact v3205 parent tree d4173c670095a316545c90607e4a49bbda5bc726.
+Git diff check passed. The final three runs total 40 tests / 1125 assertions.
+
+This advances packet 01's source applicability join for the selected
+release diagnostic, not complete supported-product source enumeration,
+authentication of loaded code, actual managed execution, or release
+issuance. No new premise is accepted; all 32 O+Q packets, five isolation
+premises and 39 general CLM-R2 conditions remain open. Native Ygg, browser
+qualification and complete alias resolution were not exercised. Next
+qualify the original source-bound managed execution on the supported
+checkout, preserving the independent release and deployment requirements.

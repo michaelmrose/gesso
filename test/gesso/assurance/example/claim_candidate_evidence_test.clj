@@ -21,6 +21,9 @@
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.assurance.operational-acceptance-jobs :as operational-jobs]
             [gesso.assurance.operational-job-observation :as operational-observation]
+            [gesso.assurance.operational-source-inventory :as source]
+            [gesso.assurance.example.reservation-assembly :as reservation]
+            [gesso.assurance.subject :as subject]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint]
@@ -106,6 +109,52 @@
         (is (= :not-issued (:certificate diagnostic)))
         (is (= :blocked (:status result)))
         (is (= :not-examined (get-in result [:release-evaluation :decisions :activation :status])))))))
+
+(defn- check-original-source-release! [root r attempt options]
+  (let [path [:plan :selection :source-inventory]
+        original (source/describe!)
+        omitted [:example/reservation :command-route :slot/release]
+        substituted [:example/reservation :invariant :slot/at-most-one-claim]
+        fingerprint (fn [id interface]
+                      (:fingerprint (subject/describe-subject
+                                      {:kind :application :id id :interface interface})))
+        ;; Rehash a coordinated reduced proposal. A consistent caller digest
+        ;; must not be allowed to replace the original source denominator.
+        rebind (fn [entries]
+                 (let [inventory (assoc original :entries entries :fingerprint
+                                         (fingerprint :operational-profile/selected-source-inventory-v2
+                                                      {:entries entries}))
+                       plan (assoc-in (dissoc (:plan r) :plan-fingerprint)
+                                      [:selection :source-inventory] inventory)
+                       plan (assoc plan :plan-fingerprint (fingerprint profile/profile-id plan))
+                       binding (assoc (dissoc (:binding r) :run-fingerprint)
+                                      :plan-fingerprint (:plan-fingerprint plan)
+                                      :operational-source-fingerprint (:fingerprint inventory))]
+                   (assoc r :plan plan :binding
+                          (assoc binding :run-fingerprint (run/binding-fingerprint binding)))))
+        reduced (rebind (dissoc (:entries original) omitted))
+        changed (rebind (assoc (:entries original) substituted [:literal true]))
+        fail (fn [& _] (throw (AssertionError. "unexpected host probe")))]
+    (is (= (:fingerprint original) (get-in r [:binding :operational-source-fingerprint])))
+    (with-redefs [boot/probe-installation! fail boot/probe-activation! fail boot/probe-completion! fail]
+      (doseq [[bad field expected] [[(update-in r [:plan :selection] dissoc :source-inventory)
+                                    :missing (set (keys (:entries original)))]
+                                   [reduced :missing #{omitted}]
+                                   [changed :mismatched #{substituted}]
+                                   [(assoc-in r (conj path :fingerprint) "foreign") :missing #{}]
+                                   [(assoc-in r [:binding :operational-source-fingerprint] "foreign") :missing #{}]]
+              entry [release-evidence/assess! release-evidence/assess-installation!
+                     release-evidence/assess-activation!
+                     (fn [root bound attempt options]
+                       (release-evidence/assess-completion! root bound attempt options {}))]]
+        (let [error (fixture/error-data #(entry root bad attempt options))]
+          (is (= :original-source-inventory-mismatch (:reason error)))
+          (is (= expected (get-in error [:source-inventory-report field])))))
+      (with-redefs [reservation/surface (assoc reservation/surface :fragment-route "/changed-source")]
+        (let [error (fixture/error-data #(release-evidence/assess-activation! root r attempt options))]
+          (is (= :original-source-inventory-mismatch (:reason error)))
+          (is (contains? (get-in error [:source-inventory-report :mismatched])
+                         [:example/reservation :fragment-route :reservation-slot])))))))
 
 (defn- check-pre-traffic-drift! [root r positive options invocations]
   (let [original-assess evidence/assess! original-start host/start!
@@ -200,6 +249,7 @@
        (is (thrown? clojure.lang.ExceptionInfo (assess (assoc-in blocked [:execution-summary :strict-status] :passed))))
        (is (= :not-selected (get-in release-blocked [:writer-isolation-evidence :status])))
        (check-isolation-release-diagnostic! root options)
+       (check-original-source-release! root r blocked options)
        (check-managed-current! root r input options)
        (with-redefs [controls/evaluate! matching]
          (let [positive (attempt input)
@@ -209,6 +259,12 @@
                standalone (assess (attempt (assoc-in input [:collection-boundary :workspace] :not-observed)))
                failed (assess (attempt (assoc-in input [:supervisor-report :overall] :fail)))]
            (is (= :selected-checks-passed-only (:status result)))
+           (let [observed (get-in release-result [:candidate-evidence :source-inventory-evidence])]
+             (is (= (:fingerprint (source/describe!)) (:fingerprint observed)))
+             (is (= :description-matched (:status observed)))
+             (is (= :not-established (:physical-coverage observed)))
+             (is (= :none (:authority observed)))
+             (is (= :not-issued (:certificate observed))))
            (is (= :blocked (:status release-result)))
            ;; Reuse the real source-owned Claim deployment fixture, replacing
            ;; only its test exercise body. The production host and strict

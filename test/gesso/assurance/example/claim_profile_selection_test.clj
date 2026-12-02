@@ -3,7 +3,8 @@
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-jobs :as jobs]
-            [gesso.assurance.example.claim-profile-selection :as selection]))
+            [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.assurance.operational-source-inventory :as source]))
 
 (def request {:profile-id profile/profile-id :artifact-path "target/claim.js"})
 
@@ -15,6 +16,8 @@
     (is (= plan (edn/read-string (pr-str plan)) (selection/require-current! plan)))
     (is (= plan (selection/freeze! request)))
     (is (= 21 (count (:controls report))))
+    (is (= (source/describe!) (:source-inventory report)))
+    (is (= 52 (count (get-in report [:source-inventory :entries]))))
     (is (= (:profile-fingerprint (profile/describe!)) (:profile-fingerprint report)))
     (is (= (:source-fingerprint (profile/describe!)) (:source-fingerprint report)))
     (is (= :incomplete-selection (:selection-status report)))
@@ -39,6 +42,8 @@
         small (selection/freeze! {:profile-id profile/profile-id :selected-job-ids #{:claim-job/requirements}})
         empty-plan (selection/freeze! {:profile-id profile/profile-id :selected-job-ids #{}})]
     (is (= 1 (count (get-in small [:selection :jobs]))))
+    (is (= (source/describe!) (get-in full [:selection :source-inventory])
+           (get-in small [:selection :source-inventory]) (get-in empty-plan [:selection :source-inventory])))
     (is (= (get-in full [:selection :controls]) (get-in small [:selection :controls]) (get-in empty-plan [:selection :controls])))
     (is (= (get-in full [:selection :profile-fingerprint]) (get-in small [:selection :profile-fingerprint])))
     (is (not= (:plan-fingerprint full) (:plan-fingerprint small)))

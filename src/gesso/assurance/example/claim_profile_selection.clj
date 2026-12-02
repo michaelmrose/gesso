@@ -9,6 +9,7 @@
             [gesso.assurance.operational-acceptance-jobs :as operational]
             [gesso.assurance.operational-inventory :as operational-inventory]
             [gesso.assurance.operational-review :as review]
+            [gesso.assurance.operational-source-inventory :as source]
             [clojure.set :as set]
             [gesso.assurance.subject :as subject])
   (:import [java.io PushbackReader]))
@@ -50,7 +51,10 @@
               (review/require-original! selected (jobs/jobs)
                                         (operational-inventory/describe!) original))
           request (cond-> request original (assoc :selected-operational-job-ids supplemental))
-          selected (cond-> selected
+          ;; Retain the selected original source denominator even for a
+          ;; strict-only or partial execution. Its entries are plan-bound,
+          ;; not inferred from jobs that happened to execute.
+          selected (cond-> (assoc selected :source-inventory (source/describe!))
                      original (assoc :operational-supplement
                                      {:original original :selected-job-ids supplemental
                                       :missing-job-ids (set/difference operational/required-job-ids supplemental)})

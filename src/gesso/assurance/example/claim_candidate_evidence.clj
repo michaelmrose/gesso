@@ -5,12 +5,33 @@
   (:require [clojure.java.io :as io]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-managed-collection :as managed]
-            [gesso.assurance.example.claim-profile-run :as run]))
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.operational-source-inventory :as source]))
 
 (defn- require! [ok reason]
   (when-not ok
     (throw (ex-info "Claim candidate evidence does not correspond."
                     {:error/type ::invalid-candidate-evidence :reason reason}))))
+
+(defn- require-original-source! [bound]
+  (let [offered (get-in bound [:plan :selection :source-inventory])
+        binding (:binding bound)
+        app (:application-id binding)
+        report (source/compare-source! (or (:entries offered) {}))
+        current (dissoc report :status :missing :unexpected :mismatched)]
+    (when-not (and (= :description-matched (:status report))
+                   (= current offered)
+                   (= (:operational-source-fingerprint binding) (:fingerprint current))
+                   (= (:source-fingerprint binding)
+                      (get-in current [:entries [app :application-source app]])))
+      (throw (ex-info "Selected original source inventory does not correspond."
+                      {:error/type ::invalid-candidate-evidence
+                       :reason :original-source-inventory-mismatch
+                       :source-inventory-report report})))
+    ;; The full original inventory is bound by the plan and run fingerprints.
+    ;; Report the comparison, not a new credential or installed coverage.
+    (select-keys report [:scope :fingerprint :status :missing :unexpected
+                         :mismatched :physical-coverage :authority :certificate])))
 
 (defn assess!
   "Reconstruct one trusted collected attempt and freshly prepare the
@@ -22,6 +43,7 @@
   (let [{:keys [binding plan]} bound
         {:keys [path receipt]} (:artifact-binding binding)
         root (.getCanonicalPath (io/file root))
+        source-evidence (require-original-source! bound)
         verify-current! #(require! (= bound (run/bind-checkout! plan (:run-id binding) root))
                                    :stale-candidate-run)]
     (require! (and path receipt) :artifact-binding-required)
@@ -57,8 +79,10 @@
                      (not= :rechecked (:workspace boundary))
                      (assoc :workspace :not-observed))]
       (verify-current!)
+      (require! (= source-evidence (require-original-source! bound)) :original-source-inventory-mismatch)
       {:format :gesso.assurance/claim-candidate-evidence :version 1
        :binding binding :candidate report :collection-boundary boundary
+       :source-inventory-evidence source-evidence
        :supervisor {:overall (:shard-overall reconstructed)
                     :unpublished (:shard-unpublished reconstructed)
                     :managed-source managed-source}

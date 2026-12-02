@@ -138,7 +138,8 @@
   (when (= (get-in before [:binding :run-id]) (get-in after [:binding :run-id]))
     (reject! :same-run))
   (let [changed (into #{} (filter #(not= (get-in before [:binding %]) (get-in after [:binding %])))
-                      [:revision :environment :source-fingerprint :profile-fingerprint :artifact-binding :job-inventory-fingerprint])
+                      [:revision :environment :source-fingerprint :operational-source-fingerprint
+                       :profile-fingerprint :artifact-binding :job-inventory-fingerprint])
         old (:gates before) newer (:gates after)
         rows (into (sorted-map) (map (fn [id] [id (compare-control (old id) (newer id) (seq changed))]))
                    (set/union (:required-gates before) (:required-gates after)))

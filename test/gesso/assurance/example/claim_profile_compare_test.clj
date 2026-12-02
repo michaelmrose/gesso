@@ -10,6 +10,7 @@
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.example.shared-admission-boundary-test :as admission]
             [gesso.assurance.subject :as subject]
+            [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.live.application-preflight.fixture :as temp]))
 
 (def control :claim-control/crossed-handle)
@@ -40,6 +41,9 @@
         passed (historical 2 req rev :correct)
         omitted (historical 3 (update req :selected-job-ids disj job) rev nil)
         changed (historical 4 req (apply str (repeat 40 "b")) nil)
+        source-changed (with-redefs [reservation/surface (assoc reservation/surface :fragment-route "/changed-source")]
+                         (historical 5 req rev nil))
+        source-delta (compare/compare! passed source-changed)
         repaired (compare/compare! failed passed)
         skipped (compare/compare! passed omitted)
         stale (compare/compare! passed changed)]
@@ -50,6 +54,8 @@
     (is (= #{job} (get-in skipped [:controls control :omitted-jobs])))
     (is (= :historical-only (get-in skipped [:controls control :prior-evidence])))
     (is (= #{:revision} (:changed-applicability stale)))
+    (is (= #{:operational-source-fingerprint} (:changed-applicability source-delta)))
+    (is (= :stale-for-reuse (get-in source-delta [:controls control :prior-evidence])))
     (is (= :stale-for-reuse (get-in stale [:controls control :prior-evidence])))
     (is (= :incomplete (get-in stale [:controls control :after :status])))
     (is (= :not-evaluated (:proof-applicability stale)))
