@@ -97,9 +97,10 @@
       (throw (ex-info "Original invariant expression evaluators disagree"
                       {:reason :invariant-expression-correspondence-mismatch})))
     (try
+      (production/require-original-result! declaration reader-types bindings evaluated)
       (:value (presence/require-original-result! expression reader-types bindings independent))
       (catch clojure.lang.ExceptionInfo e
-        (if (= :expression-result-mismatch (:reason (ex-data e)))
+        (if (#{:expression-result-mismatch :rule-result-mismatch} (:reason (ex-data e)))
           (throw (ex-info "Original invariant expression evaluators disagree"
                           {:reason :invariant-expression-correspondence-mismatch} e))
           (throw e))))))

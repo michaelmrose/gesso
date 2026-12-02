@@ -501,3 +501,20 @@
                    [:implementation :atomic-transaction-enforcement]))
     (is (= :not-independently-proved (:checker-soundness report)))
     (is (= :none (:authority report)))))
+
+(deftest literal-clause-requires-original-production-result
+  (let [evaluate rule-eval/evaluate-rule!
+        target (get-in rules [:request/false-postcondition :expression 2])
+        run #(check! baseline)
+        expected (run)]
+    (doseq [mutate [#(assoc % :value true)
+                    #(dissoc % :type-version)
+                    #(with-meta % {:forged true})
+                    #(update % :expression with-meta {:forged true})]]
+      (rejects! #(with-redefs [rule-eval/evaluate-rule!
+                              (fn [d t b] (cond-> (evaluate d t b)
+                                            (= (:expression d) target) mutate))]
+                   (run))
+                mixed-error :rule-evaluator-contract-changed))
+    (is (= :open (:status (outcome expected :request/false-postcondition))))
+    (is (= expected (run)))))

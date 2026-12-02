@@ -19111,3 +19111,46 @@ O+Q packets and 39 general CLM-R2 conditions remain open.
 Next: extend original production result validation to remaining
 preservation, initial-constructor and captured correspondence consumers,
 preserving existing independent checks and diagnostic classifications.
+
+* v3163 — retain production preservation and initializer evaluations
+
+Continue O packet 01. Reuse the original production rule result
+validator for fixed literal-assignment preservation, mixed literal
+clause preservation, initial constructor evaluation and captured
+reference recovery invariant correspondence. Retain existing consumer
+diagnostics and the captured/public evaluator comparison. Check both
+captured and substituted public constructor reports, including
+metadata ignored by ordinary Clojure equality. Reference invariant
+evaluation retains its independent semantic comparison and validates
+both reports before crediting a result. No new proof or authority.
+
+Four targeted tests on v3162 exercised seventeen malformed-result
+cases: four each at literal-assignment, mixed-preservation and
+reference-invariant boundaries; five at initial construction. Baseline
+4 tests / 54 assertions, six passing, 48 expected failures, zero
+errors. False fixed postconditions could be credited as true, and
+omitted type versions, extra provenance and report/expression metadata
+escaped refusal at the corresponding consumers. Constructor controls
+replace captured and public roots together and separately test a
+metadata-only public substitution. All seventeen now refuse with
+existing consumer-specific diagnostics. Genuine false postconditions
+remain open; restored valid reports equal original results.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Targeted tests: 54 assertions, zero failures/errors.
+Completed six-namespace regression: proof.assignment-preservation-test,
+proof.mixed-preservation-test, proof.initial-constructor-test,
+reference-recovery-invariant-test,
+proof.initial-state-coverage-soundness-test and
+proof.preservation-composition-soundness-test:
+241 tests / 2641 assertions, zero failures/errors, exit 0, including
+embedded XTDB reference recovery. Local executable parent src/test
+subtrees matched remote v3162; eight code/test blob hashes and both
+candidate executable subtree hashes checked against publication.
+Historical ledger retained from exact remote parent. No fresh physical
+fault-injection execution, full-suite, browser, managed execution or
+independent theorem qualification. Re-evaluation overhead unbenchmarked.
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+Next: complete production result checks at literal partition and
+bounded-history consumers, then inspect captured gateway and typed
+proposition/atom evaluation boundaries for remaining incomplete reports.

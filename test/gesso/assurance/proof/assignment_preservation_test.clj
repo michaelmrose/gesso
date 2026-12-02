@@ -580,3 +580,20 @@
       (is (= :not-issued (:certificate result)))
       (is (= :not-established (:implementation-correspondence result)))
       (is (not (contains? result :full-success?))))))
+
+(deftest fixed-postcondition-requires-original-production-result
+  (let [evaluate rule-eval/evaluate-rule!
+        target (get claim-invariants :request/status-open)
+        run #(check! claim-source)
+        expected (run)]
+    (doseq [mutate [#(assoc % :value true)
+                    #(dissoc % :type-version)
+                    #(with-meta % {:forged true})
+                    #(update % :expression with-meta {:forged true})]]
+      (rejects! #(with-redefs [rule-eval/evaluate-rule!
+                              (fn [d t b] (cond-> (evaluate d t b)
+                                            (= d target) mutate))]
+                   (run))
+                preservation-error :rule-evaluator-contract-changed))
+    (is (= :open (:status (outcome expected :request/status-open))))
+    (is (= expected (run)))))

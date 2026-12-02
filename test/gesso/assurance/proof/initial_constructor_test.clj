@@ -616,3 +616,21 @@
     (is (= (:fingerprint a) (:fingerprint b)))
     (is (= (:original-open-obligation-ids a)
            (:original-open-obligation-ids b)))))
+
+(deftest captured-and-public-constructor-evaluations-retain-original-report
+  (let [evaluate rule-eval/evaluate-rule!
+        target (get invariants :request/false)
+        expected (check! baseline)]
+    (doseq [mutate [#(assoc % :value true)
+                    #(dissoc % :type-version)
+                    #(with-meta % {:forged true})
+                    #(update % :expression with-meta {:forged true})]]
+      (let [fault (fn [d t b] (cond-> (evaluate d t b) (= d target) mutate))]
+        (with-redefs-fn {#'constructor/source-evaluator fault #'rule-eval/evaluate-rule! fault}
+          #(rejection! baseline constructor-error :rule-evaluator-contract-changed))))
+    ;; Equality alone does not see metadata on a public replacement.
+    (with-redefs [rule-eval/evaluate-rule! (fn [d t b]
+                                           (cond-> (evaluate d t b)
+                                             (= d target) (with-meta {:forged true})))]
+      (rejection! baseline constructor-error :rule-evaluator-contract-changed))
+    (is (= expected (check! baseline)))))

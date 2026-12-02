@@ -91,14 +91,22 @@
         expected))))
 
 (defn- evaluate-source-rule! [declaration types bindings at]
-  (let [public (var-get #'rule-eval/evaluate-rule!)]
+  (let [public (var-get #'rule-eval/evaluate-rule!)
+        require-result! (fn [result]
+                          (try
+                            (rule-eval/require-original-result! declaration types bindings result)
+                            (catch clojure.lang.ExceptionInfo e
+                              (if (= :rule-result-mismatch (:reason (ex-data e)))
+                                (reject! :rule-evaluator-contract-changed at {})
+                                (throw e)))))]
     (if (identical? source-evaluator public)
-      (source-evaluator declaration types bindings)
+      (require-result! (source-evaluator declaration types bindings))
       (let [reported (public declaration types bindings)
             expected (source-evaluator declaration types bindings)]
         (when-not (= reported expected)
           (reject! :rule-evaluator-contract-changed at {}))
-        expected))))
+        (require-result! reported)
+        (require-result! expected)))))
 
 (defn- checked-ledger! [source]
   (let [ledger (rederive-obligations! source)

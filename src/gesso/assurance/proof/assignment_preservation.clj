@@ -122,7 +122,12 @@
                    (= :not-established (:runtime-enforcement result))
                    (= :none (:authority result)))
       (fail! :rule-evaluator-contract-changed {:invariant id}))
-    (:value result)))
+    (try
+      (:value (rule-eval/require-original-result! source-rule typed bindings result))
+      (catch clojure.lang.ExceptionInfo e
+        (if (= :rule-result-mismatch (:reason (ex-data e)))
+          (fail! :rule-evaluator-contract-changed {:invariant id})
+          (throw e))))))
 
 (defn check-literal-assignment-preservation!
   "From ORIGINAL obligation source, check conditional preservation of each

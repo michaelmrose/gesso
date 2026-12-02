@@ -441,3 +441,18 @@
                      #(try (run) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
         (is (= :invariant-expression-correspondence-mismatch reason))))
     (is (true? (run)))))
+
+(deftest selected-invariant-requires-complete-production-expression-result
+  (let [evaluate production/evaluate-rule!
+        run #(#'invariant/corresponding-value! types {:fixture/value 0}
+                                              (get-in catalog [:invariants :fixture/nonnegative]))]
+    (doseq [mutate [#(dissoc % :type-version)
+                    #(assoc % :snapshot-provenance :established)
+                    #(with-meta % {:forged true})
+                    #(update % :expression with-meta {:forged true})]]
+      (let [fault (fn [& args] (mutate (apply evaluate args)))
+            reason (with-redefs-fn {#'invariant/original-production-evaluate fault
+                                    #'production/evaluate-rule! fault}
+                     #(try (run) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+        (is (= :invariant-expression-correspondence-mismatch reason))))
+    (is (true? (run)))))

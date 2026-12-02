@@ -137,9 +137,9 @@
    Evaluating a sampled state or trusting a cached value is insufficient."
   [expression readers state-types literal-bindings]
   (let [declaration {:readers readers :expression expression}
-        evaluated (rule-eval/evaluate-rule!
-                   declaration (select-keys state-types readers)
-                   (select-keys literal-bindings readers))]
+        types (select-keys state-types readers)
+        bindings (select-keys literal-bindings readers)
+        evaluated (rule-eval/evaluate-rule! declaration types bindings)]
     (when-not (and (= rule-eval/evaluated-type (:type evaluated))
                    (= rule-eval/evaluator-version (:version evaluated))
                    (= readers (:readers evaluated))
@@ -152,7 +152,12 @@
                    (= :not-established (:runtime-enforcement evaluated))
                    (= :none (:authority evaluated)))
       (fail! :rule-evaluator-contract-changed {:expression expression}))
-    (:value evaluated)))
+    (try
+      (:value (rule-eval/require-original-result! declaration types bindings evaluated))
+      (catch clojure.lang.ExceptionInfo e
+        (if (= :rule-result-mismatch (:reason (ex-data e)))
+          (fail! :rule-evaluator-contract-changed {:expression expression})
+          (throw e))))))
 
 (defn- conjuncts
   "Do not flatten nested :and (or rearrange the original expression)."
