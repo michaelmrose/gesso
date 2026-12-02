@@ -219,7 +219,10 @@
                                    (not (true? (:optional? typ)))
                                    (not (true? (:nullable? typ))))
                       (reject! :unsupported-read-invariant-declaration))
-                    (try (original-rule-eval rule {field typ} {field (get before field)})
+                    (try (let [types {field typ}
+                               bindings {field (get before field)}]
+                           (rule-eval/require-original-result!
+                            rule types bindings (original-rule-eval rule types bindings)))
                          (catch Exception _
                            (reject! :unsupported-or-invalid-read-invariant)))
                     [id {:field field :rule rule :type typ}])))
@@ -245,7 +248,10 @@
                              expected))
         (reject! :read-premise-inventory-not-source-derived))
       (letfn [(holds? [rule field typ value]
-                (let [report (try (original-rule-eval rule {field typ} {field value})
+                (let [types {field typ}
+                      bindings {field value}
+                      report (try (rule-eval/require-original-result!
+                                   rule types bindings (original-rule-eval rule types bindings))
                                   (catch Exception _
                                     (reject! :invalid-read-invariant-value)))]
                   (and (= rule-eval/evaluated-type (:type report))

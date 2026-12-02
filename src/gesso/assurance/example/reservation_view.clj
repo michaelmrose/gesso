@@ -20,10 +20,11 @@
                       {:error/type ::unknown-operation :operation operation})))
     (when (and (set? permitted-operations) (contains? permitted-operations operation)
                (string? csrf) (not (str/blank? csrf))
-               (true? (:value (rule/evaluate-rule!
-                               (:guard construction)
-                               (select-keys (:state-types construction) (get-in construction [:guard :readers]))
-                               (select-keys state (get-in construction [:guard :readers]))))))
+               (let [guard (:guard construction)
+                     types (select-keys (:state-types construction) (:readers guard))
+                     bindings (select-keys state (:readers guard))]
+                 (true? (:value (rule/require-original-result!
+                                 guard types bindings (rule/evaluate-rule! guard types bindings))))))
       (when-not (and (string? slot-id) (re-matches #"[A-Za-z0-9_-]+" slot-id))
         (throw (ex-info "Reservation control requires a concrete slot ID."
                         {:error/type ::invalid-slot-id :operation operation})))

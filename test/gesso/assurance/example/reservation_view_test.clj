@@ -2,7 +2,9 @@
   (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.reservation-assembly :as reservation]
+            [gesso.assurance.example.original-rule-requirements :as original-rules]
             [gesso.assurance.example.reservation-view :as view]
+            [gesso.assurance.rule-eval :as rule]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.choreo.project :as project]
             [gesso.choreo.verify :as verify]
@@ -97,5 +99,36 @@
                     :csrf "csrf" :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}}]
       (is (some? (view/operation-control ctx :slot/release observed)))
       (with-redefs [pilot/reservation-catalog (constantly changed)]
-        (is (nil? (view/operation-control ctx :slot/release observed)))
-        (is (= ::reservation/command-mismatch (:error/type (fixture/error-data #(reservation/require-command! :slot/release original)))))))))
+        ;; A changed selected business rule is refused at source admission,
+        ;; rather than rendering a control using the substituted policy.
+        (doseq [run [#(view/operation-control ctx :slot/release observed)
+                     #(reservation/require-command! :slot/release original)]]
+          (let [error (fixture/error-data run)]
+            (is (= ::original-rules/value-use-site-mismatch (:error/type error)))
+            (is (= {:expected {[:= 2 :reserved] 1} :actual {[:= 2 :available] 1}}
+                   (get-in error [:mismatched-literals [:guards :slot/release]])))))))))
+
+(deftest view-guard-requires-original-report-before-rendering
+  (let [evaluate rule/evaluate-rule!
+        observed {:slot-id "s1" :state {:slot/status :reserved}
+                  :permitted-operations #{:slot/reserve :slot/release} :csrf "csrf"}
+        calls (atom 0)
+        run #(view/operation-control {} :slot/release observed)
+        refusal (fn [f] (:reason (fixture/error-data f)))]
+    (with-redefs [ui/post-button (fn [& _] (swap! calls inc) :rendered)]
+      (doseq [mutate [#(dissoc % :type-version)
+                      #(with-meta % {:forged true})
+                      #(assoc % :value false)
+                      #(update % :expression with-meta {:forged true})]]
+        (is (= :rule-result-mismatch
+               (with-redefs [rule/evaluate-rule! (fn [& args] (mutate (apply evaluate args)))]
+                 (refusal run)))))
+      (is (= :rule-result-mismatch
+             (with-redefs [rule/evaluate-rule! (fn [d t _] (evaluate d t (:state observed)))]
+               (refusal #(view/operation-control {} :slot/release
+                                                (assoc-in observed [:state :slot/status] :available))))))
+      (is (zero? @calls))
+      (is (= :rendered (run)))
+      (is (nil? (view/operation-control {} :slot/reserve observed)))
+      (is (nil? (view/operation-control {} :slot/release (assoc observed :permitted-operations #{}))))
+      (is (= 1 @calls)))))

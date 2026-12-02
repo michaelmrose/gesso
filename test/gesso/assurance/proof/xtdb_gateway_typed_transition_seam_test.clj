@@ -12,6 +12,7 @@
             [gesso.live.application-preflight :as application]
             [gesso.live.application-preflight.certified-contract :as certified]
             [gesso.assurance.proof.transition :as transition]
+            [gesso.assurance.rule-eval :as rule-eval]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.proof.xtdb-gateway-plan-bound-guarded-prestate-test]
             [xtdb.api :as xt]))
@@ -905,6 +906,51 @@
                (with-redefs-fn redefs #(reason (:submit! prepared)))))
         (is (= b (physical)))
         (is (= :one-shot-already-attempted (reason (:submit! prepared))))))
+    (put! b)
+    (is (some? ((:submit! (prepare (candidate b))))))
+    (is (= (after b) (physical)))))
+
+(deftest read-premise-screen-requires-original-production-reports
+  (let [b (before)
+        target (get-in proof-context [:invariants :doc/owner-not-empty])
+        evaluate rule-eval/evaluate-rule!
+        run #(seam/check-source-relative-typed-domain!
+              :example/claim (candidate b) source {:input/owner "claimed"} mapping proof-context)
+        expected (run)]
+    (doseq [ordinal (range 1 5)
+            mutate [#(dissoc % :type-version)
+                    #(with-meta % {:forged true})
+                    #(update % :expression with-meta {:forged true})]]
+      (let [calls (atom 0)
+            fault (fn [d t v] (cond-> (evaluate d t v)
+                                (and (= d target) (= ordinal (swap! calls inc))) mutate))]
+        (is (= (if (= ordinal 1) :unsupported-or-invalid-read-invariant :invalid-read-invariant-value)
+               (with-redefs-fn {#'seam/original-rule-eval fault #'rule-eval/evaluate-rule! fault}
+                 #(reason run))))))
+    (let [invalid #(seam/check-source-relative-typed-domain!
+                    :example/claim (candidate b (assoc (after b) :owner ""))
+                    source {:input/owner ""} mapping proof-context)
+          fault (fn [d t v] (evaluate d t (if (= d target) {:doc/owner "claimed"} v)))]
+      (is (= :source-read-premise-failed (reason invalid)))
+      (is (= :invalid-read-invariant-value
+             (with-redefs-fn {#'seam/original-rule-eval fault #'rule-eval/evaluate-rule! fault}
+               #(reason invalid)))))
+    (is (= expected (run)))
+    (is (= :none (:authority expected)))))
+
+(deftest malformed-read-premise-consumes-permit-without-xtdb-write
+  (let [b (before)
+        target (get-in proof-context [:invariants :doc/owner-not-empty])
+        evaluate rule-eval/evaluate-rule!
+        fault (fn [d t v] (cond-> (evaluate d t v)
+                            (= d target) (with-meta {:forged true})))]
+    (put! b)
+    (let [prepared (prepare (candidate b))]
+      (is (= :unsupported-or-invalid-read-invariant
+             (with-redefs-fn {#'seam/original-rule-eval fault #'rule-eval/evaluate-rule! fault}
+               #(reason (:submit! prepared)))))
+      (is (= b (physical)))
+      (is (= :one-shot-already-attempted (reason (:submit! prepared)))))
     (put! b)
     (is (some? ((:submit! (prepare (candidate b))))))
     (is (= (after b) (physical)))))

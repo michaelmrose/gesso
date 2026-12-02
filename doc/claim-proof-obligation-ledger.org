@@ -19247,3 +19247,50 @@ theorem qualification. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next: inspect captured gateway field-check
 evaluation and Reservation view guard consumers; audit remaining
 captured atom-audit evidence separately from evaluator reports.
+
+* v3166 — retain gateway read-premise and Reservation view evaluations
+
+Continue O packet 01. Require complete original production rule
+reports at the captured typed gateway invariant-declaration check and
+prestate, read-source and poststate invariant checks. Reuse the closed
+production evaluator validator without weakening captured/public identity
+defenses, redacted refusal diagnostics or the one-shot permit. Validate
+the Reservation view guard after permission and CSRF checks and before
+rendering an operation control. Rendered eligibility is not authority.
+
+Three targeted tests on v3165 exercised nineteen malformed-report
+cases: twelve across four read-premise evaluation stages, one substituted
+false read predicate, one actual one-shot submission with a malformed
+invariant report, and five Reservation view cases. Baseline 3 tests /
+31 assertions, nine passing, 22 expected failures, zero errors.
+An actual embedded XTDB write proceeded despite the malformed report.
+A view could render a release control with a genuinely false guard
+when given the report from a different state. All nineteen now refuse;
+the one-shot permit is consumed without changing the stored row, a
+fresh valid permit commits, and genuine false predicates retain their
+previous classifications. The isolated view test stubs only the
+button-rendering callback, not the original catalog or guard.
+
+The initial complete two-namespace run found one failure and one
+error in an older Reservation view test. Reproduced both on the
+exact parent view implementation (one test, seven passing assertions,
+one failure, one error). The expected changed guard had become invalid
+under existing selected original-rule requirements. Corrected the test
+to require the original value-use-site mismatch at both rendering and
+command admission, including the exact expected/actual literal counts.
+No source requirement weakened.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Final three-namespace run:
+proof.xtdb-gateway-typed-transition-seam-test,
+example.reservation-view-test and example.original-rule-requirements-test:
+48 tests / 463 assertions, zero failures/errors, exit 0. Includes
+real embedded XTDB preparation, rejection and submission. Local
+parent executable subtrees matched remote v3165; four code/test
+blobs and both executable subtree hashes verified against publication.
+Historical ledger retained from exact remote parent. No new browser,
+managed execution, full-suite or independent theorem qualification.
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+Next: inspect captured typed atom-audit reports at the proposition
+bridge and kernel correspondence consumers; distinguish exact finite
+evidence validation from independent theorem qualification.
