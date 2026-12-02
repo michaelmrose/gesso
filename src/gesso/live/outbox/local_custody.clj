@@ -36,6 +36,16 @@
       (when-not (confinement-matches? status)
         (reject! :local-custody-confinement-mismatch)))))
 
+(defn- network-namespace? [identity]
+  (and (string? identity) (re-matches #"net:\[[1-9][0-9]{0,19}\]" identity)))
+
+(defn- require-network-namespace! [expected]
+  ;; The expected identity comes from trusted provisioning, not from the
+  ;; acquiring JVM. Compare the leader and actual calling thread.
+  (doseq [path ["/proc/self/ns/net" "/proc/thread-self/ns/net"]]
+    (when-not (= expected (str (Files/readSymbolicLink (Path/of path (make-array String 0)))))
+      (reject! :local-custody-network-namespace-mismatch))))
+
 (def ^:private directory-roles #{:root :log :storage})
 
 (defn- directory-identity? [identity]
@@ -54,11 +64,12 @@
       (reject! :local-custody-directory-identity-mismatch))))
 
 (defn require-custody! [^Xtdb$Config resolved declaration]
-  (let [{:keys [root uid gid directory-identities]} declaration]
-    (when-not (and (map? declaration) (= #{:root :uid :gid :directory-identities} (set (keys declaration)))
+  (let [{:keys [root uid gid directory-identities network-namespace]} declaration]
+    (when-not (and (map? declaration) (= #{:root :uid :gid :directory-identities :network-namespace} (set (keys declaration)))
                    (string? root) (not (str/blank? root))
                    (integer? uid) (<= 1 uid Integer/MAX_VALUE)
                    (integer? gid) (<= 1 gid Integer/MAX_VALUE)
+                   (network-namespace? network-namespace)
                    (map? directory-identities) (= directory-roles (set (keys directory-identities)))
                    (every? directory-identity? (vals directory-identities))
                    (= 3 (count (set (vals directory-identities)))))
@@ -73,6 +84,7 @@
                        (= (.resolve path "storage") (.getPath ^Storage$LocalStorageFactory storage)))
           (reject! :local-custody-provider-mismatch))
         (require-process! uid gid)
+        (require-network-namespace! network-namespace)
         (doseq [[role directory] [[:root path] [:log (.resolve path "log")]
                                   [:storage (.resolve path "storage")]]]
           (private-directory! directory uid gid (get directory-identities role))))

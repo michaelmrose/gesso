@@ -3,7 +3,7 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.live.outbox.local-custody :as custody]
             [xtdb.node :as xtn])
-  (:import [java.nio.file Files LinkOption]
+  (:import [java.nio.file Files LinkOption Path]
            [java.nio.file.attribute FileAttribute PosixFilePermissions]))
 
 (defn- directory-identity [path]
@@ -24,6 +24,7 @@
       (doseq [path [log storage]]
         (Files/createDirectory path (into-array FileAttribute [(PosixFilePermissions/asFileAttribute private)])))
       (let [declaration {:root (str root) :uid (get attrs "uid") :gid (get attrs "gid")
+                         :network-namespace (str (Files/readSymbolicLink (Path/of "/proc/self/ns/net" (make-array String 0))))
                          :directory-identities {:root (directory-identity root) :log (directory-identity log)
                                                 :storage (directory-identity storage)}}]
         (is (pos? (:uid declaration)) "Must run with the non-root service identity")
@@ -34,6 +35,13 @@
         (is (= :invalid-local-custody (reason #(custody/require-custody! resolved (dissoc declaration :directory-identities)))))
         (is (= :local-custody-directory-identity-mismatch
                (reason #(custody/require-custody! resolved (update-in declaration [:directory-identities :storage 0] bit-xor 1)))))
+        (is (= :invalid-local-custody (reason #(custody/require-custody! resolved (dissoc declaration :network-namespace)))))
+        (doseq [invalid [nil "" "net:[0]" "net:[01]" "user:[1]" "net:[x]" 1]]
+          (is (= :invalid-local-custody
+                 (reason #(custody/require-custody! resolved (assoc declaration :network-namespace invalid))))))
+        (let [other (if (= "net:[1]" (:network-namespace declaration)) "net:[2]" "net:[1]")]
+          (is (= :local-custody-network-namespace-mismatch
+                 (reason #(custody/require-custody! resolved (assoc declaration :network-namespace other))))))
         ;; Keep the original inode live, so the replacement cannot reuse it.
         (let [original (.resolve root "original-storage")]
           (Files/move storage original (make-array java.nio.file.CopyOption 0))

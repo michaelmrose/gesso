@@ -20327,3 +20327,47 @@ All five writer-isolation premises, 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next bind an externally supplied network namespace
 identity to selected custody at the provider boundary, with positive and
 adverse launch observations.
+
+* v3188 — enforce provisioned network namespace identity
+
+Extend selected local custody with a required :network-namespace identity
+in Linux net:[inode] form. Compare the provisioned identity against both
+/proc/self/ns/net and /proc/thread-self/ns/net before provider acquisition.
+Missing or malformed declarations and mismatched observed identities fail
+closed. Ordinary hosts without selected local custody remain unchanged.
+Update the reviewed source classification digest.
+
+The trusted experiment launcher prepares each service namespace, waits for
+the confined shell's readiness signal, independently reads its namespace
+identity, requires it to differ from the outside namespace and passes the
+expected identity through a one-shot pipe before JVM execution. Observe
+that the admitted JVM and relay occupy that same namespace. Add a distinct
+wrong-namespace startup using the outside namespace as the expected value;
+require namespace mismatch, zero calls to xtn/start-node, no policy events
+or readiness, and unchanged empty provider directories. Retain the existing
+unconfined and incompatible-initializer refusals and both admitted runs.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+- local-provider-custody-test under UID/GID 65533: 2 tests / 41 assertions,
+  zero failures/errors, exit 0. Log SHA-256
+  5a2cbc0352b6cf17adaccadb4fc670ebc7cf591a338a828c42d25bfd4909c7e4.
+- reference-writer-classification-test, host-activation-failure-test,
+  host-test: 28 tests / 364 assertions, zero failures/errors, exit 0.
+  Log SHA-256 37b531daaf9770e197672a8e056dfad87fcd2b357b8224830793c2dbf66c1582.
+- Complete five-start namespace experiment: exit 0; two admitted generations,
+  three refused generations (unconfined, wrong namespace and incompatible
+  initializer), three additional pre-acquisition custody refusals and
+  fourteen distinct-UID adverse operations denied. Log SHA-256
+  de3a110d4b41471841e5f9457d5bfda59d8a3c5c124314304115754742515f0f.
+- Python syntax check passed. Exact v3187 parent tree verified:
+  3de2ee71c0f94e5f3d50c150315d8e395edc463c.
+
+This check binds a selected startup to an externally supplied live namespace
+identity; equality alone does not establish a private or loopback-only
+network topology, exclude other processes in that namespace, authenticate
+the launcher or qualify inherited descriptors. It is not a continuous
+namespace guarantee or a full JVM thread census. No new accepted premise
+or production release qualification. All five writer-isolation premises,
+32 O+Q packets and 39 general CLM-R2 conditions remain open. Next strengthen
+the selected deployment's network topology and inherited-access boundary
+with actual positive and adverse observations.

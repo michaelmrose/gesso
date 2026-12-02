@@ -81,7 +81,7 @@
                    (empty? @events))
               :incompatible-initializer-not-refused)))
 
-(defn run! [dir port mode directory-identities]
+(defn run! [dir port mode directory-identities network-namespace]
   (let [source (claim/physical-mapped-admission-source (claim/bound-inductive-source!))
         admission (induction/build-inductive-mapped-admission! source)
         row {:xt/id "r1" :status :open :revision 0 :created-at "t0" :updated-at "t0"
@@ -106,7 +106,8 @@
                               :log [:local {:path (str dir "/log")}]
                               :storage [:local {:path (str dir "/storage")}]}
                 :local-custody {:root dir :uid 65533 :gid 65533
-                                :directory-identities directory-identities}
+                                :directory-identities directory-identities
+                                :network-namespace network-namespace}
                 :source-id "network-isolation-probe" :rules-context {} :live-options {}
                 :http-jdk {:host "127.0.0.1"} :worker-options {:worker-id "network-isolation" :poll-ms 60000}
                 :assembled-publication mapping
@@ -135,17 +136,19 @@
                             :local-custody-negative-control-failed)))
               (require! (zero? @calls) :local-custody-acquired-provider)))
           (cond
-            (= mode "unconfined")
-            (let [calls (atom 0)
+            (#{"unconfined" "wrong-namespace"} mode)
+            (let [expected (if (= mode "unconfined") :local-custody-confinement-mismatch
+                               :local-custody-network-namespace-mismatch)
+                  calls (atom 0)
                   error (with-redefs [xtn/start-node (fn [& _] (swap! calls inc)
                                                        (throw (ex-info "Unexpected acquisition" {})))]
                           (try (host/start! assembly handler config) nil
                                (catch clojure.lang.ExceptionInfo e e)))]
               (require! (and (zero? @calls) (empty? @events)
-                             (some #(= :local-custody-confinement-mismatch (:reason (ex-data %)))
+                             (some #(= expected (:reason (ex-data %)))
                                    (take-while some? (iterate ex-cause error))))
-                        :unconfined-startup-not-refused)
-              (publish! dir "refused" "local-custody-confinement-mismatch"))
+                        :incompatible-custody-startup-not-refused)
+              (publish! dir "refused" (name expected)))
             (= mode "incompatible")
             (do (require-incompatible-startup! assembly handler config events)
                 (publish! dir "refused" "initialization-evidence-mismatch"))
@@ -171,7 +174,7 @@
                 (finally (host/stop! started)))
               (publish! dir "passed" "mapped-host-state-unchanged"))))))))
 
-(defn -main [dir port mode identities-edn]
-  (try (require! (#{"unconfined" "fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
-       (run! dir (Integer/parseInt port) mode (edn/read-string identities-edn))
+(defn -main [dir port mode identities-edn network-namespace]
+  (try (require! (#{"unconfined" "wrong-namespace" "fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
+       (run! dir (Integer/parseInt port) mode (edn/read-string identities-edn) network-namespace)
        (finally (shutdown-agents))))

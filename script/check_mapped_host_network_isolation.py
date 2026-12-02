@@ -79,7 +79,7 @@ def run_generation(command, root, mode, identity):
     ) + "}"
     # Remove only the preceding generation's rendezvous artifacts, never
     # provider data. Do not chown retained data to manufacture ownership.
-    for name in ("ready", "proceed", "passed", "refused", "root-observation", "http.sock"):
+    for name in ("ready", "proceed", "passed", "refused", "root-observation", "http.sock", "namespace-ready"):
         (root / name).unlink(missing_ok=True)
 
     # A real outside listener holds the same endpoint while XTDB binds it
@@ -96,13 +96,29 @@ def run_generation(command, root, mode, identity):
         child = subprocess.Popen(
             [*SERVICE_COMMAND, "unshare", "--user", "--map-current-user", "--keep-caps",
              "--net", "--", "sh", "-ec", 'umask 077; ip link set lo up; exec "$@"',
-             "isolation-child", *privileges, *command, directory, str(port), mode, identities_edn],
-            stdout=log, stderr=subprocess.STDOUT)
+             "isolation-child", *privileges, "sh", "-ec",
+             ': > "$1/namespace-ready"; shift; IFS= read -r expected; exec "$@" "$expected"',
+             "namespace-handshake", directory, *command, directory, str(port), mode, identities_edn],
+            stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
         relay = None
         try:
-            if mode in ("unconfined", "incompatible"):
-                expected = ("local-custody-confinement-mismatch" if mode == "unconfined"
-                            else "initialization-evidence-mismatch")
+            # The launcher observes the prepared child before JVM execution
+            # and supplies the expected identity via a one-shot private pipe.
+            deadline = time.monotonic() + 10
+            while not (root / "namespace-ready").is_file():
+                if child.poll() is not None or time.monotonic() >= deadline:
+                    raise RuntimeError("Namespace setup did not become ready")
+                time.sleep(0.05)
+            provisioned = service_namespace(child)
+            if provisioned == str(outside) or not provisioned.startswith("net:["):
+                raise RuntimeError("No private namespace at provisioning")
+            expected_namespace = str(outside) if mode == "wrong-namespace" else provisioned
+            child.stdin.write((expected_namespace + "\n").encode("ascii"))
+            child.stdin.close()
+            if mode in ("unconfined", "wrong-namespace", "incompatible"):
+                expected = {"unconfined": "local-custody-confinement-mismatch",
+                            "wrong-namespace": "local-custody-network-namespace-mismatch",
+                            "incompatible": "initialization-evidence-mismatch"}[mode]
                 if child.wait(timeout=90) != 0:
                     raise RuntimeError(f"{mode} startup probe failed")
                 if ((root / "refused").read_text() != expected
@@ -120,7 +136,7 @@ def run_generation(command, root, mode, identity):
             if not 0 < http_port <= 65535 or http_port == port:
                 raise RuntimeError("Invalid fixed HTTP target")
             require_service_process(child)
-            if service_namespace(child) != inside:
+            if service_namespace(child) != inside or provisioned != inside:
                 raise RuntimeError("Host namespace observation mismatch")
             if str(outside) == inside or not inside.startswith("net:["):
                 raise RuntimeError("No distinct network namespace observed")
@@ -219,10 +235,11 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
-        run_generation(command, root, "unconfined", identity)
-        if identity != directory_identity(root) or any(
-                any((root / name).iterdir()) for name in ("log", "storage")):
-            raise RuntimeError("Unconfined startup touched provider directories")
+        for mode in ("unconfined", "wrong-namespace"):
+            run_generation(command, root, mode, identity)
+            if identity != directory_identity(root) or any(
+                    any((root / name).iterdir()) for name in ("log", "storage")):
+                raise RuntimeError(f"{mode} startup touched provider directories")
         first = run_generation(command, root, "fresh", identity)
         if not first or identity != directory_identity(root):
             raise RuntimeError("Fresh generation did not retain database directories")
