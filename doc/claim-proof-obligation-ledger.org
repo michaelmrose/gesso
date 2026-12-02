@@ -19695,3 +19695,72 @@ lanes and the managed Ygg/Shard boundary, then address concrete
 writer-exclusion, browser and enforcing-release blockers. Do not
 treat passing source/physical diagnostics as evidence of exclusive
 writer authority or expand the original profile with C-only duties.
+
+* v3176 — execute strict static, bounded and Aleph lanes
+
+Direct Operational qualification, no executable edits. Parent v3175
+197707b0065e20b8e17a501b24e8574d111aa7e1, tree
+116576c1a559ab1b2abb643fe39d2750c9fb968d. Checked all 3265 indexed
+paths before and after execution; only the local historical ledger
+differs, with its exact remote identity retained in the index. No
+unexpected untracked nonignored files at completion.
+
+The supplied expanded offline classpath alone failed to load
+com.biffweb.core in the original static and bounded commands. The
+expanded bundle has the :build alias in its resolution, so it is
+not a substitute for the ordinary application classpath. Do not
+credit those failed attempts. For these three direct diagnostics,
+retain the 270 ordinary classpath entries in their original order,
+then append expanded entries whose basename does not occur in the
+ordinary entries (including integration source). Result: 465
+entries; classpath SHA-256
+d641cc5730d36628b075d0f2873b8076da265a16c8768541cae2846103370abb.
+This is a pragmatic diagnostic classpath, not tools.deps resolution.
+It includes overlapping dependency versions (including Netty),
+and must not become the official deployment or qualification lane.
+
+OpenJDK 25.0.2+-void-r1, Pacific TZ, Xss2m and the existing
+Netty/native-access flags. The original job entry points completed:
+
+- claim-job/static: clojure.main -m
+  gesso.assurance.example.claim-static-check, Xmx1400m.
+  Shared Typed Clojure structural admission check passed, including
+  its source-return and issuer-payload mutations and forged handle
+  rejection. Claim suite: 1 test / 22 assertions, zero failures
+  or errors, exit 0. Log SHA-256
+  7a1835075bdf109ffd74842b95e47ab79f0f5206bb19f6134b01e7078cb15fe6.
+- claim-job/bounded: clojure.main -m cognitect.test-runner -n
+  gesso.assurance.example.claim-bounded-recife-test, Xmx1000m.
+  Actual Recife/TLC exploration of the original Claim catalog
+  and its guard mutant, with successful counterexample replay.
+  1 test / 41 assertions, zero failures or errors, exit 0.
+  Log SHA-256
+  5c4de9db00fdbcd334dab9c075fe1f5461bb4b496a2def547635c8d3dc053b37.
+- claim-job/aleph: clojure.main -m
+  gesso.assurance.example.claim-aleph-check, Xmx1500m.
+  Real framework HTTP/1 integration: 2 tests / 41 assertions.
+  Selected installed Claim Aleph check: 1 test / 33 assertions;
+  its separately bound nested physical fixture: 1 test / 436
+  assertions. All zero failures/errors, outer command exit 0.
+  Log SHA-256
+  2eb898f40be82b57a0bbb0c2b3582f42f4ff0b4cf6660dfbe96e5f74bdcee602.
+
+Total: five outer tests / 137 assertions, plus the separately
+counted nested test / 436 assertions, no failures/errors. Shared
+static main's separate unnumbered checks are not included. The log
+identities are local observations, not authenticated receipts.
+No managed context, exact alias qualification, full-suite result,
+physical browser or startup with a fresh build is established here.
+
+This provides fresh positive/adverse direct diagnostics for the
+static, bounded and Aleph original strict jobs. Combined with
+v3173-v3175, 13 of the original 17 job identities have current
+direct passing observations on the same executable subject; the
+remaining four are strict startup, strict browser matrix, strict
+framework browser, and supplemental Claim browser. This is not
+a managed run or thirteen correlated receipts. Do not infer exclusive
+writer authority or release eligibility. All 32 O+Q packets and 39
+general CLM-R2 conditions remain open. Next prioritize exact managed
+execution prerequisites and the real clean-build startup/browser
+boundary, retaining the actual toolchain blockers without substituting
+weaker execution or widening the original Profile O.
