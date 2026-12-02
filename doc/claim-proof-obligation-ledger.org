@@ -18747,3 +18747,42 @@ qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open. Next: inspect other typed-state observation consumers, especially
 captured validators whose return is discarded, and retain the exact
 original observations at the consuming boundaries.
+
+* v3154 — retain executor typed-input observations
+
+Continue O packet 01 at the executor-controlled typed input boundary.
+Require the complete original typed report before invoking application
+callbacks, rather than accepting a captured observer merely because it
+returns normally. Retain the validated observation privately and compare
+it with the validated construction-site observation over the exact
+projected inputs. Preserve redacted refusal diagnostics and the existing
+captured/public identity guard. Malformed pre-execution reports refuse
+before callbacks or transaction submission. Invalid construction-hook
+evidence remains invalid diagnostic evidence, not a business rejection,
+rollback or proof of noncommit. No new authority is issued.
+
+Fault injection preserved the captured/public identity check and targeted
+a distinct invocation projection. Four malformed pre-execution reports
+(substituted value, forged authority, omitted presence partition and nil)
+escaped on v3153, each reaching actual application callbacks and the
+stubbed transaction submission. A fifth malformed report at the original
+construction event was incorrectly credited as matched. Baseline:
+24 tests / 427 assertions, seven expected failures, zero errors.
+All five controls now refuse or invalidate evidence as appropriate;
+the restored genuine input path matches and submits once. The late
+fault preserves the original incorporated result with one stubbed
+submission. No actual XTDB commitment is claimed from these tests.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath:
+proof.executor-typed-input-binding-test and
+proof.typed-value-observation-test: 27 tests / 453 assertions,
+zero failures/errors, exit 0. A wider four-namespace invocation reached
+transaction-bound-evidence-acquisition-test but exceeded the container
+timeout; no aggregate pass is claimed. Local parent src/test subtrees
+matched the v3153 remote; candidate src/test subtree hashes verified
+against the published tree. Historical ledger retained from the exact
+remote parent. No browser, managed execution, full-suite or independent
+theorem qualification. All 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next: apply original typed-state observation
+validation at independent transition and induction consumers, preserving
+their existing identity checks and error classifications.

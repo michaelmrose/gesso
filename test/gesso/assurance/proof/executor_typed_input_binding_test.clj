@@ -482,3 +482,63 @@
     (is (= #{:executor-controlled-acquisition/rejection :reason :at}
            (set (keys error))))
     (is (not (.contains (pr-str error) "secret-actor-token")))))
+
+(deftest captured-input-observer-must-retain-original-values-before-execution
+  (let [observe typed/observe-state!
+        captured (ns-resolve 'gesso.assurance.proof.executor-controlled-acquisition
+                             'original-typed-observe)
+        ctx {:app/actor :user/v3154}
+        calls (atom 0) callbacks (atom [])
+        src (typed-source (source (no-observer-in-callbacks callbacks)))
+        mutations [#(assoc-in % [:fields :input/actor :value] :user/other)
+                   #(assoc % :authority :transaction)
+                   #(dissoc % :present-readers)
+                   (constantly nil)]]
+    (doseq [mutate mutations]
+      (let [fault (fn [types state]
+                    (let [report (observe types state)]
+                      (if (= {:input/actor :user/v3154} state)
+                        (mutate report) report)))]
+        ;; Preserve the captured/public identity guard while modeling a
+        ;; defective interpreter response for this invocation's projection.
+        (with-redefs-fn {captured fault #'typed/observe-state! fault
+                         #'tx/transact! (tx-commit calls)}
+          #(is (= :observation-source-mismatch
+                  (outcome (fn [] (controlled/run-controlled-typed-submit! src ctx))))))))
+    (is (empty? @callbacks))
+    (is (zero? @calls))
+    (reset! callbacks [])
+    (reset! calls 0)
+    (with-redefs [tx/transact! (tx-commit calls)]
+      (let [report (controlled/run-controlled-typed-submit! src ctx)]
+        (is (= :matched (get-in report [:typed-input-observation :construction-site-correlation])))
+        (is (= [:read :construct] @callbacks))
+        (is (= 1 @calls))
+        (no-authority! report)))))
+
+(deftest captured-construction-observer-cannot-credit-malformed-report
+  (let [observe typed/observe-state!
+        captured (ns-resolve 'gesso.assurance.proof.executor-controlled-acquisition
+                             'original-typed-observe)
+        ctx {:app/actor :user/v3154}
+        calls (atom 0)
+        publishing? (atom false)
+        publish (var-get (publish-event-var))
+        fault (fn [types state]
+                (let [report (observe types state)]
+                  (if (and @publishing? (= {:input/actor :user/v3154} state))
+                    (assoc-in report [:fields :input/actor :value] :user/other)
+                    report)))]
+    (with-redefs-fn {captured fault #'typed/observe-state! fault
+                     (publish-event-var) (fn [& args]
+                                           (reset! publishing? true)
+                                           (try (apply publish args)
+                                                (finally (reset! publishing? false))))
+                     #'tx/transact! (tx-commit calls)}
+      #(let [report (controlled/run-controlled-typed-submit! (typed-source) ctx)]
+         (is (= :invalid (get-in report [:typed-input-observation :construction-site-correlation])))
+         (is (= 1 (get-in report [:typed-input-observation :construction-input-events])))
+         ;; Observation failure is not a business rejection or rollback.
+         (is (= :incorporated (get-in report [:resolution :status])))
+         (is (= 1 @calls))
+         (no-authority! report)))))

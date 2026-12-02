@@ -183,17 +183,22 @@
     (reject! :substituted-typed-input-interpreter []))
   (let [types (typed-input-declaration! writer-source operation-id)
         paths (checked-paths! paths types)
-        inputs (project-inputs paths ctx binding)]
-    ;; Validate before any executable callback, using the independent S1
-    ;; value semantics. The original input values are NEVER put in the report.
-    (try
-      (original-typed-observe types inputs)
-      (catch clojure.lang.ExceptionInfo _
-        (reject! :ill-typed-or-missing-input [:input-paths])))
-    {:types types :paths paths :projected inputs}))
+        inputs (project-inputs paths ctx binding)
+        ;; A captured interpreter can return a malformed report without
+        ;; changing its Var identity. Retain the complete original observation
+        ;; privately before any application callback.
+        observation (try
+                      (typed/require-original-observation!
+                       types inputs (original-typed-observe types inputs))
+                      (catch clojure.lang.ExceptionInfo e
+                        (reject! (if (= :observation-source-mismatch (:reason (ex-data e)))
+                                   :observation-source-mismatch
+                                   :ill-typed-or-missing-input)
+                                 [:input-paths])))]
+    {:types types :paths paths :projected inputs :observation observation}))
 
 (defn- construction-input-matches?
-  [event original-ctx binding operation-id {:keys [types paths projected]}]
+  [event original-ctx binding operation-id {:keys [types paths projected observation]}]
   (and (plain-map? event)
        (nil? (meta event))
        (= input-event-keys (set (keys event)))
@@ -204,14 +209,14 @@
        (plain-map? (:context event))
        (contains? (:context event) resolved/observation-context-key)
        (contains? (:context event) resolved/construction-input-context-key)
-       (let [visible (apply dissoc (:context event) application-context-keys)]
+       (let [visible (apply dissoc (:context event) application-context-keys)
+             actual (project-inputs paths visible (:binding event))]
          (and (= original-ctx visible)
-              (= projected (project-inputs paths visible (:binding event)))
+              (= projected actual)
               (try
-                (= projected
-                   (do (original-typed-observe types
-                                               (project-inputs paths visible binding))
-                       (project-inputs paths visible binding)))
+                (= observation
+                   (typed/require-original-observation!
+                    types actual (original-typed-observe types actual)))
                 (catch Throwable _ false))))))
 
 (defn- new-input-observer [ctx binding operation-id typed-inputs]
