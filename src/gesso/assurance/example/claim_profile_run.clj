@@ -591,6 +591,33 @@
                    managed? (assoc :managed-source managed-source))]
       (assoc result :execution-summary (execution-summary run result)))))
 
+(defn- basket-receipts! [dir expected-ids]
+  (mapv (fn [f]
+          (let [r (read-file! f)]
+            (when-not (and (expected-ids (:id r)) (= (.getName f) (str (:id r) ".edn")))
+              (reject! :unexpected-job {:file (str f)}))
+            r))
+        (sort-by #(.getName %)
+                 (filter #(str/ends-with? (.getName %) ".edn")
+                         (.listFiles (io/file dir "results"))))))
+
+(defn- basket-observations! [dir receipts]
+  (into {} (map (fn [{:keys [id log]}]
+                  (when-not (= log (str "logs/" id ".log")) (reject! :wrong-log))
+                  (let [f (io/file dir log)]
+                    (when-not (Files/isRegularFile (.toPath f) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
+                      (reject! :unsafe-run-file {:file (str f)}))
+                    (with-open [reader (io/reader f)]
+                      [id (reduce (fn [acc line]
+                                    (cond
+                                      (str/starts-with? line marker-prefix)
+                                      (update acc :exits conj (read-one! (subs line (count marker-prefix))))
+                                      (str/starts-with? line controls/marker-prefix)
+                                      (update acc :controls conj (read-one! (subs line (count controls/marker-prefix))))
+                                      (str/starts-with? line operational/marker-prefix)
+                                      (update acc :operational conj (read-one! (subs line (count operational/marker-prefix))))
+                                      :else acc)) {:exits [] :controls [] :operational []} (line-seq reader))]))) receipts)))
+
 (defn- collect-run!
   "Use Shard's own report validation first. Exit 1 is a valid unsuccessful
    report; other exits do not authorize interpretation of its raw results.
@@ -612,28 +639,9 @@
         report (shard-report! root dir manifest)
         inventory (if managed? manifest (expected-inventory run root))
         expected-ids (set (map :id (:jobs inventory)))
-        receipts (mapv (fn [f]
-                         (let [r (read-file! f)]
-                           (when-not (and (expected-ids (:id r)) (= (.getName f) (str (:id r) ".edn")))
-                             (reject! :unexpected-job {:file (str f)}))
-                           r))
-                       (filter #(str/ends-with? (.getName %) ".edn") (.listFiles (io/file dir "results"))))
+        receipts (basket-receipts! dir expected-ids)
         _ (verify-report-rows! inventory report receipts)
-        observations (into {} (map (fn [{:keys [id log]}]
-                                     (when-not (= log (str "logs/" id ".log")) (reject! :wrong-log))
-                                     (let [f (io/file dir log)]
-                                       (when-not (Files/isRegularFile (.toPath f) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
-                                         (reject! :unsafe-run-file {:file (str f)}))
-                                       (with-open [reader (io/reader f)]
-                                         [id (reduce (fn [acc line]
-                                                       (cond
-                                                         (str/starts-with? line marker-prefix)
-                                                         (update acc :exits conj (read-one! (subs line (count marker-prefix))))
-                                                         (str/starts-with? line controls/marker-prefix)
-                                                         (update acc :controls conj (read-one! (subs line (count controls/marker-prefix))))
-                                                         (str/starts-with? line operational/marker-prefix)
-                                                         (update acc :operational conj (read-one! (subs line (count operational/marker-prefix))))
-                                                         :else acc)) {:exits [] :controls [] :operational []} (line-seq reader))]))) receipts))
+        observations (basket-observations! dir receipts)
         markers (into {} (map (fn [[id row]] [id (:exits row)])) observations)
         control-markers (into {} (map (fn [[id row]] [id (:controls row)])) observations)
         operational-markers (into {} (keep (fn [[id row]]
@@ -642,6 +650,12 @@
                          (= report (shard-report! root dir manifest))
                          (or (not managed?) (= source (read-file! (io/file dir "source.edn")))))
             (reject! :report-changed-during-collection))
+        ;; The supervisor report does not bind application log markers or
+        ;; every receipt field. Reacquire both evidence inventories as well.
+        _ (when-not (= receipts (basket-receipts! dir expected-ids))
+            (reject! :receipts-changed-during-collection))
+        _ (when-not (= observations (basket-observations! dir receipts))
+            (reject! :observations-changed-during-collection))
         result (evaluate-collected-attempt!
                 run root (cond-> {:manifest manifest :receipts receipts
                           :exit-markers markers :control-markers control-markers

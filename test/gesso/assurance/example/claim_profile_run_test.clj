@@ -722,3 +722,40 @@
              (is (= :not-observed (get-in (run/collect! r root basket) [:collection-boundary :workspace])))
              (write-artifact! root "/* replacement */")
              (is (= :worker-artifact-mismatch (reason #(run/collect! r root basket)))))))))))
+
+(deftest collect-rechecks-raw-evidence-even-when-supervisor-report-is-stable
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [r (bound) m (manifest r) [a b] (:jobs m)
+           ar (receipt m a 0) br (receipt m b 0)
+           report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                   :overall :pass :unpublished [] :jobs [ar br]}
+           result-file #(io/file dir "results" (str (:id %) ".edn"))
+           log-file #(io/file dir (str "logs/" (:id %) ".log"))
+           write! (fn [job receipt]
+                    (spit (result-file job) (pr-str receipt))
+                    (spit (log-file job) (str "GESSO-ASSURANCE-EXECUTION " (pr-str (marker r job 0)) "\n")))
+           collect (fn [change!]
+                     (let [calls (atom 0)]
+                       (with-redefs [run/revision! (constantly revision)
+                                     shell/sh (fn [& _]
+                                                (when (= 2 (swap! calls inc)) (change!))
+                                                {:exit 0 :out (pr-str report) :err ""})]
+                         (run/collect! r root dir))))]
+       (.mkdir (io/file dir "results"))
+       (.mkdir (io/file dir "logs"))
+       (spit (io/file dir "jobs.edn") (pr-str m))
+       (doseq [[expected change!]
+               [[:receipts-changed-during-collection #(spit (result-file a) (pr-str (assoc ar :duration-ms 1)))]
+                [:receipts-changed-during-collection #(.delete (result-file b))]
+                [:observations-changed-during-collection #(spit (log-file a) "lost observation\n")]
+                [:observations-changed-during-collection #(spit (log-file b) (str controls/marker-prefix "{}\n") :append true)]
+                [:observations-changed-during-collection #(spit (log-file b) "GESSO-ASSURANCE-OPERATIONAL {}\n" :append true)]]]
+         (write! a ar) (write! b br)
+         (is (= expected (reason #(collect change!)))))
+       (write! a ar) (write! b br)
+       ;; Ordinary log chatter is not an application evidence marker.
+       (let [result (collect #(spit (log-file b) "ordinary log message\n" :append true))]
+         (is (= :pass (:shard-overall result)))
+         (is (= :exits-correlated (:status result)))
+         (is (= :none (:authority result))))))))

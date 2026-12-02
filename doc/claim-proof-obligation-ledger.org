@@ -21203,3 +21203,30 @@ c465f1106d63b7f4a4a07fc874361079b22d5dfc before this ledger addition.
 No new assurance discharge; 32 O+Q packets, five isolation premises
 and 39 general CLM-R2 conditions remain open. Browser qualification
 requires the supported host; do not substitute HTTP evidence.
+
+* v3215 — recheck terminal basket evidence contents
+
+Retain the frozen eighteen-job denominator and the supervisor's existing
+independent disposition. The stopped-run collector previously rechecked
+its manifest, supervisor report and managed source, but acquired raw
+receipts and the application log markers only once. A stable supervisor
+report does not establish stable application observations. Reacquire the
+ordered receipt inventory and parsed exit, control and Operational
+marker inventories; reject changes before evaluating the collected
+attempt. Ordinary non-marker log chatter does not change the selected
+evidence. Preserve the trusted stopped-worker premise: equal acquisitions
+are not an atomic filesystem snapshot or worker-isolation proof.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+claim-profile-run-test, claim-managed-collection-test and
+operational-execution-plan-test passed 29 tests / 567 assertions, zero
+failures/errors, exit 0. Disk-backed controls change or remove a receipt,
+remove an exit observation and add a control or Operational marker while
+the substituted supervisor report remains stable; all are refused.
+Ordinary log chatter remains accepted without release authority. An
+initial invocation caught an unclosed helper form; corrected and rerun.
+Executable candidate tree ec365a40158802f17b78d2f1fc7a7c4bb4febef0
+before this ledger addition. No native managed basket or new browser
+observation, no new discharge. 32 O+Q packets, five isolation premises
+and 39 general CLM-R2 conditions remain open. The real selected basket
+and release entry still require the supported host.
