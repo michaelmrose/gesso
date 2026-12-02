@@ -18,6 +18,8 @@ import sys
 import tempfile
 import time
 
+from exec_mapped_host import SELECTED_ENV, provision_launch
+
 from check_mapped_host_process_custody import (
     DROP_PRIVILEGES, SERVICE_COMMAND, SERVICE_ID, observe_custody,
     persistent_file, require_private_owner, require_service_process, service_namespace,
@@ -87,7 +89,8 @@ def protected_directory():
             os.close(fd)
 
 
-def run_generation(command, root, mode, identity):
+def run_generation(launch, root, mode, identity):
+    command, executable_hash = launch
     outside = pathlib.Path("/proc/self/ns/net").readlink()
     directory = str(root)
     # Provision once in the trusted launcher. Every generation receives the
@@ -129,7 +132,7 @@ def run_generation(command, root, mode, identity):
         launch_command = ([sys.executable, "-I", "-S",
                            str(pathlib.Path(__file__).with_name("exec_mapped_host.py").resolve()),
                            *map(str, (null_info.st_dev, null_info.st_ino,
-                                      output_info.st_dev, output_info.st_ino)), *command]
+                                      output_info.st_dev, output_info.st_ino)), executable_hash, *command]
                           if guarded else command)
         # A root-owned 0600 regular file outside the private service tree.
         # The service cannot acquire it by pathname; only the adverse
@@ -169,6 +172,7 @@ def run_generation(command, root, mode, identity):
              ': > "$1/namespace-ready"; shift; IFS= read -r expected; exec </dev/null; exec "$@" "$expected"',
              "namespace-handshake", directory, *launch_command, directory, str(port), mode, identities_edn, standard_io_edn],
             stdin=subprocess.PIPE, stdout=actual_output, stderr=subprocess.STDOUT,
+            env=SELECTED_ENV,
             # Deliberately retain a real listener from the outside namespace
             # or the protected file only in the relevant adverse launch.
             # Normal launches close extra FDs.
@@ -300,7 +304,8 @@ def run_generation(command, root, mode, identity):
                  "--preserve-credentials", "--keep-caps", "--", *DROP_PRIVILEGES,
                  "socat", f"UNIX-LISTEN:{path},mode=0600,fork",
                  f"TCP4:127.0.0.1:{http_port}"],
-                stdout=selected_output, stderr=subprocess.STDOUT, start_new_session=True)
+                stdout=selected_output, stderr=subprocess.STDOUT, start_new_session=True,
+                env=SELECTED_ENV)
             deadline = time.monotonic() + 5
             while not path.is_socket():
                 if relay.poll() is not None or time.monotonic() >= deadline:
@@ -363,6 +368,7 @@ def run(command):
         raise ValueError("Supply the mapped-host JVM command")
     if os.geteuid() != 0:
         raise RuntimeError("Isolation experiment requires a privileged launcher")
+    launch = provision_launch(command)
     outside = pathlib.Path("/proc/self/ns/net").readlink()
     with tempfile.TemporaryDirectory(prefix="gesso-netns-") as directory:
         root = pathlib.Path(directory)
@@ -376,17 +382,17 @@ def run(command):
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
         for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-read-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output", "launcher-inherited-read-file", "launcher-wrong-output"):
-            run_generation(command, root, mode, identity)
+            run_generation(launch, root, mode, identity)
             if identity != directory_identity(root) or any(
                     any((root / name).iterdir()) for name in ("log", "storage")):
                 raise RuntimeError(f"{mode} startup touched provider directories")
-        first = run_generation(command, root, "fresh", identity)
+        first = run_generation(launch, root, "fresh", identity)
         if not first or identity != directory_identity(root):
             raise RuntimeError("Fresh generation did not retain database directories")
-        run_generation(command, root, "incompatible", identity)
+        run_generation(launch, root, "incompatible", identity)
         if identity != directory_identity(root):
             raise RuntimeError("Incompatible generation replaced database directories")
-        second = run_generation(command, root, "retained", identity)
+        second = run_generation(launch, root, "retained", identity)
         if first != second or identity != directory_identity(root):
             raise RuntimeError("Retained generation changed initialization root or custody")
         print("PASS: retained database directories and exact initialization root across startups",

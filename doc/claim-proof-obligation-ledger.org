@@ -20723,3 +20723,43 @@ qualification. All five writer-isolation premises, 32 O+Q packets and 39
 general CLM-R2 conditions remain open. Next qualify the selected launch
 artifact and runtime authority contract without treating a startup check
 as a general proof of exclusive writing.
+
+* v3197 — bind the selected executable and rebuild launch environment
+
+Provision an absolute canonical executable and its SHA-256 once for the
+selected experiment, retaining that declaration across generations. Before
+JVM execution, the trusted guard requires the canonical path and matching
+regular-file digest and uses execve instead of PATH-based executable lookup.
+Supply an explicit PATH, LANG and Pacific TZ to the namespace child and
+HTTP relay, and rebuild that environment again at final exec. Inherited
+JVM option and loader environment overrides are not forwarded by these
+launches. The independent provider-negative modes remain independent.
+
+Direct subprocess controls: 6 tests passed, including actual target
+execution with exactly the selected environment despite additional parent
+variables, digest mismatch and relative executable refusals, and the three
+previous descriptor and standard-I/O refusals. Python syntax and git diff
+checks passed. Python 3.11+ is needed for hashlib.file_digest.
+Log SHA-256 f0e14afec2c274c7618d670d2f37727aba12e83c9ec4fefef8eb97753d07a8bd.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+selected launcher-inherited-read-file and launcher-wrong-output modes
+refused before JVM execution; provider directories untouched. A fresh
+installed host launched with invalid JAVA_TOOL_OPTIONS in the parent
+successfully served HTTP, denied seven distinct-UID adverse accesses and
+preserved database state, history and directory identities. Selected
+experiment exit 0. Log SHA-256
+1b9dadc6555e475f43023962a125a938de07e85544678a3921498bbe33a6b054.
+Exact v3196 parent tree: 1d5a8402589fd98edb47510a5b174c00028e232a.
+
+The digest is an observation against trusted provisioning, not signature
+verification, proof of immutable path resolution between check and exec,
+or authentication of the JDK, interpreter, utilities, classpath, native
+libraries or arguments. The parent launcher and other observational helpers
+remain trusted; this is not a sandbox for a compromised launcher. Runtime
+mapping and authority remain explicit deployment assumptions. The expanded
+experiment, retained/incompatible generations and JVM regression suites
+were not rerun. No new accepted premise or release qualification. All five
+writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
+remain open. Next consolidate installed runtime artifact and custody
+requirements for the bounded selected deployment.
