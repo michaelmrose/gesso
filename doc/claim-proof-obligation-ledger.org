@@ -19651,3 +19651,47 @@ formal theorem is claimed; all 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next exercise the strict physical, command
 and conflicting-replay jobs, then prioritize actual managed execution
 and writer/release isolation rather than extending semantic machinery.
+
+* v3175 — execute current strict physical and command acceptance
+
+Direct Operational qualification checkpoint, with no executable edits.
+Parent v3174 26a06bc5b863bc4b9153de16bf12975078c6eb24, tree
+143bb31aa9d8a734968f757e5f2bce07f7390838. Verified all 3265 indexed
+paths before and after execution; only the local historical ledger
+differs, with its exact remote blob identity retained in the index.
+
+The original strict job inventory in claim-profile-jobs/jobs specifies
+the three namespaces actually executed here:
+
+- claim-job/physical: gesso.live.outbox.claim-physical-test (3 tests).
+- claim-job/commands: gesso.assurance.reference-mapped-host-claim-command-test
+  (7 tests).
+- claim-job/conflicting-replay:
+  gesso.assurance.reference-mapped-host-command-transport-test (5 tests).
+
+One direct Cognitect invocation selected all three namespaces explicitly.
+OpenJDK 25.0.2+-void-r1, Pacific TZ, relocated ordinary dev/test classpath
+plus integration, Xmx1500m, Xss2m and the existing Netty/native-access
+flags. Completed 15 tests / 3367 assertions, zero failures or errors,
+exit 0. Combined local log SHA-256:
+be6778aabbf6d0768327f58648749843a5b4f328fcdae4000d28dcfc787a8f11.
+The original stale Claim invocation case that failed at the v3117
+physical-envelope composition checkpoint now passes in its namespace.
+No claim about an independently observed time of its repair. Real XTDB
+host, command and restart scenarios completed; the selected recorded
+browser artifact is not fresh physical browser acceptance.
+
+Combined with the v3173/v3174 diagnostics, the three revisions have
+recorded 480 tests / 15980 assertions without failures or errors.
+These counts aggregate test executions, not distinct tests, and do
+not establish a whole-suite result. The current direct run is not
+three independently attributed managed job dispositions. No supervisor
+context, exact alias resolution, authenticated log or release receipt.
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+
+Preserve the complete remote historical ledger. Prefer completing
+actual Operational qualification: exercise remaining original strict
+lanes and the managed Ygg/Shard boundary, then address concrete
+writer-exclusion, browser and enforcing-release blockers. Do not
+treat passing source/physical diagnostics as evidence of exclusive
+writer authority or expand the original profile with C-only duties.
