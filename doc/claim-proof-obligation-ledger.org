@@ -21330,3 +21330,27 @@ the v3217 navigation refusal remains outstanding. Executable candidate
 tree 63f30e477ff2c8fa8b514932be31239257ff3030 before ledger addition.
 Packet 12/17/27 and P08 remain open. No new O or C discharge; 32 O+Q
 packets, five isolation premises and 39 general CLM-R2 conditions open.
+
+* v3219 — retain exact losing Claim recovery cut
+
+Extend the installed losing-response-loss fixture using the selected
+recovery write inventory from v3218. Before cancelling the held refusal
+response, require the committed winner, aborted stale Claim attempt and
+committed refusal in order, with one selected Request/assignment/journal/
+transition-evidence put in each Claim attempt and only journal/evidence
+puts in the refusal. Compare selected rows including transition evidence
+and the entire retained acquisition after denied and permitted retrieval.
+The recovery command retains every original field except execution ID.
+Require the denied route's generic no-store response and the permitted
+route's original refusal record without another invocation or write.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+reference-mapped-host-claim-command-test passed 7 tests / 1216 assertions,
+zero failures/errors, exit 0. Actual installed Biff/XTDB HTTP response
+cancellation and recovery exercised, with the ordinary opaque recorded
+JVM artifact, not a new browser build. Executable candidate tree
+ff51cf8868f5b980daa0499dc1840263854113bc before ledger addition.
+Browser provisional-owner clearing remains unobserved; selected puts
+are not general writer isolation. Packet 12/17/27 and P08 remain open.
+No native managed execution or new O/C discharge. 32 O+Q packets, five
+isolation premises and 39 general CLM-R2 conditions remain open.

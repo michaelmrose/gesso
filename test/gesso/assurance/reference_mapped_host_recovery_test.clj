@@ -1118,6 +1118,23 @@
                                   :requests (puts tx :requests)
                                   :assignments (puts tx :request_assignments)}) txs)}))
 
+(defn- check-loser-retained-cut! [node prior sample]
+  (let [old (:replay-inputs prior)
+        history (:replay-inputs sample)
+        writes (browser-inventory/recovery-write-inventory (drop (count old) history))
+        claim-writes {:requests 1 :request_assignments 1
+                      :gesso_commands 1 :gesso_transition_evidence 1}
+        refusal-writes {:gesso_commands 1 :gesso_transition_evidence 1}]
+    (is (= :observed (:status prior) (:status sample)))
+    (is (= old (vec (take (count old) history))))
+    ;; Count attempted writes in the aborted stale Claim as well.
+    (is (= [claim-writes claim-writes refusal-writes] (mapv :writes writes)))
+    (is (= [true false true]
+           (mapv (fn [{:keys [tx-id]}]
+                   (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" tx-id]))))
+                 writes)))
+    writes))
+
 (defn- cancel-held-claim-response! [pending response-gate observe!]
   (let [{:keys [projected release]} response-gate]
     (try
@@ -1713,7 +1730,7 @@
                                     a (future (submit-http! winning-helper command))]
                                 (if (= :loser *source-owned-claim-response-loss*)
                                   (let [pending (post! "yes" "helper-2" other-command true)
-                                        tables #{:requests :request_assignments :gesso_commands}
+                                        tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}
                                         record (resolution/command-record
                                                 (resolution/require-binding
                                                  (assoc (select-keys other-command [:command-id :operation :arguments])
@@ -1728,10 +1745,11 @@
                                            (is (= [record] (live-xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?" (:xt/id record)])))
                                            (is (= [{:helper "helper-1"}] (live-xtdb/q-from node "SELECT helper FROM request_assignments")))
                                            (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)]
-                                             (is (= :observed (:status sample)))
+                                             (check-loser-retained-cut! node prior sample)
                                              [sample (selected-rows node tables)])))
                                         winning @a
                                         recovery-command (assoc other-command :execution-id (identity/execution-id "boot-competitor-recovery"))]
+                                    (is (= (dissoc other-command :execution-id) (dissoc recovery-command :execution-id)))
                                     (is (not= (:execution-id other-command) (:execution-id recovery-command)))
                                     (let [reloaded (get! "/claim-observer" "helper-2")]
                                       (is (= 200 (.statusCode reloaded)))
@@ -1739,10 +1757,20 @@
                                       (is (.contains (.body reloaded) "data-field=\"helper\">helper-1<"))
                                       (is (not (.contains (.body reloaded) "id=\"claim-request\""))))
                                     (reset! submission-mode :reconcile)
-                                    (is (= 403 (.statusCode (post! "no" "helper-2" recovery-command))))
-                                    (let [result (submit-http! "helper-2" recovery-command)]
+                                    (let [denied (post! "no" "helper-2" recovery-command)]
+                                      (is (= 403 (.statusCode denied)))
+                                      (is (= "Command request not admitted." (.body denied)))
+                                      (is (= "no-store" (.orElse (.firstValue (.headers denied) "cache-control") ""))))
+                                    (is (= rows (selected-rows node tables)))
+                                    (is (= committed (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                    (is (= 2 (count @invocations)))
+                                    (let [result (submit-http! "helper-2" recovery-command)
+                                          sample (coverage/observe-local-processed-retained-replay-inputs! node)]
+                                      (is (= 200 (:http-status result)))
                                       (is (= rows (selected-rows node tables)))
-                                      (is (= committed (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                      (is (= committed sample))
+                                      (check-loser-retained-cut! node prior sample)
+                                      (is (= [record] (live-xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?" (:xt/id record)])))
                                       (is (= 2 (count @invocations)))
                                       [winning (assoc result :command other-command :recovery-command recovery-command)]))
                                   (let [b (future (submit-http! losing-helper other-command))]
