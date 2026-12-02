@@ -18988,3 +18988,42 @@ CLM-R2 conditions remain open. Next: inspect the remaining physical
 guard/outcome correspondence and reservation writer inventory typed
 expression consumers; retain independent comparison and diagnostic
 boundaries before crediting results.
+
+* v3160 — retain physical guard and outcome expression results
+
+Continue O packet 01. Reuse the closed typed-expression result
+validator at the Reservation physical guard-plan preflight, conditional
+XTDB guard/state correspondence, physical operation outcome observation
+and retained Reservation writer-inventory predicate checking. Preserve
+captured/public identity defenses, existing guard checks and redacted
+diagnostic boundaries. Reject malformed pre-execution evidence before
+calling an operation, but never interpret invalid post-execution
+evidence as a rollback or proof of noncommit. No new authority issued.
+
+Three new tests on v3159: 22 assertions, eight passing and fourteen
+expected failures, zero errors. Thirteen malformed expression results
+escaped refusal (three at each of four consumers, plus a post-execution
+forged authority result); the remaining assertion demonstrated that the
+pre-execution outcome observer reached its callback. The repaired
+candidate refuses these controls and preserves genuine results. A real
+embedded XTDB Reservation commits once before the post-execution
+fault; refusal of the observation leaves the reserved row and revision
+one intact. The writer-inventory and conditional predicate controls
+exercise the original private consuming functions, not a complete
+installed writer-inventory collection under fault injection.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Completed four-namespace run: physical-expression-result-test,
+example.physical-single-node-guard-correspondence-test,
+example.physical-single-node-outcome-correspondence-test,
+proof.xtdb-guard-state-correspondence-test: 59 tests / 946 assertions,
+zero failures/errors, exit 0, including actual embedded XTDB execution
+and conditional-plan comparisons. Local executable parent subtrees
+matched remote v3159. Five candidate code/test blobs and executable
+subtree hashes verified against publication; historical ledger retained
+from exact remote parent. No fresh installed writer collection, browser,
+managed execution, whole-suite or independent theorem qualification.
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+Next: inspect remaining literal partition and typed portability/admission
+correspondence consumers, preserving independent evaluation and refusal
+classifications rather than crediting partial report equality.

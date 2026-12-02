@@ -72,9 +72,11 @@
                      set)
         _ (when-not (= readers (:readers declaration))
             (reject! :typed-reader-footprint-diverges))
-        result (try (original-evaluate expression
-                                       (select-keys types readers)
-                                       (select-keys state readers))
+        reader-types (select-keys types readers)
+        bindings (select-keys state readers)
+        result (try (typed/require-original-result!
+                     expression reader-types bindings
+                     (original-evaluate expression reader-types bindings))
                     (catch Throwable _
                       (reject! :unsupported-typed-expression)))]
     (when-not (and (= typed/result-type (:type result))

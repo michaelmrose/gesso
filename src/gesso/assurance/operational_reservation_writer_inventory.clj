@@ -22,8 +22,11 @@
       valid-time system-time id]))
 
 (defn- rule-holds? [types state {:keys [readers expression]}]
-  (true? (:value (typed/evaluate-expression! expression (select-keys types readers)
-                                            (select-keys state readers)))))
+  (let [reader-types (select-keys types readers)
+        bindings (select-keys state readers)]
+    (true? (:value (typed/require-original-result!
+                    expression reader-types bindings
+                    (typed/evaluate-expression! expression reader-types bindings))))))
 
 (defn- matched? [q original graph closure slot {:keys [path tx-id system-time before after intents commit-status]}]
   (try

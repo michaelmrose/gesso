@@ -197,9 +197,17 @@
                       (get-in construction [:replacements :slot/active-claims]))
                    (= #{:available :reserved}
                       (get-in types [:slot/status :values])))
-          (original-typed-evaluate (:expression guard)
-                                   (select-keys types (:readers guard))
-                                   (select-keys abstract (:readers guard))))
+          (let [expression (:expression guard)
+                reader-types (select-keys types (:readers guard))
+                bindings (select-keys abstract (:readers guard))]
+            (try
+              (typed/require-original-result!
+               expression reader-types bindings
+               (original-typed-evaluate expression reader-types bindings))
+              (catch clojure.lang.ExceptionInfo e
+                (if (= :expression-result-mismatch (:reason (ex-data e)))
+                  (reject! :invalid-typed-guard-evaluation)
+                  (throw e))))))
         expected-target (case expected-to
                           :available ["available" 0]
                           :reserved ["reserved" 1]

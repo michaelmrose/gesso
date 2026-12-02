@@ -133,9 +133,17 @@
   (when-not (and (map? rule) (set? (:readers rule))
                  (every? (set (keys types)) (:readers rule)))
     (reject! :unsupported-declared-rule))
-  (let [result (original-evaluate (:expression rule)
-                                  (select-keys types (:readers rule))
-                                  (select-keys state (:readers rule)))]
+  (let [expression (:expression rule)
+        reader-types (select-keys types (:readers rule))
+        bindings (select-keys state (:readers rule))
+        result (try
+                 (typed/require-original-result!
+                  expression reader-types bindings
+                  (original-evaluate expression reader-types bindings))
+                 (catch clojure.lang.ExceptionInfo e
+                   (if (= :expression-result-mismatch (:reason (ex-data e)))
+                     (reject! :invalid-typed-rule-evaluation)
+                     (throw e))))]
     (when-not (and (= :not-proved (:proof-status result))
                    (= :not-admitted (:admission result))
                    (boolean? (:value result)))
