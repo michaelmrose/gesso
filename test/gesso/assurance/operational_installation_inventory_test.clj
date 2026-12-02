@@ -79,8 +79,13 @@
   (let [entries (ingress/reviewed-entry-points)]
     (is (= #{:model-plan :adapter :manifest :mapped-initializer :reservation-bootstrap
              :reservation-operation :lease :acknowledgment :owner-lifecycle :history-callbacks
-             :raw-provider :alternate-jdbc :biff-provider :diagnostic-provider :external-storage}
+             :raw-provider :alternate-jdbc :biff-provider :mediated-diagnostic :diagnostic-provider :external-storage}
            (set (keys entries))))
+    (is (= {:sources '[gesso.model.resolution-observation/execute-physical!]
+            :phase :any :duty :mediate}
+           (:mediated-diagnostic entries)))
+    (is (not (some #{'gesso.model.resolution-observation/execute-physical!}
+                   (get-in entries [:diagnostic-provider :sources]))))
     (doseq [id [:raw-provider :alternate-jdbc :biff-provider :diagnostic-provider]]
       (is (= :exclude-unmediated-access (get-in entries [id :duty]))))
     (doseq [[id {:keys [sources]}] entries source sources]

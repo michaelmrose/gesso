@@ -5,8 +5,8 @@
    Unlike a caller-built witness input, observe-and-check! obtains its initial
    and final document maps directly from XTDB, submits the exact admitted
    prepared plans via gesso.model.tx/prepare, and captures physical outcomes
-   from xtdb.api/execute-tx. After each definitive physical submission, it
-   separately reads every tracked document to retain an ordered execution
+   from the policy-aware Gesso XTDB adapter. After each definitive physical
+   submission, it separately reads every tracked document to retain an ordered execution
    prefix trace. The finite checker independently determines whether the
    terminal result agrees with some serial ordering of those plans.
 
@@ -21,6 +21,7 @@
    serializability. Unknown transaction errors always propagate."
   (:require
    [clojure.set :as set]
+   [gesso.live.consistency.xtdb :as adapter]
    [gesso.model.command :as command]
    [gesso.model.command-resolution :as resolution]
    [gesso.model.resolution-evidence :as evidence]
@@ -35,6 +36,7 @@
   {:collector :gesso.model.resolution-observation/direct-xtdb-v1
    :collected #{:initial-documents-read-from-xtdb
                 :transaction-submission-through-model-tx-prepare
+                :transaction-submission-through-policy-aware-adapter
                 :physical-xtdb-commit-and-assertion-rejection-outcomes
                 :final-documents-read-from-xtdb
                 :documents-read-after-each-definitive-submission
@@ -157,7 +159,7 @@
 
 (defn- execute-physical! [node plan]
   (try
-    (xt/execute-tx node (:tx-ops (tx/prepare {} plan)))
+    (adapter/execute-tx! node (:tx-ops (tx/prepare {} plan)))
     :committed
     (catch Throwable exception
       (if (= :xtdb/assert-failed
@@ -176,8 +178,9 @@
       :incorporations [resolution/incorporation-plan-result ...]
       :submission-order [1 0]}
 
-   All inputs are admitted before the first write. Read the complete initial
-   target state, submit via the real Gesso transaction lowering and XTDB API,
+   All inputs are structurally admitted before the first write. Read the complete
+   initial target state, submit via Gesso transaction lowering and the XTDB
+   adapter (honoring any installed submission policy on this connectable),
    then read all targets again and run resolution-evidence/check-execution.
 
    Returns {:collection ... :initial-state ... :submission-trace ...

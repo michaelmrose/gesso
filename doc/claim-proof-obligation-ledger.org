@@ -21707,3 +21707,32 @@ No writer mediation change, new managed/browser qualification or P08/O/C
 discharge. 32 O+Q packets, five isolation premises and 39 general CLM-R2
 conditions remain open. Next: mediate or explicitly exclude a reachable
 unmediated writer and retain the legitimate write positive control.
+
+* v3233 — mediate the resolution observation collector
+
+The v2858 reviewed raw diagnostic submission in resolution-observation's
+execute-physical! now goes through the existing policy-aware XTDB adapter
+with the exact prepared plan. Structural admission is not writer authority;
+policy refusal propagates rather than being classified as a physical ASSERT
+rejection. Reclassify that source locator as mediated, retaining the other
+raw diagnostic/provider/JDBC/Biff and external isolation duties. The
+collector still requires exclusive controlled-database use and is not a
+production command recovery mechanism or a read-only observer.
+
+On one isolated real XTDB connectable, a registered exact-envelope test
+policy refuses the collector: no adapter provider call, submitted frontier
+advance, request change or journal record. Explicit permission of the same
+prepared envelope permits one definitive submission and durable commit.
+The provider closes before releasing registration. Preserve the ordinary
+unregistered collector regressions, physical exception propagation at the
+adapter's provider-call seam, and the installed Claim positive control.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+resolution-observation-test and operational-installation-inventory-test
+passed 17 tests / 364 assertions, zero failures/errors, exit 0, both the
+preliminary and final candidate. Executable candidate tree
+6c7ad02d7fd2bf98f1dc097867e2a4913b2ed94a before ledger addition.
+This removes one direct submission bypass for the registered connectable,
+not alternate-connection or hostile-code access. No formal, managed or
+browser lane rerun, no new P08/O/C discharge. 32 O+Q packets, five isolation
+premises and 39 general CLM-R2 conditions remain open.

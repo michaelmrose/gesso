@@ -11,9 +11,11 @@
    [clojure.string :as str]
    [clojure.test :refer [deftest is use-fixtures]]
    [gesso.choreo.identity :as identity]
+   [gesso.live.consistency.xtdb :as adapter]
    [gesso.model.command :as command]
    [gesso.model.command-resolution :as resolution]
    [gesso.model.resolution-observation :as observation]
+   [gesso.model.tx :as tx]
    [xtdb.api :as xt]
    [xtdb.node :as xtn]))
 
@@ -102,6 +104,7 @@
     (is (= :gesso.model.resolution-observation/direct-xtdb-v1 collector))
     (doseq [k [:initial-documents-read-from-xtdb
                :transaction-submission-through-model-tx-prepare
+               :transaction-submission-through-policy-aware-adapter
                :physical-xtdb-commit-and-assertion-rejection-outcomes
                :final-documents-read-from-xtdb
                :checked-against-finite-serial-reference]]
@@ -228,7 +231,7 @@
                   [(assoc proper :incorporations [(assoc-in inc [:record :gesso.command/outcome] {:forged true})])
                    :invalid-durable-incorporation]]
         attempted (atom 0)]
-    (with-redefs [xt/execute-tx (fn [& _]
+    (with-redefs [adapter/execute-tx! (fn [& _]
                                 (swap! attempted clojure.core/inc)
                                 (throw (ex-info "Unexpected transaction" {})))]
       (doseq [[input expected] variants]
@@ -247,7 +250,7 @@
                                             :created-at "t0" :updated-at "t0"}
                                            document-version))
         attempted (atom 0)]
-    (with-redefs [xt/execute-tx (fn [& _] (swap! attempted clojure.core/inc) :unexpected)]
+    (with-redefs [adapter/execute-tx! (fn [& _] (swap! attempted clojure.core/inc) :unexpected)]
       (is (= :unsupported-table-name
              (error-kind #(collect! [bad] [0])))))
     (is (zero? @attempted))
@@ -261,8 +264,9 @@
     (is (identical?
          error
          (try
-           (with-redefs [xt/execute-tx (fn [& _] (swap! calls clojure.core/inc) (throw error))]
-             (collect! [inc] [0]))
+           (with-redefs-fn {#'adapter/*execute-tx*
+                             (fn [& _] (swap! calls clojure.core/inc) (throw error))}
+             #(collect! [inc] [0]))
            nil
            (catch Throwable t t))))
     (is (= 1 @calls))
@@ -278,17 +282,12 @@
     (is (identical?
          error
          (try
-           (with-redefs [xt/execute-tx
-                         (fn [& args]
-                           ;; xt/execute-tx's public 2-arity delegates to the
-                           ;; public 3-arity; do not count that as another
-                           ;; transaction or inject a failure mid-delegation.
-                           (if (= 3 (count args))
-                             (apply original args)
-                             (if (= 1 (swap! calls clojure.core/inc))
-                               (apply original args)
-                               (throw error))))]
-             (collect! incs [0 1]))
+           (with-redefs-fn {#'adapter/*execute-tx*
+                             (fn [& args]
+                               (if (= 1 (swap! calls clojure.core/inc))
+                                 (apply original args)
+                                 (throw error)))}
+             #(collect! incs [0 1]))
            nil
            (catch Throwable t t))))
     (is (= 2 @calls))
@@ -324,7 +323,7 @@
         submits (atom 0)]
     (is (= :multiple-rows
            (with-redefs [xt/q (fn [& _] [request request])
-                         xt/execute-tx (fn [& _]
+                         adapter/execute-tx! (fn [& _]
                                          (swap! submits clojure.core/inc)
                                          :unexpected)]
              (error-kind #(collect! [incorporation] [0])))))
@@ -339,7 +338,7 @@
     (is (identical? read-error
                     (try
                       (with-redefs [xt/q (fn [& _] (throw read-error))
-                                    xt/execute-tx (fn [& _]
+                                    adapter/execute-tx! (fn [& _]
                                                     (swap! submits clojure.core/inc)
                                                     :unexpected)]
                         (collect! [incorporation] [0]))
@@ -347,3 +346,48 @@
                       (catch Throwable error error))))
     (is (zero? @submits))
     (is (nil? (document :gesso_commands (second (command-target incorporation)))))))
+
+(deftest collector-submission-respects-the-installed-policy-test
+  ;; The isolated provider must close before releasing its registration.
+  (let [release (atom nil)]
+    (try
+      (with-open [isolated (xtn/start-node {})]
+        (with-redefs [node (constantly isolated)]
+          (let [{:keys [request membership]} (fixture)
+                inc (incorporation request membership "mediated" "helper-a")
+                expected (:tx-ops (tx/prepare {} (:plan inc)))
+                allowed? (atom false)
+                attempts (atom [])
+                frontier #(get (xt/status isolated) :latest-submitted-msg-ids)]
+            (reset! release
+                    (adapter/register-submission-policy!
+                     isolated (fn [envelope]
+                                (swap! attempts conj envelope)
+                                (and @allowed? (= :execute-tx (:api envelope))
+                                     (= expected (:tx-ops envelope))
+                                     (empty? (:tx-options envelope))))))
+            (let [before (frontier)
+                  refused (adapter/capture-tx-api-calls! #(collect! [inc] [0]))]
+              (is (= :threw (:outcome refused)))
+              (is (= ::adapter/submission-refused (:error/type (ex-data (:error refused)))))
+              (is (= :submission-policy-refused (:reason (ex-data (:error refused)))))
+              (is (= [] (:events refused)))
+              (is (= 1 (count @attempts)))
+              (is (= expected (:tx-ops (first @attempts))))
+              (is (some? before))
+              (is (= before (frontier)))
+              (is (= request (document :requests (:xt/id request))))
+              (is (nil? (document :gesso_commands (second (command-target inc)))))
+              (reset! allowed? true)
+              (let [accepted (adapter/capture-tx-api-calls! #(collect! [inc] [0]))]
+                (is (= :returned (:outcome accepted)))
+                (is (= [:invoked :returned] (mapv :phase (:events accepted))))
+                (is (= [:committed] (get-in accepted [:result :observations :statuses])))
+                (is (= :consistent (get-in accepted [:result :evidence :status])))
+                (is (= 2 (count @attempts)))
+                (is (apply = @attempts))
+                (is (not= before (frontier)))
+                (is (= "helper-a" (:owner (document :requests (:xt/id request)))))
+                (is (= (:record inc) (document :gesso_commands (second (command-target inc))))))))))
+      (finally
+        (when-let [release! @release] (release!))))))

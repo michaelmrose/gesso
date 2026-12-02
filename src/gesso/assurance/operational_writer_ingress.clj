@@ -45,8 +45,9 @@
                     :phase :any :duty :exclude-unmediated-access}
    :biff-provider {:sources '[com.biffweb.xtdb/execute-tx com.biffweb.xtdb/submit-tx]
                    :phase :any :duty :exclude-unmediated-access}
-   :diagnostic-provider {:sources '[gesso.model.resolution-observation/execute-physical!
-                                  gesso.model.tx-refinement-xtdb/execute-definitively!
+   :mediated-diagnostic {:sources '[gesso.model.resolution-observation/execute-physical!]
+                         :phase :any :duty :mediate}
+   :diagnostic-provider {:sources '[gesso.model.tx-refinement-xtdb/execute-definitively!
                                   gesso.assurance.proof.xtdb-restricted-submission-gateway/prepare-one-shot!
                                   gesso.assurance.proof.issued-executor-ledger-join/observe-issued-ledger-join!]
                          :phase :any :duty :exclude-unmediated-access}
