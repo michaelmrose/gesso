@@ -18949,3 +18949,42 @@ qualification. All 32 O+Q packets and 39 general CLM-R2 conditions remain
 open. Next: apply original typed-expression result validation to other
 preservation and captured reference evaluators, preserving their
 independent correspondence and existing mismatch classifications.
+
+* v3159 — retain preservation and reference expression results
+
+Continue O packet 01. Reuse the v3158 closed typed-expression result
+validator at frame and same-origin copy witness before/after evaluation,
+literal fixed-postcondition derivation and witness evaluation, composed
+witness before/after evaluation, and captured reference invariant
+correspondence. Validate the original projected bindings and result
+before consuming its truth value. Preserve existing genuine nonmatch
+and extensionality checks; reference correspondence retains its existing
+mismatch diagnostic and production-versus-independent comparison.
+No new interpreter, public report schema, authority or proof status.
+
+On v3158 two new tests exercised forty malformed results: four mutations
+at each of nine preservation evaluation sites and four reference
+correspondence controls. Baseline 2 tests / 123 assertions, 83 passing,
+40 expected failures, zero errors. Thirty-six controls escaped refusal;
+four triggered later extensionality disagreements instead of rejection
+of the malformed result. A changed false fixed postcondition could
+qualify an otherwise open literal lemma. All forty now refuse at the
+intended boundary; restored positive results, genuine open false
+postcondition and non-authority classifications remain unchanged.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Targeted tests: 123 assertions, zero failures/errors.
+Final completed five-namespace run: proof.frame-soundness-test,
+proof.literal-assignment-soundness-test, proof.field-copy-soundness-test,
+proof.preservation-composition-soundness-test, reference-recovery-invariant-test:
+165 tests / 2873 assertions, zero failures/errors, exit 0, including
+embedded XTDB reference recovery tests. Local parent source/test
+subtrees matched remote v3158. Seven candidate code/test blob hashes
+and executable subtree hashes verified against publication; historical
+ledger retained from exact remote parent. Re-evaluation overhead not
+benchmarked; no independent interpreter theorem, whole-suite, browser
+or managed execution qualification. All 32 O+Q packets and 39 general
+CLM-R2 conditions remain open. Next: inspect the remaining physical
+guard/outcome correspondence and reservation writer inventory typed
+expression consumers; retain independent comparison and diagnostic
+boundaries before crediting results.

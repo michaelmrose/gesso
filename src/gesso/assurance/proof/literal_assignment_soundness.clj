@@ -120,10 +120,11 @@
         eligible? (and (seq readers) (empty? unsupported))
         bindings (when eligible? (select-keys literals readers))
         fixed-result (when eligible?
-                       (:value (presence/evaluate-expression!
-                                (:expression invariant)
-                                (select-keys state-types readers)
-                                bindings)))
+                       (let [types (select-keys state-types readers)
+                             expression (:expression invariant)]
+                         (:value (presence/require-original-result!
+                                  expression types bindings
+                                  (presence/evaluate-expression! expression types bindings)))))
         status (cond
                  (empty? readers) :open-empty-reader-footprint
                  (seq unsupported) :open-nonliteral-reader
@@ -178,12 +179,14 @@
                 (throw e))))
         readers (:readers lemma)
         types (select-keys (:state-types declaration) readers)
-        before-value (:value (presence/evaluate-expression!
-                              (:expression invariant) types
-                              (select-keys before readers)))
-        after-value (:value (presence/evaluate-expression!
-                             (:expression invariant) types
-                             (select-keys after readers)))
+        before-value (:value (let [bindings (select-keys before readers)]
+                               (presence/require-original-result!
+                                (:expression invariant) types bindings
+                                (presence/evaluate-expression! (:expression invariant) types bindings))))
+        after-value (:value (let [bindings (select-keys after readers)]
+                              (presence/require-original-result!
+                               (:expression invariant) types bindings
+                               (presence/evaluate-expression! (:expression invariant) types bindings))))
         eligible? (= :conditional-literal-rule-instance (:status lemma))
         matches? (:matches? observed)
         fixed? (fixed-reader-projection?

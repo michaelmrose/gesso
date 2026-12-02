@@ -96,7 +96,13 @@
                    (= (:value independent) (:value evaluated)))
       (throw (ex-info "Original invariant expression evaluators disagree"
                       {:reason :invariant-expression-correspondence-mismatch})))
-    (:value independent)))
+    (try
+      (:value (presence/require-original-result! expression reader-types bindings independent))
+      (catch clojure.lang.ExceptionInfo e
+        (if (= :expression-result-mismatch (:reason (ex-data e)))
+          (throw (ex-info "Original invariant expression evaluators disagree"
+                          {:reason :invariant-expression-correspondence-mismatch} e))
+          (throw e))))))
 
 (defn- holds? [types state declaration]
   (true? (corresponding-value! types state declaration)))

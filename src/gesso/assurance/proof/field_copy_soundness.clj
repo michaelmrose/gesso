@@ -210,12 +210,14 @@
         eligible? (= :conditional-same-origin-copy-rule (:status lemma))
         readers (:readers lemma)
         types (select-keys (:state-types declaration) readers)
-        before-invariant (:value (presence/evaluate-expression!
-                                  (:expression invariant) types
-                                  (select-keys before readers)))
-        after-invariant (:value (presence/evaluate-expression!
-                                 (:expression invariant) types
-                                 (select-keys after readers)))
+        before-invariant (:value (let [bindings (select-keys before readers)]
+                                   (presence/require-original-result!
+                                    (:expression invariant) types bindings
+                                    (presence/evaluate-expression! (:expression invariant) types bindings))))
+        after-invariant (:value (let [bindings (select-keys after readers)]
+                                  (presence/require-original-result!
+                                   (:expression invariant) types bindings
+                                   (presence/evaluate-expression! (:expression invariant) types bindings))))
         common-value (when eligible? (origin-value origin before inputs))
         exact-post? (and eligible?
                          (every? #(and (contains? after %)

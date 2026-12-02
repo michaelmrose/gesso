@@ -276,10 +276,14 @@
         readers (:readers invariant)
         types (select-keys (:state-types declaration) readers)
         expression (:expression invariant)
-        pre (presence/evaluate-expression!
-             expression types (select-keys before readers))
-        post (presence/evaluate-expression!
-              expression types (select-keys after readers))
+        pre (let [bindings (select-keys before readers)]
+              (presence/require-original-result!
+               expression types bindings
+               (presence/evaluate-expression! expression types bindings)))
+        post (let [bindings (select-keys after readers)]
+               (presence/require-original-result!
+                expression types bindings
+                (presence/evaluate-expression! expression types bindings)))
         pre-value (:value pre)
         post-value (:value post)
         eligible? (= :conditional-composed-rule-instance (:status lemma))

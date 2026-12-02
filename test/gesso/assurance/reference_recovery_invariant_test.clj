@@ -3,6 +3,7 @@
             [gesso.assurance.reference-recovery-invariant :as invariant]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.proof.typed-value-semantics :as values]
+            [gesso.assurance.proof.typed-presence-semantics :as presence]
             [gesso.assurance.reference-recovery-expression :as expression]
             [gesso.assurance.reference-recovery-projection :as projection]
             [gesso.assurance.reference-transition-refinement :as refinement]
@@ -425,3 +426,18 @@
         (is (not (contains? result :conclusion)))))
     (is (= expected (run)))
     (is (= :checked (:status expected)))))
+
+(deftest selected-invariant-requires-complete-independent-expression-result
+  (let [evaluate presence/evaluate-expression!
+        run #(#'invariant/corresponding-value! types {:fixture/value 0}
+                                              (get-in catalog [:invariants :fixture/nonnegative]))]
+    (doseq [mutate [#(dissoc % :evaluated-paths)
+                    #(assoc % :snapshot-provenance :established)
+                    #(with-meta % {:forged true})
+                    #(update % :observed-presence assoc :present-readers #{})]]
+      (let [fault (fn [& args] (mutate (apply evaluate args)))
+            reason (with-redefs-fn {#'invariant/original-evaluate fault
+                                    #'presence/evaluate-expression! fault}
+                     #(try (run) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+        (is (= :invariant-expression-correspondence-mismatch reason))))
+    (is (true? (run)))))

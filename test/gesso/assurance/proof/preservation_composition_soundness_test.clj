@@ -512,3 +512,48 @@
         (is (= :independent-observation-contract-changed (:reason error)))))
     (is (= expected (audit)))
     (is (= :none (:authority expected)))))
+
+(deftest preservation-consumers-require-original-expression-results
+  (let [evaluate presence/evaluate-expression!
+        frame-invariant {:id :example/version-positive
+                         :readers #{:request/version}
+                         :expression [:>= [:read :request/version] [:literal 0]]}
+        false-literal (assoc literal-fixture/status-invariant
+                             :expression [:= [:read :request/status] [:literal :open]])
+        cases [[#(frame/audit-frame-witness! transition frame-invariant before inputs after)
+                (:expression frame-invariant) 1]
+               [#(frame/audit-frame-witness! transition frame-invariant before inputs after)
+                (:expression frame-invariant) 2]
+               [#(literal/derive-literal-lemma! transition false-literal)
+                (:expression false-literal) 1]
+               [#(literal/audit-literal-witness! transition literal-fixture/status-invariant before inputs after)
+                (:expression literal-fixture/status-invariant) 2]
+               [#(literal/audit-literal-witness! transition literal-fixture/status-invariant before inputs after)
+                (:expression literal-fixture/status-invariant) 3]
+               [#(copy/audit-copy-witness! copy-transition copy-fixture/both copy-before {} copy-after)
+                (:expression copy-fixture/both) 1]
+               [#(copy/audit-copy-witness! copy-transition copy-fixture/both copy-before {} copy-after)
+                (:expression copy-fixture/both) 2]
+               [#(compose/audit-composed-witness! transition frame-and-literal before inputs after)
+                (:expression frame-and-literal) 1]
+               [#(compose/audit-composed-witness! transition frame-and-literal before inputs after)
+                (:expression frame-and-literal) 2]]]
+    (doseq [[run expression ordinal] cases]
+      (let [expected (run)]
+        (doseq [mutate [#(update % :value not)
+                        #(assoc % :authority :transaction)
+                        #(dissoc % :evaluated-paths)
+                        #(with-meta % {:forged true})]]
+          (let [calls (atom 0)
+                fault (fn [e t s]
+                        (let [result (evaluate e t s)]
+                          (if (and (= e expression) (= ordinal (swap! calls inc)))
+                            (mutate result) result)))
+                error (with-redefs [presence/evaluate-expression! fault]
+                        (failure-data run))]
+            (is (>= @calls ordinal))
+            (is (= :expression-result-mismatch (:reason error)))))
+        (is (= expected (run)))
+        (no-authority! expected)))
+    (is (= :open-false-postcondition
+           (:status (literal/derive-literal-lemma! transition false-literal))))))

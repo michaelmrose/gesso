@@ -213,12 +213,14 @@
                 (throw e))))
         readers (:readers lemma)
         types (select-keys (:state-types declaration) readers)
-        pre-value (:value (presence/evaluate-expression!
-                           (:expression invariant) types
-                           (select-keys before readers)))
-        post-value (:value (presence/evaluate-expression!
-                            (:expression invariant) types
-                            (select-keys after readers)))
+        pre-value (:value (let [bindings (select-keys before readers)]
+                            (presence/require-original-result!
+                             (:expression invariant) types bindings
+                             (presence/evaluate-expression! (:expression invariant) types bindings))))
+        post-value (:value (let [bindings (select-keys after readers)]
+                             (presence/require-original-result!
+                              (:expression invariant) types bindings
+                              (presence/evaluate-expression! (:expression invariant) types bindings))))
         equal-projection? (reader-projection-equal? before after readers)
         matches? (:matches? observed)
         eligible? (= :conditional-frame-rule-instance (:status lemma))]
