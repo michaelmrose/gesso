@@ -49,6 +49,24 @@
                     .build)
          (HttpResponse$BodyHandlers/ofString)))
 
+(defn- await-successor-cycle! [worker]
+  ;; The newly activated worker can append acquisition/acknowledgment
+  ;; transactions. A retained-log sample requires a stable processed cut,
+  ;; not a race against that first cycle. Never retry a failed observation.
+  (let [deadline (+ (System/nanoTime) 30000000000)]
+    (loop []
+      (let [{:keys [status cycles in-cycle? stop-requested?] :as state}
+            (lifecycle/status worker)]
+        (cond
+          (and (= :idle status) (pos? cycles) (false? in-cycle?)
+               (false? stop-requested?) (nil? (:cursor state))) state
+          (or stop-requested?
+              (not (#{:starting :waiting-for-activation :running :idle} status))
+              (>= (System/nanoTime) deadline))
+          (throw (ex-info "Successor worker did not complete its initial scan."
+                          (select-keys state [:status :cycles :in-cycle? :stop-requested?])))
+          :else (do (Thread/sleep 10) (recur)))))))
+
 (defn exercise!
   "Recover a committed, unsettled original command on a newly activated
    compatible owner. A version mutation tests the refusal boundary, not a
@@ -88,7 +106,14 @@
             (is (= before (rows node)))
             (let [served (get-assets! client base)
                   page (.send client (.build (request base "/claim-observer")) (HttpResponse$BodyHandlers/ofString))
-                  retained (coverage/observe-local-processed-retained-replay-inputs! node)]
+                  worker (get system managed/handle-key)
+                  cut (await-successor-cycle! worker)
+                  retained (coverage/observe-local-processed-retained-replay-inputs! node)
+                  after-cut (lifecycle/status worker)]
+              (is (= :idle (:status cut) (:status after-cut)))
+              (is (= (:cycles cut) (:cycles after-cut)))
+              (is (false? (:in-cycle? after-cut)))
+              (is (false? (:stop-requested? after-cut)))
               (doseq [asset assets]
                 (is (Arrays/equals ^bytes (retained-assets asset) ^bytes (served asset)) asset))
               (is (= 200 (.statusCode page)))
@@ -96,7 +121,8 @@
               (is (.contains (.body page) "data-field=\"helper\">helper-1<"))
               (is (.contains (.body page) "id=\"claim-recover\""))
               (is (not (.contains (.body page) "id=\"claim-request\"")))
-              (is (= :observed (:status retained)))
+              (is (= :observed (:status retained))
+                  (pr-str (select-keys retained [:status :reason :message-id :field :decode-reason])))
               (reset! submission-mode :reconcile)
               (doseq [version ["2" "4"]]
                 (let [r (post! client base path (assoc wire :protocol-version version) "yes")]
