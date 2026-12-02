@@ -75,6 +75,25 @@
                  :protected-rows-unchanged? true :retained-history-unchanged? true}}
      completed))
 
+(defn- writer-isolation-evidence [initial]
+  ;; Describe only the reconstructed attempt's correlated fixture result.
+  ;; Retired fixture generations cannot authorize this installation.
+  (let [id :operational-job/writer-isolation-lifecycle
+        combined (get-in initial [:execution-summary :combined-selected])
+        required? (contains? (:required-supplement-jobs combined) id)
+        status (cond
+                 (nil? combined) :not-selected
+                 (not required?) :required-job-missing
+                 :else (get (:supplement-job-blockers combined) id :matched-historical-fixture))]
+    {:job-id id :status status
+     :run-fingerprint (get-in initial [:binding :run-fingerprint])
+     :scope :historical-installed-fixture-only
+     :current-deployment :not-qualified
+     :live-scope-match :not-performed
+     :premise-acceptance :not-performed
+     :qualification :not-performed :release-authority :none
+     :runtime-effect-permission :none :certificate :not-issued}))
+
 (defn- assess-current! [current! initial observe!]
   (let [{installed :installation activated :activation completed :completion :as observation} (when observe! (observe!))
         requested (intent (:binding initial) installed)
@@ -116,6 +135,7 @@
                                   :subject! subject! :run-gate! gate!})]
     {:format :gesso.assurance/claim-release-evidence :version 1
      :candidate-evidence initial :release-evaluation result
+     :writer-isolation-evidence (writer-isolation-evidence initial)
      :installation-evidence installed :activation-evidence activated :completion-evidence completed
      :phase-observers {:candidate :selected-diagnostic
                        :installation (if installed :fenced-installation-probe :unavailable)

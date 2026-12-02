@@ -20983,3 +20983,38 @@ release issuer integration remain unqualified. No new accepted premise.
 All five writer-isolation premises, 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next preserve this distinction at the current
 release diagnostic boundary and prepare the integrated reassessment.
+
+* v3204 — expose historical isolation observation in selected release diagnostic
+
+Surface :writer-isolation-evidence from the reconstructed collected attempt's
+combined-selected execution summary. Distinguish a matched historical
+fixture from skipped, missing, failed, incomplete or mismatched evidence;
+retain the selected run fingerprint. Explicitly leave current deployment
+qualification, live-scope match and premise acceptance unperformed. A
+matched historical fixture cannot authorize installation or activation.
+Do not alter the original strict Claim release gates, combined denominator,
+or the separate current live isolation scope matcher.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+- example.claim-candidate-evidence-test (gesso.assurance prefix): 2 tests /
+  139 assertions, zero failures/errors, exit 0. Log SHA-256
+  715fe1afdfaa9cce27d992a46a636b599572beb2b81da8db4af23cedc3db7e76.
+  Actual collected-attempt reconstruction checks a synthetic matched
+  lifecycle report, missing report and altered retirement field; all remain
+  blocked without starting activation. The existing strict candidate and
+  physical fenced/activated/completion probe regressions pass unchanged.
+- operational-execution-plan-test and release.decision-test (gesso.assurance
+  prefix): 26 tests / 843 assertions, zero failures/errors, exit 0.
+  Log SHA-256 8df8953c98ffa5f6d4b569f178c24f068886199511bc7005b1b1462ffd6467eb.
+- Git diff check passed. Exact v3203 parent tree
+  cc4e0c6ecc1a2742002a6db53b47c6c9da4b2dc7.
+
+The new controls use synthetic receipts and observations, not real managed
+Ygg dispatch. The release result describes historical fixture evidence, not
+an authenticated current deployment or a release credential. No production
+release issuer, writer-isolation premise acceptance or proof is added.
+Full namespace isolation and browser suites were not rerun. All five
+writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
+remain open. Next reassess the original Operational and expanded C duties
+at v3205, retain displaced work, and select the first unfulfilled release
+obligation for the next tranche.

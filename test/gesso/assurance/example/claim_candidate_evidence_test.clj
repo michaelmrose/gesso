@@ -19,6 +19,8 @@
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.example.claim-profile-run-test :as run-fixture]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
+            [gesso.assurance.operational-acceptance-jobs :as operational-jobs]
+            [gesso.assurance.operational-job-observation :as operational-observation]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint]
@@ -58,6 +60,52 @@
         (spit source-file (pr-str (update-in source [:preflight :duration-ms] inc)))
         (is (= :managed-basket-changed
                (:reason (fixture/error-data #(evidence/assess! root r collected options)))))))))
+
+(defn- check-isolation-release-diagnostic! [root options]
+  ;; Synthetic stopped-run reports exercise real reconstruction and the
+  ;; release diagnostic, not managed execution or a live isolation match.
+  (let [id :operational-job/writer-isolation-lifecycle
+        r (run/bind-checkout!
+           (selection/freeze! {:profile-id profile/profile-id :artifact-path "claim.js"
+                               :observers (zipmap jobs/required-lanes (repeat {:status :available}))
+                               :selected-operational-job-ids #{id}})
+           run-fixture/run-id root)
+        inventory (#'run/expected-inventory r root)
+        manifest (assoc inventory :format :shard/jobs :version 1
+                        :inventory-sha256 (#'run/inventory-sha256 inventory))
+        receipts (mapv #(#'run-fixture/receipt manifest % 0) (:jobs manifest))
+        job (first (filter #(= id (get-in % [:unit :profile-job-id])) (:jobs manifest)))
+        shard-id (:id job)
+        row (operational-observation/observation {:binding (:binding r) :job-id id} id
+              (get-in (operational-jobs/describe!) [:jobs id :reports]))
+        input {:manifest manifest :receipts receipts
+               :exit-markers (into {} (map (fn [j] [(:id j) [(#'run-fixture/marker r j 0)]])) (:jobs manifest))
+               :control-markers {} :operational-markers {shard-id [row]}
+               :supervisor-report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 manifest)
+                                   :overall :pass :unpublished [] :jobs receipts}
+               :collection-boundary {:origin :rechecked :workspace :rechecked
+                                     :worker-termination :trusted-stopped-run-premise}}
+        assess (fn [in] (let [attempt (run/evaluate-collected-attempt! r root in)]
+                          (with-redefs [boot/probe-activation! (fn [& _] (throw (AssertionError. "unexpected activation")))]
+                            (release-evidence/assess-activation! root r attempt options))))]
+    (is (some? row))
+    (doseq [[in expected] [[input :matched-historical-fixture]
+                           [(assoc input :operational-markers {}) :unobserved]
+                           [(assoc-in input [:operational-markers shard-id 0 :reports :lifecycle :retained-retired]
+                                      :matched) :mismatched]]]
+      (let [result (assess in) diagnostic (:writer-isolation-evidence result)]
+        (is (= expected (:status diagnostic)))
+        (is (= id (:job-id diagnostic)))
+        (is (= (get-in r [:binding :run-fingerprint]) (:run-fingerprint diagnostic)))
+        (is (= :historical-installed-fixture-only (:scope diagnostic)))
+        (is (= :not-qualified (:current-deployment diagnostic)))
+        (is (= :not-performed (:live-scope-match diagnostic) (:premise-acceptance diagnostic)
+               (:qualification diagnostic)))
+        (is (= :none (:release-authority diagnostic) (:runtime-effect-permission diagnostic)
+               (:release-authority result)))
+        (is (= :not-issued (:certificate diagnostic)))
+        (is (= :blocked (:status result)))
+        (is (= :not-examined (get-in result [:release-evaluation :decisions :activation :status])))))))
 
 (defn- check-pre-traffic-drift! [root r positive options invocations]
   (let [original-assess evidence/assess! original-start host/start!
@@ -150,6 +198,8 @@
        (is (seq (get-in d [:candidate :conditional-induction :original-open-obligations])))
        (is (thrown? clojure.lang.ExceptionInfo (assess (:gate-report blocked))))
        (is (thrown? clojure.lang.ExceptionInfo (assess (assoc-in blocked [:execution-summary :strict-status] :passed))))
+       (is (= :not-selected (get-in release-blocked [:writer-isolation-evidence :status])))
+       (check-isolation-release-diagnostic! root options)
        (check-managed-current! root r input options)
        (with-redefs [controls/evaluate! matching]
          (let [positive (attempt input)
