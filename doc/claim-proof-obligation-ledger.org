@@ -19154,3 +19154,46 @@ All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
 Next: complete production result checks at literal partition and
 bounded-history consumers, then inspect captured gateway and typed
 proposition/atom evaluation boundaries for remaining incomplete reports.
+
+* v3164 — retain production partition and bounded-history evaluations
+
+Continue O packet 01. Reuse the original production rule result
+validator at literal partition reduction and substitution and at
+Reservation bounded-history complete state validation, initial and
+invariant predicates and enabled guard selection. Apply the same
+validator to bounded Claim replay predicate evaluation, including
+initial condition, guards and invariant violation detection. Preserve
+existing independent comparisons, captured evaluator identity checks
+and genuine false predicate behavior. No new proof or authority.
+
+Three targeted tests on v3163 exercised 37 malformed-result cases.
+The initial baseline exposed upstream rejection of some mutations,
+so the controls were isolated at the intended consuming boundaries:
+partition controls wait until preceding source-derived checks finish,
+and history controls mutate the first selected evaluation rather than
+later transition validation. Refined baseline: 3 tests / 58 assertions,
+9 passing, 49 expected failures, zero errors. Eight partition controls,
+17 Reservation history controls and 12 Claim replay controls now
+refuse. A substituted false enabled guard could silently omit valid
+histories; the original report is now validated before branch selection.
+Genuine bounded histories, original Claim counterexample and restored
+partition results retain their prior classifications.
+
+OpenJDK 25.0.2, Pacific TZ, ordinary offline dev/test classpath plus
+integration. Completed six-namespace regression:
+proof.production-result-consumers-test,
+proof.literal-partition-reduction-test,
+proof.literal-partition-substitution-test,
+example.bounded-abstract-histories-test,
+example.claim-bounded-case-test and proof.typed-result-correspondence-test:
+17 tests / 314 assertions, zero failures/errors, exit 0.
+Local executable parent src/test subtrees matched remote v3163;
+five candidate code/test blob hashes and both candidate executable
+subtree hashes checked against publication. Historical ledger retained
+from exact remote parent. No fresh physical execution, full-suite,
+browser, managed execution or independent theorem qualification.
+Re-evaluation overhead unbenchmarked. All 32 O+Q packets and 39
+general CLM-R2 conditions remain open.
+Next: inspect typed atom-oracle and proposition-bridge production
+evaluation consumers, preserving source identity and independently
+derived semantics.

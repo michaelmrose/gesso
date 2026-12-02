@@ -107,14 +107,17 @@
                                      (into [:and] present-checks))}]
     ;; Existing typed interpreter validates the complete exact state map,
     ;; including the non-guarded, framed audit field.
-    (rule-eval/evaluate-rule! presence-rule types state)
+    (rule-eval/require-original-result!
+     presence-rule types state (rule-eval/evaluate-rule! presence-rule types state))
     state))
 
 (defn- require-rule! [rule types state reason]
   (let [readers (:readers rule)
-        value (:value (rule-eval/evaluate-rule!
-                       rule (select-keys types readers)
-                       (select-keys state readers)))]
+        reader-types (select-keys types readers)
+        bindings (select-keys state readers)
+        value (:value (rule-eval/require-original-result!
+                       rule reader-types bindings
+                       (rule-eval/evaluate-rule! rule reader-types bindings)))]
     (when-not (true? value)
       (reject! reason))
     true))
@@ -127,10 +130,11 @@
 
 (defn- enabled? [{:keys [transition semantics]} state]
   (let [rule (:guard transition)
-        readers (:readers rule)]
-    (:value (rule-eval/evaluate-rule!
-             rule (select-keys (:state-types semantics) readers)
-             (select-keys state readers)))))
+        readers (:readers rule)
+        types (select-keys (:state-types semantics) readers)
+        bindings (select-keys state readers)]
+    (:value (rule-eval/require-original-result!
+             rule types bindings (rule-eval/evaluate-rule! rule types bindings)))))
 
 (defn- applied-state! [{:keys [id transition semantics fingerprint subject-fingerprint]} state
                        catalog types]

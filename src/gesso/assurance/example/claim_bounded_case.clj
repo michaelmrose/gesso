@@ -37,9 +37,10 @@
      :max-cases 3888}))
 
 (defn- holds? [declaration state]
-  (:value (rule/evaluate-rule! declaration
-                              (select-keys claim/state-types (:readers declaration))
-                              (select-keys state (:readers declaration)))))
+  (let [types (select-keys claim/state-types (:readers declaration))
+        bindings (select-keys state (:readers declaration))]
+    (:value (rule/require-original-result!
+             declaration types bindings (rule/evaluate-rule! declaration types bindings)))))
 
 (defn violated [case-data state]
   (into #{} (keep (fn [[id inv]] (when-not (holds? inv state) id)))

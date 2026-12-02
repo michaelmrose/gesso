@@ -78,6 +78,7 @@
                    (instance? Boolean (:value p))
                    (= (:value p) (:value i)))
       (reject! :unqualified-or-disagreeing-evaluators))
+    (production/require-original-result! rule types bindings p)
     (presence/require-original-result! (:expression rule) types bindings i)
     (:value p)))
 
