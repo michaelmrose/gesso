@@ -131,6 +131,7 @@
                        :declared-alternative-coverage :complete
                        :alternative-identities identities :protected-tables (:protected-tables classified)
                        :reviewed-policy-branches (:reviewed-policy-branches classified)
+                       :reviewed-sources (:reviewed-sources classified)
                        :ingress-account (ingress-account classified description initializer)
                        :activation-root (select-keys observation [:source-id :manifest-tx-id :initialization-tx-id
                                                                   :system-time :initialization-fingerprint])

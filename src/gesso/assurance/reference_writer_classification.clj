@@ -52,6 +52,13 @@
   (when-not (every? (fn [[path digest]] (= digest (source-digest path))) reviewed-sources)
     (reject! :unreviewed-writer-policy-source)))
 
+(defn checked-reviewed-sources!
+  "Return the pinned reviewed source inventory after checking its current
+   resource bytes. This is not authentication of loaded executable code."
+  []
+  (boundaries!)
+  reviewed-sources)
+
 (defn- mapped-tables [coordinates]
   (into #{:gesso_commands}
         (keep (fn [[kind table]] (when (#{:document :nullable-document} kind) table)))

@@ -10,6 +10,7 @@
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.assurance.reference-installed-writer-classification :as installed]
             [gesso.assurance.reference-writer-isolation :as isolation]
+            [gesso.assurance.reference-writer-classification :as writer-classification]
             [gesso.assurance.reference-xtdb-provider-contract :as provider-contract]
             [gesso.assurance.reference-xtdb-provider-trust :as provider-trust]
             [gesso.assurance.reference-mapped-outcome :as outcome]
@@ -231,6 +232,9 @@
                                (doseq [report [isolated accepted configured]]
                                  (is (= (:protected-tables qualified) (get-in report [:scope :protected-tables])))
                                  (is (= (:protected-store-tables account) (get-in report [:scope :protected-store-tables])))
+                                 (is (= (writer-classification/checked-reviewed-sources!)
+                                        (:reviewed-sources qualified)
+                                        (get-in report [:scope :reviewed-sources])))
                                  (is (every? #(= (:scope report) (get-in % [:assumption :subject :interface]))
                                              (:obligations report))))
                                (is (= :incorrect-isolation-premise-selection
@@ -239,6 +243,20 @@
                                (is (= :incorrect-isolation-premise-selection
                                       (:reason (isolation/declare! node admission isolation-handle
                                                                   (update-in declaration [:scope :protected-store-tables] disj :gesso_live_outbox)))))
+                               (let [path "gesso/live/outbox/host.clj"
+                                     digest @#'writer-classification/source-digest]
+                                 (is (= :incorrect-isolation-premise-selection
+                                        (:reason (isolation/declare! node admission isolation-handle
+                                                                    (update-in declaration [:scope :reviewed-sources] dissoc path)))))
+                                 (with-redefs [writer-classification/source-digest
+                                               (fn [p] (if (= p path) "stale" (digest p)))]
+                                   (is (= :unreviewed-writer-policy-source
+                                          (:reason (isolation/declare! node admission isolation-handle declaration)))))
+                                 (with-redefs [writer-classification/checked-reviewed-sources! (constantly {})]
+                                   (is (= :writer-isolation-boundary-replaced
+                                          (:reason (isolation/declare! node admission isolation-handle declaration)))))
+                                 (is (= :conditional-declared-writer-isolation
+                                        (:status (isolation/declare! node admission isolation-handle declaration)))))
                                (is (= 4 (count (:alternatives mediated)) (count (:read-only-alternatives mediated))))
                                (is (= (:reviewed-policy-branches qualified) (:policy-branches mediated)))
                                (is (= #{:requests :memberships} (get-in mediated [:initializer :seed-write-tables])))

@@ -4,6 +4,7 @@
   (:require [gesso.assurance.assumption :as assumption]
             [gesso.assurance.reference-admitted-step-argument :as admitted]
             [gesso.assurance.reference-installed-writer-classification :as installed]
+            [gesso.assurance.reference-writer-classification :as classification]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.writer-policy :as policy]))
 
@@ -11,6 +12,7 @@
 (deftype IsolationScope [])
 (def ^:private scopes (java.util.WeakHashMap.))
 (def ^:private original-classify installed/derive!)
+(def ^:private original-reviewed-sources classification/checked-reviewed-sources!)
 (def ^:private original-general admitted/derive!)
 (def ^:private original-token xtdb/current-submission-policy-token)
 (def ^:private original-state xtdb/owned-submission-policy-state)
@@ -36,6 +38,7 @@
 
 (defn- boundaries! []
   (when-not (and (identical? original-classify installed/derive!)
+                 (identical? original-reviewed-sources classification/checked-reviewed-sources!)
                  (identical? original-general admitted/derive!)
                  (identical? original-token xtdb/current-submission-policy-token)
                  (identical? original-state xtdb/owned-submission-policy-state)
@@ -95,11 +98,14 @@
       (let [c (original-classify node admission source declarations fingerprint cases)
             account (:ingress-account c)
             store-tables (:protected-store-tables account)
+            reviewed (:reviewed-sources c)
             g (original-general source declarations fingerprint cases)]
         (when-not (and (= :conditional-current-installed-writer-classification (:status c))
                        (= :open (:owned-policy-phase c))
                        (= :deployment-isolation-required (:status account))
                        (set? store-tables)
+                       (seq reviewed)
+                       (= reviewed (original-reviewed-sources))
                        (every? store-tables (:protected-tables c))
                        (every? store-tables #{:gesso_initializations :gesso_publication_manifests
                                              :gesso_transition_evidence :gesso_live_outbox :gesso_commands})
@@ -116,6 +122,7 @@
                             ;; Keep the abstract invariant footprint separate from
                             ;; the wider reviewed durable store under custody.
                             :protected-store-tables store-tables
+                            :reviewed-sources reviewed
                             :activation-root (update (:activation-root c) :system-time str)
                             :interval :one-owned-generation-from-acquisition-through-close})
               required (obligations scope)
@@ -168,6 +175,8 @@
         (current! node admission token root)
         (let [required (select! scope declaration)]
           (boundaries!)
+          (when-not (= (:reviewed-sources scope) (original-reviewed-sources))
+            (reject! :writer-isolation-reviewed-source-mismatch))
           (current! node admission token root)
           (merge base {:status :conditional-declared-writer-isolation
                        :scope scope :obligations required

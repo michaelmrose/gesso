@@ -20871,3 +20871,32 @@ premise or release qualification. All five writer-isolation premises,
 32 O+Q packets and 39 general CLM-R2 conditions remain open. Next connect
 this complete reviewed store scope to independent installed-source and
 release applicability evidence, retaining the known bypass witnesses.
+
+* v3201 — bind reviewed writer-source inventory to isolation premises
+
+Carry the already reviewed writer-policy resource digest inventory through
+installed classification into the exact issued scope of all five existing
+writer-isolation premises, alongside the v3200 durable-store inventory.
+Require the original classification's checked source inventory to match
+when issuing the scope and recheck current resource bytes when declaring
+trust. Reject a missing source entry, stale reviewed source, or replaced
+source-check boundary. Existing declaration identity and current-generation
+checks remain intact. No new assumption or release capability is issued.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+reference-writer-classification-test, reference-mapped-host-lifecycle-test,
+and reference-installed-writer-history-test: 7 tests / 545 assertions,
+zero failures/errors, exit 0. Log SHA-256
+8582535b73aed891a7ed8fabf5f464ae50ebbcdefd44f1537561681541bab94b.
+The installed-host regression checks prepared, declared and configured
+scope against the original reviewed inventory and preserves the prior
+bypass and lifecycle controls. Staleness is injected at the resource digest
+observer, not by replacing the physically loaded JVM code. Exact v3200
+parent tree 0706e366690a86e9e7d4404db28b992adaf11045. Git diff check passed.
+
+This is source-resource applicability, not attestation of loaded classes,
+a complete dependency inventory, independent execution receipts, or proof
+of writer exclusion. The full namespace experiment was not rerun. All five
+writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
+remain open. Next connect the installed scope to independent release
+qualification without treating descriptive trust reports as authority.
