@@ -1,19 +1,37 @@
 (ns gesso.assurance.proof.claim-proof-binding-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-model :as claim]
+            [gesso.assurance.example.original-rule-requirements :as original]
             [gesso.assurance.proof.claim-proof-binding :as binding]
             [gesso.assurance.proof.unified-preservation :as preservation]))
 
 (defn- reason [f]
   (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
 
+(defn- error-data [f]
+  (try (f) nil (catch clojure.lang.ExceptionInfo e (ex-data e))))
+
 (deftest real-claim-preservation-result-is-bound-to-exact-source-and-generation
   (let [model (claim/model-source)
         generation (Object.)
         {:keys [observation require-current!]} (binding/bind! model generation)
-        changed (assoc-in model [:catalog :invariants :claim/nonnegative-revision :expression 2]
-                          [:literal -1])
-        fresh (:observation (binding/bind! changed generation))]
+        ;; The selected Operational rules permit reordering this total
+        ;; conjunction, but the exact original proof subject must change.
+        changed (update-in model [:catalog :initial-condition :expression]
+                           #(into [(first %)] (reverse (rest %))))
+        weakened (assoc-in model [:catalog :invariants :claim/nonnegative-revision :expression 2]
+                           [:literal -1])
+        fresh-binding (binding/bind! changed generation)
+        fresh (:observation fresh-binding)]
+    (is (not= model changed))
+    (is (= fresh ((:require-current! fresh-binding) changed generation)))
+    (is (= :obligation-source-changed (reason #((:require-current! fresh-binding) model generation))))
+    ;; A new diagnostic may not be bound to a weakened fixed O invariant,
+    ;; even if the underlying abstract preservation checker could check it.
+    (let [error (error-data #(binding/bind! weakened generation))]
+      (is (= ::original/predicate-structure-mismatch (:error/type error)))
+      (is (contains? (:mismatched-predicates error) [:invariants :claim/nonnegative-revision])))
+    (is (= :obligation-source-changed (reason #(require-current! weakened generation))))
     (is (= :example/two-helper-claim (:application-id observation)))
     (is (= binding/operation (:operation observation) (:operation fresh)))
     (is (= binding/obligation-id (:obligation-id observation) (:obligation-id fresh)))
