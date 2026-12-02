@@ -213,6 +213,8 @@
          (is (= :not-selected (:status (host/assurance-status started))))
          (is (= :history-audit-not-selected (:reason (problem #(host/audit-history! started)))))
          (is (some? node))
+         ;; The generic host retains the provider's normal listener defaults.
+         (is (pos? (.getFlightSqlPort ^xtdb.api.Xtdb node)))
          (is (some? live-system))
          (is (some? worker) "Lifecycle handle should be present")
          (is (= [{:x 1}] (xt/q node ["SELECT 1 AS x"])))

@@ -2,6 +2,7 @@
   (:require [clojure.java.io :as io]
             [com.biffweb.xtdb :as biff]
             [xtdb.api :as raw]
+            [xtdb.node :as xtn]
             [gesso.live.outbox.history-coverage :as audit]
             [gesso.live.outbox.initialization :as init]
             [gesso.live.outbox.read-frontier :as frontier]
@@ -25,7 +26,9 @@
             [gesso.live.outbox.model-publication :as publication]
             [gesso.live.outbox.physical-correspondence :as correspondence]
             [gesso.model.inductive-plan :as induction])
-  (:import [java.nio.file Files]
+  (:import [java.net InetAddress ServerSocket]
+           [xtdb.api Xtdb]
+           [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]))
 
 (defn- reason [f]
@@ -204,6 +207,14 @@
                                                                 (assoc-in declaration [:scope :database-id] :fixture/other)))))
                              (is (= :conditional-current-installed-writer-classification (:status qualified)) (pr-str qualified))
                              (is (= :complete (:declared-alternative-coverage qualified)))
+                             ;; Inspect the actual provider's bound listener, not just
+                             ;; the declared config. The Clojure API needs pgwire.
+                             (is (pos? (.getServerPort ^Xtdb node)))
+                             (is (= -1 (.getFlightSqlPort ^Xtdb node)))
+                             (is (.isLoopbackAddress
+                                  (.getInetAddress ^ServerSocket
+                                                   (get-in node [:system :xtdb.pgwire/server
+                                                                 :read-write :accept-socket]))))
                              (is (= :open (:owned-policy-phase qualified)))
                              (is (= :open-owned-generation-at-qualification (:lifecycle-evidence qualified)))
                              (is (= :not-established (:continuous-mediation qualified)))
@@ -287,6 +298,24 @@
                                  (is (= :submission-policy-refused (deref @call 20000 ::timeout)))))
                              result)
                            (finally (host/stop! started)))))
+                _ (let [calls (atom 0)]
+                    (doseq [[opts expected]
+                            [[{:server {:host "*"}} :mapped-provider-requires-loopback-pgwire]
+                             [{:server {:host (InetAddress/getByName "0.0.0.0")}} :mapped-provider-requires-loopback-pgwire]
+                             [{:xtdb.pgwire/server {:host "*"}} :mapped-provider-requires-loopback-pgwire]
+                             [{:server nil} :mapped-provider-requires-loopback-pgwire]
+                             [{:server {:port -1}} :mapped-provider-requires-loopback-pgwire]
+                             [{:flight-sql {:port 0}} :mapped-provider-flight-sql-unsupported]]]
+                      (let [error (with-redefs [xtn/start-node (fn [& _]
+                                                               (swap! calls inc)
+                                                               (throw (ex-info "Unexpected provider acquisition" {})))]
+                                    (try (host/start! assembly handler (update config :xtdb-config merge opts))
+                                         nil
+                                         (catch Throwable e e)))
+                            reasons (keep #(-> % ex-data :reason)
+                                          (take-while some? (iterate ex-cause error)))]
+                        (is (some #{expected} reasons) (pr-str [opts reasons]))))
+                    (is (zero? @calls)))
                 first-run (run!)]
             (is (= [:manifest :initializer] @policy-events))
             (is (= :stopped (:status (lifecycle/status (:worker first-run)))))

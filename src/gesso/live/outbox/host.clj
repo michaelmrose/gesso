@@ -364,12 +364,35 @@
           (reject! :sse-path-shadows-application-route
                    {:path path :conflicts conflicts}))))))
 
+(defn- mapped-provider-config!
+  "Restrict the selected mapped host's provider listeners before acquisition.
+   The pinned XTDB Clojure API uses pgwire even for an in-process node.
+   Loopback is NOT exclusion of other local processes or raw clients."
+  [opts]
+  (when (contains? opts :flight-sql)
+    (reject! :mapped-provider-flight-sql-unsupported {}))
+  (let [^xtdb.api.Xtdb$Config resolved (xtn/->config opts)
+        ^xtdb.api.ServerConfig server (.getServer resolved)
+        ^java.net.InetAddress address (when server (.getHost server))]
+    ;; Check the effective provider configuration, including aliases, rather
+    ;; than assuming the absence of a :server key means no listener.
+    (when-not (and address (.isLoopbackAddress address)
+                   (not (neg? (.getPort server))))
+      (reject! :mapped-provider-requires-loopback-pgwire {}))
+    ;; XTDB enables Flight SQL by default. The mapped host does not use it.
+    (.setFlightSql resolved nil)
+    resolved))
+
 (defn- start-xtdb! [system]
   (when (and (get-in system [config-key :mapped-writer-policy])
              (not (instance? gesso.live.outbox.lifecycle.ManagedLineage
                              (get system managed/managed-lineage-key))))
     (reject! :missing-managed-worker-lineage {}))
-  (let [release (atom nil)
+  (let [config (get system config-key)
+        node-config (if (:mapped-writer-policy config)
+                      (mapped-provider-config! (:xtdb-config config))
+                      (:xtdb-config config))
+        release (atom nil)
         owned-policy (atom nil)
         provider-closed? (atom false)
         policy-token (volatile! nil)
@@ -390,7 +413,7 @@
                  (when-let [f @release] (f)))
         node (managed/acquire-startup-resource!
               :gesso.live.outbox.host/node
-              #(xtn/start-node (get-in system [config-key :xtdb-config]))
+              #(xtn/start-node node-config)
               close!)]
     (let [config (get system config-key)
           policy (if-let [mapped (:mapped-writer-policy config)]
@@ -576,6 +599,10 @@
    to the exact owned node, with durable one-time startup initialization and restricted
    framework-owned maintenance admission. The two selections are exclusive.
    Both cover adapter submit/execute calls, not direct or external XTDB writes.
+   Mapped hosts require an enabled loopback-bound pgwire write listener
+   (used by XTDB's own Clojure API). Flight SQL is disabled, and explicit
+   :flight-sql configuration is unsupported in this profile. These listener
+   restrictions do not exclude other local clients or prove owner identity.
    Optional :storage-trust selects one exact recovery policy and deployment
    name, explicitly trusting its open premises. Adoption is owner-only on
    the exact running host, not authentication of external lifecycle events.

@@ -19907,3 +19907,72 @@ O+Q packets and 39 general CLM-R2 conditions remain open. Next address
 the supported deployment's external provider access and database owner
 binding, preferring actual enforcement and adverse observations over
 additional descriptive assurance.
+
+* v3179 — restrict mapped-host provider listeners
+
+Direct Operational external-writer boundary hardening. The pinned
+XTDB 2.2.0-beta1 provider starts loopback pgwire and Flight SQL
+listeners by default, even for in-process nodes. The Clojure API's
+query/execute/submit/status paths use its DataSource and pgwire
+connection builder. Removing pgwire altogether would break the
+existing application and would not establish an isolated substitute.
+
+For the mapped host, resolve the actual Xtdb Config before provider
+acquisition, require an enabled loopback-bound pgwire write listener,
+reject explicit Flight SQL selection, and disable the provider's
+otherwise enabled Flight SQL configuration. Reject wildcard/nonloopback
+binding, including the provider's namespaced pgwire configuration alias.
+The ordinary non-mapped host continues to pass its original configuration
+to XTDB. This deliberately restricts the supported mapped-host
+configuration; applications needing a public or Flight SQL database
+listener cannot use this selected boundary as though it qualified.
+The mapped adapter and lifecycle contracts remain unchanged.
+
+The new installed regression checks the actual PostgreSQL socket's
+bound address and the public provider port observations across retained
+startup generations. Six adverse configurations must refuse before any
+provider acquisition. The first pre-fix run reproduced provider
+acquisition for all six attempted configurations and the unexpected
+default Flight SQL port. That run was not a clean full baseline:
+the live source-digest guard noticed subsequent candidate edits
+and refused the later classification (2 tests / 144 assertions,
+8 failures, 1 error). One adverse input initially used a string
+where this provider requires InetAddress; replace it with a real
+wildcard InetAddress. The initial broader candidate run had only
+that malformed-input assertion failure (30 tests / 757 assertions,
+1 failure, 0 errors). Neither run is credited as passing evidence.
+
+Review the exact host source change and update the existing pinned
+writer classification digest. Final focused Java 25.0.2 execution,
+ordinary relocated dev/test classpath plus integration, Pacific TZ:
+
+- gesso.assurance.reference-mapped-host-lifecycle-test,
+  gesso.assurance.reference-writer-classification-test, and
+  gesso.live.outbox.host-activation-failure-test:
+  6 tests / 501 assertions, zero failures or errors, exit 0.
+  Log SHA-256 baaf2abacb34bc410e1b7df4ed38d0cd50645a8304877fd97c08650e744cae82.
+- gesso.live.outbox.host-test: 24 tests / 256 assertions, zero
+  failures or errors, exit 0. Explicitly observe that ordinary
+  host Flight SQL defaults remain unchanged.
+  Log SHA-256 b421867507d42f4d3963cf5502fff0f7459674965960f83c204e3770cd188545.
+
+Total clean focused evidence: 30 tests / 757 assertions. The four
+changed code/test blobs match the tested local bytes. Verified
+all 3265 indexed parent paths before and after testing, with only
+those intended changes and the previously documented historical
+local ledger mismatch. Preserve the complete remote parent ledger.
+
+The restriction eliminates the selected unnecessary network listener
+and refuses externally bound pgwire configurations before opening
+the database. Loopback alone is NOT external writer exclusion.
+The necessary pgwire listener remains reachable by other local
+clients; raw provider, alternate connection, storage/log custody
+and arbitrary trusted-code capabilities remain open. Provider
+configuration and port observations do not authenticate database
+ownership or prove deployment-wide exclusivity. No new premise is
+accepted. No managed, browser, exact alias, full-suite or production
+release qualification is claimed. All five writer-isolation premises,
+32 O+Q packets and 39 general CLM-R2 conditions remain open.
+Next investigate a supported process/network isolation deployment
+contract or authenticated provider access, with actual adverse
+observations and retained database owner binding.
