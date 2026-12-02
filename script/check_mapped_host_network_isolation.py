@@ -89,20 +89,26 @@ def run_generation(command, root, mode, identity):
         listener.listen(1)
         listener.settimeout(5)
         port = listener.getsockname()[1]
+        # Actual adverse launch: all other service setup remains identical,
+        # but no-new-privs is deliberately absent. No provider may be acquired.
+        privileges = ([arg for arg in DROP_PRIVILEGES if arg != "--no-new-privs"]
+                      if mode == "unconfined" else DROP_PRIVILEGES)
         child = subprocess.Popen(
             [*SERVICE_COMMAND, "unshare", "--user", "--map-current-user", "--keep-caps",
              "--net", "--", "sh", "-ec", 'umask 077; ip link set lo up; exec "$@"',
-             "isolation-child", *DROP_PRIVILEGES, *command, directory, str(port), mode, identities_edn],
+             "isolation-child", *privileges, *command, directory, str(port), mode, identities_edn],
             stdout=log, stderr=subprocess.STDOUT)
         relay = None
         try:
-            if mode == "incompatible":
+            if mode in ("unconfined", "incompatible"):
+                expected = ("local-custody-confinement-mismatch" if mode == "unconfined"
+                            else "initialization-evidence-mismatch")
                 if child.wait(timeout=90) != 0:
-                    raise RuntimeError("Incompatible initializer probe failed")
-                if ((root / "refused").read_text() != "initialization-evidence-mismatch"
+                    raise RuntimeError(f"{mode} startup probe failed")
+                if ((root / "refused").read_text() != expected
                         or (root / "ready").exists() or (root / "passed").exists()):
-                    raise RuntimeError("Incompatible initializer was not refused before admission")
-                print("PASS: incompatible initializer refused, cleanup drained", flush=True)
+                    raise RuntimeError(f"{mode} startup was not refused before admission")
+                print(f"PASS: {mode} startup refused: {expected}", flush=True)
                 return None
             deadline = time.monotonic() + 90
             while not (root / "ready").is_file():
@@ -213,6 +219,10 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
+        run_generation(command, root, "unconfined", identity)
+        if identity != directory_identity(root) or any(
+                any((root / name).iterdir()) for name in ("log", "storage")):
+            raise RuntimeError("Unconfined startup touched provider directories")
         first = run_generation(command, root, "fresh", identity)
         if not first or identity != directory_identity(root):
             raise RuntimeError("Fresh generation did not retain database directories")

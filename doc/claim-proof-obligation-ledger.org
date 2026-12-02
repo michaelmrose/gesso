@@ -20282,3 +20282,48 @@ accepted premise or production release qualification. All five writer-
 isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions remain
 open. Next strengthen the selected service confinement and custody
 binding at startup, without deriving authority from the observed state.
+
+* v3187 — enforce selected least-privilege service confinement
+
+Extend the actual pre-acquisition local-custody gate to inspect both Linux
+process-leader and calling-thread status. Require the declared non-root
+UID/GID in all four fields, no supplementary groups, NoNewPrivs=1, and
+all five capability sets present and zero. Missing or nonzero capability
+fields, absent group evidence and disabled no-new-privs are refused.
+Preserve the existing identity mismatch reason and distinguish confinement
+mismatch. Keep ordinary hosts without selected local custody unchanged.
+Update the reviewed source classification digest.
+
+Add an independent adverse JVM startup before the existing three-start
+experiment. Omit no-new-privs from the otherwise identical namespace and
+service launch. Require the real mapped host gate to return confinement
+mismatch with zero calls to xtn/start-node, no policy events or readiness,
+and both provider directories still empty with their original identities.
+Then exercise the fresh, incompatible initializer and retained generations
+as before. Add focused controls for every missing status field, nonzero
+and malformed capability fields, supplementary groups and no-new-privs.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+- local-provider-custody-test under UID/GID 65533: 2 tests / 32 assertions,
+  zero failures/errors, exit 0. Log SHA-256
+  50e1c38f17cff55d7753b0448954d04562525cc0182662d418f819fbd5c9ed00.
+- reference-writer-classification-test, host-activation-failure-test,
+  host-test: 28 tests / 364 assertions, zero failures/errors, exit 0.
+  Log SHA-256 b582b53cd2fbe647e7fb1c05cf2319038865a231e14e57f9c124053124fdd3b6.
+- Complete four-start namespace experiment: exit 0; two admitted generations,
+  one unconfined startup refused, one incompatible initializer refused,
+  three additional pre-acquisition custody refusals and fourteen distinct-UID
+  adverse operations denied. Log SHA-256
+  71c0427566404bc5edd67d59315939d70be3cf6a631acda53b5bad635576c72b.
+- Python syntax check passed. Exact v3186 parent tree verified:
+  af2c1431a527e59419db22ffc4a09dc420e4699e.
+
+These are startup observations of the leader and acquiring thread, not a
+complete census of JVM threads or continuous confinement. The gate does
+not establish private network namespace identity, exclude other same-UID
+processes or inherited descriptors, or prevent a trusted launcher from
+substituting authority. No new accepted premise or release qualification.
+All five writer-isolation premises, 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next bind an externally supplied network namespace
+identity to selected custody at the provider boundary, with positive and
+adverse launch observations.

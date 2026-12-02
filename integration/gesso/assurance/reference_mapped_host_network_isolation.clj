@@ -134,9 +134,22 @@
                                   (take-while some? (iterate ex-cause error)))
                             :local-custody-negative-control-failed)))
               (require! (zero? @calls) :local-custody-acquired-provider)))
-          (if (= mode "incompatible")
+          (cond
+            (= mode "unconfined")
+            (let [calls (atom 0)
+                  error (with-redefs [xtn/start-node (fn [& _] (swap! calls inc)
+                                                       (throw (ex-info "Unexpected acquisition" {})))]
+                          (try (host/start! assembly handler config) nil
+                               (catch clojure.lang.ExceptionInfo e e)))]
+              (require! (and (zero? @calls) (empty? @events)
+                             (some #(= :local-custody-confinement-mismatch (:reason (ex-data %)))
+                                   (take-while some? (iterate ex-cause error))))
+                        :unconfined-startup-not-refused)
+              (publish! dir "refused" "local-custody-confinement-mismatch"))
+            (= mode "incompatible")
             (do (require-incompatible-startup! assembly handler config events)
                 (publish! dir "refused" "initialization-evidence-mismatch"))
+            :else
             (let [started (host/start! assembly handler config)]
               (try
                 (let [before (observe started admission)
@@ -159,6 +172,6 @@
               (publish! dir "passed" "mapped-host-state-unchanged"))))))))
 
 (defn -main [dir port mode identities-edn]
-  (try (require! (#{"fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
+  (try (require! (#{"unconfined" "fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
        (run! dir (Integer/parseInt port) mode (edn/read-string identities-edn))
        (finally (shutdown-agents))))

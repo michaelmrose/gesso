@@ -11,12 +11,30 @@
   (throw (ex-info "Local mapped-provider custody refused."
                   {:error/type :gesso.live.outbox/invalid-host :reason reason})))
 
-(defn- identity-matches? [uid gid]
-  (let [status (into {} (map #(str/split % #":\s*" 2))
-                     (filter #(re-find #"^(Uid|Gid):" %)
-                             (Files/readAllLines (Path/of "/proc/self/status" (make-array String 0)))))]
-    (and (= (repeat 4 (str uid)) (str/split (get status "Uid" "") #"\s+"))
-         (= (repeat 4 (str gid)) (str/split (get status "Gid" "") #"\s+")))))
+(defn- process-status [path]
+  (into {} (map #(str/split % #":\s*" 2))
+        (filter #(re-find #"^(Uid|Gid|Groups|CapInh|CapPrm|CapEff|CapBnd|CapAmb|NoNewPrivs):" %)
+                (Files/readAllLines (Path/of path (make-array String 0))))))
+
+(defn- identity-matches? [status uid gid]
+  (and (= (repeat 4 (str uid)) (str/split (get status "Uid" "") #"\s+"))
+       (= (repeat 4 (str gid)) (str/split (get status "Gid" "") #"\s+"))))
+
+(defn- confinement-matches? [status]
+  (and (contains? status "Groups") (str/blank? (get status "Groups"))
+       (= "1" (get status "NoNewPrivs"))
+       (every? #(re-matches #"0+" (get status % ""))
+               ["CapInh" "CapPrm" "CapEff" "CapBnd" "CapAmb"])))
+
+(defn- require-process! [uid gid]
+  ;; Linux capabilities and no-new-privs are per-thread. Check both the
+  ;; process leader and the actual JVM thread acquiring the provider.
+  (doseq [path ["/proc/self/status" "/proc/thread-self/status"]]
+    (let [status (process-status path)]
+      (when-not (identity-matches? status uid gid)
+        (reject! :local-custody-process-mismatch))
+      (when-not (confinement-matches? status)
+        (reject! :local-custody-confinement-mismatch)))))
 
 (def ^:private directory-roles #{:root :log :storage})
 
@@ -54,8 +72,7 @@
                        (= (.resolve path "log") (.getPath ^LocalLog$Factory log))
                        (= (.resolve path "storage") (.getPath ^Storage$LocalStorageFactory storage)))
           (reject! :local-custody-provider-mismatch))
-        (when-not (identity-matches? uid gid)
-          (reject! :local-custody-process-mismatch))
+        (require-process! uid gid)
         (doseq [[role directory] [[:root path] [:log (.resolve path "log")]
                                   [:storage (.resolve path "storage")]]]
           (private-directory! directory uid gid (get directory-identities role))))

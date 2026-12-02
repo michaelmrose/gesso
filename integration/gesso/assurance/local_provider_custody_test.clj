@@ -53,3 +53,18 @@
         (is (= :local-custody-directory-mismatch (reason #(custody/require-custody! resolved declaration)))))
       (finally
         (doseq [path [storage log root]] (Files/deleteIfExists path))))))
+
+(deftest confinement-status-requires-complete-zero-capabilities
+  (let [status {"Groups" "" "NoNewPrivs" "1"
+                "CapInh" "0000000000000000" "CapPrm" "0000000000000000"
+                "CapEff" "0000000000000000" "CapBnd" "0000000000000000"
+                "CapAmb" "0000000000000000"}
+        matches? #'custody/confinement-matches?]
+    (is (matches? status))
+    (doseq [field (keys status)]
+      (is (not (matches? (dissoc status field))) field))
+    (is (not (matches? (assoc status "Groups" "65533"))))
+    (is (not (matches? (assoc status "NoNewPrivs" "0"))))
+    (doseq [field ["CapInh" "CapPrm" "CapEff" "CapBnd" "CapAmb"]]
+      (is (not (matches? (assoc status field "0000000000000001"))) field)
+      (is (not (matches? (assoc status field "invalid"))) field))))
