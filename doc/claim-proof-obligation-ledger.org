@@ -21629,3 +21629,30 @@ or errors, exit 0. Executable candidate tree
 No production source change, physical/browser/managed execution or
 new P01/P13/O/C discharge. 32 O+Q packets, five isolation premises
 and 39 general CLM-R2 conditions remain open.
+
+* v3230 — compare portable rules at selected operation boundaries
+
+Extend the dedicated two-host job with fifteen required cases drawn
+from the original Claim accept and Reservation reserve/release guards.
+Use the actual guard reader types and project the same input bindings,
+including absent required fields, present nil, false membership, wrong
+scalar type and deliberately unsupported short-circuited expressions.
+JVM checks the original abstract transition including assignment and
+frame observations, and requires specific typed refusals. Export only
+the selected source data to the independent Node process; compare its
+full result corpus byte-for-byte and check the input identity across
+execution. Require all fifteen operation case identities in the
+Operational report; matching reduced corpora are refused. The broader
+shared standalone corpus and ordinary browser/Node gates are unchanged.
+
+Java 25.0.2, ClojureScript 1.12.145, Node 22.16.0, Pacific TZ, ordinary
+dev/test diagnostic classpath: fresh dedicated portable-rule job exited
+0, JVM 29 tests / 1382 assertions and Node 26 tests / 1081 assertions,
+zero failures/errors. All 1027 cases matched byte-for-byte. Separate
+operational-portable-rules-test and operational-acceptance-jobs-test:
+3 tests / 853 assertions, zero failures/errors, exit 0. Executable
+candidate tree fa96aea87ac4b487fb6916bf15bdeadc718f70f1 before ledger.
+Selected abstract operation correspondence, not physical execution,
+compiler correctness or a universal theorem. No new managed/browser
+qualification or P13/O/C discharge. 32 O+Q packets, five isolation
+premises and 39 general CLM-R2 conditions remain open.

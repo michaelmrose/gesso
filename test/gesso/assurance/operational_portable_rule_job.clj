@@ -1,8 +1,10 @@
 (ns gesso.assurance.operational-portable-rule-job
   "Dedicated two-host acceptance job, not part of the ordinary JVM suite."
-  (:require [clojure.java.io :as io]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.test :as t]
             [gesso.assurance.proof.jvm-cljs-semantics-test :as corpus]
+            [gesso.assurance.operational-operation-rules :as operations]
             [gesso.assurance.operational-portable-rules :as contract]
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-job-observation :as observation])
@@ -28,13 +30,17 @@
 (defn execute-corpus! []
   (let [observe-inputs! #(inputs/observe! :node nil)
         before (observe-inputs!)
-        jvm (t/run-tests 'gesso.assurance.proof.jvm-cljs-semantics-test)
-        serialized (pr-str (corpus/shared-corpus-results))
+        jvm (t/run-tests 'gesso.assurance.proof.jvm-cljs-semantics-test
+                         'gesso.assurance.operational-operation-rules)
+        operation-cases (operations/portable-cases)
+        serialized (pr-str (into (corpus/shared-corpus-results) (operations/results operation-cases)))
         target (io/file "target")
         _ (.mkdirs target)
         dir (str "target/" (.getName (.toFile (Files/createTempDirectory (.toPath target) "portable-rule-job-" (make-array java.nio.file.attribute.FileAttribute 0)))))
-        output (str dir "/runner.js")]
+        output (str dir "/runner.js")
+        operation-input (str dir "/operation-cases.edn")]
     (try
+      (spit operation-input (pr-str operation-cases))
       (let [compiled (execute! (into (java-command)
                                      ["-m" "cljs.main" "-co"
                                       (pr-str {:target :nodejs :optimizations :none
@@ -47,7 +53,11 @@
         (let [output-identities #(hash-map :runner (inputs/file-identity! output)
                                            :compiled-tree (inputs/tree-identity! (str dir "/out")))
               artifacts (output-identities)
-              node (execute! [(get-in before [:toolchain :node :path]) output] (str dir "/node.log") 180)
+              _ (when-not (= operation-cases (edn/read-string (slurp operation-input)))
+                  (throw (ex-info "Portable operation input changed." {})))
+              operation-identity (inputs/file-identity! operation-input)
+              node (execute! [(get-in before [:toolchain :node :path]) output operation-input] (str dir "/node.log") 180)
+              _ (inputs/require-current! operation-identity (inputs/file-identity! operation-input))
               report (contract/compare! serialized jvm compiled node)
               input-report (assoc (inputs/report! before (observe-inputs!) artifacts (output-identities))
                              :run-fingerprint (get-in (observation/current-context) [:binding :run-fingerprint]))]

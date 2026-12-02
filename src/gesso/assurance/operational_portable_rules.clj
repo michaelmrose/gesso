@@ -6,7 +6,7 @@
 (def job-id :operational-job/portable-rules)
 (def corpus-prefix "GESSO_PORTABLE_SEMANTICS_CORPUS ")
 (def summary-prefix "GESSO_PORTABLE_JOB_SUMMARY ")
-(def minimum-cases 1012)
+(def minimum-cases 1027)
 (def required-typed-ids
   (set (map #(str "v3102/typed/" %)
             ["guarded/absent" "guarded/nil" "guarded/below" "guarded/above"
@@ -21,10 +21,18 @@
              "unsupported-operator" "unsafe-hidden" "unsafe-binding" "wrong-binding"
              "nonportable-value" "sorted-map" "sorted-set"])))
 
+(def required-operation-ids
+  (set (map #(str "v3230/operation/" %)
+            ["claim/eligible" "claim/false-membership" "claim/missing-membership"
+             "claim/nil-membership" "claim/assigned" "claim/missing-assignment" "claim/unsupported"
+             "reserve/eligible" "reserve/ineligible" "reserve/missing-status" "reserve/nil-status"
+             "release/eligible" "release/ineligible" "release/false-status" "release/unsupported"])))
+
 (def required-report
   {:scope :selected-portable-rule-correspondence
    :hosts #{:jvm :node} :minimum-cases minimum-cases
-   :required-typed-ids required-typed-ids :correspondence :byte-identical
+   :required-typed-ids required-typed-ids :required-operation-ids required-operation-ids
+   :correspondence :byte-identical
    :jvm-tests :passed :node-tests :passed :compilation :fresh-none
    :observer-premise :trusted-local-processes
    :authority :none :certificate :not-issued :qualification :not-performed})
@@ -68,7 +76,8 @@
                                   (vector? (second row))
                                   (contains? #{:ok :failure} (first (second row))))) cases)
                    (= (count cases) (count (set (map first cases))))
-                   (every? (set (map first cases)) required-typed-ids))
+                   (every? (set (map first cases)) required-typed-ids)
+                   (every? (set (map first cases)) required-operation-ids))
       (reject! :incomplete-corpus))
     (when-not (= jvm-corpus serialized) (reject! :host-disagreement))
     (assoc required-report :case-count (count cases)
