@@ -21579,3 +21579,28 @@ Executable candidate tree d018d2939610ad38f8468c108c7d2f49b389759e before
 ledger addition. No new managed/browser qualification or P13/O/C
 closure. 32 O+Q packets, five isolation premises and 39 general CLM-R2
 conditions remain open.
+
+* v3228 — refuse a smaller valid catalog at ordinary startup
+
+Remove helper-1's replay-rejected alternative at its original catalog
+and publication declaration owners. The resulting seven-operation
+catalog passes the generic structural operation-set check, but the
+independent selected guard-site floor identifies the exact missing
+requirement. Exercise normal Claim boot with the original deployment
+inputs and a recording executor/host-start sentinel. Both startup
+attempts refuse at candidate/original-source before induction, host
+startup or execution. Restore the original declarations and use the
+same fixture inputs to exercise normal startup, including the existing
+miswired-initializer refusal and the working corrected installation.
+The corrected host serves the selected artifact and performs the real
+HTTP/XTDB Claim transition. The new regression retains the independent
+source locator and checks the original inventory is unchanged.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+operational-source-startup-test and operational-source-inventory-test
+passed 5 tests / 269 assertions, zero failures/errors, exit 0.
+Executable candidate tree e95472187d06a2b3291b16cf6d21f51dad724b5a
+before ledger addition. Recorded opaque JVM artifact, not a fresh
+browser build. No production source change, general completeness proof,
+new managed/browser qualification or P13/O/C discharge. 32 O+Q packets,
+five isolation premises and 39 general CLM-R2 conditions remain open.
