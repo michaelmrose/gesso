@@ -33,6 +33,17 @@
     (select-keys report [:scope :fingerprint :status :missing :unexpected
                          :mismatched :physical-coverage :authority :certificate])))
 
+(defn- profile-blocker [summary]
+  ;; Combined selection intentionally never inherits the strict Claim-only
+  ;; verdict. Distinguish missing selected evidence from the independent
+  ;; Operational qualification still required even on a matched basket.
+  (if-let [combined (:combined-selected summary)]
+    (if (= :selected-checks-passed-only (:status combined))
+      :operational-release-qualification-required
+      :operational-execution-blocked)
+    (when-not (= :passed (:strict-status summary))
+      :strict-execution-blocked)))
+
 (defn assess!
   "Reconstruct one trusted collected attempt and freshly prepare the
    candidate against its bound origin. Do not combine retry histories or
@@ -71,11 +82,12 @@
                            (= (:artifact receipt) (:artifact report))
                            (= (:stamp receipt) (:browser-stamp report)))
                       :candidate-subject-mismatch)
+          profile-blocker (profile-blocker summary)
           blockers (cond-> {}
                      (not= :selected-checks-passed-only (:status report))
                      (assoc :candidate (:status report))
-                     (not= :passed (:strict-status summary))
-                     (assoc :profile :strict-execution-blocked)
+                     profile-blocker
+                     (assoc :profile profile-blocker)
                      (not= :rechecked (:workspace boundary))
                      (assoc :workspace :not-observed))]
       (verify-current!)

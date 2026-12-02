@@ -21230,3 +21230,49 @@ before this ledger addition. No native managed basket or new browser
 observation, no new discharge. 32 O+Q packets, five isolation premises
 and 39 general CLM-R2 conditions remain open. The real selected basket
 and release entry still require the supported host.
+
+* v3216 — distinguish combined execution from release qualification
+
+The v3206 candidate entry consumes reconstructed collected attempts, but
+strict-status deliberately never passes for a combined selection. Report
+incomplete combined evidence as :operational-execution-blocked and a
+matched selected basket as :operational-release-qualification-required.
+Retain the original strict-only result and fail closed at all existing
+release entry points. Do not confuse the selected 18 jobs, 21 Claim
+controls and 12 unqualified capability groups with an eligible release.
+A native managed basket additionally still lacks qualified current
+workspace observation; the actual issuer and deployment premises remain
+open. The supported host is needed for the real managed attempt.
+
+Java 25.0.2, Pacific TZ, direct ordinary dev/test classpath:
+claim-candidate-evidence-test passed 2 tests / 215 assertions, zero
+failures/errors, exit 0. The complete combined basket and missing
+Reservation observation exercise real reconstruction and release entry
+with synthetic receipts, report bodies and substituted Claim control
+matches. The matched basket is refused at candidate; all three host
+probe entry points return the same blocked report without invoking the
+probe. Existing strict-only physical Biff/XTDB installation, activation
+and completion diagnostics still pass. Executable candidate tree
+c2d16ab02aac01023e66a07d923fa99afb36ce00 before this ledger addition.
+No native managed execution, browser observation or release authority.
+
+** Ten-revision checkpoint: v3207–v3216
+
+O: four reported ordinary regressions repaired with focused validation;
+full-suite rerun outstanding. Exact served asset comparisons strengthened
+and fresh advanced HTTP installation observed (build packet 62). Separate
+dependency-lane export, full basket dispositions and stability checks
+advance execution packets 59/61; exact host resolutions and native
+managed execution remain unobserved. Chromium launch succeeded but
+navigation was refused by the environment before DOM adoption. Release
+entry now distinguishes selected execution from qualification (35–39);
+no current combined eligible release or issued authority. Do not infer
+release completion from the strict fixture probes. All 32 O+Q packets
+and five isolation premises remain open; native run and independent
+release qualification are the first unresolved dependencies.
+C: no new certified family or transfer claim. The 39 general CLM-R2
+conditions remain open. The Ansatz source-attestation regression is
+recorded at v3213 and awaits review and kernel regression execution.
+Ten revision slots consumed, not ten percent of requirements discharged.
+Continue independent installed behavior and enforcement work; exercise
+real native release input as soon as available.

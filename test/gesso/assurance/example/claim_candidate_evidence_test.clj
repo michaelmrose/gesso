@@ -20,6 +20,7 @@
             [gesso.assurance.example.claim-profile-run-test :as run-fixture]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.assurance.operational-acceptance-jobs :as operational-jobs]
+            [gesso.assurance.operational-execution-plan-test :as operational-fixture]
             [gesso.assurance.operational-job-observation :as operational-observation]
             [gesso.assurance.operational-source-inventory :as source]
             [gesso.assurance.example.reservation-assembly :as reservation]
@@ -108,7 +109,66 @@
                (:release-authority result)))
         (is (= :not-issued (:certificate diagnostic)))
         (is (= :blocked (:status result)))
+        (is (= :operational-execution-blocked (get-in result [:candidate-evidence :blockers :profile])))
         (is (= :not-examined (get-in result [:release-evaluation :decisions :activation :status])))))))
+
+(defn- check-combined-release! [root options]
+  ;; Real release entry and attempt reconstruction, synthetic stopped
+  ;; basket and control matches. Neither can establish managed execution
+  ;; or the independent release qualification of the complete O scope.
+  (let [r (run/bind-checkout!
+           (selection/freeze! {:profile-id profile/profile-id :artifact-path "claim.js"
+                               :observers (zipmap jobs/required-lanes (repeat {:status :available}))
+                               :selected-operational-job-ids operational-jobs/required-job-ids})
+           run-fixture/run-id root)
+        inventory (#'run/expected-inventory r root)
+        m (assoc inventory :format :shard/jobs :version 1
+                  :inventory-sha256 (#'run/inventory-sha256 inventory))
+        receipts (mapv #(#'run-fixture/receipt m % 0) (:jobs m))
+        shard-id #(str (namespace %) "-" (name %))
+        markers (into {} (map (fn [id] [(shard-id id) [(operational-observation/observation
+                                                        {:binding (:binding r) :job-id id} id
+                                                        (#'operational-fixture/synthetic-reports r id))]]))
+                      operational-jobs/required-job-ids)
+        input {:manifest m :receipts receipts
+               :exit-markers (into {} (map (fn [j] [(:id j) [(#'run-fixture/marker r j 0)]])) (:jobs m))
+               :control-markers {} :operational-markers markers
+               :supervisor-report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                                   :overall :pass :unpublished [] :jobs receipts}
+               :collection-boundary {:origin :rechecked :workspace :rechecked
+                                     :worker-termination :trusted-stopped-run-premise}}
+        evaluate controls/evaluate!
+        matching (fn [& args]
+                   (update (apply evaluate args) :controls
+                           #(into {} (map (fn [[id row]] [id (assoc row :status :observed-match)])) %)))
+        fail (fn [& _] (throw (AssertionError. "unexpected release probe")))]
+    (with-redefs [controls/evaluate! matching boot/probe-installation! fail
+                  boot/probe-activation! fail boot/probe-completion! fail]
+      (doseq [[in expected selected-status]
+              [[input :operational-release-qualification-required :selected-checks-passed-only]
+               [(update input :operational-markers dissoc (shard-id :operational-job/reservation-installed))
+                :operational-execution-blocked :blocked]]]
+        (let [attempt (run/evaluate-collected-attempt! r root in)
+              report (release-evidence/assess! root r attempt options)
+              candidate (:candidate-evidence report)
+              combined (get-in candidate [:execution-summary :combined-selected])]
+          (is (= :blocked (:status candidate) (:status report)))
+          (is (= expected (get-in candidate [:blockers :profile])))
+          (is (= selected-status (:status combined)))
+          (is (= 18 (count (:job-dispositions combined))))
+          (is (= 12 (count (:unqualified-capabilities combined))))
+          (is (= :blocked (get-in candidate [:execution-summary :strict-status])))
+          (is (= :incomplete (get-in report [:release-evaluation :decisions :candidate :rows :release-check/current-profile-candidate :status])))
+          (is (= :not-examined (get-in report [:release-evaluation :decisions :installation :status])))
+          (is (= :none (:release-authority report)))
+          (is (= :not-issued (:certificate report)))
+          (if (= :blocked selected-status)
+            (is (= :unobserved (get-in combined [:supplement-job-blockers :operational-job/reservation-installed])))
+            (do
+              (is (empty? (:supplement-job-blockers combined)))
+              (is (= report (release-evidence/assess-installation! root r attempt options)))
+              (is (= report (release-evidence/assess-activation! root r attempt options)))
+              (is (= report (release-evidence/assess-completion! root r attempt options {}))))))))))
 
 (defn- check-original-source-release! [root r attempt options]
   (let [path [:plan :selection :source-inventory]
@@ -249,6 +309,7 @@
        (is (thrown? clojure.lang.ExceptionInfo (assess (assoc-in blocked [:execution-summary :strict-status] :passed))))
        (is (= :not-selected (get-in release-blocked [:writer-isolation-evidence :status])))
        (check-isolation-release-diagnostic! root options)
+       (check-combined-release! root options)
        (check-original-source-release! root r blocked options)
        (check-managed-current! root r input options)
        (with-redefs [controls/evaluate! matching]
