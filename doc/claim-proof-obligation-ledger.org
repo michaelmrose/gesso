@@ -19601,3 +19601,53 @@ acceptance jobs, and prioritize the actual managed, writer isolation,
 browser and enforcing release boundaries rather than adding further
 descriptive identity checks. All 32 O+Q packets and 39 general CLM-R2
 conditions remain open; no new authority or accepted premise.
+
+* v3174 — execute current installed Operational acceptance
+
+Direct Operational execution checkpoint, with no executable source or
+test changes. Parent v3173 c703456a927e0fe73c3d145e8b9e4562eac04085,
+tree a78ef8bb980bba9baf6595d7e30b1515dff6976f. Verified all 3265
+indexed paths before completion; the only difference in the local
+working files is the historical ledger, whose exact remote identity
+is retained in the reconstructed index. Preserve the remote ledger.
+
+OpenJDK 25.0.2, Pacific TZ, relocated ordinary dev/test classpath plus
+integration. Three completed direct Cognitect invocations:
+
+- example.claim-requirements-test, example.shared-admission-boundary-test,
+  example.reservation-installed-test: 8 tests / 314 assertions.
+  Log SHA-256 39d67a8bebdbeaff242615f3e6f51ed93af4d84c1bd2106c1ef1c6cf25017a52.
+- operational-acquisition-inventory-test and
+  operational-recovery-inventory-test: 3 tests / 1404 assertions.
+  Log SHA-256 4590ff0074a95057ea74a9933157192da0d409e9e12bf5abc837701c4e739d5c.
+- operational-replay-inventory-test: 2 tests / 522 assertions.
+  Log SHA-256 03f9907cd0755ee09845b1798c444f13fcb681e4d4068f365342d6b0500d4217.
+
+All three exit 0, total 13 tests / 2240 assertions, no failures or
+errors. A misspelled replay selector in the second invocation did not
+run that namespace; the third invocation explicitly selected the
+correct namespace and completed. Do not count the omitted selector.
+These are combined namespace summaries, not independent managed job
+dispositions. No correlated supervisor context or qualifying receipts.
+The log identities are local observations, not authentication.
+
+The original strict requirements and subject-admission namespaces and
+four selected supplemental installed namespaces (Reservation lifecycle,
+Claim acquisition/reconnect, competing orders/replay, and recovery)
+completed on the same executable subject. Selected Reservation uses
+the recorded fixture artifact, not the opt-in physical browser.
+Recovery exercises response loss, retained restart, conflicting replay
+and revoked disclosure in the existing selected fixture; it is not a
+separate run of the original strict conflicting-replay namespace.
+Both competing orders and all selected adverse assertions passed.
+The interleaved recovery wait for the second worker cycle used the
+existing 60000ms poll configuration; no timeout was changed.
+
+This adds fresh direct evidence for construction, authority, host,
+commit/recovery, live and acceptance. It does not establish the
+exclusive writer premise, real browser adoption, exact aliases,
+managed attribution or enforcing release. No full suite or new
+formal theorem is claimed; all 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next exercise the strict physical, command
+and conflicting-replay jobs, then prioritize actual managed execution
+and writer/release isolation rather than extending semantic machinery.
