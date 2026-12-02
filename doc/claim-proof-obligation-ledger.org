@@ -21018,3 +21018,23 @@ writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
 remain open. Next reassess the original Operational and expanded C duties
 at v3205, retain displaced work, and select the first unfulfilled release
 obligation for the next tranche.
+
+* v3205 — reconcile the Operational and expanded C tranche
+
+Record doc/operational-decision-v3205.md against exact v3204 tree
+f0d4b4205603356ebf66f85de2175b64633153ff. Preserve the stopped O decision,
+all 32 O+Q packets, five writer-isolation premises and 39 general CLM-R2
+conditions. Distinguish the historical direct jobs, selected physical
+custody, current source/scope diagnostics and actual release authority.
+Retain the complete expanded C portfolio and genuine HumanHelp pilot as
+unqualified displaced work. No new premise or completion forecast.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+operational-review-test, proof.operation-set-test and release.decision-test
+(gesso.assurance prefix): 85 tests / 1363 assertions, zero failures/errors,
+exit 0. Log SHA-256
+07f57698a07145095eb61427e9bb2479c546c6b9827bb8d855242c2ab90bc330.
+Documentation only; no full suite, managed or browser qualification.
+Next v3206: packet 01 source inventory applicability at the release entry,
+using the existing omission and nonauthoritative release controls. Preserve
+all independent Operational duties before resuming the displaced C plan.
