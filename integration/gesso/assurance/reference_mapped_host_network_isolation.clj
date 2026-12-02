@@ -81,7 +81,7 @@
                    (empty? @events))
               :incompatible-initializer-not-refused)))
 
-(defn run! [dir port mode directory-identities network-namespace]
+(defn run! [dir port mode directory-identities network-namespace standard-io]
   (let [source (claim/physical-mapped-admission-source (claim/bound-inductive-source!))
         admission (induction/build-inductive-mapped-admission! source)
         row {:xt/id "r1" :status :open :revision 0 :created-at "t0" :updated-at "t0"
@@ -107,7 +107,8 @@
                               :storage [:local {:path (str dir "/storage")}]}
                 :local-custody {:root dir :uid 65533 :gid 65533
                                 :directory-identities directory-identities
-                                :network-namespace network-namespace}
+                                :network-namespace network-namespace
+                                :standard-io standard-io}
                 :source-id "network-isolation-probe" :rules-context {} :live-options {}
                 :http-jdk {:host "127.0.0.1"} :worker-options {:worker-id "network-isolation" :poll-ms 60000}
                 :assembled-publication mapping
@@ -136,12 +137,13 @@
                             :local-custody-negative-control-failed)))
               (require! (zero? @calls) :local-custody-acquired-provider)))
           (cond
-            (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "inherited-socket" "inherited-file"} mode)
+            (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "inherited-socket" "inherited-file" "wrong-output"} mode)
             (let [expected (case mode
                              "unconfined" :local-custody-confinement-mismatch
                              "wrong-namespace" :local-custody-network-namespace-mismatch
                              "inherited-socket" :local-custody-open-socket
                              "inherited-file" :local-custody-extra-writable-file
+                             "wrong-output" :local-custody-standard-io-mismatch
                              :local-custody-network-topology-mismatch)
                   calls (atom 0)
                   error (with-redefs [xtn/start-node (fn [& _] (swap! calls inc)
@@ -178,7 +180,7 @@
                 (finally (host/stop! started)))
               (publish! dir "passed" "mapped-host-state-unchanged"))))))))
 
-(defn -main [dir port mode identities-edn network-namespace]
-  (try (require! (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "inherited-socket" "inherited-file" "fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
-       (run! dir (Integer/parseInt port) mode (edn/read-string identities-edn) network-namespace)
+(defn -main [dir port mode identities-edn standard-io-edn network-namespace]
+  (try (require! (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "inherited-socket" "inherited-file" "wrong-output" "fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
+       (run! dir (Integer/parseInt port) mode (edn/read-string identities-edn) network-namespace (edn/read-string standard-io-edn))
        (finally (shutdown-agents))))

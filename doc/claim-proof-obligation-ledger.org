@@ -20511,3 +20511,51 @@ threads. No new accepted premise or release qualification. All five
 writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
 remain open. Next bind the selected standard I/O channels to trusted
 provisioning and examine the remaining launch-time access assumptions.
+
+* v3192 — bind selected standard I/O to provisioned identities
+
+Require :standard-io with externally supplied distinct :stdin and :output
+[device inode] pairs in selected local custody. Require the declared stdin
+identity to match the observed /dev/null character device. In both leader
+and provider-acquiring-thread descriptor views require FD 0 to match that
+identity with read-only access, and FDs 1 and 2 to match the provisioned
+regular output file with write-only access. Refuse O_PATH descriptors and
+missing or malformed flag evidence. Keep existing socket and extra writable
+regular-file refusals; ordinary hosts without selected custody are unchanged.
+Update the reviewed source classification digest.
+
+The trusted experiment launcher observes the intended null device and
+selected write-only log file identity before launch. Pass that declaration
+alongside the existing namespace and retained directory identities. Add an
+independent adverse launch redirecting actual output and error to a different
+regular file while preserving the selected declaration. Require the actual
+provider boundary to refuse standard-io-mismatch before acquisition or
+policy events, no readiness and unchanged empty provider directories.
+Retain all prior adverse launches, ingress checks and admitted generations.
+The focused regression exercises missing or malformed channel declarations
+and mismatched input and output identities.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+- local-provider-custody-test under UID/GID 65533: 4 tests / 69 assertions,
+  zero failures/errors, exit 0. Log SHA-256
+  553c99c18c1ac3f5a9f35384fbaa7d5076c1ba9b0b59ebdecb72de2904b7a138.
+- reference-writer-classification-test, host-activation-failure-test,
+  host-test: 28 tests / 364 assertions, zero failures/errors, exit 0.
+  Log SHA-256 ffc218935b821690758b4e2aabdf7be659f1230eb3220cdbbf94b7a3d4879b3e.
+- Complete ten-start namespace experiment: exit 0; two admitted generations,
+  eight refused generations, three additional pre-acquisition custody
+  refusals and fourteen distinct-UID adverse operations denied.
+  Log SHA-256 92074deb268da46b2586838c685cf32afe5e706ee938b9ce1f35e77f926fe474.
+- Python syntax check passed. Exact v3191 parent tree verified:
+  5fde47f17fd30fc17ba6d13e335e7af6a7cd802e.
+
+This is a selected startup observation, not authentication of the launcher
+or continuous I/O custody. The declaration is trusted provisioning input;
+it cannot establish that an arbitrarily chosen regular output file is a
+safe deployment log. A JVM can write diagnostics before the provider gate,
+so the adverse output file is a disposable test log, not protected data.
+Inherited pipes, devices, mapped memory, same-UID access and later descriptor
+acquisition remain separate obligations. No new accepted premise or release
+qualification. All five writer-isolation premises, 32 O+Q packets and 39
+general CLM-R2 conditions remain open. Next examine residual inherited
+non-regular handles and the trusted launch boundary.

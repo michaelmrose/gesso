@@ -84,8 +84,17 @@ def run_generation(command, root, mode, identity):
 
     # A real outside listener holds the same endpoint while XTDB binds it
     # inside the new namespace. Demonstrate routing before closing it.
-    with (socket.socket() as listener, (root / (mode + ".log")).open("w+") as log,
-          tempfile.NamedTemporaryFile(prefix="gesso-inherited-file-") as protected):
+    with (socket.socket() as listener,
+          tempfile.NamedTemporaryFile(prefix="gesso-inherited-file-") as protected,
+          (root / (mode + ".output.log")).open("wb") as selected_output,
+          (root / (mode + ".alternate.log")).open("wb") as alternate_output):
+        # The launcher provisions the expected null input and write-only log
+        # identity before launching the child. Never adopt its observed FDs.
+        def edn_identity(info):
+            return f"[{signed_long(info.st_dev)} {signed_long(info.st_ino)}]"
+        standard_io_edn = ("{:stdin " + edn_identity(os.stat("/dev/null"))
+                           + " :output " + edn_identity(os.fstat(selected_output.fileno())) + "}")
+        actual_output = alternate_output if mode == "wrong-output" else selected_output
         # A root-owned 0600 regular file outside the private service tree.
         # The service cannot acquire it by pathname; only the adverse
         # launch receives the already-open read/write file description.
@@ -116,8 +125,8 @@ def run_generation(command, root, mode, identity):
              "--net", "--", "sh", "-ec", setup,
              "isolation-child", *privileges, "sh", "-ec",
              ': > "$1/namespace-ready"; shift; IFS= read -r expected; exec </dev/null; exec "$@" "$expected"',
-             "namespace-handshake", directory, *command, directory, str(port), mode, identities_edn],
-            stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+             "namespace-handshake", directory, *command, directory, str(port), mode, identities_edn, standard_io_edn],
+            stdin=subprocess.PIPE, stdout=actual_output, stderr=subprocess.STDOUT,
             # Deliberately retain a real listener from the outside namespace
             # or the protected file only in the relevant adverse launch.
             # Normal launches close extra FDs.
@@ -154,13 +163,14 @@ def run_generation(command, root, mode, identity):
             expected_namespace = str(outside) if mode == "wrong-namespace" else provisioned
             child.stdin.write((expected_namespace + "\n").encode("ascii"))
             child.stdin.close()
-            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "incompatible"):
+            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "wrong-output", "incompatible"):
                 expected = {"unconfined": "local-custody-confinement-mismatch",
                             "wrong-namespace": "local-custody-network-namespace-mismatch",
                             "extra-interface": "local-custody-network-topology-mismatch",
                             "down-loopback": "local-custody-network-topology-mismatch",
                             "inherited-socket": "local-custody-open-socket",
                             "inherited-file": "local-custody-extra-writable-file",
+                            "wrong-output": "local-custody-standard-io-mismatch",
                             "incompatible": "initialization-evidence-mismatch"}[mode]
                 if child.wait(timeout=90) != 0:
                     raise RuntimeError(f"{mode} startup probe failed")
@@ -206,7 +216,7 @@ def run_generation(command, root, mode, identity):
                  "--preserve-credentials", "--keep-caps", "--", *DROP_PRIVILEGES,
                  "socat", f"UNIX-LISTEN:{path},mode=0600,fork",
                  f"TCP4:127.0.0.1:{http_port}"],
-                stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
+                stdout=selected_output, stderr=subprocess.STDOUT, start_new_session=True)
             deadline = time.monotonic() + 5
             while not path.is_socket():
                 if relay.poll() is not None or time.monotonic() >= deadline:
@@ -252,8 +262,7 @@ def run_generation(command, root, mode, identity):
             if child.poll() is None:
                 child.kill()
                 child.wait(timeout=10)
-            log.seek(0)
-            print(log.read(), end="")
+            print(pathlib.Path(actual_output.name).read_text(errors="replace"), end="")
 
 
 def directory_identity(root):
@@ -282,7 +291,7 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
-        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file"):
+        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "wrong-output"):
             run_generation(command, root, mode, identity)
             if identity != directory_identity(root) or any(
                     any((root / name).iterdir()) for name in ("log", "storage")):

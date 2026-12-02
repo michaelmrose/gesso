@@ -27,6 +27,8 @@
         (Files/createDirectory path (into-array FileAttribute [(PosixFilePermissions/asFileAttribute private)])))
       (let [declaration {:root (str root) :uid (get attrs "uid") :gid (get attrs "gid")
                          :network-namespace (str (Files/readSymbolicLink (Path/of "/proc/self/ns/net" (make-array String 0))))
+                         :standard-io {:stdin (directory-identity (Path/of "/dev/null" (make-array String 0)))
+                                       :output (directory-identity (.toRealPath (Path/of "/proc/self/fd/1" (make-array String 0)) (make-array LinkOption 0)))}
                          :directory-identities {:root (directory-identity root) :log (directory-identity log)
                                                 :storage (directory-identity storage)}}]
         (is (pos? (:uid declaration)) "Must run with the non-root service identity")
@@ -44,6 +46,13 @@
         (let [other (if (= "net:[1]" (:network-namespace declaration)) "net:[2]" "net:[1]")]
           (is (= :local-custody-network-namespace-mismatch
                  (reason #(custody/require-custody! resolved (assoc declaration :network-namespace other))))))
+        (is (= :invalid-local-custody (reason #(custody/require-custody! resolved (dissoc declaration :standard-io)))))
+        (doseq [channels [nil {} {:stdin [1 2] :output [1 2]} {:stdin [1] :output [2 3]}]]
+          (is (= :invalid-local-custody
+                 (reason #(custody/require-custody! resolved (assoc declaration :standard-io channels))))))
+        (doseq [channel [:stdin :output]]
+          (is (= :local-custody-standard-io-mismatch
+                 (reason #(custody/require-custody! resolved (update-in declaration [:standard-io channel 0] bit-xor 1))))))
         ;; Keep the original inode live, so the replacement cannot reuse it.
         (let [original (.resolve root "original-storage")]
           (Files/move storage original (make-array java.nio.file.CopyOption 0))

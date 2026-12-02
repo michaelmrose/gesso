@@ -80,19 +80,22 @@
         (when (socket-descriptor? (str (Files/readSymbolicLink entry)))
           (reject! :local-custody-open-socket))))))
 
-(defn- writable-access? [lines]
+(defn- descriptor-flags [lines]
   ;; Linux fdinfo reports open-file status flags in octal. O_ACCMODE
   ;; occupies the low two bits; O_WRONLY and O_RDWR confer write access.
   (let [fields (filter #(str/starts-with? % "flags:") lines)
         flags (when (= 1 (count fields))
                 (second (re-matches #"flags:\s+([0-7]+)\s*" (first fields))))]
     (when-not flags (reject! :local-custody-unobservable))
-    (let [access (bit-and 3 (Long/parseUnsignedLong flags 8))]
+    (Long/parseUnsignedLong flags 8)))
+
+(defn- writable-access? [lines]
+  (let [access (bit-and 3 (descriptor-flags lines))]
       (case access
         0 false
         1 true
         2 true
-        (reject! :local-custody-unobservable)))))
+        (reject! :local-custody-unobservable))))
 
 (defn- require-no-extra-writable-files! []
   ;; A privileged launcher can pass an already-open writable file even
@@ -117,6 +120,37 @@
   (and (vector? identity) (= 2 (count identity))
        (every? #(and (integer? %) (<= Long/MIN_VALUE % Long/MAX_VALUE)) identity)))
 
+(defn- standard-io-declaration? [channels]
+  (and (map? channels) (= #{:stdin :output} (set (keys channels)))
+       (every? directory-identity? (vals channels))
+       (not= (:stdin channels) (:output channels))))
+
+(defn- file-identity [attrs]
+  [(get attrs "dev") (get attrs "ino")])
+
+(defn- require-standard-io! [{:keys [stdin output]}]
+  ;; Require the selected null input and one provisioned regular log file.
+  ;; Neither FD number nor the service's own observation grants authority.
+  (let [null-attrs (Files/readAttributes (Path/of "/dev/null" (make-array String 0))
+                                        "unix:dev,ino,mode" (make-array LinkOption 0))]
+    (when-not (and (= stdin (file-identity null-attrs))
+                   (= 8192 (bit-and 61440 (get null-attrs "mode"))))
+      (reject! :local-custody-standard-io-mismatch)))
+  (doseq [base ["/proc/self" "/proc/thread-self"]
+          [fd expected kind access] [["0" stdin 8192 0]
+                                     ["1" output 32768 1]
+                                     ["2" output 32768 1]]]
+    (let [entry (Path/of (str base "/fd/" fd) (make-array String 0))
+          info (Path/of (str base "/fdinfo/" fd) (make-array String 0))
+          attrs (Files/readAttributes entry "unix:dev,ino,mode" (make-array LinkOption 0))
+          flags (descriptor-flags (Files/readAllLines info))]
+      (when-not (and (= expected (file-identity attrs))
+                     (= kind (bit-and 61440 (get attrs "mode")))
+                     (= access (bit-and 3 flags))
+                     ;; O_PATH is not a readable or writable I/O channel.
+                     (zero? (bit-and 2097152 flags)))
+        (reject! :local-custody-standard-io-mismatch)))))
+
 (defn- private-directory! [^Path path uid gid expected]
   (let [attrs (Files/readAttributes path "unix:uid,gid,mode,dev,ino"
                                     (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))]
@@ -129,12 +163,13 @@
       (reject! :local-custody-directory-identity-mismatch))))
 
 (defn require-custody! [^Xtdb$Config resolved declaration]
-  (let [{:keys [root uid gid directory-identities network-namespace]} declaration]
-    (when-not (and (map? declaration) (= #{:root :uid :gid :directory-identities :network-namespace} (set (keys declaration)))
+  (let [{:keys [root uid gid directory-identities network-namespace standard-io]} declaration]
+    (when-not (and (map? declaration) (= #{:root :uid :gid :directory-identities :network-namespace :standard-io} (set (keys declaration)))
                    (string? root) (not (str/blank? root))
                    (integer? uid) (<= 1 uid Integer/MAX_VALUE)
                    (integer? gid) (<= 1 gid Integer/MAX_VALUE)
                    (network-namespace? network-namespace)
+                   (standard-io-declaration? standard-io)
                    (map? directory-identities) (= directory-roles (set (keys directory-identities)))
                    (every? directory-identity? (vals directory-identities))
                    (= 3 (count (set (vals directory-identities)))))
@@ -152,6 +187,7 @@
         (require-network-namespace! network-namespace)
         (require-loopback-topology!)
         (require-no-open-sockets!)
+        (require-standard-io! standard-io)
         (require-no-extra-writable-files!)
         (doseq [[role directory] [[:root path] [:log (.resolve path "log")]
                                   [:storage (.resolve path "storage")]]]
