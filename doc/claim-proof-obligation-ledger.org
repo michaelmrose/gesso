@@ -19521,3 +19521,45 @@ Next: reconcile the finite reviewed floor with actual public authoring
 entry points and existing required positive/adverse cases, then identify
 which remaining applicability obligations require installed, browser or
 managed execution rather than more semantic checker changes.
+
+* v3172 — retain mapped and authoring duties in selected O source inventory
+
+Direct Packet 01 consolidation. The existing selected source inventory
+included original catalogs, initial conditions, invariants, abstract
+operations and routes, but did not retain the mapped and authoring
+declarations from the source owners. Consequently the old 26-entry
+inventory could report a complete description match without them.
+
+Extend the existing inventory to 52 entries, preserving all previous
+entries and adding both application source fingerprints, seven Claim
+mapped targets, four authoritative outcome declarations, eight
+publication declarations (including explicit nil for nonpublication),
+Claim roles, access, reader and browser control, and Reservation's
+surface. Use the selected-source-inventory-v2 subject identity to
+distinguish the expanded description from v1. The original checked
+descriptions supply these values; no additional admission checker or
+new Operational gate is introduced. The prepared-route comparison
+retains its original seven route entries and diagnostic limits.
+
+The regression independently enumerates the expected keys, refuses the
+older 26-entry proposal with 26 missing entries, refuses omitted or
+substituted mapped/authoring declarations and distinguishes an absent
+publication entry from a required explicit nil. The original matching
+description remains accepted. Pre-fix operational-source-inventory-test:
+3 tests / 79 assertions, 30 failures, zero errors. Post-fix focused
+direct Cognitect execution under OpenJDK 25.0.2 with relocated ordinary
+dev/test and integration classpath, Pacific TZ:
+operational-source-inventory-test, example.claim-requirements-test,
+example.original-rule-requirements-test, example.reservation-assembly-test
+and rule-use-sites-test: 22 tests / 483 assertions, zero failures or errors,
+exit 0. Local tested source/test blob identities checked at publication.
+The historical ledger is preserved from the exact remote v3171 parent.
+
+This closes the demonstrated selected inventory omission, not the
+framework-wide source-ownership or installed correspondence obligation.
+No new physical, managed, browser, release or full-suite qualification
+is claimed. The 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. Next prioritize the remaining public authoring/preflight source
+crosswalk and its existing qualification cases. Retain the distinction
+between a complete selected description and the required actual
+execution and release evidence; do not expand the original O scope.

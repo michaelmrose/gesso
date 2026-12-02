@@ -2,6 +2,8 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-source-inventory :as inventory]
             [gesso.assurance.example.claim-boot :as claim]
+            [gesso.assurance.example.claim-model :as model]
+            [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.example.original-rule-requirements :as original-rules]
             [gesso.assurance.proof.operation-set :as operation-set]
@@ -16,7 +18,7 @@
         claim-ops (set (for [helper ["helper-1" "helper-2"]
                              branch ["accept" "refuse" "replay-accepted" "replay-rejected"]]
                          (keyword (str "fixture.claim." helper) branch)))
-        expected (into #{[claim-id :catalog :fixture/claim-epoch]
+        old-keys (into #{[claim-id :catalog :fixture/claim-epoch]
                          [claim-id :initial-rule :fixture/claim-epoch]
                          [claim-id :invariant :claim/ownership-and-journal]
                          [claim-id :invariant :claim/nonnegative-revision]
@@ -35,6 +37,20 @@
                          [reservation-id :fragment-route :reservation-slot]
                          [reservation-id :stream-route :reservation-slot]}
                        (map #(vector claim-id :abstract-operation %) claim-ops))
+        expected (into old-keys
+                       (concat [[claim-id :application-source claim-id]
+                                [reservation-id :application-source reservation-id]
+                                [claim-id :roles :request/claim]
+                                [claim-id :access :request/claim]
+                                [claim-id :reader :request-list]
+                                [claim-id :browser-control :request/claim]
+                                [reservation-id :surface reservation-id]]
+                               (for [field [:request/status :request/revision :assignment/helper
+                                            :membership/one :membership/two :journal/one :journal/two]]
+                                 [claim-id :mapped-target field])
+                               (for [helper ["helper-1" "helper-2"] branch ["accept" "refuse"]]
+                                 [claim-id :outcome (keyword (str "fixture.claim." helper) branch)])
+                               (map #(vector claim-id :publication %) claim-ops)))
         missing #{[claim-id :abstract-operation :fixture.claim.helper-1/replay-rejected]
                   [reservation-id :invariant :slot/at-most-one-claim]
                   [reservation-id :command-route :slot/release]
@@ -110,3 +126,47 @@
       (is (= (set (keys (:required-routes claim-report))) (:missing report)))
       (is (= 4 (count (:unexpected report)))))
     (is (zero? @calls))))
+
+(deftest source-inventory-retains-selected-mapped-and-authoring-duties
+  (let [model (model/model-source)
+        claim-report (requirements/describe! model)
+        reserve (reservation/describe!)
+        {:keys [entries fingerprint]} (inventory/describe!)
+        accept :fixture.claim.helper-1/accept
+        replay :fixture.claim.helper-1/replay-accepted
+        target [claim-id :mapped-target :membership/one]
+        outcome [claim-id :outcome accept]
+        publication [claim-id :publication accept]
+        absent-publication [claim-id :publication replay]
+        reader [claim-id :reader :request-list]
+        surface [reservation-id :surface reservation-id]
+        older (into {} (filter (fn [[[_ kind _] _]]
+                                 (#{:catalog :initial-rule :invariant :abstract-operation
+                                    :command-route :fragment-route :stream-route} kind))) entries)]
+    (is (= (:source-fingerprint claim-report) (get entries [claim-id :application-source claim-id])))
+    (is (= (:source-fingerprint reserve) (get entries [reservation-id :application-source reservation-id])))
+    (is (= (get-in model [:target-map :membership/one]) (get entries target)))
+    (is (= (get-in model [:outcome-declarations accept]) (get entries outcome)))
+    (is (= (get-in model [:publication-derivations accept]) (get entries publication)))
+    (is (contains? entries absent-publication))
+    (is (nil? (get entries absent-publication)))
+    (is (= (get-in claim-report [:requirements :claim/reader]) (get entries reader)))
+    (is (= (:surface reserve) (get entries surface)))
+    (let [report (inventory/compare-source! older)]
+      (is (= :incomplete-or-mismatched (:status report)))
+      (is (= 26 (count (:missing report))))
+      (is (= fingerprint (:fingerprint report))))
+    (doseq [key [target outcome publication absent-publication reader surface]]
+      (let [report (inventory/compare-source! (dissoc entries key))]
+        (is (= :incomplete-or-mismatched (:status report)))
+        (is (= #{key} (:missing report)))))
+    (doseq [[key value] [[target [:document :memberships "helper-2" :active]]
+                         [outcome {:outcome :request/claimed}]
+                         [publication nil]
+                         [absent-publication (get entries publication)]
+                         [reader {}] [surface {}]]]
+      (let [report (inventory/compare-source! (assoc entries key value))]
+        (is (= :incomplete-or-mismatched (:status report)))
+        (is (= #{key} (:mismatched report)))
+        (is (= :none (:authority report)))))
+    (is (= :description-matched (:status (inventory/compare-source! entries))))))

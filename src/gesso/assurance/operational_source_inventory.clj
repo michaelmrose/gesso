@@ -27,17 +27,33 @@
                       [:method :path :boundary])}
         (for [[op route] commands] [[app :command-route op] [route]])))
 
+(defn- claim-entries [model {:keys [application-id source-fingerprint requirements]}]
+  (let [{:claim/keys [operation roles access reader browser-control]} requirements]
+    (into {[application-id :application-source application-id] source-fingerprint
+           [application-id :roles operation] roles
+           [application-id :access operation] access
+           [application-id :reader (:fragment reader)] reader
+           [application-id :browser-control operation] browser-control}
+          (for [[kind declarations] [[:mapped-target (:target-map model)]
+                                     [:outcome (:outcome-declarations model)]
+                                     [:publication (:publication-derivations model)]]
+                [id declaration] declarations]
+            [[application-id kind id] declaration]))))
+
 (defn describe! []
   (let [model (claim/model-source)
-        {:keys [requirements application-id]} (claim-requirements/describe! model)
+        {:keys [requirements application-id] :as original} (claim-requirements/describe! model)
         {:claim/keys [operation route reader]} requirements
         reserve (reservation/describe!)
-        entries (merge (catalog-entries application-id (:catalog model))
+        entries (merge (claim-entries model original)
+                       (catalog-entries application-id (:catalog model))
                        (route-entries application-id {operation route} reader)
+                       {[(:application-id reserve) :application-source (:application-id reserve)] (:source-fingerprint reserve)
+                        [(:application-id reserve) :surface (:application-id reserve)] (:surface reserve)}
                        (catalog-entries (:application-id reserve) (:catalog reserve))
                        (route-entries (:application-id reserve) (:routes reserve) (:surface reserve)))
         identity (subject/describe-subject
-                  {:kind :application :id :operational-profile/selected-source-inventory-v1
+                  {:kind :application :id :operational-profile/selected-source-inventory-v2
                    :interface {:entries entries}})]
     {:scope :selected-claim-and-reservation-source
      :entries entries :fingerprint (:fingerprint identity)
