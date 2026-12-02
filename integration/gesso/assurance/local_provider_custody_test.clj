@@ -3,7 +3,8 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.live.outbox.local-custody :as custody]
             [xtdb.node :as xtn])
-  (:import [java.net ServerSocket InetAddress]
+  (:import [java.io RandomAccessFile]
+           [java.net ServerSocket InetAddress]
            [java.nio.file Files LinkOption Path]
            [java.nio.file.attribute FileAttribute PosixFilePermissions]))
 
@@ -60,6 +61,15 @@
         (is (= :local-custody-unobservable (reason #(custody/require-custody! resolved declaration))))
         (Files/createSymbolicLink storage log (make-array FileAttribute 0))
         (is (= :local-custody-directory-mismatch (reason #(custody/require-custody! resolved declaration))))
+        (let [file (Files/createTempFile root "fd-control-" ".tmp" (make-array FileAttribute 0))]
+          (try
+            (with-open [reader (RandomAccessFile. (.toFile file) "r")]
+              (is (nil? (#'custody/require-no-extra-writable-files!))))
+            (with-open [writer (RandomAccessFile. (.toFile file) "rw")]
+              (is (= :local-custody-extra-writable-file
+                     (reason #(#'custody/require-no-extra-writable-files!)))))
+            (is (nil? (#'custody/require-no-extra-writable-files!)))
+            (finally (Files/deleteIfExists file))))
         ;; Socket creation can initialize a persistent JDK-internal Unix
         ;; socket, so exercise this cold-start refusal last.
         (with-open [socket (ServerSocket. 0 1 (InetAddress/getLoopbackAddress))]
@@ -99,3 +109,11 @@
     (is (not (matches? (assoc inventory 1 "invalid"))))
     (is (not (matches? (assoc inventory 2 "lo: 0"))))
     (is (not (matches? (assoc inventory 2 (str "lo:" counters " 0")))))))
+
+(deftest fdinfo-access-flags-require-complete-octal-evidence
+  (let [writable? #'custody/writable-access?]
+    (is (false? (writable? ["pos: 0" "flags:\t0100000"])))
+    (is (true? (writable? ["flags:\t0100001"])))
+    (is (true? (writable? ["flags:\t0102002"])))
+    (doseq [invalid [[] ["flags: 8"] ["flags: 3"] ["flags: 0" "flags: 1"]]]
+      (is (= :local-custody-unobservable (reason #(writable? invalid)))))))

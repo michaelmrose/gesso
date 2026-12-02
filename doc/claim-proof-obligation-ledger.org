@@ -20467,3 +20467,47 @@ All five writer-isolation premises, 32 O+Q packets and 39 general CLM-R2
 conditions remain open. Next examine non-socket inherited access and the
 trusted launch boundary without treating a mutable descriptor inventory as
 proof of exclusive writing.
+
+* v3191 — refuse additional write-capable regular file descriptors
+
+Extend selected local custody to inspect actual Linux fdinfo access flags
+in both process-leader and provider-acquiring-thread descriptor views.
+Require a single valid octal flags field; interpret O_ACCMODE and reject
+extra regular files with write or read/write access. Keep read-only JVM
+files and the selected launcher's standard I/O channels available. The
+existing open-socket refusal is unchanged. Update the reviewed source
+classification digest. Ordinary hosts without selected custody are unchanged.
+
+In the experiment, close the namespace handshake input by replacing stdin
+with /dev/null before JVM execution. Add an independent adverse launch
+retaining an already-open root-owned private temporary file beyond standard
+I/O. Verify the service lacks pathname write permission, the prepared child
+holds a descriptor pointing at that file, and the actual startup boundary
+refuses with extra-writable-file before provider acquisition. Require no
+policy event or readiness, unchanged protected file bytes and empty original
+provider directories. Retain all earlier controls and both admitted runs.
+The focused regression checks actual read-only and read/write handles, and
+acceptance after close, plus valid, missing, duplicate and malformed flags.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+- local-provider-custody-test under UID/GID 65533: 4 tests / 62 assertions,
+  zero failures/errors, exit 0. Log SHA-256
+  9d6a6a491862a382821ba9aee66b01751d8693ec02e05ee509df4d25a83cb9e7.
+- reference-writer-classification-test, host-activation-failure-test,
+  host-test: 28 tests / 364 assertions, zero failures/errors, exit 0.
+  Log SHA-256 a33207652a80940d1e90086093af775ad48408461d78abba723ea844967ae789.
+- Complete nine-start namespace experiment: exit 0; two admitted generations,
+  seven refused generations, three additional pre-acquisition custody
+  refusals and fourteen distinct-UID adverse operations denied.
+  Log SHA-256 8bd451df02cca9c3940501b5f79c9e70c7681a2646dc012d062b6b1cc0fc2c71.
+- Python syntax check passed. Exact v3190 parent tree verified:
+  79d596680187311ada487e3fe5dc499216e6bb1b.
+
+This is a selected startup observation, not continuous descriptor custody.
+Standard I/O remains trusted; the new check does not exclude inherited
+read-only private files, pipes, device handles, mapped memory or later
+acquisition. It does not authenticate the launcher or qualify all JVM
+threads. No new accepted premise or release qualification. All five
+writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
+remain open. Next bind the selected standard I/O channels to trusted
+provisioning and examine the remaining launch-time access assumptions.

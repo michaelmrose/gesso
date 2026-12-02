@@ -4,6 +4,7 @@
   (:require [clojure.string :as str])
   (:import [java.net NetworkInterface]
            [java.nio.file Files LinkOption Path]
+           [java.nio.file.attribute BasicFileAttributes]
            [xtdb.api Xtdb$Config]
            [xtdb.api.log LocalLog$Factory]
            [xtdb.api.storage Storage$LocalStorageFactory]))
@@ -79,6 +80,37 @@
         (when (socket-descriptor? (str (Files/readSymbolicLink entry)))
           (reject! :local-custody-open-socket))))))
 
+(defn- writable-access? [lines]
+  ;; Linux fdinfo reports open-file status flags in octal. O_ACCMODE
+  ;; occupies the low two bits; O_WRONLY and O_RDWR confer write access.
+  (let [fields (filter #(str/starts-with? % "flags:") lines)
+        flags (when (= 1 (count fields))
+                (second (re-matches #"flags:\s+([0-7]+)\s*" (first fields))))]
+    (when-not flags (reject! :local-custody-unobservable))
+    (let [access (bit-and 3 (Long/parseUnsignedLong flags 8))]
+      (case access
+        0 false
+        1 true
+        2 true
+        (reject! :local-custody-unobservable)))))
+
+(defn- require-no-extra-writable-files! []
+  ;; A privileged launcher can pass an already-open writable file even
+  ;; when the service cannot open that pathname. Retain read-only JVM
+  ;; classpath files and the selected launcher's standard I/O channels.
+  (doseq [base ["/proc/self" "/proc/thread-self"]]
+    (let [fds (Path/of (str base "/fd") (make-array String 0))
+          infos (Path/of (str base "/fdinfo") (make-array String 0))]
+      (with-open [entries (Files/newDirectoryStream fds)]
+        (doseq [entry entries
+                :let [name (str (.getFileName ^Path entry))]
+                :when (not (#{"0" "1" "2"} name))]
+          (when (and (writable-access? (Files/readAllLines (.resolve infos name)))
+                     (.isRegularFile ^BasicFileAttributes
+                                     (Files/readAttributes entry BasicFileAttributes
+                                                           (make-array LinkOption 0))))
+            (reject! :local-custody-extra-writable-file)))))))
+
 (def ^:private directory-roles #{:root :log :storage})
 
 (defn- directory-identity? [identity]
@@ -120,12 +152,14 @@
         (require-network-namespace! network-namespace)
         (require-loopback-topology!)
         (require-no-open-sockets!)
+        (require-no-extra-writable-files!)
         (doseq [[role directory] [[:root path] [:log (.resolve path "log")]
                                   [:storage (.resolve path "storage")]]]
           (private-directory! directory uid gid (get directory-identities role))))
       (catch java.io.IOException e
         (throw (ex-info "Local custody observation failed."
                         {:error/type :gesso.live.outbox/invalid-host :reason :local-custody-unobservable} e)))
+      (catch NumberFormatException _ (reject! :local-custody-unobservable))
       (catch UnsupportedOperationException _ (reject! :local-custody-unobservable))
       (catch java.nio.file.InvalidPathException _ (reject! :invalid-local-custody)))
     resolved))

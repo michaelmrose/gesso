@@ -84,7 +84,16 @@ def run_generation(command, root, mode, identity):
 
     # A real outside listener holds the same endpoint while XTDB binds it
     # inside the new namespace. Demonstrate routing before closing it.
-    with socket.socket() as listener, (root / (mode + ".log")).open("w+") as log:
+    with (socket.socket() as listener, (root / (mode + ".log")).open("w+") as log,
+          tempfile.NamedTemporaryFile(prefix="gesso-inherited-file-") as protected):
+        # A root-owned 0600 regular file outside the private service tree.
+        # The service cannot acquire it by pathname; only the adverse
+        # launch receives the already-open read/write file description.
+        protected.write(b"protected-control")
+        protected.flush()
+        if mode == "inherited-file":
+            subprocess.run([*SERVICE_COMMAND, "test", "!", "-w", protected.name],
+                           check=True, timeout=5)
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
         listener.settimeout(5)
@@ -106,12 +115,14 @@ def run_generation(command, root, mode, identity):
             [*SERVICE_COMMAND, "unshare", "--user", "--map-current-user", "--keep-caps",
              "--net", "--", "sh", "-ec", setup,
              "isolation-child", *privileges, "sh", "-ec",
-             ': > "$1/namespace-ready"; shift; IFS= read -r expected; exec "$@" "$expected"',
+             ': > "$1/namespace-ready"; shift; IFS= read -r expected; exec </dev/null; exec "$@" "$expected"',
              "namespace-handshake", directory, *command, directory, str(port), mode, identities_edn],
             stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
             # Deliberately retain a real listener from the outside namespace
-            # only in the adverse launch. Normal launches close extra FDs.
-            close_fds=True, pass_fds=(listener.fileno(),) if mode == "inherited-socket" else ())
+            # or the protected file only in the relevant adverse launch.
+            # Normal launches close extra FDs.
+            close_fds=True, pass_fds=((listener.fileno(),) if mode == "inherited-socket"
+                                      else (protected.fileno(),) if mode == "inherited-file" else ()))
         relay = None
         try:
             # The launcher observes the prepared child before JVM execution
@@ -133,21 +144,33 @@ def run_generation(command, root, mode, identity):
                     text=True, timeout=5).strip()
                 if inherited != str(pathlib.Path(f"/proc/self/fd/{fd}").readlink()):
                     raise RuntimeError("Outside socket not inherited")
+            if mode == "inherited-file":
+                fd = protected.fileno()
+                inherited = subprocess.check_output(
+                    [*SERVICE_COMMAND, "readlink", f"/proc/{child.pid}/fd/{fd}"],
+                    text=True, timeout=5).strip()
+                if inherited != protected.name:
+                    raise RuntimeError("Protected file not inherited")
             expected_namespace = str(outside) if mode == "wrong-namespace" else provisioned
             child.stdin.write((expected_namespace + "\n").encode("ascii"))
             child.stdin.close()
-            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "incompatible"):
+            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "incompatible"):
                 expected = {"unconfined": "local-custody-confinement-mismatch",
                             "wrong-namespace": "local-custody-network-namespace-mismatch",
                             "extra-interface": "local-custody-network-topology-mismatch",
                             "down-loopback": "local-custody-network-topology-mismatch",
                             "inherited-socket": "local-custody-open-socket",
+                            "inherited-file": "local-custody-extra-writable-file",
                             "incompatible": "initialization-evidence-mismatch"}[mode]
                 if child.wait(timeout=90) != 0:
                     raise RuntimeError(f"{mode} startup probe failed")
                 if ((root / "refused").read_text() != expected
                         or (root / "ready").exists() or (root / "passed").exists()):
                     raise RuntimeError(f"{mode} startup was not refused before admission")
+                if mode == "inherited-file":
+                    protected.seek(0)
+                    if protected.read() != b"protected-control":
+                        raise RuntimeError("Protected file changed")
                 print(f"PASS: {mode} startup refused: {expected}", flush=True)
                 return None
             deadline = time.monotonic() + 90
@@ -259,7 +282,7 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
-        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket"):
+        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file"):
             run_generation(command, root, mode, identity)
             if identity != directory_identity(root) or any(
                     any((root / name).iterdir()) for name in ("log", "storage")):
