@@ -17,7 +17,8 @@
         reserved (assoc initial :status "reserved" :claims 1 :revision 1 :updated-at "v1494-revision-1")
         released (assoc initial :revision 2 :updated-at "v1494-revision-2")
         cut (fn [row calls intents] {:row row :calls calls :intents intents :refusals [] :history {row 1}})
-        snapshot (fn [status operation] {:status status :controls (if operation [(name operation)] []) :active 0})
+        snapshot (fn [status operation] {:status status :targets 1
+                                         :controls (if operation [(get-in (reservation/describe!) [:routes operation :path])] []) :active 0})
         command (fn [op suffix] (protocol/command {:operation op :arguments {:slot-id "s1"}
                             :command-id (identity/command-id (str "command-" suffix))
                             :execution-id (identity/execution-id (str "execution-" suffix))
@@ -32,7 +33,10 @@
                       :http-status 200 :posts 1 :responses 1 :csrf-matches? true
                       :writer (snapshot (:status row) next-op) :reader (snapshot (:status row) nil)})
         reserve (command :slot/reserve "reserve") release (command :slot/release "release") denied (command :slot/release "reader")
-        page (fn [role operation] {:role role :status 200 :asset-statuses [200] :asset-matches? true :snapshot (snapshot "available" operation)})
+        assets {"/reservation-assets/htmx.js" [{:status 200 :matches? true}]
+                "/reservation-assets/sse.js" [{:status 200 :matches? true}]
+                "/reservation-assets/runtime.js" [{:status 200 :matches? true}]}
+        page (fn [role operation] {:role role :status 200 :assets assets :snapshot (snapshot "available" operation)})
         required #{writers/bootstrap :slot/reserve :slot/release}
         middle (cut reserved [:slot/reserve] #{:reserve})]
     {:passed? true :receipt receipt :pages [(page :writer :slot/reserve) (page :reader nil)] :subscriptions 2
@@ -61,7 +65,14 @@
        (is (= #{job} (:mismatched-jobs (jobs/review! {job (dissoc reports :reservation-browser)}))))
        (doseq [bad [(assoc facts :passed? false)
                     (assoc facts :receipt {})
-                    (assoc-in facts [:pages 1 :asset-matches?] false)
+                    (assoc-in facts [:pages 1 :assets "/reservation-assets/runtime.js" 0 :matches?] false)
+                    (assoc-in facts [:pages 0 :assets "/reservation-assets/htmx.js" 0 :matches?] false)
+                    (assoc-in facts [:pages 1 :assets "/reservation-assets/sse.js" 0 :status] 404)
+                    (update-in facts [:pages 0 :assets] dissoc "/reservation-assets/sse.js")
+                    (update-in facts [:pages 1 :assets "/reservation-assets/runtime.js"] conj {:status 200 :matches? true})
+                    (assoc-in facts [:pages 0 :assets "/reservation-assets/foreign.js"] [{:status 200 :matches? true}])
+                    (assoc-in facts [:pages 0 :snapshot :controls] ["/foreign/reserve"])
+                    (assoc-in facts [:transitions 1 :reader :targets] 2)
                     (assoc-in facts [:pages 1 :snapshot :controls] ["reserve"])
                     (assoc facts :subscriptions 1)
                     (update facts :transitions pop)

@@ -21497,3 +21497,29 @@ No physical browser adoption or new Chromium execution; the earlier
 navigation restriction remains unqualified. No new native managed
 qualification, P12 or O/C discharge. 32 O+Q packets, five isolation
 premises and 39 general CLM-R2 conditions remain open.
+
+* v3225 — bind Reservation browser observations to actual controls and assets
+
+Observe the full emitted POST route and exactly one slot target in each
+writer/reader snapshot. Require exactly one successful byte-matched
+response for each of the pinned HTMX, SSE and generated runtime assets
+in both browser sessions. Reject substituted, absent, repeated or extra
+selected-asset responses, wrong route prefixes and duplicate targets.
+Preserve the existing physical slot/frame, retained writer, command and
+reader-only refusal comparisons. The report remains non-authorizing.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+on the exact v3224 source tree, fresh advanced Reservation build reached
+actual installed HTTP/XTDB and Chromium 144.0.7559.96. Navigation to
+/reservation-observer was blocked by ERR_BLOCKED_BY_ADMINISTRATOR before
+any control click (1 test / 33 passing assertions / 1 error; exit 1).
+No physical browser lifecycle observed. The candidate observer loaded;
+operational-reservation-browser-inventory-test and
+reservation-installed-test passed 2 tests / 173 assertions, zero
+failures/errors, exit 0. Initial candidate test invocation had an
+unresolved clojure.test namespace in the runner expression; corrected
+before execution. Comparator controls are synthetic; installed test is
+HTTP/XTDB, not a browser substitute. Executable candidate tree
+a4b68ba6d5698a5267fdabc929b08521797b82f2 before ledger addition.
+No new managed qualification, P01/P13 or O/C discharge. 32 O+Q packets,
+five isolation premises and 39 general CLM-R2 conditions remain open.

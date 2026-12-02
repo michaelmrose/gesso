@@ -26,27 +26,39 @@
 
 (defn- snapshot [page]
   (json/read-str
-   (chromium/evaluate page "() => JSON.stringify({status:document.querySelector('#reservation-slot-s1 span').textContent, controls:Array.from(document.querySelectorAll('#reservation-slot-s1 button[hx-post]')).map(b=>b.getAttribute('hx-post').split('/').pop()), active:window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length})")
+   (chromium/evaluate page "() => JSON.stringify({status:document.querySelector('#reservation-slot-s1 span').textContent, targets:document.querySelectorAll('#reservation-slot-s1').length, controls:Array.from(document.querySelectorAll('#reservation-slot-s1 button[hx-post]')).map(b=>b.getAttribute('hx-post')), active:window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length})")
    :key-fn keyword))
 
 (defn- wait-status! [page status]
   (chromium/wait-for-js! page (str "() => document.querySelector('#reservation-slot-s1 span')?.textContent === '" status "' && window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length === 0")))
 
-(defn- open-page! [context base bytes role issued]
+(defn- expected-assets [artifact]
+  {"/reservation-assets/htmx.js"
+   (.getBytes (slurp (io/resource "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js")) StandardCharsets/UTF_8)
+   "/reservation-assets/sse.js"
+   (.getBytes (slurp (io/resource "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js")) StandardCharsets/UTF_8)
+   "/reservation-assets/runtime.js" (Files/readAllBytes (.toPath (io/file artifact)))})
+
+(defn- open-page! [context base expected role issued]
   (.addCookies ^BrowserContext (:context context)
                [(doto (Cookie. "gesso-proving-session" (:session-id issued))
                   (.setUrl (str base "/")) (.setHttpOnly true) (.setSameSite SameSiteAttribute/STRICT))])
-  (let [^Page page (chromium/new-page! context) assets (atom [])]
+  (let [^Page page (chromium/new-page! context) assets (atom {})]
     (.onResponse page (reify Consumer
                         (accept [_ response]
-                          (when (= (str base "/reservation-assets/runtime.js") (.url ^Response response))
-                            (swap! assets conj response)))))
+                          (let [url (.url ^Response response)]
+                            (when (.startsWith url (str base "/reservation-assets/"))
+                              (swap! assets update (subs url (count base)) (fnil conj []) response))))))
     (let [response (.navigate page (str base "/reservation-observer"))]
       (chromium/wait-for-js! page "() => !!window.htmx && !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true")
       (wait-status! page "available")
       {:page page :facts {:role role :status (.status ^Response response)
-                         :asset-statuses (mapv #(.status ^Response %) @assets)
-                         :asset-matches? (and (= 1 (count @assets)) (Arrays/equals ^bytes bytes ^bytes (.body ^Response (first @assets))))
+                         :assets (into {} (map (fn [[path responses]]
+                                                [path (mapv (fn [^Response asset]
+                                                              {:status (.status asset)
+                                                               :matches? (and (contains? expected path)
+                                                                              (Arrays/equals ^bytes (get expected path) ^bytes (.body asset)))})
+                                                            responses)])) @assets)
                          :snapshot (snapshot page)}})))
 
 (defn- click! [^Page writer reader base credential op status]
@@ -90,13 +102,13 @@
          (finally (.dispose response)))))
 
 (defn- observe! [{:keys [base artifact writer reader subscriptions admissions! cut! writer-report!]}]
-  (let [bytes (Files/readAllBytes (.toPath (io/file artifact)))
+  (let [expected (expected-assets artifact)
         harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})
         contexts (atom [])
         context! #(let [ctx (chromium/new-context! harness)] (swap! contexts conj ctx) ctx)]
     (try
-      (let [w (open-page! (context!) base bytes :writer writer)
-            r (open-page! (context!) base bytes :reader reader)
+      (let [w (open-page! (context!) base expected :writer writer)
+            r (open-page! (context!) base expected :reader reader)
             wp (:page w) rp (:page r)
             _ (.waitForCondition ^Page wp (reify BooleanSupplier (getAsBoolean [_] (= 2 (subscriptions)))))
             subscribed (subscriptions)

@@ -17,7 +17,12 @@
    :qualification :not-performed :authority :none :certificate :not-issued})
 
 (defn- snapshot [status operation]
-  {:status status :controls (if operation [(name operation)] []) :active 0})
+  {:status status :targets 1
+   :controls (if operation [(get-in (reservation/describe!) [:routes operation :path])] []) :active 0})
+
+(defn- expected-page-assets []
+  (zipmap ["/reservation-assets/htmx.js" "/reservation-assets/sse.js" "/reservation-assets/runtime.js"]
+          (repeat [{:status 200 :matches? true}])))
 
 (defn- command-matches? [operation command]
   (and (= operation (:operation command)) (= {:slot-id "s1"} (:arguments command))
@@ -48,8 +53,8 @@
         executions (map :execution-id [(:command reserve) (:command denied) (:command release)])]
     (when-not (and (true? passed?) (build/receipt? built) (= built verified receipt)
                    (= #{:passed? :receipt :pages :subscriptions :cuts :transitions :denied :admissions :writer-report} (set (keys facts)))
-                   (= [{:role :writer :status 200 :asset-statuses [200] :asset-matches? true :snapshot (snapshot "available" :slot/reserve)}
-                       {:role :reader :status 200 :asset-statuses [200] :asset-matches? true :snapshot (snapshot "available" nil)}] pages)
+                   (= [{:role :writer :status 200 :assets (expected-page-assets) :snapshot (snapshot "available" :slot/reserve)}
+                       {:role :reader :status 200 :assets (expected-page-assets) :snapshot (snapshot "available" nil)}] pages)
                    (= 2 subscriptions) (= 4 (count cuts)) (= 2 (count transitions))
                    (= [initial reserved reserved released] (mapv :row cuts))
                    (= [[] [:slot/reserve] [:slot/reserve] [:slot/reserve :slot/release]] (mapv :calls cuts))
