@@ -77,6 +77,16 @@ def outside_pipe():
         os.close(write_fd)
 
 
+@contextmanager
+def protected_directory():
+    with tempfile.TemporaryDirectory(prefix="gesso-inherited-directory-") as path:
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            yield path, fd
+        finally:
+            os.close(fd)
+
+
 def run_generation(command, root, mode, identity):
     outside = pathlib.Path("/proc/self/ns/net").readlink()
     directory = str(root)
@@ -98,6 +108,7 @@ def run_generation(command, root, mode, identity):
     with (socket.socket() as listener,
           outside_pipe() as pipe,
           open("/dev/zero", "rb") as device,
+          protected_directory() as directory_handle,
           tempfile.NamedTemporaryFile(prefix="gesso-inherited-file-") as protected,
           (root / (mode + ".output.log")).open("wb") as selected_output,
           (root / (mode + ".alternate.log")).open("wb") as alternate_output):
@@ -115,6 +126,9 @@ def run_generation(command, root, mode, identity):
         protected.flush()
         if mode == "inherited-file":
             subprocess.run([*SERVICE_COMMAND, "test", "!", "-w", protected.name],
+                           check=True, timeout=5)
+        if mode == "inherited-directory":
+            subprocess.run([*SERVICE_COMMAND, "test", "!", "-x", directory_handle[0]],
                            check=True, timeout=5)
         listener.bind(("127.0.0.1", 0))
         listener.listen(1)
@@ -146,7 +160,8 @@ def run_generation(command, root, mode, identity):
             close_fds=True, pass_fds=((listener.fileno(),) if mode == "inherited-socket"
                                       else (protected.fileno(),) if mode == "inherited-file"
                                       else (pipe[1],) if mode == "inherited-pipe"
-                                      else (device.fileno(),) if mode == "inherited-device" else ()))
+                                      else (device.fileno(),) if mode == "inherited-device"
+                                      else (directory_handle[1],) if mode == "inherited-directory" else ()))
         relay = None
         try:
             # The launcher observes the prepared child before JVM execution
@@ -182,10 +197,16 @@ def run_generation(command, root, mode, identity):
                     text=True, timeout=5).strip()
                 if inherited != str(pathlib.Path(f"/proc/self/fd/{fd}").readlink()):
                     raise RuntimeError("Outside special handle not inherited")
+            if mode == "inherited-directory":
+                inherited = subprocess.check_output(
+                    [*SERVICE_COMMAND, "readlink", f"/proc/{child.pid}/fd/{directory_handle[1]}"],
+                    text=True, timeout=5).strip()
+                if inherited != directory_handle[0]:
+                    raise RuntimeError("Protected directory not inherited")
             expected_namespace = str(outside) if mode == "wrong-namespace" else provisioned
             child.stdin.write((expected_namespace + "\n").encode("ascii"))
             child.stdin.close()
-            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-pipe", "inherited-device", "wrong-output", "incompatible"):
+            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output", "incompatible"):
                 expected = {"unconfined": "local-custody-confinement-mismatch",
                             "wrong-namespace": "local-custody-network-namespace-mismatch",
                             "extra-interface": "local-custody-network-topology-mismatch",
@@ -194,6 +215,7 @@ def run_generation(command, root, mode, identity):
                             "inherited-file": "local-custody-extra-writable-file",
                             "inherited-pipe": "local-custody-extra-special-handle",
                             "inherited-device": "local-custody-extra-special-handle",
+                            "inherited-directory": "local-custody-extra-directory-handle",
                             "wrong-output": "local-custody-standard-io-mismatch",
                             "incompatible": "initialization-evidence-mismatch"}[mode]
                 if child.wait(timeout=90) != 0:
@@ -315,7 +337,7 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
-        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-pipe", "inherited-device", "wrong-output"):
+        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output"):
             run_generation(command, root, mode, identity)
             if identity != directory_identity(root) or any(
                     any((root / name).iterdir()) for name in ("log", "storage")):

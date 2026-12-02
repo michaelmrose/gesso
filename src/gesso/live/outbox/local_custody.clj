@@ -118,6 +118,8 @@
   ;; The selected cold JVM needs read-only entropy devices. Compare actual
   ;; device/inode/type, not a descriptor number or its symlink spelling.
   ;; Other special handles can carry authority across the launch boundary.
+  ;; Directory handles are limited to the active procfs enumeration itself;
+  ;; this is an identity exception, not proof of descriptor provenance.
   (let [options (make-array LinkOption 0)
         attributes (fn [path] (Files/readAttributes path "unix:dev,ino,mode,rdev" options))
         entropy (set (for [[path rdev] [["/dev/random" 264] ["/dev/urandom" 265]]
@@ -128,7 +130,8 @@
                        (select-keys attrs ["dev" "ino" "rdev"]))))]
     (doseq [base ["/proc/self" "/proc/thread-self"]]
       (let [fds (Path/of (str base "/fd") (make-array String 0))
-            infos (Path/of (str base "/fdinfo") (make-array String 0))]
+            infos (Path/of (str base "/fdinfo") (make-array String 0))
+            observer (select-keys (attributes fds) ["dev" "ino"])]
         (with-open [entries (Files/newDirectoryStream fds)]
           (doseq [entry entries
                   :let [name (str (.getFileName ^Path entry))]
@@ -136,6 +139,10 @@
             (let [attrs (attributes entry)
                   kind (bit-and 61440 (get attrs "mode"))
                   flags (descriptor-flags (Files/readAllLines (.resolve infos name)))]
+              (when (and (= 16384 kind)
+                         (not (and (= observer (select-keys attrs ["dev" "ino"]))
+                                   (zero? (bit-and 2097155 flags)))))
+                (reject! :local-custody-extra-directory-handle))
               (when-not (or (#{32768 16384} kind)
                             (and (= 8192 kind)
                                  (contains? entropy (select-keys attrs ["dev" "ino" "rdev"]))

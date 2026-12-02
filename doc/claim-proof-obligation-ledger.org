@@ -20603,3 +20603,40 @@ not continuous custody or proof of exclusive writing. Trusted launcher,
 read-only file and directory authority, mapped memory and later acquisition
 remain explicit boundaries. No new accepted premise. All five writer-isolation
 premises, 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+
+* v3194 — refuse inherited directory authority before provider acquisition
+
+Limit additional directory descriptors in both leader and acquiring-thread
+inventories to read-only non-O_PATH handles matching the active procfs
+enumeration directory's device and inode. The JVM's enumeration opens
+such handles itself. The identity exception does not authenticate their
+provenance. Refuse other directories before provider acquisition; preserve
+all earlier descriptor restrictions and ordinary host behavior. Update the
+reviewed source classification digest.
+
+Exercise an actual inherited read-only directory descriptor for a private
+launcher-owned directory not traversable by the service. Observe the
+prepared child holding that directory before JVM execution, then require
+refusal before provider acquisition, policy events or readiness. Verify
+empty provider directories and retained identities. The separate fresh
+installed generation still admits and serves HTTP; seven distinct-UID
+adverse accesses are denied, state and history unchanged.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+- local-provider-custody-test: 4 tests / 75 assertions, zero failures/errors.
+  SHA-256 c142acc1af81a1a4fd0fb4657c7356f585d7b1552aae5d3df65acb0700f5cab6.
+- reference-writer-classification-test: 3 tests / 75 assertions, zero
+  failures/errors. SHA-256 05a6493df237106736b583494a1a0177789b56a893ca12fb5275ab5ff0d71aec.
+- Selected inherited-directory launch and fresh generation: exit 0 each.
+  SHA-256 b3c1e668ab43d52f0d0a4c2071866e5c533df3b42b8b686f0932b83daa3aaa41
+  and 0884489e88dbd71037ada4b1de7f57eb85c4343bb83e5d7cb4977330f256b136.
+- Python syntax check passed. Exact v3193 parent tree verified:
+  af4aadb68f00dfd8bebf811888a68f581771841e.
+
+Initial test invocation failed at UID setup before Gesso execution;
+corrected by establishing the service UID before namespace creation.
+Full expanded experiment, retained generation and adjacent host suites
+were not rerun. Read-only regular files, trusted launcher provenance,
+mapped memory and later acquisition remain separate boundaries. No new
+accepted premise or release qualification. All five writer-isolation
+premises, 32 O+Q packets and 39 general CLM-R2 conditions remain open.

@@ -85,6 +85,12 @@
           (is (= :local-custody-extra-special-handle
                  (reason #(#'custody/require-no-extra-special-handles!)))))
         (is (nil? (#'custody/require-no-extra-special-handles!)))
+        (with-open [directory (Files/newDirectoryStream root)]
+          (is (= :local-custody-extra-directory-handle
+                 (reason #(#'custody/require-no-extra-special-handles!))))
+          (is (= :local-custody-extra-directory-handle
+                 (reason #(custody/require-custody! resolved declaration)))))
+        (is (nil? (#'custody/require-no-extra-special-handles!)))
         ;; Socket creation can initialize a persistent JDK-internal Unix
         ;; socket, so exercise this cold-start refusal last.
         (with-open [socket (ServerSocket. 0 1 (InetAddress/getLoopbackAddress))]
