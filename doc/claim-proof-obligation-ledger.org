@@ -20229,3 +20229,56 @@ qualification. All five writer-isolation premises, 32 O+Q packets and 39
 general CLM-R2 conditions remain open. Next bind the selected deployment
 custody to retained provider identity and enforce the relevant startup
 conditions without treating mutable filesystem observations as authority.
+
+* v3186 — require provisioned local directory identities
+
+Strengthen selected :local-custody with a required :directory-identities
+map containing distinct :root, :log and :storage [device inode] pairs.
+Compare the externally supplied identities with the same no-follow Unix
+attribute observation used for ownership and private directory mode. Do
+not infer the expected identities from the paths at host startup. Existing
+hosts without selected local custody are unchanged; a selected declaration
+without the new identity inventory is refused. Update the reviewed source
+classification digest.
+
+The experiment's trusted launcher captures the original directory identities
+once after provisioning and passes that same inventory into all three JVMs.
+The retained startup adds a mismatched device identity to the existing
+wrong-UID and substituted-path negative controls, with zero calls to
+xtn/start-node across all three. The opt-in filesystem regression also
+moves the original storage directory aside, creates a replacement with
+identical ownership and permissions, requires refusal, then restores the
+original and requires acceptance. Missing identity inventory is refused.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+- local-provider-custody-test under UID/GID 65533: 1 test / 12 assertions,
+  zero failures/errors, exit 0. Log SHA-256
+  c645288f360f86b1aa4f7a1077441827274d65f436091671b7e055a5d9e514a9.
+- reference-writer-classification-test, host-activation-failure-test,
+  host-test: 28 tests / 364 assertions, zero failures/errors, exit 0.
+  Log SHA-256 b32ebe330f15aa53ab282705af2321247b3c2ff94ec610a8d6f994b8644b45ca.
+- Three-start namespace experiment: exit 0; two admitted generations,
+  one incompatible initializer refused, three pre-acquisition custody
+  refusals and fourteen distinct-UID adverse operations denied.
+  Log SHA-256 1f132b16981f1acb1741fe17438aae5138046d16ecc7ef7c4c77a6b87689396b.
+- Python syntax check passed.
+
+The first unit run failed one assertion: the inode mutation could collide
+with another declared directory identity and was refused as malformed.
+Change the negative control to mutate the device instead, and rerun the
+unit test. This test-only edit occurred during the three-start experiment,
+before the retained JVM was launched; earlier generations do not execute
+that control. No production changes during execution. The first failed
+unit run receives no passing credit. Parent tree verified exactly as
+2247c05fd65ae1b6ca9b1063cac977f51ac9240a before editing.
+
+The device/inode inventory is an externally provisioned expected local
+filesystem identity, not a cryptographic database identity, persistent
+attestation across remounts/restores, or continuous custody guarantee.
+The authority of the provisioning input remains a trusted assumption.
+Inode reuse, post-check substitution, same-UID and privileged access,
+and actual retained database contents remain separate obligations. No new
+accepted premise or production release qualification. All five writer-
+isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. Next strengthen the selected service confinement and custody
+binding at startup, without deriving authority from the observed state.

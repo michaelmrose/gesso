@@ -18,21 +18,32 @@
     (and (= (repeat 4 (str uid)) (str/split (get status "Uid" "") #"\s+"))
          (= (repeat 4 (str gid)) (str/split (get status "Gid" "") #"\s+")))))
 
-(defn- private-directory! [^Path path uid gid]
-  (let [attrs (Files/readAttributes path "unix:uid,gid,mode"
+(def ^:private directory-roles #{:root :log :storage})
+
+(defn- directory-identity? [identity]
+  (and (vector? identity) (= 2 (count identity))
+       (every? #(and (integer? %) (<= Long/MIN_VALUE % Long/MAX_VALUE)) identity)))
+
+(defn- private-directory! [^Path path uid gid expected]
+  (let [attrs (Files/readAttributes path "unix:uid,gid,mode,dev,ino"
                                     (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))]
     (when-not (and (= uid (get attrs "uid")) (= gid (get attrs "gid"))
                    ;; S_IFDIR | 0700, with no special permission bits.
                    (= 16832 (get attrs "mode"))
                    (= path (.toRealPath path (make-array LinkOption 0))))
-      (reject! :local-custody-directory-mismatch))))
+      (reject! :local-custody-directory-mismatch))
+    (when-not (= expected [(get attrs "dev") (get attrs "ino")])
+      (reject! :local-custody-directory-identity-mismatch))))
 
 (defn require-custody! [^Xtdb$Config resolved declaration]
-  (let [{:keys [root uid gid]} declaration]
-    (when-not (and (map? declaration) (= #{:root :uid :gid} (set (keys declaration)))
+  (let [{:keys [root uid gid directory-identities]} declaration]
+    (when-not (and (map? declaration) (= #{:root :uid :gid :directory-identities} (set (keys declaration)))
                    (string? root) (not (str/blank? root))
                    (integer? uid) (<= 1 uid Integer/MAX_VALUE)
-                   (integer? gid) (<= 1 gid Integer/MAX_VALUE))
+                   (integer? gid) (<= 1 gid Integer/MAX_VALUE)
+                   (map? directory-identities) (= directory-roles (set (keys directory-identities)))
+                   (every? directory-identity? (vals directory-identities))
+                   (= 3 (count (set (vals directory-identities)))))
       (reject! :invalid-local-custody))
     (try
       (let [path (Path/of root (make-array String 0))
@@ -45,8 +56,9 @@
           (reject! :local-custody-provider-mismatch))
         (when-not (identity-matches? uid gid)
           (reject! :local-custody-process-mismatch))
-        (doseq [directory [path (.resolve path "log") (.resolve path "storage")]]
-          (private-directory! directory uid gid)))
+        (doseq [[role directory] [[:root path] [:log (.resolve path "log")]
+                                  [:storage (.resolve path "storage")]]]
+          (private-directory! directory uid gid (get directory-identities role))))
       (catch java.io.IOException e
         (throw (ex-info "Local custody observation failed."
                         {:error/type :gesso.live.outbox/invalid-host :reason :local-custody-unobservable} e)))

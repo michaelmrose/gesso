@@ -2,7 +2,8 @@
   "Opt-in Linux deployment experiment. The outside observer supplies a
    reserved loopback port, then probes it and the fixed HTTP ingress while
    this mapped host is live."
-  (:require [clojure.java.io :as io]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [gesso.core :as g]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.consistency.xtdb :as xtdb]
@@ -80,7 +81,7 @@
                    (empty? @events))
               :incompatible-initializer-not-refused)))
 
-(defn run! [dir port mode]
+(defn run! [dir port mode directory-identities]
   (let [source (claim/physical-mapped-admission-source (claim/bound-inductive-source!))
         admission (induction/build-inductive-mapped-admission! source)
         row {:xt/id "r1" :status :open :revision 0 :created-at "t0" :updated-at "t0"
@@ -104,7 +105,8 @@
                               :indexer {:rows-per-block 1}
                               :log [:local {:path (str dir "/log")}]
                               :storage [:local {:path (str dir "/storage")}]}
-                :local-custody {:root dir :uid 65533 :gid 65533}
+                :local-custody {:root dir :uid 65533 :gid 65533
+                                :directory-identities directory-identities}
                 :source-id "network-isolation-probe" :rules-context {} :live-options {}
                 :http-jdk {:host "127.0.0.1"} :worker-options {:worker-id "network-isolation" :poll-ms 60000}
                 :assembled-publication mapping
@@ -121,7 +123,9 @@
               (doseq [[candidate expected]
                       [[(assoc-in config [:local-custody :uid] 65534) :local-custody-process-mismatch]
                        [(assoc-in config [:xtdb-config :storage] [:local {:path (str dir "/log")}])
-                        :local-custody-provider-mismatch]]]
+                        :local-custody-provider-mismatch]
+                       [(update-in config [:local-custody :directory-identities :storage 0] bit-xor 1)
+                        :local-custody-directory-identity-mismatch]]]
                 (let [error (with-redefs [xtn/start-node (fn [& _] (swap! calls inc)
                                                          (throw (ex-info "Unexpected acquisition" {})))]
                               (try (host/start! assembly handler candidate) nil
@@ -154,7 +158,7 @@
                 (finally (host/stop! started)))
               (publish! dir "passed" "mapped-host-state-unchanged"))))))))
 
-(defn -main [dir port mode]
+(defn -main [dir port mode identities-edn]
   (try (require! (#{"fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
-       (run! dir (Integer/parseInt port) mode)
+       (run! dir (Integer/parseInt port) mode (edn/read-string identities-edn))
        (finally (shutdown-agents))))

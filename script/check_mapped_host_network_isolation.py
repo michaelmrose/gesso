@@ -66,9 +66,17 @@ def stop_relay(relay):
         relay.wait(timeout=5)
 
 
-def run_generation(command, root, mode):
+def run_generation(command, root, mode, identity):
     outside = pathlib.Path("/proc/self/ns/net").readlink()
     directory = str(root)
+    # Provision once in the trusted launcher. Every generation receives the
+    # original identity, never a freshly observed replacement as its authority.
+    def signed_long(value):
+        return value if value < 2**63 else value - 2**64
+    identities_edn = "{" + " ".join(
+        f":{role} [{signed_long(dev)} {signed_long(ino)}]"
+        for role, (dev, ino, _, _) in zip(("root", "log", "storage"), identity)
+    ) + "}"
     # Remove only the preceding generation's rendezvous artifacts, never
     # provider data. Do not chown retained data to manufacture ownership.
     for name in ("ready", "proceed", "passed", "refused", "root-observation", "http.sock"):
@@ -84,7 +92,7 @@ def run_generation(command, root, mode):
         child = subprocess.Popen(
             [*SERVICE_COMMAND, "unshare", "--user", "--map-current-user", "--keep-caps",
              "--net", "--", "sh", "-ec", 'umask 077; ip link set lo up; exec "$@"',
-             "isolation-child", *DROP_PRIVILEGES, *command, directory, str(port), mode],
+             "isolation-child", *DROP_PRIVILEGES, *command, directory, str(port), mode, identities_edn],
             stdout=log, stderr=subprocess.STDOUT)
         relay = None
         try:
@@ -205,13 +213,13 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
-        first = run_generation(command, root, "fresh")
+        first = run_generation(command, root, "fresh", identity)
         if not first or identity != directory_identity(root):
             raise RuntimeError("Fresh generation did not retain database directories")
-        run_generation(command, root, "incompatible")
+        run_generation(command, root, "incompatible", identity)
         if identity != directory_identity(root):
             raise RuntimeError("Incompatible generation replaced database directories")
-        second = run_generation(command, root, "retained")
+        second = run_generation(command, root, "retained", identity)
         if first != second or identity != directory_identity(root):
             raise RuntimeError("Retained generation changed initialization root or custody")
         print("PASS: retained database directories and exact initialization root across startups",
