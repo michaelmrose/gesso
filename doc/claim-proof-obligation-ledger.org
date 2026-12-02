@@ -21523,3 +21523,29 @@ HTTP/XTDB, not a browser substitute. Executable candidate tree
 a4b68ba6d5698a5267fdabc929b08521797b82f2 before ledger addition.
 No new managed qualification, P01/P13 or O/C discharge. 32 O+Q packets,
 five isolation premises and 39 general CLM-R2 conditions remain open.
+
+* v3226 — join independently attributed browser observations
+
+Require the fresh Claim and Reservation assembly receipts to match the
+original independently derived stamps and reported artifact descriptors.
+The framework Chromium job now observes the three selected script response
+bodies in its queued-progression scenario and compares the runtime file
+before and after the suite and the pinned HTMX/SSE resource bytes. Emit the
+framework report under its own job and run binding only after successful
+execution. Combined selected review requires that independently correlated
+report, with distinct framework and application artifact digests. Refuse
+missing evidence, wrong script responses, crossed application receipts and
+framework substitution even when terminal exits are successful.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+operational-execution-plan-test and operational-build-inputs-test passed
+10 tests / 221 assertions, zero failures/errors, exit 0, on the final
+candidate. Preliminary stamp-only candidate also passed 10/221 before
+strengthening to full receipts. Both browser observer namespaces and the
+updated candidate-evidence test namespace loaded. The latter's tests and
+physical Chromium execution were not rerun; previous administrator
+navigation refusal remains unresolved. Executable candidate tree
+d44fe9d825f3f242df4f50ecaf2df64885e347da before ledger addition.
+This is trusted selected observation attribution, not authentication,
+compiler correctness or a new P13/O/C discharge. 32 O+Q packets, five
+isolation premises and 39 general CLM-R2 conditions remain open.

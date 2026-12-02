@@ -22,6 +22,9 @@
    [clojure.string :as str]
    [clojure.test :refer [deftest is run-tests testing]]
    [gesso.live.browser.chromium :as chromium]
+   [gesso.live.browser.build :as build]
+   [gesso.assurance.operational-build-inputs :as inputs]
+   [gesso.assurance.operational-job-observation :as observation]
    [gesso.live.browser.fixture-server :as fixture]
    [gesso.live.progression :as progression]
    [gesso.live.progression.http :as progression.http]
@@ -807,6 +810,25 @@
     (when (= "Linux" (System/getProperty "os.name"))
       (is (= 2 (count (distinct @roots)))))))
 
+(def ^:dynamic *selected-asset-observation* nil)
+
+(defn- observe-selected-assets! [page server]
+  (let [paths [htmx-path sse-extension-path gesso-runtime-path]
+        urls (zipmap (map #(fixture/url server %) paths) paths)
+        responses (atom {})]
+    (.onResponse ^com.microsoft.playwright.Page page
+      (reify java.util.function.Consumer
+        (accept [_ response]
+          (when-let [path (get urls (.url ^com.microsoft.playwright.Response response))]
+            (swap! responses update path (fnil conj []) response)))))
+    (fn []
+      (when-not (and (= (set paths) (set (keys @responses)))
+                     (every? #(= 1 (count %)) (vals @responses)))
+        (throw (integration-error :asset-observation-incomplete "Expected one response per selected framework asset." {})))
+      (into {} (map (fn [[path [response]]]
+                      [path {:status (.status ^com.microsoft.playwright.Response response)
+                             :artifact (inputs/bytes-identity (.body ^com.microsoft.playwright.Response response))}])) @responses))))
+
 (deftest queued-progression-survives-real-htmx-sse-single-flight-test
   (with-real-browser
     (fn [{:keys [server context page]}]
@@ -839,9 +861,9 @@
            [(fixture/hold (fragment-response "A"))
             (fixture/respond (fragment-response "B+C"))])
 
-          (chromium/navigate!
-           page
-           (fixture/url server page-path))
+          (let [capture (when *selected-asset-observation* (observe-selected-assets! page server))]
+            (chromium/navigate! page (fixture/url server page-path))
+            (when capture (reset! *selected-asset-observation* (capture))))
 
           (chromium/wait-for-js!
            page
@@ -4480,8 +4502,12 @@
 
 (defn -main
   [& _]
-  (let [{:keys [fail error] :as summary}
-        (run-tests 'gesso.live.browser.chromium-integration)]
+  (let [runtime-path "resources/public/js/gesso-live.js"
+        runtime (build/artifact-descriptor runtime-path)
+        selected (atom nil)
+        {:keys [fail error] :as summary}
+        (binding [*selected-asset-observation* selected]
+          (run-tests 'gesso.live.browser.chromium-integration))]
     (when (pos? (+ fail error))
       (throw
        (integration-error
@@ -4490,4 +4516,9 @@
              fail " assertion failure(s) and "
              error " error(s).")
         {:summary summary})))
+    (let [report (inputs/framework-report runtime @selected summary)]
+      (when-not (and (= runtime (build/artifact-descriptor runtime-path))
+                     (inputs/framework-matches? report))
+        (throw (integration-error :asset-observation-mismatch "Framework browser asset evidence does not match." {})))
+      (observation/emit! inputs/framework-job-id {:framework-browser report}))
     summary))

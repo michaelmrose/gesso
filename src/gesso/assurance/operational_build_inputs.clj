@@ -5,7 +5,12 @@
             [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.string :as str]
-            [clojure.walk :as walk])
+            [clojure.walk :as walk]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.reservation-assembly :as reservation]
+            [gesso.live.browser.artifact :as artifact]
+            [gesso.live.browser.build :as build]
+            [gesso.live.browser.entrypoint :as entrypoint])
   (:import [java.io File]
            [java.lang.management ManagementFactory]
            [java.nio.charset StandardCharsets]
@@ -174,6 +179,74 @@
   (and (= #{:algorithm :digest :size} (set (keys x))) (= :sha-256 (:algorithm x))
        (sha256? (:digest x)) (pos-int? (:size x))))
 
+(defn application-stamps []
+  {:claim (artifact/stamp (entrypoint/compile-browser-assembly! (boot/browser-declaration)))
+   :reservation (artifact/stamp (entrypoint/compile-browser-assembly! (reservation/browser-declaration)))})
+
+(defn- application-receipts-match? [receipts artifacts]
+  (let [stamps (application-stamps)]
+    (and (= #{:claim :reservation} (set (keys receipts)))
+         (every? (fn [[role stamp]]
+                   (let [receipt (get receipts role)]
+                     (and (build/receipt? receipt) (= stamp (:stamp receipt))
+                          (= (get artifacts role) (:artifact receipt))))) stamps))))
+
+(def framework-job-id :claim-job/browser-framework)
+
+(defn bytes-identity [^bytes bytes]
+  {:algorithm :sha-256 :size (alength bytes)
+   :digest (hex (.digest (MessageDigest/getInstance "SHA-256") bytes))})
+
+(defn framework-report [runtime responses summary]
+  {:scope :selected-framework-browser-integration
+   :runtime runtime :responses responses :summary summary
+   :observer-premise :trusted-local-build-and-browser
+   :qualification :not-performed :authority :none :certificate :not-issued})
+
+(defn framework-webjar-assets []
+  (let [resource-id (fn [paths]
+                      (when-let [url (some io/resource paths)]
+                        (bytes-identity (.getBytes (slurp url) StandardCharsets/UTF_8))))]
+    {"/assets/htmx-2.0.7.js"
+     (resource-id ["META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"
+                   "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.js"])
+     "/assets/htmx-ext-sse-2.2.4.js"
+     (resource-id ["META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.min.js"
+                   "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js"
+                   "META-INF/resources/webjars/htmx-ext-sse/2.2.4/sse.min.js"
+                   "META-INF/resources/webjars/htmx-ext-sse/2.2.4/sse.js"])}))
+
+(defn framework-matches? [{:keys [runtime responses summary] :as report}]
+  (try
+    (and (browser-artifact? runtime)
+       (= report (framework-report runtime responses summary))
+       (= #{"/assets/htmx-2.0.7.js" "/assets/htmx-ext-sse-2.2.4.js" "/assets/gesso-live.js"}
+          (set (keys responses)))
+       (every? (fn [[_ {:keys [status artifact] :as response}]]
+                 (and (= #{:status :artifact} (set (keys response)))
+                      (= 200 status) (browser-artifact? artifact))) responses)
+       (= (assoc (framework-webjar-assets) "/assets/gesso-live.js" runtime)
+          (into {} (map (fn [[path response]] [path (:artifact response)])) responses))
+       (= #{:test :pass :fail :error :type} (set (keys summary)))
+       (= :summary (:type summary)) (pos-int? (:test summary)) (pos-int? (:pass summary))
+       (= 0 (:fail summary) (:error summary)))
+    (catch Exception _ false)))
+
+(defn browser-join [binding application-reports framework]
+  (let [artifacts (get-in application-reports [:build-inputs :artifacts])
+        claim (:claim artifacts) reservation (:reservation artifacts)
+        bound (get-in binding [:artifact-binding :receipt :artifact])
+        runtime (:runtime framework)
+        framework-ok? (boolean (framework-matches? framework))
+        distinct? (and (every? browser-artifact? [claim reservation bound runtime])
+                       (not= (:digest claim) (:digest reservation))
+                       (not= (:digest bound) (:digest reservation))
+                       (not (contains? (set (map :digest [claim reservation bound])) (:digest runtime))))]
+    {:status (if (and framework-ok? distinct?) :matched :incomplete-or-mismatched)
+     :framework (if framework-ok? :matched :unobserved-or-mismatched)
+     :distinct-artifacts? (boolean distinct?)
+     :qualification :not-performed :authority :none :certificate :not-issued}))
+
 (defn matches-report?
   "Check the detailed run-bound diagnostic, not just its required labels.
    Entirely fabricated observer output remains outside this trust boundary."
@@ -184,7 +257,9 @@
            (snapshot-valid? lane snapshot)
            (= report (assoc (report! snapshot snapshot artifacts artifacts) :run-fingerprint run-fingerprint))
            (case lane
-             :browser (and (= #{:claim :reservation} (set (keys artifacts)))
+             :browser (and (application-receipts-match? (:assembly-receipts reports) artifacts)
+                           (not= (get-in artifacts [:claim :digest]) (get-in artifacts [:reservation :digest]))
+                           (= #{:claim :reservation} (set (keys artifacts)))
                            (every? browser-artifact? (vals artifacts))
                            (= (:claim artifacts) (get-in reports [:browser :artifact])
                               (get-in reports [:pending-reload :artifact]) (get-in reports [:unresolved-reload :artifact]))

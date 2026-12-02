@@ -52,12 +52,17 @@
                               :clojure "1.12.5" :clojurescript "1.12.145"
                               (if (= lane :browser) :browser-launcher :node) (assoc executable :version "Fixture")}}
         claim {:algorithm :sha-256 :digest sha :size 1}
-        reservation (assoc claim :size 2)
+        reservation (assoc claim :size 2 :digest (apply str (repeat 64 "b")))
         artifacts (if (= lane :browser) {:claim claim :reservation reservation}
                       {:runner file :compiled-tree directory})
         report (assoc (inputs/report! snapshot snapshot artifacts artifacts)
                       :run-fingerprint (get-in r [:binding :run-fingerprint]))]
     (cond-> (assoc reports :build-inputs report)
+      (= lane :browser) (assoc :assembly-receipts
+                               (into {} (map (fn [[role stamp]]
+                                               [role {:gesso.live.browser.build/type :gesso.live.browser.build/artifact-receipt
+                                                      :gesso.live.browser.build/version 1
+                                                      :stamp stamp :artifact (get artifacts role)}])) (inputs/application-stamps)))
       (= lane :browser) (assoc-in [:browser :artifact] claim)
       (= lane :browser) (assoc-in [:pending-reload :artifact] claim)
       (= lane :browser) (assoc-in [:unresolved-reload :artifact] claim)
@@ -69,6 +74,14 @@
       (= recovery id) (assoc-in reports [:recovery :origin] (synthetic-origin r))
       (contains? #{browser portable} id) (synthetic-build-report r id reports)
       :else reports)))
+
+(defn synthetic-framework-marker [r]
+  (let [runtime {:algorithm :sha-256 :size 1 :digest (apply str (repeat 64 "c"))}
+        responses (into {} (map (fn [[path artifact]] [path {:status 200 :artifact artifact}]))
+                         (assoc (inputs/framework-webjar-assets) "/assets/gesso-live.js" runtime))]
+    (observation/observation {:binding (:binding r) :job-id inputs/framework-job-id}
+      inputs/framework-job-id {:framework-browser (inputs/framework-report runtime responses
+                                                   {:type :summary :test 1 :pass 1 :fail 0 :error 0})})))
 
 (defn- manifest [r]
   (let [inventory (-> (run/shard-config! r root) (dissoc :version)
@@ -307,7 +320,7 @@
                    jobs/required-job-ids)
         input {:manifest m :receipts (mapv #(receipt m % 0) (:jobs m))
                :exit-markers (into {} (map (fn [j] [(:id j) [(marker r j 0)]])) (:jobs m))
-               :control-markers {} :operational-markers rows}
+               :control-markers {} :operational-markers (assoc rows (shard-id inputs/framework-job-id) [(synthetic-framework-marker r)])}
         evaluate (fn [input]
                    (let [corr (run/correlate! r root m (:receipts input) (:exit-markers input))
                          evaluation (controls/evaluate! r corr {})
@@ -324,6 +337,21 @@
                           (update :receipts #(filterv (fn [row] (not= (shard-id id) (:id row))) %))
                           (update :exit-markers dissoc (shard-id id))))]
     (is (= :selected-checks-passed-only (:status combined)))
+    (is (= :matched (get-in combined [:browser-join :status])))
+    (let [framework-path [:operational-markers (shard-id support) 0 :reports :framework-browser]
+          application-path [:operational-markers (shard-id browser) 0 :reports]
+          framework (get-in input framework-path)
+          app (get-in input application-path)]
+      (doseq [bad [(update input :operational-markers dissoc (shard-id support))
+                   (assoc-in input (conj framework-path :responses "/assets/htmx-2.0.7.js" :status) 404)
+                   (assoc-in input (conj framework-path :responses "/assets/gesso-live.js" :artifact) (get-in app [:browser :artifact]))
+                   (assoc-in input framework-path (-> framework
+                                                   (assoc :runtime (get-in app [:reservation-browser :artifact]))
+                                                   (assoc-in [:responses "/assets/gesso-live.js" :artifact] (get-in app [:reservation-browser :artifact]))))
+                   (assoc-in input (conj application-path :assembly-receipts :reservation) (get-in app [:assembly-receipts :claim]))]]
+        (let [summary (:combined-selected (summarize (evaluate bad)))]
+          (is (= :blocked (:status summary)))
+          (is (contains? (:boundary-blockers summary) :incomplete-browser-attribution)))))
     (is (= claim-jobs/required-job-ids (:required-claim-jobs combined)))
     (is (= 21 (count (:required-claim-controls combined))))
     (is (= jobs/required-job-ids (:required-supplement-jobs combined)))

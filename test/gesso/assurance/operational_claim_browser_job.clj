@@ -41,7 +41,8 @@
                                   {:claim (:artifact (verify!)) :reservation (get-in reservation [:verified :artifact])})
                            :run-fingerprint (get-in (observation/current-context) [:binding :run-fingerprint]))
             reports {:browser report :pending-reload held :unresolved-reload unresolved
-                     :reservation-browser (:report reservation) :build-inputs input-report}]
+                     :reservation-browser (:report reservation) :build-inputs input-report
+                     :assembly-receipts {:claim built :reservation (:built reservation)}}]
         (observation/emit! contract/job-id reports)
         reports)
       (finally

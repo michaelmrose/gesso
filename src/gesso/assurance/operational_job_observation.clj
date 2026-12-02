@@ -2,13 +2,14 @@
   "Run-bound supplemental diagnostics; trusted observer, not authentication."
   (:require [clojure.edn :as edn]
             [gesso.assurance.example.claim-profile-controls :as controls]
-            [gesso.assurance.operational-acceptance-jobs :as jobs]))
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-build-inputs :as inputs]))
 
 (def marker-prefix "GESSO-ASSURANCE-OPERATIONAL ")
 
 (defn observation [context job-id reports]
   (when (and (= job-id (:job-id context))
-             (jobs/required-job-ids job-id)
+             (or (jobs/required-job-ids job-id) (= inputs/framework-job-id job-id))
              (get-in context [:binding :operational-job-fingerprint]))
     {:format :gesso.assurance/operational-observation :version 1
      :binding (:binding context) :job-id job-id :reports reports}))
@@ -31,7 +32,11 @@
   (let [{:keys [selected-job-ids]} (get-in run [:plan :selection :operational-supplement])
         binding (:binding run)
         shard-id #(str (namespace %) "-" (name %))
-        selected (into {} (map (juxt shard-id identity)) selected-job-ids)]
+        selected (into {} (map (juxt shard-id identity))
+                       (cond-> selected-job-ids
+                         (and (get-in run [:plan :selection :operational-supplement])
+                              (some #(= inputs/framework-job-id (:id %)) (get-in run [:plan :selection :jobs])))
+                         (conj inputs/framework-job-id)))]
     (when-not (and (= binding (:binding correlation))
                    (= :gesso.assurance/run-correlation (:format correlation))
                    (= 1 (:version correlation))
@@ -60,5 +65,10 @@
                    (assoc acc job-id (:reports row)) acc))
                acc)) {} markers)]
       (when (get-in run [:plan :selection :operational-supplement])
-        (assoc (jobs/review! reports binding) :binding binding
-               :receipt-premise :trusted-correlated-terminal-results)))))
+        (let [review (jobs/review! (dissoc reports inputs/framework-job-id) binding)
+              browser-reports (get reports :operational-job/claim-browser)
+              join (inputs/browser-join binding
+                       (when (contains? (:matched-jobs review) :operational-job/claim-browser) browser-reports)
+                       (get-in reports [inputs/framework-job-id :framework-browser]))]
+          (assoc review :binding binding :browser-join join
+               :receipt-premise :trusted-correlated-terminal-results))))))

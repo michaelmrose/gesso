@@ -451,7 +451,9 @@
                     (= supplemental-ids (:required-job-ids observations) (:required-job-ids exits))
                     (= supplemental-ids (:matched-jobs observations))
                     (= :descriptions-matched (:selected-status observations))))
-          (conj :incomplete-supplement-observations))]
+          (conj :incomplete-supplement-observations)
+          (not= :matched (get-in observations [:browser-join :status]))
+          (conj :incomplete-browser-attribution))]
     {:scope :combined-selected-claim-and-operational-diagnostic
      :required-claim-jobs required-job-ids :required-claim-controls required-controls
      :required-supplement-jobs supplemental-ids
@@ -460,6 +462,7 @@
      :supervisor {:overall (:shard-overall result) :unpublished (:shard-unpublished result)}
      :job-dispositions (selected-job-dispositions run result (set/union required-job-ids supplemental-ids))
      :recovery-diagnostics (:recovery-diagnostics observations)
+     :browser-join (:browser-join observations)
      :status (if (every? empty? [claim-jobs claim-controls supplement-jobs boundary-blockers])
                :selected-checks-passed-only :blocked)
      :unqualified-capabilities (:required-capabilities original)

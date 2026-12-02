@@ -132,7 +132,7 @@
                       operational-jobs/required-job-ids)
         input {:manifest m :receipts receipts
                :exit-markers (into {} (map (fn [j] [(:id j) [(#'run-fixture/marker r j 0)]])) (:jobs m))
-               :control-markers {} :operational-markers markers
+               :control-markers {} :operational-markers (assoc markers (shard-id :claim-job/browser-framework) [(operational-fixture/synthetic-framework-marker r)])
                :supervisor-report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
                                    :overall :pass :unpublished [] :jobs receipts}
                :collection-boundary {:origin :rechecked :workspace :rechecked
