@@ -19976,3 +19976,42 @@ release qualification is claimed. All five writer-isolation premises,
 Next investigate a supported process/network isolation deployment
 contract or authenticated provider access, with actual adverse
 observations and retained database owner binding.
+
+* v3180 — exercise mapped-host network namespace isolation
+
+Continue Operational writer-isolation work. The pinned XTDB provider's
+single-root-user password mode rejected a wrong password and a wrong user
+with SQLSTATE 28P01, and accepted the correct user/password over JDBC.
+Its ordinary in-process query failed because the provider's own connection
+builder supplies no password. Do not enable that configuration blindly or
+change pinned provider internals to make the test pass.
+
+Add an opt-in Linux network namespace experiment with a real persistent
+mapped host and an independent outside TCP observer. The outside listener
+reserves a loopback port while the mapped provider binds the identical port
+inside its own namespace. The positive control reaches the outside listener,
+not the mapped host; after that listener closes, a fresh outside connection
+is refused while the mapped host remains live. The host observes successful
+local HTTP, expected authoritative request state, disabled Flight SQL and
+empty selected history before and after the adverse probe. It stops normally.
+The wrapper requires unshare, ip, Python 3 and the exact JVM command; missing
+namespace capability or any failed observation is an error, not a skip.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+one complete two-process experiment passed, exit 0; log SHA-256
+633215619fbcee015cfdd475cf7d54d15755a483738312d04cd5fa2225e1a51d.
+The earlier two-JVM experiment had a compile error, a missing required
+policy observer, then an execution timeout and workspace reset; no passing
+credit. The initial default test-runner invocation selected zero tests and
+is not evidence. The final harness is a standalone fail-closed experiment,
+not a Cognitect test count. Reconstructed the exact v3179 tree
+f8f18151d38f92d5c19ffceef0451f4d49983ead before the final changes.
+
+This establishes selected outside-loopback exclusion on a real Linux
+namespace, not public HTTP ingress, all external ingress, database owner
+binding, storage/log custody, exclusion of namespace joiners or in-process
+bypasses. No production host change, release authority, new accepted premise,
+managed qualification, browser qualification or full-suite pass. All five
+writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
+remain open. Next construct and qualify the restricted deployment's HTTP
+entry and namespace/process custody without exposing the provider listener.
