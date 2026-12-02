@@ -103,6 +103,8 @@
             swap (fn [state n]
                    {:before state :after state :method "GET" :status 200 :counts [n n]
                     :stable-root? true :stable-refresh? true :replaced-target? true
+                    :stable-invalidation? true :replaced-controls? true
+                    :request-owners [{:owner-matches? true :target-matches? true}]
                     :trigger "gesso:live-refresh" :captures [{:count 3 :target-matches? true}]
                     :restores [{:count 3 :target-matches? true}]
                     :canonical {:target "request-list-l1" :status "claimed" :helper "helper-1" :claim-control-count 0}})
@@ -220,6 +222,13 @@
                    #(assoc-in % [:reader :continuity :swaps 1 :after :note] "first local note")
                    #(assoc-in % [:reader :continuity :swaps 1 :stable-refresh?] false)
                    #(assoc-in % [:reader :continuity :swaps 1 :trigger] "load")
+                   #(assoc-in % [:reader :continuity :swaps 0 :replaced-controls?] false)
+                   #(assoc-in % [:reader :continuity :swaps 1 :stable-invalidation?] false)
+                   #(assoc-in % [:reader :continuity :swaps 1 :request-owners] [])
+                   #(assoc-in % [:reader :continuity :swaps 1 :request-owners 0 :owner-matches?] false)
+                   #(assoc-in % [:reader :continuity :swaps 1 :request-owners 0 :target-matches?] false)
+                   #(update-in % [:reader :continuity :swaps 1 :request-owners] (fn [rows] (into rows rows)))
+                   #(assoc-in % [:reader :obsolete-acquisition :current :stable-invalidation?] false)
                    #(assoc-in % [:reader :continuity :swaps 1 :replaced-target?] false)
                    #(assoc-in % [:reader :continuity :swaps 1 :counts] [2 2])
                    #(assoc-in % [:reader :continuity :swaps 1 :restores 0 :target-matches?] false)

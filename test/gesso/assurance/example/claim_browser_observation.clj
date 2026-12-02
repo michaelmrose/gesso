@@ -431,7 +431,13 @@
       const root = document.querySelector('[data-gesso-live-fragment]');
       const target = document.getElementById('request-list-l1');
       const refresh = document.querySelector('button[data-gesso-live-refresh]');
-      window.claimMatrix = {root, target, refresh, notices: [], captures: [], restores: []};
+      const invalidation = root.querySelector('[data-gesso-live-invalidation=request-list-l1]');
+      window.claimMatrix = {root, target, refresh, invalidation, notices: [], captures: [], restores: [], requestOwners: []};
+      document.addEventListener('htmx:beforeRequest', e => {
+        const f = window.claimMatrix;
+        if (e.detail?.elt === f.root || e.detail?.target?.id === 'request-list-l1')
+          f.requestOwners.push({owner:e.detail.elt, target:e.detail.target});
+      });
       for (const [event, list] of [['captured', 'captures'], ['restored', 'restores']]) {
         root.addEventListener('gesso:live-continuity:' + event, e => {
           if (e.detail?.targetId === 'request-list-l1') window.claimMatrix[list].push({target: e.detail.target, count: e.detail.count});
@@ -513,7 +519,8 @@
   (when second? (prepare-local-state! reader true))
   (let [held (atom nil)
         handler (reify Consumer (accept [_ route] (reset! held route)))
-        _ (chromium/evaluate reader "() => { const f = window.claimMatrix; f.previous = document.getElementById('request-list-l1'); f.captureStart = f.captures.length; f.restoreStart = f.restores.length; }")]
+        _ (chromium/evaluate reader "() => { const f = window.claimMatrix; f.previous = document.getElementById('request-list-l1'); f.captureStart = f.captures.length; f.restoreStart = f.restores.length; f.ownerStart = f.requestOwners.length;
+          f.previousControls = ['claim-selected-request','claim-local-note','claim-local-scroll'].map(id => document.getElementById(id)); }")]
     (.route reader fragment-url handler)
     (try
       (.click (.locator reader "button[data-gesso-live-refresh='request-list-l1']"))
@@ -534,6 +541,14 @@
                             'stable-root?': f.root === document.querySelector('[data-gesso-live-fragment]'),
                             'stable-refresh?': f.refresh === document.querySelector('button[data-gesso-live-refresh]'),
                             'replaced-target?': current !== f.previous && !f.previous.isConnected,
+                            'stable-invalidation?': !!f.invalidation && f.invalidation.isConnected &&
+                              f.invalidation === f.root.querySelector('[data-gesso-live-invalidation=request-list-l1]'),
+                            'replaced-controls?': f.previousControls.every((old, i) => {
+                              const next = document.getElementById(['claim-selected-request','claim-local-note','claim-local-scroll'][i]);
+                              return !!old && !!next && !old.isConnected && old !== next && current.contains(next);
+                            }),
+                            'request-owners': f.requestOwners.slice(f.ownerStart).map(x => ({
+                              'owner-matches?':x.owner === f.root, 'target-matches?':x.target === f.previous})),
                             trigger: f.root.getAttribute('hx-trigger'),
                             captures: f.captures.slice(f.captureStart).map(x => ({count:x.count, 'target-matches?':x.target === f.previous})),
                             restores: f.restores.slice(f.restoreStart).map(x => ({count:x.count, 'target-matches?':x.target === current}))});
@@ -545,7 +560,9 @@
                                      :canonical (assoc (reader-snapshot reader) :claim-control-count (.count (.locator reader "#claim-request")))})]
           (is (= before after))
           (is (= [{:count 3 :target-matches? true}] (:captures facts) (:restores facts)))
-          (is (every? true? (map facts [:stable-root? :stable-refresh? :replaced-target?])))
+          (is (every? true? (map facts [:stable-root? :stable-refresh? :replaced-target?
+                                        :stable-invalidation? :replaced-controls?])))
+          (is (= [{:owner-matches? true :target-matches? true}] (:request-owners facts)))
           (is (= [expected-count expected-count] (:counts facts)))
           (is (= "GET" (:method facts)))
           (is (= 200 (:status facts)))

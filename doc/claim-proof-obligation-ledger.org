@@ -21409,3 +21409,28 @@ Executable candidate tree 42328076ea87fee12cf959be23718263aee4ac8e
 before this ledger addition. P12 remains open. No native managed
 qualification or new O/C discharge; 32 O+Q packets, five isolation
 premises and 39 general CLM-R2 conditions remain open.
+
+* v3222 — correlate continuity with physical swap ownership
+
+Extend the selected two-refresh Claim matrix and its subsequent current
+acquisition to observe the initiating HTMX beforeRequest event, rather
+than accepting the stable root's trigger attribute alone. Require one
+request event from the original stable root to the then-current target,
+the original connected invalidation listener and replacement of the
+individual selection, note and scroll controls. Retain the existing
+exact before/after local state, capture/restore and canonical fragment
+checks. The second refresh must still use the original trigger owner.
+The listener identity check is not a second observed SSE delivery.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+claim-browser-observation-test passed 10 tests / 237 assertions, zero
+failures/errors, exit 0. Seven added mutation controls reject missing,
+duplicate or substituted request ownership, retained controls or a
+replaced invalidation listener. The installed HTTP fixtures are real;
+physical continuity observations in the comparator controls are
+synthetic. Node 22 syntax checks passed for the three edited observer
+expressions. No new Chromium execution; the navigation refusal remains
+outstanding. Executable candidate tree a1a007e75b4b726bc6e0097597dcafa239f48cab
+before this ledger addition. No general continuity proof, native managed
+qualification or new O/C discharge. 32 O+Q packets, five isolation
+premises and 39 general CLM-R2 conditions remain open.

@@ -56,6 +56,8 @@
         swap (fn [state count]
                {:before state :after state :method "GET" :status 200 :counts [count count]
                 :stable-root? true :stable-refresh? true :replaced-target? true
+             :stable-invalidation? true :replaced-controls? true
+             :request-owners [{:owner-matches? true :target-matches? true}]
                 :trigger "gesso:live-refresh"
                 :captures [{:count 3 :target-matches? true}]
                 :restores [{:count 3 :target-matches? true}]
@@ -80,6 +82,8 @@
             refused)
          (= {:before state :after state :method "GET" :status 200 :counts [5 5]
              :stable-root? true :stable-refresh? true :replaced-target? true
+             :stable-invalidation? true :replaced-controls? true
+             :request-owners [{:owner-matches? true :target-matches? true}]
              :trigger "gesso:live-refresh"
              :captures [{:count 3 :target-matches? true}]
              :restores [{:count 3 :target-matches? true}]
