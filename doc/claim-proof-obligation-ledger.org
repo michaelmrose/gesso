@@ -21736,3 +21736,28 @@ This removes one direct submission bypass for the registered connectable,
 not alternate-connection or hostile-code access. No formal, managed or
 browser lane rerun, no new P08/O/C discharge. 32 O+Q packets, five isolation
 premises and 39 general CLM-R2 conditions remain open.
+
+* v3234 — qualify the physical Reservation effect frame
+
+Exercise the existing actual Reservation execute-slot! boundary for both
+reserve and release, in direct and durable-outbox publication modes.
+Substitute only the plan builder to add an undeclared field, remove the
+framed audit tag or change its value. Each of the twelve adverse plans
+lowers to an actual PUT with the altered row, but the original checked
+source guard and concrete plan boundary refuses before submission.
+Compare exact current row, retained temporal history, outbox records and
+submitted frontier; require no captured adapter invocation. Restore the
+original builder for each operation and require a definitive commit,
+exact expected row, unchanged frame, advanced frontier and history,
+and one additional intent only in durable-outbox mode. Retain the
+adjacent installed HTTP/XTDB Reservation lifecycle regression.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+physical-single-node-guard-correspondence-test and reservation-installed-test
+passed 19 tests / 487 assertions, zero failures/errors, exit 0.
+Executable candidate tree 39c6520433389aa16468d18b4d40a6618ed8054c before ledger.
+No production source change. Selected controlled fixture correspondence,
+not universal frame preservation, writer isolation or authenticated
+provider capture. No new managed/browser qualification or P01/P08/O/C
+discharge. 32 O+Q packets, five isolation premises and 39 general CLM-R2
+conditions remain open.

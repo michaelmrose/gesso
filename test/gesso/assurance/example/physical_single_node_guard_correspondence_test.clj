@@ -11,6 +11,8 @@
             [gesso.assurance.example.physical-single-node-proving :as physical]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.typed-presence-semantics :as typed]
+            [gesso.live.consistency.xtdb :as adapter]
+            [gesso.live.outbox.read-frontier :as frontier]
             [gesso.model.command :as command]
             [gesso.model.tx :as tx]
             [xtdb.api :as xt]))
@@ -329,3 +331,52 @@
         (is (= "modified" (:audit-tag ((:read! app)))))
         (is (zero? (:revision ((:read! app))))))))
 )
+
+(deftest actual-reservation-execution-refuses-frame-mutations-before-submission
+  (doseq [mode [:direct :durable-outbox]]
+    (physical/with-proving-application!
+      (str "frame-" (name mode)) mode
+      (fn [{:keys [node read! execute!] :as app}]
+        (let [builder (var-get #'physical/transition-plan)
+              cut (fn [] {:row (read!)
+                          :history (frequencies
+                                    (xt/q node ["SELECT *, _valid_from, _valid_to, _system_from, _system_to FROM gesso_v1494_reservation_slots FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"]))
+                          :outbox (frequencies (xt/q node ["SELECT * FROM gesso_live_outbox"]))
+                          :frontier (frontier/query-options! node)})]
+          (doseq [op [:slot/reserve :slot/release]]
+            (let [before (cut)
+                  original (builder (:row before) op)
+                  expected (command/after (first (:commands original)))]
+              (doseq [[label mutate] [[:added #(assoc % :undeclared "foreign")]
+                                      [:removed #(dissoc % :audit-tag)]
+                                      [:changed #(assoc % :audit-tag "foreign")]]]
+                (testing (str mode " " op " " label)
+                  (let [altered (update-in original [:commands 0 :model/after] mutate)
+                        lowered (:tx-ops (tx/prepare (:biff-context app) altered))
+                        captured (with-redefs-fn
+                                   {#'physical/transition-plan
+                                    (fn [row operation]
+                                      (update-in (builder row operation)
+                                                 [:commands 0 :model/after] mutate))}
+                                   #(adapter/capture-tx-api-calls! (fn [] (execute! op))))]
+                    ;; The mutation reaches a valid lowered PUT, so a generic
+                    ;; command-shape error cannot explain the refusal.
+                    (is (not= expected (command/after (first (:commands altered)))))
+                    (is (= [:put-docs physical/table (mutate expected)] (last lowered)))
+                    (is (= :threw (:outcome captured)))
+                    (is (= {:physical-single-node-proving/rejection true :reason mismatch}
+                           (ex-data (:error captured))))
+                    (is (= [] (:events captured)))
+                    (is (= before (cut))))))
+              (let [accepted (adapter/capture-tx-api-calls! #(execute! op))
+                    after (cut)]
+                (is (= :returned (:outcome accepted)))
+                (is (= :committed (get-in accepted [:result :commit/status])))
+                (is (= [:invoked :returned] (mapv :phase (:events accepted))))
+                (is (= expected (:row after)))
+                (is (= (dissoc (:row before) :status :claims :revision :updated-at)
+                       (dissoc (:row after) :status :claims :revision :updated-at)))
+                (is (not= (:frontier before) (:frontier after)))
+                (is (not= (:history before) (:history after)))
+                (is (= (+ (count (:outbox before)) (if (= mode :durable-outbox) 1 0))
+                       (count (:outbox after))))))))))))
