@@ -20900,3 +20900,35 @@ of writer exclusion. The full namespace experiment was not rerun. All five
 writer-isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
 remain open. Next connect the installed scope to independent release
 qualification without treating descriptive trust reports as authority.
+
+* v3202 — compare release scope against original live isolation handle
+
+Add match-current-release-scope! at the existing isolation issuer, requiring
+an exact separately selected scope and complete premise fingerprint set.
+Resolve only an original issued handle bound to the same node and admission;
+rederive the obligations, recheck reviewed resources and pinned boundaries,
+and require the generation still open before and after comparison. A match
+is applicability only, with no acceptance, qualification, proof or release
+authority. Do not consume a declaration report as an admission credential.
+The existing declare! and selected release diagnostic are unchanged.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath plus integration:
+reference-mapped-host-lifecycle-test and
+reference-installed-writer-history-test: 4 tests / 518 assertions, zero
+failures/errors, exit 0. Log SHA-256
+7e85258709f04f89be71d1bb7d24e4dc8c1256e993938c7259800d5fc9ecbc0c.
+The installed fixture compares its exact prepared scope and rejects changed
+database, missing store/source inventory or premise, a declaration report,
+foreign node, forged handle, stale source and fenced/retired generation.
+Existing writer bypass and lifecycle controls remain. The expected scope
+in this test is fixture data, not independently authenticated release evidence.
+Exact v3201 parent tree 49c3efc322092ffddd1ee9085dc8479888b1fe7b.
+Git diff check passed.
+
+This supplies a live applicability seam for a future release consumer;
+no production release issuer or independent receipt is connected yet.
+The full namespace experiment was not rerun. No new accepted premise or
+release qualification. All five writer-isolation premises, 32 O+Q packets
+and 39 general CLM-R2 conditions remain open. Next identify how the selected
+managed execution and release subjects can supply independently applicable
+observations without treating this scope match as authority.

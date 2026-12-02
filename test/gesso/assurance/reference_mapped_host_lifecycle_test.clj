@@ -127,6 +127,9 @@
                                  declaration {:scope (:scope isolated) :acceptance :trust-open-premises
                                               :premises (mapv :assumption (:obligations isolated))}
                                  accepted (isolation/declare! node admission isolation-handle declaration)
+                                 release-scope {:scope (:scope isolated)
+                                                :premise-fingerprints (set (map :premise-fingerprint (:obligations isolated)))}
+                                 match-release! #(isolation/match-current-release-scope! node admission isolation-handle %)
                                  combined (host/adopt-implementation-trust! started source declarations)
                                  configured (:writer-isolation combined)
                                  provider (:provider-trust combined)
@@ -191,6 +194,25 @@
                                       (reason #(host/adopt-writer-isolation! started source declarations)))))
                              (is (= :open-isolation-requirements (:status isolated)) (pr-str (dissoc isolated :handle)))
                              (is (= :conditional-declared-writer-isolation (:status accepted)) (pr-str accepted))
+                             (let [matched (match-release! release-scope)]
+                               (is (= :current-release-scope-matched (:status matched)))
+                               (is (= (:scope isolated) (:scope matched)))
+                               (is (= (:obligations isolated) (:obligations matched)))
+                               (is (= (:premise-fingerprints release-scope) (:premise-fingerprints matched)))
+                               (is (= :none (:authority matched) (:release-authority matched)))
+                               (is (= :not-performed (:qualification matched) (:premise-acceptance matched)
+                                      (:proof-discharge matched)))
+                               (is (= :not-issued (:certificate matched))))
+                             (doseq [other [(assoc-in release-scope [:scope :database-id] :fixture/other)
+                                            (update-in release-scope [:scope :protected-store-tables] disj :gesso_live_outbox)
+                                            (update-in release-scope [:scope] dissoc :reviewed-sources)
+                                            (update release-scope :premise-fingerprints disj (first (:premise-fingerprints release-scope)))
+                                            accepted]]
+                               (is (= :writer-isolation-release-scope-mismatch (:reason (match-release! other)))))
+                             (is (= :unissued-writer-isolation-scope
+                                    (:reason (isolation/match-current-release-scope! node admission (Object.) release-scope))))
+                             (is (= :unissued-writer-isolation-scope
+                                    (:reason (isolation/match-current-release-scope! (Object.) admission isolation-handle release-scope))))
                              (is (= 5 (count (:trusted-assumptions accepted))))
                              (is (= :explicit-declaration-only (:premise-acceptance accepted)))
                              (is (= :not-established (:writer-coverage accepted) (:continuous-mediation accepted)
@@ -251,7 +273,8 @@
                                  (with-redefs [writer-classification/source-digest
                                                (fn [p] (if (= p path) "stale" (digest p)))]
                                    (is (= :unreviewed-writer-policy-source
-                                          (:reason (isolation/declare! node admission isolation-handle declaration)))))
+                                          (:reason (isolation/declare! node admission isolation-handle declaration))))
+                                   (is (= :unreviewed-writer-policy-source (:reason (match-release! release-scope)))))
                                  (with-redefs [writer-classification/checked-reviewed-sources! (constantly {})]
                                    (is (= :writer-isolation-boundary-replaced
                                           (:reason (isolation/declare! node admission isolation-handle declaration)))))
@@ -300,7 +323,7 @@
                              {:node node :worker worker :live (:gesso.live/system started) :handler ring-handler
                               :configured-scope (:scope configured) :configured-assumptions (:trusted-assumptions configured)
                               :provider-scope (:scope provider) :provider-assumptions (:trusted-assumptions provider)
-                              :adapter adapter :token token :isolation-handle isolation-handle :declaration declaration :initial initial :observation observation :history history}))
+                              :adapter adapter :token token :isolation-handle isolation-handle :declaration declaration :release-scope release-scope :initial initial :observation observation :history history}))
                 run! (fn []
                        (let [started (host/start! assembly handler config)]
                          (try
@@ -320,6 +343,8 @@
                                         (reason #(host/adopt-writer-isolation! started source declarations))))
                                  (is (= :writer-isolation-generation-not-open
                                         (:reason (isolation/declare! node admission (:isolation-handle result) (:declaration result)))))
+                                 (is (= :writer-isolation-generation-not-open
+                                        (:reason (isolation/match-current-release-scope! node admission (:isolation-handle result) (:release-scope result)))))
                                  (is (= [{:x 1}] (xtdb/q node "SELECT 1 AS x")))
                                  (is (= :owned-submission-fenced (reason #(xtdb/execute-tx! adapter ops))))
                                  (is (= 503 (:status ((:biff.ring/handler started) {:uri "/"}))))
@@ -356,6 +381,8 @@
             (is (nil? (xtdb/owned-submission-policy-state (:node first-run) (:token first-run))))
             (is (= :writer-isolation-generation-not-open
                    (:reason (isolation/declare! (:node first-run) admission (:isolation-handle first-run) (:declaration first-run)))))
+            (is (= :writer-isolation-generation-not-open
+                   (:reason (isolation/match-current-release-scope! (:node first-run) admission (:isolation-handle first-run) (:release-scope first-run)))))
             (with-entered-refusal
               (fn [launch! proceed call ops]
                 (let [opened (atom nil)

@@ -159,6 +159,40 @@
           (reject! :missing-isolation-dependency))))
     required))
 
+(defn match-current-release-scope!
+  "Compare a separately selected release scope and premise fingerprints
+   with the original issued live scope. This checks applicability only:
+   the caller's expected data is not authenticated, and a match neither
+   accepts a premise nor supplies release permission or proof."
+  [node admission handle expected]
+  (try
+    (boundaries!)
+    (let [entry (when (instance? IsolationScope handle)
+                  (locking scopes (.get scopes handle)))]
+      (when-not (and entry (identical? node (:node entry))
+                     (identical? admission (:admission entry)))
+        (reject! :unissued-writer-isolation-scope))
+      (let [{:keys [token root scope]} entry]
+        (current! node admission token root)
+        (let [required (obligations scope)
+              fingerprints (set (map :premise-fingerprint required))]
+          (when-not (and (plain-map? expected)
+                         (= #{:scope :premise-fingerprints} (set (keys expected)))
+                         (= scope (:scope expected))
+                         (set? (:premise-fingerprints expected))
+                         (= fingerprints (:premise-fingerprints expected)))
+            (reject! :writer-isolation-release-scope-mismatch))
+          (when-not (= (:reviewed-sources scope) (original-reviewed-sources))
+            (reject! :writer-isolation-reviewed-source-mismatch))
+          (boundaries!)
+          (current! node admission token root)
+          (merge base {:status :current-release-scope-matched
+                       :scope scope :obligations required
+                       :premise-fingerprints fingerprints
+                       :qualification :not-performed :release-authority :none}))))
+    (catch clojure.lang.ExceptionInfo e
+      (assoc base :status :not-established :reason (:reason (ex-data e))))))
+
 (defn declare!
   "Record explicit trust in the exact issued scope's open premises. This
    does not authenticate the declarant, prove privileges or exclude writers.
