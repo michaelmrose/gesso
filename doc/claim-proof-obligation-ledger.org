@@ -19480,3 +19480,44 @@ requirements against the independent framework-wide supported semantic
 identity/use-site inventory, distinguishing covered selected duties
 from still-unqualified construction families. Do not add stronger
 profile requirements to the Operational denominator.
+
+* v3171 — retain selected Claim mappings and reconcile O source ownership
+
+Direct Packet 01 work at the shared original Claim description boundary.
+The previous aggregate checks admitted a smaller or changed outcome map,
+a misbound protected-state field and changed publication derivations even
+when the selected original rule floor remained intact. Independently
+retain the seven mapped coordinates, four accept/refuse outcomes and
+eight alternative publication entries, including the two contributions
+for each accepting alternative and explicit nil for the other six.
+This is an exact floor for the fixed selected example, not a generic
+application restriction on publication order or permitted coordinates.
+The original model remains the source of downstream values.
+
+Seven adversarial mutations at three entry points (description, browser
+declaration, server preparation) reproduced 21 missing refusals. Targeted
+pre-fix run: 5 tests / 115 assertions, 42 failures, zero errors. After
+the change the same namespace passed 5 tests / 115 assertions with no
+failures or errors; original descriptions and prepared requirements
+remain equal and no application executor was called. OpenJDK 25.0.2,
+ordinary relocated dev/test classpath plus integration, Pacific TZ.
+Broader combined regression invocations timed out before their summaries;
+no passing broad regression or full-suite claim is made.
+
+Add doc/operational-source-ownership-v3171.md, a source-reviewed
+crosswalk of the existing semantic families, selected mandatory use sites
+and residual joins to other original Operational packets. It is a
+reviewed floor, not a new executable denominator or an assertion that
+every authoring entry point is qualified. Retain the unchanged O scope.
+No independent universal checker theorem, physical coverage, managed
+execution, browser qualification or release authority follows.
+
+Parent source verified against the v3170 index, except the historical
+ledger whose exact remote blob identity is retained there. The complete
+remote ledger is preserved. Verify published source/test hashes against
+the tested bytes and the review document against its local bytes.
+All 32 O+Q packets and 39 general CLM-R2 conditions remain open.
+Next: reconcile the finite reviewed floor with actual public authoring
+entry points and existing required positive/adverse cases, then identify
+which remaining applicability obligations require installed, browser or
+managed execution rather than more semantic checker changes.

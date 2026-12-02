@@ -139,3 +139,40 @@
         (is (= :gesso.choreo.preflight/error (:error/type error)))
         (is (some #(= :unexpected-plan-role (:kind %)) (get-in error [:preflight :errors])))))
     (is (empty? @calls))))
+
+(deftest selected-mapped-requirements-cannot-be-redefined-by-the-candidate
+  (let [source (claim/model-source)
+        original (requirements/describe! source)
+        browser (boot/browser-declaration)
+        calls (atom [])
+        inputs {:executor (fn [& args] (swap! calls conj args))
+                :principal-fn (constantly fixture/trusted-principal)
+                :may-read? (constantly true) :may-claim? (constantly true)
+                :csrf-for (constantly "token")}
+        accept :fixture.claim.helper-1/accept
+        refuse :fixture.claim.helper-1/refuse
+        replay :fixture.claim.helper-1/replay-accepted
+        cases [[(update source :outcome-declarations dissoc refuse) :original-outcome-mismatch]
+               [(assoc-in source [:outcome-declarations accept :outcome :helper] "helper-2")
+                :original-outcome-mismatch]
+               [(assoc-in source [:outcome-declarations replay] (get-in source [:outcome-declarations accept]))
+                :original-outcome-mismatch]
+               [(assoc-in source [:target-map :membership/one] (get-in source [:target-map :membership/two]))
+                :original-target-mismatch]
+               [(update-in source [:publication-derivations accept :contributions] pop)
+                :original-publication-mismatch]
+               [(assoc-in source [:publication-derivations accept :contributions 0 :field] :request/other-location)
+                :original-publication-mismatch]
+               [(assoc-in source [:publication-derivations replay] (get-in source [:publication-derivations accept]))
+                :original-publication-mismatch]]]
+    (doseq [[candidate reason] cases]
+      (with-redefs [claim/model-source (constantly candidate)]
+        (doseq [run [#(requirements/describe! candidate) boot/browser-declaration
+                     #(boot/prepare-backbone! inputs)]]
+          (let [error (fixture/error-data run)]
+            (is (= ::requirements/invalid-source (:error/type error)))
+            (is (= reason (:reason error)))))))
+    (is (= original (requirements/describe! source)))
+    (is (= browser (boot/browser-declaration)))
+    (is (= (:requirements original) (get-in (boot/prepare-backbone! inputs) [:requirements-report :requirements])))
+    (is (empty? @calls))))

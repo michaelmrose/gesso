@@ -26,6 +26,46 @@
     (throw (ex-info "Invalid selected Claim requirement source."
                     {:error/type ::invalid-source :reason reason}))))
 
+;; Independent selected example requirements. These are not derived from
+;; the candidate's target map, outcomes or publication declarations. The
+;; model remains the source of the described values; this floor refuses a
+;; smaller or differently mapped instance of this fixed example.
+(def ^:private required-targets
+  {:request/status [:document :requests "r1" :status]
+   :request/revision [:document :requests "r1" :revision]
+   :assignment/helper [:nullable-document :request_assignments "primary-r1" :helper]
+   :membership/one [:document :memberships "helper-1" :active]
+   :membership/two [:document :memberships "helper-2" :active]
+   :journal/one [:journal-slot "helper-1" :request/claim]
+   :journal/two [:journal-slot "helper-2" :request/claim]})
+
+(defn- required-alternative-id [helper branch]
+  (keyword (str "fixture.claim." helper) (name branch)))
+
+(def ^:private required-outcomes
+  (into {} (for [helper ["helper-1" "helper-2"] branch [:accept :refuse]]
+             [(required-alternative-id helper branch)
+              {:arguments {:request-id "r1"}
+               :outcome (case branch
+                          :accept {:outcome :request/claimed :helper helper}
+                          :refuse {:outcome :request/not-claimable :reason :already-claimed})}])))
+
+(def ^:private required-publications
+  (into {} (for [helper ["helper-1" "helper-2"]
+                 branch [:accept :refuse :replay-accepted :replay-rejected]]
+             [(required-alternative-id helper branch)
+              (when (= :accept branch)
+                {:purpose :gesso.live/refresh
+                 :contributions [{:target [:document :requests "r1"]
+                                  :topic :request :field :request/location-id}
+                                 {:target [:document :request_assignments "primary-r1"]
+                                  :topic :request-assignment :field :request/location-id}]})])))
+
+(defn- require-mapped-requirements! [model]
+  (require! (= required-targets (:target-map model)) :original-target-mismatch)
+  (require! (= required-outcomes (:outcome-declarations model)) :original-outcome-mismatch)
+  (require! (= required-publications (:publication-derivations model)) :original-publication-mismatch))
+
 (defn describe!
   "Derive the selected original subject without consulting a prepared registry.
    Require the independent selected rule floor before issuing a description,
@@ -67,6 +107,7 @@
                    (every? #(= (:arguments control) (:arguments %)) (vals outcome-declarations)))
               :mapped-outcome-or-publication-mismatch)
     (original-rules/require-original-rules! application-id catalog)
+    (require-mapped-requirements! model)
     (let [requirements {:claim/operation operation :claim/roles roles :claim/access access
                         :claim/alternatives alternatives :claim/protected-rows row-targets
                         :claim/journal-slots (set journal-targets) :claim/outcomes outcome-declarations
