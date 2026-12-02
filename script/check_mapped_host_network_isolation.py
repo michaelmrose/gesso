@@ -108,7 +108,10 @@ def run_generation(command, root, mode, identity):
              "isolation-child", *privileges, "sh", "-ec",
              ': > "$1/namespace-ready"; shift; IFS= read -r expected; exec "$@" "$expected"',
              "namespace-handshake", directory, *command, directory, str(port), mode, identities_edn],
-            stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT)
+            stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT,
+            # Deliberately retain a real listener from the outside namespace
+            # only in the adverse launch. Normal launches close extra FDs.
+            close_fds=True, pass_fds=(listener.fileno(),) if mode == "inherited-socket" else ())
         relay = None
         try:
             # The launcher observes the prepared child before JVM execution
@@ -121,14 +124,24 @@ def run_generation(command, root, mode, identity):
             provisioned = service_namespace(child)
             if provisioned == str(outside) or not provisioned.startswith("net:["):
                 raise RuntimeError("No private namespace at provisioning")
+            if mode == "inherited-socket":
+                # Verify the prepared process really holds the same kernel
+                # socket, not merely a descriptor with the same number.
+                fd = listener.fileno()
+                inherited = subprocess.check_output(
+                    [*SERVICE_COMMAND, "readlink", f"/proc/{child.pid}/fd/{fd}"],
+                    text=True, timeout=5).strip()
+                if inherited != str(pathlib.Path(f"/proc/self/fd/{fd}").readlink()):
+                    raise RuntimeError("Outside socket not inherited")
             expected_namespace = str(outside) if mode == "wrong-namespace" else provisioned
             child.stdin.write((expected_namespace + "\n").encode("ascii"))
             child.stdin.close()
-            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "incompatible"):
+            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "incompatible"):
                 expected = {"unconfined": "local-custody-confinement-mismatch",
                             "wrong-namespace": "local-custody-network-namespace-mismatch",
                             "extra-interface": "local-custody-network-topology-mismatch",
                             "down-loopback": "local-custody-network-topology-mismatch",
+                            "inherited-socket": "local-custody-open-socket",
                             "incompatible": "initialization-evidence-mismatch"}[mode]
                 if child.wait(timeout=90) != 0:
                     raise RuntimeError(f"{mode} startup probe failed")
@@ -246,7 +259,7 @@ def run(command):
             path.chmod(0o700)
             require_private_owner(path, directory=True)
         identity = directory_identity(root)
-        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback"):
+        for mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket"):
             run_generation(command, root, mode, identity)
             if identity != directory_identity(root) or any(
                     any((root / name).iterdir()) for name in ("log", "storage")):

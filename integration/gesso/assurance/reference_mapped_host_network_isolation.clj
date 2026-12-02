@@ -136,10 +136,11 @@
                             :local-custody-negative-control-failed)))
               (require! (zero? @calls) :local-custody-acquired-provider)))
           (cond
-            (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback"} mode)
+            (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "inherited-socket"} mode)
             (let [expected (case mode
                              "unconfined" :local-custody-confinement-mismatch
                              "wrong-namespace" :local-custody-network-namespace-mismatch
+                             "inherited-socket" :local-custody-open-socket
                              :local-custody-network-topology-mismatch)
                   calls (atom 0)
                   error (with-redefs [xtn/start-node (fn [& _] (swap! calls inc)
@@ -177,6 +178,6 @@
               (publish! dir "passed" "mapped-host-state-unchanged"))))))))
 
 (defn -main [dir port mode identities-edn network-namespace]
-  (try (require! (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
+  (try (require! (#{"unconfined" "wrong-namespace" "extra-interface" "down-loopback" "inherited-socket" "fresh" "incompatible" "retained"} mode) :unknown-startup-mode)
        (run! dir (Integer/parseInt port) mode (edn/read-string identities-edn) network-namespace)
        (finally (shutdown-agents))))

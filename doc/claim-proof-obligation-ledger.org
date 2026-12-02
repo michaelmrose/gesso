@@ -20414,3 +20414,56 @@ release qualification. All five writer-isolation premises, 32 O+Q packets
 and 39 general CLM-R2 conditions remain open. Next examine inherited-access
 channels, with an actual adverse inherited descriptor and a legitimate
 JVM startup control; preserve the fixed HTTP ingress.
+
+* v3190 — refuse pre-existing socket descriptors at local acquisition
+
+Extend selected local custody with an open socket refusal in both the
+process-leader and provider-acquiring-thread procfs descriptor views.
+Keep the descriptor directory stream open while reading its symbolic
+links; a socket target fails closed before provider acquisition. Do not
+try to infer a socket's origin or grant exemptions based on descriptor
+number. Ordinary hosts without selected local custody remain unchanged.
+Update the reviewed source classification digest.
+
+Normal experiment launches explicitly close extra inherited descriptors.
+Add an independent adverse launch retaining the real outside TCP listener
+across the namespace transition. Before JVM execution compare its kernel
+socket identity with the original outside listener, not merely its FD
+number. Require the actual custody boundary to refuse with open-socket,
+zero provider acquisition calls and no policy event or readiness, leaving
+both provider directories empty and unchanged. Preserve all previous
+adverse launches, fixed HTTP ingress and admitted generations.
+
+Java 25.0.2, Pacific TZ, relocated dev/test classpath plus integration:
+- local-provider-custody-test under UID/GID 65533: 3 tests / 52 assertions,
+  zero failures/errors, exit 0. Log SHA-256
+  ecfa37e155651bfb051660e4c211e56cce774ba41effa9aeb19b83a4c630fe19.
+- reference-writer-classification-test, host-activation-failure-test,
+  host-test: 28 tests / 364 assertions, zero failures/errors, exit 0.
+  Log SHA-256 4191cff7de27de3ce38a52d2bfda29af935a05c78dfe35d6473c8a8607b5a032.
+- Complete eight-start namespace experiment: exit 0; two admitted generations,
+  six refused generations (unconfined, wrong namespace, extra interfaces,
+  down loopback, inherited socket and incompatible initializer), three
+  additional pre-acquisition custody refusals and fourteen distinct-UID
+  adverse operations denied. Log SHA-256
+  f161e5a50a0830cefe3934b01684ef2698a68a58a1bb44ae4faeba3688bebe05.
+- Python syntax check passed. Exact v3189 parent tree verified:
+  f587331159e19eeb8753fec57958635862860e68.
+
+The first focused test run had four failures and two errors: creating and
+closing a Java ServerSocket initialized a persistent JVM-internal Unix
+socket, invalidating later socket-free positive controls. Move the socket
+control after the filesystem assertions and rerun the focused suite.
+The failed run receives no passing credit; production code is unchanged
+between those runs. The selected gate deliberately requires cold startup
+without existing sockets, rather than exempting an unidentified JVM
+socket. Both actual cold-start mapped hosts pass this restriction.
+
+This selected startup observation does not establish continuous descriptor
+custody, exclude inherited non-socket handles (including files or pipes),
+qualify every JVM thread, or prevent a trusted launcher from arranging
+later access. No new accepted premise or production release qualification.
+All five writer-isolation premises, 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next examine non-socket inherited access and the
+trusted launch boundary without treating a mutable descriptor inventory as
+proof of exclusive writing.

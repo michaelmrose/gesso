@@ -3,7 +3,8 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.live.outbox.local-custody :as custody]
             [xtdb.node :as xtn])
-  (:import [java.nio.file Files LinkOption Path]
+  (:import [java.net ServerSocket InetAddress]
+           [java.nio.file Files LinkOption Path]
            [java.nio.file.attribute FileAttribute PosixFilePermissions]))
 
 (defn- directory-identity [path]
@@ -58,7 +59,13 @@
         (Files/delete storage)
         (is (= :local-custody-unobservable (reason #(custody/require-custody! resolved declaration))))
         (Files/createSymbolicLink storage log (make-array FileAttribute 0))
-        (is (= :local-custody-directory-mismatch (reason #(custody/require-custody! resolved declaration)))))
+        (is (= :local-custody-directory-mismatch (reason #(custody/require-custody! resolved declaration))))
+        ;; Socket creation can initialize a persistent JDK-internal Unix
+        ;; socket, so exercise this cold-start refusal last.
+        (with-open [socket (ServerSocket. 0 1 (InetAddress/getLoopbackAddress))]
+          (is (pos? (.getLocalPort socket)))
+          (is (= :local-custody-open-socket
+                 (reason #(#'custody/require-no-open-sockets!))))))
       (finally
         (doseq [path [storage log root]] (Files/deleteIfExists path))))))
 

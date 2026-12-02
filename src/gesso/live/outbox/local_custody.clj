@@ -66,6 +66,19 @@
                    (seq addresses) (every? #(.isLoopbackAddress %) addresses))
       (reject! :local-custody-network-topology-mismatch))))
 
+(defn- socket-descriptor? [target]
+  (str/starts-with? target "socket:"))
+
+(defn- require-no-open-sockets! []
+  ;; An inherited socket can retain access to its original namespace even
+  ;; after unshare. The selected host must acquire its own listeners only
+  ;; after this check. Keep the directory stream open during observation.
+  (doseq [path ["/proc/self/fd" "/proc/thread-self/fd"]]
+    (with-open [entries (Files/newDirectoryStream (Path/of path (make-array String 0)))]
+      (doseq [entry entries]
+        (when (socket-descriptor? (str (Files/readSymbolicLink entry)))
+          (reject! :local-custody-open-socket))))))
+
 (def ^:private directory-roles #{:root :log :storage})
 
 (defn- directory-identity? [identity]
@@ -106,6 +119,7 @@
         (require-process! uid gid)
         (require-network-namespace! network-namespace)
         (require-loopback-topology!)
+        (require-no-open-sockets!)
         (doseq [[role directory] [[:root path] [:log (.resolve path "log")]
                                   [:storage (.resolve path "storage")]]]
           (private-directory! directory uid gid (get directory-identities role))))
