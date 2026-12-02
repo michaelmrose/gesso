@@ -374,6 +374,36 @@
       (assoc :operational-exits (supplemental-exits run correlation observations (contains? input :operational-markers))
              :operational-observations (when (contains? input :operational-markers) observations)))))
 
+(defn- selected-job-dispositions [run result required-ids]
+  ;; A missing receipt does not distinguish a claimed job from a waiting
+  ;; or unselected one. Keep supervisor, wrapper and application evidence
+  ;; distinct; none of these descriptive rows confers release authority.
+  (let [selected (into #{} (map :id) (get-in run [:plan :selection :jobs]))
+        supervisor (into {} (map (juxt :id identity))
+                         (get-in result [:attempt-input :supervisor-report :jobs]))]
+    (into (sorted-map)
+          (map (fn [id]
+                 (let [shard-id (str (namespace id) "-" (name id))
+                       execution (get-in result [:jobs shard-id])
+                       receipt (:receipt execution)
+                       selected? (contains? selected id)
+                       gate (get-in result [:gate-report :job-gates id])]
+                   [id (cond-> {:selected? selected?
+                                :supervisor-status (if selected? (get-in supervisor [shard-id :status] :not-collected) :not-selected)
+                                :receipt-status (if selected? (get receipt :status :missing) :not-selected)
+                                :exit-code (:exit-code receipt)
+                                :wrapper-status (if selected? (get execution :status :missing-receipt) :not-selected)}
+                         (= "claim-job" (namespace id))
+                         (assoc :job-gate-status (:status gate)
+                                :control-statuses (into (sorted-map)
+                                                        (map (fn [control]
+                                                               [control (get-in result [:gate-report :gates control :status] :missing)]))
+                                                        (:controls gate)))
+                         (= "operational-job" (namespace id))
+                         (assoc :observation-status (if selected?
+                                                      (get-in result [:operational-exits :jobs id :observation-report] :not-collected)
+                                                      :not-selected)))]))) required-ids)))
+
 (defn- combined-selected-summary [run result all-passed?]
   (let [{:keys [required-job-ids controls selection-status operational-supplement]}
         (get-in run [:plan :selection])
@@ -427,6 +457,8 @@
      :required-supplement-jobs supplemental-ids
      :claim-job-blockers claim-jobs :claim-control-blockers claim-controls
      :supplement-job-blockers supplement-jobs :boundary-blockers boundary-blockers
+     :supervisor {:overall (:shard-overall result) :unpublished (:shard-unpublished result)}
+     :job-dispositions (selected-job-dispositions run result (set/union required-job-ids supplemental-ids))
      :recovery-diagnostics (:recovery-diagnostics observations)
      :status (if (every? empty? [claim-jobs claim-controls supplement-jobs boundary-blockers])
                :selected-checks-passed-only :blocked)

@@ -21144,3 +21144,36 @@ browser qualification remain outstanding; run the new export on the
 supported host. No new O packet, isolation premise or C-family discharge.
 32 O+Q packets, five isolation premises and 39 general CLM-R2 conditions
 remain open.
+
+* v3213 — retain individual selected execution dispositions
+
+The v3206 Ansatz CI job 143279592590 (run 46828549675) reported 281
+tests / 12074 assertions, four failures and 34 errors. The existing
+source-checked observation pilots refuse the unreviewed rule evaluator
+and abstract interpreter; the original source attestations date to
+v1737/v1739, while v3141, v3144 and v3162 changed those subjects.
+Neither the eleven strict jobs nor the seven Operational supplements
+invokes the failing Ansatz pilots. Preserve this regression on the
+formal proof queue: review the original changed forms and their
+acceptance and dependency structure, adapt the exact oracle and
+mutation controls as needed, and rerun the full kernel-check lane.
+Do not merely repin hashes or infer a proof discharge from a green O run.
+
+Combined selected execution diagnostics now retain all 18 required job
+identities, even when unselected or missing, with separate supervisor
+status, terminal receipt, exit code, wrapper correlation and application
+observation/gate status. Include the original overall supervisor verdict
+and unpublished artifacts. The stopped-run reconstruction regression
+exercises a timeout, failed exit, claimed-without-result, waiting,
+missing wrapper observation and unobserved successful supplement in one
+synthetic report. No changes to admission or release authority.
+
+Java 25.0.2, Pacific TZ, direct ordinary dev/test classpath:
+operational-execution-plan-test, claim-profile-run-test and
+claim-managed-collection-test: 28 tests / 559 assertions, zero
+failures/errors, exit 0. Exact executable candidate tree
+8bd9d20ab08fffa44c8c849bbec9c8987938e5ac before this ledger addition.
+The mixed supervisor report is synthetic, not a native managed run.
+No new O or C discharge: 32 O+Q packets, five isolation premises and
+39 general CLM-R2 conditions remain open. Native managed execution,
+Chromium and exact host-side dependency resolution remain outstanding.

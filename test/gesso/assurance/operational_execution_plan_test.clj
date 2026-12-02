@@ -361,3 +361,65 @@
                  (assoc-in result [:operational-observations :fingerprint] "foreign")
                  (assoc-in result [:operational-observations :binding :run-id] "foreign")]]
       (is (= :blocked (get-in (summarize bad) [:combined-selected :status]))))))
+
+(deftest collected-denominator-retains-distinct-execution-dispositions
+  ;; Synthetic stopped supervisor report, real collection reconstruction.
+  ;; No fabricated application evidence or native execution claim.
+  (let [request {:profile-id profile/profile-id :artifact-path "target/claim.js"
+                 :selected-operational-job-ids jobs/required-job-ids}
+        r (run/bind-run! (selection/freeze! request) run-id revision (run/environment)
+                         (run-fixture/fixture-artifact-receipt))
+        m (manifest r)
+        shard-id #(str (namespace %) "-" (name %))
+        support :claim-job/browser-framework
+        missing-wrapper :claim-job/subject-admission
+        pending #{support acquisition}
+        receipts (into [] (keep (fn [j]
+                                  (let [id (get-in j [:unit :profile-job-id])]
+                                    (when-not (pending id)
+                                      (cond
+                                        (= browser id) (assoc (receipt m j 0) :status :timed-out :exit-code nil)
+                                        (= orders id) (receipt m j 7)
+                                        :else (receipt m j 0)))))) (:jobs m))
+        by-id (into {} (map (juxt :id identity)) receipts)
+        exit-markers (into {} (keep (fn [j]
+                                      (let [id (get-in j [:unit :profile-job-id])
+                                            exit (:exit-code (by-id (:id j)))]
+                                        (when (and (some? exit) (not= missing-wrapper id))
+                                          [(:id j) [(marker r j exit)]])))) (:jobs m))
+        rows (mapv (fn [j]
+                     (or (by-id (:id j))
+                         (assoc (select-keys j [:id :runtime]) :status
+                                (if (= (shard-id support) (:id j)) :claimed-without-result :waiting)))) (:jobs m))
+        input {:manifest m :receipts receipts :exit-markers exit-markers
+               :control-markers {} :operational-markers {}
+               :supervisor-report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                                   :overall :incomplete :unpublished ["temporary-result"] :jobs rows}
+               :collection-boundary {:origin :rechecked :workspace :not-observed
+                                     :worker-termination :trusted-stopped-run-premise}}
+        result (run/evaluate-collected-attempt! r root input)
+        summary (get-in result [:execution-summary :combined-selected])
+        dispositions (:job-dispositions summary)]
+    (is (= (into claim-jobs/required-job-ids jobs/required-job-ids) (set (keys dispositions))))
+    (is (= 18 (count dispositions)))
+    (is (= :blocked (:status summary)))
+    (is (= {:overall :incomplete :unpublished ["temporary-result"]} (:supervisor summary)))
+    (is (= {:selected? true :supervisor-status :claimed-without-result :receipt-status :missing
+            :exit-code nil :wrapper-status :missing-receipt :job-gate-status :missing :control-statuses {}}
+           (get dispositions support)))
+    (is (= :waiting (get-in dispositions [acquisition :supervisor-status])))
+    (is (= :missing (get-in dispositions [acquisition :receipt-status])))
+    (is (= :timed-out (get-in dispositions [browser :supervisor-status])
+           (get-in dispositions [browser :receipt-status])))
+    (is (= :no-process-exit (get-in dispositions [browser :wrapper-status])))
+    (is (= :failed (get-in dispositions [orders :supervisor-status])
+           (get-in dispositions [orders :receipt-status])))
+    (is (= 7 (get-in dispositions [orders :exit-code])))
+    (is (= :correlated-exit (get-in dispositions [orders :wrapper-status])))
+    (is (= :passed (get-in dispositions [missing-wrapper :receipt-status])))
+    (is (= :missing-observation (get-in dispositions [missing-wrapper :wrapper-status])))
+    (is (= :passed (get-in dispositions [reservation :receipt-status])))
+    (is (= :correlated-exit (get-in dispositions [reservation :wrapper-status])))
+    (is (= :unobserved (get-in dispositions [reservation :observation-status])))
+    (is (= :none (:authority summary)))
+    (is (= :not-issued (:certificate summary)))))
