@@ -22372,3 +22372,30 @@ managed 18-job or full-project qualification. Selected authoring evidence
 only, no general P13 proof or O/C discharge. 32 O+Q packets, five
 writer-isolation premises and 39 general CLM-R2 conditions remain open.
 Next: v3254 requalify release inputs.
+
+* v3254 — requalify selected Claim release inputs
+
+On the exact v3253 exported source tree, compare the actual 270-entry
+ordinary relocated classpath against the supplied :dev:test archive
+manifest and selected dependency declarations. Advanced-compile Claim
+through the owned build path; verify the receipt and actual served runtime
+and both companion assets using the paired physical startup observer.
+Temporarily change the browser recovery-slot literal in the disposable
+export: only the src classpath identity changes; old input observation
+refused with :stale-build-inputs while original stamp, bytes, original
+business declaration, companions, toolchain and configuration still
+match at their own scopes. Restore exact source and input fingerprint.
+Preserve the historical reproduction and observations in
+doc/release-inputs-v3254.md and script/requalify_release_inputs_v3254.clj.
+
+Java 25.0.2, Pacific TZ, ordinary basis: 1 / 23 outer diagnostic and
+1 / 139 separately counted actual HTTP/XTDB startup, zero failures/errors,
+exit 0, 59.42 s, 1526152 KiB RSS. Actual advanced artifact 611660 bytes,
+matching HTTP receipt. Exact v3252 and v3253 independent Ansatz CI runs
+47040731944 and 47041351715 passed. Browser alias declaration is not
+actual :dev:test basis qualification; no fresh resolution, independent
+repeat build, Node or Reservation/frame rebuild, Chromium/native/full
+managed release result. Historical narrow evidence not authority for a
+changed application; no general P13 proof, O/C discharge or executable
+production changes. 32 O+Q packets, five writer-isolation premises and
+39 general CLM-R2 conditions remain open. Next: v3255 reconcile packets.
