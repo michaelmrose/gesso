@@ -160,19 +160,19 @@
     (check! (identical? query (:query reader)) :reader-query)
     (check! (identical? render (:render reader)) :reader-render)))
 
-(defn- require-reader-requirements!
-  "Check the selected reader against its original acquisition and publication
-   requirements, not merely the internally valid prepared configuration."
-  [{:keys [backbone compiled]}]
+(defn require-reader-requirements!
+  "Check the selected acquisition assembly against its original reader and
+   publication requirements at preparation and owner-local installation."
+  [reads]
   (let [{:keys [fragment publication-topic fragment-route stream-route]} surface
-        reads (:acquisition-assembly backbone)
+        compiled (:live-app reads)
         realization (get-in reads [:realizations fragment])
         scope (get-in compiled [:scopes fragment])
         reader (get-in compiled [:fragments fragment])
         subject-key (get-in (publication-selection) [:subject-keys publication-topic])
         check! (fn [ok requirement]
                  (when-not ok
-                   (throw (ex-info "Prepared Reservation differs from original reader requirements."
+                   (throw (ex-info "Reservation differs from original reader requirements."
                                    {:error/type ::reader-requirement-mismatch
                                     :requirement requirement}))))]
     (check! (acquisition/acquisition-assembly? reads) :acquisition-assembly)
@@ -220,7 +220,7 @@
                                      :query query :render render :swap :outerHTML}}})})]
       (let [original (require-coverage! (:execution-assembly backbone))]
         (require-deployment-callbacks! prepared inputs)
-        (require-reader-requirements! prepared)
+        (require-reader-requirements! (:acquisition-assembly backbone))
         (assoc prepared :original original
                :required-sampled-affordances (:required-sampled-affordances original))))))
 

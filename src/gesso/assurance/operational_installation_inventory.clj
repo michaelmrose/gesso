@@ -137,6 +137,8 @@
    bootstrap execution, raw writer exclusion or release authority."
   [system assembly delegate {:keys [authorized? query render] :as expected} expected-config]
   (let [effects (require-effect-bindings! system assembly delegate expected)
+        _ (reservation/require-reader-requirements!
+           (get-in assembly [:operation-acquisition-assembly :acquisition-assembly]))
         fragment (:fragment reservation/surface)
         compiled (get-in assembly [:operation-acquisition-assembly :acquisition-assembly :live-app])
         scope (get-in compiled [:scopes fragment])

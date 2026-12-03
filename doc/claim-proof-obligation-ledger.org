@@ -23537,3 +23537,30 @@ passing suite lacked an exit record and was repeated successfully.
 No physical HTTP/XTDB, browser or native qualification rerun. All 32
 O+Q packets, five writer premises and 39 general CLM-R2 conditions
 remain open. Prioritize current eligible native qualification.
+
+* v3318 — enforce Reservation reader requirements at installation
+
+The selected owner-local deployment gate accepted independently valid
+assemblies with the original callbacks and routes but a foreign scope
+label or innerHTML replacement. Reuse the v3317 source-owned acquisition
+requirement check against the exact acquisition assembly bound to the
+installed owner, after the existing effect identity check. Preparation
+and installation now share the same floor. No new semantic checker or
+release credential is introduced. Review and refresh the affected
+Reservation source pin; this does not establish writer exclusion.
+
+Java 25.0.2 ordinary dev-test lane: corrected adverse fixture reproduced
+8 failures in 1 test / 22 assertions on v3317, including actual host
+admission for both mutations. The final three namespaces (Reservation
+installation requirements, assembly and installed lifecycle) passed
+7 tests / 1704 assertions, zero failures or errors, exit 0. The real
+Biff/XTDB owner refuses both altered readers before activation, retires
+the rejected installation and admits the original without invoking its
+callbacks at the gate. The existing installed lifecycle exercises both
+operations, SSE, progression reads, retained restart and custody
+controls. An earlier full baseline invocation timed out without an exit
+record. Browser execution and native process/network qualification
+remain unobserved; the custody fixture substitutes native observations.
+All 32 O+Q packets, five writer premises and 39 CLM-R2 conditions
+remain open. Prioritize eligible native qualification; next inspect
+actual Reserve/Release executor and principal adoption.
