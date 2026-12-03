@@ -6,10 +6,10 @@
             [com.biffweb.xtdb :as biff]
             [gesso.live.consistency.xtdb :as adapter]
             [xtdb.api :as raw])
-  (:import [java.io File OutputStream]
+  (:import [java.io File InputStream]
            [java.nio.charset StandardCharsets]
            [java.nio.file Files FileVisitOption LinkOption Path]
-           [java.security DigestInputStream MessageDigest]
+           [java.security MessageDigest]
            [java.util HexFormat]
            [java.util.regex Pattern]))
 
@@ -27,19 +27,25 @@
   (hex (.digest (MessageDigest/getInstance "SHA-256")
                 (.getBytes (pr-str value) StandardCharsets/UTF_8))))
 
-(defn- file-digest! [^Path path]
-  (let [digest (MessageDigest/getInstance "SHA-256")]
-    (with-open [in (DigestInputStream. (Files/newInputStream path (make-array java.nio.file.OpenOption 0)) digest)]
-      (.transferTo in (OutputStream/nullOutputStream)))
-    (hex (.digest digest))))
+(defn- file-digest! [^Path path ^bytes buffer ^MessageDigest digest]
+  ;; The buffer and digest belong to one observation, never a shared cache.
+  ;; Read every byte again, even if path, size and timestamps are unchanged.
+  (.reset digest)
+  (with-open [^InputStream in (Files/newInputStream path (make-array java.nio.file.OpenOption 0))]
+    (loop []
+      (let [n (.read in buffer)]
+        (when-not (neg? n)
+          (.update digest buffer 0 n)
+          (recur)))))
+  (hex (.digest digest)))
 
-(defn- entry! [entry]
+(defn- entry! [entry buffer digest]
   (when (str/blank? entry) (reject! :empty-writer-classpath-entry))
   (let [path (.toPath (.getCanonicalFile (io/file entry)))
         opts (make-array LinkOption 0)]
     [(str path)
      (cond
-       (Files/isRegularFile path opts) [:file (file-digest! path)]
+       (Files/isRegularFile path opts) [:file (file-digest! path buffer digest)]
        (Files/isDirectory path opts)
        (with-open [paths (Files/walk path (make-array FileVisitOption 0))]
          [:directory
@@ -48,7 +54,7 @@
                 (keep (fn [^Path p]
                         (cond
                           (Files/isSymbolicLink p) (reject! :symbolic-writer-classpath-input)
-                          (Files/isRegularFile p opts) [(str (.relativize path p)) (file-digest! p)]
+                          (Files/isRegularFile p opts) [(str (.relativize path p)) (file-digest! p buffer digest)]
                           (Files/isDirectory p opts) nil
                           :else (reject! :unsupported-writer-classpath-input))))
                 (sort-by first) vec))])
@@ -68,7 +74,9 @@
   (let [classpath (System/getProperty "java.class.path")
         entries (when classpath (str/split classpath (re-pattern (Pattern/quote File/pathSeparator)) -1))
         _ (when-not (seq entries) (reject! :missing-writer-classpath))
-        observed (try (mapv entry! entries)
+        buffer (byte-array (* 128 1024))
+        digest (MessageDigest/getInstance "SHA-256")
+        observed (try (mapv #(entry! % buffer digest) entries)
                       (catch java.io.IOException _ (reject! :writer-classpath-unobservable)))]
     (check-roots!)
     (when-not (= classpath (System/getProperty "java.class.path"))

@@ -22,7 +22,7 @@
    "gesso/live/dispatch.clj" "c9630e375f45a047f291fcd7927de5f472d3848553aadbe997197107bd25c2c2"
    "gesso/live/outbox/maintenance_policy.clj" "59e7463ada951a30944d189913f29399fd3217e6676c93b1ac3eb4db8490109b"
    "gesso/live/outbox/initialization.clj" "36aac083e410e05b806137bf4540559f1ef3d77d4284dc6f387604aff3d81de7"
-   "gesso/assurance/reference_writer_code.clj" "92542b3294bad39fd9ff312439149962c9db53082e0667a3683a63661a08a6b0"
+   "gesso/assurance/reference_writer_code.clj" "af9b18dcb088fb61b8be555045712f9288c488248a3a9c42c22c39958e2b3f66"
    ;; v3260 adds the owned policy factory and selected maintenance helper.
    ;; v3268 extends custody without admitting a non-mapped initialization root.
    "gesso/live/outbox/host.clj" "2bbd52e9bd04818be732915c5b8e8d09e3d5a36c40cbdefd18c85d38196e0c3b"

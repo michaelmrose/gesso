@@ -5,7 +5,9 @@
             [gesso.assurance.reference-writer-code :as code])
   (:import [java.io File]
            [java.nio.file Files]
-           [java.nio.file.attribute FileAttribute]))
+           [java.nio.file.attribute FileAttribute]
+           [java.security MessageDigest]
+           [java.util HexFormat]))
 
 (defn- reason [f]
   (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
@@ -38,6 +40,49 @@
         (is (= observed (code/require-current! observed)))
         (.delete dependency)
         (is (= :missing-writer-classpath-input (reason #(code/require-current! observed)))))
+      (finally
+        (System/setProperty "java.class.path" original)
+        (doseq [f (reverse (file-seq root))] (io/delete-file f true))))))
+
+(deftest full-byte-observation-with-reused-buffer
+  (let [original (System/getProperty "java.class.path")
+        root (.toFile (Files/createTempDirectory "writer-code-bytes-" (make-array FileAttribute 0)))
+        sources (io/file root "sources")
+        dependency (io/file root "dependency.jar")
+        empty (io/file sources "empty.clj")
+        tail (io/file sources "tail.clj")
+        bytes (byte-array (map unchecked-byte (range (+ (* 128 1024) 17))))
+        put! (fn [f bs] (with-open [out (io/output-stream f)] (.write out ^bytes bs)))
+        sha (fn [v] (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") v)))
+        fingerprint (fn [v] (sha (.getBytes (pr-str v) java.nio.charset.StandardCharsets/UTF_8)))]
+    (try
+      (.mkdir sources)
+      (put! dependency bytes)
+      (spit empty "")
+      (spit tail "short")
+      (System/setProperty "java.class.path"
+                          (str/join File/pathSeparator (map str [dependency sources dependency])))
+      (let [expected (fingerprint [[(.getCanonicalPath dependency) [:file (sha bytes)]]
+                                   [(.getCanonicalPath sources)
+                                    [:directory (fingerprint [["empty.clj" (sha (byte-array 0))]
+                                                              ["tail.clj" (sha (.getBytes "short" java.nio.charset.StandardCharsets/UTF_8))]])]]
+                                   [(.getCanonicalPath dependency) [:file (sha bytes)]]])
+            observed (code/observe!)
+            path (.toPath dependency)
+            mtime (Files/getLastModifiedTime path (make-array java.nio.file.LinkOption 0))
+            changed (aclone bytes)]
+        (is (= expected (:classpath-sha256 observed)))
+        (is (= 3 (:classpath-entry-count observed)))
+        (aset-byte changed (dec (alength changed)) (unchecked-byte 99))
+        (put! dependency changed)
+        (Files/setLastModifiedTime path mtime)
+        (is (= (alength bytes) (Files/size path)))
+        (is (= mtime (Files/getLastModifiedTime path (make-array java.nio.file.LinkOption 0))))
+        (is (= :writer-code-boundary-changed (reason #(code/require-current! observed))))
+        (put! dependency bytes)
+        (is (= observed (code/require-current! observed)))
+        (spit empty "new contents")
+        (is (= :writer-code-boundary-changed (reason #(code/require-current! observed)))))
       (finally
         (System/setProperty "java.class.path" original)
         (doseq [f (reverse (file-seq root))] (io/delete-file f true))))))
