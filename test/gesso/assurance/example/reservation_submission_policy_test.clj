@@ -1,0 +1,106 @@
+(ns gesso.assurance.example.reservation-submission-policy-test
+  "Selected real-node adapter admission, not writer exclusion or host release."
+  (:require [clojure.test :refer [deftest is testing]]
+            [gesso.assurance.example.physical-single-node-proving :as physical]
+            [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.outbox :as outbox]
+            [xtdb.node :as xtn]))
+
+(defn- refusal [f]
+  (try (f) :unexpected-success
+       (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
+
+(defn- frontier [node]
+  (:latest-submitted-msg-ids (xtdb/status node)))
+
+(defn- refused-before-api! [node f]
+  (let [before (frontier node)
+        observed (xtdb/capture-tx-api-calls! f)]
+    (is (= :threw (:outcome observed)))
+    (is (= :submission-policy-refused (:reason (ex-data (:error observed)))))
+    (is (= [] (:events observed)))
+    (is (= before (frontier node)))))
+
+(defn- with-altered-submission! [alter f]
+  (let [execute xtdb/execute-tx-from!]
+    (with-redefs [xtdb/execute-tx-from!
+                  (fn [ctx ops & [opts]]
+                    (let [[changed changed-opts] (alter ops opts)]
+                      (is (not= [ops opts] [changed changed-opts]))
+                      (execute ctx changed changed-opts)))]
+      (f))))
+
+(defn- row [node slot]
+  (first (xtdb/q node ["SELECT * FROM gesso_v1494_reservation_slots WHERE _id = ?" slot])))
+
+(defn- intents [node]
+  (xtdb/q node ["SELECT * FROM gesso_live_outbox"]))
+
+(deftest selected-reservation-footprint-refuses-altered-submission
+  (let [node (xtn/start-node {})
+        slot "selected-slot"
+        policy (physical/selected-submission-policy! node slot)
+        owner (xtdb/register-owned-submission-policy! node policy)
+        handle (xtdb/adapter-connectable! node)
+        ctx {:biff.xtdb/node node :xtdb/connectable handle}
+        extra [:put-docs physical/table (physical/initial-document "extra-slot")]
+        seed #(physical/initialize-slot! ctx slot)
+        reserve #(physical/execute-slot! ctx slot :slot/reserve :durable-outbox)
+        release #(physical/execute-slot! ctx slot :slot/release :durable-outbox)]
+    (try
+      (testing "No copied transaction, foreign slot or altered bootstrap reaches the API"
+        (refused-before-api! node #(xtdb/execute-tx! handle [extra]))
+        (refused-before-api! node #(physical/initialize-slot! ctx "foreign-slot"))
+        (refused-before-api! node #(with-altered-submission! (fn [ops opts] [(conj ops extra) opts]) seed))
+        (refused-before-api! node #(with-altered-submission! (fn [ops opts] [(subvec ops 1) opts]) seed))
+        (is (= :committed (:commit/status (seed))))
+        (is (= (physical/initial-document slot) (row node slot)))
+        (is (nil? (row node "extra-slot")))
+        (is (nil? (row node "foreign-slot"))))
+      (testing "Exact domain, guard, outbox and options at the actual adapter boundary"
+        (let [before (row node slot)]
+          (doseq [alter [(fn [ops opts] [(conj ops extra) opts])
+                         (fn [ops opts] [(subvec ops 1) opts])
+                         (fn [ops opts] [(pop ops) opts])
+                         (fn [ops opts] [(assoc-in ops [(dec (count ops)) 2 :gesso.live.outbox/subject-id] "foreign-slot") opts])
+                         (fn [ops _] [ops {:metadata {:outside true}}])]]
+            (refused-before-api! node #(with-altered-submission! alter reserve)))
+          (is (= before (row node slot)))
+          (is (nil? (row node "extra-slot")))
+          (is (empty? (intents node))))
+        ;; A conveyed binding is not authority on another thread.
+        (let [execute xtdb/execute-tx-from!]
+          (refused-before-api! node
+            #(with-redefs [xtdb/execute-tx-from!
+                           (fn [context ops & [opts]]
+                             (let [attempt @(future (try {:result (execute context ops opts)}
+                                                        (catch Throwable e {:error e})))]
+                               (if-let [error (:error attempt)] (throw error) (:result attempt))))]
+               (reserve))))
+        (is (= :committed (:commit/status (reserve))))
+        (is (= ["reserved" 1 1] ((juxt :status :claims :revision) (row node slot))))
+        (is (= 1 (count (intents node))))
+        (let [execute xtdb/execute-tx-from! duplicate (atom nil) captured (atom nil)
+              receipt (with-redefs [xtdb/execute-tx-from!
+                                    (fn [context ops & [opts]]
+                                      (reset! captured ops)
+                                      (let [result (execute context ops opts)]
+                                        (reset! duplicate (refusal #(execute context ops opts)))
+                                        result))]
+                        (release))]
+          (is (= :committed (:commit/status receipt)))
+          (is (= :submission-policy-refused @duplicate))
+          (refused-before-api! node #(xtdb/execute-tx! handle @captured)))
+        (is (= ["available" 0 2] ((juxt :status :claims :revision) (row node slot))))
+        (is (= #{:slot/reserve :slot/release} (set (map :gesso.live.outbox/operation (intents node)))))
+        (is (= 2 (count (intents node))))
+        (is (every? #(= :pending (:gesso.live.outbox/status %)) (intents node))))
+      (testing "The direct path remains usable under the same selected owner"
+        (is (= :committed (:commit/status (physical/execute-slot! ctx slot :slot/reserve :direct))))
+        (is (= 3 (:revision (row node slot))))
+        (is (= 2 (count (intents node)))))
+      (finally
+        (is (= {:phase :fenced :in-flight 0} ((:fence-and-await! owner) 5000)))
+        (.close node)
+        ((:release! owner))))
+    (is (= :owned-submission-retired (refusal #(xtdb/execute-tx! node [extra]))))))

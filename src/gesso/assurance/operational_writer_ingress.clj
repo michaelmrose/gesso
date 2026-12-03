@@ -23,9 +23,11 @@
    :mapped-initializer {:sources '[gesso.live.outbox.writer-policy/activate-policy!
                                   gesso.live.outbox.initialization/initialize-and-readback!]
                         :phase :startup :duty :mediate}
-   :reservation-bootstrap {:sources '[gesso.assurance.example.physical-single-node-proving/initialize-slot!]
+   :reservation-bootstrap {:sources '[gesso.assurance.example.physical-single-node-proving/initialize-slot!
+                                     gesso.assurance.example.physical-single-node-proving/selected-submission-policy!]
                            :phase :startup :duty :mediate-or-exclude}
-   :reservation-operation {:sources '[gesso.assurance.example.physical-single-node-proving/execute-slot!]
+   :reservation-operation {:sources '[gesso.assurance.example.physical-single-node-proving/execute-slot!
+                                     gesso.assurance.example.physical-single-node-proving/selected-submission-policy!]
                            :phase :operation :duty :mediate}
    :lease {:sources '[gesso.live.outbox.acquisition/acquire-pending!
                      gesso.live.outbox.acquisition/reclaim-expired!]

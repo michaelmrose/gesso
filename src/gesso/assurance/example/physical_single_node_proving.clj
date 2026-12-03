@@ -17,6 +17,8 @@
    deployment identity, principal, or certificate is asserted here."
   (:require [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.typed-presence-semantics :as typed]
+            [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.outbox :as outbox]
             [gesso.model.command :as command]
             [gesso.model.tx :as tx]
             [xtdb.api :as xt]
@@ -329,11 +331,56 @@
     (xt/q node ["SELECT 1 AS ready"]
           {:await-token (basis/->tx-basis-str submitted)})))
 
+;; A non-inheritable, synchronous scope for the selected adapter policy.
+;; This is not a sandbox against trusted JVM code or raw provider writers.
+(def ^:private ^ThreadLocal submission-scope (ThreadLocal.))
+(def ^:private original-outbox-prepare outbox/prepare!)
+(def ^:private original-initial-document initial-document)
+
+(defn- with-expected-submission! [ctx slot-id ops execute!]
+  (when (.get submission-scope)
+    (reject! :nested-reservation-submission))
+  (let [connectable (xtdb/connectable-from ctx)]
+    (.set submission-scope {:connectable connectable
+                            :read-node (:biff.xtdb/node ctx)
+                            :generation (xtdb/current-submission-policy-token connectable)
+                            :slot-id slot-id :ops ops :consumed? (atom false)})
+    (try (execute!) (finally (.remove submission-scope)))))
+
+(defn selected-submission-policy!
+  "Build an opt-in exact-footprint predicate for one Reservation slot and
+   one physical node. Install through the existing owned adapter registry
+   before bootstrap; the caller owns fencing, drain, close and release.
+   No worker maintenance or manifest writes are admitted by this narrow
+   policy. This is not certified execution or raw-provider exclusion."
+  [node slot-id]
+  (require-slot-id! slot-id)
+  (fn admit? [{:keys [api tx-ops tx-options]}]
+    (boolean
+     (when-let [{:keys [connectable read-node generation ops consumed?] :as scope} (.get submission-scope)]
+       (and (= slot-id (:slot-id scope))
+            (= :execute-tx api) (empty? tx-options)
+            (vector? tx-ops) (= ops tx-ops)
+            (xtdb/same-connectable? node connectable)
+            (some? generation)
+            (identical? generation (xtdb/submission-policy-token node admit?))
+            (= :open (:phase (xtdb/owned-submission-policy-state node generation)))
+            (some? read-node) (xtdb/same-connectable? node read-node)
+            (compare-and-set! consumed? false true))))))
+
 (defn initialize-slot!
   "Seed one slot on the selected provider through the existing model boundary."
   [ctx slot-id]
-  (tx/transact! ctx {:commands [(command/create table (initial-document slot-id) version-keys)]
-                     :emit false}))
+  (when-not (identical? original-initial-document initial-document)
+    (reject! :substituted-bootstrap-document))
+  (let [document (original-initial-document slot-id)
+        plan {:commands [(command/create table document version-keys)] :emit false}
+        expected [["ASSERT ? = (SELECT COUNT(*) FROM gesso_v1494_reservation_slots WHERE _id = ?)" 0 slot-id]
+                  [:put-docs table document]]]
+    (when-not (and (identical? original-prepare tx/prepare)
+                   (= expected (:tx-ops (original-prepare ctx plan))))
+      (reject! :bootstrap-plan-diverges))
+    (with-expected-submission! ctx slot-id expected #(tx/transact! ctx plan))))
 
 (defn execute-slot!
   "Execute the existing guarded physical plan on the supplied context.
@@ -347,16 +394,21 @@
   (let [before (checked-current! (:biff.xtdb/node ctx) slot-id)
         plan (transition-plan before op)]
     (checked-guard-plan! (pilot/reservation-catalog) ctx before op plan)
-    (if (= :durable-outbox publication-selection)
-      (let [published-plan (assoc plan :changes [{:topic :gesso-proving-reservation
-                                                 :id slot-id :change/kind :updated}])]
-        (when-not (= (:tx-ops (original-prepare ctx plan))
-                     (:tx-ops (original-prepare ctx published-plan)))
-          (reject! :publication-changed-domain-plan))
-        (tx/transact-with-outbox! ctx published-plan
-                                 {:intent-ids [(random-uuid)] :source-id outbox-source-id
-                                  :operation op :purpose :gesso.live/refresh}))
-      (tx/transact! ctx plan))))
+    (let [domain (:tx-ops (original-prepare ctx plan))]
+      (if (= :durable-outbox publication-selection)
+        (let [changes [{:topic :gesso-proving-reservation :id slot-id :change/kind :updated}]
+              published-plan (assoc plan :changes changes)
+              declaration {:intent-ids [(random-uuid)] :source-id outbox-source-id
+                           :operation op :purpose :gesso.live/refresh}]
+          (when-not (= domain (:tx-ops (original-prepare ctx published-plan)))
+            (reject! :publication-changed-domain-plan))
+          (when-not (identical? original-outbox-prepare outbox/prepare!)
+            (reject! :substituted-publication-preparation))
+          (let [{:keys [guard-ops tx-op]} (original-outbox-prepare declaration changes)
+                expected (conj (into guard-ops domain) tx-op)]
+            (with-expected-submission! ctx slot-id expected
+              #(tx/transact-with-outbox! ctx published-plan declaration))))
+        (with-expected-submission! ctx slot-id domain #(tx/transact! ctx plan))))))
 
 (defn with-proving-application!
   "Run `f` with a small real embedded-XTDB application and close its node.

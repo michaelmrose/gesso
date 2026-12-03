@@ -22505,3 +22505,42 @@ bitemporal refinement proof or pre-submit exclusion. No browser/native/full
 suite qualification, no release authority or packet discharge. 32 O+Q
 packets, five writer premises and 39 general CLM-R2 conditions remain
 open. Next: Reservation pre-submit footprint and bootstrap mediation.
+
+* v3259 — mediate selected Reservation bootstrap and operation submissions
+
+Reuse the existing owned XTDB adapter policy boundary for one selected
+Reservation slot. The original bootstrap validates its pinned absence
+assertion and seed document against the lowered plan. The original
+Reserve/Release guard check remains; retain the complete prepared domain
+sequence and, in durable mode, the actual outbox absence guard and intent
+with the same issued UUID. A private non-inheritable synchronous scope
+binds the expected sequence to the read/write node and current policy
+generation. The opt-in selected-submission-policy! admits only matching
+execute calls with empty provider options, current owned generation and
+one unconsumed scope. No alternate executor or new transaction registry.
+Retain the entry point in both original writer duties.
+
+The real-node regression installs the owned policy before bootstrap and
+uses an opaque adapter for writes. Mutate bootstrap and Reserve at the
+actual adapter boundary: extra slot, omitted guard, omitted/altered
+outbox and provider metadata, plus foreign slot and cross-thread call.
+Require exact refusal, no captured provider invocation and unchanged
+submitted frontier. The valid bootstrap, durable Reserve/Release and
+direct Reserve commit; replay and duplicate scope use refuse. Fence,
+drain, close and release the node, then refuse retired-node submission.
+Keep the v3258 unmediated installed counterexample as a separate control.
+
+Java 25.0.2, Pacific TZ, ordinary relocated :dev:test, exact v3258 indexed
+parent: selected policy 1 / 72 (20.37 s); original initialization and
+guard correspondence 37 / 513 (33.28 s); installed Reservation and
+installation inventory 3 / 428 (78.37 s). Total 41 / 1013, zero failures
+or errors, all three exits 0. Actual XTDB and installed HTTP regression;
+the selected policy test is a separate embedded node, not a qualified
+managed host. The policy excludes manifest and worker writes by design;
+normal unselected examples retain their original behavior. Callback body
+trust, authentic provider invocation, arbitrary raw/JDBC writers, managed
+host integration, maintenance and complete writer coverage remain open.
+No fresh browser, native or full-suite qualification, release authority
+or discharge. 32 O+Q packets, five writer premises and 39 general CLM-R2
+conditions remain open. Next: integrate selected Reservation policy with
+actual owned host bootstrap and maintenance lifecycle.
