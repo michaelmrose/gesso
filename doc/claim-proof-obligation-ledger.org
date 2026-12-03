@@ -21789,3 +21789,24 @@ qualification. Content/root correspondence does not distinguish a
 byte-identical foreign store; physical custody remains open. No P08/O/C
 discharge. 32 O+Q packets, five isolation premises and 39 general CLM-R2
 conditions remain open.
+
+* v3236 — reconcile original Operational source and writer acceptance
+
+Review doc/operational-source-writer-review-v3236.md on exact v3235
+4dff275d2a0136d335396a0337d5b1b4ee2256f0, tree
+6004d3fbd3e0d20cc794fd6bc0fd1c91df94a6d4. Preserve the original O scope
+and all twelve capability groups, 21 controls, 11 strict and seven
+supplemental jobs, five diagnostic release gates. Map each original
+packet group to its actual boundary and missing enforcing entry or
+current positive/adverse observation. Eight source duties remain open;
+resolution collector mediation and retained root content checks do not
+establish full writer exclusion or store custody. O remains stopped.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+operational-review-test and operational-source-inventory-test passed
+7 tests / 354 assertions, zero failures/errors, exit 0. Initial broader
+execution-plan/build-inputs invocation timed out without final totals.
+Documentation only. No current full suite, managed/browser qualification
+or release credential; no P-family discharge. 32 O+Q packets, five
+writer-isolation premises and 39 general CLM-R2 conditions remain open.
+Next: bind actual provisioned store and lineage to the owner at v3237.
