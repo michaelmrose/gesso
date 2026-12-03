@@ -1781,13 +1781,14 @@
                                          :command-id (if *source-owned-claim-missing-reload*
                                                        (identity/command-id "boot-missing-command") (:command-id winner))
                                          :execution-id (identity/execution-id "boot-claim")))
-              post-wire! (fn [gate principal wire & [async? recovery-only?]]
-                      (let [req (.build (cond-> (-> (request (:hx-post attrs) principal)
+              post-wire! (fn [gate principal wire & [async? recovery-only? options]]
+                      (let [csrf (get options :csrf "boot-csrf")
+                            req (.build (cond-> (-> (request (:hx-post attrs) principal)
                                            (.header "fixture-gate" gate)
-                                           (.header "x-gesso-proving-csrf" "boot-csrf")
                                            (.header "content-type" "application/x-www-form-urlencoded")
                                            (.POST (HttpRequest$BodyPublishers/ofString
                                                     (codec/form-encode {transport/command-parameter (pr-str wire)}))))
+                                           (some? csrf) (.header "x-gesso-proving-csrf" csrf)
                                            recovery-only? (.header "x-gesso-recovery-only" "true")))]
                         (if async?
                           (.sendAsync client req (HttpResponse$BodyHandlers/ofString))
@@ -2030,16 +2031,30 @@
                                                 (when *source-owned-claim-compatible-generation*
                                                   (release!)
                                                   (restart!))
-                                                (let [reloaded (get! "/claim-observer" "helper-1")]
+                                                (let [reloaded (get! "/claim-observer" "helper-1")
+                                                      control (re-find #"<button\b[^>]*id=\"claim-recover\"[^>]*>.*?</button>" (.body reloaded))
+                                                      csrf (some-> control (.getBytes StandardCharsets/UTF_8)
+                                                                   ByteArrayInputStream. xml/parse :attrs :data-csrf)
+                                                      post-recovery! (fn [gate principal token]
+                                                                       (post-wire! gate principal (protocol/command->wire attempt)
+                                                                                   false true {:csrf token}))]
                                                   (is (= 200 (.statusCode reloaded)))
                                                   (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
-                                                  (is (.contains (.body reloaded) "id=\"claim-recovery-status\"")))
-                                                (release!)
-                                                (recover-mode!)
-                                                (assert-refused! (recover! "no" attempt))
-                                                (let [response (recover! "yes" attempt)]
-                                                  {:command command :recovery-command attempt :server-before cut
-                                                   :settlement (settlement! {:status (.statusCode response) :body (.body response)})}))
+                                                  (is (.contains (.body reloaded) "id=\"claim-recovery-status\""))
+                                                  (is (and (string? csrf) (not (str/blank? csrf))))
+                                                  (release!)
+                                                  (recover-mode!)
+                                                  (let [projections @projection-observations]
+                                                    (assert-refused! (post-recovery! "no" "helper-1" csrf))
+                                                    (assert-refused! (post-recovery! "yes" "helper-1" nil))
+                                                    (assert-refused! (post-recovery! "yes" "helper-1" (str csrf "-wrong")))
+                                                    (assert-refused! (post-recovery! "yes" "helper-2" csrf))
+                                                    (is (= projections @projection-observations)))
+                                                  (let [response (post-recovery! "yes" "helper-1" csrf)]
+                                                    (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") "")))
+                                                    (is (= "none" (.orElse (.firstValue (.headers response) "HX-Reswap") "")))
+                                                    {:command command :recovery-command attempt :server-before cut
+                                                     :settlement (settlement! {:status (.statusCode response) :body (.body response)})})))
                                               (apply *source-owned-claim-unresolved-reload*
                                                      base (:artifact-path options) action check-committed! release! recover-mode!
                                                      (when *source-owned-claim-compatible-generation* [restart!])))

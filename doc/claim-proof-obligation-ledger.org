@@ -23393,3 +23393,24 @@ HTTP/XTDB evidence, with fixture session policy and recorded opaque JVM
 artifact, not actual browser adoption or native release qualification.
 All 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
 remain open. Continue physical reader and recovery correspondence.
+
+* v3311 — observe recovery using the reloaded page control
+
+The selected HTTP held-response recovery previously sent a fixture token
+without reading the reloaded recovery control. Use its actual data-csrf
+value for the recovery-only POST. Refuse the independent gate, missing
+and wrong tokens, and a different otherwise admitted principal without
+settlement or outcome projection. Require no-store and HX-Reswap none
+on successful recovery. Retain the independent exact journal, assignment,
+execution identity and processed history checks, including across the
+compatible successor at the original HTTP origin.
+
+Java 25.0.2 ordinary JVM lane: same-owner held-response recovery passed
+188 assertions, compatible successor recovery passed 216 assertions;
+both selected tests exited 0 with no failures or errors. The existing
+same-owner wrapper also passed its three outer counter assertions. No
+production change was needed. The fixture token and session policy remain
+trusted, the recorded artifact is opaque, and no actual browser execution
+or native release qualification is inferred. All 32 O+Q packets, five
+writer premises and 39 general CLM-R2 conditions remain open. Retain the
+native run prerequisite and reconcile remaining recovery observations.
