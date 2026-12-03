@@ -416,3 +416,41 @@ public startup path, with `:candidate-requirement :candidate/application-assembl
 and the canonical preflight error. The sample check does not enumerate all
 possible view states or certify opaque executor/policy callbacks. Existing
 canonical dynamic HTML checks and installation requirements still apply.
+
+## Repair a rejected Claim business declaration
+
+The `claim-model/revision` rule supplies the named invariant
+`:claim/nonnegative-revision`. A source edit replacing the integer `0`
+with the string `"0"` makes the comparison ill-typed:
+
+```clojure
+[:>= [:read :request/revision] [:literal "0"]]
+```
+
+The shared authoring regression submits this altered catalog through
+`claim/start!`, not just an isolated type checker. Startup stops at
+`:candidate/original-source` with `:expected-nonnullable-integers`, the
+rule path `[:invariants :claim/nonnegative-revision]`, the source path
+`[:invariants :claim/nonnegative-revision :expression]`, operand types
+`:integer` and `:string`, and a repair hint. Artifact qualification is
+not examined and the host acquisition count stays zero. Restore the
+integer `0`; no change to the framework or proof vocabulary is needed.
+
+From the repository root with the ordinary development/test dependencies
+and Java 25, reproduce the paired authoring and installed examples:
+
+```sh
+clojure -M:dev:test -n gesso.assurance.example.shared-authoring-test
+clojure -M:dev:test -n gesso.assurance.example.reservation-installed-test
+clojure -M:dev:test -n gesso.assurance.reference-mapped-host-recovery-test \
+  -v gesso.assurance.reference-mapped-host-recovery-test/source-owned-claim-startup-with-recorded-artifact
+```
+
+The first command checks both original Hiccup surfaces, rejects the
+altered Claim rule and broken controls, and prepares the restored inputs.
+The installed tests exercise real HTTP and XTDB with trusted fixture
+callbacks and recorded browser bytes. The Claim test uses a persistent
+store; Reservation uses its selected local node. See
+`reservation-authoring.md` for the analogous invariant repair. These
+are selected authoring and server execution checks, not fresh browser
+builds, complete application proof or release admission.

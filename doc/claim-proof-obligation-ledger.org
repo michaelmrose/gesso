@@ -22344,3 +22344,31 @@ interpreter correctness theorem. No full project, native, browser, managed
 18-job or release-entry qualification rerun; other release blockers remain.
 No O/C discharge: 32 O+Q packets, five writer-isolation premises and 39
 general CLM-R2 conditions remain open. Next: downstream workflow v3253.
+
+* v3253 — reproduce and strengthen the paired downstream authoring workflow
+
+Export the exact v3252 indexed tree into a separate source-only directory;
+no previous generated or untracked source copied. Use the ordinary
+relocated :dev:test classpath with project paths redirected there. Extend
+the shared public authoring test with a single Claim invariant mutation
+(integer 0 to string "0") at the catalog owner, mirroring the documented
+Reservation integer/string error. The actual Claim startup entry refuses
+at :candidate/original-source with exact type, rule/source coordinates,
+operand types and repair hint; artifact not examined, host never acquired.
+Retain the original bad Hiccup cases for both applications, then prepare
+the restored inputs. Document the business-rule repair and the three
+reproduction commands in claim-example-startup.md.
+
+Java 25.0.2, Pacific TZ, ordinary :dev:test, separate JVMs, -Xmx1800m,
+180-second ceilings: shared authoring 3 tests / 65 assertions; installed
+Reservation 1 / 162; selected source-owned Claim startup 1 / 139.
+Total 5 / 366, zero failures/errors, all three exit 0. Actual HTTP and
+XTDB for both positives, including persistent Claim. No new production
+code. The mutation substitutes a catalog return value in the test, not
+an independently edited application build. Source export is not a fresh
+native clone, and the fixtures retain trusted callback implementations
+and opaque recorded artifact bytes. No fresh CLJS/Chromium, native,
+managed 18-job or full-project qualification. Selected authoring evidence
+only, no general P13 proof or O/C discharge. 32 O+Q packets, five
+writer-isolation premises and 39 general CLM-R2 conditions remain open.
+Next: v3254 requalify release inputs.

@@ -127,6 +127,26 @@
                                       (= surface (:surface %)) (= #{operation} (:candidate-operations %)))
                                 (get-in err [:preflight :errors]))))]
          (with-redefs [host/start! (fn [& _] (swap! host-calls inc) (throw (ex-info "Unexpected host startup" {})))]
+           ;; An ordinary business-rule edit must stop the public startup
+           ;; path before acquiring the provider, not merely fail a model test.
+           (let [catalog (claim-model/catalog)
+                 broken (assoc-in catalog [:invariants :claim/nonnegative-revision :expression 2 1] "0")
+                 options (assoc c-input :mapped-source mapped-source :admission admission
+                                :initializer [] :authorize-request? (constantly true) :observe! identity)
+                 err (with-redefs [claim-model/catalog (constantly broken)]
+                       (fixture/error-data #(claim/start! options)))]
+             (is (not= catalog broken))
+             (is (= :candidate/original-source (:candidate-requirement err)))
+             (is (= :gesso.assurance.rule-type/invalid-rule-type (:error/type err)))
+             (is (= :expected-nonnullable-integers (:reason err)))
+             (is (= [:invariants :claim/nonnegative-revision :expression] (:source-path err)))
+             (is (= [:invariants :claim/nonnegative-revision] (:rule-path err)))
+             (is (= :integer (:left-type err)))
+             (is (= :string (:right-type err)))
+             (is (some-> (:repair err) (.contains "integer operands")))
+             (is (= :blocked (get-in err [:candidate-report :status])))
+             (is (= :not-examined (get-in err [:candidate-report :requirements :candidate/browser-artifact])))
+             (is (zero? @host-calls)))
            (let [err (fixture/error-data #(claim/start! (assoc bad-c :mapped-source mapped-source :admission admission
                                                       :initializer [] :authorize-request? (constantly true) :observe! identity)))]
              (check! err :board :request/claim)
