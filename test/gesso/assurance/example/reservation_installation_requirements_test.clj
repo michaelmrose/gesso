@@ -1,5 +1,5 @@
 (ns gesso.assurance.example.reservation-installation-requirements-test
-  "The selected owner gate must not trust an independently valid reader."
+  "The selected owner gate must not trust independently valid substitutions."
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.example.physical-single-node-proving :as physical]
@@ -14,7 +14,10 @@
    (fn [dir]
      (let [calls (atom [])
            callback (fn [& _] (swap! calls conj :callback) nil)
-           inputs {:executors {:slot/reserve callback :slot/release callback}
+           reserve (fn [& _] (swap! calls conj :reserve) nil)
+           release (fn [& _] (swap! calls conj :release) nil)
+           foreign (fn [& _] (swap! calls conj :foreign) nil)
+           inputs {:executors {:slot/reserve reserve :slot/release release}
                    :principal-fn callback :authorized? callback
                    :query callback :render callback}
            prepare authoring/prepare-backbone!
@@ -32,11 +35,15 @@
                                   :rules-context {} :live-options {:rules []}
                                   :worker-options {:worker-id "reader-floor" :poll-ms 20}
                                   :http-jdk {}})]
-       (doseq [[mutate requirement] [[#(assoc-in % [:fragments :reservation-slot :swap] :innerHTML) :reader-target]
-                                     [#(assoc-in % [:scopes :reservation-slot :label] "Foreign") :reader-scope]
+       (doseq [[mutate requirement] [[#(update % :live-declaration (fn [declare] (comp (fn [live] (assoc-in live [:fragments :reservation-slot :swap] :innerHTML)) declare))) :reader-target]
+                                     [#(update % :live-declaration (fn [declare] (comp (fn [live] (assoc-in live [:scopes :reservation-slot :label] "Foreign")) declare))) :reader-scope]
+                                     [#(-> % (assoc-in [:operation-options :slot/reserve :execute!] release)
+                                             (assoc-in [:operation-options :slot/release :execute!] reserve)) :executor]
+                                     [#(assoc-in % [:operation-options :slot/reserve :execute!] foreign) :executor]
+                                     [#(assoc-in % [:operation-options :slot/release :execute!] foreign) :executor]
+                                     [#(assoc % :principal-fn foreign) :principal]
                                      [identity nil]]]
-         (let [prepared (prepare (update @options :live-declaration
-                                         (fn [declare] (comp mutate declare))))
+         (let [prepared (prepare (mutate @options))
                assembly (authoring/require-application! reservation/application-id (:backbone prepared) artifact)
                expected (assoc inputs :compiled (:compiled prepared) :transport-options transport)
                checked (atom false)
@@ -58,8 +65,11 @@
              (is (application/application-assembly? assembly))
              (is @checked "Real owner passed route inventory")
              (if requirement
-               (do (is (= ::reservation/reader-requirement-mismatch (:error/type (ex-data result))))
-                   (is (= requirement (:requirement (ex-data result))))
+               (do (if (#{:executor :principal} requirement)
+                     (do (is (= ::inventory/effect-binding-mismatch (:error/type (ex-data result))))
+                         (is (= :unobserved-or-mismatched (get-in (ex-data result) [:report :bindings requirement]))))
+                     (do (is (= ::reservation/reader-requirement-mismatch (:error/type (ex-data result))))
+                         (is (= requirement (:requirement (ex-data result))))))
                    (is (false? @admitted))
                    (is (not (host/installed-binding-matches? @owner assembly delegate))))
                (do (is (map? result))

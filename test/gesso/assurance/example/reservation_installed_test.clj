@@ -32,6 +32,7 @@
             [gesso.choreo.identity :as identity]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.optimistic.protocol :as protocol]
+            [gesso.live.optimistic.server :as server]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.acquisition :as lease]
@@ -404,8 +405,21 @@
                       (when (= :authenticated (:status acquired)) (:principal-id acquired))))
               allowed? #(= :actor/writer (who %))
               request-providers (atom [])
+              command-origins (atom [])
+              principal-resolutions (atom [])
               executor (fn [op]
-                         (fn [{:keys [ctx arguments]}]
+                         (fn selected [{:keys [ctx arguments principal] :as invocation}]
+                           (let [origin (server/current-command-origin invocation selected)
+                                 route (transport/current-command-route invocation)]
+                             ;; The actual HTTP thread records identity checks;
+                             ;; assert them later on the test runner thread.
+                             (swap! command-origins conj
+                                    {:origin origin :route route
+                                     :principal-matches? (and (some? principal)
+                                                              (identical? principal (:principal origin))
+                                                              (identical? principal (peek @principal-resolutions)))
+                                     :invocation-matches? (= (select-keys invocation [:command-id :execution-id :operation :arguments])
+                                                             (select-keys origin [:command-id :execution-id :operation :arguments]))}))
                            (when-not (= {:slot-id slot} arguments)
                              (throw (ex-info "Unexpected slot locator" {})))
                            (swap! calls conj op)
@@ -432,7 +446,10 @@
                                  {:resolution :confirmed :outcome op
                                   :authoritative (protocol/authoritative {:presence :present :basis basis :projection state})})))))
               inputs {:executors (into {} (map (fn [op] [op (executor op)])) (:operation-ids original))
-                      :principal-fn #(when (allowed? %) (identity/principal "actor/writer"))
+                      :principal-fn (fn [ctx]
+                                      (let [principal (when (allowed? ctx) (identity/principal "actor/writer"))]
+                                        (swap! principal-resolutions conj principal)
+                                        principal))
                       :authorized? (fn [ctx id] (and (= slot id) (contains? #{:actor/writer :actor/reader} (who ctx))))
                       :query (fn [ctx id] (let [principal (who ctx) result (read-slot! ctx id)]
                                             (swap! reads conj {:minimum (live/progression ctx) :result result})
@@ -1034,6 +1051,16 @@
           (when *owned-reopen?*
             (exercise-owned-reopen! system assembly delegate installed-config expected-effects
                                     slot @retained-cut @captures @predecessor-premise writer original command!))
+          (is (= @calls (mapv #(get-in % [:origin :operation]) @command-origins)))
+          (is (= (count @calls) (count @principal-resolutions)))
+          (is (every? #(= "actor/writer" (identity/raw-value %)) @principal-resolutions))
+          (doseq [[op {:keys [origin route principal-matches? invocation-matches?]}]
+                  (map vector @calls @command-origins)]
+            (is (= op (:operation origin) (:operation route)))
+            (is (= (get-in original [:routes op :path]) (:uri route)))
+            (is (= :matched-canonical-htmx-handoff (:evidence route)))
+            (is (true? principal-matches?))
+            (is (true? invocation-matches?)))
           (let [retired (inventory/observe-reservation! system assembly delegate)]
             (is (= :unobserved (:host retired)))
             (is (= 4 (count (:missing retired))))

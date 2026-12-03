@@ -23564,3 +23564,31 @@ remain unobserved; the custody fixture substitutes native observations.
 All 32 O+Q packets, five writer premises and 39 CLM-R2 conditions
 remain open. Prioritize eligible native qualification; next inspect
 actual Reserve/Release executor and principal adoption.
+
+* v3319 — qualify installed Reservation executor and principal adoption
+
+Retain the existing owner-local effect-binding gate. Four independently
+valid adverse assemblies substitute the Reserve and Release executors
+(two swapped and each individually foreign) or the principal resolver.
+Each reaches the selected real Biff/XTDB route inventory with admission
+closed, fails the exact effect-binding check, retires the rejected owner
+and invokes none of the callbacks. The original remains admissible.
+
+Observe exact registered executor identity and canonical HTTP handoff
+inside actual Reserve and Release invocations, including their command
+and execution identities and the original resolver's typed principal.
+Capture observations on the request thread and assert on the test
+runner thread. The existing physical lifecycle retains its unauthorized
+request, business refusal, committed state, durable outbox, and retained
+successor controls. No production implementation change was necessary.
+
+Java 25.0.2 ordinary dev-test lane: the final three namespaces passed
+7 tests / 1808 assertions, zero failures or errors, exit 0, including all
+four installed lifecycle variants. An earlier combined attempt timed out;
+an intermediate selected single lifecycle plus assembly and installation
+run passed 7 tests / 359 assertions. The final candidate supersedes both.
+Callback bodies, fallback ingress and raw provider exclusion remain
+unproved; the session resolver is trusted and custody uses substituted
+native observations. Actual browser and native release qualification
+were not rerun. All 32 O+Q packets, five writer premises and 39 general
+CLM-R2 conditions remain open. Next inspect private reader adoption.
