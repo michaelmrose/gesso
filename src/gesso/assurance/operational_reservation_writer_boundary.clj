@@ -51,9 +51,11 @@
   [system assembly delegate slot]
   (let [observed (observe! system assembly delegate slot)
         report (if (= :matched (:owner observed))
-                 (assoc observed :in-process-code
-                        (physical/require-selected-policy-code! (:xtdb/connectable system) slot
-                                                               (::host/owned-policy-token system)))
+                 (cond-> (assoc observed :in-process-code
+                                  (physical/require-selected-policy-code! (:xtdb/connectable system) slot
+                                                                         (::host/owned-policy-token system)))
+                   (get-in system [host/config-key :local-custody])
+                   (assoc :provisioned-store-custody (host/read-local-store-binding! system)))
                  observed)]
     (throw (ex-info "Selected Reservation writer isolation is not qualified."
                     {:error/type ::writer-isolation-unqualified

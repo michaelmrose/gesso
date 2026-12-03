@@ -22822,3 +22822,44 @@ premises and 39 general CLM-R2 conditions remain open. Next: qualify
 provisioned local store custody for the selected Reservation generation
 at its actual acquisition and activation boundaries, without claiming
 mapped initialization authority or exclusion of in-process raw writers.
+
+* v3268 — bind provisioned Reservation storage to the owned generation
+
+Extend the existing local custody acquisition and activation gates to an
+owned policy factory with selected publication. Require effective local
+log/storage, restricted provider listeners and provisioned identities
+before acquisition, recheck after acquisition, and observe the exact
+registered node, policy token and retained committed manifest at startup
+and activation. Preserve the mapped writer's existing initialization
+root requirement. The factory profile conveys no mapped initialization,
+worker authority, storage trust or writer-isolation declaration.
+Permit the exact private factory owner to observe its store binding,
+without opening HTTP or worker admission. Include that observation in
+the selected Reservation isolation refusal; it remains a refusal.
+
+Exercise real persistent Reservation storage and filesystem checks.
+Replace a provisioned storage directory before acquisition and refuse
+before any provider start, then restore the original. Refuse copied and
+retired owners and changed directory permissions at private activation.
+Restore permissions and preserve retained manifest/history and successful
+successor Reserve through explicit diagnostic activation. Substitute only
+cold process/descriptor and active network observations in this ordinary
+JVM fixture; the directory, effective provider, manifest and generation
+checks are actual. This does not qualify native confinement.
+Review v3260's host and maintenance helper changes and this revision's
+custody branch, then refresh the two stale reviewed-source digests;
+retain the original conditional writer classification and all duties.
+
+Java 25.0.2, ordinary relocated dependency lane, four active processors:
+final Reservation restart namespace 2 / 992; adjacent mapped custody
+and reviewed classification namespaces 4 / 243. Both exit 0; total
+6 / 1235, zero failures or errors. The initial direct custody test also
+passed 1 / 507, not counted twice. An earlier overly broad invocation
+failed loading unrelated Recife tests before assertions. No fresh native,
+browser or full-suite qualification. Provisioned point custody is not
+continuous external/storage isolation, authenticated history, in-process
+writer exclusion or production release authority. All 32 O+Q packets,
+five writer-isolation premises and 39 general CLM-R2 conditions remain
+open. Next: bind the selected Reservation construction to a reviewed
+in-process writer-exclusion premise and actual release applicability,
+preserving the raw-provider counterexample and explicit native duties.

@@ -15,6 +15,7 @@
             [gesso.assurance.operational-reservation-writer-inventory :as writers]
             [gesso.assurance.operational-reservation-retained-cut :as cut]
             [gesso.assurance.operational-reservation-writer-boundary :as boundary]
+            [gesso.assurance.example.reservation-custody-fixture :as custody-fixture]
             [gesso.assurance.operational-writer-ingress :as ingress]
             [xtdb.api :as raw-xt]
             [gesso.assurance.xtdb-envelope :as envelope]
@@ -250,7 +251,7 @@
         _ (when *selected-manifest?*
             (let [entered (atom false)
                   attempt (try (host/start! assembly delegate
-                                 (-> config (dissoc :assembled-publication)
+                                 (-> config (dissoc :assembled-publication :local-custody)
                                      (assoc :live-options {:rules []}
                                             :pre-traffic-check! (fn [_] (reset! entered true) false))))
                                (catch clojure.lang.ExceptionInfo e e))]
@@ -273,7 +274,13 @@
                   (is (= :matched (get-in error [:report :owner])))
                   (is (= :selected-in-process-writer-code-v1 (get-in error [:report :in-process-code :profile])))
                   (is (= :not-established (get-in error [:report :in-process-code :writer-exclusion])))
-                  (is (= :not-established (get-in error [:report :provisioned-store-custody])))
+                  (if custody-fixture/*selected?*
+                    (do
+                      (is (= :matched-local-store-owner (get-in error [:report :provisioned-store-custody :status])))
+                      (is (= :not-established (get-in error [:report :provisioned-store-custody :initialization])))
+                      (custody-fixture/check-private-activation!
+                       successor #(host/activate-private-for-probe! successor %)))
+                    (is (= :not-established (get-in error [:report :provisioned-store-custody]))))
                   (is (= 503 (:status ((:biff.ring/handler successor)
                                       {:request-method :get :uri "/reservation-observer"}))))
                   (is (= :waiting-for-activation (:status (lifecycle/status worker))))
@@ -506,11 +513,14 @@
                     (is (nil? (xtdb/current-submission-policy-token node)))
                     (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! node [])))))))]
                     nil))
-              installed-config (if *owned-reopen?*
+              installed-config (cond custody-fixture/*selected?* (custody-fixture/configure! config dir)
+                                 *owned-reopen?*
                                  (assoc config :xtdb-config
                                         {:log [:local {:path (fixture/child-path dir "reservation-log")}]
                                          :storage [:local {:path (fixture/child-path dir "reservation-storage")}]})
-                                 config)
+                                 :else config)
+              _ (when custody-fixture/*selected?*
+                  (custody-fixture/check-acquisition! assembly delegate installed-config))
               captures (atom []) retained-cut (atom nil)
               system (host/start! assembly delegate installed-config)
               base (:base-url (get system host/listener-key))
@@ -546,6 +556,7 @@
             (if *owned-reopen?*
               (do
                 (is (= 1 @seeds))
+                (when custody-fixture/*selected?* (custody-fixture/check! system))
                 (is (= :matched (:status @effects)))
                 (doseq [[op expected] [[:slot/reserve 1] [:slot/release 2]]]
                   (let [before (read-slot! ctx slot)
@@ -924,6 +935,9 @@
               (is (nil? (xtdb/current-submission-policy-token node)))
               (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! node [])))))
               (is (= :invalid-adapter-connectable (:reason (fixture/error-data #(xtdb/execute-tx! (first @request-providers) [])))))))
+          (when custody-fixture/*selected?*
+            (is (= :local-custody-owner-not-current
+                   (:reason (ex-data (custody-fixture/problem #(host/read-local-store-binding! system)))))))
           (when *owned-reopen?*
             (exercise-owned-reopen! system assembly delegate installed-config expected-effects
                                     slot @retained-cut @captures writer original command!))

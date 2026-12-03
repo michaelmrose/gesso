@@ -313,8 +313,11 @@
     (when-not (:mapped-writer-policy config)
       (reject! :history-audit-requires-mapped-writer {}))
     (history-controller/validate-options! (:history-audit config)))
-  (when (and (contains? config :local-custody) (not (:mapped-writer-policy config)))
-    (reject! :local-custody-requires-mapped-writer {}))
+  (when (and (contains? config :local-custody)
+             (not (or (:mapped-writer-policy config)
+                      (and (:owned-submission-policy-factory! config)
+                           (:assembled-publication config)))))
+    (reject! :local-custody-requires-owned-publication-writer {}))
   (validate-storage-trust! config)
   (validate-writer-isolation! config)
   (validate-provider-trust! config)
@@ -410,7 +413,7 @@
                              (get system managed/managed-lineage-key))))
     (reject! :missing-managed-worker-lineage {}))
   (let [config (get system config-key)
-        node-config (if (:mapped-writer-policy config)
+        node-config (if (or (:mapped-writer-policy config) (contains? config :local-custody))
                       (cond-> (mapped-provider-config! (:xtdb-config config))
                         (contains? config :local-custody)
                         (local-custody/require-custody! (:local-custody config)))
@@ -475,30 +478,50 @@
       (:local-custody config) (assoc ::custody-config node-config)
       @audit (assoc ::history-controller @audit))))
 
+(defn- local-store-root [system]
+  (let [config (get system config-key)
+        node (:xtdb/connectable system)]
+    (if (:mapped-writer-policy config)
+      (writer-policy/activated-policy-root node (::mapped-admission system)
+                                           (::mapped-policy-token system))
+      (let [token (::owned-policy-token system)]
+        (when (and token (= :open (:phase (xtdb/owned-submission-policy-state node token))))
+          (let [establishment (manifest/check-retained-establishment!
+                               node (:source-id config) (::publication-manifest system))]
+            (when (= :matched (:manifest-envelope establishment))
+              {:profile :owned-publication-policy
+               :node node :token token :manifest establishment})))))))
+
 (defn- require-store-root! [system resolved expected]
   (let [config (get system config-key)
         node (:xtdb/connectable system)
-        token (::mapped-policy-token system)
-        admission (::mapped-admission system)]
+        token (::owned-policy-token system)
+        mapped? (boolean (:mapped-writer-policy config))]
     (local-custody/require-store! resolved (:local-custody config))
     (let [network (local-custody/require-active-network! (:local-custody config))
-          root (writer-policy/activated-policy-root node admission token)]
+          root (local-store-root system)]
       (when-not (and root (= expected root)
+                     (or mapped? (and (identical? node (:node expected))
+                                      (identical? token (:token expected))))
                      (= :open (:phase (xtdb/owned-submission-policy-state node token))))
         (reject! :local-custody-root-or-generation-mismatch {}))
-      {:status :matched-local-store-owner
+      (cond-> {:status :matched-local-store-owner
        :source-id (:source-id config)
        :deployment-ids (into {} (keep (fn [k] (when-let [id (get-in config [k :deployment-id])] [k id])))
                              [:storage-trust :writer-isolation :worker-authority])
        :generation (str (lifecycle/lifecycle-reference (get system managed/handle-key)))
        :directory-identities (get-in config [:local-custody :directory-identities])
        :active-network network
-       :initialization (select-keys (:observation root)
-                                   [:source-id :manifest-tx-id :initialization-tx-id :system-time :initialization-fingerprint])
-       :continuous-isolation :not-established :authority :none :certificate :not-issued})))
+       :continuous-isolation :not-established :authority :none :certificate :not-issued}
+        mapped? (assoc :initialization (select-keys (:observation root)
+                                    [:source-id :manifest-tx-id :initialization-tx-id :system-time :initialization-fingerprint]))
+        (not mapped?) (assoc :policy-profile :owned-publication-policy
+                             :manifest (select-keys (:manifest root) [:manifest-envelope :manifest-tx-id])
+                             :initialization :not-established)))))
 
 (defn read-local-store-binding!
-  "Observe the exact live owner; copied/retired owners are not accepted.
+  "Observe the exact live owner, or privately installed owned publication
+   writer before activation; copied/retired owners are not accepted.
    No assertion of continuous isolation or authenticated historical lineage."
   [system]
   (if-let [observe! (locking local-store-hosts
@@ -668,10 +691,13 @@
    trusted predicate. It requires a pre-traffic check, uses the same owned
    adapter fence and managed activation, and conveys no mapped authority.
    These selections cover adapter calls, not direct or external XTDB writes.
-   Mapped hosts require an enabled loopback-bound pgwire write listener
-   (used by XTDB's own Clojure API). Flight SQL is disabled, and explicit
-   :flight-sql configuration is unsupported in this profile. These listener
-   restrictions do not exclude other local clients or prove owner identity.
+   Mapped hosts and provisioned local custody require an enabled loopback-bound
+   pgwire write listener (used by XTDB's own Clojure API). Flight SQL is disabled,
+   and explicit :flight-sql configuration is unsupported in these profiles.
+   These listener restrictions do not exclude other local clients or prove
+   owner identity. Local custody accepts a mapped writer or an owned policy
+   factory with selected publication; the latter checks its original manifest
+   and exact owner generation, not a mapped initialization root.
    Optional :storage-trust selects one exact recovery policy and deployment
    name, explicitly trusting its open premises. Adoption is owner-only on
    the exact running host, not authentication of external lifecycle events.
@@ -838,9 +864,7 @@
           (reset! recovery* (recovery/start-scheduled!
                              @route* (get config :sse-recovery {}))))
         (let [store-root (when (:local-custody config)
-                           (writer-policy/activated-policy-root
-                            (:xtdb/connectable started) (::mapped-admission started)
-                            (::mapped-policy-token started)))
+                           (local-store-root started))
               resolved (::custody-config started)
               system (cond-> (assoc (dissoc started ::custody-config) :biff.core/stop-system stop-owned!
                                     ::installed-binding-matches?
@@ -875,7 +899,9 @@
                       (locking stop-lock
                         (when-not (and @trust-active
                                        (identical? candidate (some-> ^java.lang.ref.WeakReference @owner-ref .get))
-                                       (= :open ((:phase activation))))
+                                       (or (= :open ((:phase activation)))
+                                           (and (:owned-submission-policy-factory! config)
+                                                (= :starting ((:phase activation))))))
                           (reject! :local-custody-owner-not-current {}))
                         (require-store-root! candidate resolved store-root))))))
           (when (get system command-authority/token-key)

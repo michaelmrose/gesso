@@ -15,7 +15,7 @@
 (def ^:private derive-replay replay/derive!)
 (def ^:private derive-transition transition/derive!)
 (def ^:private reviewed-sources
-  {"gesso/live/outbox/writer_policy.clj" "2007cb7232625c6119b658a979455313cc8fab25d49b25d0ac8e489664c7ac74"
+  {"gesso/live/outbox/writer_policy.clj" "37ab4ba6a69bd778bb14abdcd97681b4a4f5c42ff2b2ddc2f3578dc805cdabea"
    "gesso/live/outbox/delivery.clj" "ba9fd70286c4c322314676dbbac9223f66f8a8f009a8b08b7bc4c9fccfc564e2"
    "gesso/live/core.clj" "d009b5bfa16ae6c0b3d4ab1795fc219be3738892104b8e8bafba1fa144865f27"
    "gesso/live/source.clj" "4afe52d94d00042cca32f2611d9fcc0f2b044a84cc0c9fbd256c941c887176dc"
@@ -23,7 +23,9 @@
    "gesso/live/outbox/maintenance_policy.clj" "59e7463ada951a30944d189913f29399fd3217e6676c93b1ac3eb4db8490109b"
    "gesso/live/outbox/initialization.clj" "36aac083e410e05b806137bf4540559f1ef3d77d4284dc6f387604aff3d81de7"
    "gesso/assurance/reference_writer_code.clj" "92542b3294bad39fd9ff312439149962c9db53082e0667a3683a63661a08a6b0"
-   "gesso/live/outbox/host.clj" "c3e9b32b28feb20aebebe71d6749ae9c8dc16daa55d5e85ccade9ab990a2f9e9"
+   ;; v3260 adds the owned policy factory and selected maintenance helper.
+   ;; v3268 extends custody without admitting a non-mapped initialization root.
+   "gesso/live/outbox/host.clj" "2bbd52e9bd04818be732915c5b8e8d09e3d5a36c40cbdefd18c85d38196e0c3b"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
    "gesso/live/outbox/lifecycle.clj" "7986506b9b8a9dd8749c4437c796982028c9b7ff34569a61def4e7cd67fe1542"
    ;; The owner-local activation fence and concrete listener now participate
