@@ -22788,3 +22788,37 @@ qualification. All 32 O+Q packets, five writer-isolation premises and 39
 general CLM-R2 conditions remain open. Next: qualify the actual selected
 writer custody and in-process authority boundary or explicitly narrow
 the admitted deployment construction without suppressing bypass evidence.
+
+* v3267 — bind selected Reservation code observations to policy generation
+
+Reuse the original writer-code observer for the selected Reservation
+publication policy. Capture the ordered declared JVM classpath, its
+contents and selected submission Var roots at policy construction,
+before manifest establishment. Retain the observation on the original
+registered predicate, not a caller-supplied report. Recheck the exact
+open node, slot, managed selection and policy generation before and
+after code reobservation. Refuse replaced observer functions, changed
+classpath inputs, replaced submission roots and foreign slot or token.
+Standalone and unselected policies retain their original behavior.
+
+The selected writer-isolation refusal now reobserves these original
+code inputs and explicitly leaves provisioned store custody open. The
+actual persistent successor exercises this check at the private
+activation fence; its report contains the original matched code
+observation, but still refuses isolation. Preserve closed HTTP, zero
+worker cycles, retained history, raw-provider bypass evidence and
+separate trusted diagnostic activation.
+
+Java 25.0.2, ordinary relocated dependency lane, four active processors:
+submission policy 2 / 114 and selected persistent restart 1 / 485.
+Both exit 0; total 3 / 599, zero failures or errors. This is a point
+observation of declared code inputs under a trusted local JVM and
+filesystem, not loaded-code attestation, continuous writer exclusion,
+authenticated custody or a mandatory production release gate. The
+existing local custody configuration requires the mapped writer and
+cannot silently be applied to Reservation. No fresh native, browser
+or full-suite qualification. All 32 O+Q packets, five writer-isolation
+premises and 39 general CLM-R2 conditions remain open. Next: qualify
+provisioned local store custody for the selected Reservation generation
+at its actual acquisition and activation boundaries, without claiming
+mapped initialization authority or exclusion of in-process raw writers.

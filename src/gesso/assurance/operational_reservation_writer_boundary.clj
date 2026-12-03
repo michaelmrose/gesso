@@ -37,6 +37,8 @@
      :owner (if selected? :matched :unobserved)
      :paths paths :open-duties (set (keys paths))
      :raw-provider-exclusion :not-established
+     :provisioned-store-custody :not-established
+     :in-process-code :unobserved
      :continuous-mediation :not-established
      :complete-writer-coverage :not-established
      :status :blocked :authority :none :certificate :not-issued}))
@@ -47,7 +49,12 @@
    installed adapter or reconciled history cannot substitute for it.
    Intended for a trusted host check, not ordinary diagnostic startup."
   [system assembly delegate slot]
-  (let [report (observe! system assembly delegate slot)]
+  (let [observed (observe! system assembly delegate slot)
+        report (if (= :matched (:owner observed))
+                 (assoc observed :in-process-code
+                        (physical/require-selected-policy-code! (:xtdb/connectable system) slot
+                                                               (::host/owned-policy-token system)))
+                 observed)]
     (throw (ex-info "Selected Reservation writer isolation is not qualified."
                     {:error/type ::writer-isolation-unqualified
                      :reason (cond

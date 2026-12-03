@@ -1,8 +1,10 @@
 (ns gesso.assurance.example.reservation-submission-policy-test
   "Selected real-node adapter admission, not writer exclusion or host release."
   (:require [clojure.test :refer [deftest is testing]]
+            [clojure.string :as str]
             [gesso.assurance.example.physical-single-node-proving :as physical]
             [gesso.assurance.example.reservation-assembly :as reservation]
+            [gesso.assurance.reference-writer-code :as writer-code]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.lifecycle :as lifecycle]
@@ -128,6 +130,25 @@
              ["ASSERT 0 = (SELECT COUNT(*) FROM gesso_live_outbox WHERE gesso$live$outbox$source_id = ?)" physical/outbox-source-id]
              [:put-docs :gesso_publication_manifests {:xt/id physical/outbox-source-id :profile-version 1 :descriptor descriptor}]]]
     (try
+      (let [token (xtdb/current-submission-policy-token node)
+            selected #(physical/require-selected-policy-code! node "selected-slot" token)
+            observed (selected)
+            cp (System/getProperty "java.class.path")]
+        (is (= :selected-in-process-writer-code-v1 (:profile observed)))
+        (is (= :not-established (:writer-exclusion observed) (:loaded-code-attestation observed)))
+        (is (= :reservation-writer-code-not-selected
+               (refusal #(physical/require-selected-policy-code! node "other" token))))
+        (is (= :reservation-writer-code-not-selected
+               (refusal #(physical/require-selected-policy-code! node "selected-slot" (Object.)))))
+        (try
+          (System/setProperty "java.class.path" (str cp java.io.File/pathSeparator (first (str/split cp (re-pattern (java.util.regex.Pattern/quote java.io.File/pathSeparator))))))
+          (is (= :writer-code-boundary-changed (refusal selected)))
+          (finally (System/setProperty "java.class.path" cp)))
+        (with-redefs [writer-code/observe! (constantly observed)]
+          (is (= :reservation-writer-code-observer-replaced (refusal selected))))
+        (with-redefs [xtdb/execute-tx! (fn [& _] (throw (ex-info "unexpected" {})))]
+          (is (= :writer-code-root-replaced (refusal selected))))
+        (is (= observed (selected))))
       (is (= :unsupported-reservation-host-infrastructure
              (refusal #(physical/selected-submission-policy! node "selected-slot"
                          (assoc infrastructure :descriptor "foreign")))))

@@ -17,6 +17,7 @@
    deployment identity, principal, or certificate is asserted here."
   (:require [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.example.reservation-assembly :as reservation]
+            [gesso.assurance.reference-writer-code :as writer-code]
             [gesso.assurance.proof.typed-presence-semantics :as typed]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox :as outbox]
@@ -341,21 +342,45 @@
 (def ^:private original-outbox-prepare outbox/prepare!)
 (def ^:private original-initial-document initial-document)
 (def ^:private selected-policies (java.util.WeakHashMap.))
+(def ^:private original-code-observe writer-code/observe!)
+(def ^:private original-code-current writer-code/require-current!)
+
+(defn- require-code-boundaries! []
+  (when-not (and (identical? original-code-observe writer-code/observe!)
+                 (identical? original-code-current writer-code/require-current!))
+    (reject! :reservation-writer-code-observer-replaced)))
+
+(defn- selected-registration [node slot-id token managed?]
+  (when (and node token (= :open (:phase (xtdb/owned-submission-policy-state node token))))
+    (locking selected-policies
+      (some (fn [[policy selection]]
+              (when (and (identical? node (:node selection))
+                         (= slot-id (:slot-id selection))
+                         (= managed? (:managed? selection))
+                         (identical? token (xtdb/submission-policy-token node policy)))
+                selection))
+            selected-policies))))
 
 (defn selected-policy-generation-matches?
   "Observe the exact registered selected policy for this slot. Managed
    selection is distinct from the standalone diagnostic policy. This is
    current local identity evidence, not historical writer correspondence."
   [node slot-id token managed?]
-  (boolean
-   (when (and node token (= :open (:phase (xtdb/owned-submission-policy-state node token))))
-     (locking selected-policies
-       (some (fn [[policy selection]]
-               (and (identical? node (:node selection))
-                    (= slot-id (:slot-id selection))
-                    (= managed? (:managed? selection))
-                    (identical? token (xtdb/submission-policy-token node policy))))
-             selected-policies)))))
+  (boolean (selected-registration node slot-id token managed?)))
+
+(defn require-selected-policy-code!
+  "Reobserve the original selected publication policy's code inputs, not
+   loaded bytecode or writer exclusion. No cross-generation adoption."
+  [node slot-id token]
+  (require-code-boundaries!)
+  (let [registration (selected-registration node slot-id token true)
+        expected (:in-process-code registration)]
+    (when-not expected (reject! :reservation-writer-code-not-selected))
+    (original-code-current expected)
+    (require-code-boundaries!)
+    (when-not (identical? registration (selected-registration node slot-id token true))
+      (reject! :reservation-writer-generation-changed))
+    expected))
 
 (defn- with-expected-submission! [ctx slot-id ops execute!]
   (when (.get submission-scope)
@@ -382,7 +407,10 @@
                         (or (nil? (:descriptor infrastructure))
                             (= (reservation/publication-descriptor) (:descriptor infrastructure))))))
      (reject! :unsupported-reservation-host-infrastructure))
-   (let [policy
+   (let [code (when (:descriptor infrastructure)
+                (require-code-boundaries!)
+                (original-code-observe))
+         policy
          (fn admit? [{:keys [api tx-ops tx-options] :as envelope}]
            (let [token (xtdb/submission-policy-token node admit?)]
              (boolean
@@ -404,7 +432,8 @@
                           (xtdb/observe-policy-admission! admit? envelope admission)
                           true))))))))]
      (locking selected-policies
-       (.put selected-policies policy {:node node :slot-id slot-id :managed? (some? infrastructure)}))
+       (.put selected-policies policy {:node node :slot-id slot-id :managed? (some? infrastructure)
+                                       :in-process-code code}))
      policy)))
 
 (defn initialize-slot!
