@@ -22419,3 +22419,26 @@ operational-source-inventory-test passed 7 / 354, zero failures/errors,
 exit 0. Documentation only; no new authority, premise acceptance or
 packet discharge. 32 O+Q packets, five writer-isolation premises and 39
 general CLM-R2 conditions remain open. Next: v3256 actual O decision.
+
+* v3256 — stop Operational completion at the native qualification prerequisite
+
+Exact v3255 indexed subject: original integrity entry exits 1 because
+Fish is absent; no Shard/Ygg/ZFS/Bubblewrap on PATH, OverlayFS checkout.
+No current bound managed run, so no genuine collected basket or release
+completion observation. Retain the original 11+7 jobs, independent
+project/opt-in gates and observer requirements. Record actual prerequisite,
+reproducer, supported environment and decision in
+doc/operational-decision-v3256.md. The selected release evaluator remains
+diagnostic even with all selected checks matched.
+
+Java 25.0.2, ordinary relocated :dev:test, Pacific TZ: decision-test
+20 / 674, zero failures/errors, exit 0; claim-candidate-evidence-test
+reached its namespace but exceeded the fixed 180-second ceiling (exit
+124, no complete summary). Exact v3255 independent Ansatz run 47042777470
+passed; Typed run 47042777525 in progress at observation. No new native,
+browser or full-project qualification. Documentation only. STOPPED, no
+release, activation or completion authority. 32 O+Q packets, five writer
+premises and 39 general CLM-R2 conditions remain open. Pull forward the
+independent Reservation callback/writer source duty from v3277–3286
+into v3257 while native qualification awaits an eligible host. No
+artificial worker-only failure or repeated blocked checkpoints.
