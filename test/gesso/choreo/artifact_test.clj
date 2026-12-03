@@ -1191,3 +1191,44 @@
     (doseq [plan (vals plans)]
       (is (= (#'artifact/sha-256-hex (pr-str (legacy-canonical plan)))
              (artifact/executable-digest plan))))))
+
+(deftest executable-digest-independent-of-diagnostic-print-bindings
+  (let [original (artifact/emit-artifacts (artifact-bound-protocol :accepted))
+        changed (artifact/emit-artifacts
+                 (choreo/->choreography
+                  (assoc-in (artifact-bound-protocol :accepted) [:states :prepare]
+                            (choreo/local :browser :prepare-different-action :send
+                                          {:outputs #{:request-id}}))))
+        plans (:executable-plans original)
+        changed-plans (:executable-plans changed)
+        sidecar (:diagnostic-proof-sidecar original)
+        expected (:executable-digests sidecar)
+        digest-plans (fn [ps]
+                       (into {} (map (fn [[role plan]]
+                                       [role (artifact/executable-digest plan)])) ps))
+        changed-digests (digest-plans changed-plans)]
+    (is (= (set (keys plans)) (set (keys changed-plans))))
+    (is (not= expected changed-digests))
+    (doseq [settings [{#'*print-length* 0}
+                      {#'*print-level* 1}
+                      {#'*print-readably* false}
+                      {#'*print-dup* true}
+                      {#'*print-meta* true}
+                      {#'*print-namespace-maps* false}]]
+      (let [observed (with-bindings settings
+                       [(digest-plans plans)
+                        (digest-plans changed-plans)
+                        (artifact/sidecar-matches? plans sidecar)
+                        (artifact/sidecar-matches? changed-plans sidecar)])]
+        (is (= [expected changed-digests true false] observed))))
+    ;; Even a sidecar with deliberately truncated fingerprints cannot
+    ;; validate an executable plan under the same diagnostic binding.
+    (let [truncated (binding [*print-length* 0]
+                      (assoc sidecar :executable-digests
+                             (into {} (map (fn [[role plan]]
+                                             [role (#'artifact/sha-256-hex
+                                                    (pr-str (legacy-canonical plan)))])
+                                           plans))))
+          accepted? (binding [*print-length* 0]
+                      (artifact/sidecar-matches? changed-plans truncated))]
+      (is (false? accepted?)))))

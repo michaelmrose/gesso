@@ -151,9 +151,17 @@
      "Executable digest requires a Gesso Choreo ExecutablePlan."
      {:value plan}))
 
-  (sha-256-hex
-   (pr-str
-    (canonical-value plan))))
+  ;; Fix the print environment for both canonical sort keys and the final
+  ;; encoding. Diagnostic truncation must never change artifact identity.
+  (binding [*print-length* nil
+            *print-level* nil
+            *print-readably* true
+            *print-dup* false
+            *print-meta* false
+            *print-namespace-maps* true]
+    (sha-256-hex
+     (pr-str
+      (canonical-value plan)))))
 
 ;; -----------------------------------------------------------------------------
 ;; Diagnostic locations
