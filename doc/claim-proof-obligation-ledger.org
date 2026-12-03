@@ -22863,3 +22863,38 @@ five writer-isolation premises and 39 general CLM-R2 conditions remain
 open. Next: bind the selected Reservation construction to a reviewed
 in-process writer-exclusion premise and actual release applicability,
 preserving the raw-provider counterexample and explicit native duties.
+
+* v3269 — bind the open Reservation writer premise to release applicability
+
+Assign a descriptive generation reference to the exact selected policy
+registration. Reuse the existing reviewed common writer source inventory,
+review and pin the Reservation policy, original assembly, ingress inventory
+and model transaction entry points. Reobserve the original code inputs
+and derive a structural open assumption for absence of unmediated
+in-process writers across the entire selected database and acquisition
+through drain/close interval. Bind the original source, selected manifest,
+slot, generation and reviewed ingress duties. Recheck original boundary
+functions, source bytes and current owner before returning the premise.
+No handle or matching declaration conveys writer or release authority.
+
+At the existing private activation fence, derive the current requirement
+and compare the separately selected exact premise fingerprint and raw
+proposition. Reject changed fingerprints, changed propositions, retired
+owners and predecessor scopes. The exact current selection matches only
+applicability; the premise remains open and activation remains refused.
+Preserve the real raw-provider counterexample: the same generation's
+premise remains structurally applicable after the unexplained commit,
+which demonstrates why applicability is not truth. Retain the separate
+trusted diagnostic activation, retained history and fresh Reserve.
+
+Java 25.0.2, ordinary relocated dependency lane, four active processors:
+Reservation restart variants 2 / 1016, selected submission policy 2 / 114.
+Both exit 0; total 4 / 1130, zero failures or errors. Native process and
+network observations remain substituted in the provisioned fixture. No
+fresh browser, native or full-suite qualification. This is an open
+in-process premise scoped to a selected generation, not an authenticated
+trust declaration, loaded-code attestation, writer exclusion or production
+release credential. The five writer-isolation premises, all 32 O+Q packets
+and 39 general CLM-R2 conditions remain open. Next: connect the complete
+selected writer-isolation premise set to the release candidate's actual
+qualification requirements, including explicit native and lifecycle duties.

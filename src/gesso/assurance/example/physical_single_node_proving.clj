@@ -368,6 +368,11 @@
   [node slot-id token managed?]
   (boolean (selected-registration node slot-id token managed?)))
 
+(defn selected-policy-generation-ref
+  "A descriptive identity for the exact current selected registration, not authority."
+  [node slot-id token]
+  (:generation-ref (selected-registration node slot-id token true)))
+
 (defn require-selected-policy-code!
   "Reobserve the original selected publication policy's code inputs, not
    loaded bytecode or writer exclusion. No cross-generation adoption."
@@ -433,6 +438,7 @@
                           true))))))))]
      (locking selected-policies
        (.put selected-policies policy {:node node :slot-id slot-id :managed? (some? infrastructure)
+                                       :generation-ref (str (random-uuid))
                                        :in-process-code code}))
      policy)))
 
