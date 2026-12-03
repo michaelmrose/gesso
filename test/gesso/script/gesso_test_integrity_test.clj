@@ -45,6 +45,7 @@
      formal-test-file-pattern required-mixed-formal-test-namespaces
      formal-test-namespaces
      test-namespace cljs-test-namespaces jvm-test-namespaces
+     quick-test-namespace-names quick-test-namespaces run-quick-tests!
      portable-choreo-test-namespace? node-test-plan
      node-runner-name node-runner-namespace require-lines quoted-test-args
      write-node-runner! require-portable-corpus! jvm-portable-corpus!
@@ -80,7 +81,7 @@
         ;; imported from Babashka or executed as a CLI entry point.
         (doseq [name '[cljs-test-sdeps run-command-captured-with-timeout!
                        delete-tree-if-exists! cljs-main-command run-command!
-                       quick-test-namespaces]]
+                       run-repo-integrity! run-command-streaming-with-timeout!]]
           (intern isolated name (fn [& _] (throw (ex-info "Unstubbed test seam" {:name name})))))
         (doseq [form forms
                 :when (contains? exercised-definitions (declared-name form))]
@@ -375,3 +376,26 @@
             failure (stubbed {'jvm-test-namespaces (fn [] (remove #{target} available))}
                              #(rejected (fn [] (gate 'formal-test-namespaces))))]
         (is (= [target] (:missing-namespaces failure)))))))
+
+(deftest quick-gate-protects-assurance-serialization
+  (let [required '[gesso.assurance.wire-edn-test
+                   gesso.assurance.proof.operation-interface-ordering-test]
+        selected (gate 'quick-test-namespaces)
+        jobs (:jobs (gate 'shard-prepared-inventory "quick"))
+        calls (atom [])]
+    (is (every? (set selected) required))
+    (is (= (mapv str selected) (mapv #(get-in % [:unit :name]) jobs)))
+    (is (every? #(= :jvm (:gate %)) jobs))
+    (is (= (count jobs) (count (distinct (map :id jobs)))))
+    (stubbed {'run-repo-integrity! #(swap! calls conj :integrity)
+              'run-command-streaming-with-timeout!
+              (fn [command _] (swap! calls conj command))}
+             #(gate 'run-quick-tests!))
+    (is (= [:integrity (into ["clojure" "-M:test:formal"]
+                             (mapcat (fn [n] ["-n" (str n)]) selected))]
+           @calls))
+    (doseq [target required]
+      (let [available (gate 'jvm-test-namespaces)
+            failure (stubbed {'jvm-test-namespaces (fn [] (remove #{target} available))}
+                             #(rejected (fn [] (gate 'quick-test-namespaces))))]
+        (is (= [(str target)] (:missing failure)))))))

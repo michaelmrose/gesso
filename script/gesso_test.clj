@@ -354,7 +354,9 @@
    "gesso.model.tx-refinement-test"
    "gesso.live.application-preflight.semantic-audit-test"
    "gesso.live.browser.adapter-proof-test"
-   "gesso.live.optimistic.resolved-operation-test"])
+   "gesso.live.optimistic.resolved-operation-test"
+   "gesso.assurance.wire-edn-test"
+   "gesso.assurance.proof.operation-interface-ordering-test"])
 
 (defn quick-test-namespaces []
   ;; Validate against the strict authoritative JVM test corpus, not just file
