@@ -23093,3 +23093,23 @@ historical Claim recovery, mapped host, selected refinement and timeout
 jobs still require reconciliation. No new production or test changes:
 retain the existing repairs and all original requirements. All 32 O+Q
 packets, five isolation premises and 39 general conditions remain open.
+
+* v3277 — recheck physical Claim recovery and host lifecycle
+
+Continue reconciliation of the historical Ygg failures on the exact
+published v3276 tree (8783bbb7728d649757f05f4b3b3ee358a950751b).
+Use Java 25.0.2 and the ordinary independently resolved JVM classpath.
+Selected refinement: 1 test / 20 assertions, exit 0. Physical competing
+Claim recovery: 1 / 650; mapped host lifecycle: 2 / 814. Both physical
+runs produced complete runner summaries with zero failures or errors;
+the outer execution limit prevented capture of their process exit
+statuses. The combined command-transport/lifecycle invocation reached
+the lifecycle namespace without reported assertion failures, but did
+not produce final totals and is not counted as a pass. No new source
+or test changes are justified by these observations. Keep all original
+requirements and distinguish direct local summaries from native Ygg
+qualification. Of 17 historical unsuccessful jobs, 12 now have clean
+local test summaries, five with captured exit 0. The command-transport,
+worker lineage, worker recovery, installed browser and candidate
+evidence jobs remain unreconciled. All 32 O+Q packets, five isolation
+premises and 39 general CLM-R2 conditions remain open.
