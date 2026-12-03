@@ -22719,3 +22719,40 @@ five writer-isolation premises and 39 general CLM-R2 conditions remain
 open. Next: reconcile the selected Reservation writer inventory with the
 manifest, domain and maintenance envelopes at a common retained cut and
 account explicitly for remaining uncovered writer ingress.
+
+* v3265 — reconcile selected Reservation transactions at a retained cut
+
+Add a separate selected local diagnostic over the exact installed owner,
+publication selection and current policy generation. Await the submitted
+frontier, pin the ledger and historical worker reads, and require an
+unchanged submitted frontier and current installation across observation.
+Reuse the retained domain inventory, check exact reconstructed bootstrap
+and domain envelopes, and check the retained manifest establishment.
+Join issued local worker captures to domain intent identities and compare
+both captured and independently reconstructed maintenance envelopes with
+the same committed ledger entries and decoded source log. Report unique
+matched transaction IDs, unexplained committed IDs, other outcomes,
+duplicate evidence, unmatched samples and all reviewed unqualified writer
+ingress; do not infer writer exclusion from a fully explained sample.
+
+In the selected physical restart fixture, account for eight transactions:
+one manifest, one bootstrap, Reserve and Release, and four worker calls.
+Omitting or copying a capture leaves two committed transactions unexplained;
+repeating a capture marks its two transaction IDs as duplicate evidence
+and does not count them as matched. Deliberately bypass the adapter with
+a real raw-provider write to an unrelated table. Its committed ID is
+unexplained while all eight original matches remain intact. The existing
+orderly reopen and fresh successor operation still pass.
+
+Java 25.0.2, ordinary relocated dependency lane, four active processors:
+selected persistent restart 1 / 348, exit 0, zero failures or errors.
+An initial fixture-edit attempt did not apply and its old test invocation
+was terminated; only the completed modified test is counted. This is a
+quiescent same-host diagnostic under trusted provider observation, not an
+atomic multi-reader snapshot, authenticated writer history, continuous
+mediation, raw-provider exclusion or complete writer coverage. No fresh
+browser, native, other installation profiles or full-suite qualification.
+All 32 O+Q packets, five writer-isolation premises and 39 general CLM-R2
+conditions remain open. Next: bind the remaining ingress dispositions to
+actual selected enforcing boundaries and qualify raw-provider exclusion
+or explicitly refuse the corresponding release premise.

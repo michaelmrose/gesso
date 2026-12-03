@@ -13,6 +13,8 @@
             [gesso.assurance.example.reservation-transition :as transition]
             [gesso.assurance.operational-installation-inventory :as inventory]
             [gesso.assurance.operational-reservation-writer-inventory :as writers]
+            [gesso.assurance.operational-reservation-retained-cut :as cut]
+            [xtdb.api :as raw-xt]
             [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-job-observation :as observation]
@@ -537,6 +539,32 @@
                 (is (= 2 (count (intent-ids ctx))))
                 (when *selected-manifest?*
                   (check-manifest! system)
+                  (let [observe #(cut/observe! system assembly delegate slot @samples %)
+                        report (observe @captures)
+                        missing (observe (subvec @captures 1))
+                        copied (observe (assoc @captures 0 (into {} (first @captures))))
+                        duplicate (observe (conj @captures (first @captures)))]
+                    (is (= :observed (:status report)) (pr-str report))
+                    (is (= 3 (:domain-matched-count report)))
+                    (is (= 4 (:worker-matched-count report)))
+                    (is (true? (:manifest-matched? report)))
+                    (is (= 8 (count (:matched-transaction-ids report))))
+                    (is (empty? (:unexplained-committed-ids report)) (pr-str report))
+                    (is (= :not-established (:complete-writer-coverage report)))
+                    (is (contains? (:unqualified-ingress report) :raw-provider))
+                    (is (= 2 (count (:unexplained-committed-ids missing))))
+                    (is (= 1 (:invalid-capture-count copied)))
+                    (is (= (:unexplained-committed-ids missing) (:unexplained-committed-ids copied)))
+                    (is (= 2 (count (:duplicate-evidence-ids duplicate))))
+                    (is (= (:unexplained-committed-ids missing) (:unexplained-committed-ids duplicate)))
+                    (let [raw (raw-xt/execute-tx (:xtdb/connectable system)
+                                [[:put-docs :reservation_unreviewed {:xt/id "outside" :value 1}]])
+                          id (:tx-id (xtdb/tx-consistency raw))
+                          after (observe @captures)]
+                      (is (integer? id))
+                      (is (= :observed (:status after)))
+                      (is (= #{id} (:unexplained-committed-ids after)))
+                      (is (= (:matched-transaction-ids report) (:matched-transaction-ids after)))))
                   (let [node (:xtdb/connectable system)
                         descriptor (reservation/publication-descriptor)
                         ops [["ASSERT 0 = (SELECT COUNT(*) FROM gesso_publication_manifests WHERE _id = ?)" physical/outbox-source-id]
