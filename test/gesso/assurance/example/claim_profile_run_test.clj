@@ -759,3 +759,38 @@
          (is (= :pass (:shard-overall result)))
          (is (= :exits-correlated (:status result)))
          (is (= :none (:authority result))))))))
+
+(deftest inventory-wire-digest-independent-of-diagnostic-print-settings
+  (let [digest #'run/inventory-sha256
+        original {:project-root "/checkout/gesso"
+                  :runtimes {:jvm {:command ["clojure"]}}
+                  :jobs [{:id "a" :command ["clojure" "-M:test"]
+                          :unit {:controls #{:claim/a :claim/b}}}]}
+        changed (assoc-in original [:jobs 0 :command 1] "-M:other")
+        expected (digest original)
+        different (digest changed)]
+    (is (not= expected different))
+    (doseq [settings [{#'*print-length* 0}
+                      {#'*print-level* 1}
+                      {#'*print-readably* false}
+                      {#'*print-dup* true}
+                      {#'*print-meta* true}
+                      {#'*print-namespace-maps* false}]]
+      (with-bindings settings
+        (is (= expected (digest original)))
+        (is (= different (digest changed)))
+        (is (not= (digest original) (digest changed)))))
+    ;; Isolate correlation from expensive upstream run derivation.
+    (with-redefs-fn {#'run/require-run! identity
+                     #'run/expected-inventory (fn [_ _] original)}
+      (fn []
+        (let [manifest (assoc original :format :shard/jobs :version 1
+                              :inventory-sha256 expected)
+              truncated (assoc manifest :inventory-sha256
+                               (.formatHex (java.util.HexFormat/of)
+                                           (.digest (java.security.MessageDigest/getInstance "SHA-256")
+                                                    (.getBytes "{...}\n" java.nio.charset.StandardCharsets/UTF_8))))]
+          (is (= :incomplete-execution (:status (run/correlate! {} root manifest [] {}))))
+          (binding [*print-length* 0]
+            (is (= :incomplete-execution (:status (run/correlate! {} root manifest [] {}))))
+            (is (= :wrong-manifest (reason #(run/correlate! {} root truncated [] {}))))))))))

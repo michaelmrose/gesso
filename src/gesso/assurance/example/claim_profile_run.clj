@@ -240,17 +240,24 @@
   (-> (shard-config! run root) (dissoc :version) (update :jobs #(vec (sort-by :id %)))))
 
 (defn- inventory-sha256 [inventory]
-  ;; Shard canonical EDN wire digest (one trailing newline).
-  (letfn [(stable [v]
-            (cond
-              (map? v) (into (sorted-map-by #(compare (pr-str %1) (pr-str %2)))
-                             (map (fn [[k x]] [k (stable x)])) v)
-              (set? v) (into (sorted-set-by #(compare (pr-str %1) (pr-str %2))) (map stable v))
-              (vector? v) (mapv stable v)
-              :else v))]
-    (.formatHex (HexFormat/of)
-                (.digest (MessageDigest/getInstance "SHA-256")
-                         (.getBytes (str (pr-str (stable inventory)) "\n") StandardCharsets/UTF_8)))))
+  ;; Shard canonical EDN wire digest (one trailing newline). Diagnostic
+  ;; print bindings must not alter either key ordering or wire identity.
+  (binding [*print-length* nil
+            *print-level* nil
+            *print-readably* true
+            *print-dup* false
+            *print-meta* false
+            *print-namespace-maps* true]
+    (letfn [(stable [v]
+              (cond
+                (map? v) (into (sorted-map-by #(compare (pr-str %1) (pr-str %2)))
+                               (map (fn [[k x]] [k (stable x)])) v)
+                (set? v) (into (sorted-set-by #(compare (pr-str %1) (pr-str %2))) (map stable v))
+                (vector? v) (mapv stable v)
+                :else v))]
+      (.formatHex (HexFormat/of)
+                  (.digest (MessageDigest/getInstance "SHA-256")
+                           (.getBytes (str (pr-str (stable inventory)) "\n") StandardCharsets/UTF_8))))))
 
 (defn compare-managed-manifest!
   "Check the exact selected jobs against a supervisor's enumeration. The
