@@ -12,6 +12,7 @@
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.history-coverage :as audit]
             [gesso.live.outbox.http-operation :as transport]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [ring.util.codec :as codec])
@@ -25,6 +26,22 @@
   {:rows (into {} (map (fn [table] [table (set (xtdb/q-from node (str "SELECT *, _system_from, _system_to FROM " (name table) " FOR ALL SYSTEM_TIME")))])) tables)
    :schema (into #{} (filter #(contains? (set (map name tables)) (:table-name %)))
                  (xtdb/q-from node "SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'public'"))})
+
+(defn- outbox [node]
+  (set (xtdb/q-from node "SELECT * FROM gesso_live_outbox")))
+
+(defn- await-initial-cycle! [worker]
+  (let [deadline (+ (System/nanoTime) 30000000000)]
+    (loop []
+      (let [{:keys [status cycles in-cycle? cursor stop-requested?] :as state}
+            (lifecycle/status worker)]
+        (cond
+          (and (= :idle status) (pos? cycles) (not in-cycle?)
+               (nil? cursor) (not stop-requested?)) state
+          (or stop-requested? (not (#{:starting :waiting-for-activation :running :idle} status))
+              (>= (System/nanoTime) deadline))
+          (throw (ex-info "Restored worker did not complete its initial scan." state))
+          :else (do (Thread/sleep 10) (recur)))))))
 
 (defn- request [base path]
   (-> (HttpRequest/newBuilder (URI/create (str base path)))
@@ -54,9 +71,13 @@
     (is (nil? (xtdb/current-submission-policy-token node)))
     (doseq [submit [xtdb/execute-tx! xtdb/submit-tx!]]
       (is (= :invalid-adapter-connectable
-             (:reason (fixture/error-data #(submit adapter ops))))))))
+             (:reason (fixture/error-data #(submit adapter ops)))))
+      (is (= :owned-submission-retired
+             (:reason (fixture/error-data #(submit node ops))))))
+    (is (= :owned-submission-retired
+           (:reason (fixture/error-data #(xtdb/register-submission-policy! node (constantly true))))))))
 
-(defn- fail-installed-candidate! [start options before tables calls invocations]
+(defn- fail-installed-candidate! [start options before tables pending original-cut calls invocations]
   (let [captured (atom nil)
         started (atom nil)]
     (try
@@ -69,15 +90,19 @@
                                                   (let [node (:xtdb/connectable system)
                                                         worker (get system managed/handle-key)]
                                                     (reset! captured {:system system
-                                                                      :adapter (xtdb/adapter-connectable! node)})
+                                                                      :adapter (xtdb/adapter-connectable! node)
+                                                                      :token (xtdb/current-submission-policy-token node)})
                                                     (is (true? (qualify! system)))
                                                     (is (= before (snapshot node tables)))
+                                                    (is (= pending (outbox node)))
+                                                    (is (= original-cut (coverage/observe-local-processed-retained-replay-inputs! node)))
                                                     (is (= :waiting-for-activation (:status (lifecycle/status worker))))
                                                     (is (zero? (:cycles (lifecycle/status worker))))
                                                     (with-open [client (HttpClient/newHttpClient)]
                                                       (let [base (get-in system [host/listener-key :base-url])
                                                             response (.send client (.build (request base "/claim-observer"))
                                                                             (HttpResponse$BodyHandlers/ofString))]
+                                                        (is (= (:http-port options) (get-in system [host/listener-key :port])))
                                                         (is (= 503 (.statusCode response)))))
                                                     ;; Refuse after actual installation inspection.
                                                     false))))))]
@@ -100,15 +125,26 @@
   (let [old (:system running) node (:xtdb/connectable old)
         old-token (xtdb/current-submission-policy-token node)
         old-adapter (xtdb/adapter-connectable! node)
+        old-worker (get old managed/handle-key)
+        listener (get old host/listener-key)
+        original-base (:base-url listener)
+        options (assoc options :http-port (:port listener))
         tables (into #{:gesso_commands :request_assignments :gesso_transition_evidence
                        :gesso_initializations :gesso_publication_manifests} (map second) (:initializer options))
         before (snapshot node tables)
+        pending (outbox node)
+        ids (set (map :xt/id pending))
+        original-cut (coverage/observe-local-processed-retained-replay-inputs! node)
         calls @invocations
         artifact (get-in running [:installation :artifact])
         root (get-in running [:installation :initialization-root])
         bytes (Files/readAllBytes (.toPath (io/file (:artifact-path options))))
         start host/start!]
     (is (seq (:schema before)))
+    (is (seq ids))
+    (is (every? #(= :pending (:gesso.live.outbox/status %)) pending))
+    (is (= :observed (:status original-cut)))
+    (is (= 1 (:cycles (lifecycle/status old-worker))))
     (is (= (set (map name tables)) (set (map :table-name (:schema before)))))
     (boot/stop! running)
     (is (nil? (xtdb/current-submission-policy-token node)))
@@ -127,8 +163,8 @@
            (is (= :generated-artifact-content-mismatch (:error/kind err)))
            (is (zero? @starts))
            (is (= calls @invocations))))))
-    (let [{candidate :system candidate-adapter :adapter}
-          (fail-installed-candidate! start options before tables calls invocations)
+    (let [{candidate :system candidate-adapter :adapter candidate-token :token}
+          (fail-installed-candidate! start options before tables pending original-cut calls invocations)
           checks (atom 0)
           retained (atom nil)
           restored (with-redefs [host/start!
@@ -143,26 +179,60 @@
                                                        (is (not (identical? node new-node)))
                                                        (is (some? token))
                                                        (is (not (identical? old-token token)))
+                                                       (is (not (identical? candidate-token token)))
+                                                       (is (not (identical? (:xtdb/connectable candidate) new-node)))
                                                        (is (= :open (:phase (xtdb/owned-submission-policy-state new-node token))))
                                                        (is (= before (snapshot new-node tables)))
+                                                       (is (= pending (outbox new-node)))
                                                        (is (zero? (:cycles (lifecycle/status (get system managed/handle-key)))))
                                                        (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
                                                        (let [history (coverage/observe-local-processed-retained-replay-inputs! new-node)]
                                                          (is (= :observed (:status history)) (pr-str (select-keys history [:status :reason])))
+                                                         (is (= original-cut history))
                                                          (reset! retained history))
                                                        (swap! checks inc)
                                                        true))))))]
-                     (boot/start! options))
+                     (boot/start! (assoc-in options [:worker-options :worker-id] "rollback-restored")))
           new-node (get-in restored [:system :xtdb/connectable])
           base (get-in restored [:system host/listener-key :base-url])]
       (try
         (is (= 1 @checks))
+        (is (= original-base base))
+        (is (= original-base (get-in candidate [host/listener-key :base-url])))
+        (is (some? candidate-token))
+        (is (not (identical? old-token candidate-token)))
         (is (= root (get-in restored [:installation :initialization-root])))
         (is (= artifact (get-in restored [:installation :artifact])))
         (is (= (:candidate-report running) (:candidate-report restored)))
         (is (= 503 (:status ((:biff.ring/handler old) {:uri "/claim-observer"}))))
-        (check-retired! old old-adapter)
-        (check-retired! candidate candidate-adapter)
+        (let [worker (get-in restored [:system managed/handle-key])
+              done (await-initial-cycle! worker)
+              terminal (outbox new-node)
+              after (coverage/observe-local-processed-retained-replay-inputs! new-node)
+              prefix (:replay-inputs @retained)
+              history (:replay-inputs after)
+              suffix (vec (drop (count prefix) history))
+              checked (audit/audit! new-node (:admission options) 128)
+              maintenance (filterv #(contains? (set (map :tx-id suffix)) (:tx-id %)) (:steps checked))]
+          (is (= :observed (:status after)))
+          (is (= prefix (vec (take (count prefix) history))))
+          (is (= (* 2 (count ids)) (count suffix) (count maintenance)))
+          (is (= :observed-interval-checked (:status checked)))
+          (is (= (mapv :tx-id suffix) (mapv :tx-id maintenance)))
+          (is (every? #(and (= :verified-infrastructure-transition (:classification %))
+                            (= :matched (:worker-envelope %)) (true? (:committed? %))) maintenance))
+          (is (= ids (set (map :intent-id maintenance))))
+          (is (= (vec (mapcat (constantly [:lease-acquisition :dispatch-acknowledgment]) ids))
+                 (mapv :maintenance maintenance)))
+          (is (every? #(apply = (map :intent-id %)) (partition 2 maintenance)))
+          (is (= (count ids) (:total-dispatch-accepted done)))
+          (is (= ids (set (map :xt/id terminal))))
+          (is (every? #(= :dispatch-accepted (:gesso.live.outbox/status %)) terminal))
+          ;; Exercise both retired writer paths after the restored generation
+          ;; has actually processed the retained work, not only before restart.
+          (check-retired! old old-adapter)
+          (check-retired! candidate candidate-adapter)
+          (is (= after (coverage/observe-local-processed-retained-replay-inputs! new-node))))
         (is (zero? (:cycles (lifecycle/status (get candidate managed/handle-key)))))
         (is (= before (snapshot new-node tables)))
         (with-open [client (HttpClient/newHttpClient)]

@@ -22229,3 +22229,37 @@ by this experiment. No browser, native or full-suite qualification and no
 O/C/P01 discharge. 32 O+Q packets, five writer-isolation premises and 39
 general CLM-R2 conditions remain open. Next: retained-state rollback at
 v3249.
+
+* v3249 — recover retained Claim work through a failed candidate
+
+Strengthen the existing v3049/v3127 retained-store rollback regression
+rather than introducing another host or recovery mechanism. Capture a
+committed Claim with a cancelled HTTP response, the original processed
+retained transaction cut and nonempty pending durable outbox. Retire the
+original owner. Refuse a corrupt artifact before acquisition, then refuse
+an installed candidate after its actual installation checks but before
+HTTP or worker activation. Both the failed candidate and restored owner
+bind the original HTTP origin. Compare the unchanged protected temporal
+rows, schema, pending outbox rows and complete retained cut before
+activation; distinguish all three writer tokens. After requalification,
+require the restored worker to complete its scan, retain the original log
+prefix and append exactly one classified lease/acknowledgment pair for
+each original intent, with matched worker envelopes and committed steps.
+Both retired owners refuse adapter and managed raw-connectable submissions
+and policy re-registration; the restored retained cut remains unchanged.
+Recover the original command at the restored origin without reexecution,
+with exactly one correlated journal transaction and assignment.
+
+Java 25.0.2, Pacific TZ, recovered ordinary :dev:test dependency bundle.
+Focused physical rollback: 1 test / 248 assertions; adjacent retirement
+handoff and incompatible-generation HTTP tests: 2 / 279. Total 3 / 527,
+zero failures/errors, both completed invocations exit 0. An earlier
+invocation hit the execution limit without a result and is not counted.
+Only test and ledger changes. The ordinary JVM lane uses opaque recorded
+artifact bytes, not a fresh advanced build or Chromium execution. This is
+selected same-build rollback with a controlled failed candidate, not an
+independently built historical release, arbitrary process crash, schema
+migration or general P08 proof. No native or full-suite qualification.
+No O/C/P08 discharge: 32 O+Q packets, five writer-isolation premises and
+39 general CLM-R2 conditions remain open. Next: operating-envelope
+measurement at v3250.
