@@ -10,6 +10,7 @@
             [gesso.assurance.operational-installation-inventory :as installation]
             [gesso.http :as http]
             [gesso.live.application-preflight :as application]
+            [gesso.live.application-preflight.rendered-surface :as rendered-surface]
             [gesso.live.acquisition-preflight :as acquisition]
             [gesso.live.application-authoring :as authoring]
             [gesso.live.browser.build :as build]
@@ -181,7 +182,7 @@
 (defn- require-page-surface!
   "Enforce the original selected page floor on the exact rendered Hiccup.
    This is not a browser DOM or recovery transport observation."
-  [{:keys [target-id page-surface]} body recovery-csrf]
+  [{:keys [target-id page-surface fragment-route stream-route scope]} body recovery-csrf acquisition-policy]
   (let [{:keys [recovery-notice recovery-control scripts]} page-surface
         elements (page-elements body)
         by-id (fn [id] (filterv #(= id (get-in % [:attrs :id])) elements))
@@ -198,6 +199,17 @@
                                    {:error/type ::invalid-boot :reason :page-surface-mismatch
                                     :requirement requirement}))))]
     (check! (= 1 (count (by-id target-id))) :fragment-target)
+    (let [owners (filterv #(contains? (:attrs %) :data-gesso-live-fragment) elements)
+          attrs (:attrs (first owners))]
+      (check! (and (= 1 (count owners))
+                   (= target-id (:data-gesso-live-fragment attrs))) :reader-owner)
+      (check! (and (= (str fragment-route "?scope=" scope) (:hx-get attrs))
+                   (= (str stream-route "?scope=" scope) (:sse-connect attrs))) :reader-routes)
+      (check! (= (name acquisition-policy) (:data-gesso-live-acquisition-policy attrs)) :reader-policy)
+      ;; Reuse the generic owner, target, listener and Refresh checks. Do not
+      ;; propagate scanner diagnostics containing application-rendered values.
+      (check! (empty? (:errors (rendered-surface/scan-rendered-surfaces {:claim/page body})))
+              :reader-structure))
     (check! (and (= 1 (count notices))
                  (matches? recovery-notice (first notices))
                  (= :body (:tag (peek (:ancestors (first notices)))))
@@ -232,17 +244,18 @@
           (if (true? (may-read? ctx))
             (let [observed (assoc (read-view! ctx may-claim? csrf-for) :id target-id)
                   node (render-fragment source capabilities observed)
+                  acquisition-policy (get acquisition-policies
+                                          (if (true? (may-claim? ctx)) :claim-capable :read-only))
                   panel (live/model-fragment-panel compiled fragment scope
                           {:fragment-url (str fragment-route "?scope=" scope)
                            :stream-url (str stream-route "?scope=" scope)
                            :event "live-update"
                            :client-continuity view/reader-continuity
-                           :acquisition-policy (get acquisition-policies
-                                                    (if (true? (may-claim? ctx)) :claim-capable :read-only))})]
+                           :acquisition-policy acquisition-policy})]
               (let [recovery-csrf (when (true? (may-claim? ctx))
                                     (let [token (csrf-for ctx)] (when (seq token) token)))
                     body (page-node panel node recovery-csrf)]
-                (assoc-in (http/html-response (require-page-surface! reader body recovery-csrf))
+                (assoc-in (http/html-response (require-page-surface! reader body recovery-csrf acquisition-policy))
                           [:headers "cache-control"] "no-store")))
             {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})
           :else {:status 404 :headers {"content-type" "text/plain"} :body "Not found"})))))

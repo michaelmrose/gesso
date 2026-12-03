@@ -23308,3 +23308,25 @@ selected declared route correspondence, not physical HTTP/SSE delivery
 or recovery transport execution. All 32 O+Q packets, five isolation
 premises and 39 general CLM-R2 conditions remain open. Next: inspect
 actual recovery transport and installed reader correspondence.
+
+* v3307 — enforce the rendered Claim reader binding
+
+The selected original reader routes were checked at preparation, but the
+actual page could still supply a foreign fragment URL, foreign SSE scope,
+missing scope, wrong acquisition policy, missing owner or wrong target.
+At the existing request-time page gate, require the selected owner and
+original scoped GET/SSE URLs and the role-selected acquisition policy.
+Reuse the generic rendered-surface scanner for structural correspondence;
+retain typed refusals without exposing rendered data or recovery tokens.
+The selected policy is computed once for construction and comparison.
+
+Java 25.0.2 ordinary JVM lane: six adverse page mutations reproduced
+18 assertion failures before repair (1 test / 62 assertions). Final page,
+reader routes, static assets, requirements, profile selection and original
+source inventory suites passed 15 tests / 443 assertions, zero failures
+or errors, exit 0. These use the actual prepared shell with substituted
+read projection, not physical XTDB, HTTP or browser execution. No original
+source identity or qualification denominator changes. Recovery transport
+and physical installed-reader correspondence still require evidence.
+All 32 O+Q packets, five isolation premises and 39 general CLM-R2
+conditions remain open. No fresh native qualification is claimed.

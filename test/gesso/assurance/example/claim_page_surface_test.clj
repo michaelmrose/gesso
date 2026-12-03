@@ -10,6 +10,12 @@
                    (if (and (vector? node) (= id (:id (second node))))
                      (f node) node)) body))
 
+(defn- edit-reader [body f]
+  (walk/postwalk (fn [node]
+                   (if (and (vector? node)
+                            (= "request-list-l1" (:data-gesso-live-fragment (second node))))
+                     (f node) node)) body))
+
 (deftest original-page-surface-is-enforced-before-rendering
   (let [calls (atom 0)
         inputs {:executor (fn [& _] (throw (AssertionError. "Unexpected command")))
@@ -26,6 +32,12 @@
         notice-id "claim-recovery-status"
         target-id "request-list-l1"
         cases [[(fn [body] (edit-id body target-id (constantly nil))) :fragment-target]
+               [(fn [body] (edit-reader body #(assoc-in % [1 :hx-get] "/fragments/foreign?scope=l1"))) :reader-routes]
+               [(fn [body] (edit-reader body #(assoc-in % [1 :sse-connect] "/streams/request-list?scope=l2"))) :reader-routes]
+               [(fn [body] (edit-reader body #(assoc-in % [1 :hx-get] "/fragments/request-list"))) :reader-routes]
+               [(fn [body] (edit-reader body #(assoc-in % [1 :data-gesso-live-acquisition-policy] "explicit-refresh"))) :reader-policy]
+               [(fn [body] (edit-reader body #(update % 1 dissoc :data-gesso-live-fragment))) :reader-owner]
+               [(fn [body] (edit-reader body #(assoc-in % [1 :hx-target] "#foreign"))) :reader-structure]
                [(fn [body] (edit-id body notice-id (constantly nil))) :recovery-notice]
                [(fn [body] (edit-id body notice-id #(assoc-in % [1 :hidden] false))) :recovery-notice]
                [(fn [body] (edit-id body recovery-id (constantly nil))) :recovery-control]
@@ -44,6 +56,8 @@
       (fn []
         (let [good (page :helper) read-only (page :reader) no-token (page :helper {:no-token? true})]
           (is (= 200 (:status good) (:status read-only) (:status no-token)))
+          (is (re-find #"data-gesso-live-acquisition-policy=\"automatic\"" (:body good)))
+          (is (re-find #"data-gesso-live-acquisition-policy=\"explicit-refresh\"" (:body read-only)))
           (is (re-find #"id=\"claim-recover\"" (:body good)))
           (is (not (re-find #"id=\"claim-recover\"" (:body read-only))))
           (is (not (re-find #"id=\"claim-recover\"" (:body no-token))))
