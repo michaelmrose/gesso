@@ -354,3 +354,29 @@
     (is (not (re-find #"SECRET_TARGET_ID_1518|v1494-created|preserved"
                       (pr-str report))))
     (is (= report (footprint/redacted-summary src report)))))
+
+(deftest footprint-source-binding-independent-of-diagnostic-print-settings
+  (let [original (source "original-target")
+        changed (source "different-target")
+        report (inspection original)
+        changed-report (inspection changed)]
+    (is (not= (:process-local-source-binding report)
+              (:process-local-source-binding changed-report)))
+    (is (= (dissoc report :process-local-source-binding)
+           (dissoc changed-report :process-local-source-binding)))
+    (doseq [settings [{#'*print-length* 0}
+                      {#'*print-level* 1}
+                      {#'*print-readably* false}
+                      {#'*print-dup* true}
+                      {#'*print-meta* true}
+                      {#'*print-namespace-maps* false}]]
+      (with-bindings settings
+        (is (= report (inspection original)))
+        (is (= changed-report (inspection changed)))
+        (expect-rejection :stale-or-forged-footprint-report
+                          #(footprint/require-current-footprint! changed report))))
+    ;; A report generated under truncation must not validate another source.
+    (binding [*print-length* 0]
+      (let [truncated (inspection original)]
+        (expect-rejection :stale-or-forged-footprint-report
+                          #(footprint/require-current-footprint! changed truncated))))))

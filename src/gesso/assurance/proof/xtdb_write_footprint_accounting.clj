@@ -51,8 +51,15 @@
   (let [mac (Mac/getInstance "HmacSHA256")
         key (SecretKeySpec. process-fingerprint-key "HmacSHA256")]
     (.init mac key)
-    (.encodeToString (.withoutPadding (Base64/getUrlEncoder))
-                     (.doFinal mac (.getBytes (pr-str source) "UTF-8")))))
+    ;; A diagnostic print binding must not erase the source being bound.
+    (binding [*print-length* nil
+              *print-level* nil
+              *print-readably* true
+              *print-dup* false
+              *print-meta* false
+              *print-namespace-maps* true]
+      (.encodeToString (.withoutPadding (Base64/getUrlEncoder))
+                       (.doFinal mac (.getBytes (pr-str source) "UTF-8"))))))
 
 (defn- reject! [reason at]
   (throw (ex-info "Unsupported declared XTDB write-footprint accounting."
