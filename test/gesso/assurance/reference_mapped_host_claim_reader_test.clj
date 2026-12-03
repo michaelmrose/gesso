@@ -3,7 +3,8 @@
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]))
 
 (deftest source-owned-claim-reader-receives-advisory
-  (binding [recovery/*source-owned-claim-advisory* true]
+  (binding [recovery/*source-owned-claim-advisory* true
+            recovery/*source-owned-claim-reader-scope-controls* true]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest source-owned-claim-reader-explicit-refresh

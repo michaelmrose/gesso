@@ -949,6 +949,7 @@
 (def ^:dynamic *source-owned-claim-compatible-generation* false)
 (def ^:dynamic *source-owned-claim-retirement* false)
 (def ^:dynamic *source-owned-claim-advisory* false)
+(def ^:dynamic *source-owned-claim-reader-scope-controls* false)
 (def ^:dynamic *source-owned-claim-acquisition-observer* nil)
 (def ^:dynamic *command-control-facts* nil)
 (def ^:dynamic *restart-control-facts* nil)
@@ -1306,6 +1307,54 @@
 
 (defn- reader-interest [source]
   (select-keys (live-source/stats source) [:subscription-count :active-consumer-count :indexed-scope-count]))
+
+(defn- check-installed-reader-scope! [client request get! reader system]
+  (let [source (:source (:gesso.live/system system))
+        fragment-path (second (re-find #"hx-get=\"([^\"]+)\"" (.body reader)))
+        stream-path (second (re-find #"sse-connect=\"([^\"]+)\"" (.body reader)))
+        original frontier/q-with-basis!
+        calls (atom [])
+        reads (atom [])
+        interest (reader-interest source)
+        path-only (fn [path] (first (str/split path #"\?" 2)))]
+    (is (= "/fragments/request-list?scope=l1" fragment-path))
+    (is (= "/streams/request-list?scope=l1" stream-path))
+    (is (every? zero? (vals interest)))
+    (with-redefs [frontier/q-with-basis!
+                  (fn [ctx query]
+                    (let [selected? (#{(path-only fragment-path) (path-only stream-path)} (:uri ctx))]
+                      (when selected? (swap! calls conj (:uri ctx)))
+                      (let [result (original ctx query)]
+                        (when selected? (swap! reads conj result))
+                        result)))]
+      (doseq [suffix ["" "?scope=l2" "?scope=" "?scope=l1&scope=l2"
+                      "?scope=l1&scope=l1" "?scope=%6c1"]]
+        (let [fragment (get! (str (path-only fragment-path) suffix) "reader")
+              stream (.send client (.build (request (str (path-only stream-path) suffix) "reader"))
+                            (HttpResponse$BodyHandlers/ofInputStream))]
+          (with-open [input (.body stream)]
+            (is (= 400 (.statusCode fragment)) suffix)
+            (is (= "Fragment request not admitted." (.body fragment)) suffix)
+            (is (= 403 (.statusCode stream)) suffix)
+            (is (= interest (reader-interest source)) suffix))))
+      (is (= 403 (.statusCode (get! fragment-path "other"))))
+      (let [denied (.send client (.build (request stream-path "other"))
+                          (HttpResponse$BodyHandlers/ofInputStream))]
+        (with-open [input (.body denied)]
+          (is (= 403 (.statusCode denied)))))
+      (is (empty? @calls))
+      (is (empty? @reads))
+      (is (= interest (reader-interest source)))
+      (let [valid (get! fragment-path "reader")
+            observed (xml/parse (ByteArrayInputStream. (.getBytes (.body valid) StandardCharsets/UTF_8)))]
+        (is (= 200 (.statusCode valid)))
+        (is (= "no-store" (.orElse (.firstValue (.headers valid) "cache-control") "")))
+        (is (= (reader-observation/expected-fragment "request-list-l1" "open" "unassigned") observed))
+        (is (= [(path-only fragment-path)] @calls))
+        (is (= 1 (count @reads)))
+        (is (= [{:status :open}] (:rows (first @reads))))
+        (is (some? (:basis (first @reads))))
+        (is (= interest (reader-interest source)))))))
 
 (defn- await-reader-retirement! [source]
   (let [deadline (+ (System/nanoTime) 10000000000)]
@@ -1794,6 +1843,8 @@
             (is (= 200 (.statusCode helper-fragment) (.statusCode reader-fragment)))
             (is (.contains (.body helper-fragment) "id=\"claim-request\""))
             (is (not (.contains (.body reader-fragment) "id=\"claim-request\""))))
+          (when *source-owned-claim-reader-scope-controls*
+            (check-installed-reader-scope! client request get! reader system))
           (when *source-owned-claim-browser-observer*
             (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)]
               (is (= :observed (:status sample)))

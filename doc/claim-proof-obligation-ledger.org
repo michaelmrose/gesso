@@ -23370,3 +23370,26 @@ No provider, listener or deployment policy callback was required by the
 new preparation test. No native qualification or original packet closure
 is claimed. All 32 O+Q packets, five writer premises and 39 general CLM-R2
 conditions remain open. Continue actual installed reader correspondence.
+
+* v3310 — observe installed Claim reader scope refusal
+
+Extend the selected existing physical advisory test rather than add a
+second host startup job. Follow the rendered fragment and stream URLs over
+actual JDK HTTP. For absent, foreign, empty, conflicting, repeated and
+percent-encoded scope selections, require fragment 400 and SSE 403.
+Also refuse the unauthorized principal at the original scope. Instrument
+the real projection invocation and result without substituting its query;
+require no projection call and unchanged Live interest counts. The valid
+reader returns the independently expected open/unassigned fragment with
+no-store, exactly one real projection and its actual completed XTDB basis.
+The original positive Claim and advisory path remains exercised.
+
+Java 25.0.2: final selected physical test passed 192 assertions, zero
+failures or errors, exit 0. Two preliminary invocations reported 184
+passing assertions but the outer tool timed out; the final invocation
+recorded the process exit separately and strengthened the read observer.
+No production source change was necessary. This is selected installed
+HTTP/XTDB evidence, with fixture session policy and recorded opaque JVM
+artifact, not actual browser adoption or native release qualification.
+All 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
+remain open. Continue physical reader and recovery correspondence.
