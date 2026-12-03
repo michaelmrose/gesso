@@ -2,6 +2,7 @@
   "Source-owned Claim assembly and canonical Biff startup. Trusted deployment
    inputs still own physical model execution and access policy."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.claim-choreo :as choreo]
@@ -56,11 +57,17 @@
                               ["SELECT r.status, a.helper FROM requests r LEFT JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ?" "r1"])]
     {:basis basis :row (first rows)}))
 
-(defn- read-view! [ctx may-claim? csrf-for]
+(defn- read-view! [ctx may-claim? csrf-for & [page?]]
   (let [{:keys [row] :as projection} (projection! ctx)
-        eligible? (and (= :open (:status row)) (true? (may-claim? ctx)))]
-    (assoc projection :may-claim? eligible? :open? (= :open (:status row))
-           :csrf (when eligible? (csrf-for ctx))
+        open? (= :open (:status row))
+        ;; One presentation observation per read. A full page can offer
+        ;; recovery even when the request is no longer open. Submission and
+        ;; recovery authorization remain independent at the POST boundary.
+        claim-capable? (and (or open? page?) (true? (may-claim? ctx)))
+        token (when claim-capable? (csrf-for ctx))]
+    (assoc projection :may-claim? (and open? claim-capable?) :open? open?
+           :claim-capable? claim-capable?
+           :csrf (when (and (string? token) (not (str/blank? token))) token)
            :anti-forgery-token (ui/anti-forgery-token ctx))))
 
 (defn- render-fragment [source capabilities {:keys [id row anti-forgery-token] :as observed}]
@@ -255,18 +262,17 @@
           {:status 200 :headers {"content-type" "text/javascript; charset=utf-8" "cache-control" "no-store"} :body (get assets uri)}
           (and (= :get (:request-method ctx)) (= page uri))
           (if (true? (may-read? ctx))
-            (let [observed (assoc (read-view! ctx may-claim? csrf-for) :id target-id)
+            (let [observed (assoc (read-view! ctx may-claim? csrf-for true) :id target-id)
                   node (render-fragment source capabilities observed)
                   acquisition-policy (get acquisition-policies
-                                          (if (true? (may-claim? ctx)) :claim-capable :read-only))
+                                          (if (:claim-capable? observed) :claim-capable :read-only))
                   panel (live/model-fragment-panel compiled fragment scope
                           {:fragment-url (str fragment-route "?scope=" scope)
                            :stream-url (str stream-route "?scope=" scope)
                            :event "live-update"
                            :client-continuity view/reader-continuity
                            :acquisition-policy acquisition-policy})]
-              (let [recovery-csrf (when (true? (may-claim? ctx))
-                                    (let [token (csrf-for ctx)] (when (seq token) token)))
+              (let [recovery-csrf (:csrf observed)
                     body (page-node panel node recovery-csrf)]
                 (assoc-in (http/html-response (require-page-surface! reader body recovery-csrf acquisition-policy))
                           [:headers "cache-control"] "no-store")))

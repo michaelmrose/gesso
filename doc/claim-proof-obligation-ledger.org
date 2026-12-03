@@ -23436,3 +23436,24 @@ qualification is claimed.
 All 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
 remain open. Reconcile the remaining original source duties without
 substituting these selected observations for the required native run.
+
+* v3313 — share the Claim page presentation observation
+
+A single page could ask the deployment Claim policy three times and
+obtain two credentials. Changing callback results could disagree about
+Claim eligibility, acquisition policy and recovery controls. Use one
+request-local role observation and one nonblank string credential for
+all three, preserving recovery on a claimed row and the existing
+fragment path. An unauthorized read invokes neither callback nor the
+projection. This is presentation consistency, not durable authorization;
+all POST admission and recovery checks remain independent.
+
+Java 25.0.2: the added page test reproduced 21 failures in the two-test
+102-assertion baseline. The final six namespaces (page, reader routes,
+view, requirements, static assets and profile selection) passed 14 tests
+/ 421 assertions, zero failures or errors, exit 0. The selected physical
+same-owner recovery also reported 196 passing assertions, but its outer
+invocation timed out without a recorded process exit. No browser or
+native release qualification or original obligation closure is claimed.
+All 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
+remain open. Retain the native qualification prerequisite.

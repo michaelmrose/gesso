@@ -79,3 +79,59 @@
           (is (re-find #"id=\"claim-request\"" (:body open)))
           (is (re-find #"id=\"claim-recover\"" (:body open))))
         (is (= 200 (:status (page :helper))))))))
+
+(deftest page-uses-one-role-and-credential-observation
+  (let [roles (atom []) tokens (atom 0) reads (atom 0)
+        inputs {:executor (fn [& _] (throw (AssertionError. "Unexpected command")))
+                :principal-fn (constantly fixture/trusted-principal)
+                :may-read? #(not (:denied? %))
+                :may-claim? (fn [_] (let [role (first @roles)] (swap! roles subvec 1) role))
+                :csrf-for (fn [ctx] (let [n (swap! tokens inc)]
+                                      (get ctx :token (str "page-token-" n))))}
+        prepared (boot/prepare-backbone! inputs)
+        shell (#'boot/shell prepared (:may-read? inputs) (:may-claim? inputs)
+                             (:csrf-for inputs) (.getBytes "runtime" StandardCharsets/UTF_8))
+        page (fn [decisions & [extra]]
+               (reset! roles decisions)
+               (reset! tokens 0)
+               (reset! reads 0)
+               (shell (merge {:request-method :get :uri "/claim-observer"} extra)))]
+    (with-redefs-fn {#'boot/projection! (fn [ctx] (swap! reads inc)
+                                        {:row {:status (get ctx :status :open)}
+                                         :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}})}
+      (fn []
+        (let [response (page [true false false]) body (:body response)]
+          (is (= 200 (:status response)))
+          (is (= [false false] @roles))
+          (is (= 1 @tokens @reads))
+          (is (re-find #"data-gesso-live-acquisition-policy=\"automatic\"" body))
+          (is (re-find #"id=\"claim-request\"" body))
+          (is (re-find #"data-csrf=\"page-token-1\"" body))
+          (is (= 2 (count (re-seq #"page-token-1" body)))))
+        (let [response (page [false true true]) body (:body response)]
+          (is (= 200 (:status response)))
+          (is (= [true true] @roles))
+          (is (zero? @tokens))
+          (is (= 1 @reads))
+          (is (re-find #"data-gesso-live-acquisition-policy=\"explicit-refresh\"" body))
+          (is (not (re-find #"id=\"claim-(request|recover)\"|page-token-" body))))
+        (let [response (page [true false false] {:status :claimed}) body (:body response)]
+          (is (= 200 (:status response)))
+          (is (= [false false] @roles))
+          (is (= 1 @tokens @reads))
+          (is (not (re-find #"id=\"claim-request\"" body)))
+          (is (re-find #"data-csrf=\"page-token-1\"" body)))
+        (let [response (page [true true true]) body (:body response)]
+          (is (= 200 (:status response)))
+          (is (= 1 @tokens))
+          (is (= 2 (count (re-seq #"page-token-1" body)))))
+        (doseq [token [nil "" " \t" 42 ["bad"]]]
+          (let [response (try (page [true true true] {:token token})
+                              (catch Exception _ {:status :threw :body ""}))]
+            (is (= 200 (:status response)))
+            (is (= 1 @tokens @reads))
+            (is (not (re-find #"id=\"claim-(request|recover)\"" (:body response))))))
+        (is (= 403 (:status (page [true false false] {:denied? true}))))
+        (is (= [true false false] @roles))
+        (is (zero? @tokens))
+        (is (zero? @reads))))))
