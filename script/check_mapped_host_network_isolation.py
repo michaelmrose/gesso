@@ -9,9 +9,11 @@ with setpriv for the distinct-UID custody probe.
 """
 from contextlib import contextmanager
 import http.client
+import hashlib
 import os
 import pathlib
 import signal
+import shutil
 import socket
 import stat
 import subprocess
@@ -176,7 +178,7 @@ def run_generation(launch, root, mode, identity):
         actual_output = alternate_output if mode in ("wrong-output", "launcher-wrong-output") else selected_output
         # Only the independent provider-negative controls bypass the trusted
         # pre-exec guard. Normal selected generations must pass both boundaries.
-        guarded = mode in ("fresh", "retained", "incompatible",
+        guarded = mode in ("fresh", "retained", "incompatible", "replaced-directory",
                            "launcher-inherited-read-file", "launcher-wrong-output")
         null_info = os.stat("/dev/null")
         output_info = os.fstat(selected_output.fileno())
@@ -298,7 +300,7 @@ def run_generation(launch, root, mode, identity):
                     raise RuntimeError("Protected file changed")
                 print(f"PASS: {mode} refused before JVM execution: {reason}", flush=True)
                 return None
-            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-read-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output", "incompatible"):
+            if mode in ("unconfined", "wrong-namespace", "extra-interface", "down-loopback", "inherited-socket", "inherited-file", "inherited-read-file", "inherited-pipe", "inherited-device", "inherited-directory", "wrong-output", "incompatible", "replaced-directory"):
                 expected = {"unconfined": "local-custody-confinement-mismatch",
                             "wrong-namespace": "local-custody-network-namespace-mismatch",
                             "extra-interface": "local-custody-network-topology-mismatch",
@@ -310,7 +312,8 @@ def run_generation(launch, root, mode, identity):
                             "inherited-device": "local-custody-extra-special-handle",
                             "inherited-directory": "local-custody-extra-directory-handle",
                             "wrong-output": "local-custody-standard-io-mismatch",
-                            "incompatible": "initialization-evidence-mismatch"}[mode]
+                            "incompatible": "initialization-evidence-mismatch",
+                            "replaced-directory": "local-custody-directory-identity-mismatch"}[mode]
                 if child.wait(timeout=90) != 0:
                     raise RuntimeError(f"{mode} startup probe failed")
                 if ((root / "refused").read_text() != expected
@@ -415,6 +418,56 @@ def directory_identity(root):
     return identities
 
 
+def closed_inventory(directory):
+    """Observe the closed fixture, not an authenticated backup manifest."""
+    result = {}
+    for path in [directory, *sorted(directory.rglob("*"))]:
+        info = path.lstat()
+        kind = stat.S_IFMT(info.st_mode)
+        if kind not in (stat.S_IFDIR, stat.S_IFREG):
+            raise RuntimeError(f"Unsupported closed-store entry: {path}")
+        content = None
+        if kind == stat.S_IFREG:
+            with path.open("rb") as stream:
+                content = hashlib.file_digest(stream, "sha256").hexdigest()
+        result[str(path.relative_to(directory))] = (
+            info.st_uid, info.st_gid, info.st_mode, content)
+    return result
+
+
+def refuse_replacement(launch, root, identity, role):
+    # Only after the owner and relay have stopped. Preserve the original
+    # directory itself, not merely its bytes; never re-provision its identity.
+    path = root / role
+    saved = root / (role + ".original")
+    if role not in ("log", "storage") or saved.exists():
+        raise RuntimeError("Invalid replacement experiment")
+    original = closed_inventory(path)
+    other = root / ("storage" if role == "log" else "log")
+    other_before = closed_inventory(other)
+    path.rename(saved)
+    try:
+        subprocess.run([*SERVICE_COMMAND, "cp", "-a", "--", str(saved), str(path)],
+                       check=True, timeout=30)
+        observed = directory_identity(root)
+        index = 1 if role == "log" else 2
+        if (observed[index] == identity[index]
+                or any(a != b for n, (a, b) in enumerate(zip(observed, identity)) if n != index)
+                or original != closed_inventory(path)):
+            raise RuntimeError("Replacement is not a content-matched distinct directory")
+        run_generation(launch, root, "replaced-directory", identity)
+        if (observed != directory_identity(root) or original != closed_inventory(path)
+                or original != closed_inventory(saved) or other_before != closed_inventory(other)):
+            raise RuntimeError("Refused startup modified the closed store")
+    finally:
+        if path.exists():
+            shutil.rmtree(path)
+        saved.rename(path)
+    if identity != directory_identity(root) or original != closed_inventory(path):
+        raise RuntimeError("Original directory custody was not restored")
+    print(f"PASS: copied {role} refused, original directory restored unchanged", flush=True)
+
+
 def run(command):
     if not command:
         raise ValueError("Supply the mapped-host JVM command")
@@ -444,6 +497,8 @@ def run(command):
         run_generation(launch, root, "incompatible", identity)
         if identity != directory_identity(root):
             raise RuntimeError("Incompatible generation replaced database directories")
+        for role in ("log", "storage"):
+            refuse_replacement(launch, root, identity, role)
         second = run_generation(launch, root, "retained", identity)
         if first != second or identity != directory_identity(root):
             raise RuntimeError("Retained generation changed initialization root or custody")

@@ -59,6 +59,28 @@ requires all four. Keep the five related general writer-mediation condition
 IDs linked but not entailed. Provider atomicity, each physical step's
 schema correspondence and complete temporal history are independent duties.
 
+## Retained-store recovery boundary
+
+The selected local deployment supports reopening the original provisioned
+log and storage pair after a drained, closed generation. Do not adopt a
+replacement at the original path, even if its files, owners and modes
+match. Retain the original root/log/storage identities from trusted
+provisioning outside the provider data. The native harness tests log and
+storage replacement separately under that original declaration, requires
+refusal before acquisition or initialization, checks the closed file
+inventories for changes, returns the original directories to their paths,
+and then reopens and compares the retained initialization and history.
+
+This is an original-store recovery experiment, not a backup-copy restore
+facility. Restoration of a backup into newly provisioned directories
+requires a distinct storage incarnation, explicit controller authorization
+and qualified preservation of the required historical prefix. Never
+rewrite the expected directory identities merely to pass the old gate.
+No arbitrary copied-store promotion, rollback recovery, continuous mount
+custody or authenticated historical-lineage claim follows from the native
+experiment. Trusted controller custody and exclusion of out-of-band writers
+remain explicit premises.
+
 ## Qualification procedure
 
 1. Freeze the actual release subject, exact alias resolution and installed
@@ -69,7 +91,8 @@ schema correspondence and complete temporal history are independent duties.
 2. Run the complete `script/check_mapped_host_network_isolation.py` with
    direct canonical Java 25, explicit classpath and the selected main.
    Retain all thirteen pre-acquisition/pre-exec adverse modes, fresh and
-   retained positives, and incompatible retained initializer refusal.
+   retained positives, incompatible retained initializer refusal, and both
+   copied-directory refusal controls followed by original-store reopening.
    Provider-negative modes intentionally bypass the trusted pre-exec guard
    and use an acquisition tripwire; distinguish those from actual acquired
    positive hosts. Preserve the full log, exit status and source identity.

@@ -21921,3 +21921,43 @@ candidate tree c33b3575ac8c2c5a485d6483e320fc4d34da93a5 before ledger addition.
 No P08/O/C discharge or authenticated deployment claim. 32 O+Q packets,
 five writer-isolation premises and 39 general CLM-R2 conditions remain open.
 Next: storage and log custody at v3240.
+
+* v3240 — qualify independent local log and storage replacement refusal
+
+Extend the existing native mapped-host isolation matrix rather than add
+another production custody gate. After the fresh owner and relay retire,
+retain the trusted provisioned directory identity declaration. For each
+of log and storage independently, move the original closed directory
+aside and copy it at the exact former path under the service UID. Check
+that only the selected directory identity differs and that the closed
+file inventories (relative paths, ownership, modes and regular-file
+SHA-256) match. Launch through the selected pre-exec guard and require
+the existing actual startup gate to refuse the original declaration
+before provider acquisition or initialization. Check that the copied,
+saved and companion directories have unchanged inventories. Return the
+original directory to its path, require the original identities and
+contents, and reopen with the same initialization root and history.
+
+Document the selected retained-store recovery boundary in
+operational-local-deployment-v3199.md. Returning the original directory
+is not backup-copy promotion or proof of historical lineage. An authorized
+restore to newly provisioned directories requires a distinct incarnation,
+controller authorization and qualified prefix preservation. Stable mounts,
+privileged operations, continuous custody and backup/restore authority
+remain explicit open duties; no production gate change was necessary.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath:
+reference-storage-identity-test and reference-writer-classification-test
+passed 11 tests / 343 assertions, zero failures/errors, exit 0. Python
+syntax check passed. Selected native sequence using the actual integration
+classpath: fresh, copied log refusal, copied storage refusal, retained
+reopen, exit 0. Both negative starts used original identity declarations
+and provider-acquisition tripwires; both positive hosts used actual Linux
+confinement, HTTP and XTDB with unchanged retained root/history. An initial
+harness invocation imported the old module before edits were applied and
+failed at the absent helper; reran the complete selected sequence against
+the candidate. The full native adverse-mode matrix, Ygg and browser lanes
+were not rerun. Candidate tree 21bfb44c4ab7cf0779b75d66a99fd7612e14dfd0
+before ledger addition. No P08/O/C discharge. 32 O+Q packets, five
+writer-isolation premises and 39 general CLM-R2 conditions remain open.
+Next: isolation through retirement at v3241.
