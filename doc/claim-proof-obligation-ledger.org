@@ -22442,3 +22442,32 @@ premises and 39 general CLM-R2 conditions remain open. Pull forward the
 independent Reservation callback/writer source duty from v3277–3286
 into v3257 while native qualification awaits an eligible host. No
 artificial worker-only failure or repeated blocked checkpoints.
+
+* v3257 — bind selected Reservation deployment callbacks
+
+Preserve the original Reservation preparation, route and effect checks.
+Extend the selected installed boundary with require-reservation-deployment!
+against the original trusted deployment inputs: exact private scope,
+authorization, query and render function identities, alongside the
+existing principal, executors, compiled reader and transport checks.
+Compare the explicit map/vector configuration callback paths and function
+identities on the actual owner; distinguish missing, unexpected and
+substituted paths without invoking the callbacks. Reuse the existing
+writer-ingress inventory traversal. The installed Reservation fixture
+requires this check before its initializer. An actual host with a changed
+Live expansion callback is refused before seeding or invoking that
+callback. Omitted and substituted expected reader inputs and altered
+configuration inventories are refused on the valid owner. Retain the
+previous route, transport, physical write/read and extra-version controls.
+
+Java 25.0.2, Pacific TZ, ordinary relocated :dev:test, exact v3256 indexed
+parent: installed Reservation 1 / 186; adjacent Claim installation and
+Reservation assembly 5 / 262; total 6 / 448, zero failures/errors, both
+exits 0. Recorded browser bytes, actual HTTP and XTDB. This is a trusted
+selected pre-traffic check, not mandatory universal host enforcement,
+proof of callback bodies, complete initializer or writer enumeration,
+continuous mediation or release authority. Vars, opaque objects and
+closure captures remain outside the explicit function-leaf inventory.
+No fresh browser, native or full-suite qualification. 32 O+Q packets,
+five writer-isolation premises and 39 general CLM-R2 conditions remain
+open. Next: strengthen Reservation bootstrap/operation writer coverage.

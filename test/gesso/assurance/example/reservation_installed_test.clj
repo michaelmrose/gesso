@@ -197,23 +197,25 @@
                       :assembled-fragments {:resolve-id resolve-id}
                       :assembled-sse {:resolve-id resolve-id :sse-options {:keepalive-ms 50}
                                       :session-authorized? #(contains? #{:actor/writer :actor/reader} (who %))}}
-              expected-effects (merge (select-keys inputs [:executors :principal-fn])
+              expected-effects (merge (select-keys inputs [:executors :principal-fn :authorized? :query :render])
                                       {:compiled compiled :transport-options transport-options})
               effects (atom nil)
-              config (merge transport-options {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
+              base-config (merge transport-options {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
                       :worker-options {:worker-id "reservation-installed" :poll-ms 20}
                       :live-options {:rules [{:when-topic :gesso-proving-reservation
                                               :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
-                      :pre-traffic-check! (fn [system]
+                      :http-jdk {}})
+              config (assoc base-config :pre-traffic-check!
+                      (fn check! [system]
                                             (reset! install (inventory/require-reservation-routes! system assembly delegate))
-                                            (reset! effects (inventory/require-effect-bindings! system assembly delegate expected-effects))
+                                            (reset! effects (inventory/require-reservation-deployment! system assembly delegate expected-effects
+                                                                                           (assoc base-config :pre-traffic-check! check!)))
                                             (swap! seeds inc)
                                             (let [ctx {:biff.xtdb/node (:xtdb/connectable system)}]
                                               (let [result (physical/initialize-slot! ctx slot)
                                                     row (:row (read-slot! (:ctx result) slot))]
                                                 (swap! samples conj (writer-sample writers/bootstrap result nil row))
-                                                (= :committed (:commit/status result)))))
-                      :http-jdk {}})
+                                                (= :committed (:commit/status result))))))
               ;; Start a real smaller host, not a fabricated diagnostic. The
               ;; selected gate refuses before the initializer or traffic.
               omitted (try (host/start! assembly delegate (dissoc config :assembled-sse))
@@ -232,6 +234,15 @@
               _ (when (map? substituted) (host/stop! substituted))
               _ (is (= ::inventory/effect-binding-mismatch (:error/type (ex-data substituted))))
               _ (is (= :unobserved-or-mismatched (get-in (ex-data substituted) [:report :bindings :dispatch])))
+              _ (is (= 0 @seeds @substituted-calls))
+              substituted-rule (try (host/start! assembly delegate
+                                                 (assoc-in config [:live-options :rules 0 :expand]
+                                                           (fn [_ _] (swap! substituted-calls inc) [])))
+                                    (catch clojure.lang.ExceptionInfo e e))
+              _ (when (map? substituted-rule) (host/stop! substituted-rule))
+              _ (is (= ::inventory/deployment-binding-mismatch (:error/type (ex-data substituted-rule))))
+              _ (is (= #{[:live-options :rules 0 :expand]}
+                       (get-in (ex-data substituted-rule) [:report :config-callbacks :mismatched])))
               _ (is (= 0 @seeds @substituted-calls))
               system (host/start! assembly delegate config)
               base (:base-url (get system host/listener-key))
@@ -267,6 +278,26 @@
             (is (= 1 @seeds))
             (is (= :matched (:status @effects)))
             (is (= :no-mapped-initializer (:initializer-scope @effects)))
+            (is (= {:scope :matched :authorized? :matched :query :matched :render :matched}
+                   (:reader-callbacks @effects)))
+            (is (= :matched (get-in @effects [:config-callbacks :status])))
+            (is (= :not-established (:complete-writer-coverage @effects)))
+            (doseq [k [:authorized? :query :render]]
+              (doseq [bad [(dissoc expected-effects k) (assoc expected-effects k (constantly nil))]]
+                (let [error (fixture/error-data #(inventory/require-reservation-deployment!
+                                                  system assembly delegate bad config))]
+                  (is (= ::inventory/deployment-binding-mismatch (:error/type error)))
+                  (is (= :unobserved-or-mismatched (get-in error [:report :reader-callbacks k]))))))
+            (doseq [[field bad path] [[:unexpected (update-in config [:live-options :rules 0] dissoc :expand)
+                                       [:live-options :rules 0 :expand]]
+                                      [:missing (assoc-in config [:rules-context :extra] identity)
+                                       [:rules-context :extra]]
+                                      [:mismatched (assoc config :pre-traffic-check! (constantly true))
+                                       [:pre-traffic-check!]]]]
+              (let [error (fixture/error-data #(inventory/require-reservation-deployment!
+                                                system assembly delegate expected-effects bad))]
+                (is (= ::inventory/deployment-binding-mismatch (:error/type error)))
+                (is (= #{path} (get-in error [:report :config-callbacks field])))))
             (doseq [[binding bad] [[:executor (assoc-in expected-effects [:executors :slot/reserve] (constantly nil))]
                                    [:principal (assoc expected-effects :principal-fn (constantly nil))]
                                    [:reader (assoc expected-effects :compiled (with-meta compiled {:foreign true}))]

@@ -129,3 +129,31 @@
       (throw (ex-info "Selected Reservation installation inventory is incomplete."
                       {:error/type ::incomplete-installation :report report})))
     report))
+
+(defn require-reservation-deployment!
+  "Require selected original Reservation callbacks on the current owner.
+   Check actual reader leaves, private scope and configuration callback
+   inventory. Trusted pre-traffic check, not proof of callback bodies,
+   bootstrap execution, raw writer exclusion or release authority."
+  [system assembly delegate {:keys [authorized? query render] :as expected} expected-config]
+  (let [effects (require-effect-bindings! system assembly delegate expected)
+        fragment (:fragment reservation/surface)
+        compiled (get-in assembly [:operation-acquisition-assembly :acquisition-assembly :live-app])
+        scope (get-in compiled [:scopes fragment])
+        reader (get-in compiled [:fragments fragment])
+        same-callback? (fn [a b] (and (fn? a) (identical? a b)))
+        checks {:scope (and (= fragment (:scope reader)) (not (true? (:public? scope))))
+                :authorized? (same-callback? authorized? (:authorized? scope))
+                :query (same-callback? query (:query reader))
+                :render (same-callback? render (:render reader))}
+        callbacks (ingress/compare-config-callbacks! system assembly delegate expected-config)
+        report (assoc effects
+                      :reader-callbacks (into {} (map (fn [[k v]] [k (if v :matched :unobserved-or-mismatched)])) checks)
+                      :config-callbacks callbacks
+                      :status (if (and (every? true? (vals checks)) (= :matched (:status callbacks)))
+                                :matched :incomplete-or-mismatched)
+                      :complete-writer-coverage :not-established)]
+    (when-not (= :matched (:status report))
+      (throw (ex-info "Selected Reservation deployment callbacks differ from their declarations."
+                      {:error/type ::deployment-binding-mismatch :report report})))
+    report))

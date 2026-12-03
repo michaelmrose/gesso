@@ -1,7 +1,8 @@
 (ns gesso.assurance.operational-writer-ingress
   "Reviewed selected writer entry points and owner-local callback inventory.
    Source review and a current installation snapshot are not writer exclusion."
-  (:require [gesso.live.outbox.host :as host]
+  (:require [clojure.set :as set]
+            [gesso.live.outbox.host :as host]
             [gesso.live.consistency.xtdb :as xtdb]))
 
 ;; The dispositions describe duties of the selected deployment, not proved
@@ -55,15 +56,36 @@
 
 (defn reviewed-entry-points [] reviewed)
 
-(defn- callback-paths
+(defn- callback-bindings
   "Only explicit function-valued leaves in selected map/vector configuration.
    Opaque objects, Vars, closure captures and dependency effects remain open."
   [path value]
   (cond
-    (fn? value) [path]
-    (map? value) (mapcat (fn [[k v]] (callback-paths (conj path k) v)) value)
-    (vector? value) (mapcat (fn [i v] (callback-paths (conj path i) v)) (range) value)
+    (fn? value) [[path value]]
+    (map? value) (mapcat (fn [[k v]] (callback-bindings (conj path k) v)) value)
+    (vector? value) (mapcat (fn [i v] (callback-bindings (conj path i) v)) (range) value)
     :else []))
+
+(defn compare-config-callbacks!
+  "Compare explicit installed configuration callbacks to original trusted
+   deployment inputs. Never invoke or return executable values."
+  [system assembly delegate expected-config]
+  (when-not (map? expected-config)
+    (throw (ex-info "Expected original deployment configuration."
+                    {:error/type ::invalid-callback-config})))
+  (let [owned? (host/installed-binding-matches? system assembly delegate)
+        required (into {} (callback-bindings [] expected-config))
+        actual (if owned? (into {} (callback-bindings [] (get system host/config-key))) {})
+        r (set (keys required)) a (set (keys actual))
+        missing (set/difference r a)
+        unexpected (set/difference a r)
+        mismatched (into #{} (remove #(identical? (get required %) (get actual %)))
+                         (set/intersection r a))]
+    {:owner (if owned? :current :unobserved)
+     :required r :observed a :missing missing :unexpected unexpected :mismatched mismatched
+     :status (if (and owned? (empty? missing) (empty? unexpected) (empty? mismatched))
+               :matched :incomplete-or-mismatched)
+     :callback-body-exclusion :not-established :authority :none :certificate :not-issued}))
 
 (defn observe!
   "Inventory selected entry points on the exact current host. No callbacks
@@ -81,7 +103,7 @@
      :owner (if owned? :current :unobserved)
      :reviewed-entry-points reviewed
      :operation-executors (if owned? (set (keys (:operations server))) #{})
-     :explicit-config-callbacks (if owned? (set (callback-paths [] config)) #{})
+     :explicit-config-callbacks (if owned? (into #{} (map first) (callback-bindings [] config)) #{})
      :principal-callback (if (and owned? (fn? (:principal-fn server))) :present :unobserved)
      :delegate-callback (if owned? :present :unobserved)
      :adapter-policy (cond (not owned?) :unobserved
