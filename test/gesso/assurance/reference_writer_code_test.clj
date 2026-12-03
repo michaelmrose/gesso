@@ -86,3 +86,27 @@
       (finally
         (System/setProperty "java.class.path" original)
         (doseq [f (reverse (file-seq root))] (io/delete-file f true))))))
+
+(deftest writer-fingerprint-independent-of-diagnostic-print-bindings
+  (let [original (System/getProperty "java.class.path")
+        root (.toFile (Files/createTempDirectory "writer-code-print-" (make-array FileAttribute 0)))
+        dependency (io/file root "dependency.jar")]
+    (try
+      (spit dependency "before")
+      (System/setProperty "java.class.path" (str dependency))
+      (let [expected (code/observe!)]
+        (doseq [settings [{#'*print-length* 0}
+                          {#'*print-level* 1}
+                          {#'*print-readably* false}
+                          {#'*print-dup* true}]]
+          (with-bindings settings
+            (is (= expected (code/observe!)))
+            (is (= expected (code/require-current! expected)))))
+        (binding [*print-length* 0]
+          (let [before (code/observe!)]
+            (spit dependency "after!")
+            (is (= :writer-code-boundary-changed
+                   (reason #(code/require-current! before)))))))
+      (finally
+        (System/setProperty "java.class.path" original)
+        (doseq [f (reverse (file-seq root))] (io/delete-file f true))))))

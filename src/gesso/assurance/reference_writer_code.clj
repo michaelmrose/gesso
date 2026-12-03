@@ -24,8 +24,16 @@
 (defn- hex [bytes] (.formatHex (HexFormat/of) bytes))
 
 (defn- fingerprint [value]
-  (hex (.digest (MessageDigest/getInstance "SHA-256")
-                (.getBytes (pr-str value) StandardCharsets/UTF_8))))
+  ;; Diagnostic printing must neither truncate observations nor change
+  ;; their encoding. Preserve the ordinary readable representation.
+  (binding [*print-length* nil
+            *print-level* nil
+            *print-readably* true
+            *print-dup* false
+            *print-meta* false
+            *print-namespace-maps* true]
+    (hex (.digest (MessageDigest/getInstance "SHA-256")
+                  (.getBytes (pr-str value) StandardCharsets/UTF_8)))))
 
 (defn- file-digest! [^Path path ^bytes buffer ^MessageDigest digest]
   ;; The buffer and digest belong to one observation, never a shared cache.
