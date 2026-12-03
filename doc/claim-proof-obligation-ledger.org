@@ -23493,3 +23493,25 @@ or errors, exit 0. Selected page census only; no physical, browser or
 native rerun. All 32 O+Q packets, five writer premises and 39 CLM-R2
 conditions remain open. Prioritize eligible native qualification over
 further selected-page hardening; complete source census remains open.
+
+* v3316 — bind Reservation deployment callbacks at preparation
+
+Advance the original Reservation callback duty rather than extend the
+selected Claim page census. The original operation/route coverage check
+accepted independently valid assemblies with substituted principal,
+reserve/release executors, reader authorization, query or render, or
+with a public reader bypassing the private policy. Require the returned
+server and reader products to agree with the closed backbone and bind
+its actual callback identities to the supplied deployment inputs. Refuse
+before installation without invoking callbacks or exposing their values.
+
+Java 25.0.2 ordinary JVM lane: seven adverse assemblies were accepted
+before repair, producing 14 failures in 4 tests / 63 assertions. Final
+Reservation assembly, shared authoring, original rule requirements and
+source inventory namespaces passed 21 tests / 445 assertions, zero
+failures or errors, exit 0, including two returned-product controls.
+An earlier passing run lacked its process exit record. Identity does
+not establish callback semantics, trusted issuer, physical adoption or
+writer exclusion. No physical, browser or native release rerun.
+All 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
+remain open; the native qualification prerequisite retains priority.

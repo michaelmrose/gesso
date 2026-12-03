@@ -132,10 +132,37 @@
                       {:error/type ::incomplete-assembly :report report})))
     report))
 
+(defn- require-deployment-callbacks!
+  "Bind the prepared products to the deployment callbacks supplied at the
+   public source boundary. Identity is not a proof of callback semantics."
+  [{:keys [backbone compiled prepared-server]}
+   {:keys [executors principal-fn authorized? query render]}]
+  (let [server (get-in backbone [:execution-assembly :server])
+        live-app (get-in backbone [:acquisition-assembly :live-app])
+        fragment (:fragment surface)
+        scope (get-in live-app [:scopes fragment])
+        reader (get-in live-app [:fragments fragment])
+        check! (fn [ok requirement]
+                 (when-not ok
+                   (throw (ex-info "Prepared Reservation differs from deployment callbacks."
+                                   {:error/type ::deployment-callback-mismatch
+                                    :requirement requirement}))))]
+    (check! (= server prepared-server) :server-product)
+    (check! (= live-app compiled) :reader-product)
+    (check! (identical? principal-fn (:principal-fn server)) :principal)
+    (check! (every? (fn [[op execute]]
+                     (identical? execute (get-in server [:operations op :execute!])))
+                   executors) :executor)
+    (check! (and (not (true? (:public? scope)))
+                 (= fragment (:scope reader))
+                 (identical? authorized? (:authorized? scope))) :reader-authorization)
+    (check! (identical? query (:query reader)) :reader-query)
+    (check! (identical? render (:render reader)) :reader-render)))
+
 (defn prepare-backbone!
   "Prepare the actual runtime backbone. Trusted deployment supplies the
    executors, principal and read/render callbacks; correspondence remains open."
-  [{:keys [executors principal-fn authorized? query render]}]
+  [{:keys [executors principal-fn authorized? query render] :as inputs}]
   (let [{:keys [operation-ids routes]} (describe!)
         actual (when (map? executors) (set (keys executors)))]
     (when-not (and (map? executors) (= operation-ids actual)
@@ -163,6 +190,7 @@
                :fragments {fragment {:scope fragment :id-fn target-id
                                      :query query :render render :swap :outerHTML}}})})]
       (let [original (require-coverage! (:execution-assembly backbone))]
+        (require-deployment-callbacks! prepared inputs)
         (assoc prepared :original original
                :required-sampled-affordances (:required-sampled-affordances original))))))
 

@@ -7,6 +7,8 @@
             [gesso.assurance.proof.operation-set :as operation-set]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.live.application-preflight :as application]
+            [gesso.live.application-authoring :as authoring]
+            [gesso.live.operation-acquisition-preflight :as joined]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.optimistic.execution-preflight :as execution]))
 
@@ -103,3 +105,42 @@
     (with-redefs [pilot/reservation-catalog (constantly malformed)]
       (is (= :gesso.assurance.proof.operation-set/invalid-operation-set
              (:error/type (fixture/error-data reservation/describe!)))))))
+
+(deftest original-deployment-callbacks-must-survive-preparation
+  (let [calls (atom [])
+        input (inputs calls)
+        prepare authoring/prepare-backbone!
+        foreign (fn [& _] (swap! calls conj :foreign) true)
+        cases [[#(assoc % :principal-fn foreign) :principal]
+               [#(assoc-in % [:operation-options :slot/reserve :execute!] foreign) :executor]
+               [#(assoc-in % [:operation-options :slot/release :execute!] foreign) :executor]
+               [#(update % :live-declaration (fn [f] (fn [caps] (assoc-in (f caps) [:scopes :reservation-slot :authorized?] foreign)))) :reader-authorization]
+               [#(update % :live-declaration (fn [f] (fn [caps] (assoc-in (f caps) [:scopes :reservation-slot :public?] true)))) :reader-authorization]
+               [#(update % :live-declaration (fn [f] (fn [caps] (assoc-in (f caps) [:fragments :reservation-slot :query] foreign)))) :reader-query]
+               [#(update % :live-declaration (fn [f] (fn [caps] (assoc-in (f caps) [:fragments :reservation-slot :render] foreign)))) :reader-render]]]
+    (doseq [[mutate requirement] cases]
+      (let [candidate (atom nil)
+            error (with-redefs [authoring/prepare-backbone!
+                                (fn [opts] (let [prepared (prepare (mutate opts))]
+                                             (reset! candidate prepared)
+                                             prepared))]
+                    (fixture/error-data #(reservation/prepare-backbone! input)))]
+        (is (joined/operation-acquisition-assembly? (:backbone @candidate)) requirement)
+        (is (= ::reservation/deployment-callback-mismatch (:error/type error)) requirement)
+        (is (= requirement (:requirement error)))))
+    (doseq [[mutate requirement] [[#(assoc % :prepared-server nil) :server-product]
+                                 [#(assoc % :compiled nil) :reader-product]]]
+      (let [error (with-redefs [authoring/prepare-backbone! (comp mutate prepare)]
+                    (fixture/error-data #(reservation/prepare-backbone! input)))]
+        (is (= ::reservation/deployment-callback-mismatch (:error/type error)))
+        (is (= requirement (:requirement error)))))
+    (let [{:keys [backbone]} (reservation/prepare-backbone! input)
+          server (get-in backbone [:execution-assembly :server])
+          compiled (get-in backbone [:acquisition-assembly :live-app])]
+      (is (identical? (:principal-fn input) (:principal-fn server)))
+      (doseq [[op execute] (:executors input)]
+        (is (identical? execute (get-in server [:operations op :execute!]))))
+      (is (identical? (:authorized? input) (get-in compiled [:scopes :reservation-slot :authorized?])))
+      (is (identical? (:query input) (get-in compiled [:fragments :reservation-slot :query])))
+      (is (identical? (:render input) (get-in compiled [:fragments :reservation-slot :render]))))
+    (is (empty? @calls))))
