@@ -30,7 +30,18 @@
   (sort-by str ids))
 
 (defn- sorted-map* [pairs]
-  (into (sorted-map-by #(compare (pr-str %1) (pr-str %2))) pairs))
+  ;; The comparator outlives construction: later lookups must use the
+  ;; same ordering, even under ambient diagnostic print bindings.
+  (into (sorted-map-by
+         (fn [a b]
+           (binding [*print-length* nil
+                     *print-level* nil
+                     *print-readably* true
+                     *print-dup* false
+                     *print-meta* false
+                     *print-namespace-maps* true]
+             (compare (pr-str a) (pr-str b)))))
+        pairs))
 
 (defn- interfaces! [derived]
   (let [{:keys [interfaces operation-ids invariant-ids
