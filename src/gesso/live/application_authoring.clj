@@ -134,11 +134,21 @@
 
 (defn require-source-application!
   "Finish a selected application against independently supplied original
-   route requirements, before rendering or admitting the prepared backbone.
+   route and role requirements, before rendering or admitting the backbone.
    The source owner supplies the floor, not the candidate or caller options."
-  [app required prepared options]
+  [app required required-roles prepared options]
   (let [report (compare-route-inventory! app required (:backbone prepared))]
     (when-not (= :description-matched (:status report))
       (throw (ex-info "Prepared application differs from its original route inventory."
                       (assoc report :error/type ::original-route-mismatch))))
+    (let [operations (get-in prepared [:backbone :execution-assembly :server :operations])
+          observed (into {} (map (fn [[op entry]]
+                                  [op (select-keys entry [:browser-role :authority-role])])) operations)
+          mismatched (into #{} (remove #(= (get required-roles %) (get observed %)))
+                           (set/union (set (keys required-roles)) (set (keys observed))))]
+      (when (or (empty? required-roles) (seq mismatched))
+        (throw (ex-info "Prepared application differs from its original operation roles."
+                        {:error/type ::original-role-mismatch :application app
+                         :required-roles required-roles :observed-roles observed
+                         :mismatched mismatched}))))
     (require-authored-application! app prepared options)))

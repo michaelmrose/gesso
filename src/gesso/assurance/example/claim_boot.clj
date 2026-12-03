@@ -161,10 +161,10 @@
 
 (defn- require-source-application! [prepared options]
   (let [{:keys [requirements]} (requirements/describe! (model/model-source))
-        {:claim/keys [operation route reader]} requirements]
+        {:claim/keys [operation route reader roles]} requirements]
     (authoring/require-source-application! requirements/application-id
       (authoring/original-route-inventory requirements/application-id {operation route} reader)
-      prepared options)))
+      {operation roles} prepared options)))
 
 (defn prepare!
   "Prepare the selected application; no provider or listener is started."

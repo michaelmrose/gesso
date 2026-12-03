@@ -232,4 +232,5 @@
         {:keys [routes surface]} (describe!)]
     (assoc prepared :assembly
            (authoring/require-source-application! application-id
-             (authoring/original-route-inventory application-id routes surface) prepared inputs))))
+             (authoring/original-route-inventory application-id routes surface)
+             (zipmap (keys routes) (repeat (:roles surface))) prepared inputs))))

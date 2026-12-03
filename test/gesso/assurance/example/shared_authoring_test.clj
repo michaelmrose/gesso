@@ -3,6 +3,8 @@
             [gesso.assurance.example.claim-boot :as claim]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.claim-model :as claim-model]
+            [gesso.assurance.example.claim-choreo :as claim-choreo]
+            [gesso.choreo.verify :as verify]
             [gesso.assurance.example.claim-view :as claim-view]
             [gesso.assurance.example.reservation-view :as reservation-view]
             [gesso.assurance.example.reservation-assembly :as reservation]
@@ -13,6 +15,7 @@
             [gesso.live.outbox.claim-semantic-fixture :as mapped]
             [gesso.live.outbox.host :as host]
             [gesso.live.ui :as ui]
+            [gesso.live.optimistic.choreo :as optimistic]
             [gesso.model.inductive-plan :as induction]))
 
 (deftest both-original-applications-use-the-same-authoring-entry
@@ -322,3 +325,84 @@
          (is (= #{[requirements/application-id :stream-route :request-list]} (:mismatched error))))
        (is (application/application-assembly? (:assembly (claim/prepare! (assoc inputs :artifact-path full-path)))))
        (is (zero? @calls))))))
+
+(deftest final-admission-retains-original-operation-roles
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [calls (atom 0)
+           execute (fn [& _] (swap! calls inc))
+           common {:principal-fn (constantly fixture/trusted-principal)}
+           claim-input (merge common {:executor execute :may-read? (constantly true)
+                                      :may-claim? (constantly true) :csrf-for (constantly "token")})
+           reserve-input (merge common {:executors {:slot/reserve execute :slot/release execute}
+                                        :authorized? (constantly true) :query (fn [_ id] {:id id})
+                                        :render (fn [{:keys [id]}] [:section {:id id}])})
+           prepare authoring/prepare-backbone!]
+       (doseq [[app prepare-var finish inputs] [[requirements/application-id #'claim/prepare-backbone! claim/prepare! claim-input]
+                                               [reservation/application-id #'reservation/prepare-backbone! reservation/prepare! reserve-input]]]
+         (let [supplied (atom nil)
+               full (with-redefs [authoring/prepare-backbone!
+                                  (fn [opts] (reset! supplied opts) (prepare opts))]
+                      (@prepare-var inputs))
+               full-path (fixture/child-path dir (str (name app) "-full.js"))]
+           (fixture/record-artifact! (:backbone full) full-path)
+           (doseq [roles [{:browser-role :browser :authority-role :foreign-authority}
+                          {:browser-role :foreign-browser :authority-role :authority}]]
+             (let [options (into {} (map (fn [[op opts]] [op (merge opts roles)])) (:operation-options @supplied))
+                   plans (into {} (map (fn [[op opts]]
+                                        [op (optimistic/command-plan (select-keys opts [:name :operation :browser-role :authority-role])
+                                                                      (:browser-role roles))])) options)
+                   altered (prepare (-> @supplied
+                                        (assoc :operation-options options)
+                                        (update :browser-declaration merge {:plans plans :browser-role (:browser-role roles)})))
+                   path (fixture/child-path dir (str (name app) "-" (name (:browser-role roles)) ".js"))]
+               (fixture/record-artifact! (:backbone altered) path)
+               (is (application/application-assembly?
+                    (authoring/require-authored-application! app altered {:artifact-path path})))
+               (let [error (with-redefs-fn {prepare-var (constantly altered)}
+                             #(fixture/error-data (fn [] (finish (assoc inputs :artifact-path path)))))]
+                 (is (= ::authoring/original-role-mismatch (:error/type error)))
+                 (is (= (set (keys options)) (:mismatched error))))))
+           (is (application/application-assembly? (:assembly (finish (assoc inputs :artifact-path full-path)))))))
+       (is (zero? @calls))))))
+
+(deftest original-command-and-recovery-role-knowledge
+  (let [claim-source (claim-choreo/derive! (claim-model/model-source))
+        required #{:command-id :execution-id :operation :arguments :observed-basis}
+        commands (cons (:command claim-source)
+                       (map (comp :command reservation/derive-command!) [:slot/reserve :slot/release]))
+        error-at? (fn [error kind state role key]
+                    (and (= :gesso.choreo/verification-failed (:error/type error))
+                         (some #(and (= kind (:kind %))
+                                     (= [state role key] (mapv (:data %) [:state :role :value-key])))
+                               (:errors error))))]
+    (doseq [command commands]
+      (let [entry :gesso.live.optimistic/derive-provisional
+            valid (verify/verify! command {:entry-knowledge {:browser required}})]
+        (is (verify/verified? valid))
+        (is (= required (get-in valid [:verification :analysis :entry-knowledge :browser])))
+        (is (= #{} (get-in valid [:verification :analysis :entry-knowledge :authority])))
+        (doseq [key required]
+          (is (error-at? (fixture/error-data #(verify/verify! command {:entry-knowledge {:browser (disj required key)}}))
+                         :value-not-definitely-established entry :browser key))
+          (is (error-at? (fixture/error-data #(verify/verify! command {:entry-knowledge {:browser (disj required key) :authority #{key}}}))
+                         :knowledge-not-definitely-established entry :browser key)))))
+    (let [graph (:supersession claim-source)
+          provisional :gesso.live.optimistic/provisional
+          observation :gesso.live.optimistic/authoritative
+          basis :gesso.live.optimistic/authoritative-basis
+          state :gesso.live.optimistic/resolve-supersession
+          event :gesso.live.optimistic/authoritative-observed
+          valid (verify/verify! graph {:entry-knowledge {:browser #{provisional}}})]
+      (is (verify/verified? valid))
+      (is (= #{provisional} (get-in valid [:verification :analysis :entry-knowledge :browser])))
+      (is (= #{observation basis} (get-in valid [:verification :analysis :definitely-authoritatively-known-before-state state :browser])))
+      (is (error-at? (fixture/error-data #(verify/verify! graph {:entry-knowledge {}}))
+                     :value-not-definitely-established state :browser provisional))
+      (is (error-at? (fixture/error-data #(verify/verify! graph {:entry-knowledge {:authority #{provisional}}}))
+                     :knowledge-not-definitely-established state :browser provisional))
+      (is (error-at? (fixture/error-data #(verify/verify!
+                                          (update-in graph [:states :gesso.live.optimistic/await-authoritative-reread
+                                                            :event-contracts event :required] disj observation)
+                                          {:entry-knowledge {:browser #{provisional}}}))
+                     :value-not-definitely-established state :browser observation)))))

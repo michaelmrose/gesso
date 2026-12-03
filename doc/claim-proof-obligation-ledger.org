@@ -23899,3 +23899,44 @@ established. Portable, native, browser and full-suite qualification were
 not rerun. All eight source duties, 32 O+Q packets, five writer premises
 and 39 general CLM-R2 conditions remain open. Next review required role
 knowledge and recovery inputs at original preflight.
+
+* v3330 — retain original operation roles and recovery knowledge
+
+The source-owned final admission introduced in v3328 checked original
+routes but not operation roles. Construct independently valid Claim
+and Reservation backbones with either a substituted browser role or
+substituted authority role, rebuilding the canonical projections and
+retaining all original route edges. Inject each product after selected
+preparation. Against v3329 the new regression recorded 1 test / 15
+assertions, 8 failures, zero errors, exit 8. Generic authoring correctly
+accepts the alternate role constructions; selected final admission did
+not refuse them.
+
+Require the original operation-to-role mapping at final source-owned
+admission, after the existing route floor and before final rendering.
+Derive the required mapping from the original Claim and Reservation
+source, not from the offered server registry or caller options. Preserve
+canonical generic operation/plan correspondence and generic authoring.
+Refresh the reviewed Reservation assembly source pin.
+
+For all three original command choreographies, independently enumerate
+five required command inputs, verify the browser-only entry assumptions,
+and remove or move each input to the authority role. The actual verifier
+refuses with the corresponding missing-value or missing-knowledge error
+at provisional derivation. Claim supersession requires the browser's
+provisional value and authoritative reread event observation and basis;
+check the exact authoritative knowledge at resolution and refuse missing
+or wrong-role provisional input and an omitted event observation.
+These are selected static use sites, not all runtime recovery routes.
+
+Java 25.0.2 ordinary dev-test lane: shared authoring, Claim choreography,
+optimistic choreography and verifier passed 82 tests / 551 assertions;
+source inventory, Claim candidate and requirements, Reservation assembly
+passed 16 tests / 371 assertions. Both runs exited 0, zero failures or
+errors; reviewed sources returned 22 resources. No physical, portable,
+native, browser or full-suite qualification was rerun. Role identity and
+static knowledge do not establish authenticated principal, observation
+freshness or exhaustive recovery dependency coverage. All eight original
+source duties, 32 O+Q packets, five writer premises and 39 general CLM-R2
+conditions remain open. Next examine original rendered surfaces at actual
+response enforcement.
