@@ -438,20 +438,16 @@
           :else (do (Thread/sleep 10) (recur)))))))
 
 (defn- probe-active!
-  "Opt-in diagnostic on a dedicated store. Capture the fenced installation,
-   let the normal host owner activate that same system, and inspect its
-   actual HTTP asset and completed worker cycle. The observer expires before
+  "Opt-in diagnostic on a dedicated store. Privately install the owner,
+   recheck that exact fenced installation under the activation lock, and
+   inspect its actual HTTP asset and completed worker cycle. The observer expires before
    owner cleanup; no running host or activation credential is returned.
    This starts a real worker and may leave durable initialization effects."
   [options inspect! completion-headers qualify!]
   (require! (fn? inspect!) :invalid-activation-probe)
   (let [fenced (atom nil)
         running (start-owned! options
-                  (fn [observe!]
-                    (reset! fenced (observe!))
-                    (when qualify!
-                      (require! (true? (qualify! #(hash-map :installation (observe!))))
-                                :release-probe-pre-traffic-refused))) false)
+                  (fn [observe!] (reset! fenced (observe!))) true)
         system (:system running)
         worker (get system managed/handle-key)
         installed @fenced
@@ -463,6 +459,28 @@
                      (= (:candidate-report installed) (:candidate-report running))
                      (= (:browser-receipt installed) (:browser-receipt running)))
                 :activation-installation-mismatch)
+      ;; Keep the original installation subject, but reacquire its evidence
+      ;; at the actual private-owner activation boundary, not just at startup.
+      (host/activate-private-for-probe!
+       system
+       (fn []
+         (let [checking? (atom true)
+               check-lock (Object.)
+               observe! (fn []
+                          (locking check-lock
+                            (require! @checking? :installation-probe-expired)
+                            (let [current (observe-private! running options (:inspect-current-installation! running))]
+                              (require! (= (select-keys installed [:installation :worker-ref])
+                                           (select-keys current [:installation :worker-ref]))
+                                        :activation-installation-mismatch)
+                              {:installation installed})))]
+           (try
+             (observe!)
+             (when qualify!
+               (require! (true? (qualify! observe!)) :release-probe-pre-traffic-refused))
+             (observe!)
+             true
+             (finally (locking check-lock (reset! checking? false)))))))
       (await-activated-worker! worker)
       (with-open [client (HttpClient/newHttpClient)]
         (let [complete! (atom nil)

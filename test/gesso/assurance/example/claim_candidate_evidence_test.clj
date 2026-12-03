@@ -219,12 +219,12 @@
                          [:example/reservation :fragment-route :reservation-slot])))))))
 
 (defn- check-pre-traffic-drift! [root r positive options invocations]
-  (let [original-assess evidence/assess! original-start host/start!
+  (let [original-assess evidence/assess! original-start host/install-private!
         entered? (atom false) captured (atom nil)
         refusal (with-redefs [evidence/assess! (fn [& args]
                                                (cond-> (apply original-assess args)
                                                  @entered? (assoc :status :blocked)))
-                             host/start! (fn [assembly delegate config]
+                             host/install-private! (fn [assembly delegate config]
                                            (let [check! (:pre-traffic-check! config)]
                                              (original-start assembly delegate
                                                (assoc config :pre-traffic-check!

@@ -22123,3 +22123,40 @@ issuer remains outstanding; no native/browser/full-suite qualification or
 O/C/P13 discharge. 32 O+Q packets, five writer-isolation premises and 39
 general CLM-R2 conditions remain open. Next: distinguish four release
 decisions at v3246 without treating diagnostic activation as authority.
+
+* v3246 — exercise release phases at the private activation boundary
+
+Route selected Claim activation and completion probes through actual
+private host acquisition rather than ordinary startup. Capture the
+original fenced installation subject, then reobserve its current
+candidate, artifact, installed bindings, worker identity and fence under
+the exact owner's activation lock. Check before and after the trusted
+qualification callback; expire that observer before opening admission.
+Preserve the distinct completion check and the existing cleanup path.
+Adjust the existing candidate-evidence drift fixture to intercept private
+installation rather than ordinary startup.
+
+Exercise a real changed artifact after a successful installation and
+first activation observation, even though the trusted callback returns
+true. Refuse at the candidate artifact recheck inside the activation
+gate, expire the observer, retire the listener and worker with zero
+cycles, and require no command invocation. Restore the original bytes
+and reopen: observe the original candidate, fenced installation, active
+HTTP and worker, then actual authorized Claim and denied-command refusal
+with unchanged retained history. Installation, activation and completion
+observations retain one selected installation ID. The existing historical
+four-phase qualification distinguishes valid, miswired initializer and
+broken artifact cases; the selected evaluator never issues authority.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath:
+claim-private-installation-test passed 2 tests / 64 assertions; separate
+claim-release-qualification-test and release.decision-test passed
+21 tests / 703 assertions. Both exit 0, zero failures/errors. Actual
+HTTP/XTDB with recorded browser artifacts. The broader candidate-evidence
+namespace was stopped during expensive evidence reconstruction (exit 143,
+no final totals); its adjusted drift fixture was not fully rerun. Tested
+executable tree b5e87ef6ea5356afc0e02c9056fed1f8a32b6b38 before ledger.
+No production release issuer or full Operational qualification, native
+or browser qualification, or O/C/P13 discharge. 32 O+Q packets, five
+writer-isolation premises and 39 general CLM-R2 conditions remain open.
+Next: compatible outstanding command across upgrade at v3247.

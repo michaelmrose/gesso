@@ -123,3 +123,66 @@
                        (is false (str "Worker failed to acknowledge: " rows)))))))
              (finally (boot/stop! next-owner))))))}
     #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest release-probe-rechecks-artifact-at-actual-activation
+  (with-redefs-fn
+    {#'recovery/check-source-owned-boot!
+     (fn [options _winner _before invocations & _]
+       (let [path (:artifact-path options)
+             original (slurp path)
+             install! host/install-private!
+             owner* (atom nil)
+             escaped* (atom nil)
+             inspected? (atom false)]
+         (try
+           (with-redefs [host/install-private!
+                         (fn [& args] (let [owner (apply install! args)]
+                                        (reset! owner* owner) owner))]
+             (is (= :candidate/browser-artifact
+                    (:candidate-requirement
+                     (error-data
+                      #(boot/probe-activation! options
+                        (fn [_] (reset! inspected? true))
+                        (fn [observe!]
+                          (reset! escaped* observe!)
+                          (let [{:keys [installation]} (observe!)
+                                system @owner*]
+                            (is (= {:ring-status 503 :worker-status :waiting-for-activation :cycles 0}
+                                   (:fence installation)))
+                            (with-open [client (HttpClient/newHttpClient)]
+                              (is (= 503 (status! client system))))
+                            ;; Change actual candidate bytes after observing the
+                            ;; installed subject. Literal acceptance is not enough.
+                            (spit path "/* stale during activation */" :append true)
+                            true))))))))
+           (finally (spit path original)))
+         (let [owner @owner* worker (get owner managed/handle-key)]
+           (is (some? owner))
+           (is (false? @inspected?))
+           (is (= :installation-probe-expired (reason #(@escaped*))))
+           (is (= :stopped (:status (lifecycle/status worker))))
+           (is (zero? (:cycles (lifecycle/status worker))))
+           (is ((:drained? (get owner host/listener-key))))
+           (is (= 503 (:status ((:biff.ring/handler owner) {:request-method :get :uri "/claim-assets/runtime.js"}))))
+           (is (empty? @invocations)))
+         (let [helper {"fixture-principal" "helper-1" "fixture-gate" "yes" "x-gesso-proving-csrf" "boot-csrf"}
+               headers {:helper helper :reader {"fixture-principal" "reader"}
+                        :denied (assoc helper "fixture-gate" "no")}
+               phases (atom [])
+               observed (boot/probe-completion! options headers
+                          (fn [observe!] (observe!))
+                          (fn [observe!]
+                            (swap! phases conj (observe!))
+                            true))
+               [installed activated] @phases]
+           (is (= [#{:installation} #{:installation :activation}]
+                  (mapv (comp set keys) @phases)))
+           (is (= :selected-checks-passed-only (get-in installed [:installation :candidate-report :status])))
+           (is (= (:installation installed) (:installation activated) (:installation observed)))
+           (is (= (:activation activated) (:activation observed)))
+           (is (= (get-in installed [:installation :id]) (get-in observed [:completion :id])))
+           (is (= 200 (get-in activated [:activation :http-status]) (get-in observed [:completion :positive :http-status])))
+           (is (= 403 (get-in observed [:completion :negative :http-status])))
+           (is (true? (get-in observed [:completion :negative :retained-history-unchanged?])))
+           (is (= 1 (count @invocations))))))}
+    #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
