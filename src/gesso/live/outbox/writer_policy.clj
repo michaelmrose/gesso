@@ -184,6 +184,24 @@
 
 (def ^:private original-observe-maintenance-origin observe-maintenance-origin)
 
+(defn managed-worker-maintenance-admission
+  "Selected exact maintenance on the actual scheduled lineage. No domain or
+   manifest authorization; caller must check the current owned generation."
+  [node {:keys [managed-lineage source-id] :as infrastructure} ops]
+  (when (and managed-lineage
+             (identical? original-managed-origin lifecycle/current-managed-worker-origin)
+             (identical? original-observe-maintenance-origin observe-maintenance-origin))
+    (when-let [origin (original-managed-origin managed-lineage node source-id)]
+      (let [scope (assoc infrastructure :worker-id (:worker-id origin))
+            kind (maintenance/admit node scope ops)]
+        (when (= :worker (:kind kind))
+          (let [observed (original-observe-maintenance-origin node scope ops kind)
+                actual (:worker-origin observed)]
+            (when (and (= :matched-scheduled-maintenance (:call-chain actual))
+                       (= origin (dissoc actual :maintenance :call-chain)))
+              observed)))))))
+
+
 (defn build-policy!
   "Bind admission to the owned connectable. Return the literal-boolean
    predicate expected by the XTDB adapter. Maintenance is bound to the

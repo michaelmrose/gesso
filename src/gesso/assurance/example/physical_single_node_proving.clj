@@ -19,6 +19,7 @@
             [gesso.assurance.proof.typed-presence-semantics :as typed]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.writer-policy :as writer-policy]
             [gesso.model.command :as command]
             [gesso.model.tx :as tx]
             [xtdb.api :as xt]
@@ -96,7 +97,7 @@
      :slot/audit-tag (keyword tag)}))
 
 (defn- read-document! [node slot-id]
-  (let [rows (xt/q node ["SELECT * FROM gesso_v1494_reservation_slots WHERE _id = ?"
+  (let [rows (xtdb/q node ["SELECT * FROM gesso_v1494_reservation_slots WHERE _id = ?"
                          slot-id])]
     (when-not (= 1 (count rows))
       (reject! :missing-or-duplicate-slot))
@@ -349,24 +350,30 @@
 
 (defn selected-submission-policy!
   "Build an opt-in exact-footprint predicate for one Reservation slot and
-   one physical node. Install through the existing owned adapter registry
-   before bootstrap; the caller owns fencing, drain, close and release.
-   No worker maintenance or manifest writes are admitted by this narrow
-   policy. This is not certified execution or raw-provider exclusion."
-  [node slot-id]
-  (require-slot-id! slot-id)
-  (fn admit? [{:keys [api tx-ops tx-options]}]
-    (boolean
-     (when-let [{:keys [connectable read-node generation ops consumed?] :as scope} (.get submission-scope)]
-       (and (= slot-id (:slot-id scope))
-            (= :execute-tx api) (empty? tx-options)
-            (vector? tx-ops) (= ops tx-ops)
-            (xtdb/same-connectable? node connectable)
-            (some? generation)
-            (identical? generation (xtdb/submission-policy-token node admit?))
-            (= :open (:phase (xtdb/owned-submission-policy-state node generation)))
-            (some? read-node) (xtdb/same-connectable? node read-node)
-            (compare-and-set! consumed? false true))))))
+   one physical node. With an original host lineage, also admit its exact
+   scheduled lease and acknowledgment calls. This profile selects no
+   publication manifest. It is not raw-provider exclusion or certification."
+  ([node slot-id] (selected-submission-policy! node slot-id nil))
+  ([node slot-id infrastructure]
+   (require-slot-id! slot-id)
+   (when (and infrastructure
+              (not (and (= outbox-source-id (:source-id infrastructure))
+                        (some? (:managed-lineage infrastructure))
+                        (nil? (:descriptor infrastructure)))))
+     (reject! :unsupported-reservation-host-infrastructure))
+   (fn admit? [{:keys [api tx-ops tx-options]}]
+     (let [token (xtdb/submission-policy-token node admit?)]
+       (boolean
+        (when (and (= :execute-tx api) (empty? tx-options) (vector? tx-ops)
+                   (some? token) (= :open (:phase (xtdb/owned-submission-policy-state node token))))
+          (if-let [{:keys [connectable read-node generation ops consumed?] :as scope} (.get submission-scope)]
+            (and (= slot-id (:slot-id scope)) (= ops tx-ops)
+                 (xtdb/same-connectable? node connectable)
+                 (identical? generation token)
+                 (some? read-node) (xtdb/same-connectable? node read-node)
+                 (compare-and-set! consumed? false true))
+            (when infrastructure
+              (writer-policy/managed-worker-maintenance-admission node infrastructure tx-ops)))))))))
 
 (defn initialize-slot!
   "Seed one slot on the selected provider through the existing model boundary."

@@ -27,6 +27,9 @@
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.biff :as managed]
+            [gesso.live.outbox.acquisition :as lease]
+            [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.http-operation :as transport]
             [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.ui :as ui]
@@ -35,7 +38,7 @@
            [java.net URI]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
            [java.nio.charset StandardCharsets]
-           [java.time Duration]))
+           [java.time Duration Instant]))
 
 (def ^:dynamic *browser-artifact* nil)
 (def ^:dynamic *browser-observe!* nil)
@@ -105,7 +108,20 @@
           (when (and data (str/starts-with? data "data: ")) (edn/read-string (subs data 6))))
         (recur)))))
 
-(deftest installed-reserve-release-preserves-original-frame
+(def ^:dynamic *owned-policy?* false)
+
+(defn- await-dispatch! [worker]
+  (let [deadline (+ (System/nanoTime) 15000000000)]
+    (loop []
+      (let [{:keys [status total-dispatch-accepted in-cycle?] :as state} (lifecycle/status worker)]
+        (cond
+          (and (= :idle status) (= 2 total-dispatch-accepted) (not in-cycle?)) state
+          (or (not (#{:starting :waiting-for-activation :running :idle} status))
+              (>= (System/nanoTime) deadline))
+          (throw (ex-info "Reservation dispatch did not settle." state))
+          :else (do (Thread/sleep 10) (recur)))))))
+
+(defn exercise-installed! []
   (session/with-session-authority!
    #{:actor/writer :actor/reader}
    (fn [{:keys [source issue! revoke!]}]
@@ -122,11 +138,13 @@
                     (let [acquired ((:acquire-principal! source) request)]
                       (when (= :authenticated (:status acquired)) (:principal-id acquired))))
               allowed? #(= :actor/writer (who %))
+              request-providers (atom [])
               executor (fn [op]
                          (fn [{:keys [ctx arguments]}]
                            (when-not (= {:slot-id slot} arguments)
                              (throw (ex-info "Unexpected slot locator" {})))
                            (swap! calls conj op)
+                           (swap! request-providers conj (:biff.xtdb/node ctx))
                            (let [before (:row (read-slot! ctx slot))
                                  attempt (try
                                            {:result (physical/execute-slot! ctx slot op :durable-outbox)}
@@ -200,18 +218,31 @@
               expected-effects (merge (select-keys inputs [:executors :principal-fn :authorized? :query :render])
                                       {:compiled compiled :transport-options transport-options})
               effects (atom nil)
-              base-config (merge transport-options {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
+              factory-nodes (atom [])
+              base-config (cond-> (merge transport-options {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
                       :worker-options {:worker-id "reservation-installed" :poll-ms 20}
                       :live-options {:rules [{:when-topic :gesso-proving-reservation
                                               :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
                       :http-jdk {}})
+                            *owned-policy?*
+                            (assoc :owned-submission-policy-factory!
+                                   (fn [node infrastructure]
+                                     (swap! factory-nodes conj node)
+                                     (physical/selected-submission-policy! node slot infrastructure))))
               config (assoc base-config :pre-traffic-check!
                       (fn check! [system]
                                             (reset! install (inventory/require-reservation-routes! system assembly delegate))
                                             (reset! effects (inventory/require-reservation-deployment! system assembly delegate expected-effects
                                                                                            (assoc base-config :pre-traffic-check! check!)))
                                             (swap! seeds inc)
-                                            (let [ctx {:biff.xtdb/node (:xtdb/connectable system)}]
+                                            (let [node (:xtdb/connectable system)
+                                                  provider (if *owned-policy?* (xtdb/adapter-connectable! node) node)
+                                                  ctx {:biff.xtdb/node provider :xtdb/connectable provider}]
+                                              (when *owned-policy?*
+                                                (is (= :waiting-for-activation (:status (lifecycle/status (get system managed/handle-key)))))
+                                                (is (= 0 (:cycles (lifecycle/status (get system managed/handle-key)))))
+                                                (is (= 503 (:status ((:biff.ring/handler system) {:request-method :get :uri "/reservation-observer"}))))
+                                                (is (= :open (:phase (xtdb/owned-submission-policy-state node (xtdb/current-submission-policy-token node))))))
                                               (let [result (physical/initialize-slot! ctx slot)
                                                     row (:row (read-slot! (:ctx result) slot))]
                                                 (swap! samples conj (writer-sample writers/bootstrap result nil row))
@@ -244,6 +275,38 @@
               _ (is (= #{[:live-options :rules 0 :expand]}
                        (get-in (ex-data substituted-rule) [:report :config-callbacks :mismatched])))
               _ (is (= 0 @seeds @substituted-calls))
+              _ (when *owned-policy?*
+                  ;; A genuine pending intent and the original acquisition
+                  ;; constructor are not authority outside the scheduled lineage.
+                  (let [error (fixture/error-data
+                               (fn [] (host/start! assembly delegate
+                                  (assoc config :pre-traffic-check!
+                                    (fn [system]
+                                      (let [node (:xtdb/connectable system)
+                                            provider (xtdb/adapter-connectable! node)
+                                            ctx {:xtdb/connectable provider :biff.xtdb/node provider}
+                                            _ (physical/initialize-slot! ctx slot)
+                                            _ (physical/execute-slot! ctx slot :slot/reserve :durable-outbox)
+                                            pending (xtdb/q node "SELECT * FROM gesso_live_outbox")
+                                            now (Instant/now)
+                                            claim {:intent-id (:xt/id (first pending)) :source-id physical/outbox-source-id
+                                                   :worker-id "reservation-installed" :lease-id (random-uuid)
+                                                   :now now :lease-until (.plusSeconds now 30)}
+                                            before (frontier/query-options! node)
+                                            attempted (xtdb/capture-tx-api-calls! #(lease/acquire-pending! node claim))]
+                                        (is (= 1 (count pending)))
+                                        (is (= :pending (:gesso.live.outbox/status (first pending))))
+                                        (is (= :threw (:outcome attempted)))
+                                        (is (= :submission-policy-refused (:reason (ex-data (:error attempted)))))
+                                        (is (= [] (:events attempted)))
+                                        (is (= before (frontier/query-options! node)))
+                                        (is (= pending (xtdb/q node "SELECT * FROM gesso_live_outbox")))
+                                        (is (= 0 (:cycles (lifecycle/status (get system managed/handle-key)))))
+                                        false))))))]
+                    (is (= :pre-traffic-check-not-accepted (:reason error))))
+                  (doseq [node @factory-nodes]
+                    (is (nil? (xtdb/current-submission-policy-token node)))
+                    (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! node [])))))))
               system (host/start! assembly delegate config)
               base (:base-url (get system host/listener-key))
               client (HttpClient/newHttpClient)
@@ -315,7 +378,7 @@
             (is (= :required-unqualified (:bootstrap-writer @install)))
             (let [ingress (:writer-ingress @install)]
               (is (= :current (:owner ingress)))
-              (is (= :unregistered (:adapter-policy ingress)))
+              (is (= (if *owned-policy?* :other-registered :unregistered) (:adapter-policy ingress)))
               (is (= :unqualified (:bootstrap ingress)))
               (is (= #{:slot/reserve :slot/release} (:operation-executors ingress)))
               (is (every? (:explicit-config-callbacks ingress)
@@ -489,7 +552,7 @@
                                (assoc-in offered [:lifecycle :acquisition :observed-denials] #{})
                                (assoc-in offered [:lifecycle :writer :source-fingerprint] "foreign")]]
                     (is (= #{id} (:mismatched-jobs (jobs/review! {id bad})))))
-                  (observation/emit! id offered))
+                  (when-not *owned-policy?* (observation/emit! id offered)))
                 (doseq [i (range 3)]
                   (let [missing (observe (into [] (keep-indexed #(when (not= i %1) %2)) @samples))]
                     (is (= #{(:path (nth @samples i))} (:missing-writers missing)))
@@ -505,6 +568,29 @@
                 (let [foreign (writers/observe! (with-meta system {:copy true}) assembly delegate slot @samples)]
                   (is (= required (:missing-writers foreign)))
                   (is (= :unavailable (:retained-snapshot foreign))))
+                (if *owned-policy?*
+                  (let [node (:xtdb/connectable system)
+                        handle (xtdb/adapter-connectable! node)
+                        worker (get system managed/handle-key)
+                        done (await-dispatch! worker)
+                        rows (xtdb/q node "SELECT * FROM gesso_live_outbox")
+                        before (frontier/query-options! node)
+                        history (domain-history ctx)
+                        attempted (xtdb/capture-tx-api-calls!
+                                   #(xtdb/execute-tx! handle [[:put-docs physical/table (physical/initial-document "outside")]]))]
+                    (is (= 2 (:total-dispatch-accepted done)))
+                    (is (= 2 (count rows)))
+                    (is (every? #(= :dispatch-accepted (:gesso.live.outbox/status %)) rows))
+                    (is (= 3 (count @request-providers)))
+                    (is (every? #(and (not (identical? node %)) (xtdb/same-connectable? node %)) @request-providers))
+                    (is (= :threw (:outcome attempted)))
+                    (is (= :submission-policy-refused (:reason (ex-data (:error attempted)))))
+                    (is (= [] (:events attempted)))
+                    (is (= before (frontier/query-options! node)))
+                    (is (= history (domain-history ctx)))
+                    (is (= [] (xtdb/q node "SELECT * FROM gesso_publication_manifests")))
+                    (is (= 0 (:unmatched-version-rows (observe @samples)))))
+                  (do
                 ;; An extra row in the SAME physical transaction as a matched
                 ;; operation used to vanish into the set of covered times.
                 (let [before (:row (read-slot! ctx slot))
@@ -544,10 +630,18 @@
                   (is (= #{:operational-job/reservation-installed}
                          (:mismatched-jobs (jobs/review! {:operational-job/reservation-installed
                                                         {:lifecycle {:writer extra :acquisition @acquisition-report}}}))))
-                  (is (= :not-established (:complete-writer-coverage extra)))))))
+                  (is (= :not-established (:complete-writer-coverage extra)))))))))
             (finally (host/stop! system)))
+          (when *owned-policy?*
+            (let [node (:xtdb/connectable system)]
+              (is (nil? (xtdb/current-submission-policy-token node)))
+              (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! node [])))))
+              (is (= :invalid-adapter-connectable (:reason (fixture/error-data #(xtdb/execute-tx! (first @request-providers) [])))))))
           (let [retired (inventory/observe-reservation! system assembly delegate)]
             (is (= :unobserved (:host retired)))
             (is (= 4 (count (:missing retired))))
             (is (= :incomplete-or-mismatched (:status retired)))
             (is (= :unavailable (:retained-snapshot (writers/observe! system assembly delegate slot @samples)))))))))))
+
+(deftest installed-reserve-release-preserves-original-frame
+  (exercise-installed!))

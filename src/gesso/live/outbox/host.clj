@@ -73,7 +73,7 @@
                          :reason reason))))
 
 (def ^:private allowed-config
-  #{:xtdb-config :xtdb-submission-policy! :mapped-writer-policy :history-audit :live-options :source-id :worker-options :rules-context
+  #{:xtdb-config :xtdb-submission-policy! :owned-submission-policy-factory! :mapped-writer-policy :history-audit :live-options :source-id :worker-options :rules-context
     :pre-traffic-check! :stop-timeout-ms :http-jdk :authorized-sse :sse-recovery :assembled-operations :assembled-fragments :assembled-sse :assembled-publication :storage-trust :writer-isolation :provider-trust :worker-authority :local-custody})
 (def ^:private allowed-live-options
   #{:rules :source-options :dispatch-options})
@@ -301,9 +301,13 @@
   (when (and (contains? config :xtdb-submission-policy!)
              (not (fn? (:xtdb-submission-policy! config))))
     (reject! :invalid-xtdb-submission-policy {}))
+  (when (> (count (filter #(contains? config %) [:xtdb-submission-policy! :owned-submission-policy-factory! :mapped-writer-policy])) 1)
+    (reject! :conflicting-xtdb-submission-policies {}))
+  (when (contains? config :owned-submission-policy-factory!)
+    (when-not (and (fn? (:owned-submission-policy-factory! config))
+                   (fn? (:pre-traffic-check! config)))
+      (reject! :invalid-owned-submission-policy-factory {})))
   (when (contains? config :mapped-writer-policy)
-    (when (contains? config :xtdb-submission-policy!)
-      (reject! :conflicting-xtdb-submission-policies {}))
     (writer-policy/validate-config! (:mapped-writer-policy config)))
   (when (contains? config :history-audit)
     (when-not (:mapped-writer-policy config)
@@ -397,8 +401,11 @@
     (.setFlightSql resolved nil)
     resolved))
 
+(defn- owned-policy-config? [config]
+  (or (:mapped-writer-policy config) (:owned-submission-policy-factory! config)))
+
 (defn- start-xtdb! [system]
-  (when (and (get-in system [config-key :mapped-writer-policy])
+  (when (and (owned-policy-config? (get system config-key))
              (not (instance? gesso.live.outbox.lifecycle.ManagedLineage
                              (get system managed/managed-lineage-key))))
     (reject! :missing-managed-worker-lineage {}))
@@ -434,16 +441,21 @@
     (when-let [custody (:local-custody config)]
       (local-custody/require-store! node-config custody))
     (let [config (get system config-key)
-          policy (if-let [mapped (:mapped-writer-policy config)]
-                   (writer-policy/build-policy!
-                    node mapped {:source-id (:source-id config)
-                                 :worker-id (get-in config [:worker-options :worker-id])
-                                 :require-worker-call-chain? true
-                                 :managed-lineage (get system managed/managed-lineage-key)
-                                 :descriptor (::publication-manifest system)})
-                   (:xtdb-submission-policy! config))]
+          infrastructure {:source-id (:source-id config)
+                          :worker-id (get-in config [:worker-options :worker-id])
+                          :require-worker-call-chain? true
+                          :managed-lineage (get system managed/managed-lineage-key)
+                          :descriptor (::publication-manifest system)}
+          policy (cond
+                   (:mapped-writer-policy config)
+                   (writer-policy/build-policy! node (:mapped-writer-policy config) infrastructure)
+                   (:owned-submission-policy-factory! config)
+                   ((:owned-submission-policy-factory! config) node infrastructure)
+                   :else (:xtdb-submission-policy! config))]
+      (when (and (owned-policy-config? config) (not (fn? policy)))
+        (reject! :invalid-owned-submission-policy {}))
       (when policy
-        (if (:mapped-writer-policy config)
+        (if (owned-policy-config? config)
           (let [owner (xtdb/register-owned-submission-policy! node policy)]
             (reset! owned-policy owner)
             (reset! release (:release! owner)))
@@ -456,6 +468,7 @@
       (when-let [options (:history-audit config)]
         (reset! audit (history-controller/start! node (get-in config [:mapped-writer-policy :admission]) options))))
     (cond-> (assoc system :xtdb/connectable node ::close-node! close!)
+      (owned-policy-config? config) (assoc ::owned-policy-token @policy-token)
       (get-in system [config-key :mapped-writer-policy :admission])
       (assoc ::mapped-admission (get-in system [config-key :mapped-writer-policy :admission])
              ::mapped-policy-token @policy-token)
@@ -588,7 +601,7 @@
              worker (get system managed/handle-key)]
          (when-not (and node source worker (not (live/closed? source)))
            (reject! :missing-started-providers {}))
-         (let [provider (if (get-in system [config-key :mapped-writer-policy])
+         (let [provider (if (owned-policy-config? (get system config-key))
                           (xtdb/adapter-connectable! node)
                           node)
                [before _] (swap-vals!
@@ -650,7 +663,11 @@
    Alternatively :mapped-writer-policy binds the selected framed executor
    to the exact owned node, with durable one-time startup initialization and restricted
    framework-owned maintenance admission. The two selections are exclusive.
-   Both cover adapter submit/execute calls, not direct or external XTDB writes.
+   Alternatively :owned-submission-policy-factory! receives the actual node
+   and infrastructure (source, descriptor, worker lineage), and returns a
+   trusted predicate. It requires a pre-traffic check, uses the same owned
+   adapter fence and managed activation, and conveys no mapped authority.
+   These selections cover adapter calls, not direct or external XTDB writes.
    Mapped hosts require an enabled loopback-bound pgwire write listener
    (used by XTDB's own Clojure API). Flight SQL is disabled, and explicit
    :flight-sql configuration is unsupported in this profile. These listener
@@ -778,7 +795,7 @@
                          managed/source-id-key (:source-id config)
                          managed/options-key (:worker-options config)
                          managed/context-key (:rules-context config)}
-                  (:mapped-writer-policy config)
+                  (owned-policy-config? config)
                   (assoc managed/managed-lineage-key (lifecycle/new-managed-lineage (:phase activation)))
                   (contains? config :stop-timeout-ms)
                   (assoc managed/stop-timeout-key (:stop-timeout-ms config)))]
@@ -890,8 +907,8 @@
                 open! (fn [owner]
                         ((:open! admission) owner)
                         ((:activate! activation)
-                         (when (:mapped-writer-policy config)
-                           {:node (:xtdb/connectable owner) :token (::mapped-policy-token owner)})))]
+                         (when (owned-policy-config? config)
+                           {:node (:xtdb/connectable owner) :token (::owned-policy-token owner)})))]
             (locking stop-lock
               (check-current! system)
               (if activate?

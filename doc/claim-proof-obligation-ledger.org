@@ -22544,3 +22544,46 @@ No fresh browser, native or full-suite qualification, release authority
 or discharge. 32 O+Q packets, five writer premises and 39 general CLM-R2
 conditions remain open. Next: integrate selected Reservation policy with
 actual owned host bootstrap and maintenance lifecycle.
+
+* v3260 — install selected Reservation mediation in the owned host
+
+Add a mutually exclusive trusted owned-submission-policy factory to the
+existing Biff host acquisition path. Supply the actual node, publication
+selection and reserved managed lineage, require a pre-traffic check,
+register the returned predicate before manifest compatibility and use the
+existing owned drain/release and activation fence. The factory grants no
+mapped admission or release authority. Opaque request provider handles
+are issued for the selected owner; the Reservation read uses the original
+Gesso XTDB adapter. Extend its single-slot exact submission policy only
+with the existing independent maintenance footprint and original
+scheduled constructor/cycle/lineage checks. No generic outbox exemption;
+no publication manifest selected or admitted by this Reservation policy.
+
+Run the same installed lifecycle under a separate owned variant, keeping
+the original unmediated extra-write observer and its job marker. Refuse
+three original miswired startups and retire their node identities. In a
+fourth refused host, bootstrap and Reserve with the worker fenced, then
+invoke the genuine lease constructor on the pending intent outside the
+scheduled lineage: no provider invocation or frontier change, intent
+still pending, no worker cycles. On the valid owner observe the pretraffic
+503 and zero cycles, exact bootstrap and opaque request providers, real
+Reserve/Release HTTP and SSE, two acknowledged durable intents, no
+unmatched retained domain rows, and rejection of an outside adapter
+write before the API. Stop revokes the opaque handle and retires the raw
+node. The first owned run had one failed assertion (1 / 210): a revoked
+handle reports :invalid-adapter-connectable, not the raw-node retirement
+reason. Correct that exact expectation and add the lease control.
+
+Java 25.0.2, Pacific TZ, ordinary relocated :dev:test, exact v3259 indexed
+parent: owned installed 1 / 221 (64.57 s), unmediated installed 1 / 199
+(66.58 s), generic host and selected policy 25 / 328 (48.88 s), mapped
+activation failures 2 / 74 (34.69 s). Total 29 / 822, zero failures/errors,
+all four exits 0. Actual HTTP and XTDB, recorded browser bytes. The new
+owned variant does not emit the original acceptance job marker. Selected
+local mediation, not complete writer coverage, retained worker envelope
+qualification, physical restart, manifest establishment or exclusion of
+raw/JDBC/external writers. No fresh browser/native/full-suite qualification
+or release authority. 32 O+Q packets, five writer-isolation premises and
+39 general CLM-R2 conditions remain open. Next: join the selected
+Reservation policy generation and actual worker maintenance to the
+installed writer inventory without promoting it to release authority.
