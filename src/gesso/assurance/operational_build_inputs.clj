@@ -25,10 +25,18 @@
 (defn- hex [bytes] (.formatHex (HexFormat/of) bytes))
 
 (defn fingerprint [value]
-  (let [order #(compare (pr-str %1) (pr-str %2))
-        canonical (walk/postwalk #(if (map? %) (into (sorted-map-by order) %) %) value)]
-    (hex (.digest (MessageDigest/getInstance "SHA-256")
-                  (.getBytes (pr-str canonical) StandardCharsets/UTF_8)))))
+  ;; Both canonical map ordering and the final encoding must be independent
+  ;; of diagnostic printing, or changed source bytes can be hidden.
+  (binding [*print-length* nil
+            *print-level* nil
+            *print-readably* true
+            *print-dup* false
+            *print-meta* false
+            *print-namespace-maps* true]
+    (let [order #(compare (pr-str %1) (pr-str %2))
+          canonical (walk/postwalk #(if (map? %) (into (sorted-map-by order) %) %) value)]
+      (hex (.digest (MessageDigest/getInstance "SHA-256")
+                    (.getBytes (pr-str canonical) StandardCharsets/UTF_8))))))
 
 (defn file-identity! [file]
   (let [file (io/file file) digest (MessageDigest/getInstance "SHA-256")]

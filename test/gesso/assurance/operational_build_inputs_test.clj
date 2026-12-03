@@ -70,3 +70,31 @@
   (let [java (io/file (System/getProperty "java.home") "bin"
                       (if (.startsWith (System/getProperty "os.name") "Windows") "java.exe" "java"))]
     (is (= (#'inputs/executable! java) (#'inputs/executable! (.toPath java))))))
+
+(deftest compiler-input-identity-independent-of-diagnostic-print-settings
+  (fixture/with-temp-dir
+   (fn [dir]
+     (.mkdirs (io/file dir "src"))
+     (doseq [name ["deps.edn" "bb.edn" "build.clj"]]
+       (spit (io/file dir name) "{}\n"))
+     (let [source (io/file dir "src" "example.cljs")
+           capture #(inputs/source-inputs! dir ["src"])
+           _ (spit source "(def x 1)\n")
+           original (capture)
+           digest (inputs/fingerprint original)]
+       (doseq [settings [{#'*print-length* 0}
+                         {#'*print-level* 1}
+                         {#'*print-readably* false}
+                         {#'*print-dup* true}
+                         {#'*print-meta* true}
+                         {#'*print-namespace-maps* false}]]
+         (let [observed (with-bindings settings (capture))]
+           (is (= original observed))
+           (is (= digest (with-bindings settings (inputs/fingerprint original))))))
+       (binding [*print-length* 0]
+         (let [before (capture)]
+           (spit source "(def x 2)\n")
+           (let [after (capture)]
+             (is (not= before after))
+             (is (= :stale-build-inputs
+                    (:reason (fixture/error-data #(inputs/require-current! before after))))))))))))
