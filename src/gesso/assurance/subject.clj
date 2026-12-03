@@ -104,25 +104,40 @@
     (set? value)
     (let [items (mapv #(encode-value % (conj path :set-element) (inc depth) budget tokens)
                       value)
-          ordered (sort items)]
-      (when-not (= (count items) (count (distinct ordered)))
-        (subject-error! :normalized-collision {:at path :collection :set}))
-      (str "T" (count items) "[" (apply str ordered) "]"))
+          out (StringBuilder.)]
+      (.append out "T")
+      (.append out (int (count items)))
+      (.append out "[")
+      ;; Equal encodings are adjacent after sorting. Check while emitting,
+      ;; without constructing a second collection of all encoded members.
+      (loop [remaining (seq (sort items)), previous nil]
+        (when remaining
+          (let [^String item (first remaining)]
+            (when (.equals item previous)
+              (subject-error! :normalized-collision {:at path :collection :set}))
+            (.append out item)
+            (recur (next remaining) item))))
+      (.append out "]")
+      (.toString out))
     (and (map? value) (not (record? value)))
     (let [items (mapv (fn [[k v]]
                         [(encode-value k (conj path :map-key) (inc depth) budget tokens)
                          (encode-value v (conj path k) (inc depth) budget tokens)])
                       value)
-          ordered (sort-by first items)
-          keys* (map first ordered)]
-      (when-not (= (count items) (count (distinct keys*)))
-        (subject-error! :normalized-collision {:at path :collection :map}))
-      (str "M" (count items) "["
-           (let [out (StringBuilder.)]
-             (doseq [[k v] ordered]
-               (.append out ^String k)
-               (.append out ^String v))
-             (.toString out)) "]"))
+          out (StringBuilder.)]
+      (.append out "M")
+      (.append out (int (count items)))
+      (.append out "[")
+      (loop [remaining (seq (sort-by first items)), previous nil]
+        (when remaining
+          (let [[^String k ^String v] (first remaining)]
+            (when (.equals k previous)
+              (subject-error! :normalized-collision {:at path :collection :map}))
+            (.append out k)
+            (.append out v)
+            (recur (next remaining) k))))
+      (.append out "]")
+      (.toString out))
     :else
     (subject-error! :unsupported-interface-value
                     {:at path :value-type (some-> value class str)})))

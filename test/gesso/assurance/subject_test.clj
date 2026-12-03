@@ -289,3 +289,31 @@
     (is (= :size-limit (invalid-reason (changed [:interface :repeated] repeated)))))
   (let [deep (nth (iterate vector :request/open) 70)]
     (is (= :depth-limit (invalid-reason (changed [:interface :deep-keyword] deep))))))
+
+(deftest canonical-v1-sorted-emission-preserves-identity-and-rejection
+  ;; Fingerprints captured from the unmodified v3285 encoder, including
+  ;; collections large enough to exercise ordering beyond small array maps.
+  (is (= "sha256:c592ea93641019eb69cd4b2d81bf06b4bd4f4a42f3ae3f0b9b1250f8213144d2"
+         (fingerprint base)))
+  (let [wide (assoc base :interface
+                    {:set (set (range 1000))
+                     :map (zipmap (range 1000) (repeat :request/open))})]
+    (is (= "sha256:8ff58a7dd54494eaf46dd1c68ee15ecf38dbaa1cc5e8b0bc82319451769fb660"
+           (fingerprint wide))))
+  (doseq [[kind container]
+          [[:set (into (sorted-set-by distinguish-integer-classes)
+                       [1 2 3 1N 4N])]
+           [:map (into (sorted-map-by distinguish-integer-classes)
+                       [[1 :a] [2 :b] [3 :c] [1N :d] [4N :e]])]]]
+    (let [failure (invalid (changed [:interface :collision] container))]
+      (is (= 5 (count container)))
+      (is (= :normalized-collision (:reason failure)))
+      (is (= kind (:collection failure)))
+      (is (= [:subject :interface :collision] (:at failure)))))
+  ;; Validate all values before collision detection, even when a collision
+  ;; would sort before the invalid value. Preserve diagnostic precedence.
+  (let [container (into (sorted-map-by distinguish-integer-classes)
+                        [[1 :a] [1N :b] [2N '(unsupported)]])
+        failure (invalid (changed [:interface :collision] container))]
+    (is (= :unsupported-interface-value (:reason failure)))
+    (is (= [:subject :interface :collision 2N] (:at failure)))))
