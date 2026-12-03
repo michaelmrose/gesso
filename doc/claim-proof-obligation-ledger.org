@@ -23810,3 +23810,25 @@ suite qualification were not rerun. All eight source duties, 32 O+Q
 packets, five writer premises and 39 general CLM-R2 conditions remain
 open. Next reconcile Claim and Reservation source-duty evidence with
 installed effects and remaining original joins.
+
+* v3327 — reconcile the original source duties and installed joins
+
+Record the delta to v3255/v3273 in operational-closure-v3327.md. Keep
+all eight original source duty keys and the selected 56-entry inventory.
+Distinguish the original Claim page and HTTP recovery evidence, the
+Reservation installed callbacks, exact mutation/lease joins and seed
+lineage, the reproduced v3323 representation defect and the v3326
+injected normalizer report faults. Identify the remaining enforcement
+boundary for each duty; no new release gate or C portfolio obligation.
+
+Java 25.0.2, Node 22.16.0: ordinary source/consumer gates passed 52
+tests / 1596 assertions; the original portable job passed 29 JVM
+tests / 1382 assertions and 26 Node tests / 1081 assertions, with 1027
+byte-identical cases after fresh compilation. Both invocations exited 0,
+zero failures or errors. Relocated classpaths and trusted local processes
+are not authenticated managed evidence. No fresh physical, native,
+browser or whole-project qualification; no executable changes. All 32
+O+Q packets, eight source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Next complete the independently required
+public construction census at application admission; native results
+preempt the local sequence when eligible.
