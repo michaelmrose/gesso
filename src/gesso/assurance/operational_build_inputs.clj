@@ -1,7 +1,8 @@
 (ns gesso.assurance.operational-build-inputs
   "Selected compiler input observations. Trusted local process and filesystem;
    not compiler correctness, authenticated receipts or complete toolchain identity."
-  (:require [clojure.edn :as edn]
+  (:require [gesso.assurance.wire-edn :as wire]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.string :as str]
@@ -27,12 +28,7 @@
 (defn fingerprint [value]
   ;; Both canonical map ordering and the final encoding must be independent
   ;; of diagnostic printing, or changed source bytes can be hidden.
-  (binding [*print-length* nil
-            *print-level* nil
-            *print-readably* true
-            *print-dup* false
-            *print-meta* false
-            *print-namespace-maps* true]
+  (wire/with-print-settings
     (let [order #(compare (pr-str %1) (pr-str %2))
           canonical (walk/postwalk #(if (map? %) (into (sorted-map-by order) %) %) value)]
       (hex (.digest (MessageDigest/getInstance "SHA-256")

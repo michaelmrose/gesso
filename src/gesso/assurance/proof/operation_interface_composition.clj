@@ -11,7 +11,8 @@
    Interactions describe potential read/write interference, NOT an assertion
    that such operations execute concurrently, are serialized, or commute.
    No certificate, physical writer coverage, or runtime admission is issued."
-  (:require [clojure.set :as set]
+  (:require [gesso.assurance.wire-edn :as wire]
+            [clojure.set :as set]
             [gesso.assurance.proof.operation-interface :as iface]
             [gesso.assurance.subject :as subject]))
 
@@ -34,12 +35,7 @@
   ;; same ordering, even under ambient diagnostic print bindings.
   (into (sorted-map-by
          (fn [a b]
-           (binding [*print-length* nil
-                     *print-level* nil
-                     *print-readably* true
-                     *print-dup* false
-                     *print-meta* false
-                     *print-namespace-maps* true]
+           (wire/with-print-settings
              (compare (pr-str a) (pr-str b)))))
         pairs))
 

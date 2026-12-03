@@ -24,7 +24,8 @@
    supplied capability declarations, registration completeness, sink binding,
    deployment, or physical refinement. Returned reports omit writer functions,
    document identifiers, table names and protected field names."
-  (:require [clojure.set :as set]
+  (:require [gesso.assurance.wire-edn :as wire]
+            [clojure.set :as set]
             [gesso.assurance.proof.physical-writer-inventory :as inventory]
             [gesso.assurance.proof.protected-write-domain :as domain])
   (:import [java.security SecureRandom]
@@ -192,12 +193,7 @@
     (.init mac (SecretKeySpec. binding-key "HmacSHA256"))
     ;; Redacted counts cannot distinguish sources. Never let diagnostic
     ;; printing truncate or otherwise change the HMAC input.
-    (binding [*print-length* nil
-              *print-level* nil
-              *print-readably* true
-              *print-dup* false
-              *print-meta* false
-              *print-namespace-maps* true]
+    (wire/with-print-settings
       (.encodeToString (.withoutPadding (Base64/getUrlEncoder))
                        (.doFinal mac (.getBytes (pr-str [source callables])
                                                 "UTF-8"))))))

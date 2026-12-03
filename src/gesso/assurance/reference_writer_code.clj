@@ -1,7 +1,8 @@
 (ns gesso.assurance.reference-writer-code
   "Point observations of the trusted in-process writer code boundary.
    JVM classpath bytes and selected Var roots are not executing-code attestation."
-  (:require [clojure.java.io :as io]
+  (:require [gesso.assurance.wire-edn :as wire]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [com.biffweb.xtdb :as biff]
             [gesso.live.consistency.xtdb :as adapter]
@@ -26,12 +27,7 @@
 (defn- fingerprint [value]
   ;; Diagnostic printing must neither truncate observations nor change
   ;; their encoding. Preserve the ordinary readable representation.
-  (binding [*print-length* nil
-            *print-level* nil
-            *print-readably* true
-            *print-dup* false
-            *print-meta* false
-            *print-namespace-maps* true]
+  (wire/with-print-settings
     (hex (.digest (MessageDigest/getInstance "SHA-256")
                   (.getBytes (pr-str value) StandardCharsets/UTF_8)))))
 

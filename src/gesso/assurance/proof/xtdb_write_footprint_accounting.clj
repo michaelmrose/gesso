@@ -17,7 +17,8 @@
    It does not authenticate executed bytes, complete deployed writers,
    transaction-internal prestate, field preservation, or refinement.
    Reports and errors deliberately omit document identifiers and values."
-  (:require [clojure.set :as set]
+  (:require [gesso.assurance.wire-edn :as wire]
+            [clojure.set :as set]
             [gesso.assurance.proof.protected-write-domain :as domain]
             [gesso.model.command :as command]
             [gesso.model.tx :as tx])
@@ -52,12 +53,7 @@
         key (SecretKeySpec. process-fingerprint-key "HmacSHA256")]
     (.init mac key)
     ;; A diagnostic print binding must not erase the source being bound.
-    (binding [*print-length* nil
-              *print-level* nil
-              *print-readably* true
-              *print-dup* false
-              *print-meta* false
-              *print-namespace-maps* true]
+    (wire/with-print-settings
       (.encodeToString (.withoutPadding (Base64/getUrlEncoder))
                        (.doFinal mac (.getBytes (pr-str source) "UTF-8"))))))
 
