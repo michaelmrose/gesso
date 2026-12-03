@@ -16,6 +16,9 @@
    :reader {:fragment :request-list :topic :example/request-list :scope "l1" :target-id "request-list-l1"
             :page "/claim-observer" :fragment-route "/fragments/request-list"
             :stream-route "/streams/request-list"
+            :static-assets {"/claim-assets/htmx.js" "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"
+                            "/claim-assets/sse.js" "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js"
+                            "/claim-assets/runtime.js" :generated-runtime}
             :acquisition-policies {:claim-capable :automatic :read-only :explicit-refresh}}
    :route {:method :post :path "/operations/request/claim" :transport :htmx}
    :control {:id "claim-request" :operation :request/claim

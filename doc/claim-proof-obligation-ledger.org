@@ -23224,3 +23224,31 @@ or installed execution coverage. All 32 O+Q packets, five isolation
 premises and 39 general CLM-R2 conditions remain open. No new native or
 browser qualification. Next: independently check page/static/recovery
 route duties at the actual prepared/installed consumer.
+
+* v3282 — require the selected Claim static asset surface
+
+The pre-traffic installation inspection checked only the generated
+runtime response; omitted, foreign or mistyped HTMX/SSE responses could
+escape it. Declare all three static GET paths and their sources in the
+original Claim reader description, already bound by its fingerprint and
+the Operational reader inventory. At the existing exact-owner delegate
+inspection, compare status, JavaScript content type and SHA-256/size
+against the pinned classpath resources or the generated runtime receipt.
+Refuse a missing runtime requirement and report the offending path.
+Preserve the legacy runtime descriptor and additionally record the three
+observed assets. No page readers or deployment callbacks are invoked by
+this static probe. The source inventory and qualification job counts
+remain unchanged; changed source identity requires requalification.
+
+Java 25.0.2 ordinary JVM lane: the initial focused regression against
+an extracted runtime-only check failed 16 of 22 assertions. The final
+static asset, Claim requirements/profile/selection and Operational
+source inventory suites passed 15 tests / 407 assertions, exit 0.
+The original private-installation test with two additional asset checks
+completed 1 / 46 with zero failures or errors in explicit report
+counters; the outer command timed out before capturing exit status.
+The physical case uses actual XTDB and HTTP with recorded test artifact,
+not a freshly advanced-compiled browser. No browser or full native Ygg
+qualification. Complete page and recovery surface correspondence still
+open, as are 32 O+Q packets, five isolation premises and 39 general
+CLM-R2 conditions. Next: selected page and recovery surface requirements.

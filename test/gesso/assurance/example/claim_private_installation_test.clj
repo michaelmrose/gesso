@@ -46,6 +46,10 @@
            (is (= :not-issued (:installation-eligibility observed) (:certificate observed)))
            (is (= :none (:release-authority observed)))
            (is (= :matched-current-owned-generation (get-in owner [:installation :writer])))
+           (is (= #{"/claim-assets/runtime.js" "/claim-assets/htmx.js" "/claim-assets/sse.js"}
+                  (set (keys (get-in observed [:installation :static-assets])))))
+           (is (= (get-in observed [:installation :artifact])
+                  (get-in observed [:installation :static-assets "/claim-assets/runtime.js"])))
            (is (= :unissued-private-installation (reason #(boot/read-private-installation! observed))))
            (is (= :unissued-private-installation
                   (reason #(boot/read-private-installation! (with-meta owner {:copy true})))))

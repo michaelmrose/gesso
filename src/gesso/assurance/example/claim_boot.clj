@@ -164,6 +164,30 @@
             {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})
           :else {:status 404 :headers {"content-type" "text/plain"} :body "Not found"})))))
 
+(defn- require-static-assets!
+  "Check the original static GET surface against the exact selected delegate.
+   No page readers or deployment policy callbacks are invoked here."
+  [delegate required runtime]
+  (require! (and (map? required)
+                 (= :generated-runtime (get required "/claim-assets/runtime.js")))
+            :invalid-static-asset-inventory)
+  (into {} (for [[path source] required
+                 :let [expected (if (= :generated-runtime source)
+                                  runtime
+                                  (descriptor (.getBytes (slurp (io/resource source)) StandardCharsets/UTF_8)))
+                       asset (delegate {:request-method :get :uri path})
+                       actual (when (string? (:body asset))
+                                (descriptor (.getBytes ^String (:body asset) StandardCharsets/UTF_8)))]]
+             (do
+               (when-not (and (= 200 (:status asset))
+                              (= "text/javascript; charset=utf-8" (get-in asset [:headers "content-type"]))
+                              (= expected actual))
+                 (throw (ex-info "Selected Claim static asset differs from its source."
+                                 {:error/type ::invalid-boot :reason :served-artifact-mismatch
+                                  :path path :expected expected :actual actual
+                                  :status (:status asset)})))
+               [path actual]))))
+
 (def ^:private candidate-requirements
   [:candidate/original-source :candidate/current-induction
    :candidate/browser-artifact :candidate/application-assembly])
@@ -278,17 +302,17 @@
                                                                                 initializer checked publication-descriptor)
                                       inventory (installation/require-claim! system assembly delegate admission)
                                       effects (installation/require-effect-bindings! system assembly delegate effect-bindings)]
-                                ;; Invoke only the fixed static route on the exact selected
+                                ;; Check only the original static GET routes on the exact
                                 ;; delegate, without providers. Public HTTP is still closed.
-                                (let [asset (delegate {:request-method :get :uri "/claim-assets/runtime.js"})
-                                      actual (when (string? (:body asset))
-                                               (descriptor (.getBytes ^String (:body asset) StandardCharsets/UTF_8)))]
-                                  (require! (and (= 200 (:status asset)) (= (:artifact receipt) actual)) :served-artifact-mismatch)
+                                (let [assets (require-static-assets! delegate
+                                               (get-in prepared [:original :requirements :claim/reader :static-assets])
+                                               (:artifact receipt))]
                                   {:handler :matched-installed-delegate-and-listener
-                                                    :source-id source-id :publication :matched-durable-manifest
-                                                    :artifact actual :asset-observation :pre-traffic-static-delegate
-                                                    :initialization-root initial-root :operational-inventory inventory
-                                                    :effect-bindings effects}))))
+                                   :source-id source-id :publication :matched-durable-manifest
+                                   :artifact (get assets "/claim-assets/runtime.js")
+                                   :static-assets assets :asset-observation :pre-traffic-static-delegate
+                                   :initialization-root initial-root :operational-inventory inventory
+                                   :effect-bindings effects}))))
         check-installation! (fn [system]
                               (reset! observed (inspect-installation! system))
                               (when inspect!
