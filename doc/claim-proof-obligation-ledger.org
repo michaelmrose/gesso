@@ -22399,3 +22399,23 @@ managed release result. Historical narrow evidence not authority for a
 changed application; no general P13 proof, O/C discharge or executable
 production changes. 32 O+Q packets, five writer-isolation premises and
 39 general CLM-R2 conditions remain open. Next: v3255 reconcile packets.
+
+* v3255 — reconcile all original Operational packets
+
+Review the exact v3254 indexed subject against the original 22 O and ten
+Q packet descriptions, v3134, v3205, v3236 and the later ledger. Preserve
+one row per original packet in doc/operational-closure-v3255.md, naming
+its owner, new selected evidence and first residual enforcing join.
+Keep the 52-entry source floor and eight source duties, five separate
+writer premises and original 39-condition CLM-R2 register distinct.
+The v3251 Ansatz counterexample is repaired; exact v3252/v3253 CI passed,
+not a complete current release. Actual native managed execution, exact
+aliases, eligible Chromium, complete source/writer applicability and
+production release issuer still block O. Preserve the original floor of
+12 capabilities, 21 controls, 11+7 jobs and five selected release gates.
+
+Java 25.0.2, Pacific TZ, ordinary :dev:test: operational-review-test and
+operational-source-inventory-test passed 7 / 354, zero failures/errors,
+exit 0. Documentation only; no new authority, premise acceptance or
+packet discharge. 32 O+Q packets, five writer-isolation premises and 39
+general CLM-R2 conditions remain open. Next: v3256 actual O decision.
