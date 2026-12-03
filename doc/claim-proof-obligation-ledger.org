@@ -22201,3 +22201,31 @@ Executable candidate tree 228cfa9b8ba965a3340ee4834c68c436302e53d1 before
 ledger addition. No full-suite, native, P08/P12 or O/C discharge. 32 O+Q
 packets, five writer-isolation premises and 39 general CLM-R2 conditions
 remain open. Next: incompatible direction at v3248.
+
+* v3248 — refuse obsolete rendered Claim at a changed deployment gate
+
+Capture the actual predecessor-rendered action and its authorization header
+while the request is open. Use the existing same-origin successor helper
+with a different installed request gate and corresponding rendered CSRF
+header; retain the original store, initialization and asset bytes. Refuse
+the obsolete action in ordinary submission and recovery-only mode. Even
+with current authorization, the old unknown recovery-only command must
+remain refused. Check literal gate observations, the unchanged complete
+retained transaction cut, original request row, empty assignment/journal
+and zero executor invocations after each refusal. A fresh current action
+must reach the real executor and produce exactly one correlated Claim,
+assignment and journal transaction, preserving the prior history prefix.
+Document this selected experiment and its limitations.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath, using the actual
+611660-byte advanced runtime and receipt previously built at v3247:
+claim-incompatible-generation-test passed 1 test / 79 assertions,
+zero failures/errors, exit 0. Actual HTTP and persistent XTDB; no new
+runtime build required because only tests and documentation changed.
+This qualifies selected trusted request-gate incompatibility, not an
+incompatible historical runtime or changed-build decoder. A newly
+admitted ordinary submission carrying old command data is not ruled out
+by this experiment. No browser, native or full-suite qualification and no
+O/C/P01 discharge. 32 O+Q packets, five writer-isolation premises and 39
+general CLM-R2 conditions remain open. Next: retained-state rollback at
+v3249.

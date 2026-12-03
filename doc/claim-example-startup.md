@@ -359,6 +359,31 @@ blocked browser lane is not credited by an HTTP pass. This is same-build
 compatibility; independently changed builds and retained historical
 decoder selection remain separate qualification obligations.
 
+## Refuse an obsolete request-admission contract
+
+The selected incompatible-generation HTTP experiment captures the original
+rendered Claim action before submission, retires its owner, and reopens the
+same store and origin with a changed deployment request gate and rendered
+CSRF header. The original action is refused in both ordinary submission and
+recovery-only mode. Supplying current authorization to its unknown
+recovery-only command still cannot create a new mutation. The refusal
+checks compare the complete processed retained transaction cut, original
+request row, empty assignment and journal, and absence of executor
+invocation. A fresh current action then produces exactly one correlated
+Claim and its durable journal and assignment.
+
+```bash
+GESSO_CLAIM_GENERATION_ARTIFACT=/tmp/claim.js \
+  clojure -M:dev:test -n gesso.assurance.claim-incompatible-generation-test
+```
+
+This is incompatibility of the selected trusted deployment request gate,
+not a protocol migration or an independently built incompatible browser
+runtime. In particular, it does not claim the old command envelope is
+intrinsically invalid under new authorization for ordinary submission.
+Historical decoder selection and incompatible changed-build qualification
+remain outstanding.
+
 ## Check authored Claim Hiccup at preparation
 
 The optional `:render-surfaces` callback is shared with the Reservation
