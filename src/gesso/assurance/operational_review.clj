@@ -54,6 +54,68 @@
    :operational-job/portable-rules [:node "gesso.assurance.operational-portable-rule-job" :main #{:portable :build-inputs}]
    :operational-job/claim-browser [:chromium "gesso.assurance.operational-claim-browser-job" :main #{:browser :pending-reload :unresolved-reload :reservation-browser :build-inputs}]})
 
+;; Independently reviewed nested floor for v3271's required Reservation job.
+;; The outer :lifecycle role alone cannot distinguish a reduced declaration.
+;; Preserve the original negative controls and the diagnostic-only limits.
+(def ^:private reservation-job :operational-job/reservation-installed)
+
+(def ^:private reservation-lifecycle-floor
+  (let [ops #{:slot/reserve :slot/release}
+        writers (conj ops :initializer/bootstrap)
+        routes #{[:example/reservation :fragment-route :reservation-slot]
+                 [:example/reservation :stream-route :reservation-slot]}
+        common {:authority :none :certificate :not-issued
+                :generation-correspondence :not-established
+                :physical-refinement :not-established
+                :observer-premise :trusted-same-host-sample}
+        restart {:cut {:status :observed :domain-matched-count 3 :worker-matched-count 4
+                       :manifest-matched? true :matched-count 8 :unexplained-count 0
+                       :complete-writer-coverage :not-established :authority :none}
+                 :raw-bypass {:unexplained-count 1 :original-matches-preserved? true}
+                 :activation {:reason :raw-provider-exclusion-not-established
+                              :premises :current-release-premises-matched :open-count 5
+                              :http-status 503 :worker-cycles 0 :history-preserved? true
+                              :authority :none}
+                 :successor {:distinct-generation? true :http-status 200 :resolution :confirmed
+                             :retained-intents-preserved? true :intent-count 3
+                             :predecessor-captures-excluded? true}}]
+    {:writer (merge common {:scope :selected-reservation-retained-writer-inventory-v2
+                            :required-writers writers :observed-writers writers
+                            :missing-writers #{} :unmatched-sample-indices #{}
+                            :retained-snapshot :observed :unmatched-version-times 0
+                            :unmatched-version-rows 0 :missing-version-rows 0
+                            :complete-writer-coverage :not-established})
+     :acquisition (merge common {:scope :selected-reservation-acquisition-observation-comparison
+                                 :required-operations ops :observed-publications ops
+                                 :observed-fragment-operations ops :missing-publications #{}
+                                 :missing-fragment-operations #{} :required-dispatch routes
+                                 :observed-dispatch routes :observed-denials routes
+                                 :unobserved-dispatch #{} :unobserved-denials #{}
+                                 :browser-adoption :not-observed})
+     :unmediated-controls {:same-transaction-unmatched-rows 1 :outside-unmatched-rows 2}
+     :owned {:generation :matched-selected-current :adapter-refusal :submission-policy-refused
+             :provider-api-calls 0 :frontier-unchanged? true :acknowledged 2
+             :retired :owned-submission-retired}
+     :restart restart
+     :provisioned (assoc restart :custody {:status :matched-local-store-owner
+                                           :initialization :not-established
+                                           :continuous-isolation :not-established :authority :none
+                                           :native-observations :substituted})}))
+
+(defn- contains-floor? [required offered]
+  (if (map? required)
+    (and (map? offered)
+         (every? (fn [[k v]] (and (contains? offered k) (contains-floor? v (get offered k)))) required))
+    (= required offered)))
+
+(defn- reservation-floor-matches? [supplemental row]
+  (let [lifecycle (get-in row [:reports :lifecycle])
+        fingerprint (:reservation-source-fingerprint supplemental)]
+    (and (string? fingerprint) (seq fingerprint)
+         (contains-floor? reservation-lifecycle-floor lifecycle)
+         (= fingerprint (get-in lifecycle [:writer :source-fingerprint])
+                        (get-in lifecycle [:acquisition :source-fingerprint])))))
+
 (defn- strict-command [id [lane ns entry]]
   (case entry
     :test-namespace ["clojure" (if (= :formal lane) "-M:test:formal" "-M:test") "-n" (str ns)]
@@ -102,6 +164,8 @@
                              (fn [id expected row]
                                (and (= expected [(:lane row) (:namespace row) (get row :entry :test-namespace)
                                                  (set (keys (:reports row)))])
+                                    (or (not= reservation-job id)
+                                        (reservation-floor-matches? supplemental row))
                                     (= (supplement-command id expected)
                                        (if (= :main (nth expected 2)) (:command row)
                                          (get row :command (supplement-command id expected)))))))}

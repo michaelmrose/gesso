@@ -9,7 +9,8 @@
             [gesso.assurance.example.claim-release-evidence :as release]
             [gesso.assurance.operational-acceptance-jobs :as supplement]
             [gesso.assurance.operational-inventory :as operational]
-            [gesso.assurance.operational-review :as review]))
+            [gesso.assurance.operational-review :as review]
+            [gesso.assurance.subject :as subject]))
 
 (defn- inputs [] [(profile/describe!) (strict/jobs) (operational/describe!) (supplement/describe!)])
 (def request {:profile-id profile/profile-id :artifact-path "target/claim.js"
@@ -85,6 +86,44 @@
         (let [error (try (selection/freeze! request) nil (catch clojure.lang.ExceptionInfo e (ex-data e)))]
           (is (= ::review/inventory-drift (:error/type error)))
           (is (= #{id} (get-in error [:report :differences :capabilities :missing]))))))))
+
+(deftest reduced-reservation-report-cannot-be-frozen-as-current
+  (let [[p j o s] (inputs)
+        id :operational-job/reservation-installed
+        path [:jobs id :reports :lifecycle]
+        fingerprint (get-in s (conj path :writer :source-fingerprint))
+        check (fn [bad]
+                (let [report (review/review! p j o bad)]
+                  (is (= :blocked (:status report)))
+                  (is (= #{id} (get-in report [:differences :supplement :mismatched])))
+                  (is (= (:required-supplement-jobs (review/review! p j o s))
+                         (:required-supplement-jobs report)))))]
+    (doseq [role [:writer :acquisition :unmediated-controls :owned :restart :provisioned]]
+      (check (update-in s path dissoc role)))
+    (doseq [leaf [[:writer :required-writers] [:acquisition :observed-denials]
+                  [:unmediated-controls :same-transaction-unmatched-rows]
+                  [:owned :frontier-unchanged?] [:restart :raw-bypass :unexplained-count]
+                  [:restart :activation :open-count] [:provisioned :custody :native-observations]
+                  [:provisioned :successor :predecessor-captures-excluded?]]]
+      (check (update-in s (into path (butlast leaf)) dissoc (last leaf))))
+    (doseq [[leaf value] [[[:writer :complete-writer-coverage] :established]
+                          [[:restart :activation :http-status] 200]
+                          [[:provisioned :custody :native-observations] :qualified]
+                          [[:acquisition :source-fingerprint] (str fingerprint "-foreign")]]]
+      (check (assoc-in s (into path leaf) value)))
+    ;; A current producer offering the old two-role contract cannot freeze
+    ;; even with a recomputed fingerprint and unchanged job IDs and route.
+    (let [reduced (update-in (dissoc s :fingerprint) path select-keys [:writer :acquisition])
+          reduced (assoc reduced :fingerprint
+                         (:fingerprint (subject/describe-subject
+                                        {:kind :application :id :operational-profile/selected-jobs-v1
+                                         :interface reduced})))]
+      (is (not= (:fingerprint s) (:fingerprint reduced)))
+      (with-redefs [supplement/describe! (constantly reduced)]
+        (let [error (try (selection/freeze! request) nil
+                         (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+          (is (= ::review/inventory-drift (:error/type error)))
+          (is (= #{id} (get-in error [:report :differences :supplement :mismatched]))))))))
 
 (deftest selected-release-gates-cannot-be-rebuilt-without-refusal
   (let [specs @#'release/specifications

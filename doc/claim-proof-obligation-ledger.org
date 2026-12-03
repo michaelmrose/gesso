@@ -22993,3 +22993,30 @@ All five isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
 remain open. Next: reconcile the current Operational closure matrix and
 native release prerequisites against the strengthened candidate contract;
 select the next independently actionable blocker without inventing credit.
+
+* v3273 — preserve the strengthened independent acceptance floor
+
+Reconcile the v3255 original packet matrix and v3256 stopped decision
+against v3257–3272 evidence in operational-closure-v3273.md. The original
+18 combined jobs, 12 capability duties, 21 controls, five selected
+release gates and all original packets remain unchanged. Repair an
+independent review defect: the Reservation job's outer lifecycle role
+was checked but not its required interior. Preserve all six report
+sections and their selected nested assertions and diagnostic limits in
+the independently reviewed floor. Require the original bypass witnesses,
+open-premise refusal and substituted native observations. Refuse omitted
+sections and leaves, altered assertions and inconsistent report source
+fingerprints, including a freshly fingerprinted reduced job declaration
+at the actual selection freeze. Extra diagnostic fields remain allowed.
+
+Java 25.0.2, ordinary relocated dependency lane: Operational review
+4 / 305 (four active processors), source inventory and frozen selection
+6 / 199 (two active processors). Both exit 0; total 10 / 504, zero
+failures or errors. Actual integrity command with Babashka 1.12.215
+still exits 1 because fish is absent; no Shard/Ygg/bwrap/ZFS on PATH,
+OverlayFS checkout. No fresh managed, physical, browser, native or
+full-suite qualification. All 32 O+Q packets, five isolation premises
+and 39 general CLM-R2 conditions remain open. Next: examine the original
+public construction and rendered-surface duties at the actual authoring
+consumer, identify a concrete missing source requirement and repair its
+admission boundary; do not spend revisions on absent native failures.
