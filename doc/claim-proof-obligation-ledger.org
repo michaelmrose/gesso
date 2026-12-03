@@ -23775,3 +23775,38 @@ coverage or physical admission. The eight original source duties and
 all 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
 remain open. Native and browser qualification were not rerun. Next tie
 original rule-use sites to supported actual consumers.
+
+* v3326 — retain ordered original rules at direct transition consumers
+
+The direct abstract transition constructor checked normalized nominal
+reader types but adopted the normalized guard and assignment probe RHS
+without checking original rule retention. The later obligation consumer
+already checks source coverage, but the direct observation path also
+consumes this description. Inject altered intermediate normalizer
+reports: omit a required presence test, reverse its order with the
+optional read, substitute a constant guard or change the assignment RHS.
+Against v3325 both direct description and observation accepted these
+substitutions without the required rejection: 1 test / 28 assertions,
+24 failures, zero errors, exit 1. These are deliberate fault injections,
+not spontaneous failures of the current normalizer.
+
+At both direct use sites compare original reader identities and ordered
+expression against the adopted normalized rule, and recheck observed
+syntax using the existing rule checker. Preserve mathematical integer
+normalization, nominal type checks and later obligation coverage checks.
+Refuse with the original guard or assignment coordinate. Preserve the
+positive guarded optional read and distinguish absent and present-nil
+bindings in actual direct abstract observation. No new rule syntax or
+proof mechanism is introduced.
+
+Java 25.0.2 ordinary dev-test lane: transition, obligation, operation-set,
+rule-use-sites, rule-type and rule-eval: 162 tests / 3129 assertions;
+opaque, rule-normalize and finite-model-oracle: 91 tests / 4161 assertions.
+Both runs passed with zero failures or errors, exit 0. This is structural
+source retention at selected abstract consumers, not independent proof
+of evaluator correctness, physical runtime correspondence, complete
+source census or release authority. Native, browser, portable and full
+suite qualification were not rerun. All eight source duties, 32 O+Q
+packets, five writer premises and 39 general CLM-R2 conditions remain
+open. Next reconcile Claim and Reservation source-duty evidence with
+installed effects and remaining original joins.

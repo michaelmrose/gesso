@@ -143,6 +143,17 @@
                     (when (= :read (first expression)) (second expression))))
         assignments))
 
+(defn- require-original-rule! [source normalized at]
+  ;; Retain the source rule at the direct transition consumer, before
+  ;; adopting a guard or extracting an assignment RHS from its probe.
+  ;; Mathematical integer equality is intentional; operand order is not
+  ;; interchangeable because optional-reader refinements are ordered.
+  (let [observed (select-keys (:semantics normalized) [:readers :expression])]
+    (when-not (and (= source observed)
+                   (try (rule/check-rule! observed) true
+                        (catch clojure.lang.ExceptionInfo _ false)))
+      (reject! :rule-source-mismatch at {}))))
+
 (defn- normalized-assignment!
   [field expression types all-types]
   (let [at [:assignments field]
@@ -176,7 +187,8 @@
                                target-reader target-type)
             checked (rule-normalize/normalize-rule! probe probe-types)
             _ (rule-normalize/require-original-reader-types!
-               probe-types (get-in checked [:semantics :reader-types]) at)]
+               probe-types (get-in checked [:semantics :reader-types]) at)
+            _ (require-original-rule! probe checked at)]
         ;; The typed, canonical RHS is the third operand of normalized equality.
         (get-in checked [:semantics :expression 2])))))
 
@@ -225,6 +237,7 @@
             guard-normalized (rule-normalize/normalize-rule! guard guard-types)
             _ (rule-normalize/require-original-reader-types!
                guard-types (get-in guard-normalized [:semantics :reader-types]) [:guard])
+            _ (require-original-rule! guard guard-normalized [:guard])
             effective-readers (set/union guard-readers assignment-readers)]
         (when-not (= reads effective-readers)
           (reject! :read-footprint-mismatch [:reads]

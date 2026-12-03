@@ -513,3 +513,42 @@
     (is (= expected (run)))
     (is (false? (:matches? expected)))
     (is (true? (:matches? (observe before inputs after))))))
+
+(deftest direct-transition-retains-original-ordered-rule-sites
+  (let [note [:read :request/note]
+        present [:present note]
+        value [:= note [:literal "ready"]]
+        guard {:readers #{:request/note} :expression [:and present value]}
+        spec (assoc claim :guard guard :reads #{:request/note :input/actor})
+        ready (assoc before :request/note "ready")
+        ready-after (assoc after :request/note "ready")
+        normalize-rule normalize/normalize-rule!]
+    (is (= (:expression guard)
+           (get-in (transition/describe-transition! spec) [:semantics :guard :expression])))
+    (is (:matches? (observe spec ready inputs ready-after)))
+    (is (false? (:guard-holds? (observe spec before inputs after))))
+    (is (false? (:guard-holds? (observe spec (assoc before :request/note nil) inputs
+                                      (assoc after :request/note nil)))))
+    (doseq [changed [value [:and value present] [:literal true]]]
+      (with-redefs [normalize/normalize-rule!
+                    (fn [source types]
+                      (cond-> (normalize-rule source types)
+                        (= source guard) (assoc-in [:semantics :expression] changed)))]
+        (doseq [run [#(transition/describe-transition! spec)
+                     #(observe spec ready inputs ready-after)]]
+          (let [error (error-data run)]
+            (is (= ::transition/invalid-transition (:error/type error)))
+            (is (= :rule-source-mismatch (:reason error)))
+            (is (= [:guard] (:at error)))))))
+    (let [target :gesso.assurance.proof.transition/target]
+      (with-redefs [normalize/normalize-rule!
+                    (fn [source types]
+                      (cond-> (normalize-rule source types)
+                        (= [:= [:read target] [:literal :claimed]] (:expression source))
+                        (assoc-in [:semantics :expression 2] [:literal :open])))]
+        (doseq [run [#(transition/describe-transition! spec)
+                     #(observe spec ready inputs (assoc ready-after :request/status :open))]]
+          (let [error (error-data run)]
+            (is (= ::transition/invalid-transition (:error/type error)))
+            (is (= :rule-source-mismatch (:reason error)))
+            (is (= [:assignments :request/status] (:at error)))))))))
