@@ -468,7 +468,8 @@
         token (::mapped-policy-token system)
         admission (::mapped-admission system)]
     (local-custody/require-store! resolved (:local-custody config))
-    (let [root (writer-policy/activated-policy-root node admission token)]
+    (let [network (local-custody/require-active-network! (:local-custody config))
+          root (writer-policy/activated-policy-root node admission token)]
       (when-not (and root (= expected root)
                      (= :open (:phase (xtdb/owned-submission-policy-state node token))))
         (reject! :local-custody-root-or-generation-mismatch {}))
@@ -478,6 +479,7 @@
                              [:storage-trust :writer-isolation :worker-authority])
        :generation (str (lifecycle/lifecycle-reference (get system managed/handle-key)))
        :directory-identities (get-in config [:local-custody :directory-identities])
+       :active-network network
        :initialization (select-keys (:observation root)
                                    [:source-id :manifest-tx-id :initialization-tx-id :system-time :initialization-fingerprint])
        :continuous-isolation :not-established :authority :none :certificate :not-issued})))

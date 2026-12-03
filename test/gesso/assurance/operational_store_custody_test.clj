@@ -41,11 +41,17 @@
 
 (deftest actual-owner-rejects-copied-store-and-reopens-original
   (let [start! host/start! original-start xtn/start-node
-        retired (atom nil) current (atom nil) checks (atom 0)]
+        retired (atom nil) current (atom nil) checks (atom 0)
+        network-accepted? (atom true)]
     ;; Ordinary JVM execution cannot reproduce the isolated cold launcher.
-    ;; Keep real configuration and filesystem checks, replacing only cold
-    ;; process/descriptor qualification for this experiment.
+    ;; Keep real configuration and filesystem checks, substituting cold
+    ;; confinement and active network observation in this experiment.
     (with-redefs [custody/require-custody! custody/require-store!
+                  custody/require-active-network!
+                  (fn [_]
+                    (when-not @network-accepted?
+                      (throw (ex-info "Fixture network refusal" {:reason :local-custody-network-namespace-mismatch})))
+                    {:fixture :not-a-network-observation})
                   host/start!
                   (fn [assembly handler config]
                     (if (not= "assembled-recovery" (:source-id config))
@@ -74,6 +80,11 @@
                                                  (vec (reasons (problem #(host/read-local-store-binding! first-owner))))))
                                           (finally (private! (.resolve root "storage") uid gid)))
                                         (is (= r (host/read-local-store-binding! first-owner)))
+                                        (try
+                                          (reset! network-accepted? false)
+                                          (is (= [:local-custody-network-namespace-mismatch]
+                                                 (vec (reasons (problem #(host/read-local-store-binding! first-owner))))))
+                                          (finally (reset! network-accepted? true)))
                                         r)
                                       (finally (host/stop! first-owner)))
                             saved (.resolveSibling root (str (.getFileName root) "-saved"))]
@@ -104,6 +115,15 @@
                                                               true)))
                                       (finally (private! (.resolve root "storage") uid gid)))]
                           (is (= [:local-custody-directory-mismatch] (vec (reasons error)))))
+                        (try
+                          (let [error (refused-start start! assembly handler
+                                                     (assoc config :pre-traffic-check!
+                                                            (fn [system]
+                                                              (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
+                                                              (reset! network-accepted? false)
+                                                              true)))]
+                            (is (= [:local-custody-network-namespace-mismatch] (vec (reasons error)))))
+                          (finally (reset! network-accepted? true)))
                         (let [owner (start! assembly handler config)
                               r (host/read-local-store-binding! owner)]
                           (reset! current owner)

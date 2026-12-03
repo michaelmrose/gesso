@@ -21880,3 +21880,44 @@ bypass controls. Executable candidate tree
 No managed/browser/full-suite qualification or P08/O/C discharge.
 32 O+Q packets, five writer-isolation premises and 39 general CLM-R2
 conditions remain open. Next: external writer exclusion at v3239.
+
+* v3239 — reobserve active external writer boundary and permitted ingress
+
+After selected local-provider acquisition, recheck the process leader and
+calling thread's UID/GID, supplementary groups, capabilities, no-new-privs,
+provisioned network namespace and loopback-only topology. Require this
+observation at the existing final pre-traffic store/owner gate and retain
+it in the exact current owner's read-local-store-binding! diagnostic.
+Do not repeat the cold no-socket/descriptor check against live listeners.
+The physical integration main compares active observations before and
+following the outside probes. Refresh the reviewed host and custody pins.
+
+The fixed Unix HTTP ingress now has a positive client from the outside
+namespace under the non-root selected service UID, without capabilities.
+Check actual host/relay process identity, namespace and private socket
+inode, ownership and permissions before and after the paired probes.
+This is allowed HTTP reading through DAC-controlled ingress, not a proof
+of business-operation authorization or exclusion of other same-UID code.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath:
+operational-store-custody-test and reference-writer-classification-test
+passed 4 tests / 243 assertions, zero failures/errors, exit 0. The
+ordinary fixture substitutes the confinement/network observations and
+checks live diagnostic and pre-traffic refusal, with actual store reopen
+and HTTP execution. Python syntax check passed. Separately run the native
+isolation harness's existing run_generation for fresh and retained modes
+with the actual selected Java command and integration classpath; both
+passed, exit 0, without substituting the Linux observations. In each
+mode an outside provider connection was refused; the distinct UID could
+not signal the host, enter its namespace, connect to private ingress, or
+open persistent log/storage for reading or writing. The permitted service
+client read the selected HTML before and after those probes, the relay
+retired, retained root and history matched, and both owners stopped.
+An initial native run reached the live owner but the new client launcher
+failed at nested setpriv; corrected to a single privilege drop and reran
+both selected modes. This was not the entire native adverse-mode matrix,
+full Ygg gate, browser or continuous isolation qualification. Executable
+candidate tree c33b3575ac8c2c5a485d6483e320fc4d34da93a5 before ledger addition.
+No P08/O/C discharge or authenticated deployment claim. 32 O+Q packets,
+five writer-isolation premises and 39 general CLM-R2 conditions remain open.
+Next: storage and log custody at v3240.

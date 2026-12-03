@@ -167,7 +167,12 @@
               (try
                 (let [before (observe started admission)
                       node (:xtdb/connectable started)
-                      root (retained-root! node admission)]
+                      root (retained-root! node admission)
+                      binding (host/read-local-store-binding! started)
+                      expected-network {:uid 65533 :gid 65533 :network-namespace network-namespace
+                                        :confinement :matched :topology :loopback-only
+                                        :external-exclusion :not-established}]
+                  (require! (= expected-network (:active-network binding)) :active-network-observation-mismatch)
                   (require! (= {:port port :flight-port -1 :http 200 :rows [row] :steps []} before)
                             :initial-observation-mismatch)
                   (require! (= (if (= mode "fresh") [:manifest :initializer] []) @events)
@@ -179,6 +184,7 @@
                     (publish! dir "ready" (str (netns) "\n" http-port)))
                   (wait-for-observer! dir)
                   (require! (and (= before (observe started admission))
+                                 (= binding (host/read-local-store-binding! started))
                                  (= root (retained-root! node admission)))
                             :outside-probe-changed-state))
                 (finally (host/stop! started)))

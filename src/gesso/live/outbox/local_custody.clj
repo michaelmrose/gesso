@@ -264,3 +264,20 @@
    This is a point observation, not continuous exclusion or FD attestation."
   [resolved declaration]
   (check-custody! resolved declaration false))
+
+(defn require-active-network!
+  "Recheck the selected process and network scope after provider acquisition.
+   Listener sockets are now expected. This point observation is not a
+   complete descriptor inventory or proof of continuous external exclusion."
+  [{:keys [uid gid network-namespace]}]
+  (try
+    (require-process! uid gid)
+    (require-network-namespace! network-namespace)
+    (require-loopback-topology!)
+    {:uid uid :gid gid :network-namespace network-namespace
+     :confinement :matched :topology :loopback-only
+     :external-exclusion :not-established}
+    (catch java.io.IOException e
+      (throw (ex-info "Active network custody observation failed."
+                      {:error/type :gesso.live.outbox/invalid-host
+                       :reason :local-custody-unobservable} e)))))

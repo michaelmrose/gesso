@@ -13,6 +13,7 @@ import os
 import pathlib
 import signal
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -46,6 +47,55 @@ def observe_http(path):
             raise RuntimeError("External HTTP did not reach the mapped application")
     finally:
         client.close()
+
+
+# A positive ingress probe from the outside namespace under the selected
+# service identity, with no launcher privileges. This is an allowed HTTP
+# read, not an assertion of business-operation authorization.
+ALLOWED_HTTP = r"""
+import http.client
+import os
+import pathlib
+import socket
+import sys
+
+status = dict(line.split(":", 1) for line in
+              pathlib.Path("/proc/self/status").read_text().splitlines()
+              if ":" in line)
+uid = int(sys.argv[2])
+if (os.getresuid() != (uid,) * 3 or os.getresgid() != (uid,) * 3
+        or os.getgroups() or status["NoNewPrivs"].strip() != "1"
+        or any(int(status[key], 16) for key in
+               ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"))
+        or str(pathlib.Path("/proc/self/ns/net").readlink()) != sys.argv[3]):
+    raise RuntimeError("Unexpected permitted client identity or namespace")
+with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as client:
+    client.settimeout(5)
+    client.connect(sys.argv[1])
+    client.sendall(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+    response = http.client.HTTPResponse(client)
+    response.begin()
+    if response.status != 200 or b'id="mapped-host-ingress-probe"' not in response.read():
+        raise RuntimeError("Permitted client did not reach the mapped application")
+"""
+
+
+def observe_allowed_http(path, outside):
+    subprocess.run([*SERVICE_COMMAND, *DROP_PRIVILEGES[1:], sys.executable,
+                    "-I", "-S", "-c", ALLOWED_HTTP, str(path), str(SERVICE_ID), str(outside)],
+                   check=True, timeout=10, env=SELECTED_ENV)
+
+
+def require_active_ingress(child, relay, path, inside, identity):
+    require_service_process(child)
+    require_service_process(relay)
+    if service_namespace(child) != inside or service_namespace(relay) != inside:
+        raise RuntimeError("Host or relay left the selected namespace")
+    info = path.lstat()
+    if (not stat.S_ISSOCK(info.st_mode) or (info.st_dev, info.st_ino) != identity
+            or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_uid != SERVICE_ID or info.st_gid != SERVICE_ID):
+        raise RuntimeError("Selected HTTP ingress identity or permissions changed")
 
 
 def require_refused(port):
@@ -315,14 +365,15 @@ def run_generation(launch, root, mode, identity):
             if (path.stat().st_mode & 0o777 != 0o600
                     or path.stat().st_uid != SERVICE_ID or path.stat().st_gid != SERVICE_ID):
                 raise RuntimeError("Unexpected HTTP socket ownership or permissions")
-            require_service_process(relay)
-            if service_namespace(relay) != inside:
-                raise RuntimeError("Relay is not in the selected namespace")
-            observe_http(path)
+            info = path.lstat()
+            ingress_identity = (info.st_dev, info.st_ino)
+            require_active_ingress(child, relay, path, inside, ingress_identity)
+            observe_allowed_http(path, outside)
             require_refused(port)
             observe_custody(root, child, path)
-            observe_http(path)
+            observe_allowed_http(path, outside)
             require_refused(port)
+            require_active_ingress(child, relay, path, inside, ingress_identity)
             stop_relay(relay)
             relay = None
             # A stopped relay must no longer accept requests (the socket
