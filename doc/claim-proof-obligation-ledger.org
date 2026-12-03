@@ -22284,3 +22284,25 @@ sampled cuts, not a production throughput/heap/latency SLA or physical
 stalled-socket qualification. Packet 60 stays open; no O/C discharge.
 32 O+Q packets, five writer-isolation premises and 39 general CLM-R2
 conditions remain open. Next: predeclared release suite at v3251.
+
+* v3251 — record independent release-suite failure and blocked lanes
+
+On exact v3250 indexed tree enumerate 608 prepared project jobs (602 JVM,
+six standalone) and 16 formal namespaces. Retain the separate 18-job
+selected floor and all original controls. Local Java 25.0.2: direct quick
+222/1658 and real Aleph 12/220, zero failures/errors, exits 0; integrity
+exit 1 (Fish absent), Chromium preflight exit 1 (managed navigation block),
+all-formal direct attempt exit 124 without complete summary. The merged
+425-entry basis is diagnostic, not exact per-alias resolution. Exact v3250
+Java 21 Ansatz CI run 47038393037 failed: 281/12074, four failures, 34
+errors, exit 1. Source review pins refuse changed rule evaluator and
+abstract interpreter forms after v3144/v3162; first reported failure is
+in the finite enum partition pilot. Retain the actual source gates, do
+not bless new hashes without review. Typed CI run 47038393072 passed
+checker and adjacent JVM steps but remains incomplete at observation.
+Record detailed identities, limits and next repair in
+doc/qualification-v3251.md. No managed 18-job result, full local suite,
+current builds, native or browser qualification; no executable changes.
+STOPPED, no authority or discharge. 32 O+Q packets, five writer-isolation
+premises and 39 general CLM-R2 conditions remain open. Next: v3252 repair
+first release-suite counterexample at the actual source boundary.
