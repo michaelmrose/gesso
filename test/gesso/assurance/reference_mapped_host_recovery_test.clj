@@ -55,6 +55,9 @@
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.model-publication :as publication]
             [gesso.live.outbox.physical-correspondence :as correspondence]
+            [gesso.live.outbox.publication-manifest :as manifest]
+            [xtdb.node :as xtn]
+            [xtdb.api :as xt]
             [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.outbox.writer-policy :as writer-policy]
             [gesso.model.certified-plan :as plan]
@@ -1498,7 +1501,7 @@
         captured (atom nil)
         failure (ex-info "Injected post-installation failure" {:reason :fixture-activation-failure})
         tables (into #{:gesso_commands :request_assignments :gesso_transition_evidence
-                       :gesso_live_outbox} (map second) (:initializer options))
+                       :gesso_live_outbox :gesso_initializations :gesso_publication_manifests} (map second) (:initializer options))
         result (with-redefs [host/start!
                              (fn [assembly delegate config]
                                (let [check! (:pre-traffic-check! config)]
@@ -1513,6 +1516,7 @@
                                                        root (writer-policy/activated-policy-root node (:admission options) token)]
                                                    (reset! captured {:system system :node node :token token
                                                                      :root root :rows (selected-rows node tables)
+                                                                     :assembly assembly :delegate delegate :config config
                                                                      :tables tables})
                                                    (is (some? root))
                                                    (is (= :open (:phase (live-xtdb/owned-submission-policy-state node token))))
@@ -1551,6 +1555,62 @@
                                        (.timeout (Duration/ofSeconds 5)) .build)
                             (HttpResponse$BodyHandlers/ofString)))))
       failed)))
+
+(defn- check-retained-root-substitutions! [failed]
+  (let [{:keys [assembly delegate config root rows tables]} failed
+        {:keys [initializer descriptor]} (:root root)
+        {:keys [source-id]} (:observation root)
+        admission (get-in config [:mapped-writer-policy :admission])
+        checked (induction/check-mapped-initialization! admission initializer)
+        changed (assoc-in initializer [0 2 :created-at] "substituted")
+        changed-checked (induction/check-mapped-initialization! admission changed)
+        refuse! (fn [candidate expected]
+                  (let [checks (atom 0)
+                        result (live-xtdb/capture-tx-api-calls!
+                                #(host/start! assembly delegate
+                                              (assoc candidate :pre-traffic-check!
+                                                     (fn [_] (swap! checks inc) true))))]
+                    (when (= :returned (:outcome result))
+                      (host/stop! (:result result)))
+                    (is (= :threw (:outcome result)))
+                    (is (= :gesso.live.outbox/checked-startup-failed (:error/type (ex-data (:error result)))))
+                    (is (= :drained (:rollback/status (ex-data (:error result)))))
+                    (is (= expected (:reason (ex-data (ex-cause (:error result))))))
+                    (is (= [] (:events result)))
+                    (is (zero? @checks))))]
+    ;; The alternate seed is a valid constructor, but not the retained one.
+    (is (= (:state checked) (:state changed-checked)))
+    (is (not= (:initialization-fingerprint checked) (:initialization-fingerprint changed-checked)))
+    (refuse! (assoc-in config [:mapped-writer-policy :initializer] changed)
+             :initialization-evidence-mismatch)
+    (with-open [node (xtn/start-node (:xtdb-config config))]
+      (is (= rows (selected-rows node tables))))
+    ;; Foreign stores can contain the exact current rows without the required
+    ;; guarded transaction history. This is a content test, not store identity.
+    (doseq [[mode expected] [[:manifest :manifest-envelope-mismatch]
+                             [:initializer :initialization-envelope-mismatch]]]
+      (fixture/with-temp-dir
+       (fn [dir]
+         (let [store {:log [:local {:path (fixture/child-path dir "log")}]
+                      :storage [:local {:path (fixture/child-path dir "storage")}]}
+               observe (fn [node] {:rows (selected-rows node tables)
+                                   :frontier (frontier/query-options! node)
+                                   :ledger (set (frontier/q-from! node "SELECT _id, committed, system_time FROM xt.txs"))})
+               before (with-open [node (xtn/start-node store)]
+                        (if (= :manifest mode)
+                          (xt/execute-tx node [[:put-docs :gesso_publication_manifests
+                                               {:xt/id source-id :profile-version 1 :descriptor descriptor}]])
+                          (manifest/require-compatible! node source-id descriptor))
+                        (if (= :initializer mode)
+                          (xt/execute-tx node (conj initializer [:put-docs :gesso_initializations
+                                                                 (initialization/marker source-id checked)]))
+                          (initialization/initialize! node source-id initializer (:tables checked) checked))
+                        (is (= (into {} (map (fn [[k v]] [k (set (map #(dissoc % :xt/system-from) v))])) rows)
+                               (into {} (map (fn [[k v]] [k (set (map #(dissoc % :xt/system-from) v))])) (selected-rows node tables))))
+                        (observe node))]
+           (refuse! (assoc config :xtdb-config store) expected)
+           (with-open [node (xtn/start-node store)]
+             (is (= before (observe node))))))))))
 
 (defn- check-activation-retry! [failed running]
   (let [{:keys [system node token root rows tables]} failed
@@ -1600,6 +1660,7 @@
                                             :storage [:local {:path (str root "/storage")}]}) true)
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true)))))
   (let [failed (when *fail-after-claim-installation* (fail-after-claim-installation! options))
+        _ (when failed (check-retained-root-substitutions! failed))
         running (start-with-activation-probe! options false)
         system (:system running)
         node (:xtdb/connectable system)

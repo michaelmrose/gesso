@@ -21761,3 +21761,31 @@ not universal frame preservation, writer isolation or authenticated
 provider capture. No new managed/browser qualification or P01/P08/O/C
 discharge. 32 O+Q packets, five isolation premises and 39 general CLM-R2
 conditions remain open.
+
+* v3235 — qualify retained initialization root substitutions at startup
+
+Extend the actual source-owned Claim installation retry. Capture the
+freshly activated root and complete selected rows before the injected
+pre-traffic failure. On the original retained store, substitute a valid
+seed with identical abstract initial state but a different concrete
+initialization fingerprint. Refuse at initialization evidence. On two
+separate foreign local stores, retain the same selected row payloads
+but substitute an unguarded manifest or unguarded initializer envelope.
+Require checked Biff startup refusal with the specific underlying typed
+reason, drained rollback, no captured adapter call and no pre-traffic
+callback. Reopen the foreign stores to compare the exact retained rows,
+ledger and submitted frontier. Restore the original store and inputs;
+require a new owner generation, unchanged seed/manifest rows and root
+transaction identities, then exercise the actual HTTP/XTDB Claim path.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test diagnostic classpath:
+source-owned-claim-retries-after-installation-failure passed 1 test /
+191 assertions, zero failures/errors, exit 0. Initial run had three
+assertion failures from inspecting the Biff wrapper instead of its cause;
+corrected to require both drained rollback and the exact underlying reason.
+Executable candidate tree e362a7f34e9d017cf90a0761180d9cc6914bdc68 before ledger.
+Recorded opaque JVM artifact. No production change or new managed/browser
+qualification. Content/root correspondence does not distinguish a
+byte-identical foreign store; physical custody remains open. No P08/O/C
+discharge. 32 O+Q packets, five isolation premises and 39 general CLM-R2
+conditions remain open.
