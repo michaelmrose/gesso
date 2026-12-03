@@ -21810,3 +21810,38 @@ Documentation only. No current full suite, managed/browser qualification
 or release credential; no P-family discharge. 32 O+Q packets, five
 writer-isolation premises and 39 general CLM-R2 conditions remain open.
 Next: bind actual provisioned store and lineage to the owner at v3237.
+
+* v3237 — bind the selected provisioned store to the live owner
+
+Retain the existing cold Linux custody checks. Reobserve the same resolved
+local log and storage configuration and provisioned directory identities
+after acquisition, before mapped initialization, and after the installation
+callback before traffic activation. Join the final observation to the
+installed node's exact current mapped policy and captured initialization
+root. A registry-backed read-local-store-binding! observes only the exact
+open owner, with its source, declared deployment IDs, lifecycle reference,
+provisioned directories and retained initialization. Reject copied and
+retired owners; no portable report grants authority.
+
+The focused physical regression closes the original store, copies its
+files to different directory identities at the very same paths, and
+requires startup refusal before provider acquisition. Restore the original
+store; a pre-traffic callback changing storage directory permissions must
+also fail. Reopen the original again, retain root transaction identities
+and initialization, require a new lifecycle, and exercise actual Claim
+through HTTP and XTDB. Observe live directory permission changes and
+refuse copied/retired owner maps. The fixture replaces only the cold
+process/descriptor check with the real store-only check; this is not a
+qualified isolated launch or continuous FD/storage custody attestation.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath:
+operational-store-custody-test passed 1 test / 165 assertions and
+host-test passed 24 tests / 256 assertions, zero failures/errors, exit 0.
+An initial invocation timed out without totals; the subsequent preliminary
+and final focused runs passed. Executable candidate tree
+ea32fc59ef106fefbcfa2894622b5015a781954d before ledger addition.
+The existing large host file is extended only at its owning boundaries.
+No managed/browser/full-suite qualification, authenticated lineage,
+continuous writer exclusion or P08/O/C discharge. 32 O+Q packets, five
+writer-isolation premises and 39 general CLM-R2 conditions remain open.
+Next: qualify in-process writer exclusion at v3238.

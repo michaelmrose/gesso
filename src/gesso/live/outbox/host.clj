@@ -179,6 +179,7 @@
            :lock lock :active active :trust trust})))
 
 (def ^:private storage-trust-hosts (java.util.WeakHashMap.))
+(def ^:private local-store-hosts (java.util.WeakHashMap.))
 (def ^:private original-target-match observed-recovery/conditional-recovery-target-matches?)
 (def ^:private original-scope-reader observed-recovery/read-conditional-recovery-scope!)
 (def ^:private original-trust-description observed-recovery/declare-conditional-recovery-trust!)
@@ -420,6 +421,8 @@
               :gesso.live.outbox.host/node
               #(xtn/start-node node-config)
               close!)]
+    (when-let [custody (:local-custody config)]
+      (local-custody/require-store! node-config custody))
     (let [config (get system config-key)
           policy (if-let [mapped (:mapped-writer-policy config)]
                    (writer-policy/build-policy!
@@ -446,7 +449,37 @@
       (get-in system [config-key :mapped-writer-policy :admission])
       (assoc ::mapped-admission (get-in system [config-key :mapped-writer-policy :admission])
              ::mapped-policy-token @policy-token)
+      (:local-custody config) (assoc ::custody-config node-config)
       @audit (assoc ::history-controller @audit))))
+
+(defn- require-store-root! [system resolved expected]
+  (let [config (get system config-key)
+        node (:xtdb/connectable system)
+        token (::mapped-policy-token system)
+        admission (::mapped-admission system)]
+    (local-custody/require-store! resolved (:local-custody config))
+    (let [root (writer-policy/activated-policy-root node admission token)]
+      (when-not (and root (= expected root)
+                     (= :open (:phase (xtdb/owned-submission-policy-state node token))))
+        (reject! :local-custody-root-or-generation-mismatch {}))
+      {:status :matched-local-store-owner
+       :source-id (:source-id config)
+       :deployment-ids (into {} (keep (fn [k] (when-let [id (get-in config [k :deployment-id])] [k id])))
+                             [:storage-trust :writer-isolation :worker-authority])
+       :generation (str (lifecycle/lifecycle-reference (get system managed/handle-key)))
+       :directory-identities (get-in config [:local-custody :directory-identities])
+       :initialization (select-keys (:observation root)
+                                   [:source-id :manifest-tx-id :initialization-tx-id :system-time :initialization-fingerprint])
+       :continuous-isolation :not-established :authority :none :certificate :not-issued})))
+
+(defn read-local-store-binding!
+  "Observe the exact live owner; copied/retired owners are not accepted.
+   No assertion of continuous isolation or authenticated historical lineage."
+  [system]
+  (if-let [observe! (locking local-store-hosts
+                      (.get local-store-hosts (::local-store-token system)))]
+    (observe! system)
+    (reject! :local-custody-not-selected {})))
 
 (defn- stop-xtdb! [system]
   ((::close-node! system) (:xtdb/connectable system)))
@@ -741,6 +774,7 @@
           native-stop (:biff.core/stop-system started)
           stop-lock (Object.)
           trust-token (Object.)
+          local-store-token (Object.)
           isolation-token (Object.)
           provider-trust-token (Object.)
           worker-capture-token (Object.)
@@ -769,7 +803,12 @@
                             (http/wrap-authorized-sse owned (:authorized-sse config)))))
           (reset! recovery* (recovery/start-scheduled!
                              @route* (get config :sse-recovery {}))))
-        (let [system (cond-> (assoc started :biff.core/stop-system stop-owned!
+        (let [store-root (when (:local-custody config)
+                           (writer-policy/activated-policy-root
+                            (:xtdb/connectable started) (::mapped-admission started)
+                            (::mapped-policy-token started)))
+              resolved (::custody-config started)
+              system (cond-> (assoc (dissoc started ::custody-config) :biff.core/stop-system stop-owned!
                                     ::installed-binding-matches?
                                     (fn [checked-system expected-assembly expected-delegate checked-handler listener]
                                       (and @trust-active
@@ -787,12 +826,23 @@
                                               :disconnected-count :closed? :drained?]))
           @recovery* (assoc recovery-status-key
                             (select-keys @recovery* [:status :stats :drained?]))
+                       (:local-custody config) (assoc ::local-store-token local-store-token)
                        (:storage-trust config) (assoc ::storage-trust-token trust-token)
                        (:writer-isolation config) (assoc ::writer-isolation-token isolation-token)
                        (:provider-trust config) (assoc ::provider-trust-token provider-trust-token)
                        (get-in config [:assembled-operations :authority-policy]) (assoc command-authority/token-key (Object.))
                        (::mapped-policy-token started) (assoc ::worker-capture-token worker-capture-token))]
           (reset! owner-ref (java.lang.ref.WeakReference. system))
+          (when (:local-custody config)
+            (locking local-store-hosts
+              (.put local-store-hosts local-store-token
+                    (fn [candidate]
+                      (locking stop-lock
+                        (when-not (and @trust-active
+                                       (identical? candidate (some-> ^java.lang.ref.WeakReference @owner-ref .get))
+                                       (= :open ((:phase activation))))
+                          (reject! :local-custody-owner-not-current {}))
+                        (require-store-root! candidate resolved store-root))))))
           (when (get system command-authority/token-key)
             (register-command-authority! system stop-lock trust-active handler assembly (:assembled-operations config)))
           (when (::worker-capture-token system)
@@ -812,6 +862,8 @@
           ;; Opening Ring context first still leaves requests and mapped
           ;; worker cycles blocked until the exact writer generation is checked.
           (locking stop-lock
+            (when (:local-custody config)
+              (require-store-root! system resolved store-root))
             ((:open! admission) system)
             ((:activate! activation)
              (when (:mapped-writer-policy config)

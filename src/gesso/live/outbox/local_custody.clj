@@ -215,7 +215,7 @@
     (when-not (= expected [(get attrs "dev") (get attrs "ino")])
       (reject! :local-custody-directory-identity-mismatch))))
 
-(defn require-custody! [^Xtdb$Config resolved declaration]
+(defn- check-custody! [^Xtdb$Config resolved declaration cold?]
   (let [{:keys [root uid gid directory-identities network-namespace standard-io]} declaration]
     (when-not (and (map? declaration) (= #{:root :uid :gid :directory-identities :network-namespace :standard-io} (set (keys declaration)))
                    (string? root) (not (str/blank? root))
@@ -236,13 +236,14 @@
                        (= (.resolve path "log") (.getPath ^LocalLog$Factory log))
                        (= (.resolve path "storage") (.getPath ^Storage$LocalStorageFactory storage)))
           (reject! :local-custody-provider-mismatch))
-        (require-process! uid gid)
-        (require-network-namespace! network-namespace)
-        (require-loopback-topology!)
-        (require-no-open-sockets!)
-        (require-standard-io! standard-io)
-        (require-no-extra-writable-files!)
-        (require-extra-handle-custody!)
+        (when cold?
+          (require-process! uid gid)
+          (require-network-namespace! network-namespace)
+          (require-loopback-topology!)
+          (require-no-open-sockets!)
+          (require-standard-io! standard-io)
+          (require-no-extra-writable-files!)
+          (require-extra-handle-custody!))
         (doseq [[role directory] [[:root path] [:log (.resolve path "log")]
                                   [:storage (.resolve path "storage")]]]
           (private-directory! directory uid gid (get directory-identities role))))
@@ -253,3 +254,13 @@
       (catch UnsupportedOperationException _ (reject! :local-custody-unobservable))
       (catch java.nio.file.InvalidPathException _ (reject! :invalid-local-custody)))
     resolved))
+
+(defn require-custody! [resolved declaration]
+  (check-custody! resolved declaration true))
+
+(defn require-store!
+  "Reobserve provisioned paths against the effective local provider config.
+   Unlike cold custody, valid live providers already own sockets and files.
+   This is a point observation, not continuous exclusion or FD attestation."
+  [resolved declaration]
+  (check-custody! resolved declaration false))
