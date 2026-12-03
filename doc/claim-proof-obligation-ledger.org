@@ -22090,3 +22090,36 @@ next physical experiment; native confinement, browser and full-suite
 lanes were not rerun. No O/C/P13 discharge. 32 O+Q packets, five writer
 isolation premises and 39 general CLM-R2 conditions remain open.
 Next: partial activation failure and owner cleanup at v3245.
+
+* v3245 — retire the private owner after partial activation failure
+
+The private activation path previously propagated a late activation error
+without retiring the owner. Once admission preparation begins, failure is
+terminal: invoke the same owner-local stop chain used for failed ordinary
+startup under the retirement lock. Preserve the original activation error;
+if cleanup is blocked retain the exact retry continuation and attach the
+cleanup error as suppressed. Pre-activation declined checks remain fenced
+and retryable. Refresh the reviewed host source digest.
+
+Extend the existing physical activation-failure fixture to run both
+ordinary and private startup. Force the actual activation owner to reject
+activation after Ring context preparation, while a selected adapter writer
+is held. Require HTTP 503 before activation, actual listener closure,
+worker stopped with zero cycles, Live closed, and the exact writer policy
+fenced with one outstanding submission. Refuse late submissions and
+reactivation; release the held writer and require its refusal, retry the
+original cleanup, then reopen the retained store and activate a distinct
+owner. Verify old Ring remains fenced, the successor serves HTTP 200,
+worker cycles resume and original protected rows and initialization remain.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath:
+host-activation-failure-test, reference-writer-classification-test and
+claim-private-installation-test passed 6 tests / 193 assertions,
+zero failures/errors, exit 0. Executable candidate tree
+48b478c1f0eab15beeb5079625e2df98bfbb1cb6 before ledger addition.
+Actual HTTP and XTDB with controlled activation fault and held writer;
+not arbitrary crash recovery or continuous isolation. Production release
+issuer remains outstanding; no native/browser/full-suite qualification or
+O/C/P13 discharge. 32 O+Q packets, five writer-isolation premises and 39
+general CLM-R2 conditions remain open. Next: distinguish four release
+decisions at v3246 without treating diagnostic activation as authority.

@@ -32,7 +32,7 @@
               (.build))
           (HttpResponse$BodyHandlers/ofString))))
 
-(deftest partial-activation-failure-fences-traffic-and-retries-writer-cleanup
+(defn- exercise-partial-activation-failure! [private?]
   (fixture/with-temp-dir
    (fn [root]
      (let [source (claim/physical-mapped-admission-source (claim/bound-inductive-source!))
@@ -107,9 +107,16 @@
                                                                   (:node generation) (:token generation))))))
                                            (retire!)
                                            (activate! generation)))))}
-                             #(failure (fn [] (reset! unexpectedly-started*
-                                                      (host/start! assembly render
-                                                                   (assoc config :pre-traffic-check! check!))))))
+                             #(failure (fn []
+                                         (let [selected (assoc config :pre-traffic-check! check!)]
+                                           (if private?
+                                             (let [owner (host/install-private! assembly render selected)]
+                                               (is (identical? owner @system*))
+                                               (is (= 503 (http-status client (get owner host/listener-key))))
+                                               (host/activate-private-for-probe! owner (constantly true))
+                                               (reset! unexpectedly-started* owner))
+                                             (reset! unexpectedly-started*
+                                                     (host/start! assembly render selected)))))))
                      data (ex-data error)
                      _ (reset! cleanup* (:cleanup/stop! data))
                      system @system*
@@ -126,6 +133,11 @@
                  (is (zero? (:cycles (lifecycle/status worker))))
                  (is (live/closed? (:gesso.live/system system)))
                  (is ((:drained? (get system host/listener-key))))
+                 (is (thrown? java.io.IOException
+                              (http-status client (get system host/listener-key))))
+                 (when private?
+                   (is (= :private-activation-owner-not-current
+                          (:reason (ex-data (failure #(host/activate-private-for-probe! system (constantly true))))))))
                  (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))
                  (is (= {:phase :fenced :in-flight 1} (xtdb/owned-submission-policy-state node token)))
                  (is (= :owned-submission-fenced
@@ -137,8 +149,15 @@
                  (reset! cleanup* nil)
                  (is (nil? (xtdb/current-submission-policy-token node)))
                  (is (thrown? Exception (xtdb/q node "SELECT 1")))
-                 (let [started (host/start! assembly render config)]
+                 (let [started (if private?
+                                 (host/install-private! assembly render (assoc config :pre-traffic-check! (constantly true)))
+                                 (host/start! assembly render config))]
                    (try
+                     (when private?
+                       (is (= 503 (http-status client (get started host/listener-key))))
+                       (is (true? (host/activate-private-for-probe! started (constantly true))))
+                       (is (= :private-activation-owner-not-current
+                              (:reason (ex-data (failure #(host/activate-private-for-probe! system (constantly true))))))))
                      (is (= 200 (http-status client (get started host/listener-key))))
                      (is (= 1 (count @contexts)))
                      (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))
@@ -153,3 +172,9 @@
                  (when @writer* (deref @writer* 20000 nil))
                  (when @cleanup* (@cleanup*))
                  (when @unexpectedly-started* (host/stop! @unexpectedly-started*)))))))))))
+
+(deftest partial-activation-failure-fences-traffic-and-retries-writer-cleanup
+  (exercise-partial-activation-failure! false))
+
+(deftest private-activation-failure-fences-traffic-and-retries-writer-cleanup
+  (exercise-partial-activation-failure! true))

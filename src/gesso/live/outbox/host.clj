@@ -907,7 +907,22 @@
                             (when-not (true? (check!))
                               (reject! :private-activation-check-refused {}))
                             (check-current! owner)
-                            (open! owner))))))))
+                            ;; Once admission preparation begins, failure is
+                            ;; terminal for this generation. Use the same
+                            ;; owner-local drain as a failed ordinary startup.
+                            (try
+                              (open! owner)
+                              (catch Throwable activation-error
+                                (try
+                                  (stop-owned!)
+                                  (catch Throwable cleanup-error
+                                    (let [error (ex-info "Private activation cleanup is blocked."
+                                                         {:error/type :gesso.live.outbox/host-cleanup-blocked
+                                                          :cleanup/stop! stop-owned!}
+                                                         activation-error)]
+                                      (.addSuppressed error cleanup-error)
+                                      (throw error))))
+                                (throw activation-error))))))))))
           system)
         (catch Throwable startup-error
           ;; No traffic has been handed to the caller. Keep the original
