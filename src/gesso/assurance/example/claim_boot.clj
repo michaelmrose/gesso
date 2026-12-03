@@ -129,9 +129,77 @@
   {:algorithm :sha-256 :digest (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") bytes))
    :size (alength bytes)})
 
+(defn- page-node [panel node recovery-csrf]
+  [:html [:head [:meta {:charset "utf-8"}] [:title "Claim example"] [:link {:rel "icon" :href "data:,"}]]
+   [:body (assoc panel 3 node)
+    [:p {:id "claim-recovery-status" :role "status" :hidden true}
+     "Claim outcome not yet confirmed. Recovery required."
+     (when recovery-csrf
+       [:button {:id "claim-recover" :type "button" :data-csrf recovery-csrf}
+        "Recover original outcome"])]
+    [:script {:src "/claim-assets/htmx.js"}]
+    [:script {:src "/claim-assets/sse.js"}]
+    (ui/live-script {:src "/claim-assets/runtime.js"})]])
+
+(defn- page-elements
+  "Inspect the selected plain Hiccup page, retaining element ancestry.
+   Attribute maps are not traversed as children."
+  [body]
+  (letfn [(visit [node ancestors]
+            (cond
+              (and (vector? node) (keyword? (first node)))
+              (let [[tag maybe-attrs & children] node
+                    attrs (if (map? maybe-attrs) maybe-attrs {})
+                    children (if (map? maybe-attrs) children (cons maybe-attrs children))
+                    element {:tag tag :attrs attrs}]
+                (cons (assoc element :ancestors ancestors)
+                      (mapcat #(visit % (conj ancestors element)) children)))
+              (sequential? node) (mapcat #(visit % ancestors) node)
+              :else nil))]
+    (vec (visit body []))))
+
+(defn- require-page-surface!
+  "Enforce the original selected page floor on the exact rendered Hiccup.
+   This is not a browser DOM or recovery transport observation."
+  [{:keys [target-id page-surface]} body recovery-csrf]
+  (let [{:keys [recovery-notice recovery-control scripts]} page-surface
+        elements (page-elements body)
+        by-id (fn [id] (filterv #(= id (get-in % [:attrs :id])) elements))
+        notices (by-id (:id recovery-notice))
+        controls (by-id (:id recovery-control))
+        matches? (fn [required {:keys [tag attrs]}]
+                   (and (map? required) (= (:tag required) tag)
+                        (= (dissoc required :tag)
+                           (select-keys attrs (keys (dissoc required :tag))))))
+        check! (fn [ok requirement]
+                 (when-not ok
+                   ;; Never include the page or its recovery token in diagnostics.
+                   (throw (ex-info "Selected Claim page differs from its original surface."
+                                   {:error/type ::invalid-boot :reason :page-surface-mismatch
+                                    :requirement requirement}))))]
+    (check! (= 1 (count (by-id target-id))) :fragment-target)
+    (check! (and (= 1 (count notices))
+                 (matches? recovery-notice (first notices))
+                 (= :body (:tag (peek (:ancestors (first notices)))))
+                 (not-any? #(= target-id (get-in % [:attrs :id]))
+                           (:ancestors (first notices))))
+            :recovery-notice)
+    (check! (if recovery-csrf
+              (and (= 1 (count controls))
+                   (matches? (assoc recovery-control :data-csrf recovery-csrf) (first controls))
+                   (= (:id recovery-notice)
+                      (get-in (peek (:ancestors (first controls))) [:attrs :id])))
+              (empty? controls))
+            :recovery-control)
+    (let [actual (filterv #(= :script (:tag %)) elements)]
+      (check! (and (seq scripts) (= scripts (mapv :attrs actual))
+                   (every? #(= :body (:tag (peek (:ancestors %)))) actual))
+              :scripts))
+    body))
+
 (defn- shell [prepared may-read? may-claim? csrf-for artifact]
   (let [{:keys [source compiled capabilities]} prepared
-        {:keys [page fragment scope target-id fragment-route stream-route acquisition-policies]} (get-in prepared [:original :requirements :claim/reader])
+        {:keys [page fragment scope target-id fragment-route stream-route acquisition-policies] :as reader} (get-in prepared [:original :requirements :claim/reader])
         assets {"/claim-assets/htmx.js" (slurp (io/resource "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"))
                 "/claim-assets/sse.js" (slurp (io/resource "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js"))
                 "/claim-assets/runtime.js" (String. ^bytes artifact StandardCharsets/UTF_8)}]
@@ -151,16 +219,11 @@
                            :client-continuity view/reader-continuity
                            :acquisition-policy (get acquisition-policies
                                                     (if (true? (may-claim? ctx)) :claim-capable :read-only))})]
-              (assoc-in (http/html-response [:html [:head [:meta {:charset "utf-8"}] [:title "Claim example"] [:link {:rel "icon" :href "data:,"}]]
-                                [:body (assoc panel 3 node)
-                                 [:p {:id "claim-recovery-status" :role "status" :hidden true}
-                                  "Claim outcome not yet confirmed. Recovery required."
-                                  (when (and (true? (may-claim? ctx)) (seq (csrf-for ctx)))
-                                    [:button {:id "claim-recover" :type "button"
-                                              :data-csrf (csrf-for ctx)} "Recover original outcome"])]
-                                 [:script {:src "/claim-assets/htmx.js"}]
-                                 [:script {:src "/claim-assets/sse.js"}] (ui/live-script {:src "/claim-assets/runtime.js"})]])
-                        [:headers "cache-control"] "no-store"))
+              (let [recovery-csrf (when (true? (may-claim? ctx))
+                                    (let [token (csrf-for ctx)] (when (seq token) token)))
+                    body (page-node panel node recovery-csrf)]
+                (assoc-in (http/html-response (require-page-surface! reader body recovery-csrf))
+                          [:headers "cache-control"] "no-store")))
             {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})
           :else {:status 404 :headers {"content-type" "text/plain"} :body "Not found"})))))
 

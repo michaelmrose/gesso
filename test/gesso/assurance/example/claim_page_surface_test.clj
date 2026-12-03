@@ -1,0 +1,67 @@
+(ns gesso.assurance.example.claim-page-surface-test
+  (:require [clojure.test :refer [deftest is]]
+            [clojure.walk :as walk]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.live.application-preflight.fixture :as fixture])
+  (:import [java.nio.charset StandardCharsets]))
+
+(defn- edit-id [body id f]
+  (walk/postwalk (fn [node]
+                   (if (and (vector? node) (= id (:id (second node))))
+                     (f node) node)) body))
+
+(deftest original-page-surface-is-enforced-before-rendering
+  (let [calls (atom 0)
+        inputs {:executor (fn [& _] (throw (AssertionError. "Unexpected command")))
+                :principal-fn (constantly fixture/trusted-principal)
+                :may-read? #(not= :denied (:reader %))
+                :may-claim? #(= :helper (:reader %))
+                :csrf-for (fn [ctx] (if (:no-token? ctx) "" "recovery-token"))}
+        prepared (boot/prepare-backbone! inputs)
+        shell (#'boot/shell prepared (:may-read? inputs) (:may-claim? inputs)
+                             (:csrf-for inputs) (.getBytes "runtime" StandardCharsets/UTF_8))
+        page (fn [reader & [extra]] (shell (merge {:request-method :get :uri "/claim-observer" :reader reader} extra)))
+        render @#'boot/page-node
+        recovery-id "claim-recover"
+        notice-id "claim-recovery-status"
+        target-id "request-list-l1"
+        cases [[(fn [body] (edit-id body target-id (constantly nil))) :fragment-target]
+               [(fn [body] (edit-id body notice-id (constantly nil))) :recovery-notice]
+               [(fn [body] (edit-id body notice-id #(assoc-in % [1 :hidden] false))) :recovery-notice]
+               [(fn [body] (edit-id body recovery-id (constantly nil))) :recovery-control]
+               [(fn [body] (edit-id body recovery-id #(assoc-in % [1 :data-csrf] "foreign"))) :recovery-control]
+               [(fn [body] (edit-id body recovery-id #(assoc-in % [1 :type] "submit"))) :recovery-control]
+               [(fn [body] (edit-id body notice-id #(conj % [:button {:id recovery-id :type "button" :data-csrf "recovery-token"}]))) :recovery-control]
+               [(fn [body] (let [notice (atom nil)
+                                 removed (edit-id body notice-id #(do (reset! notice %) nil))]
+                             (edit-id removed target-id #(conj % @notice)))) :recovery-notice]
+               [(fn [body] (walk/postwalk #(if (and (vector? %) (= "/claim-assets/sse.js" (:src (second %)))) nil %) body)) :scripts]
+               [(fn [body] (walk/postwalk #(if (and (vector? %) (= "/claim-assets/runtime.js" (:src (second %))))
+                                             (update % 1 dissoc :defer) %) body)) :scripts]]]
+    (with-redefs-fn {#'boot/projection! (fn [ctx] (swap! calls inc)
+                                        {:row (if (:open? ctx) {:status :open} {:status :claimed :helper "helper-1"})
+                                         :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}})}
+      (fn []
+        (let [good (page :helper) read-only (page :reader) no-token (page :helper {:no-token? true})]
+          (is (= 200 (:status good) (:status read-only) (:status no-token)))
+          (is (re-find #"id=\"claim-recover\"" (:body good)))
+          (is (not (re-find #"id=\"claim-recover\"" (:body read-only))))
+          (is (not (re-find #"id=\"claim-recover\"" (:body no-token))))
+          (is (every? #(re-find #"id=\"claim-recovery-status\"" (:body %)) [good read-only no-token])))
+        (is (= 403 (:status (page :denied))))
+        (is (= 3 @calls))
+        (doseq [[mutate requirement] cases]
+          (with-redefs-fn {#'boot/page-node (fn [& args] (mutate (apply render args)))}
+            #(let [error (fixture/error-data (fn [] (page :helper)))]
+               (is (= ::boot/invalid-boot (:error/type error)) requirement)
+               (is (= :page-surface-mismatch (:reason error)) requirement)
+               (is (= requirement (:requirement error))))))
+        (with-redefs-fn {#'boot/page-node (fn [& args]
+                                          (edit-id (apply render args) notice-id
+                                            #(conj % [:button {:id recovery-id :type "button" :data-csrf "unexpected"}])))}
+          #(is (= :recovery-control (:requirement (fixture/error-data (fn [] (page :reader)))))))
+        (let [open (page :helper {:open? true})]
+          (is (= 200 (:status open)))
+          (is (re-find #"id=\"claim-request\"" (:body open)))
+          (is (re-find #"id=\"claim-recover\"" (:body open))))
+        (is (= 200 (:status (page :helper))))))))

@@ -23252,3 +23252,34 @@ not a freshly advanced-compiled browser. No browser or full native Ygg
 qualification. Complete page and recovery surface correspondence still
 open, as are 32 O+Q packets, five isolation premises and 39 general
 CLM-R2 conditions. Next: selected page and recovery surface requirements.
+
+* v3283 — enforce the selected Claim page and recovery surface
+
+The selected page could serialize a missing, duplicate or misplaced
+recovery notice/control, foreign recovery CSRF value or incomplete
+script sequence without comparing it to original requirements. Bind the
+page surface floor to the original reader description and fingerprint.
+Check the exact page Hiccup before serialization: one fragment target,
+one initially hidden status notice outside that target, one correctly
+bound recovery button inside the notice when policy and token permit
+(and none otherwise), and the ordered original script attributes.
+The recovery token is selected once for the recovery control, and no
+page contents or token are included in refusal diagnostics. Keep page
+reading on the authorized request path; private installation does not
+invoke page readers. No change to command admission or recovery transport.
+
+Java 25.0.2 ordinary JVM lane: initial extracted unchecked page path
+1 test / 33 assertions, 25 failures, zero errors; repaired 1 / 33,
+exit 0. Final expanded page, static asset, Claim requirements/selection
+and Operational source inventory suites: 14 / 402, zero failures or
+errors, exit 0. The expanded page test uses the actual prepared shell
+and Rum rendering with a substituted read projection, not physical
+XTDB or an installed browser. Open and claimed helper, read-only,
+missing-token and denied paths retain their selected behavior. Source
+inventory size and qualification job denominator unchanged; existing
+source-bound evidence needs requalification. This is selected plain
+Hiccup construction correspondence at request time, not pre-traffic
+page qualification, exhaustive DOM coverage or recovery execution.
+All 32 O+Q packets, five isolation premises and 39 general CLM-R2
+conditions remain open. Next: check the remaining independent reader
+route and recovery transport correspondence at their owning boundary.
