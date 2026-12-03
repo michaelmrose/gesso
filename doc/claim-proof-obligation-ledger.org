@@ -23832,3 +23832,36 @@ O+Q packets, eight source duties, five writer premises and 39 general
 CLM-R2 conditions remain open. Next complete the independently required
 public construction census at application admission; native results
 preempt the local sequence when eligible.
+
+* v3328 — enforce original public routes at selected application admission
+
+The v3325 original preparation controls rejected reduced authoring, but
+final Claim and Reservation application construction trusted the offered
+prepared backbone. Inject independently valid intermediate products at
+that boundary without changing the original declarations: Reserve-only,
+Release-only, a substituted Release route and a substituted Claim SSE
+route. Against v3327, the two regression vars recorded 36 assertions,
+8 failures, zero errors, exit 1. Generic construction remains valid.
+These are explicit intermediate-product substitutions, not spontaneous
+omissions by the existing preparation implementation.
+
+Move the original route inventory and prepared-route comparison into the
+shared authoring boundary; the operational installation review uses the
+same comparison. At selected final admission, including Claim candidate
+construction, rederive required command, fragment and stream edges from
+the original source, never from the offered prepared inventory. Refuse
+missing, unexpected or mismatched edges before final rendering/admission.
+Preserve generic authoring for smaller applications and the original
+56-entry selected source inventory. Refresh the Reservation source pin.
+
+Java 25.0.2 ordinary dev-test lane: shared authoring, source inventory,
+Claim reader routes and Reservation assembly passed 19 tests / 404
+assertions; Claim candidate and requirements passed 6 tests / 140
+assertions. Both runs exited 0 with zero failures or errors. The source
+review returned 22 resources and exit 0. This covers the seven selected
+original command/acquisition edges at source-owned final construction,
+not an exhaustive census of supported constructors, page/static/recovery
+routes, generic low-level admission or actual installed dispatch. Native,
+browser, physical and full-suite qualification were not rerun. All eight
+source duties, 32 O+Q packets, five writer premises and 39 general CLM-R2
+conditions remain open. Next complete original rule-use-site coverage.

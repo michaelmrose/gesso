@@ -6,8 +6,7 @@
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.proof.operation-set :as operation-set]
             [gesso.assurance.subject :as subject]
-            [gesso.live.acquisition-preflight :as acquisition]
-            [gesso.live.operation-acquisition-preflight :as backbone]))
+            [gesso.live.application-authoring :as authoring]))
 
 (defn- catalog-entries [app catalog]
   (let [checked (operation-set/check-operation-set! catalog)]
@@ -17,15 +16,6 @@
            (for [[id rule] (:invariants catalog)] [[app :invariant id] rule])
            (for [{:keys [id construction]} (:operations catalog)]
              [[app :abstract-operation id] construction])))))
-
-(defn- route-entries [app commands {:keys [fragment fragment-route stream-route]}]
-  (into {[app :fragment-route fragment]
-         (select-keys (acquisition/fragment-route {:fragment fragment :path fragment-route})
-                      [:method :path :boundary])
-         [app :stream-route fragment]
-         (select-keys (acquisition/stream-route {:fragment fragment :path stream-route})
-                      [:method :path :boundary])}
-        (for [[op route] commands] [[app :command-route op] [route]])))
 
 (defn- claim-entries [model {:keys [application-id source-fingerprint requirements required-sampled-affordances]}]
   (let [{:claim/keys [operation roles access reader browser-control]} requirements]
@@ -107,14 +97,14 @@
         reserve (reservation/describe!)
         entries (merge (claim-entries model original)
                        (catalog-entries application-id (:catalog model))
-                       (route-entries application-id {operation route} reader)
+                       (authoring/original-route-inventory application-id {operation route} reader)
                        {[(:application-id reserve) :application-source (:application-id reserve)] (:source-fingerprint reserve)
                         [(:application-id reserve) :surface (:application-id reserve)] (:surface reserve)
                         [(:application-id reserve) :sampled-affordances (:application-id reserve)] (:required-sampled-affordances reserve)
                         [(:application-id reserve) :publication-selection (:application-id reserve)] (reservation/publication-selection)
                         [(:application-id reserve) :publication-descriptor (:application-id reserve)] (reservation/publication-descriptor)}
                        (catalog-entries (:application-id reserve) (:catalog reserve))
-                       (route-entries (:application-id reserve) (:routes reserve) (:surface reserve)))
+                       (authoring/original-route-inventory (:application-id reserve) (:routes reserve) (:surface reserve)))
         description {:entries entries :source-owners (source-owners! entries)
                      :unresolved-source-duties unresolved-source-duties}
         identity (subject/describe-subject
@@ -139,16 +129,6 @@
   (let [original (describe!)]
     (merge original (differences (:entries original) proposed))))
 
-(defn- prepared-routes [app prepared]
-  (merge
-   (reduce (fn [rows {:keys [operation method path required-transport]}]
-             (update rows [app :command-route operation] (fnil conj [])
-                     {:method method :path path :transport required-transport}))
-           {} (vals (get-in prepared [:execution-assembly :route-assembly :routes])))
-   (into {} (for [[fragment realization] (get-in prepared [:acquisition-assembly :realizations])
-                  kind [:fragment-route :stream-route]]
-              [[app kind fragment] (select-keys (get realization kind) [:method :path :boundary])]))))
-
 (defn compare-prepared-routes!
   "Compare a current backbone against original selected routes. A smaller
    closed backbone remains incomplete. Page/static/recovery routes and actual
@@ -161,9 +141,5 @@
                        (:entries original))]
     (when (empty? required)
       (throw (ex-info "Unknown selected application." {:error/type ::unknown-application :application app})))
-    (let [current? (backbone/operation-acquisition-assembly? prepared)
-          observed (if current? (prepared-routes app prepared) {})]
-      (merge (select-keys original [:scope :fingerprint :authority :certificate :physical-coverage])
-             {:application app :required-routes required :observed-routes observed
-              :prepared-assembly (if current? :current :invalid-or-unavailable)}
-             (differences required observed)))))
+    (merge (select-keys original [:scope :fingerprint :authority :certificate :physical-coverage])
+           (authoring/compare-route-inventory! app required prepared))))

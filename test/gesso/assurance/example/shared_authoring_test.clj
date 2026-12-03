@@ -257,6 +257,12 @@
                sample-error (fixture/error-data
                              #(authoring/require-authored-application! reservation/application-id
                                 (assoc smaller :required-sampled-affordances (:required-sampled-affordances original)) options))]
+           ;; Inject a valid intermediate product after selected preparation.
+           ;; The final source-owned admission must not trust its inventory.
+           (let [error (with-redefs [reservation/prepare-backbone! (constantly smaller)]
+                         (fixture/error-data #(reservation/prepare! (merge inputs options))))]
+             (is (= ::authoring/original-route-mismatch (:error/type error)))
+             (is (= #{[reservation/application-id :command-route omitted]} (:missing error))))
            (is (application/application-assembly? generic))
            (is (= #{kept} (set (keys (:operations (application/explain generic))))))
            (is (= #{[surface kept]} (set (map (juxt :surface :operation) (:affordances (application/explain generic))))))
@@ -275,6 +281,10 @@
              error (fixture/error-data
                     #(with-redefs [authoring/prepare-backbone! (comp prepare wrong-route)]
                        (reservation/prepare! (assoc inputs :artifact-path path))))]
+         (let [error (with-redefs [reservation/prepare-backbone! (constantly wrong)]
+                       (fixture/error-data #(reservation/prepare! (assoc inputs :artifact-path path))))]
+           (is (= ::authoring/original-route-mismatch (:error/type error)))
+           (is (= #{[reservation/application-id :command-route :slot/release]} (:mismatched error))))
          (is (application/application-assembly? generic))
          (is (= ::reservation/incomplete-assembly (:error/type error)))
          (is (= {:slot/reserve :matched-prepared :slot/release :mismatch}
@@ -284,4 +294,31 @@
          (is (= (:required-sampled-affordances original)
                 (set (map (juxt :surface :operation) (:affordances (application/explain (:assembly valid))))))))
        (is (= original (reservation/describe!)))
+       (is (zero? @calls))))))
+
+(deftest final-claim-admission-retains-original-acquisition-routes
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [calls (atom 0)
+           inputs {:executor (fn [_] (swap! calls inc))
+                   :principal-fn (constantly fixture/trusted-principal)
+                   :may-read? (constantly true) :may-claim? (constantly true)
+                   :csrf-for (constantly "token")}
+           prepare authoring/prepare-backbone!
+           supplied (atom nil)
+           full (with-redefs [authoring/prepare-backbone!
+                              (fn [opts] (reset! supplied opts) (prepare opts))]
+                  (claim/prepare-backbone! inputs))
+           full-path (fixture/child-path dir "full.js")
+           wrong-path (fixture/child-path dir "wrong.js")
+           wrong (prepare (assoc @supplied :stream-route "/foreign/events"))]
+       (fixture/record-artifact! (:backbone full) full-path)
+       (fixture/record-artifact! (:backbone wrong) wrong-path)
+       (is (application/application-assembly?
+            (authoring/require-authored-application! requirements/application-id wrong {:artifact-path wrong-path})))
+       (let [error (with-redefs [claim/prepare-backbone! (constantly wrong)]
+                     (fixture/error-data #(claim/prepare! (assoc inputs :artifact-path wrong-path))))]
+         (is (= ::authoring/original-route-mismatch (:error/type error)))
+         (is (= #{[requirements/application-id :stream-route :request-list]} (:mismatched error))))
+       (is (application/application-assembly? (:assembly (claim/prepare! (assoc inputs :artifact-path full-path)))))
        (is (zero? @calls))))))

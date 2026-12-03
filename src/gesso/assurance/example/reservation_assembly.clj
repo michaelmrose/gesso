@@ -228,5 +228,8 @@
   "Require the same final ApplicationAssembly as Claim, using supplied browser
    artifact and receipt. Does not start a physical application."
   [inputs]
-  (let [prepared (prepare-backbone! inputs)]
-    (assoc prepared :assembly (authoring/require-authored-application! application-id prepared inputs))))
+  (let [prepared (prepare-backbone! inputs)
+        {:keys [routes surface]} (describe!)]
+    (assoc prepared :assembly
+           (authoring/require-source-application! application-id
+             (authoring/original-route-inventory application-id routes surface) prepared inputs))))

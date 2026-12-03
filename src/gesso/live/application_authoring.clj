@@ -94,3 +94,51 @@
                              :required required-sampled-affordances :observed observed})))))
       assembly)
     (require-application! application-id backbone artifact-path)))
+
+(defn original-route-inventory
+  "Derive the required command and acquisition edges from original source,
+   independently of the prepared operation and route registries."
+  [app commands {:keys [fragment fragment-route stream-route]}]
+  (into {[app :fragment-route fragment]
+         (select-keys (acquisition/fragment-route {:fragment fragment :path fragment-route})
+                      [:method :path :boundary])
+         [app :stream-route fragment]
+         (select-keys (acquisition/stream-route {:fragment fragment :path stream-route})
+                      [:method :path :boundary])}
+        (for [[op route] commands] [[app :command-route op] [route]])))
+
+(defn compare-route-inventory!
+  "Compare original required edges with a current closed backbone. Preserve
+   multiplicity of command routes. This describes construction, not actual
+   HTTP listener or exhaustive source coverage."
+  [app required prepared]
+  (let [current? (operation-acquisition/operation-acquisition-assembly? prepared)
+        observed (if current?
+                   (merge
+                    (reduce (fn [rows {:keys [operation method path required-transport]}]
+                              (update rows [app :command-route operation] (fnil conj [])
+                                      {:method method :path path :transport required-transport}))
+                            {} (vals (get-in prepared [:execution-assembly :route-assembly :routes])))
+                    (into {} (for [[fragment realization] (get-in prepared [:acquisition-assembly :realizations])
+                                   kind [:fragment-route :stream-route]]
+                               [[app kind fragment] (select-keys (get realization kind) [:method :path :boundary])])))
+                   {})
+        r (set (keys required)) o (set (keys observed))
+        missing (set/difference r o) unexpected (set/difference o r)
+        mismatched (into #{} (remove #(= (get required %) (get observed %))) (set/intersection r o))]
+    {:application app :required-routes required :observed-routes observed
+     :prepared-assembly (if current? :current :invalid-or-unavailable)
+     :missing missing :unexpected unexpected :mismatched mismatched
+     :status (if (and current? (seq required) (= required observed))
+               :description-matched :incomplete-or-mismatched)}))
+
+(defn require-source-application!
+  "Finish a selected application against independently supplied original
+   route requirements, before rendering or admitting the prepared backbone.
+   The source owner supplies the floor, not the candidate or caller options."
+  [app required prepared options]
+  (let [report (compare-route-inventory! app required (:backbone prepared))]
+    (when-not (= :description-matched (:status report))
+      (throw (ex-info "Prepared application differs from its original route inventory."
+                      (assoc report :error/type ::original-route-mismatch))))
+    (require-authored-application! app prepared options)))

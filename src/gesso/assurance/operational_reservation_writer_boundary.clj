@@ -54,7 +54,7 @@
   ;; local submission scope. Assembly callbacks and raw provider access
   ;; remain trusted inputs, not proved unreachable paths.
   {"gesso/assurance/example/physical_single_node_proving.clj" "180f1fff566167aff0532667493ba96ed614841528654f6951b5ffde9b5a84d7"
-   "gesso/assurance/example/reservation_assembly.clj" "dc2d629b15d5a05af1c266cc2559e7c8ff7dc353d980b45d5221978ee961ef34"
+   "gesso/assurance/example/reservation_assembly.clj" "2fdb7b8d816d65d75ec15299e0a162defd44967eca1abeefd7d7b17e069002f1"
    "gesso/assurance/operational_writer_ingress.clj" "70565109770934acb4e4b19be5718837d491cd72310668652f02fb224be8813e"
    "gesso/model/tx.clj" "0270dffdbdbcca2c5dc1d17aaff423a6b139556de994a8d7539eca5dc46fde63"})
 

@@ -159,12 +159,19 @@
            :requirements-report report
            :required-sampled-affordances (:required-sampled-affordances original))))
 
+(defn- require-source-application! [prepared options]
+  (let [{:keys [requirements]} (requirements/describe! (model/model-source))
+        {:claim/keys [operation route reader]} requirements]
+    (authoring/require-source-application! requirements/application-id
+      (authoring/original-route-inventory requirements/application-id {operation route} reader)
+      prepared options)))
+
 (defn prepare!
   "Prepare the selected application; no provider or listener is started."
   [{:keys [artifact-path] :as inputs}]
   (require! (string? artifact-path) :invalid-preparation-input)
   (let [prepared (prepare-backbone! inputs)]
-    (assoc prepared :assembly (authoring/require-authored-application! requirements/application-id prepared inputs))))
+    (assoc prepared :assembly (require-source-application! prepared inputs))))
 
 (defn- descriptor [^bytes bytes]
   {:algorithm :sha-256 :digest (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") bytes))
@@ -380,7 +387,7 @@
                                       {:receipt receipt :bytes bytes})))
         _ (swap! report assoc :artifact (:artifact receipt) :browser-stamp (:stamp receipt))
         assembly (candidate-step! report :candidate/application-assembly
-                   #(authoring/require-authored-application! requirements/application-id prepared options))]
+                   #(require-source-application! prepared options))]
     {:prepared (assoc prepared :assembly assembly) :receipt receipt :bytes bytes
      :report (assoc @report :status :selected-checks-passed-only)}))
 
