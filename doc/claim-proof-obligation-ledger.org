@@ -23113,3 +23113,29 @@ local test summaries, five with captured exit 0. The command-transport,
 worker lineage, worker recovery, installed browser and candidate
 evidence jobs remain unreconciled. All 32 O+Q packets, five isolation
 premises and 39 general CLM-R2 conditions remain open.
+
+* v3278 — isolate mapped-host historical counterexamples
+
+On exact v3277 tree 4f3c29628df96f547b1710b6e9233bf877d233ae,
+compare the historical Ygg snapshot ede14c551b2de84b45b1a39fcce41a69aaf00d54
+with the current source. Both writer-policy and host digests were stale
+in that snapshot and match their reviewed resources now. The historical
+command-transport failures originate at the general envelope binding;
+the lineage failures at installed writer history qualification; the
+observed recovery error at isolation host admission. The latter two
+consume installed writer classification. Do not infer successful
+physical execution from corrected source digests alone.
+
+Java 25.0.2, independently resolved ordinary JVM lane: original
+assembled-stale-claim-invocation-boundary test, 1 / 95, exit 0;
+assembled-command-transport-observed-recovery test, 1 / 1810, exit 0;
+reviewed-source inventory, 1 / 47, exit 0. Selected physical tests use
+clojure.test/test-vars on the original Vars with bound report counters
+and explicit exit status. The full worker-recovery namespace exceeded
+the local command limit before a summary; runner -v without -n also
+attempted unrelated formal namespace loading and is not evidence.
+The two physical cases directly recheck the original failing scenarios,
+not the entire jobs. No source or test changes are warranted by these
+observations. All five remaining historical jobs still need whole-job
+reconciliation; no native, browser or full-suite qualification. All
+32 O+Q packets, five isolation premises and 39 general conditions open.
