@@ -241,7 +241,7 @@
 
 (defn- start-owned!
   [{:keys [admission initializer authorize-request? may-read? may-claim? csrf-for executor principal-fn
-           source-id xtdb-config worker-options observe!] :as options} inspect!]
+           source-id xtdb-config worker-options observe!] :as options} inspect! private?]
   (require! (and (every? fn? [authorize-request? may-read? may-claim? csrf-for observe!])
                  (vector? initializer)) :invalid-host-input)
   (let [{:keys [prepared receipt bytes report]} (prepare-candidate! options)
@@ -317,11 +317,13 @@
                       {:pre-traffic-check! check-installation! :xtdb-config xtdb-config :source-id source-id
                        :rules-context {} :live-options {} :worker-options worker-options :http-jdk {}
                        :mapped-writer-policy mapped-policy :assembled-publication publication})
-        system (host/start! assembly delegate config)]
+        system (if private?
+                 (host/install-private! assembly delegate config)
+                 (host/start! assembly delegate config))]
     (cond-> {:system system :assembly assembly :browser-receipt receipt :candidate-report report
      :installation (merge @observed {:source-fingerprint (get-in prepared [:original :source-fingerprint])
                     :operation-summary (application/operation-summary (:operation-acquisition-assembly assembly))
-                    :activation :checked-before-request-admission
+                    :activation (if private? :not-performed :checked-before-request-admission)
                     :writer :matched-current-owned-generation :initializer :matched-durable-marker
                     :authority :none :certificate :not-issued})}
       inspect! (assoc :inspect-current-installation! #(inspect-installation! system)))))
@@ -329,7 +331,68 @@
 (defn start!
   "Start the selected Biff-owned Claim host using trusted deployment inputs."
   [options]
-  (start-owned! options nil))
+  (start-owned! options nil false))
+
+(deftype ^:private PrivateInstallation [])
+(def ^:private private-installations (java.util.WeakHashMap.))
+
+(defn- observe-private! [running options inspect!]
+  (let [system (:system running)
+        worker (get system managed/handle-key)
+        state (lifecycle/status worker)
+        observed (inspect!)
+        candidate (prepare-candidate! options)]
+    (require! (and (= :waiting-for-activation (:status state))
+                   (zero? (:cycles state)) (false? (:in-cycle? state))
+                   (= 503 (:status ((:biff.ring/handler system)
+                                    {:request-method :get :uri "/claim-assets/runtime.js"}))))
+              :private-installation-not-fenced)
+    (require! (= (:candidate-report running) (:report candidate)) :private-candidate-changed)
+    (require! (= (:browser-receipt running) (:receipt candidate)) :private-artifact-changed)
+    (require! (= observed (select-keys (:installation running) (keys observed)))
+              :private-installation-changed)
+    {:status :selected-private-installation-matched
+     :candidate (:report candidate) :installation observed
+     :worker-ref (str (lifecycle/lifecycle-reference worker))
+     :activation :not-performed :release-authority :none
+     :installation-eligibility :not-issued :certificate :not-issued}))
+
+(defn install-private!
+  "Check the original Claim candidate and install the actual mapped owner
+   without opening HTTP or worker admission. Only the exact returned owner
+   can be inspected. Not a production release credential; caller must stop
+   the exact returned owner."
+  [options]
+  (let [running (start-owned! options (constantly nil) true)
+        token (PrivateInstallation.)
+        inspect! (:inspect-current-installation! running)
+        owner (assoc (dissoc running :inspect-current-installation!)
+                     :private-installation-token token)]
+    (try
+      (observe-private! running options inspect!)
+      (locking private-installations
+        (.put private-installations token
+              {:owner (java.lang.ref.WeakReference. owner)
+               :observe! #(observe-private! running options inspect!)}))
+      owner
+      (catch Throwable error
+        (try (host/stop! (:system running))
+             (catch Throwable cleanup
+               (let [failure (ex-info "Private installation cleanup is blocked."
+                                      {:cleanup/stop! #(host/stop! (:system running))} error)]
+                 (.addSuppressed failure cleanup)
+                 (throw failure))))
+        (throw error)))))
+
+(defn read-private-installation!
+  "Recheck the original installed and still-fenced owner. Copied maps and
+   diagnostics are not accepted. Observations are discrete, not a credential."
+  [owner]
+  (let [token (:private-installation-token owner)
+        entry (locking private-installations (.get private-installations token))]
+    (require! (and entry (identical? owner (.get ^java.lang.ref.WeakReference (:owner entry))))
+              :unissued-private-installation)
+    ((:observe! entry))))
 
 (defn probe-installation!
   "Opt-in, effectful installation probe. Inspect the exact installed host
@@ -344,7 +407,7 @@
     (try
       (let [running (start-owned! options (fn [observe-current!]
                                            (vreset! result (inspect! observe-current!))
-                                           (throw stop)))]
+                                           (throw stop)) false)]
         (host/stop! (:system running))
         (require! false :installation-probe-not-stopped))
       (catch Throwable error
@@ -380,7 +443,7 @@
                     (reset! fenced (observe!))
                     (when qualify!
                       (require! (true? (qualify! #(hash-map :installation (observe!))))
-                                :release-probe-pre-traffic-refused))))
+                                :release-probe-pre-traffic-refused))) false)
         system (:system running)
         worker (get system managed/handle-key)
         installed @fenced

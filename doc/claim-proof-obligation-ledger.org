@@ -22025,3 +22025,38 @@ an enforcing release issuer. Full suite, native confinement and browser
 lanes were not rerun. No P08/O/C discharge. 32 O+Q packets, five
 writer-isolation premises and 39 general CLM-R2 conditions remain open.
 Next: enforcing release issuer at v3243.
+
+* v3243 — separate private installation from admission and activation
+
+Factor the actual canonical host acquisition so the selected Claim owner
+can be installed and checked while HTTP admission and worker activation
+remain closed. Require a trusted pre-traffic check on that entry. Reuse
+original candidate reconstruction, checked assembly, actual installation
+inspection and final host custody checks; do not accept a candidate report
+as installation input. Register the exact returned private owner by
+identity and recheck its current installation, candidate and artifact.
+Reject copied owners, stale artifact and retired installation; ordinary
+trusted startup continues to open the existing fences. Initialization may
+be durable, and the private owner must be stopped on rejection or retirement.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath: final reconciled-tree
+claim-private-installation-test and reference-writer-classification-test
+passed 4 tests / 101 assertions, zero failures/errors, exit 0. Actual
+HTTP/XTDB with recorded browser artifact; private HTTP returned 503,
+worker remained waiting with zero cycles, no command journal or invocation,
+and ordinary reopen served HTTP 200 with retained initialization. Copied
+candidate, missing authorizer and changed artifact refused before private
+acquisition; original artifact restoration reestablished observation.
+First run timed out without totals; preliminary rerun passed 4 / 95.
+Executable candidate tree 977a8a26fa6eba599d11f66e064bd7155400f859 before
+ledger addition. Full remote v3242 baseline reconstructed and tree matched.
+
+This is a prerequisite for the enforcing release issuer, not completion
+of its production eligibility requirement. Managed workspace observation
+and full Operational qualification remain unavailable; the combined
+candidate remains blocked and no release/installation credential is
+issued. Private observation is discrete and not a continuous guarantee.
+No native/browser/full-suite qualification or P08/O/C discharge. 32 O+Q
+packets, five writer-isolation premises and 39 general CLM-R2 conditions
+remain open. Carry the enforcing issuer into the next revision before
+opening a production activation path; do not weaken original requirements.

@@ -23,7 +23,7 @@
    "gesso/live/outbox/maintenance_policy.clj" "59e7463ada951a30944d189913f29399fd3217e6676c93b1ac3eb4db8490109b"
    "gesso/live/outbox/initialization.clj" "36aac083e410e05b806137bf4540559f1ef3d77d4284dc6f387604aff3d81de7"
    "gesso/assurance/reference_writer_code.clj" "92542b3294bad39fd9ff312439149962c9db53082e0667a3683a63661a08a6b0"
-   "gesso/live/outbox/host.clj" "5a52bcf0f53bca49eadc389c9bc3f00858710d350cf21eade0c613877d9a044d"
+   "gesso/live/outbox/host.clj" "2bfe9c358772ee9c381d70af88efd08f309787b80dbeba7281ba4b8fb5355ab7"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
    "gesso/live/outbox/lifecycle.clj" "7986506b9b8a9dd8749c4437c796982028c9b7ff34569a61def4e7cd67fe1542"
    ;; The owner-local activation fence and concrete listener now participate

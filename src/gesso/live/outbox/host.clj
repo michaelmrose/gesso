@@ -637,8 +637,8 @@
    (when-let [matches? (::installed-binding-matches? system)]
      (matches? system assembly delegate (:biff.ring/handler system) (get system listener-key)))))
 
-(defn start!
-  "Start a concrete canonical Gesso/Biff host with the exact module order.
+(defn- start-owned!
+  "Acquire a concrete canonical Gesso/Biff host with the exact module order.
 
    :assembly must be the current Gesso ApplicationAssembly. :handler must
    return actual Ring responses suitable for the canonical HTML preflight.
@@ -733,8 +733,10 @@
    retirement retains providers for retry. Arbitrary application streams
    remain the caller's responsibility. Returned status maps expose neither
    an independent handler nor independent recovery or retirement controls."
-  [assembly handler config]
+  [assembly handler config activate?]
   (validate-config! config)
+  (when-not (or activate? (fn? (:pre-traffic-check! config)))
+    (reject! :private-installation-check-required {}))
   (when-not (fn? handler)
     (reject! :invalid-handler {}))
   (when-not (application/application-assembly? assembly)
@@ -881,10 +883,11 @@
                                    (.get writer-isolation-hosts isolation-token)))))
             (when (:local-custody config)
               (require-store-root! system resolved store-root))
-            ((:open! admission) system)
-            ((:activate! activation)
-             (when (:mapped-writer-policy config)
-               {:node (:xtdb/connectable system) :token (::mapped-policy-token system)})))
+            (when activate?
+              ((:open! admission) system)
+              ((:activate! activation)
+               (when (:mapped-writer-policy config)
+                 {:node (:xtdb/connectable system) :token (::mapped-policy-token system)}))))
           system)
         (catch Throwable startup-error
           ;; No traffic has been handed to the caller. Keep the original
@@ -899,6 +902,21 @@
                 (.addSuppressed error cleanup-error)
                 (throw error))))
           (throw startup-error))))))
+
+(defn start!
+  "Start the canonical host and open its owner-local admission after checks.
+   Ordinary trusted startup, not a qualified production release issuer."
+  [assembly handler config]
+  (start-owned! assembly handler config true))
+
+(defn install-private!
+  "Acquire the canonical host and run its installation checks, leaving both
+   request admission and the managed worker fence closed. The caller owns
+   the returned native system and must stop it, even without activation.
+   Initialization may be durable. No activation or release authority is
+   issued by this entry; a trusted check is mandatory."
+  [assembly handler config]
+  (start-owned! assembly handler config false))
 
 (defn history-status
   "Observe the last successfully persisted history report and controller phase.
