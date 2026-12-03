@@ -42,6 +42,9 @@
                                      [#(assoc-in % [:operation-options :slot/reserve :execute!] foreign) :executor]
                                      [#(assoc-in % [:operation-options :slot/release :execute!] foreign) :executor]
                                      [#(assoc % :principal-fn foreign) :principal]
+                                     [#(update % :live-declaration (fn [declare] (comp (fn [live] (assoc-in live [:scopes :reservation-slot :authorized?] foreign)) declare))) :authorized?]
+                                     [#(update % :live-declaration (fn [declare] (comp (fn [live] (assoc-in live [:fragments :reservation-slot :query] foreign)) declare))) :query]
+                                     [#(update % :live-declaration (fn [declare] (comp (fn [live] (assoc-in live [:fragments :reservation-slot :render] foreign)) declare))) :render]
                                      [identity nil]]]
          (let [prepared (prepare (mutate @options))
                assembly (authoring/require-application! reservation/application-id (:backbone prepared) artifact)
@@ -68,8 +71,11 @@
                (do (if (#{:executor :principal} requirement)
                      (do (is (= ::inventory/effect-binding-mismatch (:error/type (ex-data result))))
                          (is (= :unobserved-or-mismatched (get-in (ex-data result) [:report :bindings requirement]))))
-                     (do (is (= ::reservation/reader-requirement-mismatch (:error/type (ex-data result))))
-                         (is (= requirement (:requirement (ex-data result))))))
+                     (if (#{:authorized? :query :render} requirement)
+                       (do (is (= ::inventory/deployment-binding-mismatch (:error/type (ex-data result))))
+                           (is (= :unobserved-or-mismatched (get-in (ex-data result) [:report :reader-callbacks requirement]))))
+                       (do (is (= ::reservation/reader-requirement-mismatch (:error/type (ex-data result))))
+                           (is (= requirement (:requirement (ex-data result)))))))
                    (is (false? @admitted))
                    (is (not (host/installed-binding-matches? @owner assembly delegate))))
                (do (is (map? result))

@@ -23592,3 +23592,34 @@ unproved; the session resolver is trusted and custody uses substituted
 native observations. Actual browser and native release qualification
 were not rerun. All 32 O+Q packets, five writer premises and 39 general
 CLM-R2 conditions remain open. Next inspect private reader adoption.
+
+* v3320 — qualify installed Reservation private reader adoption
+
+Retain the existing owner-local deployment callback gate. Three further
+independently valid assemblies substitute the scope authorization, query
+or renderer. The selected actual Biff/XTDB owner refuses each before
+activation or callback invocation; the original remains admissible.
+
+Observe the original scope policy at real fragment and SSE admission.
+The trusted resolver deliberately selects a foreign scope for an
+otherwise authorized session. Both routes return 403 without query,
+render or subscription. Revoke a separate reader session during the
+original renderer: initial admission and query succeed, the renderer
+receives the identical query result, final authorization refuses, and
+no protected HTML is handed off. The ordinary revoked-session controls
+and authorized publication-driven reacquisition remain. For both
+Reserve and Release, record the declared query's exact result, its
+identical adoption by the renderer, the committed state and both scope
+authorizations. The existing served-response/progression checks remain.
+No production implementation change was necessary.
+
+Java 25.0.2 ordinary dev-test lane: final three namespaces passed
+7 tests / 1890 assertions, zero failures or errors, exit 0, including
+all four installed lifecycle variants. An initial fixture syntax error
+was corrected before the final run. This is selected physical server
+correspondence with trusted fixture sessions, not browser adoption,
+proof of callback bodies, general per-frame revocation or atomic
+network disclosure. Native custody observations remain substituted;
+actual browser and native release qualification were not rerun. All 32
+O+Q packets, five writer premises and 39 general CLM-R2 conditions
+remain open. Next correlate actual Reserve/Release durable publication.

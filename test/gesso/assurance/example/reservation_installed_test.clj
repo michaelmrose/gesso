@@ -407,6 +407,8 @@
               request-providers (atom [])
               command-origins (atom [])
               principal-resolutions (atom [])
+              reader-events (atom [])
+              revoke-after-render (atom nil)
               executor (fn [op]
                          (fn selected [{:keys [ctx arguments principal] :as invocation}]
                            (let [origin (server/current-command-origin invocation selected)
@@ -450,14 +452,23 @@
                                       (let [principal (when (allowed? ctx) (identity/principal "actor/writer"))]
                                         (swap! principal-resolutions conj principal)
                                         principal))
-                      :authorized? (fn [ctx id] (and (= slot id) (contains? #{:actor/writer :actor/reader} (who ctx))))
+                      :authorized? (fn [ctx id]
+                                     (let [principal (who ctx)
+                                           allowed (and (= slot id) (contains? #{:actor/writer :actor/reader} principal))]
+                                       (swap! reader-events conj [:authorize (:uri ctx) id principal allowed])
+                                       allowed))
                       :query (fn [ctx id] (let [principal (who ctx) result (read-slot! ctx id)]
                                             (swap! reads conj {:minimum (live/progression ctx) :result result})
-                                            (assoc result :slot-id id
-                                                   :csrf ((:browser-csrf-token! source) ctx principal)
-                                                   :permitted-operations (if (= :actor/writer principal)
-                                                                           (:operation-ids original) #{}))))
+                                            (let [observed (assoc result :slot-id id
+                                                                  :csrf ((:browser-csrf-token! source) ctx principal)
+                                                                  :permitted-operations (if (= :actor/writer principal)
+                                                                                          (:operation-ids original) #{}))]
+                                              (swap! reader-events conj [:query (:uri ctx) id principal observed])
+                                              observed)))
                       :render (fn [{:keys [slot-id state] :as observed}]
+                                (swap! reader-events conj [:render observed])
+                                (when-let [id @revoke-after-render]
+                                  (revoke! id))
                                 (let [ctx (ui/with-optimistic-operation-capabilities {} @caps)]
                                   (into [:section {:id (reservation/target-id slot-id)}
                                          [:span (name (:slot/status state))]]
@@ -486,7 +497,7 @@
               {:keys [assembly compiled]} (reservation/prepare! (assoc inputs :artifact-path artifact))
               delegate (browser-shell compiled inputs artifact)
               install (atom nil) seeds (atom 0)
-              resolve-id (fn [ctx _] (when (= "scope=s1" (:query-string ctx)) slot))
+              resolve-id (fn [ctx _] (case (:query-string ctx) "scope=s1" slot "scope=other" "other" nil))
               transport-options {:assembled-operations
                       {:authorize-request?
                        (fn [ctx]
@@ -816,6 +827,34 @@
                 (is (= history (domain-history ctx)))
                 (is (= #{} intents (intent-ids ctx)))
                 (is (= submitted (frontier/query-options! (:xtdb/connectable ctx)))))
+              ;; A valid session cannot choose a foreign scope through the
+              ;; resolver. A revocation during rendering must suppress bytes
+              ;; even after the original query and renderer have run.
+              (let [fragment-route (get-in original [:surface :fragment-route])
+                    stream-route (get-in original [:surface :stream-route])
+                    late (issue! :actor/reader)]
+                (reset! reader-events [])
+                (doseq [route [fragment-route stream-route]]
+                  (let [response (reader-get! reader (str route "?scope=other") nil (HttpResponse$BodyHandlers/ofString))]
+                    (is (= 403 (.statusCode response)))
+                    (is (not (str/includes? (.body response) (reservation/target-id slot))))))
+                (is (= [[:authorize fragment-route "other" :actor/reader false]
+                        [:authorize stream-route "other" :actor/reader false]] @reader-events))
+                (is (= 0 (subscriptions)))
+                (reset! reader-events [])
+                (reset! revoke-after-render (:session-id late))
+                (let [response (try (reader-get! late fragment-path nil (HttpResponse$BodyHandlers/ofString))
+                                    (finally (reset! revoke-after-render nil)))
+                      [admit query render handoff :as events] @reader-events]
+                  (is (= 403 (.statusCode response)))
+                  (is (= "Fragment request not admitted." (.body response)))
+                  (is (= 4 (count events)))
+                  (is (= [:authorize fragment-route slot :actor/reader true] admit))
+                  (is (= [:query fragment-route slot :actor/reader] (subvec query 0 4)))
+                  (is (= :render (first render)))
+                  (is (identical? (peek query) (second render)))
+                  (is (= [:authorize fragment-route slot nil false] handoff))))
+              (reset! reader-events [])
               (let [before-sub (subscriptions)
                     denied-stream (reader-get! revoked stream-path nil (HttpResponse$BodyHandlers/ofString))
                     after-denial (subscriptions)
@@ -824,6 +863,9 @@
                     _ (reset! reads [])
                     denied-fragment (reader-get! revoked fragment-path nil (HttpResponse$BodyHandlers/ofString))
                     denied-reads @reads]
+                (is (some #{[:authorize (get-in original [:surface :stream-route]) slot :actor/reader true]} @reader-events))
+                (is (some #{[:authorize (get-in original [:surface :fragment-route]) slot nil false]} @reader-events))
+                (is (every? #(= :authorize (first %)) @reader-events))
                 (with-open [input (BufferedReader. (InputStreamReader. (.body stream) StandardCharsets/UTF_8))]
                   (loop [before initial ops [:slot/reserve :slot/release]]
                     (when-let [op (first ops)]
@@ -871,8 +913,19 @@
                                   (throw (ex-info "Reservation publication missing." {:payload payload}))))
                             (let [requirement (progression/wire->requirement (:progression payload))
                                   _ (reset! reads [])
+                                  _ (reset! reader-events [])
                                   response (reader-get! reader fragment-path requirement (HttpResponse$BodyHandlers/ofString))
+                                  fragment-route (get-in original [:surface :fragment-route])
+                                  [admit query render handoff :as events]
+                                  (remove #(and (= :authorize (first %))
+                                                (= (get-in original [:surface :stream-route]) (second %))) @reader-events)
                                   replacement (xml/parse (ByteArrayInputStream. (.getBytes (.body response) StandardCharsets/UTF_8)))]
+                              (is (= 4 (count events)))
+                              (is (= [:authorize fragment-route slot :actor/reader true] admit handoff))
+                              (is (= [:query fragment-route slot :actor/reader] (subvec query 0 4)))
+                              (is (= :render (first render)))
+                              (is (identical? (peek query) (second render)))
+                              (is (= (:state after) (:state (peek query))))
                               (swap! publications conj {:operation op :before (:state before) :settlement settlement
                                                         :payload payload :reads @reads
                                                         :fragment (assoc (reader-response response reader :reader) :replacement replacement)})))
