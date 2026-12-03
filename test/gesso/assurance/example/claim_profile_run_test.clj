@@ -794,3 +794,45 @@
           (binding [*print-length* 0]
             (is (= :incomplete-execution (:status (run/correlate! {} root manifest [] {}))))
             (is (= :wrong-manifest (reason #(run/correlate! {} root truncated [] {}))))))))))
+
+(deftest execution-wire-preserves-requests-and-child-context
+  ;; Isolate upstream derivation while exercising the real command encoder,
+  ;; CLI config output and child process environment transport.
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [root (str dir)
+           id :claim-job/requirements
+           shard-id "claim-job-requirements"
+           context-file (io/file root "context.edn")
+           job {:id id :command ["sh" "-c" (str "printf '%s' \"$" controls/context-variable "\" > context.edn")]}
+           plan {:request request :selection {:jobs [job]}}
+           binding {:run-id run-id :run-fingerprint "fixture-fingerprint"
+                    :revision revision :environment {:java-runtime "fixture runtime"}}
+           r {:plan plan :binding binding}
+           input {:request request :binding binding :job-id id}
+           context {:binding binding :job-id id}
+           config {:version 1 :jobs [{:id shard-id :unit {:profile-job-id id}}]}]
+       (with-redefs-fn {#'run/require-run! identity
+                        #'run/verify-observation! (fn [& _] nil)
+                        #'run/read-file! (constantly r)
+                        #'selection/shard-config! (fn [& _] config)
+                        #'selection/freeze! (constantly plan)
+                        #'run/bind-run! (constantly r)}
+         (fn []
+           (let [expected (run/shard-config! r root)]
+             (doseq [settings [{#'*print-length* 0}
+                               {#'*print-level* 1}
+                               {#'*print-readably* false}
+                               {#'*print-dup* true}
+                               {#'*print-meta* true}
+                               {#'*print-namespace-maps* false}]]
+               (let [observed (with-bindings settings (run/shard-config! r root))
+                     payload (peek (:command (first (:jobs observed))))
+                     cli (with-bindings settings (with-out-str (run/-main "config" "unused.edn")))
+                     result (with-bindings settings (run/execute-job! input root shard-id))]
+                 (is (= expected observed))
+                 (is (= input (try (edn/read-string payload) (catch Exception _ ::invalid-edn))))
+                 (is (= expected (try (edn/read-string cli) (catch Exception _ ::invalid-edn))))
+                 (is (= 0 (:exit-code result)))
+                 (is (= context (try (edn/read-string (slurp context-file))
+                                     (catch Exception _ ::invalid-edn)))))))))))))

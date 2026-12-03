@@ -141,6 +141,16 @@
 (defn- request-for [run job-id]
   {:request (get-in run [:plan :request]) :binding (:binding run) :job-id job-id})
 
+(defn- wire-edn [value]
+  ;; Execution requests and observations are wire data, not diagnostic output.
+  (binding [*print-length* nil
+            *print-level* nil
+            *print-readably* true
+            *print-dup* false
+            *print-meta* false
+            *print-namespace-maps* true]
+    (pr-str value)))
+
 (defn shard-config! [run root]
   (require-run! run)
   (update (selection/shard-config! (:plan run) root) :jobs
@@ -149,7 +159,7 @@
                     (let [id (get-in job [:unit :profile-job-id])]
                       (-> job
                           (assoc :command ["clojure" "-M" "-m" "gesso.assurance.example.claim-profile-run"
-                                           "job" (pr-str (request-for run id))])
+                                           "job" (wire-edn (request-for run id))])
                           ;; Preserve Shard's short tmpdir treatment for browser jobs.
                           (cond-> (= :chromium (:gate job)) (assoc :gate :browser:integration))
                           (assoc-in [:unit :run-fingerprint] (get-in run [:binding :run-fingerprint]))))) jobs))))
@@ -196,7 +206,7 @@
           builder (doto (ProcessBuilder. ^java.util.List command)
                     (.directory (io/file root)) (.inheritIO))
           _ (.put (.environment builder) controls/context-variable
-                  (pr-str {:binding binding :job-id job-id}))
+                  (wire-edn {:binding binding :job-id job-id}))
           exit (.waitFor (.start builder))]
       (verify-observation! binding root)
       {:format :gesso.assurance/job-exit :version 1 :binding binding
@@ -712,7 +722,7 @@
       (try
         (process! root ["bb" "script/gesso_test.clj" "preflight"])
         (verify-checkouts!)
-        (spit (.toFile tmp) (pr-str config))
+        (spit (.toFile tmp) (wire-edn config))
         (process! root ["shard" "enumerate" (str tmp) run-dir])
         (verify-checkouts!)
         (doseq [lane (sort (keys (:runtimes config)))]
@@ -724,7 +734,12 @@
 (defn -main [& [mode arg extra fourth & trailing]]
   (when (or (seq trailing) (and fourth (not (#{"dispatch" "dispatch-narrow"} mode)))) (reject! :usage))
   (let [root (.getCanonicalPath (io/file "."))]
-    (binding [*print-length* nil *print-level* nil]
+    (binding [*print-length* nil
+              *print-level* nil
+              *print-readably* true
+              *print-dup* false
+              *print-meta* false
+              *print-namespace-maps* true]
       (case mode
         "bind" (do (when (or (nil? arg) extra) (reject! :usage))
                    (prn (bind-checkout! (read-file! arg) (str (UUID/randomUUID)) root)))
