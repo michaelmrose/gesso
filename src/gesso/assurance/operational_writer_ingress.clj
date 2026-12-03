@@ -70,14 +70,21 @@
 
 (defn compare-config-callbacks!
   "Compare explicit installed configuration callbacks to original trusted
-   deployment inputs. Never invoke or return executable values."
+   deployment inputs. Exclude generated publication rules only for the
+   matching selected profile. Never invoke or return executable values."
   [system assembly delegate expected-config]
   (when-not (map? expected-config)
     (throw (ex-info "Expected original deployment configuration."
                     {:error/type ::invalid-callback-config})))
   (let [owned? (host/installed-binding-matches? system assembly delegate)
+        config (when owned? (get system host/config-key))
+        profile-matched? (= (:assembled-publication expected-config) (:assembled-publication config))
+        explicit-config (if (and profile-matched? (:assembled-publication config)
+                                 (not (contains? (:live-options expected-config) :rules)))
+                          (update config :live-options dissoc :rules)
+                          config)
         required (into {} (callback-bindings [] expected-config))
-        actual (if owned? (into {} (callback-bindings [] (get system host/config-key))) {})
+        actual (if owned? (into {} (callback-bindings [] explicit-config)) {})
         r (set (keys required)) a (set (keys actual))
         missing (set/difference r a)
         unexpected (set/difference a r)
@@ -85,7 +92,8 @@
                          (set/intersection r a))]
     {:owner (if owned? :current :unobserved)
      :required r :observed a :missing missing :unexpected unexpected :mismatched mismatched
-     :status (if (and owned? (empty? missing) (empty? unexpected) (empty? mismatched))
+     :publication-selection (if (and owned? profile-matched?) :matched :unobserved-or-mismatched)
+     :status (if (and owned? profile-matched? (empty? missing) (empty? unexpected) (empty? mismatched))
                :matched :incomplete-or-mismatched)
      :callback-body-exclusion :not-established :authority :none :certificate :not-issued}))
 

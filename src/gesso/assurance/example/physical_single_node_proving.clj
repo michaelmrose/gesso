@@ -16,9 +16,12 @@
    path that future completeness checks must account for. No hidden route,
    deployment identity, principal, or certificate is asserted here."
   (:require [gesso.assurance.example.single-node-proving :as pilot]
+            [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.proof.typed-presence-semantics :as typed]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.maintenance-policy :as maintenance]
+            [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.outbox.writer-policy :as writer-policy]
             [gesso.model.command :as command]
             [gesso.model.tx :as tx]
@@ -367,15 +370,17 @@
 (defn selected-submission-policy!
   "Build an opt-in exact-footprint predicate for one Reservation slot and
    one physical node. With an original host lineage, also admit its exact
-   scheduled lease and acknowledgment calls. This profile selects no
-   publication manifest. It is not raw-provider exclusion or certification."
+   scheduled lease and acknowledgment calls. The selected source manifest
+   may be established with its exact guarded footprint. This is not
+   raw-provider exclusion or certification."
   ([node slot-id] (selected-submission-policy! node slot-id nil))
   ([node slot-id infrastructure]
    (require-slot-id! slot-id)
    (when (and infrastructure
               (not (and (= outbox-source-id (:source-id infrastructure))
                         (some? (:managed-lineage infrastructure))
-                        (nil? (:descriptor infrastructure)))))
+                        (or (nil? (:descriptor infrastructure))
+                            (= (reservation/publication-descriptor) (:descriptor infrastructure))))))
      (reject! :unsupported-reservation-host-infrastructure))
    (let [policy
          (fn admit? [{:keys [api tx-ops tx-options] :as envelope}]
@@ -390,9 +395,14 @@
                        (some? read-node) (xtdb/same-connectable? node read-node)
                        (compare-and-set! consumed? false true))
                   (when infrastructure
-                    (when-let [admission (writer-policy/managed-worker-maintenance-admission node infrastructure tx-ops)]
-                      (xtdb/observe-policy-admission! admit? envelope admission)
-                      true)))))))]
+                    (or (and (vector? (peek tx-ops))
+                             (= :gesso_publication_manifests (second (peek tx-ops)))
+                             (= :manifest (:kind (maintenance/admit node infrastructure tx-ops)))
+                             (= [] (frontier/q-from! node
+                                     ["SELECT _id FROM gesso_publication_manifests WHERE _id = ?" outbox-source-id])))
+                        (when-let [admission (writer-policy/managed-worker-maintenance-admission node infrastructure tx-ops)]
+                          (xtdb/observe-policy-admission! admit? envelope admission)
+                          true))))))))]
      (locking selected-policies
        (.put selected-policies policy {:node node :slot-id slot-id :managed? (some? infrastructure)}))
      policy)))

@@ -4,5 +4,6 @@
 
 (deftest owned-reservation-retains-history-under-a-new-generation
   (binding [installed/*owned-policy?* true
-            installed/*owned-reopen?* true]
+            installed/*owned-reopen?* true
+            installed/*selected-manifest?* true]
     (installed/exercise-installed!)))

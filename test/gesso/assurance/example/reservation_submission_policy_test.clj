@@ -2,8 +2,11 @@
   "Selected real-node adapter admission, not writer exclusion or host release."
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.assurance.example.physical-single-node-proving :as physical]
+            [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.outbox.publication-manifest :as manifest]
             [xtdb.node :as xtn]))
 
 (defn- refusal [f]
@@ -112,3 +115,32 @@
         (.close node)
         ((:release! owner))))
     (is (= :owned-submission-retired (refusal #(xtdb/execute-tx! node [extra]))))))
+
+(deftest selected-manifest-refuses-inexact-establishment
+  (let [node (xtn/start-node {})
+        descriptor (reservation/publication-descriptor)
+        infrastructure {:source-id physical/outbox-source-id
+                        :managed-lineage (lifecycle/new-managed-lineage)
+                        :descriptor descriptor}
+        policy (physical/selected-submission-policy! node "selected-slot" infrastructure)
+        owner (xtdb/register-owned-submission-policy! node policy)
+        ops [["ASSERT 0 = (SELECT COUNT(*) FROM gesso_publication_manifests WHERE _id = ?)" physical/outbox-source-id]
+             ["ASSERT 0 = (SELECT COUNT(*) FROM gesso_live_outbox WHERE gesso$live$outbox$source_id = ?)" physical/outbox-source-id]
+             [:put-docs :gesso_publication_manifests {:xt/id physical/outbox-source-id :profile-version 1 :descriptor descriptor}]]]
+    (try
+      (is (= :unsupported-reservation-host-infrastructure
+             (refusal #(physical/selected-submission-policy! node "selected-slot"
+                         (assoc infrastructure :descriptor "foreign")))))
+      (doseq [bad [[1] (subvec ops 1) (assoc-in ops [2 2 :descriptor] "foreign")
+                   (assoc-in ops [2 2 :xt/id] "foreign")
+                   (assoc-in ops [2 2 :extra] true)]]
+        (refused-before-api! node #(xtdb/execute-tx! node bad)))
+      (is (= [] (xtdb/q node "SELECT * FROM gesso_publication_manifests")))
+      (is (nil? (manifest/require-compatible! node physical/outbox-source-id descriptor)))
+      (is (= [{:xt/id physical/outbox-source-id :profile-version 1 :descriptor descriptor}]
+             (xtdb/q node "SELECT * FROM gesso_publication_manifests")))
+      (refused-before-api! node #(xtdb/execute-tx! node ops))
+      (finally
+        (is (= {:phase :fenced :in-flight 0} ((:fence-and-await! owner) 5000)))
+        (.close node)
+        ((:release! owner))))))

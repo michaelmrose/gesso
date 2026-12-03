@@ -9,7 +9,9 @@
             [gesso.http :as http]
             [gesso.live.optimistic.choreo :as choreo]
             [gesso.live.optimistic.execution-preflight :as execution]
-            [gesso.live.application-authoring :as authoring]))
+            [gesso.live.application-authoring :as authoring]
+            [gesso.live.model :as model]
+            [gesso.live.outbox.publication-manifest :as manifest]))
 
 (def application-id :example/reservation)
 (def surface
@@ -20,6 +22,16 @@
    :argument-key :slot-id
    :fragment-route "/__gesso_proving/live/fragment"
    :stream-route "/__gesso_proving/live/events"})
+
+(defn publication-selection []
+  {:subject-keys {(:publication-topic surface) :id}})
+
+(defn publication-descriptor []
+  (let [{:keys [publication-topic fragment]} surface]
+    (manifest/descriptor {:graph {publication-topic [{:scope fragment :id-key :id}]}
+                          :scopes {fragment {:topic publication-topic
+                                             :label (model/default-label fragment)}}}
+                         (:subject-keys (publication-selection)))))
 
 (defn describe!
   "Recompute requirements from the original typed catalog, not executors."

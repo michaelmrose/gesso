@@ -32,6 +32,7 @@
             [gesso.live.outbox.acquisition :as lease]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.maintenance-policy :as maintenance]
+            [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.http-operation :as transport]
             [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.ui :as ui]
@@ -112,6 +113,7 @@
 
 (def ^:dynamic *owned-policy?* false)
 (def ^:dynamic *owned-reopen?* false)
+(def ^:dynamic *selected-manifest?* false)
 
 (defn- await-dispatch!
   ([worker] (await-dispatch! worker 2))
@@ -191,9 +193,22 @@
     (swap! captures conj capture)
     (:result capture)))
 
+(defn- check-manifest! [system]
+  (let [node (:xtdb/connectable system)
+        descriptor (reservation/publication-descriptor)
+        observed (manifest/check-retained-establishment! node physical/outbox-source-id descriptor)]
+    (is (= descriptor (::host/publication-manifest system)))
+    (is (= (reservation/publication-selection) (get-in system [host/config-key :assembled-publication])))
+    (is (= :matched (:manifest-envelope observed)))
+    (is (integer? (:manifest-tx-id observed)))
+    observed))
+
 (defn- reservation-cut [ctx slot]
   {:row (:row (read-slot! ctx slot))
    :domain (domain-history ctx)
+   :manifests (when *selected-manifest?*
+                (frequencies (xtdb/q (:xtdb/connectable ctx)
+                                "SELECT *, _valid_from, _valid_to, _system_from, _system_to FROM gesso_publication_manifests FOR VALID_TIME ALL FOR SYSTEM_TIME ALL")))
    :intents (frequencies (xtdb/q (:xtdb/connectable ctx) "SELECT * FROM gesso_live_outbox"))
    :outbox-history (frequencies (xtdb/q (:xtdb/connectable ctx)
                        "SELECT *, _valid_from, _valid_to, _system_from, _system_to FROM gesso_live_outbox FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"))})
@@ -218,6 +233,7 @@
                   (is (zero? (:cycles (lifecycle/status worker))))
                   (is (= 503 (:status ((:biff.ring/handler system) {:request-method :get :uri "/reservation-observer"}))))
                   (is (= retained (reservation-cut {:xtdb/connectable node} slot)))
+                  (when *selected-manifest?* (check-manifest! system))
                   (is (= 2 (count captures)))
                   (doseq [capture captures]
                     ;; Historical evidence must not become successor authority.
@@ -227,6 +243,18 @@
                       (is (= 2 (count calls)))
                       (check-retained-maintenance! node calls)))
                   true))
+        _ (when *selected-manifest?*
+            (let [entered (atom false)
+                  attempt (try (host/start! assembly delegate
+                                 (-> config (dissoc :assembled-publication)
+                                     (assoc :live-options {:rules []}
+                                            :pre-traffic-check! (fn [_] (reset! entered true) false))))
+                               (catch clojure.lang.ExceptionInfo e e))]
+              (when (map? attempt) (host/stop! attempt))
+              (is (= :gesso.live.outbox/checked-startup-failed (:error/type (ex-data attempt))))
+              (is (= :drained (:rollback/status (ex-data attempt))))
+              (is (= :publication-manifest-mismatch (:reason (ex-data (ex-cause attempt)))))
+              (is (false? @entered))))
         successor (host/start! assembly delegate (assoc config :pre-traffic-check! check))]
     (try
       (let [node (:xtdb/connectable successor)
@@ -367,6 +395,8 @@
                       :live-options {:rules [{:when-topic :gesso-proving-reservation
                                               :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
                       :http-jdk {}})
+                            *selected-manifest?*
+                            (assoc :live-options {} :assembled-publication (reservation/publication-selection))
                             *owned-policy?*
                             (assoc :owned-submission-policy-factory!
                                    (fn [node infrastructure]
@@ -386,8 +416,11 @@
                                                 (is (= 0 (:cycles (lifecycle/status (get system managed/handle-key)))))
                                                 (is (= 503 (:status ((:biff.ring/handler system) {:request-method :get :uri "/reservation-observer"}))))
                                                 (is (= :open (:phase (xtdb/owned-submission-policy-state node (xtdb/current-submission-policy-token node))))))
-                                              (let [result (physical/initialize-slot! ctx slot)
+                                              (let [establishment (when *selected-manifest?* (check-manifest! system))
+                                                    result (physical/initialize-slot! ctx slot)
                                                     row (:row (read-slot! (:ctx result) slot))]
+                                                (when establishment
+                                                  (is (< (:manifest-tx-id establishment) (:tx-id (xtdb/tx-consistency (:tx-result result))))))
                                                 (swap! samples conj (writer-sample writers/bootstrap result nil row))
                                                 (= :committed (:commit/status result))))))
               ;; Start a real smaller host, not a fabricated diagnostic. The
@@ -501,7 +534,21 @@
                     (is (= :confirmed (:resolution (settlement-of response))))
                     (is (= expected (get-in (read-slot! ctx slot) [:row :revision])))))
                 (is (= :available (get-in (read-slot! ctx slot) [:state :slot/status])))
-                (is (= 2 (count (intent-ids ctx)))))
+                (is (= 2 (count (intent-ids ctx))))
+                (when *selected-manifest?*
+                  (check-manifest! system)
+                  (let [node (:xtdb/connectable system)
+                        descriptor (reservation/publication-descriptor)
+                        ops [["ASSERT 0 = (SELECT COUNT(*) FROM gesso_publication_manifests WHERE _id = ?)" physical/outbox-source-id]
+                             ["ASSERT 0 = (SELECT COUNT(*) FROM gesso_live_outbox WHERE gesso$live$outbox$source_id = ?)" physical/outbox-source-id]
+                             [:put-docs :gesso_publication_manifests {:xt/id physical/outbox-source-id :profile-version 1 :descriptor descriptor}]]
+                        before (frontier/query-options! node)]
+                    (doseq [bad [ops (subvec ops 1) (assoc-in ops [2 2 :descriptor] "foreign")]]
+                      (let [attempt (xtdb/capture-tx-api-calls! #(xtdb/execute-tx! node bad))]
+                        (is (= :threw (:outcome attempt)))
+                        (is (= :submission-policy-refused (:reason (ex-data (:error attempt)))))
+                        (is (empty? (:events attempt)))))
+                    (is (= before (frontier/query-options! node))))))
               (do
             (is (= 1 @seeds))
             (is (= :matched (:status @effects)))
