@@ -23350,3 +23350,23 @@ A broader local three-namespace run did not finish within its timeout;
 no full namespace or native release qualification is claimed. All 32
 O+Q packets, five writer premises and 39 general CLM-R2 conditions remain
 open. Continue the independent installed reader/recovery correspondence.
+
+* v3309 — bind the prepared Claim reader to its original scope
+
+The original route check accepted eight independently compiled, valid
+operation/acquisition assemblies that changed the selected reader's
+privacy, topic, identity field, publication graph or DOM replacement.
+At the existing source-owned preparation boundary require the private
+scope and topic, location identity field, exact graph derived from the
+original publication contributions, outerHTML swap and selected DOM id.
+The application-specific authorization callback remains trusted; no
+physical read or universal callback correctness is inferred.
+
+Java 25.0.2 ordinary JVM lane: the two reader-route tests reproduced 24
+failures in 55 assertions before repair. After repair, reader routes,
+page surface, original requirements, static assets and profile selection
+passed 11 tests / 345 assertions, zero failures or errors, exit 0.
+No provider, listener or deployment policy callback was required by the
+new preparation test. No native qualification or original packet closure
+is claimed. All 32 O+Q packets, five writer premises and 39 general CLM-R2
+conditions remain open. Continue actual installed reader correspondence.

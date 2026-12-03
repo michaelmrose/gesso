@@ -92,8 +92,10 @@
 
 (defn- require-original-reader-routes!
   "Check the selected original reader against the actual closed acquisition
-   product. This establishes declared route correspondence, not HTTP behavior."
-  [{:keys [fragment fragment-route stream-route]} {:keys [backbone compiled]}]
+   product. Check the private scope, publication graph and selected target.
+   This establishes declared correspondence, not HTTP behavior."
+  [{:keys [fragment fragment-route stream-route topic scope target-id]}
+   {:keys [backbone compiled]} {:keys [subject-keys]}]
   (let [reads (:acquisition-assembly backbone)
         realization (get-in reads [:realizations fragment])
         check! (fn [ok requirement]
@@ -106,7 +108,18 @@
     (check! (= (acquisition/fragment-route {:fragment fragment :path fragment-route})
                (:fragment-route realization)) :fragment-route)
     (check! (= (acquisition/stream-route {:fragment fragment :path stream-route})
-               (:stream-route realization)) :stream-route)))
+               (:stream-route realization)) :stream-route)
+    (let [scope-desc (get-in compiled [:scopes fragment])
+          fragment-desc (get-in compiled [:fragments fragment])]
+      (check! (and (= fragment (:scope fragment-desc))
+                   (= topic (:topic scope-desc))
+                   (= :request/location-id (:id-key scope-desc))
+                   (not (true? (:public? scope-desc)))) :reader-scope)
+      (check! (= (into {} (map (fn [[event field]]
+                                [event [{:scope fragment :id-key field}]])) subject-keys)
+                 (:graph compiled)) :reader-publications)
+      (check! (and (= :outerHTML (:swap fragment-desc))
+                   (= target-id (live/fragment-dom-id compiled fragment scope))) :reader-target))))
 
 (defn prepare-backbone!
   "Prepare Claim's public construction with its own mapped policy."
@@ -134,7 +147,7 @@
                                    :query (fn [ctx _] (assoc (read-view! ctx may-claim? csrf-for) :id target-id))
                                    :render (partial render-fragment source caps) :swap :outerHTML}}})})
         report (require-original-assembly! source (:execution-assembly backbone))]
-    (require-original-reader-routes! (:claim/reader r) prepared)
+    (require-original-reader-routes! (:claim/reader r) prepared pub)
     (assoc prepared :source source :original original :publication pub
            :requirements-report report
            :required-sampled-affordances (:required-sampled-affordances original))))
