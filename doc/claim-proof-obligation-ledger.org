@@ -23139,3 +23139,27 @@ not the entire jobs. No source or test changes are warranted by these
 observations. All five remaining historical jobs still need whole-job
 reconciliation; no native, browser or full-suite qualification. All
 32 O+Q packets, five isolation premises and 39 general conditions open.
+
+* v3279 — strengthen reviewed writer refusal coverage
+
+Both historical lineage tests first lose installed-history qualification
+and subsequently consume absent worker evidence. The original interleaved
+physical case reached XTDB leader startup but exceeded the local execution
+limit before a summary; no pass or new physical defect is established.
+The existing reviewed-source refusal regression covered five host sources
+but omitted writer_policy.clj, one of the two historical stale resources.
+Extend the actual declared classification gate's adverse controls to each
+of its 17 reviewed resources, preserving the original five-source floor
+and explicitly requiring writer_policy.clj. Each single stale digest must
+refuse classification without issuing authority, a certificate or policy
+branches. Check that restoring the resource bindings restores the exact
+original report. No production or proof requirement changes.
+
+Java 25.0.2, ordinary JVM lane: installed writer history and temporal
+coverage, 4 tests / 38 assertions, exit 0; expanded writer classification
+and reviewed-source inventory, 4 / 197, exit 0. Both runs report zero
+failures or errors. These are focused regression results, not successful
+managed worker-lineage execution. The five incomplete historical jobs
+remain open, as do all 32 O+Q packets, five isolation premises and 39
+CLM-R2 conditions. Request native recheck rather than treating repeated
+local timeouts as new source defects.

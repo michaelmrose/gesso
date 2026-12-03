@@ -69,19 +69,26 @@
 
 (deftest reviewed-host-activation-boundary-refuses-each-stale-source
   (let [args (fixture)
-        sources ["gesso/live/outbox/host.clj" "gesso/live/outbox/lifecycle.clj"
-                 "gesso/live/outbox/activation.clj" "gesso/live/outbox/http_jdk.clj"
-                 "gesso/live/outbox/http_listener.clj"]
         digest @#'classification/source-digest
-        original (apply classification/derive! args)]
+        original (apply classification/derive! args)
+        reviewed (classification/checked-reviewed-sources!)]
     (is (= :conditional-declared-writer-classification (:status original)))
-    (doseq [path sources]
-      (is (= (digest path) (get (:reviewed-sources original) path)))
+    (is (= reviewed (:reviewed-sources original)))
+    ;; Preserve the original host/activation floor and both sources that
+    ;; caused the historical native writer-lineage qualification failures.
+    (is (every? #(contains? reviewed %)
+                ["gesso/live/outbox/writer_policy.clj"
+                 "gesso/live/outbox/host.clj" "gesso/live/outbox/lifecycle.clj"
+                 "gesso/live/outbox/activation.clj" "gesso/live/outbox/http_jdk.clj"
+                 "gesso/live/outbox/http_listener.clj"]))
+    (doseq [path (sort (keys reviewed))]
+      (is (= (digest path) (get reviewed path)) path)
       (with-redefs [classification/source-digest
                     (fn [p] (if (= p path) "stale-reviewed-source" (digest p)))]
         (let [report (apply classification/derive! args)]
-          (is (= :not-established (:status report)))
-          (is (= :unreviewed-writer-policy-source (:reason report)))
-          (is (= :none (:authority report)))
-          (is (= :not-issued (:certificate report)))
-          (is (not (contains? report :reviewed-policy-branches))))))))
+          (is (= :not-established (:status report)) path)
+          (is (= :unreviewed-writer-policy-source (:reason report)) path)
+          (is (= :none (:authority report)) path)
+          (is (= :not-issued (:certificate report)) path)
+          (is (not (contains? report :reviewed-policy-branches)) path))))
+    (is (= original (apply classification/derive! args)))))
