@@ -4,7 +4,8 @@
             [gesso.live.browser.chromium :as chromium])
   (:import [com.sun.net.httpserver HttpHandler HttpServer]
            [java.net InetSocketAddress]
-           [java.nio.charset StandardCharsets]))
+           [java.nio.charset StandardCharsets]
+           [java.util IdentityHashMap]))
 
 (def ^:private probe-path "/__gesso_outbox_browser_probe")
 (def ^:private probe-html
@@ -18,13 +19,16 @@
    is classified as an administrative navigation block; all other failures
    remain independent errors that must be diagnosed, not skipped."
   [error]
-  (let [messages (map #(.getMessage ^Throwable %)
-                      (take-while some? (iterate #(.getCause ^Throwable %) error)))]
-    (if (some #(and (string? %)
-                   (str/includes? % "ERR_BLOCKED_BY_ADMINISTRATOR"))
-              messages)
-      :managed-navigation-block
-      :navigation-failed)))
+  (let [seen (IdentityHashMap.)]
+    (loop [^Throwable cause error]
+      (if (or (nil? cause) (.containsKey seen cause))
+        :navigation-failed
+        (let [message (.getMessage cause)]
+          (.put seen cause true)
+          (if (and (string? message)
+                   (str/includes? message "ERR_BLOCKED_BY_ADMINISTRATOR"))
+            :managed-navigation-block
+            (recur (.getCause cause))))))))
 
 (defn- start-probe-server! []
   (let [server (HttpServer/create (InetSocketAddress. "127.0.0.1" 0) 0)

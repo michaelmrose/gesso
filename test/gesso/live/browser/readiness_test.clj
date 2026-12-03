@@ -75,3 +75,34 @@
             (is (= [context-error browser-error] (vec (.getSuppressed ^Throwable failure)))))
         (do (is (identical? context-error failure))
             (is (= [browser-error] (vec (.getSuppressed ^Throwable failure)))))))))
+
+(deftest navigation-classification-terminates-on-repeated-cause-identity
+  ;; Bound the adversarial cause accessor so a regressed classifier fails
+  ;; promptly instead of hanging the entire test JVM on the cycle.
+  (let [visits (atom 0)
+        self (atom nil)
+        cyclic (proxy [Exception] ["ordinary navigation failure"]
+                 (getCause []
+                   (when (> (swap! visits inc) 1)
+                     (throw (AssertionError. "Repeated cause was revisited")))
+                   @self))]
+    (reset! self cyclic)
+    (is (= :navigation-failed (readiness/navigation-failure-reason cyclic)))
+    (is (= 1 @visits)))
+  (let [a (Exception. "outer")
+        b (Exception. "net::ERR_BLOCKED_BY_ADMINISTRATOR")]
+    (.initCause a b)
+    (.initCause b a)
+    (is (= :managed-navigation-block (readiness/navigation-failure-reason a))))
+  (let [visits (atom 0)
+        a (proxy [Exception] ["outer"]
+            (getCause []
+              (when (> (swap! visits inc) 1)
+                (throw (AssertionError. "Repeated cause was revisited")))
+              (proxy-super getCause)))
+        b (Exception. "inner")]
+    (.initCause a b)
+    (.initCause b a)
+    (is (= :navigation-failed (readiness/navigation-failure-reason a)))
+    (is (= 1 @visits)))
+  (is (= :navigation-failed (readiness/navigation-failure-reason nil))))
