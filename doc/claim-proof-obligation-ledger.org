@@ -22621,3 +22621,33 @@ full-suite qualification or release authority. All 32 O+Q packets, five
 writer-isolation premises and 39 general CLM-R2 conditions remain open.
 Next: compare the selected captured maintenance envelopes to independently
 reconstructed retained envelopes, including adverse provenance controls.
+
+* v3262 — match selected Reservation maintenance envelopes
+
+Reuse the exact provider-specific lease deadline projection shared with
+Claim. For the four actual Reserve/Release scheduled maintenance calls,
+independently reconstruct each complete envelope from its retained
+before/after rows and compare both that reconstruction and the captured
+submission against the same decoded primary source-log transaction.
+Check the transaction ID, system time, committed outcome, operation count,
+intent, source, worker and command field correspondence. The selected
+Reservation command field can be absent; this is not command authentication.
+Preserve the original capture identity check. Refuse altered intent guards,
+extra replacement fields, wrong commit outcome, another real maintenance
+transaction ID and foreign source reconstruction. Only the newly acquired
+lease deadline and its two matching guards use the existing microsecond
+projection; no new normalization or broader envelope grammar is admitted.
+
+Java 25.0.2, ordinary relocated dependency lane, four active processors:
+owned Reservation host 1 / 328, isolated unchanged Claim projection test
+form against the actual production namespace 1 / 5. Both exit 0, total
+2 / 333, zero failures or errors. Initial owned run timed out at 200s;
+retry completed. The whole Claim test namespace was not loaded by the
+ordinary lane because Recife is absent; the isolated test is not the
+full Claim gate. No fresh browser, native or full-suite qualification.
+Evidence is selected local source-log correspondence, not an exhaustive
+writer inventory, authenticated provenance, restart proof or release
+credential. All 32 O+Q packets, five writer-isolation premises and 39
+general CLM-R2 conditions remain open. Next: qualify retained Reservation
+state and maintenance across physical restart with a distinct owned
+policy generation, keeping historical evidence separate from live authority.

@@ -8,6 +8,7 @@
             [gesso.assurance.xtdb-source-log :as source-log]
             [xtdb.api :as xt])
   (:import (java.time Instant ZoneId ZonedDateTime)
+           (java.time.temporal ChronoUnit)
            (java.util HexFormat)
            (xtdb.util Iid)))
 
@@ -279,6 +280,27 @@
     (if (instance? Instant deadline)
       (assoc-in expected path (.atZone ^Instant deadline (java.time.ZoneId/of "UTC")))
       expected)))
+
+(defn project-worker-attempt-ops
+  "Project only a selected newly acquired lease deadline to XTDB microsecond
+   precision. The original operation vector remains unchanged. This is not
+   envelope validation; use the retained envelope checker separately."
+  [maintenance ops]
+  ;; XTDB 2.2.0-beta1 encodes the new Instant deadline in microseconds,
+  ;; both in the two generated SQL guards and in the replacement document.
+  ;; Project only this field of a lease acquisition/reclaim. Preserve the
+  ;; original captured vector and all other fields, including old deadlines.
+  (if (#{:lease-acquisition :expired-lease-reclamation} maintenance)
+    (let [path [(dec (count ops)) 2 :gesso.live.outbox/lease-until]
+          deadline (get-in ops path)
+          guards (subvec ops 1 (dec (count ops)))]
+      (when (and (instance? Instant deadline)
+                 (= guards [["ASSERT CURRENT_TIMESTAMP < ?" deadline]
+                            ["ASSERT CURRENT_TIMESTAMP + INTERVAL '5' MINUTE >= ?" deadline]]))
+        (let [encoded (.truncatedTo ^Instant deadline ChronoUnit/MICROS)]
+          (-> ops (assoc-in [1 1] encoded) (assoc-in [2 1] encoded)
+              (assoc-in path encoded)))))
+    ops))
 
 (defn check-worker-attempt-envelope!
   "Compare selected expected worker attempts, including aborts. Encode a

@@ -13,6 +13,7 @@
             [gesso.assurance.example.reservation-transition :as transition]
             [gesso.assurance.operational-installation-inventory :as inventory]
             [gesso.assurance.operational-reservation-writer-inventory :as writers]
+            [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.operational-reservation-acquisition-inventory :as acquisition]
@@ -139,7 +140,7 @@
     (is (= 3 (count calls)))
     (is (= [:leased :dispatch-accepted] (mapv #(get-in % [:admission :status]) worker-calls)))
     (is (= 1 (count (set (map #(get-in % [:admission :intent-id]) worker-calls)))))
-    (doseq [{:keys [api outcome tx-options tx-result admission]} worker-calls]
+    (doseq [{:keys [api outcome tx-options tx-result admission tx-ops]} worker-calls]
       (let [{:keys [tx-id system-time]} (xtdb/tx-consistency tx-result)
             id (:intent-id admission)
             at (fn [t] (first (xtdb/q node
@@ -147,14 +148,39 @@
                                        system-time t id])))
             before (at (.minusNanos ^Instant system-time 1000))
             after (at system-time)
-            committed (xtdb/q node ["SELECT _id, committed FROM xt.txs WHERE _id = ?" tx-id])]
+            committed (xtdb/q node ["SELECT _id, committed, system_time FROM xt.txs WHERE _id = ?" tx-id])
+            reconstructed (maintenance/historical-worker-envelope physical/outbox-source-id system-time before after)
+            kind (:maintenance reconstructed)
+            projected (envelope/project-worker-attempt-ops kind tx-ops)
+            retained (envelope/check-worker-envelope! node tx-id (:ops reconstructed))
+            captured (envelope/check-worker-attempt-envelope! node tx-id projected true)]
         (is (= :execute-tx api))
         (is (= :returned outcome))
         (is (empty? tx-options))
-        (is (= [{:xt/id tx-id :committed true}] committed))
+        (is (= [{:xt/id tx-id :committed true}] (mapv #(dissoc % :system-time) committed)))
+        (is (= system-time (some-> committed first :system-time .toInstant)))
         (is (= :matched-scheduled-maintenance (get-in admission [:worker-origin :call-chain])))
-        (is (= (get-in admission [:worker-origin :maintenance])
-               (maintenance/observe-worker-transition physical/outbox-source-id system-time before after)))))
+        (is (= (get-in admission [:worker-origin :maintenance]) kind))
+        (is (= id (:xt/id after)))
+        (is (= (:command-id admission) (:gesso.live.outbox/command-id after)))
+        (is (= physical/outbox-source-id (:gesso.live.outbox/source-id after)
+               (get-in admission [:worker-origin :source-id])))
+        (is (= (:gesso.live.outbox/lease-owner after) (get-in admission [:worker-origin :worker-id])))
+        (is (= :matched (:status retained)) (pr-str retained))
+        (is (= :matched (:status captured)) (pr-str captured))
+        (is (= tx-id (:tx-id retained) (:tx-id captured)))
+        (is (= (count tx-ops) (:operation-count retained) (:operation-count captured)))
+        (is (true? (:committed? retained)))
+        (is (true? (:committed? captured)))
+        ;; Alternative envelopes must not match the same retained transaction.
+        (is (= :mismatch (:status (envelope/check-worker-attempt-envelope!
+                                  node tx-id (assoc-in projected [0 1] (random-uuid)) true))))
+        (is (= :mismatch (:status (envelope/check-worker-attempt-envelope!
+                                  node tx-id (assoc-in projected [(dec (count projected)) 2 :fixture/extra] true) true))))
+        (is (= :mismatch (:status (envelope/check-worker-attempt-envelope! node tx-id projected false))))
+        (let [other-id (:tx-id (xtdb/tx-consistency (:tx-result (first (remove #(identical? tx-result (:tx-result %)) worker-calls)))))]
+          (is (= :mismatch (:status (envelope/check-worker-attempt-envelope! node other-id projected true)))))
+        (is (nil? (maintenance/historical-worker-envelope "foreign-source" system-time before after)))))
     (is (= :none (:authority capture)))
     (is (= :not-issued (:certificate capture)))
     (:result capture)))

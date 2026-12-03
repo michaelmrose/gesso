@@ -3,9 +3,7 @@
   (:require [gesso.assurance.reference-retained-acquisition :as acquisition]
             [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.live.outbox.worker-capture :as capture])
-  (:import [java.time Instant]
-           [java.time.temporal ChronoUnit]
-           [xtdb.api TransactionKey]))
+  (:import [xtdb.api TransactionKey]))
 
 (def profile :selected-issued-worker-submission-correspondence-v2)
 (def ^:private original-host-matcher capture/worker-outcome-capture-matches?)
@@ -92,21 +90,7 @@
          (match-source-acceptance? source-id instance-id (:maintenance expected) admission))))
 
 (defn- provider-worker-ops [maintenance ops]
-  ;; XTDB 2.2.0-beta1 encodes the new Instant deadline in microseconds,
-  ;; both in the two generated SQL guards and in the replacement document.
-  ;; Project only this field of a lease acquisition/reclaim. Preserve the
-  ;; original captured vector and all other fields, including old deadlines.
-  (if (#{:lease-acquisition :expired-lease-reclamation} maintenance)
-    (let [path [(dec (count ops)) 2 :gesso.live.outbox/lease-until]
-          deadline (get-in ops path)
-          guards (subvec ops 1 (dec (count ops)))]
-      (when (and (instance? Instant deadline)
-                 (= guards [["ASSERT CURRENT_TIMESTAMP < ?" deadline]
-                            ["ASSERT CURRENT_TIMESTAMP + INTERVAL '5' MINUTE >= ?" deadline]]))
-        (let [encoded (.truncatedTo ^Instant deadline ChronoUnit/MICROS)]
-          (-> ops (assoc-in [1 1] encoded) (assoc-in [2 1] encoded)
-              (assoc-in path encoded)))))
-    ops))
+  (envelope/project-worker-attempt-ops maintenance ops))
 
 (defn- compare-calls! [node source-id instance-id sample selected calls]
   (let [by-id (into {} (map (juxt :tx-id identity)) (:replay-inputs sample))]
