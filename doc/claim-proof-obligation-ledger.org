@@ -23746,3 +23746,32 @@ qualification and the full suite were not rerun; custody native
 observations remain substituted. All 32 O+Q packets, five writer
 premises and 39 general CLM-R2 conditions remain open. Next audit
 public construction omission against the original source floor.
+
+* v3325 — audit public Reservation construction omissions
+
+Use the actual public prepare-backbone! and require-authored-application!
+boundaries with the original Reservation authoring options. Remove each
+operation in turn from the supplied operation set, executors, routes and
+browser plan declaration, without replacing the original catalog or its
+rule checker. The resulting internally complete smaller application
+passes generic sampled authoring, but the selected Reservation prepare!
+refuses it with the original source fingerprint and exact missing
+operation. Reapply the independent original sampled-affordance floor
+and final authoring refuses the missing original control. A route-only
+omission fails generic inventory admission; a consistently substituted
+Release route passes generic diagnostic construction but fails the
+selected source coverage check. The complete original sampled application
+still passes and no executor runs. No production change was necessary.
+
+Java 25.0.2 ordinary dev-test lane: shared-authoring-test 6 tests /
+107 assertions; reservation-assembly-test and operational-source-
+inventory-test 10 tests / 231 assertions. Both runs passed with zero
+failures or errors, exit 0. The focused new regression also passed
+1 test / 25 assertions; those assertions are included in the full
+shared-authoring total. The initial combined run timed out without a
+summary. Recorded test artifact bytes are not compiled browser evidence.
+These are selected public construction checks, not exhaustive source
+coverage or physical admission. The eight original source duties and
+all 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
+remain open. Native and browser qualification were not rerun. Next tie
+original rule-use sites to supported actual consumers.

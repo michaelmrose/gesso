@@ -212,3 +212,76 @@
        (is (application/application-assembly? (:assembly (prepare identity))))
        (is (application/application-assembly? (:assembly (claim/prepare! inputs))))
        (is (zero? @executions))))))
+
+(deftest public-construction-omissions-do-not-redefine-reservation
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [calls (atom 0)
+           execute (fn [& _] (swap! calls inc))
+           inputs {:executors {:slot/reserve execute :slot/release execute}
+                   :principal-fn (constantly fixture/trusted-principal)
+                   :authorized? (constantly true) :query (fn [_ id] {:id id})
+                   :render (fn [{:keys [id]}] [:section {:id id}])}
+           prepare authoring/prepare-backbone!
+           supplied (atom nil)
+           full (with-redefs [authoring/prepare-backbone!
+                              (fn [opts] (reset! supplied opts) (prepare opts))]
+                  (reservation/prepare-backbone! inputs))
+           original (reservation/describe!)
+           full-path (fixture/child-path dir "full.js")]
+       (fixture/record-artifact! (:backbone full) full-path)
+       (doseq [[omitted kept surface] [[:slot/release :slot/reserve :available]
+                                       [:slot/reserve :slot/release :reserved]]]
+         (let [reduce-input (fn [opts]
+                              (-> opts
+                                  (update :operation-ids disj omitted)
+                                  (update :operation-options dissoc omitted)
+                                  (update :routes dissoc omitted)
+                                  (update-in [:browser-declaration :required-plan-keys] disj omitted)
+                                  (update-in [:browser-declaration :plans] dissoc omitted)))
+               smaller (prepare (reduce-input @supplied))
+               path (fixture/child-path dir (str (name kept) ".js"))
+               render (fn [caps]
+                        {surface [:section {:id "reservation-slot-s1"}
+                                  (reservation-view/operation-control
+                                   (ui/with-optimistic-operation-capabilities {} caps) kept
+                                   {:slot-id "s1" :permitted-operations #{kept}
+                                    :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}
+                                    :csrf "sample-csrf" :state {:slot/status surface}})]})
+               _ (fixture/record-artifact! (:backbone smaller) path)
+               options {:artifact-path path :render-surfaces render}
+               generic (authoring/require-authored-application! reservation/application-id smaller options)
+               error (fixture/error-data
+                      #(with-redefs [authoring/prepare-backbone! (comp prepare reduce-input)]
+                         (reservation/prepare! (merge inputs options))))
+               sample-error (fixture/error-data
+                             #(authoring/require-authored-application! reservation/application-id
+                                (assoc smaller :required-sampled-affordances (:required-sampled-affordances original)) options))]
+           (is (application/application-assembly? generic))
+           (is (= #{kept} (set (keys (:operations (application/explain generic))))))
+           (is (= #{[surface kept]} (set (map (juxt :surface :operation) (:affordances (application/explain generic))))))
+           (is (= ::reservation/incomplete-assembly (:error/type error)))
+           (is (= #{omitted} (get-in error [:report :missing])))
+           (is (= (:source-fingerprint original) (get-in error [:report :source-fingerprint])))
+           (is (= ::authoring/incomplete-sampled-affordances (:error/type sample-error)))
+           (is (= (set (filter #(= omitted (second %)) (:required-sampled-affordances original))) (:missing sample-error)))
+           (is (= ::authoring/invalid-inventory
+                  (:error/type (fixture/error-data #(prepare (update @supplied :routes dissoc omitted))))))))
+       (let [wrong-route #(assoc-in % [:routes :slot/release :path] "/foreign/release")
+             wrong (prepare (wrong-route @supplied))
+             path (fixture/child-path dir "wrong-route.js")
+             _ (fixture/record-artifact! (:backbone wrong) path)
+             generic (authoring/require-authored-application! reservation/application-id wrong {:artifact-path path})
+             error (fixture/error-data
+                    #(with-redefs [authoring/prepare-backbone! (comp prepare wrong-route)]
+                       (reservation/prepare! (assoc inputs :artifact-path path))))]
+         (is (application/application-assembly? generic))
+         (is (= ::reservation/incomplete-assembly (:error/type error)))
+         (is (= {:slot/reserve :matched-prepared :slot/release :mismatch}
+                (get-in error [:report :dispositions]))))
+       (let [valid (reservation/prepare! (assoc inputs :artifact-path full-path :render-surfaces reservation-surfaces))]
+         (is (application/application-assembly? (:assembly valid)))
+         (is (= (:required-sampled-affordances original)
+                (set (map (juxt :surface :operation) (:affordances (application/explain (:assembly valid))))))))
+       (is (= original (reservation/describe!)))
+       (is (zero? @calls))))))
