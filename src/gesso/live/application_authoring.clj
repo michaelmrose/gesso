@@ -2,7 +2,8 @@
   "Compose a source-owned optimistic application and its Live reader. The
    application supplies its own operation inventory, policy and rendering;
    the existing preflights remain the enforcing construction boundaries."
-  (:require [gesso.live.acquisition-preflight :as acquisition]
+  (:require [clojure.set :as set]
+            [gesso.live.acquisition-preflight :as acquisition]
             [gesso.live.application-preflight :as application]
             [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.live.model :as live-model]
@@ -69,13 +70,27 @@
    Optional :render-surfaces is a trusted author callback receiving those
    capabilities and returning named Hiccup snapshots. The canonical
    application preflight derives the affordance checks from the snapshots;
-   it does not establish their completeness or invoke the executor."
-  [application-id {:keys [backbone capabilities]} {:keys [artifact-path render-surfaces] :as options}]
+   a source-owned :required-sampled-affordances set of [surface operation]
+   pairs can require a minimum within supplied samples. Neither the minimum
+   nor its satisfaction establishes complete surface enumeration. No samples
+   remains the existing diagnostic-only path; no executor is invoked."
+  [application-id {:keys [backbone capabilities required-sampled-affordances]}
+   {:keys [artifact-path render-surfaces] :as options}]
   (when (and (contains? options :render-surfaces) (not (fn? render-surfaces)))
     (throw (ex-info "Authoring :render-surfaces must be a function."
                     {:error/type ::invalid-render-surfaces :application-id application-id})))
   (if (contains? options :render-surfaces)
-    (application/require-application-assembly!
-     {:name application-id :operation-acquisition-assembly backbone
-      :browser-artifact-path artifact-path :rendered-surfaces (render-surfaces capabilities)})
+    (let [assembly (application/require-application-assembly!
+                    {:name application-id :operation-acquisition-assembly backbone
+                     :browser-artifact-path artifact-path :rendered-surfaces (render-surfaces capabilities)})]
+      (when (seq required-sampled-affordances)
+        (let [observed (into #{} (map (juxt :surface :operation))
+                             (:affordances (application/explain assembly)))
+              missing (set/difference required-sampled-affordances observed)]
+          (when (seq missing)
+            (throw (ex-info "Authored samples omit required semantic affordances."
+                            {:error/type ::incomplete-sampled-affordances
+                             :application-id application-id :missing missing
+                             :required required-sampled-affordances :observed observed})))))
+      assembly)
     (require-application! application-id backbone artifact-path)))

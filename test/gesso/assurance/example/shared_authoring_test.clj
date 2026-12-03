@@ -161,3 +161,33 @@
        (is (application/application-assembly? (:assembly (claim/prepare! c-input))))
        (is (application/application-assembly? (:assembly (reservation/prepare! r-input))))
        (is (empty? @calls))))))
+
+(deftest sampled-authoring-refuses-missing-original-affordances
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [executions (atom 0)
+           renders (atom 0)
+           execute (fn [& _] (swap! executions inc))
+           inputs {:executors {:slot/reserve execute :slot/release execute}
+                   :principal-fn (constantly fixture/trusted-principal)
+                   :authorized? (constantly true) :query (fn [_ id] {:id id})
+                   :render (fn [{:keys [id]}] [:section {:id id}])
+                   :artifact-path (fixture/child-path dir "reservation.js")}
+           prepare (fn [f]
+                     (reservation/prepare!
+                      (assoc inputs :render-surfaces
+                             (fn [caps] (swap! renders inc) (f (reservation-surfaces caps))))))]
+       (fixture/record-artifact! (:backbone (reservation/prepare-backbone! inputs))
+                                 (:artifact-path inputs))
+       (doseq [[mutate missing] [[#(dissoc % :reserved) #{[:reserved :slot/release]}]
+                                [#(assoc % :reserved [:section "No control"])
+                                 #{[:reserved :slot/release]}]
+                                [#(assoc % :reserved (:available %))
+                                 #{[:reserved :slot/release]}]]]
+         (let [error (fixture/error-data #(prepare mutate))]
+           (is (= ::authoring/incomplete-sampled-affordances (:error/type error)))
+           (is (= missing (:missing error)))))
+       (is (application/application-assembly? (:assembly (prepare identity))))
+       (is (application/application-assembly? (:assembly (reservation/prepare! inputs))))
+       (is (= 4 @renders))
+       (is (zero? @executions))))))

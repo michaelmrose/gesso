@@ -23,6 +23,11 @@
    :fragment-route "/__gesso_proving/live/fragment"
    :stream-route "/__gesso_proving/live/events"})
 
+;; The selected available/reserved sample floor belongs to the original
+;; application, not to the callback or the set of discovered controls.
+(def ^:private required-sampled-affordances
+  #{[:available :slot/reserve] [:reserved :slot/release]})
+
 (defn publication-selection []
   {:subject-keys {(:publication-topic surface) :id}})
 
@@ -154,7 +159,8 @@
                :graph {publication-topic [{:scope fragment :id-key :id}]}
                :fragments {fragment {:scope fragment :id-fn target-id
                                      :query query :render render :swap :outerHTML}}})})]
-      (assoc prepared :original (require-coverage! (:execution-assembly backbone))))))
+      (assoc prepared :original (require-coverage! (:execution-assembly backbone))
+             :required-sampled-affordances required-sampled-affordances))))
 
 (defn prepare!
   "Require the same final ApplicationAssembly as Claim, using supplied browser

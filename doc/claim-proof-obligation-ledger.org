@@ -23163,3 +23163,34 @@ managed worker-lineage execution. The five incomplete historical jobs
 remain open, as do all 32 O+Q packets, five isolation premises and 39
 CLM-R2 conditions. Request native recheck rather than treating repeated
 local timeouts as new source defects.
+
+* v3280 — require the original Reservation sampled affordances
+
+Resume independent authoring completeness at the public preparation
+consumer. A nonempty Reservation snapshot map containing only the
+available Reserve control previously passed, as did an inert reserved
+surface and a reserved surface carrying another Reserve control. The
+canonical preflight validates discovered controls, not their absence.
+Declare the selected available/Reserve and reserved/Release pairs in
+the Reservation source owner independently of the callback. After
+canonical preflight succeeds, compare the required pairs with the
+actual resolved affordances; report missing pairs and refuse before
+returning an authored assembly. Preserve canonical malformed-control
+errors, single callback invocation, and the existing no-sample path.
+Re-review and refresh the Reservation assembly source digest at the
+writer premise boundary: only authoring sample admission changed,
+not writer mediation, lifecycle, publication or operation semantics.
+
+Java 25.0.2 ordinary JVM lane: new adverse regression before repair
+1 test, 4 passes and 6 failures; after repair 1 / 10, exit 0. Complete
+shared authoring and Reservation assembly suites 7 / 110; original
+Operational source inventory 4 / 120 and actual reviewed-source check
+(21 resources). Both exit 0, zero failures or errors. The focused test
+is included in the 7-test total. Artifacts are local test fixtures, not
+fresh browser builds or installed execution. This is a minimum for
+supplied samples, not complete page, static or recovery coverage; no
+sample path, arbitrary trusted caller and full source census remain
+open. No new native Ygg evidence. All 32 O+Q packets, five isolation
+premises and 39 general CLM-R2 conditions remain open. Next: bind the
+selected sample floor to original source inventory and review the
+Claim counterpart without treating static samples as complete coverage.
