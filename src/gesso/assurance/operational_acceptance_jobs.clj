@@ -129,6 +129,17 @@
                          :qualification :not-performed :release-authority :none
                          :premise-acceptance :not-performed :proof-discharge :not-performed
                          :authority :none :certificate :not-issued}
+        restart-report {:cut {:status :observed :domain-matched-count 3 :worker-matched-count 4
+                                          :manifest-matched? true :matched-count 8 :unexplained-count 0
+                                          :complete-writer-coverage :not-established :authority :none}
+                                    :raw-bypass {:unexplained-count 1 :original-matches-preserved? true}
+                                    :activation {:reason :raw-provider-exclusion-not-established
+                                                 :premises :current-release-premises-matched :open-count 5
+                                                 :http-status 503 :worker-cycles 0 :history-preserved? true
+                                                 :authority :none}
+                                    :successor {:distinct-generation? true :http-status 200 :resolution :confirmed
+                                                :retained-intents-preserved? true :intent-count 3
+                                                :predecessor-captures-excluded? true}}
         jobs {:operational-job/writer-isolation-lifecycle
               {:namespace "gesso.assurance.reference-mapped-host-lifecycle-test"
                :lane :jvm :artifact :recorded-fixture
@@ -194,7 +205,16 @@
                                                :required-dispatch reservation-routes :observed-dispatch reservation-routes
                                                :observed-denials reservation-routes
                                                :unobserved-dispatch #{} :unobserved-denials #{}
-                                               :browser-adoption :not-observed})}}}}
+                                               :browser-adoption :not-observed})
+                          :unmediated-controls {:same-transaction-unmatched-rows 1 :outside-unmatched-rows 2}
+                          :owned {:generation :matched-selected-current :adapter-refusal :submission-policy-refused
+                                  :provider-api-calls 0 :frontier-unchanged? true :acknowledged 2
+                                  :retired :owned-submission-retired}
+                          :restart restart-report
+                          :provisioned (assoc restart-report
+                                        :custody {:status :matched-local-store-owner :initialization :not-established
+                                                  :continuous-isolation :not-established :authority :none
+                                                  :native-observations :substituted})}}}}
         description {:scope :selected-operational-observation-jobs
                      :profile-id (:profile-id original)
                      :operational-fingerprint (:fingerprint original)
@@ -214,10 +234,12 @@
                                                     :id :operational-profile/selected-jobs-v1
                                                     :interface description})))))
 
-(defn- matches? [required offered]
+(defn report-matches?
+  "Compare a required diagnostic shape; matching is not authentication."
+  [required offered]
   (if (map? required)
     (and (map? offered)
-         (every? (fn [[k v]] (and (contains? offered k) (matches? v (get offered k)))) required))
+         (every? (fn [[k v]] (and (contains? offered k) (report-matches? v (get offered k)))) required))
     (= required offered)))
 
 (defn review!
@@ -235,7 +257,7 @@
           unexpected (set/difference present required-job-ids)
           recovery-report (get-in offered [recovery/job-id :recovery])
           recovery-origin (when binding (recovery/origin-diagnostics binding (:origin recovery-report)))
-          mismatched (into #{} (remove #(and (matches? (get-in jobs [% :reports]) (get offered %))
+          mismatched (into #{} (remove #(and (report-matches? (get-in jobs [% :reports]) (get offered %))
                                               (or (not= recovery/job-id %) (nil? binding)
                                                   (= :matched-local-store-observations (:status recovery-origin)))
                                               (or (nil? binding)

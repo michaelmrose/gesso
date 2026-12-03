@@ -22928,3 +22928,35 @@ conditions remain open. Next: bind the strengthened Reservation owned
 and restart evidence to the original mandatory acceptance job without
 removing its unmediated controls or changing the job denominator;
 keep historical fixture evidence separate from live release authority.
+
+* v3271 — require strengthened Reservation acceptance in the original job
+
+Retain the original Reservation job ID, namespace, lifecycle report role,
+managed route and denominator. Require the original unmediated host,
+owned host, persistent selected restart and provisioned restart in that
+same JVM test entry. Collect actual observations from each execution and
+emit one combined report only after all four exercises return. Require
+both original writer/acquisition observations and the two unmediated
+extra-row counterexamples. Include current generation, adapter refusal,
+unchanged frontier, acknowledged dispatch and retirement; reconcile the
+selected manifest, domain and worker cut, raw bypass, five open premises,
+closed activation and fresh successor for both restart variants. Report
+provisioned point custody with native observations explicitly substituted.
+Keep the old partial lifecycle comparison for the individual negative
+controls so absent new fields cannot trivially explain their mismatch.
+Refuse each omitted report section in the combined comparison. Preserve
+the independent owned/restart regression entry points and the original
+browser test-var path, which must not run extra browser fixtures.
+
+Java 25.0.2, ordinary relocated dependency lane, four active processors:
+original mandatory Reservation namespace 1 / 1583; adjacent acceptance
+inventory and execution plan namespaces 9 / 979. Both exits 0; total
+10 / 2562, zero failures or errors. Exactly one combined marker observed
+using an explicitly synthetic direct-local context, not a managed receipt.
+The standalone regression entries remain, so the complete suite can repeat
+some work. No change to the frozen managed job denominator or deadlines.
+No fresh managed, browser, native or full-suite qualification. All five
+isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions remain
+open. Next: check the strengthened acceptance contract at the frozen
+candidate/source inventory and actual release-evidence boundary, including
+refusal of historical partial Reservation evidence on a current run.

@@ -119,6 +119,19 @@
 (def ^:dynamic *owned-policy?* false)
 (def ^:dynamic *owned-reopen?* false)
 (def ^:dynamic *selected-manifest?* false)
+(def ^:dynamic *acceptance-observations* nil)
+
+(defn- record-observation! [path value]
+  (when *acceptance-observations*
+    (swap! *acceptance-observations* assoc-in path value)))
+
+(defn- restart-role [] (if custody-fixture/*selected?* :provisioned :restart))
+
+(defn- original-lifecycle-matches? [report]
+  (jobs/report-matches?
+   (select-keys (get-in (jobs/describe!) [:jobs :operational-job/reservation-installed :reports :lifecycle])
+                [:writer :acquisition])
+   report))
 
 (defn- await-dispatch!
   ([worker] (await-dispatch! worker 2))
@@ -319,6 +332,20 @@
                   (is (= :waiting-for-activation (:status (lifecycle/status worker))))
                   (is (zero? (:cycles (lifecycle/status worker))))
                   (is (= retained (reservation-cut ctx slot)))
+                  (record-observation! [(restart-role) :activation]
+                    {:reason (:reason error)
+                     :premises (get-in error [:report :release-premises :status])
+                     :open-count (count (get-in error [:report :release-premises :open-premise-ids]))
+                     :http-status (:status ((:biff.ring/handler successor)
+                                            {:request-method :get :uri "/reservation-observer"}))
+                     :worker-cycles (:cycles (lifecycle/status worker))
+                     :history-preserved? (= retained (reservation-cut ctx slot))
+                     :authority (get-in error [:report :release-premises :release-authority])})
+                  (when custody-fixture/*selected?*
+                    (record-observation! [:provisioned :custody]
+                      (assoc (select-keys (get-in error [:report :provisioned-store-custody])
+                                          [:status :initialization :continuous-isolation :authority])
+                             :native-observations :substituted)))
                   ;; Explicit diagnostic activation, not a release decision.
                   (host/activate-private-for-probe! successor #(check successor))))
             _ (await-dispatch! worker 0)
@@ -350,7 +377,13 @@
         (is (xtdb/policy-capture-origin-matches? (first @fresh) node))
         (is (not (xtdb/policy-capture-origin-matches? (first @fresh) old-node)))
         (doseq [capture captures]
-          (is (not (xtdb/policy-capture-origin-matches? capture node)))))
+          (is (not (xtdb/policy-capture-origin-matches? capture node))))
+        (record-observation! [(restart-role) :successor]
+          {:distinct-generation? (not (identical? old-token (::host/owned-policy-token successor)))
+           :http-status (.statusCode response) :resolution (:resolution (settlement-of response))
+           :retained-intents-preserved? (every? #(= 1 (get (frequencies rows) %)) (keys (:intents retained)))
+           :intent-count (count rows)
+           :predecessor-captures-excluded? (every? #(not (xtdb/policy-capture-origin-matches? % node)) captures)}))
       (finally (host/stop! successor)))))
 
 (defn exercise-installed! []
@@ -615,6 +648,11 @@
                     (is (empty? (:unexplained-committed-ids report)) (pr-str report))
                     (is (= :not-established (:complete-writer-coverage report)))
                     (is (contains? (:unqualified-ingress report) :raw-provider))
+                    (record-observation! [(restart-role) :cut]
+                      (assoc (select-keys report [:status :domain-matched-count :worker-matched-count
+                                                 :manifest-matched? :complete-writer-coverage :authority])
+                             :matched-count (count (:matched-transaction-ids report))
+                             :unexplained-count (count (:unexplained-committed-ids report))))
                     (let [live (boundary/observe! system assembly delegate slot)
                           refusal (fixture/error-data #(boundary/require-writer-isolation! system assembly delegate slot))]
                       (is (= :matched (:owner live)))
@@ -648,6 +686,9 @@
                       (is (= :observed (:status after)))
                       (is (= #{id} (:unexplained-committed-ids after)))
                       (is (= (:matched-transaction-ids report) (:matched-transaction-ids after)))
+                      (record-observation! [(restart-role) :raw-bypass]
+                        {:unexplained-count (count (:unexplained-committed-ids after))
+                         :original-matches-preserved? (= (:matched-transaction-ids report) (:matched-transaction-ids after))})
                       (is (= :current-release-premises-matched
                              (:status (boundary/match-current-release-premises! system assembly delegate slot @predecessor-premise))))
                       (is (= :raw-provider-exclusion-not-established
@@ -873,7 +914,8 @@
                 (let [id :operational-job/reservation-installed
                       offered {:lifecycle {:writer report :acquisition @acquisition-report}}
                       reviewed (jobs/review! {id offered})]
-                  (is (= #{id} (:matched-jobs reviewed)))
+                  (is (original-lifecycle-matches? (:lifecycle offered)))
+                  (is (= #{id} (:mismatched-jobs reviewed)))
                   (is (= #{:operational-job/claim-orders :operational-job/claim-acquisition :operational-job/portable-rules :operational-job/claim-browser :operational-job/claim-recovery :operational-job/writer-isolation-lifecycle} (:missing-jobs reviewed)))
                   (is (= :not-performed (:qualification reviewed)))
                   (doseq [bad [(update offered :lifecycle dissoc :writer)
@@ -886,8 +928,10 @@
                                (assoc-in offered [:lifecycle :acquisition :observed-publications] #{:slot/reserve})
                                (assoc-in offered [:lifecycle :acquisition :observed-denials] #{})
                                (assoc-in offered [:lifecycle :writer :source-fingerprint] "foreign")]]
-                    (is (= #{id} (:mismatched-jobs (jobs/review! {id bad})))))
-                  (when-not *owned-policy?* (observation/emit! id offered)))
+                    (is (not (original-lifecycle-matches? (:lifecycle bad)))))
+                  (when-not *owned-policy?*
+                    (record-observation! [:writer] report)
+                    (record-observation! [:acquisition] @acquisition-report)))
                 (doseq [i (range 3)]
                   (let [missing (observe (into [] (keep-indexed #(when (not= i %1) %2)) @samples))]
                     (is (= #{(:path (nth @samples i))} (:missing-writers missing)))
@@ -925,7 +969,13 @@
                     (is (= before (frontier/query-options! node)))
                     (is (= history (domain-history ctx)))
                     (is (= [] (xtdb/q node "SELECT * FROM gesso_publication_manifests")))
-                    (is (= 0 (:unmatched-version-rows (observe @samples)))))
+                    (is (= 0 (:unmatched-version-rows (observe @samples))))
+                    (record-observation! [:owned]
+                      {:generation (:installed-policy-generation report)
+                       :adapter-refusal (:reason (ex-data (:error attempted)))
+                       :provider-api-calls (count (:events attempted))
+                       :frontier-unchanged? (= before (frontier/query-options! node))
+                       :acknowledged (:total-dispatch-accepted done)}))
                   (do
                 ;; An extra row in the SAME physical transaction as a matched
                 ;; operation used to vanish into the set of covered times.
@@ -949,9 +999,8 @@
                   (is (empty? (:unmatched-sample-indices extra)))
                   (is (= 0 (:unmatched-version-times extra) (:missing-version-rows extra)) (pr-str extra))
                   (is (= 1 (:unmatched-version-rows extra)) (pr-str extra))
-                  (is (= #{:operational-job/reservation-installed}
-                         (:mismatched-jobs (jobs/review! {:operational-job/reservation-installed
-                                                        {:lifecycle {:writer extra :acquisition @acquisition-report}}})))))
+                  (is (not (original-lifecycle-matches? {:writer extra :acquisition @acquisition-report})))
+                  (record-observation! [:unmediated-controls :same-transaction-unmatched-rows] (:unmatched-version-rows extra)))
                 ;; Deliberately introduce a real, unobserved domain version
                 ;; after the normal lifecycle. A complete selected path set
                 ;; is not sufficient to explain even this table's history.
@@ -963,9 +1012,8 @@
                   (is (= required (:observed-writers extra)))
                   (is (= 1 (:unmatched-version-times extra)))
                   (is (= 2 (:unmatched-version-rows extra)) (pr-str extra))
-                  (is (= #{:operational-job/reservation-installed}
-                         (:mismatched-jobs (jobs/review! {:operational-job/reservation-installed
-                                                        {:lifecycle {:writer extra :acquisition @acquisition-report}}}))))
+                  (is (not (original-lifecycle-matches? {:writer extra :acquisition @acquisition-report})))
+                  (record-observation! [:unmediated-controls :outside-unmatched-rows] (:unmatched-version-rows extra))
                   (is (= :not-established (:complete-writer-coverage extra)))))))))))
             (when *owned-reopen?*
               (reset! retained-cut (reservation-cut ctx slot)))
@@ -973,7 +1021,9 @@
           (when *owned-policy?*
             (let [node (:xtdb/connectable system)]
               (is (nil? (xtdb/current-submission-policy-token node)))
-              (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! node [])))))
+              (let [reason (:reason (fixture/error-data #(xtdb/execute-tx! node [])))]
+                (is (= :owned-submission-retired reason))
+                (when-not *owned-reopen?* (record-observation! [:owned :retired] reason)))
               (is (= :invalid-adapter-connectable (:reason (fixture/error-data #(xtdb/execute-tx! (first @request-providers) [])))))))
           (when custody-fixture/*selected?*
             (is (= :local-custody-owner-not-current
@@ -991,4 +1041,20 @@
             (is (= :unavailable (:retained-snapshot (writers/observe! system assembly delegate slot @samples)))))))))))
 
 (deftest installed-reserve-release-preserves-original-frame
-  (exercise-installed!))
+  ;; The browser invokes this exact var with its own observation callback.
+  ;; Keep that lane on the original browser fixture; the JVM job requires
+  ;; all four independently executed installation variants and one marker.
+  (if *browser-observe!*
+    (exercise-installed!)
+    (binding [*acceptance-observations* (atom {})]
+      (exercise-installed!)
+      (binding [*owned-policy?* true] (exercise-installed!))
+      (binding [*owned-policy?* true *owned-reopen?* true *selected-manifest?* true]
+        (exercise-installed!)
+        (custody-fixture/exercise! exercise-installed!))
+      (let [id :operational-job/reservation-installed
+            offered {:lifecycle @*acceptance-observations*}]
+        (is (= #{id} (:matched-jobs (jobs/review! {id offered}))) (pr-str offered))
+        (doseq [role [:writer :acquisition :unmediated-controls :owned :restart :provisioned]]
+          (is (= #{id} (:mismatched-jobs (jobs/review! {id (update offered :lifecycle dissoc role)})))))
+        (observation/emit! id offered)))))
