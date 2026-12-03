@@ -36,6 +36,45 @@
 (defn- reason [f]
   (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
 
+(def ^:private required-writer-premises
+  #{::isolation/database-owner-binding ::isolation/in-process-writer-exclusion
+    ::isolation/external-writer-exclusion ::isolation/storage-and-log-writer-exclusion
+    ::isolation/lifecycle-isolation})
+
+(defn- check-premise-selection! [node admission isolated declaration release-scope accepted]
+  (let [handle (:handle isolated)
+        by-id (into {} (map (juxt #(get-in % [:assumption :id]) identity)) (:obligations isolated))
+        declare! #(isolation/declare! node admission handle %)
+        match! #(isolation/match-current-release-scope! node admission handle %)
+        owner ::isolation/database-owner-binding]
+    (is (= required-writer-premises (set (keys by-id))))
+    (is (= (count required-writer-premises) (count (:obligations isolated))))
+    (doseq [[id obligation] by-id]
+      (let [fingerprint (:premise-fingerprint obligation)
+            remove-id #(filterv (fn [p] (not= id (:id p))) %)
+            replace-id #(mapv (fn [p] (if (= id (:id p)) (assoc p :proposition [:fixture/weakened]) p)) %)
+            omitted (declare! (update declaration :premises remove-id))
+            substituted (declare! (update declaration :premises replace-id))
+            unmatched (match! (update release-scope :premise-fingerprints disj fingerprint))]
+        (is (= (cond (= id owner) #{}
+                     (= id ::isolation/lifecycle-isolation) (disj required-writer-premises id)
+                     :else #{owner})
+               (get-in obligation [:assumption :dependencies])) (str id))
+        (is (= :open (:discharge-state obligation)) (str id))
+        (is (contains? (:trusted-assumptions accepted) fingerprint) (str id))
+        (doseq [[result expected] [[omitted :incorrect-isolation-premise-selection]
+                                   [substituted :premise-mismatch]
+                                   [unmatched :writer-isolation-release-scope-mismatch]]]
+          (is (= :not-established (:status result)) (str id))
+          (is (= expected (:reason result)) (str id))
+          (is (= :none (:authority result)))
+          (is (= :not-issued (:certificate result)))
+          (is (nil? (:trusted-assumptions result))))))
+    (is (= :incorrect-isolation-premise-selection
+           (:reason (declare! (assoc declaration :acceptance :decline-open-premises)))))
+    (is (= accepted (declare! declaration)))
+    (is (= :current-release-scope-matched (:status (match! release-scope))))))
+
 (defn- with-entered-refusal [f]
   ;; Pause after entry counting, before genuine mapped admission.
   (let [boundary #'xtdb/invoke-admitted-xtdb-api!
@@ -239,6 +278,7 @@
                              (is (= :unissued-writer-isolation-scope
                                     (:reason (isolation/match-current-release-scope! (Object.) admission isolation-handle release-scope))))
                              (is (= 5 (count (:trusted-assumptions accepted))))
+                             (check-premise-selection! node admission isolated declaration release-scope accepted)
                              (is (= :explicit-declaration-only (:premise-acceptance accepted)))
                              (is (= :not-established (:writer-coverage accepted) (:continuous-mediation accepted)
                                     (:provider-correspondence accepted) (:deployment-authentication accepted)))
@@ -350,10 +390,22 @@
                               :provider-scope (:scope provider) :provider-assumptions (:trusted-assumptions provider)
                               :scope-match (match-release! release-scope)
                               :adapter adapter :token token :isolation-handle isolation-handle :declaration declaration :release-scope release-scope :initial initial :observation observation :history history}))
-                run! (fn []
+                run! (fn [previous]
                        (let [started (host/start! assembly handler config)]
                          (try
                            (let [{:keys [node adapter token] :as result} (inspect! started)]
+                             (when previous
+                               (is (not (identical? node (:node previous))))
+                               (is (= :unissued-writer-isolation-scope
+                                      (:reason (isolation/declare! node admission (:isolation-handle previous) (:declaration previous)))))
+                               (is (= :unissued-writer-isolation-scope
+                                      (:reason (isolation/match-current-release-scope! node admission (:isolation-handle previous) (:release-scope previous)))))
+                               (is (= :incorrect-isolation-premise-selection
+                                      (:reason (isolation/declare! node admission (:isolation-handle result) (:declaration previous)))))
+                               (is (= :writer-isolation-release-scope-mismatch
+                                      (:reason (isolation/match-current-release-scope! node admission (:isolation-handle result) (:release-scope previous)))))
+                               (is (= :conditional-declared-writer-isolation
+                                      (:status (isolation/declare! node admission (:isolation-handle result) (:declaration result))))))
                              (with-entered-refusal
                                (fn [launch! proceed call ops]
                                  (launch! adapter)
@@ -396,7 +448,19 @@
                                           (take-while some? (iterate ex-cause error)))]
                         (is (some #{expected} reasons) (pr-str [opts reasons]))))
                     (is (zero? @calls)))
-                first-run (run!)]
+                _ (let [calls (atom 0)]
+                    (with-redefs [xtn/start-node (fn [& _]
+                                                   (swap! calls inc)
+                                                   (throw (ex-info "Unexpected provider acquisition" {})))]
+                      (doseq [id required-writer-premises]
+                        (is (= :invalid-writer-isolation
+                               (reason #(host/start! assembly handler
+                                                     (update-in config [:writer-isolation :premise-ids] disj id)))) (str id)))
+                      (is (= :invalid-writer-isolation
+                             (reason #(host/start! assembly handler
+                                                   (assoc-in config [:writer-isolation :acceptance] :decline-open-premises))))))
+                    (is (zero? @calls)))
+                first-run (run! nil)]
             (is (= [:manifest :initializer] @policy-events))
             (is (= :stopped (:status (lifecycle/status (:worker first-run)))))
             (is (live/closed? (:live first-run)))
@@ -455,7 +519,7 @@
                 (finally
                   (System/setProperty "java.class.path" original)
                   (Files/deleteIfExists extra))))
-            (let [second-run (run!)]
+            (let [second-run (run! first-run)]
               (is (= [:manifest :initializer] @policy-events))
               (is (not (identical? (:token first-run) (:token second-run))))
               (is (not= (:provider-scope first-run) (:provider-scope second-run)))

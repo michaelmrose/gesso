@@ -21998,3 +21998,30 @@ ad5ddb4438194cf8c8c9d3b581f7ad876290fa6c before ledger addition.
 No full-suite, P08/O/C discharge. 32 O+Q packets, five writer-isolation
 premises and 39 general CLM-R2 conditions remain open.
 Next: recheck five premises on the live generation at v3242.
+
+* v3242 — recheck every mandatory writer premise on the live generation
+
+Extend the installed mapped-host lifecycle regression with an independent
+five-ID inventory and exact dependency checks. For each original premise,
+refuse a startup declaration omitting its ID before provider acquisition,
+refuse its omission or a weakened proposition in the live declaration,
+and refuse its missing fingerprint at the release-scope comparator.
+No rejected result supplies trusted assumptions, authority or certificate.
+Reject explicit declined acceptance and retain the positive full declaration.
+Repeat live controls in fresh, retained and disposable bypass generations.
+While the successor is open, refuse the previous handle against the new
+node and the previous declaration and release scope against the new handle;
+accept the successor's own declaration. Retain the original fencing,
+retirement, copied-owner and physical bypass controls.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath:
+reference-mapped-host-lifecycle-test ran 2 tests / 814 assertions,
+zero failures/errors. Runner printed final totals and terminated; shell
+exit status was not captured. Executable candidate tree
+de6aa76165775082f5c8afaeda56132b4188b87a before ledger addition.
+No production code change was required. This qualifies selected premise
+identity and applicability rejection, not actual continuous exclusion or
+an enforcing release issuer. Full suite, native confinement and browser
+lanes were not rerun. No P08/O/C discharge. 32 O+Q packets, five
+writer-isolation premises and 39 general CLM-R2 conditions remain open.
+Next: enforcing release issuer at v3243.
