@@ -23283,3 +23283,28 @@ page qualification, exhaustive DOM coverage or recovery execution.
 All 32 O+Q packets, five isolation premises and 39 general CLM-R2
 conditions remain open. Next: check the remaining independent reader
 route and recovery transport correspondence at their owning boundary.
+
+* v3284 — enforce the original Claim reader routes
+
+The generic acquisition assembly accepted foreign fragment and stream
+paths, including swapped paths, when the original Claim reader required
+specific routes. The Claim operation check did not cover this reader
+boundary. Compare the actual closed acquisition product and its compiled
+application at prepare-backbone!, then compare the canonical fragment
+and stream route declarations for the selected original fragment.
+Refuse mismatches with a typed original-reader-route-mismatch reason
+and the affected requirement. Preserve generic acquisition validation
+and the original execution-assembly check; invoke no application
+executor, reader, principal or deployment policy callback.
+
+Java 25.0.2 ordinary JVM lane: the original new route regression had
+9 failures in 15 assertions before repair. The expanded regression also
+refuses missing acquisition products and foreign compiled application
+bindings. Six adjacent namespaces passed 15 tests / 423 assertions,
+zero failures or errors, exit 0, on the final candidate. The adverse
+route candidates are genuine generic assemblies, not edited route maps.
+No source identity or qualification denominator changes. This establishes
+selected declared route correspondence, not physical HTTP/SSE delivery
+or recovery transport execution. All 32 O+Q packets, five isolation
+premises and 39 general CLM-R2 conditions remain open. Next: inspect
+actual recovery transport and installed reader correspondence.

@@ -10,6 +10,7 @@
             [gesso.assurance.operational-installation-inventory :as installation]
             [gesso.http :as http]
             [gesso.live.application-preflight :as application]
+            [gesso.live.acquisition-preflight :as acquisition]
             [gesso.live.application-authoring :as authoring]
             [gesso.live.browser.build :as build]
             [gesso.live.consistency.xtdb :as xtdb]
@@ -88,6 +89,24 @@
                        :requirements-report report})))
     report))
 
+(defn- require-original-reader-routes!
+  "Check the selected original reader against the actual closed acquisition
+   product. This establishes declared route correspondence, not HTTP behavior."
+  [{:keys [fragment fragment-route stream-route]} {:keys [backbone compiled]}]
+  (let [reads (:acquisition-assembly backbone)
+        realization (get-in reads [:realizations fragment])
+        check! (fn [ok requirement]
+                 (when-not ok
+                   (throw (ex-info "Prepared Claim reader differs from its original routes."
+                                   {:error/type ::invalid-boot :reason :original-reader-route-mismatch
+                                    :requirement requirement}))))]
+    (check! (and (acquisition/acquisition-assembly? reads)
+                 (= compiled (:live-app reads))) :acquisition-assembly)
+    (check! (= (acquisition/fragment-route {:fragment fragment :path fragment-route})
+               (:fragment-route realization)) :fragment-route)
+    (check! (= (acquisition/stream-route {:fragment fragment :path stream-route})
+               (:stream-route realization)) :stream-route)))
+
 (defn prepare-backbone!
   "Prepare Claim's public construction with its own mapped policy."
   [{:keys [executor principal-fn may-read? may-claim? csrf-for]}]
@@ -114,6 +133,7 @@
                                    :query (fn [ctx _] (assoc (read-view! ctx may-claim? csrf-for) :id target-id))
                                    :render (partial render-fragment source caps) :swap :outerHTML}}})})
         report (require-original-assembly! source (:execution-assembly backbone))]
+    (require-original-reader-routes! (:claim/reader r) prepared)
     (assoc prepared :source source :original original :publication pub
            :requirements-report report
            :required-sampled-affordances (:required-sampled-affordances original))))
