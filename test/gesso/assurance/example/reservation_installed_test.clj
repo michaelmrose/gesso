@@ -14,6 +14,8 @@
             [gesso.assurance.operational-installation-inventory :as inventory]
             [gesso.assurance.operational-reservation-writer-inventory :as writers]
             [gesso.assurance.operational-reservation-retained-cut :as cut]
+            [gesso.assurance.operational-reservation-writer-boundary :as boundary]
+            [gesso.assurance.operational-writer-ingress :as ingress]
             [xtdb.api :as raw-xt]
             [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
@@ -257,11 +259,25 @@
               (is (= :drained (:rollback/status (ex-data attempt))))
               (is (= :publication-manifest-mismatch (:reason (ex-data (ex-cause attempt)))))
               (is (false? @entered))))
-        successor (host/start! assembly delegate (assoc config :pre-traffic-check! check))]
+        successor ((if *selected-manifest?* host/install-private! host/start!)
+                   assembly delegate (assoc config :pre-traffic-check! check))]
     (try
       (let [node (:xtdb/connectable successor)
             ctx {:xtdb/connectable node}
             worker (get successor managed/handle-key)
+            _ (when *selected-manifest?*
+                (let [qualify! #(boundary/require-writer-isolation! successor assembly delegate slot)
+                      error (fixture/error-data #(host/activate-private-for-probe! successor qualify!))]
+                  (is (= ::boundary/writer-isolation-unqualified (:error/type error)))
+                  (is (= :raw-provider-exclusion-not-established (:reason error)))
+                  (is (= :matched (get-in error [:report :owner])))
+                  (is (= 503 (:status ((:biff.ring/handler successor)
+                                      {:request-method :get :uri "/reservation-observer"}))))
+                  (is (= :waiting-for-activation (:status (lifecycle/status worker))))
+                  (is (zero? (:cycles (lifecycle/status worker))))
+                  (is (= retained (reservation-cut ctx slot)))
+                  ;; Explicit diagnostic activation, not a release decision.
+                  (host/activate-private-for-probe! successor #(check successor))))
             _ (await-dispatch! worker 0)
             _ (is (= retained (reservation-cut ctx slot)))
             _ (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! old-node [])))))
@@ -552,6 +568,23 @@
                     (is (empty? (:unexplained-committed-ids report)) (pr-str report))
                     (is (= :not-established (:complete-writer-coverage report)))
                     (is (contains? (:unqualified-ingress report) :raw-provider))
+                    (let [live (boundary/observe! system assembly delegate slot)
+                          refusal (fixture/error-data #(boundary/require-writer-isolation! system assembly delegate slot))]
+                      (is (= :matched (:owner live)))
+                      (is (= (set (keys (ingress/reviewed-entry-points)))
+                             (set (keys (:paths live))) (:open-duties live)))
+                      (doseq [id [:adapter :manifest :reservation-bootstrap :reservation-operation :lease :acknowledgment]]
+                        (is (= :selected-policy-boundary-present (get-in live [:paths id :status]))))
+                      (is (= :raw-owner-access-present (get-in live [:paths :raw-provider :status])))
+                      (is (= :not-selected-not-excluded (get-in live [:paths :mapped-initializer :status])))
+                      (is (= :unqualified (get-in live [:paths :external-storage :status])))
+                      (is (= :raw-provider-exclusion-not-established (:reason refusal)))
+                      (is (= :blocked (:status live)))
+                      (is (= :none (:authority live)))
+                      (doseq [[owner selected-slot] [[(with-meta system {:copy true}) slot] [system "other"]]]
+                        (let [error (fixture/error-data #(boundary/require-writer-isolation! owner assembly delegate selected-slot))]
+                          (is (= :selected-owner-unobserved (:reason error)))
+                          (is (every? #(= :unobserved (:status %)) (vals (get-in error [:report :paths])))))))
                     (is (= 2 (count (:unexplained-committed-ids missing))))
                     (is (= 1 (:invalid-capture-count copied)))
                     (is (= (:unexplained-committed-ids missing) (:unexplained-committed-ids copied)))
@@ -564,7 +597,9 @@
                       (is (integer? id))
                       (is (= :observed (:status after)))
                       (is (= #{id} (:unexplained-committed-ids after)))
-                      (is (= (:matched-transaction-ids report) (:matched-transaction-ids after)))))
+                      (is (= (:matched-transaction-ids report) (:matched-transaction-ids after)))
+                      (is (= :raw-provider-exclusion-not-established
+                             (:reason (fixture/error-data #(boundary/require-writer-isolation! system assembly delegate slot)))))))
                   (let [node (:xtdb/connectable system)
                         descriptor (reservation/publication-descriptor)
                         ops [["ASSERT 0 = (SELECT COUNT(*) FROM gesso_publication_manifests WHERE _id = ?)" physical/outbox-source-id]

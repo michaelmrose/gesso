@@ -22756,3 +22756,35 @@ All 32 O+Q packets, five writer-isolation premises and 39 general CLM-R2
 conditions remain open. Next: bind the remaining ingress dispositions to
 actual selected enforcing boundaries and qualify raw-provider exclusion
 or explicitly refuse the corresponding release premise.
+
+* v3266 — refuse unqualified Reservation writer isolation at activation
+
+Classify every reviewed ingress duty relative to the exact installed
+Reservation owner, selected publication descriptor, slot and open policy
+generation. Identify the selected adapter-policy boundary without
+claiming that all calls traverse it. Retain unselected initializer,
+lifecycle, callback, alternate-provider and storage duties. Explicitly
+report the raw owner connectable and keep all ingress duties open.
+A copied owner or foreign slot cannot establish current correspondence.
+
+Require writer isolation through a fresh check at the existing private
+activation fence; no caller-supplied retained report is accepted as
+qualification. Refuse the selected release premise before and after
+an actual raw-provider write, including when the retained cut is fully
+explained. On reopening the persistent store, privately install the
+successor and require isolation at activation. Observe typed refusal,
+closed HTTP, zero worker cycles and unchanged retained state. Exercise
+explicit trusted diagnostic activation separately, rechecking the
+installation, and preserve the fresh authorized successor operation.
+The refusal is intentionally unconditional for the presently unqualified
+selected profile. Ordinary diagnostic startup is not a release issuer.
+
+Java 25.0.2, ordinary relocated dependency lane, four active processors:
+selected persistent restart 1 / 482, exit 0, zero failures or errors.
+This is a selected trusted check, not an obligatory global release gate,
+raw-provider exclusion, continuous mediation or complete writer coverage.
+No fresh browser, native, other installation profiles or full-suite
+qualification. All 32 O+Q packets, five writer-isolation premises and 39
+general CLM-R2 conditions remain open. Next: qualify the actual selected
+writer custody and in-process authority boundary or explicitly narrow
+the admitted deployment construction without suppressing bypass evidence.
