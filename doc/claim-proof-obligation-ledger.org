@@ -22263,3 +22263,24 @@ migration or general P08 proof. No native or full-suite qualification.
 No O/C/P08 discharge: 32 O+Q packets, five writer-isolation premises and
 39 general CLM-R2 conditions remain open. Next: operating-envelope
 measurement at v3250.
+
+* v3250 — measure the selected single-node operating envelope
+
+On the exact v3249 indexed tree, fix the eight existing bounded backlog,
+resource pressure and HTTP regression selections and their workload,
+fault and observation limits before execution. Preserve the declaration,
+per-test elapsed time, process measurements, limitations and reproduction
+in doc/operating-envelope-v3250.md and the exact executed diagnostic
+runner in script/measure_operating_envelope.clj. Java 25.0.2, ordinary
+:dev:test bundle, Pacific TZ: 8 tests / 219 assertions, zero failures or
+errors, exit 0; 40.38 seconds and 907100 KiB peak RSS against 180 seconds
+and 3145728 KiB ceilings. Nine pending intents drained to zero, slow
+tap unresolved puts 1,2,0, async queue cap two and overflow commit retained;
+physical HTTP capacity and authorization refusal, disconnect/rejoin,
+interrupted lease recovery, unread Ring body timeout, six retained slots
+under injected release faults and eventual cleanup all passed. No
+executable production changes. These are selected finite workloads and
+sampled cuts, not a production throughput/heap/latency SLA or physical
+stalled-socket qualification. Packet 60 stays open; no O/C discharge.
+32 O+Q packets, five writer-isolation premises and 39 general CLM-R2
+conditions remain open. Next: predeclared release suite at v3251.
