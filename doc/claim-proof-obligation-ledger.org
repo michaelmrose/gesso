@@ -23020,3 +23020,26 @@ and 39 general CLM-R2 conditions remain open. Next: examine the original
 public construction and rendered-surface duties at the actual authoring
 consumer, identify a concrete missing source requirement and repair its
 admission boundary; do not spend revisions on absent native failures.
+
+
+* v3274 — requalify the reviewed XTDB envelope source
+
+Investigate the failed native Ygg run at ede14c551. Its reviewed writer
+policy and host source digests were stale; v3268 already repaired both.
+The v3262 extraction of the shared worker deadline projection also left
+an independent source-envelope pin stale. Review the additive function
+and import: the existing transition-envelope functions and contracts are
+unchanged. Refresh only that pin. Add a provider-independent JVM test
+that reads the five literal reference inventories without evaluation and
+checks every pinned resource byte digest. The original semantic boundary
+checks and their adverse controls remain unchanged.
+
+Java 25.0.2: new regression before correction 1 / 47, one failure;
+after correction 1 / 47, zero failures or errors, also reproduced on the
+exact remote-parent candidate. The supplied combined dependency archive
+omits ordinary XTDB/Biff dependencies; loading the affected Claim tests
+fails before assertions at xtdb/db_catalog. No fresh physical, browser,
+native or full-suite qualification. Matching source bytes are not loaded
+code correspondence. All 32 O+Q packets, five isolation premises and 39
+general CLM-R2 conditions remain open. Next: restore the exact dependency
+lanes and recheck the affected source-envelope and Claim regressions.
