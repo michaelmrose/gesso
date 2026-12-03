@@ -100,6 +100,45 @@
          {:path path :before before :after after :commit-status (:commit/status result)
           :intents (get result :outbox/intents [])}))
 
+(defn- check-publication-origin! [ctx original slot sample payload]
+  (let [node (:xtdb/connectable ctx)
+        {:keys [tx-id system-time intents path]} sample
+        intent (first intents)
+        id (:xt/id intent)
+        required (progression/wire->requirement (:progression payload))
+        bases (progression/required-bases required)
+        basis (first bases)
+        lease-time (xtdb/basis-system-time basis)
+        lease-tx (xtdb/basis-tx-id basis)
+        at (fn [t] (xtdb/q node
+                           ["SELECT *, _system_from FROM gesso_live_outbox FOR VALID_TIME AS OF ? FOR SYSTEM_TIME AS OF ? WHERE _id = ?" t t id]))
+        ledger (fn [id] (xtdb/q node ["SELECT _id, committed, system_time FROM xt.txs WHERE _id = ?" id]))
+        pending (at system-time)
+        leased (at lease-time)]
+    (is (= 1 (count intents) (count bases) (count pending) (count leased)))
+    (is (= :committed (:commit-status sample)))
+    (is (= [{:xt/id tx-id :committed true}] (mapv #(dissoc % :system-time) (ledger tx-id))))
+    (is (= system-time (some-> (ledger tx-id) first :system-time .toInstant)))
+    (is (= [] (at (.minusNanos ^Instant system-time 1000))))
+    (is (= intent (dissoc (first pending) :xt/system-from)))
+    (is (= system-time (some-> pending first :xt/system-from .toInstant)))
+    (is (= :pending (:gesso.live.outbox/status intent)))
+    (is (= path (:gesso.live.outbox/operation intent)))
+    (is (= physical/outbox-source-id (:gesso.live.outbox/source-id intent)))
+    (is (= {:topic (get-in original [:surface :publication-topic]) :id slot}
+           {:topic (:gesso.live.outbox/topic intent) :id (:gesso.live.outbox/subject-id intent)}
+           (select-keys (:invalidation payload) [:topic :id])))
+    (is (xtdb/basis-advances? (xtdb/basis tx-id system-time) basis))
+    (is (= [{:xt/id lease-tx :committed true}] (mapv #(dissoc % :system-time) (ledger lease-tx))))
+    (is (= lease-time (some-> (ledger lease-tx) first :system-time .toInstant)
+           (some-> leased first :xt/system-from .toInstant)))
+    (is (= :leased (:gesso.live.outbox/status (first leased))))
+    (is (uuid? (:gesso.live.outbox/lease-id (first leased))))
+    (is (= "reservation-installed" (:gesso.live.outbox/lease-owner (first leased))))
+    (is (= (dissoc intent :gesso.live.outbox/status)
+           (dissoc (first leased) :xt/system-from :gesso.live.outbox/status
+                   :gesso.live.outbox/lease-id :gesso.live.outbox/lease-owner :gesso.live.outbox/lease-until)))))
+
 (defn- reader-response [response credential principal]
   (let [request (.request response)]
     {:method (.method request) :path (.getPath (.uri request)) :query (.getRawQuery (.uri request))
@@ -811,6 +850,7 @@
               (is (= :available (get-in initial [:state :slot/status])))
               ;; Writer is admitted, but the current business prestate refuses Release.
               (let [history (domain-history ctx) intents (intent-ids ctx)
+                    durable-cut (reservation-cut ctx slot)
                     submitted (frontier/query-options! (:xtdb/connectable ctx))
                     command (command! :slot/release "wrong-state" (:basis initial))
                     response (post! writer :slot/release command)
@@ -826,6 +866,7 @@
                 (is (= (:row initial) (:row (read-slot! ctx slot))))
                 (is (= history (domain-history ctx)))
                 (is (= #{} intents (intent-ids ctx)))
+                (is (= durable-cut (reservation-cut ctx slot)))
                 (is (= submitted (frontier/query-options! (:xtdb/connectable ctx)))))
               ;; A valid session cannot choose a foreign scope through the
               ;; resolver. A revocation during rendering must suppress bytes
@@ -877,7 +918,10 @@
                         ;; The reader can see the Reserved slot, but cannot submit Release
                         ;; even when its business guard would permit the writer to do so.
                         (when (= :slot/release op)
+                          (await-dispatch! (get system managed/handle-key) 1)
                           (let [history (domain-history ctx) intents (intent-ids ctx)
+                                durable-cut (reservation-cut ctx slot)
+                                submitted (frontier/query-options! (:xtdb/connectable ctx))
                                 read-response (fragment! reader)
                                 denied (post! reader op (command! op "reader" (:basis before)))]
                             (is (= :reserved (get-in before [:state :slot/status])))
@@ -891,7 +935,9 @@
                             (is (= (:row before) (:row (read-slot! ctx slot))))
                             (is (= history (domain-history ctx)))
                             (is (= 1 (count intents)))
-                            (is (= intents (intent-ids ctx)))))
+                            (is (= intents (intent-ids ctx)))
+                            (is (= durable-cut (reservation-cut ctx slot)))
+                            (is (= submitted (frontier/query-options! (:xtdb/connectable ctx))))))
                         (let [response (if *owned-policy?*
                                          (observe-owned-operation! system (if (= :slot/reserve op) 1 2) captures
                                                                    #(post! writer op command))
@@ -911,6 +957,7 @@
                             (when-not (map? payload)
                               (do (.close (.body stream))
                                   (throw (ex-info "Reservation publication missing." {:payload payload}))))
+                            (check-publication-origin! ctx original slot (peek @samples) payload)
                             (let [requirement (progression/wire->requirement (:progression payload))
                                   _ (reset! reads [])
                                   _ (reset! reader-events [])

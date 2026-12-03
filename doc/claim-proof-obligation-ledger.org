@@ -23623,3 +23623,34 @@ network disclosure. Native custody observations remain substituted;
 actual browser and native release qualification were not rerun. All 32
 O+Q packets, five writer premises and 39 general CLM-R2 conditions
 remain open. Next correlate actual Reserve/Release durable publication.
+
+* v3321 — join Reservation mutation and durable publication
+
+Join the actual serial Reserve and Release writer receipts to their
+respective SSE publication progression in the ordinary and owned-policy
+HTTP variants. At the originating mutation system cut, observe one
+new pending intent, absent immediately before, with the exact prepared
+contents and original operation, source, topic and subject. At the exact
+SSE lease basis, require a distinct advancing committed transaction,
+matching system-time and leased version of the same intent, unchanged
+publication fields and selected worker identity. The retained writer
+comparison still joins the domain row to the same mutation cut; the
+existing authorized progression-aware reacquisition observes its state.
+A merely newer unrelated transaction basis cannot satisfy the lease
+version check. These are trusted selected physical observations.
+
+For the initial business refusal and the unauthorized Release, compare
+complete retained domain and outbox cuts and the submitted frontier,
+not only current rows or intent IDs. Drain the earlier legitimate
+Reserve dispatch before taking the unauthorized refusal cut. No new
+production implementation was needed. Retain the existing manifest,
+restart, raw-writer bypass and custody controls.
+
+Java 25.0.2 ordinary dev-test lane: final three namespaces passed
+7 tests / 1968 assertions, zero failures or errors, exit 0, including
+all four installed lifecycle variants. The new SSE join and refusal
+checks execute in the two non-reopen HTTP variants. This does not
+establish retry-stable command intent identity, arbitrary interleavings,
+complete writer exclusion, browser adoption or native qualification.
+All 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
+remain open. Next review initializer and writer census at owner ingress.
