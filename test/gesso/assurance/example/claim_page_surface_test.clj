@@ -82,6 +82,18 @@
           (is (= 200 (:status open)))
           (is (re-find #"id=\"claim-request\"" (:body open)))
           (is (re-find #"id=\"claim-recover\"" (:body open))))
+        ;; The original sampled Claim affordance must survive actual page
+        ;; construction, not merely the static preparation sample.
+        (doseq [[reader extra mutate]
+                [[:helper {:open? true} #(edit-id % "claim-request" (constantly nil))]
+                 [:helper {:open? true} #(edit-id % "claim-request" (fn [node] (with-meta node nil)))]
+                 [:helper {:open? true} #(edit-id % "claim-request" (fn [node] (assoc-in node [1 :hx-post] "/foreign")))]
+                 [:reader {:open? true} #(edit-id % target-id (fn [node] (conj node [:button {:type "button" :hx-post "/operations/request/claim"} "Claim"])))]]]
+          (with-redefs-fn {#'boot/page-node (fn [& args] (mutate (apply render args)))}
+            #(let [error (fixture/error-data (fn [] (page reader extra)))]
+               (is (= ::boot/invalid-boot (:error/type error)))
+               (is (= :page-surface-mismatch (:reason error)))
+               (is (= :claim-affordance (:requirement error))))))
         (is (= 200 (:status (page :helper))))))))
 
 (deftest page-uses-one-role-and-credential-observation

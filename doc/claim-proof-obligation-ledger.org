@@ -23475,3 +23475,21 @@ selection namespaces passed 14 tests / 433 assertions, zero failures or
 errors, exit 0. No physical HTTP, browser or native qualification rerun.
 All 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
 remain open. Retain the native qualification prerequisite.
+
+* v3315 - enforce the rendered Claim affordance
+
+Reconcile v3307-3314 with the v3255/v3273 packet crosswalks. Reader
+scope, publication and page evidence advances 11, 26, 28-30 and 34;
+physical recovery observations advance 12, 17, 24, 27 and 38-39.
+The selected static board sample did not ensure that the actual page
+retained its original operation. Reuse the canonical scan to require
+one matching affordance and explicit mutation coordinate, operation,
+plan, route, control id and fragment ancestry on eligible pages, and
+none otherwise. Preserve recovery and script refusal diagnostics.
+Java 25.0.2: baseline 2 tests / 126 assertions, 12 failures. An
+intermediate run changed recovery error precedence; final 7 namespaces
+including source inventory: 19 tests / 577 assertions, zero failures
+or errors, exit 0. Selected page census only; no physical, browser or
+native rerun. All 32 O+Q packets, five writer premises and 39 CLM-R2
+conditions remain open. Prioritize eligible native qualification over
+further selected-page hardening; complete source census remains open.

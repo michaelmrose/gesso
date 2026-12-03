@@ -202,10 +202,14 @@
 (defn- require-page-surface!
   "Enforce the original selected page floor on the exact rendered Hiccup.
    This is not a browser DOM or recovery transport observation."
-  [{:keys [target-id page-surface fragment-route stream-route scope]} body recovery-csrf acquisition-policy]
-  (let [{:keys [recovery-notice recovery-control scripts]} page-surface
+  [{reader :claim/reader control :claim/browser-control route :claim/route}
+   body {:keys [may-claim? csrf] :as observed} acquisition-policy]
+  (let [{:keys [target-id page-surface fragment-route stream-route scope]} reader
+        recovery-csrf csrf
+        {:keys [recovery-notice recovery-control scripts]} page-surface
         elements (page-elements body)
         by-id (fn [id] (filterv #(= id (get-in % [:attrs :id])) elements))
+        scan (rendered-surface/scan-rendered-surfaces {:claim/page body})
         notices (by-id (:id recovery-notice))
         controls (by-id (:id recovery-control))
         ;; These fixed recovery elements are owned by the deferred recovery
@@ -230,8 +234,7 @@
       (check! (= (name acquisition-policy) (:data-gesso-live-acquisition-policy attrs)) :reader-policy)
       ;; Reuse the generic owner, target, listener and Refresh checks. Do not
       ;; propagate scanner diagnostics containing application-rendered values.
-      (check! (empty? (:errors (rendered-surface/scan-rendered-surfaces {:claim/page body})))
-              :reader-structure))
+      (check! (empty? (:errors scan)) :reader-structure))
     (check! (and (= 1 (count notices))
                  (matches? recovery-notice (first notices))
                  (= :body (:tag (peek (:ancestors (first notices)))))
@@ -249,6 +252,24 @@
       (check! (and (seq scripts) (= scripts (mapv :attrs actual))
                    (every? #(= :body (:tag (peek (:ancestors %)))) actual))
               :scripts))
+    (let [{:keys [affordances request-coordinates]} scan
+          mutations (filterv #(#{:post :put :patch :delete} (:method %)) request-coordinates)
+          buttons (by-id (:id control))
+          expected (select-keys route [:method :path])
+          actual (first affordances)]
+      ;; The static sample cannot establish the actual page's selected
+      ;; mutation inventory. Join the canonical affordance to its physical
+      ;; coordinate and the original operation/target on this read.
+      (check! (if (and may-claim? (:open? observed) csrf)
+                (and (= 1 (count affordances) (count mutations) (count buttons))
+                     (= (:operation control) (:operation actual) (:plan-key actual))
+                     (= expected (select-keys actual [:method :path])
+                                 (select-keys (first mutations) [:method :path]))
+                     (= (:render-path actual) (:render-path (first mutations)))
+                     (= (:id control) (get-in (get-in body (:render-path actual)) [1 :id]))
+                     (some #(= target-id (get-in % [:attrs :id])) (:ancestors (first buttons))))
+                (and (empty? affordances) (empty? mutations) (empty? buttons)))
+              :claim-affordance))
     body))
 
 (defn- shell [prepared may-read? may-claim? csrf-for artifact]
@@ -276,7 +297,7 @@
                            :acquisition-policy acquisition-policy})]
               (let [recovery-csrf (:csrf observed)
                     body (page-node panel node recovery-csrf)]
-                (assoc-in (http/html-response (require-page-surface! reader body recovery-csrf acquisition-policy))
+                (assoc-in (http/html-response (require-page-surface! (get-in prepared [:original :requirements]) body observed acquisition-policy))
                           [:headers "cache-control"] "no-store")))
             {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})
           :else {:status 404 :headers {"content-type" "text/plain"} :body "Not found"})))))
