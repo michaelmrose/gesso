@@ -23414,3 +23414,25 @@ trusted, the recorded artifact is opaque, and no actual browser execution
 or native release qualification is inferred. All 32 O+Q packets, five
 writer premises and 39 general CLM-R2 conditions remain open. Retain the
 native run prerequisite and reconcile remaining recovery observations.
+
+* v3312 — make held-response recovery observation nonvacuous
+
+The v3311 refusal check compared a projection log that was not enabled
+for the unresolved-reload fixture. Enable capture at fixture construction
+so HTTP threads observe the same log. Require the exact incorporated
+projection before recovery and the exact replay projection with the new
+execution identity afterwards. In addition to the four credential and
+gate refusals, exercise a valid credential with an unknown command and
+with the original command id but conflicting request arguments. Both
+return the same generic no-store refusal without an outcome projection.
+Retain the exact journal, assignment and history comparisons.
+
+Java 25.0.2: the strengthened same-owner test with the old observer
+reproduced two failures in 196 assertions. With capture enabled the
+same-owner and compatible successor tests report 196 and 224 assertions,
+respectively, zero failures or errors, both repeated with exit 0. This
+repairs test evidence, not production behavior. No browser or native
+qualification is claimed.
+All 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
+remain open. Reconcile the remaining original source duties without
+substituting these selected observations for the required native run.

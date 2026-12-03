@@ -2035,22 +2035,34 @@
                                                       control (re-find #"<button\b[^>]*id=\"claim-recover\"[^>]*>.*?</button>" (.body reloaded))
                                                       csrf (some-> control (.getBytes StandardCharsets/UTF_8)
                                                                    ByteArrayInputStream. xml/parse :attrs :data-csrf)
-                                                      post-recovery! (fn [gate principal token]
-                                                                       (post-wire! gate principal (protocol/command->wire attempt)
-                                                                                   false true {:csrf token}))]
+                                                      post-recovery! (fn [gate principal token c]
+                                                                       (post-wire! gate principal (protocol/command->wire c)
+                                                                                   false true {:csrf token}))
+                                                      expected-projection {:command-id (:command-id command)
+                                                                           :execution-id (:execution-id command)
+                                                                           :status :incorporated
+                                                                           :outcome {:outcome :request/claimed :helper "helper-1"}}]
                                                   (is (= 200 (.statusCode reloaded)))
                                                   (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
                                                   (is (.contains (.body reloaded) "id=\"claim-recovery-status\""))
                                                   (is (and (string? csrf) (not (str/blank? csrf))))
                                                   (release!)
                                                   (recover-mode!)
+                                                  (is (= [expected-projection] @projection-observations))
                                                   (let [projections @projection-observations]
-                                                    (assert-refused! (post-recovery! "no" "helper-1" csrf))
-                                                    (assert-refused! (post-recovery! "yes" "helper-1" nil))
-                                                    (assert-refused! (post-recovery! "yes" "helper-1" (str csrf "-wrong")))
-                                                    (assert-refused! (post-recovery! "yes" "helper-2" csrf))
+                                                    (assert-refused! (post-recovery! "no" "helper-1" csrf attempt))
+                                                    (assert-refused! (post-recovery! "yes" "helper-1" nil attempt))
+                                                    (assert-refused! (post-recovery! "yes" "helper-1" (str csrf "-wrong") attempt))
+                                                    (assert-refused! (post-recovery! "yes" "helper-2" csrf attempt))
+                                                    (assert-refused! (post-recovery! "yes" "helper-1" csrf
+                                                                       (assoc attempt :command-id (identity/command-id "unknown-after-reload"))))
+                                                    (assert-refused! (post-recovery! "yes" "helper-1" csrf
+                                                                       (assoc attempt :arguments {:request-id "r2"})))
                                                     (is (= projections @projection-observations)))
-                                                  (let [response (post-recovery! "yes" "helper-1" csrf)]
+                                                  (let [response (post-recovery! "yes" "helper-1" csrf attempt)]
+                                                    (is (= [expected-projection
+                                                            (assoc expected-projection :status :replay :execution-id (:execution-id attempt))]
+                                                           @projection-observations))
                                                     (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") "")))
                                                     (is (= "none" (.orElse (.firstValue (.headers response) "HX-Reswap") "")))
                                                     {:command command :recovery-command attempt :server-before cut
@@ -2276,6 +2288,7 @@
         boot-race? (and boot-artifact *source-owned-claim-compete*)
         [race-winner race-loser] (race-helpers)
         replay-observer? (boolean *source-owned-claim-replay-observer*)
+        boot-unresolved? (boolean (and boot-artifact *source-owned-claim-unresolved-reload*))
         pending-gate (when (and boot-artifact *source-owned-claim-pending*)
                        {:prepared (promise) :release (promise)})
         response-gate (when (and boot-artifact (or *source-owned-claim-response-loss*
@@ -2342,7 +2355,7 @@
                                                 {:required-post-state-values v :allowed-post-state-values v}))
               :outcome-contract! (fn [_ b] {:expected-outcome (accepted (actor b))})
               :project! (fn [{:keys [ctx command-id execution-id]} result]
-                          (when (or replay-observer? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery? boot-revocation?)
+                          (when (or replay-observer? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery? boot-revocation? boot-unresolved?)
                             (swap! projection-observations conj {:command-id command-id :execution-id execution-id
                                                                  :status (:status result) :outcome (:outcome result)}))
                           (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ? AND a._id = ?" "r1" "primary-r1"])]
