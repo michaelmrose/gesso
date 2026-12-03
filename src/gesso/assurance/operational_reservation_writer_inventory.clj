@@ -12,6 +12,12 @@
   (:import [java.time Instant ZonedDateTime]))
 
 (def bootstrap :initializer/bootstrap)
+(def inventory-scope :selected-reservation-retained-writer-inventory-v2)
+
+(defn- excess-count [actual expected]
+  (reduce-kv (fn [n k occurrences]
+               (+ n (max 0 (- occurrences (get expected k 0)))))
+             0 actual))
 
 (defn- instant [x]
   (cond (instance? Instant x) x
@@ -73,7 +79,8 @@
 
 (defn observe!
   "Join trusted serial same-host writer samples to one pinned provider snapshot.
-   Inspect all retained domain row version times, not just the latest row.
+   Inspect retained domain identities and multiplicity at originating
+   system cuts. Later temporal rectangle splits are not new writes.
    No inference about transaction-internal prestate, SQL/log completeness,
    authenticated execution, or exclusion of other writers is made."
   [system assembly delegate slot samples]
@@ -96,18 +103,34 @@
                               (matched? q original graph closure slot %)) samples)
                   (mapv (constantly false) samples))
         history (when (and (string? token) (seq token))
-                  (q "SELECT _system_from FROM gesso_v1494_reservation_slots FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"))
+                  (q "SELECT _id, _system_from FROM gesso_v1494_reservation_slots FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"))
+        ;; All-time history contains legitimate later bitemporal splits of
+        ;; earlier versions. Inspect multiplicity at each originating cut,
+        ;; while retaining every distinct identity seen anywhere in history.
+        identities (when (some? history)
+                     (set (map (fn [row] [(:xt/id row) (instant (:xt/system-from row))]) history)))
+        births (when (some? history)
+                 (mapcat (fn [t]
+                           (for [row (q ["SELECT _id, _system_from FROM gesso_v1494_reservation_slots FOR VALID_TIME ALL FOR SYSTEM_TIME AS OF ?" t])
+                                 :when (= t (instant (:xt/system-from row)))]
+                             [(:xt/id row) t]))
+                         (set (map second identities))))
+        retained-rows (when (some? history)
+                        (merge-with max (zipmap identities (repeat 1)) (frequencies births)))
         stable? (and (some? history) (= installed (installation/observe-reservation! system assembly delegate)))
         accepted (if stable? (into [] (keep-indexed #(when %2 (nth samples %1))) matches) [])
         observed (set (map :path accepted))
-        times (set (map (comp instant :system-time) accepted))]
-    {:scope :selected-reservation-retained-writer-inventory
+        times (set (map (comp instant :system-time) accepted))
+        expected-rows (frequencies (map (fn [sample] [slot (instant (:system-time sample))]) accepted))]
+    {:scope inventory-scope
      :source-fingerprint source-fingerprint :required-writers required :observed-writers observed
      :missing-writers (set/difference required observed)
      :unmatched-sample-indices (if stable? (into #{} (keep-indexed #(when-not %2 %1)) matches)
                                   (set (range (count samples))))
      :retained-snapshot (if stable? :observed :unavailable)
      :unmatched-version-times (if stable? (count (set/difference (set (map (comp instant :xt/system-from) history)) times)) nil)
+     :unmatched-version-rows (when stable? (excess-count retained-rows expected-rows))
+     :missing-version-rows (when stable? (excess-count expected-rows retained-rows))
      :observer-premise :trusted-same-host-sample :complete-writer-coverage :not-established
      :generation-correspondence :not-established :physical-refinement :not-established
      :authority :none :certificate :not-issued}))

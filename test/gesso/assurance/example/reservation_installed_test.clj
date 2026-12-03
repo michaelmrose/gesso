@@ -467,7 +467,7 @@
                 (is (= required (:required-writers report) (:observed-writers report)) (pr-str report))
                 (is (empty? (:missing-writers report)))
                 (is (empty? (:unmatched-sample-indices report)))
-                (is (= 0 (:unmatched-version-times report)))
+                (is (= 0 (:unmatched-version-times report) (:unmatched-version-rows report) (:missing-version-rows report)) (pr-str report))
                 (is (= (:source-fingerprint original) (:source-fingerprint report)))
                 (is (= :not-established (:complete-writer-coverage report)))
                 (is (= :none (:authority report)))
@@ -481,6 +481,10 @@
                   (doseq [bad [(update offered :lifecycle dissoc :writer)
                                (update offered :lifecycle dissoc :acquisition)
                                (assoc-in offered [:lifecycle :writer :unmatched-version-times] 1)
+                               (assoc-in offered [:lifecycle :writer :unmatched-version-rows] 1)
+                               (assoc-in offered [:lifecycle :writer :missing-version-rows] 1)
+                               (update-in offered [:lifecycle :writer] dissoc :unmatched-version-rows)
+                               (update-in offered [:lifecycle :writer] dissoc :missing-version-rows)
                                (assoc-in offered [:lifecycle :acquisition :observed-publications] #{:slot/reserve})
                                (assoc-in offered [:lifecycle :acquisition :observed-denials] #{})
                                (assoc-in offered [:lifecycle :writer :source-fingerprint] "foreign")]]
@@ -501,6 +505,31 @@
                 (let [foreign (writers/observe! (with-meta system {:copy true}) assembly delegate slot @samples)]
                   (is (= required (:missing-writers foreign)))
                   (is (= :unavailable (:retained-snapshot foreign))))
+                ;; An extra row in the SAME physical transaction as a matched
+                ;; operation used to vanish into the set of covered times.
+                (let [before (:row (read-slot! ctx slot))
+                      execute xtdb/execute-tx-from!
+                      injected (atom 0)
+                      result (with-redefs [xtdb/execute-tx-from!
+                                           (fn [context ops & opts]
+                                             (if (some #(and (= :put-docs (first %)) (= physical/table (second %))) ops)
+                                               (do (swap! injected inc)
+                                                   (apply execute context (conj (vec ops) [:put-docs physical/table (physical/initial-document "extra-slot")]) opts))
+                                               (apply execute context ops)))]
+                               (physical/execute-slot! (assoc ctx :biff.xtdb/node (:xtdb/connectable ctx)) slot :slot/reserve :durable-outbox))
+                      after (:row (read-slot! (:ctx result) slot))
+                      _ (swap! samples conj (writer-sample :slot/reserve result before after))
+                      extra (observe @samples)]
+                  (is (= 1 @injected))
+                  (is (= :committed (:commit/status result)))
+                  (is (= (physical/initial-document "extra-slot") (:row (read-slot! (:ctx result) "extra-slot"))))
+                  (is (= required (:observed-writers extra)))
+                  (is (empty? (:unmatched-sample-indices extra)))
+                  (is (= 0 (:unmatched-version-times extra) (:missing-version-rows extra)) (pr-str extra))
+                  (is (= 1 (:unmatched-version-rows extra)) (pr-str extra))
+                  (is (= #{:operational-job/reservation-installed}
+                         (:mismatched-jobs (jobs/review! {:operational-job/reservation-installed
+                                                        {:lifecycle {:writer extra :acquisition @acquisition-report}}})))))
                 ;; Deliberately introduce a real, unobserved domain version
                 ;; after the normal lifecycle. A complete selected path set
                 ;; is not sufficient to explain even this table's history.
@@ -511,6 +540,7 @@
                   (is (some? (:tx-result receipt)))
                   (is (= required (:observed-writers extra)))
                   (is (= 1 (:unmatched-version-times extra)))
+                  (is (= 2 (:unmatched-version-rows extra)) (pr-str extra))
                   (is (= #{:operational-job/reservation-installed}
                          (:mismatched-jobs (jobs/review! {:operational-job/reservation-installed
                                                         {:lifecycle {:writer extra :acquisition @acquisition-report}}}))))

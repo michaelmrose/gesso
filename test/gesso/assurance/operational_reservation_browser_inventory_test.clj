@@ -46,8 +46,9 @@
      :admissions (mapv (fn [principal c] {:principal principal :command c
                                          :path (get-in (reservation/describe!) [:routes (:operation c) :path])})
                        [:actor/writer :actor/reader :actor/writer] [reserve denied release])
-     :writer-report {:source-fingerprint (:source-fingerprint (reservation/describe!)) :required-writers required :observed-writers required
-                     :missing-writers #{} :unmatched-sample-indices #{} :retained-snapshot :observed :unmatched-version-times 0}}))
+     :writer-report {:scope writers/inventory-scope :source-fingerprint (:source-fingerprint (reservation/describe!)) :required-writers required :observed-writers required
+                     :missing-writers #{} :unmatched-sample-indices #{} :retained-snapshot :observed :unmatched-version-times 0
+                     :unmatched-version-rows 0 :missing-version-rows 0}}))
 
 (deftest reservation-browser-report-requires-the-complete-lifecycle
   (fixture/with-temp-dir
@@ -90,5 +91,10 @@
                     (assoc-in facts [:denied :action :arguments] {})
                     (assoc-in facts [:denied :body] "outcome disclosed")
                     (assoc-in facts [:writer-report :unmatched-version-times] 1)
+                    (assoc-in facts [:writer-report :unmatched-version-rows] 1)
+                    (assoc-in facts [:writer-report :missing-version-rows] 1)
+                    (update facts :writer-report dissoc :unmatched-version-rows)
+                    (update facts :writer-report dissoc :missing-version-rows)
+                    (assoc-in facts [:writer-report :scope] :selected-reservation-retained-writer-inventory)
                     (assoc-in facts [:writer-report :observed-writers] #{:slot/reserve})]]
          (is (thrown? clojure.lang.ExceptionInfo (compare! bad))))))))

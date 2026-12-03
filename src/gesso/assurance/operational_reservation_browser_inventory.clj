@@ -8,7 +8,7 @@
             [gesso.live.browser.build :as build]))
 
 (defn required-report []
-  {:scope :selected-reservation-browser-lifecycle
+  {:scope :selected-reservation-browser-lifecycle-v2
    :source-fingerprint (:source-fingerprint (reservation/describe!))
    :host :chromium :compilation :fresh-advanced
    :operations [:slot/reserve :slot/release]
@@ -78,10 +78,12 @@
                                 {:principal principal :command c
                                  :path (get-in (reservation/describe!) [:routes (:operation c) :path])}))
                             [:actor/writer :actor/reader :actor/writer] [reserve denied release]) admissions)
+                   (= writers/inventory-scope (:scope writer-report))
                    (= (:source-fingerprint (required-report)) (:source-fingerprint writer-report))
                    (= required (:required-writers writer-report) (:observed-writers writer-report))
                    (= #{} (:missing-writers writer-report) (:unmatched-sample-indices writer-report))
-                   (= :observed (:retained-snapshot writer-report)) (= 0 (:unmatched-version-times writer-report)))
+                   (= :observed (:retained-snapshot writer-report)) (= 0 (:unmatched-version-times writer-report)
+                        (:unmatched-version-rows writer-report) (:missing-version-rows writer-report)))
       (throw (ex-info "Selected Reservation browser lifecycle incomplete or mismatched."
                       {:error/type ::invalid-observation})))
     (assoc (required-report) :artifact (:artifact built))))

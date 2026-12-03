@@ -22471,3 +22471,37 @@ closure captures remain outside the explicit function-leaf inventory.
 No fresh browser, native or full-suite qualification. 32 O+Q packets,
 five writer-isolation premises and 39 general CLM-R2 conditions remain
 open. Next: strengthen Reservation bootstrap/operation writer coverage.
+
+* v3258 — distinguish same-transaction Reservation writer identities
+
+The selected retained writer inventory previously reduced the complete
+Reservation table's temporal history to a set of system timestamps. A
+foreign row written in an otherwise matched operation's transaction
+therefore supplied no additional timestamp. Version the retained writer
+and browser report scopes. Compare distinct document/system-time identities
+and their multiplicities at their originating system cuts on the same
+pinned snapshot; later legitimate bitemporal rectangle splits do not
+constitute new writes. Require zero excess and missing row counts in both
+installed and browser evidence consumers, refusing stale or incomplete
+reports without changing the job denominator.
+
+Extend the installed fixture after its valid bootstrap/Reserve/Release
+lifecycle: inject one additional slot into the actual Reserve submission
+at the adapter boundary after original plan preparation. Both documents
+commit; all selected samples still match, the old unmatched-time count
+is zero, but the excess-row count is one and the installed job report is
+refused. Preserve the independent later extra-version control. The first
+candidate failed (1 / 182, two failures and one error): naive all-history
+multiplicity rejected legitimate temporal splits, and the adverse fixture
+omitted the Biff node context. Correct both before publication.
+
+Java 25.0.2, Pacific TZ, ordinary relocated :dev:test, exact v3257 indexed
+parent: installed Reservation 1 / 199, 63.02 s; acceptance jobs and browser
+report comparison 3 / 816, 51.25 s. Total 4 / 1015, zero failures/errors,
+both exits 0. Actual HTTP and XTDB with recorded browser bytes; browser
+comparison is synthetic. Origin-cut observations are selected retained
+row evidence, not complete log replay, erased-write detection, a general
+bitemporal refinement proof or pre-submit exclusion. No browser/native/full
+suite qualification, no release authority or packet discharge. 32 O+Q
+packets, five writer premises and 39 general CLM-R2 conditions remain
+open. Next: Reservation pre-submit footprint and bootstrap mediation.

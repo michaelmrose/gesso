@@ -179,10 +179,11 @@
                :lane :jvm :artifact :recorded-fixture
                :reports {:lifecycle
                          {:writer (merge reservation-common
-                                         {:scope :selected-reservation-retained-writer-inventory
+                                         {:scope :selected-reservation-retained-writer-inventory-v2
                                           :required-writers reservation-writers :observed-writers reservation-writers
                                           :missing-writers #{} :unmatched-sample-indices #{}
                                           :retained-snapshot :observed :unmatched-version-times 0
+                                          :unmatched-version-rows 0 :missing-version-rows 0
                                           :complete-writer-coverage :not-established})
                           :acquisition (merge reservation-common
                                               {:scope :selected-reservation-acquisition-observation-comparison
