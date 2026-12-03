@@ -22960,3 +22960,36 @@ isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions remain
 open. Next: check the strengthened acceptance contract at the frozen
 candidate/source inventory and actual release-evidence boundary, including
 refusal of historical partial Reservation evidence on a current run.
+
+* v3272 — bind strengthened Reservation acceptance to current release
+
+Retain the original selected publication selection and manifest descriptor
+as independently owned entries of the frozen source inventory. Increase
+its source-entry denominator from 52 to 54 without changing the original
+18 combined execution jobs, 21 Claim controls or 12 capability duties.
+Preserve source comparison and current frozen-plan reconstruction. Expose
+Reservation acceptance at the actual release assessment as correlated
+historical installed-fixture evidence, never current deployment authority.
+Reconstruct a reduced original two-role Reservation contract with fresh
+plan, job and run fingerprints and refuse it as a stale or altered plan.
+Present the old writer/acquisition report with a current binding and
+synthetic successful correlated receipt; require mismatch, not acceptance.
+Keep missing evidence distinct from mismatched evidence and complete
+historical matches distinct from independent release qualification.
+Preserve all four existing release entry-point refusals in the complete
+selected diagnostic. Move this combined regression into its own test var
+without removing the other original candidate regressions.
+
+Java 25.0.2, ordinary relocated dependency lane: original source inventory
+and frozen selection 6 / 199 (two active processors), focused combined
+release test var 1 / 66 (four active processors). Both exits 0; total
+7 / 265, zero failures or errors. Initial var-only test-runner selection
+loaded unrelated Recife tests and failed before assertions; the corrected
+explicit namespace/test-var invocation passed. Candidate preparation and
+release reconstruction are actual; stopped basket receipts and control
+matches are synthetic, not managed execution or a live release credential.
+No fresh physical acceptance, browser, native or full-suite qualification.
+All five isolation premises, 32 O+Q packets and 39 general CLM-R2 conditions
+remain open. Next: reconcile the current Operational closure matrix and
+native release prerequisites against the strengthened candidate contract;
+select the next independently actionable blocker without inventing credit.

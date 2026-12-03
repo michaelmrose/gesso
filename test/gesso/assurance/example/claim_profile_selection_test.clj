@@ -17,7 +17,7 @@
     (is (= plan (selection/freeze! request)))
     (is (= 21 (count (:controls report))))
     (is (= (source/describe!) (:source-inventory report)))
-    (is (= 52 (count (get-in report [:source-inventory :entries]))))
+    (is (= 54 (count (get-in report [:source-inventory :entries]))))
     (is (= (:profile-fingerprint (profile/describe!)) (:profile-fingerprint report)))
     (is (= (:source-fingerprint (profile/describe!)) (:source-fingerprint report)))
     (is (= :incomplete-selection (:selection-status report)))

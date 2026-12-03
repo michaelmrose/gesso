@@ -44,7 +44,9 @@
                                 [claim-id :access :request/claim]
                                 [claim-id :reader :request-list]
                                 [claim-id :browser-control :request/claim]
-                                [reservation-id :surface reservation-id]]
+                                [reservation-id :surface reservation-id]
+                                [reservation-id :publication-selection reservation-id]
+                                [reservation-id :publication-descriptor reservation-id]]
                                (for [field [:request/status :request/revision :assignment/helper
                                             :membership/one :membership/two :journal/one :journal/two]]
                                  [claim-id :mapped-target field])
@@ -140,6 +142,8 @@
         absent-publication [claim-id :publication replay]
         reader [claim-id :reader :request-list]
         surface [reservation-id :surface reservation-id]
+        selection [reservation-id :publication-selection reservation-id]
+        descriptor [reservation-id :publication-descriptor reservation-id]
         older (into {} (filter (fn [[[_ kind _] _]]
                                  (#{:catalog :initial-rule :invariant :abstract-operation
                                     :command-route :fragment-route :stream-route} kind))) entries)]
@@ -152,11 +156,13 @@
     (is (nil? (get entries absent-publication)))
     (is (= (get-in claim-report [:requirements :claim/reader]) (get entries reader)))
     (is (= (:surface reserve) (get entries surface)))
+    (is (= (reservation/publication-selection) (get entries selection)))
+    (is (= (reservation/publication-descriptor) (get entries descriptor)))
     (let [report (inventory/compare-source! older)]
       (is (= :incomplete-or-mismatched (:status report)))
-      (is (= 26 (count (:missing report))))
+      (is (= 28 (count (:missing report))))
       (is (= fingerprint (:fingerprint report))))
-    (doseq [key [target outcome publication absent-publication reader surface]]
+    (doseq [key [target outcome publication absent-publication reader surface selection descriptor]]
       (let [report (inventory/compare-source! (dissoc entries key))]
         (is (= :incomplete-or-mismatched (:status report)))
         (is (= #{key} (:missing report)))))
@@ -164,7 +170,7 @@
                          [outcome {:outcome :request/claimed}]
                          [publication nil]
                          [absent-publication (get entries publication)]
-                         [reader {}] [surface {}]]]
+                         [reader {}] [surface {}] [selection {}] [descriptor "foreign"]]]
       (let [report (inventory/compare-source! (assoc entries key value))]
         (is (= :incomplete-or-mismatched (:status report)))
         (is (= #{key} (:mismatched report)))
@@ -174,7 +180,7 @@
 (deftest selected-requirements-retain-original-owners-and-open-source-duties
   (let [{:keys [entries source-owners unresolved-source-duties fingerprint]} (inventory/describe!)]
     (is (= (set (keys entries)) (set (keys source-owners))))
-    (is (= 52 (count source-owners)))
+    (is (= 54 (count source-owners)))
     (is (= "gesso.assurance.example.claim-model/catalog"
            (get source-owners [claim-id :initial-rule :fixture/claim-epoch])))
     (is (= "gesso.assurance.example.claim-requirements/surface-declaration"

@@ -59,7 +59,9 @@
       (#{:surface :fragment-route :stream-route} kind)
       "gesso.assurance.example.reservation-assembly/surface"
       (#{:application-source :command-route} kind)
-      "gesso.assurance.example.reservation-assembly/describe!")
+      "gesso.assurance.example.reservation-assembly/describe!"
+      (= :publication-selection kind) "gesso.assurance.example.reservation-assembly/publication-selection"
+      (= :publication-descriptor kind) "gesso.assurance.example.reservation-assembly/publication-descriptor")
     nil))
 
 ;; Boundary locators are not proofs of callback meaning or physical coverage.
@@ -106,7 +108,9 @@
                        (catalog-entries application-id (:catalog model))
                        (route-entries application-id {operation route} reader)
                        {[(:application-id reserve) :application-source (:application-id reserve)] (:source-fingerprint reserve)
-                        [(:application-id reserve) :surface (:application-id reserve)] (:surface reserve)}
+                        [(:application-id reserve) :surface (:application-id reserve)] (:surface reserve)
+                        [(:application-id reserve) :publication-selection (:application-id reserve)] (reservation/publication-selection)
+                        [(:application-id reserve) :publication-descriptor (:application-id reserve)] (reservation/publication-descriptor)}
                        (catalog-entries (:application-id reserve) (:catalog reserve))
                        (route-entries (:application-id reserve) (:routes reserve) (:surface reserve)))
         description {:entries entries :source-owners (source-owners! entries)
