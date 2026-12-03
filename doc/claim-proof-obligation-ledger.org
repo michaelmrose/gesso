@@ -22160,3 +22160,44 @@ No production release issuer or full Operational qualification, native
 or browser qualification, or O/C/P13 discharge. 32 O+Q packets, five
 writer-isolation premises and 39 general CLM-R2 conditions remain open.
 Next: compatible outstanding command across upgrade at v3247.
+
+* v3247 — preserve the original HTTP origin across compatible owners
+
+Allow the selected Claim example to bind an explicit HTTP port. Extract
+one physical successor helper shared by the original response-loss test
+and unresolved recovery. Drain the predecessor listener and worker, retire
+the submission token, reopen the same store at the same loopback origin
+with distinct node, worker and policy identities, compare all three served
+asset byte sequences, receipt, protected temporal rows and initialization
+root, and observe a settled successor cycle. A recovery-only request must
+retain the original binding, change only its attempt and leave retained
+transaction inputs unchanged. Preserve unsupported-wire and denied-request
+controls. A second HTTP case exercises the unresolved recovery fixture's
+actual predecessor and successor durable cuts without browser credit.
+
+Add explicit compatible-generation Chromium mode: preserve the original
+tab and its runtime-written checkpoint; leave the old document while the
+committed response is held, release the barrier, retire and replace the
+owner, navigate back to the original origin, check the same command in
+session storage and the served runtime, then require recovery-only replay,
+correlated settlement, claimed DOM and cleared checkpoint. No fixture
+injection of session storage. Compare the successor's physical command
+cut with the predecessor's original cut; stop the exact successor even
+on refusal. Keep ordinary unresolved reload and missing-delivery modes.
+Document the selected invocation and its same-build limits.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath: fresh advanced
+Claim build passed, exit 0, 611660 bytes, SHA-256
+80e2d64b1ecda881c9f0a06359dd12429affd42df09c93b744f7918877d7df88.
+Final claim-generation-test using those actual compiled bytes and receipt:
+2 tests / 406 assertions, zero failures/errors, exit 0. Preliminary broader
+claim-browser-observation-test plus generation invocation was stopped
+while reconstructing assurance fingerprints (exit 143, no final totals).
+Separate compatible-generation Chromium invocation: 1 test / 130
+assertions, zero failures, one error, exit 1. Initial navigation failed
+with ERR_BLOCKED_BY_ADMINISTRATOR before the browser command handoff.
+No browser qualification or changed-build/historical-decoder credit.
+Executable candidate tree 228cfa9b8ba965a3340ee4834c68c436302e53d1 before
+ledger addition. No full-suite, native, P08/P12 or O/C discharge. 32 O+Q
+packets, five writer-isolation premises and 39 general CLM-R2 conditions
+remain open. Next: incompatible direction at v3248.

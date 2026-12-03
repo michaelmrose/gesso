@@ -341,9 +341,23 @@ variable is absent. The compiled lane checks the actual generated asset and
 its receipt, not the execution of JavaScript in a browser. Both owners use
 the same compatible source and decoder; the unsupported-version requests
 are deliberate wire mutations, not an independently built incompatible
-historical generation. A real old browser surviving a generation change at
-its original origin, browser checkpoint recovery and compatibility across
-changed builds remain separate qualification obligations.
+historical generation. The successor now reuses the predecessor's actual
+loopback HTTP port, and the selected same-origin recovery test cancels the
+held response and compares the original and recovered durable command cuts.
+The explicit Chromium lane exercises the browser checkpoint without writing
+session storage from the fixture:
+
+```bash
+clojure -M:outbox-browser -m gesso.assurance.example.claim-browser-observation /tmp/claim.js compatible-generation
+```
+
+The original tab leaves its document while the response is held. The
+predecessor retires; the successor serves the same origin and assets. The
+tab navigates back, recovers the original stored command with a new attempt,
+and must clear the recovery notice only on the correlated settlement. A
+blocked browser lane is not credited by an HTTP pass. This is same-build
+compatibility; independently changed builds and retained historical
+decoder selection remain separate qualification obligations.
 
 ## Check authored Claim Hiccup at preparation
 

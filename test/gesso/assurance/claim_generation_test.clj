@@ -9,3 +9,9 @@
             recovery/*source-owned-claim-response-loss* true
             recovery/*source-owned-claim-compatible-generation* true]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest unresolved-recovery-crosses-original-origin-without-browser-credit
+  (binding [recovery/*source-owned-claim-artifact* (System/getenv "GESSO_CLAIM_GENERATION_ARTIFACT")
+            recovery/*source-owned-claim-unresolved-reload* :http
+            recovery/*source-owned-claim-compatible-generation* true]
+    (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

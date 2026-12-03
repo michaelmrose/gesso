@@ -285,7 +285,9 @@
 
 (defn unresolved-reload!
   "Independent committed-response-loss and pre-delivery-loss histories."
-  [missing? base artifact-path expected-action check-cut! release! recover-mode!]
+  [missing? base artifact-path expected-action check-cut! release! recover-mode! & [restart!]]
+  (when (and missing? restart!)
+    (throw (ex-info "Generation change requires a committed response-loss case." {})))
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
         harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})
         storage-js "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1')"
@@ -329,7 +331,16 @@
                 (is (= command (request-command (.request ^Route @intercepted))))
                 (.abort ^Route @intercepted "aborted")
                 (.unroute page url))
-              (let [navigation (.reload page)
+              ;; Leave the old document while the response is held, preserving
+              ;; this tab's same-origin session storage without injecting a checkpoint.
+              ;; Only then release the server barrier and replace the physical owner.
+              (when restart!
+                (.navigate page "about:blank")
+                (is (= "about:blank" (.url page)))
+                (is (zero? (count @responses)))
+                (release!)
+                (restart!))
+              (let [navigation (if restart! (.navigate page (str base "/claim-observer")) (.reload page))
                     _ (chromium/wait-for-js! page (str "() => !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === '" status "'"))
                     reload (assoc (snapshot) :http-status (.status ^Response navigation)
                                   :fresh-document? (chromium/evaluate page "() => typeof window.claimOriginalDocument === 'undefined'")
@@ -343,6 +354,11 @@
                 (is (= command (stored)))
                 (is (.isVisible (.locator page "#claim-recovery-status")))
                 (is (:asset-matches? reload))
+                (when restart!
+                  (is (= (str base "/claim-observer") (.url page)))
+                  (is (= [200] (:asset-statuses reload)))
+                  (is (= "helper-1" (:helper reload)))
+                  (is (zero? (:controls reload))))
                 (release!)
                 (recover-mode!)
                 (let [button (.locator page "#claim-recover")]
@@ -368,6 +384,11 @@
                     (is (= 1 (:responses final)))
                     (is (= (when missing? command) (stored)))
                     (is (= missing? (:notice? final)))
+                    (when restart!
+                      (is (= :already-incorporated (:resolution settled)))
+                      (is (= "claimed" (:status final)))
+                      (is (= "helper-1" (:helper final)))
+                      (is (= 0 (:active final) (:controls final))))
                     (when missing?
                       (is (= "Command request not admitted." (:body recovery-response)))
                       (is (= "no-store" (:cache-control recovery-response))))
@@ -751,7 +772,7 @@
   "Run an installed Chromium observation without terminating the owning JVM.
    Matrix and pending-reload yield separate paired source-bound facts."
   [artifact-path mode]
-  (when-not (contains? #{nil "submit" "compete" "pending" "matrix" "pending-reload" "unresolved-reload" "missing-reload"} mode)
+  (when-not (contains? #{nil "submit" "compete" "pending" "matrix" "pending-reload" "unresolved-reload" "missing-reload" "compatible-generation"} mode)
     (throw (ex-info "Unknown browser qualification mode." {:mode mode})))
   (when-not (and artifact-path (.isFile (io/file artifact-path)))
     (throw (ex-info "Supply the actual compiled Claim browser artifact and its adjacent receipt." {})))
@@ -761,7 +782,7 @@
         matrix? (= "matrix" mode)
         pending-reload? (= "pending-reload" mode)
         pending (atom (when pending-reload? {:bytes (Files/readAllBytes (.toPath (io/file artifact-path)))}))
-        unresolved? (contains? #{"unresolved-reload" "missing-reload"} mode)
+        unresolved? (contains? #{"unresolved-reload" "missing-reload" "compatible-generation"} mode)
         unresolved (atom nil)
         receipt (when (or matrix? pending-reload? unresolved?) (build/verify-generated-artifact!
                                 (entrypoint/compile-browser-assembly! (boot/browser-declaration)) artifact-path))]
@@ -777,7 +798,8 @@
               recovery/*source-owned-claim-browser-submit* (when (= "submit" mode) submit!)
               recovery/*source-owned-claim-compete* (case mode "compete" compete! "matrix" matrix! nil)
               recovery/*source-owned-claim-advisory* (when (= "matrix" mode) :browser-matrix)
-              recovery/*source-owned-claim-unresolved-reload* (when (= "unresolved-reload" mode) (partial unresolved-reload! false))
+              recovery/*source-owned-claim-compatible-generation* (= "compatible-generation" mode)
+              recovery/*source-owned-claim-unresolved-reload* (when (#{"unresolved-reload" "compatible-generation"} mode) (partial unresolved-reload! false))
               recovery/*source-owned-claim-missing-reload* (when (= "missing-reload" mode) (partial unresolved-reload! true))
               recovery/*source-owned-claim-pending* (when (#{"pending" "pending-reload"} mode) pending!)]
       (t/test-vars [#'recovery/source-owned-claim-startup-with-recorded-artifact]))

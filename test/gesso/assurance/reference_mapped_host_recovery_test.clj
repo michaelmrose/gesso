@@ -1947,6 +1947,10 @@
                                                         cut))
                                    release! #(deliver release true)
                                    recover-mode! #(reset! submission-mode :reconcile)
+                                   successor* (atom nil)
+                                   restart! (fn []
+                                              (when @successor* (throw (ex-info "Repeated browser generation change." {})))
+                                              (reset! successor* (generation/replace-owner! running options)))
                                    attempt (assoc command :execution-id (identity/execution-id "boot-unresolved-recovery"))
                                    recover! (fn [gate c] (post-wire! gate "helper-1" (protocol/command->wire c) false true))
                                    assert-refused! (fn [response]
@@ -1972,6 +1976,9 @@
                                                     cut (check-committed! command)]
                                                 (is (not (.isDone pending)))
                                                 (is (.cancel pending true))
+                                                (when *source-owned-claim-compatible-generation*
+                                                  (release!)
+                                                  (restart!))
                                                 (let [reloaded (get! "/claim-observer" "helper-1")]
                                                   (is (= 200 (.statusCode reloaded)))
                                                   (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
@@ -1982,21 +1989,32 @@
                                                 (let [response (recover! "yes" attempt)]
                                                   {:command command :recovery-command attempt :server-before cut
                                                    :settlement (settlement! {:status (.statusCode response) :body (.body response)})}))
-                                              (*source-owned-claim-unresolved-reload* base (:artifact-path options) action check-committed! release! recover-mode!))
+                                              (apply *source-owned-claim-unresolved-reload*
+                                                     base (:artifact-path options) action check-committed! release! recover-mode!
+                                                     (when *source-owned-claim-compatible-generation* [restart!])))
+                                            (catch Throwable error
+                                              (when-let [successor @successor*]
+                                                (try (boot/stop! successor) (catch Throwable cleanup (.addSuppressed error cleanup))))
+                                              (throw error))
                                             (finally (release!)))]
-                               (is (= 1 @checked))
-                               (let [{original :command recovery :recovery-command settled :settlement} result]
-                                 (is (= (dissoc original :execution-id) (dissoc recovery :execution-id)))
-                                 (is (not= (:execution-id original) (:execution-id recovery)))
-                                 (is (= (:command-id recovery) (:command-id settled)))
-                                 (is (= (:execution-id recovery) (:execution-id settled)))
-                                 (is (= :already-incorporated (:resolution settled)))
-                                 (is (= :request/claimed (:outcome settled))))
-                               (let [after (check-boot-unresolved-cut! node prior before action invocations (:command result))]
-                                 (is (= (:server-before result) after))
-                                 (when *unresolved-reload-facts*
-                                   (reset! *unresolved-reload-facts* (assoc result :server-after after))))
-                               (assoc result :unresolved-reload-checked? true))
+                               (try
+                                 (is (= 1 @checked))
+                                 (when *source-owned-claim-compatible-generation* (is (some? @successor*)))
+                                 (let [{original :command recovery :recovery-command settled :settlement} result]
+                                   (is (= (dissoc original :execution-id) (dissoc recovery :execution-id)))
+                                   (is (not= (:execution-id original) (:execution-id recovery)))
+                                   (is (= (:command-id recovery) (:command-id settled)))
+                                   (is (= (:execution-id recovery) (:execution-id settled)))
+                                   (is (= :already-incorporated (:resolution settled)))
+                                   (is (= :request/claimed (:outcome settled))))
+                                 (let [current-node (if-let [successor @successor*]
+                                                      (get-in successor [:system :xtdb/connectable]) node)
+                                       after (check-boot-unresolved-cut! current-node prior before action invocations (:command result))]
+                                   (is (= (:server-before result) after))
+                                   (when *unresolved-reload-facts*
+                                     (reset! *unresolved-reload-facts* (assoc result :server-after after))))
+                                 (assoc result :unresolved-reload-checked? true)
+                                 (finally (when-let [successor @successor*] (boot/stop! successor)))))
                              *source-owned-claim-response-loss*
                              (let [pending (post! "yes" "helper-1" command true)
                                    [committed rows]

@@ -67,17 +67,60 @@
                           (select-keys state [:status :cycles :in-cycle? :stop-requested?])))
           :else (do (Thread/sleep 10) (recur)))))))
 
+(defn replace-owner!
+  "Retire the predecessor and reopen its original HTTP origin and retained
+   store. Return the exact successor; the caller must stop it. This is an
+   explicit compatible same-build restart, not changed-build qualification."
+  [running options]
+  (let [old (:system running)
+        old-node (:xtdb/connectable old)
+        old-token (xtdb/current-submission-policy-token old-node)
+        old-worker (get old managed/handle-key)
+        listener (get old host/listener-key)
+        base (:base-url listener)
+        before (rows old-node)]
+    (with-open [client (HttpClient/newHttpClient)]
+      (let [retained-assets (get-assets! client base)]
+        (boot/stop! running)
+        (is (= :stopped (:status (lifecycle/status old-worker))))
+        (is ((:drained? listener)))
+        (is (nil? (xtdb/current-submission-policy-token old-node)))
+        (let [next (boot/start! (-> options
+                                   (assoc :http-port (:port listener))
+                                   (assoc-in [:worker-options :worker-id] "compatible-successor")))
+              system (:system next)
+              node (:xtdb/connectable system)
+              successor-base (get-in system [host/listener-key :base-url])]
+          (try
+            (when-not (= base successor-base)
+              (throw (ex-info "Successor changed browser origin." {:old base :new successor-base})))
+            (is (= base successor-base))
+            (is (not (identical? old-node node)))
+            (is (not= (lifecycle/lifecycle-reference old-worker)
+                      (lifecycle/lifecycle-reference (get system managed/handle-key))))
+            (is (some? (xtdb/current-submission-policy-token node)))
+            (is (not (identical? old-token (xtdb/current-submission-policy-token node))))
+            (is (= 503 (:status ((:biff.ring/handler old) {:request-method :post :uri "/operations/request/claim"}))))
+            (is (= (get-in running [:installation :initialization-root])
+                   (get-in next [:installation :initialization-root])))
+            (is (= (:browser-receipt running) (:browser-receipt next)))
+            (is (= before (rows node)))
+            (let [served (get-assets! client successor-base)]
+              (doseq [asset assets]
+                (is (Arrays/equals ^bytes (retained-assets asset) ^bytes (served asset)) asset)))
+            (await-successor-cycle! (get system managed/handle-key))
+            next
+            (catch Throwable error
+              (try (boot/stop! next) (catch Throwable cleanup (.addSuppressed error cleanup)))
+              (throw error))))))))
+
 (defn exercise!
   "Recover a committed, unsettled original command on a newly activated
    compatible owner. A version mutation tests the refusal boundary, not a
    historical incompatible binary. check! consumes the actual settlement."
   [running options path original-wire recovery-command invocations submission-mode check!]
   (let [old (:system running)
-        old-node (:xtdb/connectable old)
-        old-token (xtdb/current-submission-policy-token old-node)
-        old-worker (get old managed/handle-key)
-        old-base (get-in old [host/listener-key :base-url])
-        before (rows old-node)
+        before (rows (:xtdb/connectable old))
         calls @invocations
         old-wire (protocol/command->wire recovery-command)
         ;; Only the attempt identity changes; the retained command binding
@@ -87,54 +130,40 @@
     (is (= (dissoc original-wire :execution-id) (dissoc wire :execution-id)))
     (is (not= (:execution-id original-wire) (:execution-id wire)))
     (with-open [client (HttpClient/newHttpClient)]
-      (let [retained-assets (get-assets! client old-base)]
-        (boot/stop! running)
-        (is (= :stopped (:status (lifecycle/status old-worker))))
-        (is (nil? (xtdb/current-submission-policy-token old-node)))
-        (let [next (boot/start! (assoc-in options [:worker-options :worker-id] "compatible-successor"))
-              system (:system next)
-              node (:xtdb/connectable system)
-              base (get-in system [host/listener-key :base-url])]
-          (try
-            (is (not (identical? old-node node)))
-            (is (some? (xtdb/current-submission-policy-token node)))
-            (is (not (identical? old-token (xtdb/current-submission-policy-token node))))
-            (is (= 503 (:status ((:biff.ring/handler old) {:request-method :post :uri path}))))
-            (is (= (get-in running [:installation :initialization-root])
-                   (get-in next [:installation :initialization-root])))
-            (is (= (:browser-receipt running) (:browser-receipt next)))
-            (is (= before (rows node)))
-            (let [served (get-assets! client base)
-                  page (.send client (.build (request base "/claim-observer")) (HttpResponse$BodyHandlers/ofString))
-                  worker (get system managed/handle-key)
-                  cut (await-successor-cycle! worker)
-                  retained (coverage/observe-local-processed-retained-replay-inputs! node)
-                  after-cut (lifecycle/status worker)]
-              (is (= :idle (:status cut) (:status after-cut)))
-              (is (= (:cycles cut) (:cycles after-cut)))
-              (is (false? (:in-cycle? after-cut)))
-              (is (false? (:stop-requested? after-cut)))
-              (doseq [asset assets]
-                (is (Arrays/equals ^bytes (retained-assets asset) ^bytes (served asset)) asset))
-              (is (= 200 (.statusCode page)))
-              (is (.contains (.body page) "data-field=\"status\">claimed<"))
-              (is (.contains (.body page) "data-field=\"helper\">helper-1<"))
-              (is (.contains (.body page) "id=\"claim-recover\""))
-              (is (not (.contains (.body page) "id=\"claim-request\"")))
-              (is (= :observed (:status retained))
-                  (pr-str (select-keys retained [:status :reason :message-id :field :decode-reason])))
-              (reset! submission-mode :reconcile)
-              (doseq [version ["2" "4"]]
-                (let [r (post! client base path (assoc wire :protocol-version version) "yes")]
-                  (is (= 400 (.statusCode r)))
-                  (is (= "Command request not admitted." (.body r)))
-                  (is (= "no-store" (.orElse (.firstValue (.headers r) "cache-control") "")))
-                  (is (= calls @invocations))
-                  (is (= before (rows node)))))
-              (is (= 403 (.statusCode (post! client base path wire "no"))))
-              (let [r (post! client base path wire "yes")]
-                (is (= 200 (.statusCode r)))
+      (let [next (replace-owner! running options)
+            system (:system next)
+            node (:xtdb/connectable system)
+            base (get-in system [host/listener-key :base-url])]
+        (try
+          (let [page (.send client (.build (request base "/claim-observer")) (HttpResponse$BodyHandlers/ofString))
+                worker (get system managed/handle-key)
+                cut (await-successor-cycle! worker)
+                retained (coverage/observe-local-processed-retained-replay-inputs! node)
+                after-cut (lifecycle/status worker)]
+            (is (= :idle (:status cut) (:status after-cut)))
+            (is (= (:cycles cut) (:cycles after-cut)))
+            (is (false? (:in-cycle? after-cut)))
+            (is (false? (:stop-requested? after-cut)))
+            (is (= 200 (.statusCode page)))
+            (is (.contains (.body page) "data-field=\"status\">claimed<"))
+            (is (.contains (.body page) "data-field=\"helper\">helper-1<"))
+            (is (.contains (.body page) "id=\"claim-recover\""))
+            (is (not (.contains (.body page) "id=\"claim-request\"")))
+            (is (= :observed (:status retained))
+                (pr-str (select-keys retained [:status :reason :message-id :field :decode-reason])))
+            (reset! submission-mode :reconcile)
+            (doseq [version ["2" "4"]]
+              (let [r (post! client base path (assoc wire :protocol-version version) "yes")]
+                (is (= 400 (.statusCode r)))
+                (is (= "Command request not admitted." (.body r)))
+                (is (= "no-store" (.orElse (.firstValue (.headers r) "cache-control") "")))
                 (is (= calls @invocations))
-                (is (= before (rows node)))
-                (check! node {:status (.statusCode r) :body (.body r)} retained)))
-            (finally (boot/stop! next))))))))
+                (is (= before (rows node)))))
+            (is (= 403 (.statusCode (post! client base path wire "no"))))
+            (let [r (post! client base path wire "yes")]
+              (is (= 200 (.statusCode r)))
+              (is (= calls @invocations))
+              (is (= before (rows node)))
+              (is (= retained (coverage/observe-local-processed-retained-replay-inputs! node)))
+              (check! node {:status (.statusCode r) :body (.body r)} retained)))
+          (finally (boot/stop! next)))))))

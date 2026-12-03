@@ -315,7 +315,8 @@
                               true)
         config (merge transport-options
                       {:pre-traffic-check! check-installation! :xtdb-config xtdb-config :source-id source-id
-                       :rules-context {} :live-options {} :worker-options worker-options :http-jdk {}
+                       :rules-context {} :live-options {} :worker-options worker-options
+                       :http-jdk {:port (get options :http-port 0)}
                        :mapped-writer-policy mapped-policy :assembled-publication publication})
         system (if private?
                  (host/install-private! assembly delegate config)
