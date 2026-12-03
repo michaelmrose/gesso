@@ -16,6 +16,7 @@
             [gesso.assurance.example.physical-single-node-http :as subject]
             [gesso.assurance.example.physical-single-node-proving :as physical]
             [gesso.model.tx :as tx]
+            [gesso.live.consistency.xtdb :as xtdb]
             [xtdb.api :as xt]))
 
 (def ^:private view "/__gesso_proving/slot")
@@ -113,7 +114,7 @@
    (fn [{:keys [handler system read! http-report]}]
      (is (identical? handler (:biff.ring/handler system)))
      (let [original-tx @#'tx/transact!
-           original-q @#'xt/q
+           original-q @#'xtdb/*q*
            committed? (atom false)
            tx-calls (atom 0)
            failed-reads (atom 0)
@@ -124,18 +125,18 @@
                        (let [outcome (apply original-tx args)]
                          (when (= :committed (:commit/status outcome))
                            (reset! committed? true))
-                         outcome))
-                     xt/q
-                     (fn [& args]
-                       ;; xt/q delegates two-argument calls to a three-arg
-                       ;; implementation. Only reject one top-level read
-                       ;; after the actual XTDB mutation returned committed.
-                       (when (and @committed? (= 2 (count args)))
-                         (swap! failed-reads inc)
-                         (throw (ex-info "Synthetic postcommit XTDB outage"
-                                         {:synthetic :postcommit-readback})))
-                       (apply original-q args))]
-                    (handler (request :post reserve)))]
+                         outcome))]
+                    ;; Inject at the adapter's provider seam, not the raw
+                    ;; xt/q Var captured when the adapter was loaded.
+                    (with-bindings
+                      {#'xtdb/*q*
+                       (fn [& args]
+                         (when (and @committed? (= 2 (count args)))
+                           (swap! failed-reads inc)
+                           (throw (ex-info "Synthetic postcommit XTDB outage"
+                                           {:synthetic :postcommit-readback})))
+                         (apply original-q args))}
+                      (handler (request :post reserve))))]
        (is @committed?)
        (is (= 1 @tx-calls) "Do not replay a protected submission")
        (is (= 1 @failed-reads) "Exactly one physical readback was attempted")
@@ -161,15 +162,15 @@
   ;; no definitive reported write result to preserve.
   (subject/with-http-proving-application!
    (fn [{:keys [handler read!]}]
-     (let [original-q @#'xt/q
+     (let [original-q @#'xtdb/*q*
            queries (atom 0)
-           observation (with-redefs
-                         [xt/q (fn [& args]
-                                 (when (= 2 (count args))
-                                   (swap! queries inc)
-                                   (throw (ex-info "Synthetic GET read outage"
-                                                   {:synthetic :get-read})))
-                                 (apply original-q args))]
+           observation (with-bindings
+                         {#'xtdb/*q* (fn [& args]
+                                      (when (= 2 (count args))
+                                        (swap! queries inc)
+                                        (throw (ex-info "Synthetic GET read outage"
+                                                        {:synthetic :get-read})))
+                                      (apply original-q args))}
                          (try
                            (handler (request :get view))
                            :unexpected-success
@@ -186,21 +187,21 @@
   ;; Reject any second query rather than trusting a nondeterministic race.
   (subject/with-http-proving-application!
    (fn [{:keys [handler read!]}]
-     (let [original-q @#'xt/q]
+     (let [original-q @#'xtdb/*q*]
        (doseq [[status revision]
                [["available" 0] ["reserved" 1] ["available" 2]]]
          (let [queries (atom 0)
-               result (with-redefs [xt/q (fn [& args]
-                                          ;; xt/q arity-2 delegates to arity-3.
-                                          ;; Count only the external arity-2
-                                          ;; query, not that internal call.
-                                          (when (= 2 (count args))
-                                            (let [count* (swap! queries inc)]
-                                              (when (> count* 1)
-                                                (throw (ex-info
-                                                        "Second physical read during HTTP render"
-                                                        {:read-count count*})))))
-                                          (apply original-q args))]
+               result (with-bindings
+                        {#'xtdb/*q* (fn [& args]
+                                     ;; Count provider calls from the adapter,
+                                     ;; not recursion inside the raw provider.
+                                     (when (= 2 (count args))
+                                       (let [count* (swap! queries inc)]
+                                         (when (> count* 1)
+                                           (throw (ex-info
+                                                   "Second physical read during HTTP render"
+                                                   {:read-count count*})))))
+                                     (apply original-q args))}
                         (handler (request :get view)))]
            (is (= 1 @queries)
                "The response must derive its status and revision from one read")

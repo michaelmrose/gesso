@@ -23043,3 +23043,30 @@ native or full-suite qualification. Matching source bytes are not loaded
 code correspondence. All 32 O+Q packets, five isolation premises and 39
 general CLM-R2 conditions remain open. Next: restore the exact dependency
 lanes and recheck the affected source-envelope and Claim regressions.
+
+
+* v3275 — restore Reservation readback fault injection
+
+The native Ygg run recorded ten HTTP and two Live publication assertion
+failures around readback outages and single-read observations. In v3260
+read-document! moved from xtdb.api/q to the owned consistency adapter;
+the adapter captures the provider function in its dynamic *q* Var.
+Redefining the raw provider Var no longer interrupts the selected read.
+Retarget all four affected tests to thread-local bindings of that exact
+provider seam, delegating ordinary reads to the original function. Keep
+the HTTP outcome, recovery, one-read and persisted-state assertions;
+require an observed failed read in the composed Live test as well. No
+production source, writer policy or acceptance requirement changes.
+
+Java 25.0.2: source-backed local diagnostic, 1 test / 16 assertions,
+zero failures/errors. It evaluates the original adapter capture and q
+forms, the actual Reservation read-document! form and all four revised
+probe bindings, with a synthetic provider and identity connectable
+checks. The old raw Var substitution is bypassed; the new bindings
+interrupt or count the reads and restore the original function. This
+is not an XTDB execution. Both full physical namespaces are blocked at
+loading com/biffweb/core by the supplied dependency archive. No fresh
+physical, browser, native or full-suite qualification. All 32 O+Q
+packets, five isolation premises and 39 general conditions remain open.
+Re-run these namespaces on the exact ordinary dependency lane before
+claiming the historical failures are restored.

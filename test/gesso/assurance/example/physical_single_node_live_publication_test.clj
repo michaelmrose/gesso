@@ -6,7 +6,7 @@
             [gesso.assurance.example.physical-single-node-live :as subject]
             [gesso.live.core :as live]
             [gesso.model.tx :as tx]
-            [xtdb.api :as xt]))
+            [gesso.live.consistency.xtdb :as xtdb]))
 
 (def ^:private reserve "/__gesso_proving/slot/reserve")
 (def ^:private release "/__gesso_proving/slot/release")
@@ -31,8 +31,9 @@
      (is (identical? handler (:biff.ring/handler system)))
      (is (not (identical? handler delegate-handler)))
      (let [real-tx @#'tx/transact!
-           real-q @#'xt/q
+           real-q @#'xtdb/*q*
            postcommit? (atom false)
+           failed-reads (atom 0)
            publication-attempts (atom 0)
            committed-transactions (atom 0)
            response (with-redefs
@@ -43,17 +44,19 @@
                             (swap! committed-transactions inc)
                             (reset! postcommit? true))
                           result))
-                      xt/q
-                      (fn [& args]
-                        (when (and @postcommit? (= 2 (count args)))
-                          (throw (ex-info "Physical read unavailable"
-                                          {:synthetic :postcommit})))
-                        (apply real-q args))
                       live/emit!
                       (fn [_ _]
                         (swap! publication-attempts inc)
                         {:status :emitted})]
-                     (handler (request reserve)))]
+                     (with-bindings
+                       {#'xtdb/*q*
+                        (fn [& args]
+                          (when (and @postcommit? (= 2 (count args)))
+                            (swap! failed-reads inc)
+                            (throw (ex-info "Physical read unavailable"
+                                            {:synthetic :postcommit})))
+                          (apply real-q args))}
+                       (handler (request reserve))))]
        (is (= 200 (:status response)))
        (is (= "unknown"
               (get-in response [:headers "x-gesso-proving-readback"])))
@@ -61,6 +64,7 @@
               (get-in response [:headers publication-header])))
        (is (= "true" (get-in response [:headers "HX-Refresh"]))
            "Successful advisory publication must not erase readback recovery")
+       (is (= 1 @failed-reads) "The actual postcommit provider read was interrupted")
        (is (= 1 @publication-attempts))
        (is (= 1 @committed-transactions))
        (is (= 1 (:revision (read!))))
