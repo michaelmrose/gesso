@@ -20,7 +20,13 @@
 (defn emit! [job-id reports]
   (when-let [context (current-context)]
     (when-let [row (observation context job-id reports)]
-      (binding [*print-length* nil *print-level* nil]
+      ;; Evidence markers are single-line EDN wire records, not diagnostics.
+      (binding [*print-length* nil
+                *print-level* nil
+                *print-readably* true
+                *print-dup* false
+                *print-meta* false
+                *print-namespace-maps* true]
         (println (str marker-prefix (pr-str row)))
         (flush)))))
 

@@ -23,14 +23,23 @@
      :binding (:binding context) :job-id job-id :control-id control-id
      :boundary boundary :outcome outcome :facts facts}))
 
+(defn current-context []
+  (some-> (System/getenv context-variable) edn/read-string))
+
 (defn emit!
   "Called at the actual observation site; ordinary tests emit nothing.
    Trusted test code supplies facts, the wrapper supplies run identity.
    The envelope is diagnostic, not authentication against malicious code."
   [job-id control-id boundary outcome facts]
-  (when-let [raw (System/getenv context-variable)]
-    (when-let [record (observation (edn/read-string raw) job-id control-id boundary outcome facts)]
-      (binding [*print-length* nil *print-level* nil]
+  (when-let [context (current-context)]
+    (when-let [record (observation context job-id control-id boundary outcome facts)]
+      ;; Evidence markers are single-line EDN wire records, not diagnostics.
+      (binding [*print-length* nil
+                *print-level* nil
+                *print-readably* true
+                *print-dup* false
+                *print-meta* false
+                *print-namespace-maps* true]
         (println (str marker-prefix (pr-str record)))))))
 
 (defn- contract [id]
