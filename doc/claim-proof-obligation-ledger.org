@@ -21961,3 +21961,40 @@ were not rerun. Candidate tree 21bfb44c4ab7cf0779b75d66a99fd7612e14dfd0
 before ledger addition. No P08/O/C discharge. 32 O+Q packets, five
 writer-isolation premises and 39 general CLM-R2 conditions remain open.
 Next: isolation through retirement at v3241.
+
+* v3241 — observe the final retired Claim effect and successor handoff
+
+Extend the existing installed Claim retirement experiment rather than add
+another lifecycle gate. Hold the committed HTTP response inside Ring and
+independently sample the processed retained transaction inputs. The last
+transaction must be committed and contain the command journal write.
+Require the same complete sample after the deliberate request-drain
+timeout and after releasing the response; retire the listener, Live,
+worker and submission registration using the original owner. Exercise
+both real execute and submit adapter entry points with that exact last
+transaction's operations against the old opaque handle and old physical
+node. Require handle revocation and retired-identity refusal, including
+refusal to downgrade the old node to a generic submission policy.
+
+Reopen the same store with a new owner and worker. Require the entire
+original replay-input prefix, exactly one lease/acknowledgment pair per
+pending intent, and independent retained history audit classification of
+every suffix transaction as committed infrastructure maintenance with a
+matched worker envelope. Repeat the retired submission attempts while the
+successor is live; require unchanged complete retained history and
+protected rows, no additional command invocation and unchanged old worker
+state. This observes a committed-but-unsettled response and pending outbox
+handoff, not a transaction paused before commitment or arbitrary in-flight
+worker interruption. Raw-provider bypasses and continuous isolation
+remain outside this bounded selected experiment.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath: selected test var
+source-owned-claim-retires-in-flight-response-and-hands-off-work in
+reference-mapped-host-claim-command-test passed 1 test / 200 assertions,
+zero failures/errors, exit 0. Actual HTTP and persistent XTDB, recorded
+browser artifact, no native confinement or strict browser qualification.
+No production code change; executable candidate tree
+ad5ddb4438194cf8c8c9d3b581f7ad876290fa6c before ledger addition.
+No full-suite, P08/O/C discharge. 32 O+Q packets, five writer-isolation
+premises and 39 general CLM-R2 conditions remain open.
+Next: recheck five premises on the live generation at v3242.

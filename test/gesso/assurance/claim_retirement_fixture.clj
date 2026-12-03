@@ -2,6 +2,8 @@
   "Physical response drainage and pending outbox handoff between Claim owners."
   (:require [clojure.test :refer [is]]
             [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.reference-source-coverage :as coverage]
+            [gesso.live.outbox.history-coverage :as audit]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.core :as live]
             [gesso.live.outbox.biff :as managed]
@@ -26,6 +28,14 @@
           (throw (ex-info "Replacement worker did not settle" {:snapshot s}))
           :else (do (Thread/sleep 20) (recur)))))))
 
+(defn- retired-writes-refused! [node adapter ops]
+  ;; Exercise both actual adapter entry points against the retired owner.
+  (doseq [submit! [xtdb/execute-tx! xtdb/submit-tx!]]
+    (is (= :invalid-adapter-connectable (reason #(submit! adapter ops))))
+    (is (= :owned-submission-retired (reason #(submit! node ops)))))
+  (is (= :owned-submission-retired
+         (reason #(xtdb/register-submission-policy! node (constantly true))))))
+
 (defn exercise!
   "Retire a host with a committed response held inside Ring. Observe the
    timeout fence, release the admitted response, then drain the actual
@@ -34,6 +44,7 @@
   (let [system (:system running)
         node (:xtdb/connectable system)
         token (xtdb/current-submission-policy-token node)
+        adapter (xtdb/adapter-connectable! node)
         worker (get system managed/handle-key)
         listener (get system host/listener-key)
         ring (:biff.ring/handler system)
@@ -48,7 +59,14 @@
             outbox (xtdb/q-from node "SELECT * FROM gesso_live_outbox")
             ids (set (map :xt/id outbox))
             calls @invocations
-            old-cycles (:cycles (lifecycle/status worker))]
+            old-cycles (:cycles (lifecycle/status worker))
+            cut (coverage/observe-local-processed-retained-replay-inputs! node)
+            last-effect (peek (:replay-inputs cut))
+            ops (:ops last-effect)]
+        (is (= :observed (:status cut)))
+        (is (seq ops))
+        (is (= true (:committed (first (xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id last-effect)])))))
+        (is (some (fn [[op table & _]] (and (= :put-docs op) (= :gesso_commands table))) ops))
         (is (seq ids))
         (is (every? #(= :pending (:gesso.live.outbox/status %)) outbox))
         (is (= 1 old-cycles))
@@ -64,11 +82,13 @@
         (is (= before (rows node protected)))
         (is (= (set outbox) (set (xtdb/q-from node "SELECT * FROM gesso_live_outbox"))))
         (is (= calls @invocations))
+        (is (= cut (coverage/observe-local-processed-retained-replay-inputs! node)))
         (deliver (:release response-gate) true)
         (let [response (.get pending 20 TimeUnit/SECONDS)]
           (is (= 200 (.statusCode response)))
           (check-response! node response))
         (is (= before (rows node protected)))
+        (is (= cut (coverage/observe-local-processed-retained-replay-inputs! node)))
         (boot/stop! running)
         (let [retired (lifecycle/status worker)]
           (is (= :stopped (:status retired)))
@@ -76,6 +96,7 @@
           (is ((:drained? listener)))
           (is (live/closed? (:gesso.live/system system)))
           (is (nil? (xtdb/current-submission-policy-token node)))
+          (retired-writes-refused! node adapter ops)
           (is (= :retired-lifecycle (reason #(lifecycle/restart-after-acquisition! worker {:worker-id "forbidden-old-successor"}))))
           (let [replacement (boot/start! (assoc-in options [:worker-options :worker-id] "retirement-successor"))
                 next-system (:system replacement)
@@ -86,7 +107,27 @@
               (is (some? (xtdb/current-submission-policy-token next-node)))
               (is (not (identical? token (xtdb/current-submission-policy-token next-node))))
               (let [done (wait-for-cycle! next-worker)
-                    terminal (xtdb/q-from next-node "SELECT * FROM gesso_live_outbox")]
+                    terminal (xtdb/q-from next-node "SELECT * FROM gesso_live_outbox")
+                    after (coverage/observe-local-processed-retained-replay-inputs! next-node)
+                    old (:replay-inputs cut)
+                    full (:replay-inputs after)
+                    suffix (vec (drop (count old) full))
+                    checked (audit/audit! next-node (:admission options) 128)
+                    maintenance (filterv #(contains? (set (map :tx-id suffix)) (:tx-id %)) (:steps checked))]
+                (is (= :observed (:status after)))
+                (is (= old (vec (take (count old) full))))
+                (is (= last-effect (last (take (count old) full))))
+                (is (= (* 2 (count ids)) (count suffix) (count maintenance)))
+                (is (= :observed-interval-checked (:status checked)))
+                (is (= (mapv :tx-id suffix) (mapv :tx-id maintenance)))
+                (is (every? #(and (= :verified-infrastructure-transition (:classification %))
+                                  (= :matched (:worker-envelope %)) (true? (:committed? %))) maintenance))
+                (is (= (vec (mapcat (constantly [:lease-acquisition :dispatch-acknowledgment]) ids))
+                       (mapv :maintenance maintenance)))
+                (is (= ids (set (map :intent-id maintenance))))
+                (is (every? #(apply = (map :intent-id %)) (partition 2 maintenance)))
+                (retired-writes-refused! node adapter ops)
+                (is (= after (coverage/observe-local-processed-retained-replay-inputs! next-node)))
                 (is (= (count ids) (:total-dispatch-accepted done)))
                 (is (= ids (set (map :xt/id terminal))))
                 (is (every? #(= :dispatch-accepted (:gesso.live.outbox/status %)) terminal))
