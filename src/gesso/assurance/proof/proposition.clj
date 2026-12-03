@@ -76,6 +76,17 @@
   (when (and (instance? clojure.lang.IObj x) (some? (meta x)))
     (fail! :metadata-not-allowed at {})))
 
+(defn- require-original-rule! [declaration types normalized at]
+  ;; Preserve original ordered atom sites and nominal reader declarations
+  ;; before adopting the normalized semantic description.
+  (let [observed (select-keys (:semantics normalized) [:readers :expression])]
+    (when-not (and (= declaration observed)
+                   (try (rule/check-rule! observed) true
+                        (catch clojure.lang.ExceptionInfo _ false)))
+      (fail! :rule-source-mismatch at {}))
+    (rule-normalize/require-original-reader-types!
+     types (get-in normalized [:semantics :reader-types]) at)))
+
 (defn- validate-variables!
   [variables]
   (when-not (plain-map? variables)
@@ -92,7 +103,8 @@
                  (fail! :invalid-variable-id [:variables id] {}))
                (let [probe {:readers #{id}
                             :expression [:present [:read id]]}
-                     checked (rule-normalize/normalize-rule! probe {id descriptor})]
+                     checked (rule-normalize/normalize-rule! probe {id descriptor})
+                     _ (require-original-rule! probe {id descriptor} checked [:variables id])]
                  [id (get-in checked [:semantics :reader-types id])])))
         variables))
 
@@ -153,8 +165,9 @@
                 (when (seq unbound)
                   (fail! :unbound-variable at {:unbound unbound}))
                 (swap! used set/union readers)
-                (let [normalized (rule-normalize/normalize-rule!
-                                  declaration (select-keys types readers))]
+                (let [reader-types (select-keys types readers)
+                      normalized (rule-normalize/normalize-rule! declaration reader-types)]
+                  (require-original-rule! declaration reader-types normalized at)
                   [:atom (:semantics normalized)])))
       :not (do
              (when-not (= 1 arity)

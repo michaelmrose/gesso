@@ -23865,3 +23865,37 @@ routes, generic low-level admission or actual installed dispatch. Native,
 browser, physical and full-suite qualification were not rerun. All eight
 source duties, 32 O+Q packets, five writer premises and 39 general CLM-R2
 conditions remain open. Next complete original rule-use-site coverage.
+
+* v3329 — retain original proposition atom and reader use sites
+
+Review the original-use-site consumers: initial and invariant predicates
+and replacement targets in obligation derivation, exact frame partitions
+in construction/transition, original selected rule requirements and opaque
+input/output contract observations. The direct proposition description
+checked the original reader union but adopted normalized atom semantics
+and variable probes without requiring original source retention. Inject
+omitted presence, reversed presence/read order, a constant replacement,
+an omitted reader identity and changed optionality at the variable probe
+and atom boundaries. Against v3328 the proposition namespace recorded
+23 tests / 701 assertions, 16 failures, zero errors, exit 16.
+
+Require the original ordered expression and reader identities, recheck
+observed syntax and reuse the original nominal reader-type comparison at
+both proposition use sites. Preserve default-false flags and mathematical
+integer normalization. The positive guarded optional atom retains its
+original description and remains unadmitted. No new rule vocabulary or
+proof authority. The later kernel audit remains independently required.
+
+Java 25.0.2 ordinary dev-test lane: proposition, typed proposition bridge,
+obligation, transition, initial constructor, opaque contract and proof,
+rule use sites and original selected rule requirements passed 264 tests /
+7901 assertions. Kernel and typed atom normalization/evaluator mutation
+and propositional normalization audit passed 69 tests / 1786 assertions.
+Both runs exited 0 with zero failures or errors. These are deliberate
+intermediate normalizer report faults, not spontaneous normalization or
+unsound admitted proof witnesses. Selected consumer coverage is stronger;
+exhaustive supported source census and physical correspondence are not
+established. Portable, native, browser and full-suite qualification were
+not rerun. All eight source duties, 32 O+Q packets, five writer premises
+and 39 general CLM-R2 conditions remain open. Next review required role
+knowledge and recovery inputs at original preflight.

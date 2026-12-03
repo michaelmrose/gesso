@@ -3,7 +3,8 @@
    proposition descriptions. Syntax, typing, and structural identities never
    amount to proof, assumption discharge, or authoritative runtime admission."
   (:require [clojure.test :refer [deftest is testing]]
-            [gesso.assurance.proof.proposition :as proposition]))
+            [gesso.assurance.proof.proposition :as proposition]
+            [gesso.assurance.rule-normalize :as normalize]))
 
 (def ^:private subject
   {:kind :operation
@@ -331,3 +332,36 @@
                                        int-type])) (range 257))]
     (direct-rejects! {:subject subject :variables variables
                       :proposition [:true]} :variable-limit)))
+
+(deftest original-atom-and-variable-use-sites-survive-normalization
+  (let [optional-type {:type :integer :optional? true}
+        present [:present [:read score]]
+        comparison [:> [:read score] [:literal 7]]
+        guard {:readers #{score} :expression [:and present comparison]}
+        source (assoc base :variables {score optional-type}
+                           :proposition [:atom guard])
+        original normalize/normalize-rule!
+        expected (check! source)]
+    (is (= (:expression guard) (get-in expected [:semantics :proposition 1 :expression])))
+    (is (= true (get-in expected [:semantics :variable-types score :optional?])))
+    (doseq [alter [#(assoc-in % [:semantics :expression] comparison)
+                   #(assoc-in % [:semantics :expression] [:and comparison present])
+                   #(assoc-in % [:semantics :expression] [:literal true])
+                   #(assoc-in % [:semantics :readers] #{})]]
+      (with-redefs [normalize/normalize-rule!
+                    (fn [rule types]
+                      (cond-> (original rule types) (= rule guard) alter))]
+        (let [error (error-data #(check! source))]
+          (is (= :gesso.assurance.proof.proposition/invalid-proposition (:error/type error)))
+          (is (= :rule-source-mismatch (:reason error)))
+          (is (= [:proposition] (:at error))))))
+    (doseq [[target at] [[{:readers #{score} :expression present} [:variables score]]
+                         [guard [:proposition]]]]
+      (with-redefs [normalize/normalize-rule!
+                    (fn [rule types]
+                      (cond-> (original rule types)
+                        (= rule target) (assoc-in [:semantics :reader-types score :optional?] false)))]
+        (let [error (error-data #(check! source))]
+          (is (= ::normalize/reader-type-source-mismatch (:error/type error)))
+          (is (= at (:at error))))))
+    (is (= expected (check! source)))))
