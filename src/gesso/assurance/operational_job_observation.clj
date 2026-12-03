@@ -1,6 +1,7 @@
 (ns gesso.assurance.operational-job-observation
   "Run-bound supplemental diagnostics; trusted observer, not authentication."
   (:require [clojure.edn :as edn]
+            [gesso.assurance.wire-edn :as wire]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-build-inputs :as inputs]))
@@ -21,12 +22,7 @@
   (when-let [context (current-context)]
     (when-let [row (observation context job-id reports)]
       ;; Evidence markers are single-line EDN wire records, not diagnostics.
-      (binding [*print-length* nil
-                *print-level* nil
-                *print-readably* true
-                *print-dup* false
-                *print-meta* false
-                *print-namespace-maps* true]
+      (wire/with-print-settings
         (println (str marker-prefix (pr-str row)))
         (flush)))))
 

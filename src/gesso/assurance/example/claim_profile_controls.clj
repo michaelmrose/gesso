@@ -2,6 +2,7 @@
   "Evaluate explicit source-bound observations, never infer a control from
    process success. Only implemented observation contracts can match."
   (:require [clojure.edn :as edn]
+            [gesso.assurance.wire-edn :as wire]
             [gesso.assurance.example.claim-model :as claim]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.claim-physical-observation :as physical]
@@ -34,12 +35,7 @@
   (when-let [context (current-context)]
     (when-let [record (observation context job-id control-id boundary outcome facts)]
       ;; Evidence markers are single-line EDN wire records, not diagnostics.
-      (binding [*print-length* nil
-                *print-level* nil
-                *print-readably* true
-                *print-dup* false
-                *print-meta* false
-                *print-namespace-maps* true]
+      (wire/with-print-settings
         (println (str marker-prefix (pr-str record)))))))
 
 (defn- contract [id]

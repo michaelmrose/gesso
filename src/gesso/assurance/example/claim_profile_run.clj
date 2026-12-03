@@ -2,6 +2,7 @@
   "Correlate a selected Claim run with Shard subprocess results. Execution
    evidence is descriptive, not a qualified control or an admission token."
   (:require [clojure.edn :as edn]
+            [gesso.assurance.wire-edn :as wire]
             [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.set :as set]
@@ -141,16 +142,6 @@
 (defn- request-for [run job-id]
   {:request (get-in run [:plan :request]) :binding (:binding run) :job-id job-id})
 
-(defn- wire-edn [value]
-  ;; Execution requests and observations are wire data, not diagnostic output.
-  (binding [*print-length* nil
-            *print-level* nil
-            *print-readably* true
-            *print-dup* false
-            *print-meta* false
-            *print-namespace-maps* true]
-    (pr-str value)))
-
 (defn shard-config! [run root]
   (require-run! run)
   (update (selection/shard-config! (:plan run) root) :jobs
@@ -159,7 +150,7 @@
                     (let [id (get-in job [:unit :profile-job-id])]
                       (-> job
                           (assoc :command ["clojure" "-M" "-m" "gesso.assurance.example.claim-profile-run"
-                                           "job" (wire-edn (request-for run id))])
+                                           "job" (wire/encode (request-for run id))])
                           ;; Preserve Shard's short tmpdir treatment for browser jobs.
                           (cond-> (= :chromium (:gate job)) (assoc :gate :browser:integration))
                           (assoc-in [:unit :run-fingerprint] (get-in run [:binding :run-fingerprint]))))) jobs))))
@@ -206,7 +197,7 @@
           builder (doto (ProcessBuilder. ^java.util.List command)
                     (.directory (io/file root)) (.inheritIO))
           _ (.put (.environment builder) controls/context-variable
-                  (wire-edn {:binding binding :job-id job-id}))
+                  (wire/encode {:binding binding :job-id job-id}))
           exit (.waitFor (.start builder))]
       (verify-observation! binding root)
       {:format :gesso.assurance/job-exit :version 1 :binding binding
@@ -252,12 +243,7 @@
 (defn- inventory-sha256 [inventory]
   ;; Shard canonical EDN wire digest (one trailing newline). Diagnostic
   ;; print bindings must not alter either key ordering or wire identity.
-  (binding [*print-length* nil
-            *print-level* nil
-            *print-readably* true
-            *print-dup* false
-            *print-meta* false
-            *print-namespace-maps* true]
+  (wire/with-print-settings
     (letfn [(stable [v]
               (cond
                 (map? v) (into (sorted-map-by #(compare (pr-str %1) (pr-str %2)))
@@ -722,7 +708,7 @@
       (try
         (process! root ["bb" "script/gesso_test.clj" "preflight"])
         (verify-checkouts!)
-        (spit (.toFile tmp) (wire-edn config))
+        (spit (.toFile tmp) (wire/encode config))
         (process! root ["shard" "enumerate" (str tmp) run-dir])
         (verify-checkouts!)
         (doseq [lane (sort (keys (:runtimes config)))]
@@ -734,12 +720,7 @@
 (defn -main [& [mode arg extra fourth & trailing]]
   (when (or (seq trailing) (and fourth (not (#{"dispatch" "dispatch-narrow"} mode)))) (reject! :usage))
   (let [root (.getCanonicalPath (io/file "."))]
-    (binding [*print-length* nil
-              *print-level* nil
-              *print-readably* true
-              *print-dup* false
-              *print-meta* false
-              *print-namespace-maps* true]
+    (wire/with-print-settings
       (case mode
         "bind" (do (when (or (nil? arg) extra) (reject! :usage))
                    (prn (bind-checkout! (read-file! arg) (str (UUID/randomUUID)) root)))
