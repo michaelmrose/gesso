@@ -14,3 +14,10 @@
             installed/*owned-reopen?* true
             installed/*selected-manifest?* true]
     (custody-fixture/exercise! installed/exercise-installed!)))
+
+(deftest pending-reservation-publication-survives-owner-replacement
+  (binding [installed/*owned-policy?* true
+            installed/*owned-reopen?* true
+            installed/*selected-manifest?* true
+            installed/*pending-reopen?* true]
+    (installed/exercise-installed!)))

@@ -6,7 +6,9 @@
             [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.read-frontier :as frontier]
-            [gesso.live.outbox.maintenance-policy :as maintenance])
+            [gesso.live.outbox.maintenance-policy :as maintenance]
+            [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.application-preflight.fixture :as fixture])
   (:import [java.time Instant]))
 
 (defn check-census! [system assembly delegate current?]
@@ -108,3 +110,50 @@
       (is (nil? (maintenance/historical-worker-envelope "foreign-source" system-time before after)))))
   nil)
 
+
+(defn capture-pending! [node worker sample-fn post!]
+  (is (= :drained (:outcome (lifecycle/stop! worker 10000))))
+  (let [before (xtdb/q node "SELECT * FROM gesso_live_outbox")
+        capture (xtdb/capture-policy-outcomes! node 4 post!)
+        calls (:calls capture)
+        rows (xtdb/q node "SELECT * FROM gesso_live_outbox")
+        pending (filterv #(= :pending (:gesso.live.outbox/status %)) rows)]
+    (when (= :threw (:outcome capture)) (throw (:error capture)))
+    (is (= :matched-local-policy-outcome-window (:policy-window capture)))
+    (is (xtdb/policy-capture-origin-matches? capture node))
+    (is (= 1 (count calls) (count pending)))
+    (is (= 2 (count before)))
+    (is (every? #(= :dispatch-accepted (:gesso.live.outbox/status %)) before))
+    (is (= (set before) (set (remove #(= :pending (:gesso.live.outbox/status %)) rows))))
+    (check-domain-call! node (sample-fn) (first calls))
+    (is (= [(first pending)] (:intents (sample-fn))))
+    {:capture capture :intent (first pending) :terminal (set before)}))
+
+(defn recover-pending! [old-node old-worker node pending activate-and-drain!]
+  (let [{:keys [capture intent terminal]} pending
+        id (:xt/id intent)
+        recovered (xtdb/capture-policy-outcomes! node 4 activate-and-drain!)
+        calls (:calls recovered)
+        rows (xtdb/q node "SELECT * FROM gesso_live_outbox")
+        after (first (filter #(= id (:xt/id %)) rows))]
+    (when (= :threw (:outcome recovered)) (throw (:error recovered)))
+    (is (= :matched-local-policy-outcome-window (:policy-window recovered)))
+    (is (xtdb/policy-capture-origin-matches? capture old-node))
+    (is (not (xtdb/policy-capture-origin-matches? capture node)))
+    (is (xtdb/policy-capture-origin-matches? recovered node))
+    (is (not (xtdb/policy-capture-origin-matches? recovered old-node)))
+    (is (= :retired-lifecycle
+           (:reason (fixture/error-data #(lifecycle/restart-after-acquisition!
+                                         old-worker {:worker-id "retired-restart" :poll-ms 20})))))
+    (is (= 2 (count calls)))
+    (is (= [:leased :dispatch-accepted] (mapv #(get-in % [:admission :status]) calls)))
+    (is (= [id id] (mapv #(get-in % [:admission :intent-id]) calls)))
+    (check-retained-maintenance! node calls)
+    (is (= 3 (count rows)))
+    (is (= terminal (set (remove #(= id (:xt/id %)) rows))))
+    (is (= :dispatch-accepted (:gesso.live.outbox/status after)))
+    (is (= (dissoc intent :gesso.live.outbox/status)
+           (dissoc after :gesso.live.outbox/status :gesso.live.outbox/lease-id
+                   :gesso.live.outbox/lease-owner :gesso.live.outbox/lease-until
+                   :gesso.live.outbox/dispatch-receipt-id :gesso.live.outbox/dispatch-adapter)))
+    (set rows)))

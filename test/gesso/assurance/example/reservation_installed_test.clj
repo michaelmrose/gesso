@@ -159,6 +159,7 @@
 
 (def ^:dynamic *owned-policy?* false)
 (def ^:dynamic *owned-reopen?* false)
+(def ^:dynamic *pending-reopen?* false)
 (def ^:dynamic *selected-manifest?* false)
 (def ^:dynamic *acceptance-observations* nil)
 
@@ -230,7 +231,7 @@
                        "SELECT *, _valid_from, _valid_to, _system_from, _system_to FROM gesso_live_outbox FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"))})
 
 (defn- exercise-owned-reopen!
-  [predecessor assembly delegate config expected-effects slot retained captures seed-capture samples predecessor-premise writer original command!]
+  [predecessor assembly delegate config expected-effects slot retained captures seed-capture samples predecessor-premise writer original command! pending]
   (let [old-node (:xtdb/connectable predecessor)
         old-token (::host/owned-policy-token predecessor)
         check (fn check! [system]
@@ -350,14 +351,22 @@
                                           [:status :initialization :continuous-isolation :authority])
                              :native-observations :substituted)))
                   ;; Explicit diagnostic activation, not a release decision.
-                  (host/activate-private-for-probe! successor #(check successor))))
-            _ (await-dispatch! worker 0)
-            _ (is (= retained (reservation-cut ctx slot)))
+                  (when-not pending (host/activate-private-for-probe! successor #(check successor)))))
+            recovered (when pending
+                        (ingress-fixture/recover-pending! old-node (get predecessor managed/handle-key) node pending
+                          #(do (host/activate-private-for-probe! successor (fn [] (check successor)))
+                               (await-dispatch! worker 1))))
+            _ (await-dispatch! worker (if pending 1 0))
+            _ (if pending
+                (is (= (select-keys retained [:row :domain :manifests])
+                       (select-keys (reservation-cut ctx slot) [:row :domain :manifests])))
+                (is (= retained (reservation-cut ctx slot))))
             _ (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! old-node [])))))
             before (read-slot! ctx slot)
-            command (command! :slot/reserve "after-reopen" (:basis before))
+            op (if pending :slot/release :slot/reserve)
+            command (command! op "after-reopen" (:basis before))
             base (:base-url (get successor host/listener-key))
-            request (-> (HttpRequest/newBuilder (URI/create (str base (get-in original [:routes :slot/reserve :path]))))
+            request (-> (HttpRequest/newBuilder (URI/create (str base (get-in original [:routes op :path]))))
                         (.timeout (Duration/ofSeconds 15))
                         (.header "cookie" (:cookie writer))
                         (.header "x-gesso-proving-csrf" (:csrf-token writer))
@@ -366,17 +375,17 @@
                                 (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))
                         (.build))
             fresh (atom [])
-            response (observe-owned-operation! successor 1 fresh samples
+            response (observe-owned-operation! successor (if pending 2 1) fresh samples
                         #(.send (HttpClient/newHttpClient) request (HttpResponse$BodyHandlers/ofString)))
             after (read-slot! ctx slot)
             rows (xtdb/q node "SELECT * FROM gesso_live_outbox")]
         (is (= 200 (.statusCode response)))
         (is (= :confirmed (:resolution (settlement-of response))))
-        (is (= :reserved (get-in after [:state :slot/status])))
+        (is (= (if pending :available :reserved) (get-in after [:state :slot/status])))
         (is (= (inc (get-in retained [:row :revision])) (get-in after [:row :revision])))
-        (is (= 3 (count rows)))
+        (is (= (if pending 4 3) (count rows)))
         (is (every? #(= :dispatch-accepted (:gesso.live.outbox/status %)) rows))
-        (is (every? #(= 1 (get (frequencies rows) %)) (keys (:intents retained))))
+        (is (every? #(= 1 (get (frequencies rows) %)) (or recovered (keys (:intents retained)))))
         (is (xtdb/policy-capture-origin-matches? (first @fresh) node))
         (is (not (xtdb/policy-capture-origin-matches? (first @fresh) old-node)))
         (doseq [capture captures]
@@ -624,7 +633,7 @@
                                  :else config)
               _ (when custody-fixture/*selected?*
                   (custody-fixture/check-acquisition! assembly delegate installed-config))
-              captures (atom []) retained-cut (atom nil) predecessor-premise (atom nil)
+              captures (atom []) retained-cut (atom nil) predecessor-premise (atom nil) pending (atom nil)
               system (host/start! assembly delegate installed-config)
               base (:base-url (get system host/listener-key))
               client (HttpClient/newHttpClient)
@@ -1102,6 +1111,14 @@
                   (is (not (original-lifecycle-matches? {:writer extra :acquisition @acquisition-report})))
                   (record-observation! [:unmediated-controls :outside-unmatched-rows] (:unmatched-version-rows extra))
                   (is (= :not-established (:complete-writer-coverage extra)))))))))))
+            (when *pending-reopen?*
+              (let [before (read-slot! ctx slot)
+                    command (command! :slot/reserve "pending-before-reopen" (:basis before))
+                    observed (ingress-fixture/capture-pending! (:xtdb/connectable system)
+                               (get system managed/handle-key) #(peek @samples) #(post! writer :slot/reserve command))]
+                (is (= 200 (.statusCode (get-in observed [:capture :result]))))
+                (is (= :confirmed (:resolution (settlement-of (get-in observed [:capture :result])))))
+                (reset! pending observed)))
             (when *owned-reopen?*
               (reset! retained-cut (reservation-cut ctx slot)))
             (finally (host/stop! system)))
@@ -1120,7 +1137,7 @@
                    (:reason (fixture/error-data #(boundary/match-current-release-premises! system assembly delegate slot @predecessor-premise))))))
           (when *owned-reopen?*
             (exercise-owned-reopen! system assembly delegate installed-config expected-effects
-                                    slot @retained-cut @captures @seed-capture samples @predecessor-premise writer original command!))
+                                    slot @retained-cut @captures @seed-capture samples @predecessor-premise writer original command! @pending))
           (is (= @calls (mapv #(get-in % [:origin :operation]) @command-origins)))
           (is (= (count @calls) (count @principal-resolutions)))
           (is (every? #(= "actor/writer" (identity/raw-value %)) @principal-resolutions))

@@ -23717,3 +23717,32 @@ provider encoding equivalence, arbitrary JVM behavior or writer exclusion.
 Actual browser and native release qualification were not rerun. All 32
 O+Q packets, five writer premises and 39 general CLM-R2 conditions remain
 open. Next qualify retained Reservation restart and worker maintenance.
+
+* v3324 — recover a retained pending Reservation intent
+
+The existing selected reopen scenarios drain both original operations
+before retirement. Add a separate physical restart variant: after the
+original Reserve and Release reach terminal acknowledgment, drain the
+predecessor worker without closing its HTTP host. Submit a fresh Reserve
+through actual HTTP, capture its sole committed adapter call and match
+the retained envelope and new pending intent. Retire the host and
+reopen the same original store without reseeding. The private successor
+preserves the complete cut while its worker and public admission are
+closed. After explicit diagnostic activation observe exactly two worker
+submissions, lease and acknowledgment of that same pending intent,
+with matching retained envelopes and unchanged domain/manifest history.
+Both earlier terminal rows remain unchanged, predecessor capture cannot
+be adopted as successor evidence, and retired worker restart and adapter
+submission are refused. A fresh Release then succeeds under the new
+owner, leaving four acknowledged intents. Keep the original two restart
+variants and the existing acceptance-job observation contract unchanged.
+
+Java 25.0.2 ordinary dev-test lane: reservation-owned-restart-test,
+3 tests / 2000 assertions, zero failures or errors, exit 0. No production
+code change was necessary. This is a deliberately drained predecessor,
+not arbitrary process crash, expired lease reclamation, exactly-once
+external delivery or complete writer exclusion. Browser and native
+qualification and the full suite were not rerun; custody native
+observations remain substituted. All 32 O+Q packets, five writer
+premises and 39 general CLM-R2 conditions remain open. Next audit
+public construction omission against the original source floor.
