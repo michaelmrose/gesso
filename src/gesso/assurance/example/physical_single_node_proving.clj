@@ -387,6 +387,19 @@
       (reject! :reservation-writer-generation-changed))
     expected))
 
+(defn- same-submission-value?
+  "Compare the selected prepared footprint without Clojure's numeric or
+   sequential representation coercions. Container implementation identity
+   is immaterial; selected document keys are keywords. This is a local
+   structural check, not provider encoding or malicious JVM exclusion."
+  [expected offered]
+  (cond
+    (vector? expected) (and (vector? offered) (= (count expected) (count offered))
+                            (every? true? (map same-submission-value? expected offered)))
+    (map? expected) (and (map? offered) (= (set (keys expected)) (set (keys offered)))
+                         (every? (fn [[k v]] (same-submission-value? v (get offered k))) expected))
+    :else (and (= (class expected) (class offered)) (= expected offered))))
+
 (defn- with-expected-submission! [ctx slot-id ops execute!]
   (when (.get submission-scope)
     (reject! :nested-reservation-submission))
@@ -422,7 +435,7 @@
               (when (and (= :execute-tx api) (empty? tx-options) (vector? tx-ops)
                          (some? token) (= :open (:phase (xtdb/owned-submission-policy-state node token))))
                 (if-let [{:keys [connectable read-node generation ops consumed?] :as scope} (.get submission-scope)]
-                  (and (= slot-id (:slot-id scope)) (= ops tx-ops)
+                  (and (= slot-id (:slot-id scope)) (same-submission-value? ops tx-ops)
                        (xtdb/same-connectable? node connectable)
                        (identical? generation token)
                        (some? read-node) (xtdb/same-connectable? node read-node)

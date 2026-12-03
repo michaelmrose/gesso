@@ -9,7 +9,8 @@
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.publication-manifest :as manifest]
-            [xtdb.node :as xtn]))
+            [xtdb.node :as xtn])
+  (:import [java.time Instant]))
 
 (defn- refusal [f]
   (try (f) :unexpected-success
@@ -41,6 +42,11 @@
 (defn- intents [node]
   (xtdb/q node ["SELECT * FROM gesso_live_outbox"]))
 
+(defn- retained-cut [node]
+  (mapv #(set (xtdb/q node %))
+        ["SELECT *, _valid_from, _valid_to, _system_from, _system_to FROM gesso_v1494_reservation_slots FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"
+         "SELECT *, _valid_from, _valid_to, _system_from, _system_to FROM gesso_live_outbox FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"]))
+
 (deftest selected-reservation-footprint-refuses-altered-submission
   (let [node (xtn/start-node {})
         slot "selected-slot"
@@ -71,14 +77,21 @@
         (is (nil? (row node "extra-slot")))
         (is (nil? (row node "foreign-slot"))))
       (testing "Exact domain, guard, outbox and options at the actual adapter boundary"
-        (let [before (row node slot)]
+        (let [before (row node slot) cut (retained-cut node)]
           (doseq [alter [(fn [ops opts] [(conj ops extra) opts])
                          (fn [ops opts] [(subvec ops 1) opts])
                          (fn [ops opts] [(pop ops) opts])
+                         (fn [ops opts] [(conj ops [:put-docs :foreign_table {:xt/id "foreign"}]) opts])
+                         (fn [ops opts] [(assoc-in ops [(- (count ops) 2) 1]
+                                                   {:into physical/table :valid-from (Instant/parse "2000-01-01T00:00:00Z")}) opts])
+                         (fn [ops opts] [(update ops (dec (count ops)) conj
+                                                (assoc (get-in ops [(dec (count ops)) 2]) :xt/id (random-uuid))) opts])
                          (fn [ops opts] [(assoc-in ops [(dec (count ops)) 2 :gesso.live.outbox/subject-id] "foreign-slot") opts])
                          (fn [ops _] [ops {:metadata {:outside true}}])]]
             (refused-before-api! node #(with-altered-submission! alter reserve)))
           (is (= before (row node slot)))
+          (is (= cut (retained-cut node)))
+          (is (empty? (xtdb/q node "SELECT * FROM foreign_table")))
           (is (nil? (row node "extra-slot")))
           (is (empty? (intents node))))
         ;; A conveyed binding is not authority on another thread.
@@ -117,6 +130,52 @@
         (.close node)
         ((:release! owner))))
     (is (= :owned-submission-retired (refusal #(xtdb/execute-tx! node [extra]))))))
+
+(deftest selected-reservation-refuses-equal-but-differently-typed-footprint
+  (let [node (xtn/start-node {})
+        slot "typed-footprint"
+        owner (xtdb/register-owned-submission-policy! node (physical/selected-submission-policy! node slot))
+        ctx {:biff.xtdb/node node :xtdb/connectable (xtdb/adapter-connectable! node)}
+        execute xtdb/execute-tx-from!
+        seed #(physical/initialize-slot! ctx slot)]
+    (try
+      (let [before (frontier node)
+            observed (xtdb/capture-tx-api-calls!
+                      #(with-redefs [xtdb/execute-tx-from!
+                                     (fn [context ops & [opts]]
+                                       (let [original (get-in ops [1 2 :revision])
+                                             changed (assoc-in ops [1 2 :revision] (int original))]
+                                         (is (= ops changed))
+                                         (is (not= (class original) (class (get-in changed [1 2 :revision]))))
+                                         (execute context changed opts)))]
+                         (seed)))]
+        (is (= :threw (:outcome observed)))
+        (is (= :submission-policy-refused (:reason (ex-data (:error observed)))))
+        (is (= [] (:events observed)))
+        (is (= before (frontier node)))
+        (is (nil? (row node slot)))
+        (is (= [#{} #{}] (retained-cut node))))
+      (is (= :committed (:commit/status (seed))))
+      (let [cut (retained-cut node)
+            reserve #(physical/execute-slot! ctx slot :slot/reserve :durable-outbox)]
+        (doseq [alter [(fn [ops] (update-in ops [(- (count ops) 2) 2 :revision] int))
+                       (fn [ops] (update ops 0 #(apply list %)))]]
+          (refused-before-api! node
+            #(with-redefs [xtdb/execute-tx-from!
+                           (fn [context ops & [opts]]
+                             (let [changed (alter ops)]
+                               (is (= ops changed))
+                               (is (not (identical? ops changed)))
+                               (execute context changed opts)))]
+               (reserve))))
+        (is (= cut (retained-cut node)))
+        (is (= :committed (:commit/status (reserve))))
+        (is (= ["reserved" 1 1] ((juxt :status :claims :revision) (row node slot))))
+        (is (= 1 (count (intents node)))))
+      (finally
+        (is (= {:phase :fenced :in-flight 0} ((:fence-and-await! owner) 5000)))
+        (.close node)
+        ((:release! owner))))))
 
 (deftest selected-manifest-refuses-inexact-establishment
   (let [node (xtn/start-node {})
