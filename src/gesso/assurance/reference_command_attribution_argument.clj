@@ -10,7 +10,7 @@
 (def profile :conditional-selected-command-attribution-v1)
 (def ^:private reviewed-sources
   {"gesso/live/optimistic/server.clj" "7e9c7f00bb29e3b89d11bdad16d31fd760af84029181d2eb5a07d2ce391b740c"
-   "gesso/live/outbox/http_operation.clj" "526a5e1530ce5f2510dcb8f56ed3e6580b3a28dac03a80fe93d3c4cbec776cfe"
+   "gesso/live/outbox/http_operation.clj" "5618faaa1248bdac5d49e492b766d867acff7b2f58aa2022f319d9afce7591ed"
    "gesso/live/outbox/http_route.clj" "11bd506ff7a689719cbe96f43dd319f92d88f6ba4071eb497be3ce3d091ead79"
    "gesso/live/optimistic/resolved_operation.clj" "8c3b91722c8131798b5bbe40aa4f1f3e042acf691df26e207ef87b8bceafe01b"
    "gesso/live/outbox/model_publication.clj" "586cc05b83d0b9b4f9458de5bbab3aadc61e98c6bc1284fff9d67c6807bb49ee"

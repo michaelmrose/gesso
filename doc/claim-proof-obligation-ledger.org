@@ -23515,3 +23515,25 @@ not establish callback semantics, trusted issuer, physical adoption or
 writer exclusion. No physical, browser or native release rerun.
 All 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
 remain open; the native qualification prerequisite retains priority.
+
+* v3317 — bind the original Reservation acquisition vocabulary
+
+Require the original fragment and stream routes, scope topic, identity
+field and label, unconditional publication graph, target-id function
+and outerHTML replacement at preparation. Preserve the v3316 private
+scope and supplied callback checks. Nine independently valid altered
+assemblies previously passed; reject them without invoking deployment
+callbacks. This is source correspondence, not installed delivery.
+
+Review the v3316 and current Reservation preparation changes and the
+v3308 recovery-header refusal and boundary inventory change. Refresh
+both affected reviewed-source pins; neither change establishes writer
+exclusion or command authentication. Preserve the existing pin gates.
+Java 25.0.2: baseline 5 tests / 99 assertions, 18 failures; final five
+namespaces 23 tests / 525 assertions, zero failures or errors, exit 0.
+The actual Reservation reviewed-sources! check returned 22 resources;
+its combined test invocation timed out after that check. An earlier
+passing suite lacked an exit record and was repeated successfully.
+No physical HTTP/XTDB, browser or native qualification rerun. All 32
+O+Q packets, five writer premises and 39 general CLM-R2 conditions
+remain open. Prioritize current eligible native qualification.

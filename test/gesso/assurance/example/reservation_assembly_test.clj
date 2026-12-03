@@ -7,6 +7,7 @@
             [gesso.assurance.proof.operation-set :as operation-set]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.live.application-preflight :as application]
+            [gesso.live.acquisition-preflight :as acquisition]
             [gesso.live.application-authoring :as authoring]
             [gesso.live.operation-acquisition-preflight :as joined]
             [gesso.live.application-preflight.fixture :as fixture]
@@ -143,4 +144,38 @@
       (is (identical? (:authorized? input) (get-in compiled [:scopes :reservation-slot :authorized?])))
       (is (identical? (:query input) (get-in compiled [:fragments :reservation-slot :query])))
       (is (identical? (:render input) (get-in compiled [:fragments :reservation-slot :render]))))
+    (is (empty? @calls))))
+
+(deftest original-reader-publication-and-routes-must-survive-preparation
+  (let [calls (atom []) input (inputs calls)
+        prepare authoring/prepare-backbone!
+        live-change (fn [f] #(update % :live-declaration (fn [declare] (comp f declare))))
+        cases [[#(assoc % :fragment-route "/foreign/fragment") :fragment-route]
+               [#(assoc % :stream-route "/foreign/events") :stream-route]
+               [(live-change #(assoc-in % [:scopes :reservation-slot :topic] :foreign/topic)) :reader-scope]
+               [(live-change #(assoc-in % [:scopes :reservation-slot :id-key] :foreign/id)) :reader-scope]
+               [(live-change #(assoc-in % [:scopes :reservation-slot :label] "Foreign")) :reader-scope]
+               [(live-change #(assoc-in % [:graph :gesso-proving-reservation 0 :id-key] :foreign/id)) :reader-publications]
+               [(live-change #(assoc-in % [:graph :gesso-proving-reservation 0 :when] (constantly false))) :reader-publications]
+               [(live-change #(assoc-in % [:fragments :reservation-slot :id-fn] (constantly "foreign"))) :reader-target]
+               [(live-change #(assoc-in % [:fragments :reservation-slot :swap] :innerHTML)) :reader-target]]]
+    (doseq [[mutate requirement] cases]
+      (let [candidate (atom nil)
+            error (with-redefs [authoring/prepare-backbone!
+                                (fn [opts] (let [prepared (prepare (mutate opts))]
+                                             (reset! candidate prepared)
+                                             prepared))]
+                    (fixture/error-data #(reservation/prepare-backbone! input)))]
+        (is (joined/operation-acquisition-assembly? (:backbone @candidate)) requirement)
+        (is (= ::reservation/reader-requirement-mismatch (:error/type error)) requirement)
+        (is (= requirement (:requirement error)))))
+    (let [{:keys [backbone compiled]} (reservation/prepare-backbone! input)
+          reads (:acquisition-assembly backbone)
+          realization (get-in reads [:realizations :reservation-slot])]
+      (is (= (acquisition/fragment-route {:fragment :reservation-slot :path (:fragment-route reservation/surface)})
+             (:fragment-route realization)))
+      (is (= (acquisition/stream-route {:fragment :reservation-slot :path (:stream-route reservation/surface)})
+             (:stream-route realization)))
+      (is (= {:gesso-proving-reservation [{:scope :reservation-slot :id-key :id}]} (:graph compiled)))
+      (is (identical? reservation/target-id (get-in compiled [:fragments :reservation-slot :id-fn]))))
     (is (empty? @calls))))

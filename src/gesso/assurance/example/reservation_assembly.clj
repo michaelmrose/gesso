@@ -10,6 +10,7 @@
             [gesso.live.optimistic.choreo :as choreo]
             [gesso.live.optimistic.execution-preflight :as execution]
             [gesso.live.application-authoring :as authoring]
+            [gesso.live.acquisition-preflight :as acquisition]
             [gesso.live.model :as model]
             [gesso.live.outbox.publication-manifest :as manifest]))
 
@@ -159,6 +160,34 @@
     (check! (identical? query (:query reader)) :reader-query)
     (check! (identical? render (:render reader)) :reader-render)))
 
+(defn- require-reader-requirements!
+  "Check the selected reader against its original acquisition and publication
+   requirements, not merely the internally valid prepared configuration."
+  [{:keys [backbone compiled]}]
+  (let [{:keys [fragment publication-topic fragment-route stream-route]} surface
+        reads (:acquisition-assembly backbone)
+        realization (get-in reads [:realizations fragment])
+        scope (get-in compiled [:scopes fragment])
+        reader (get-in compiled [:fragments fragment])
+        subject-key (get-in (publication-selection) [:subject-keys publication-topic])
+        check! (fn [ok requirement]
+                 (when-not ok
+                   (throw (ex-info "Prepared Reservation differs from original reader requirements."
+                                   {:error/type ::reader-requirement-mismatch
+                                    :requirement requirement}))))]
+    (check! (acquisition/acquisition-assembly? reads) :acquisition-assembly)
+    (check! (= (acquisition/fragment-route {:fragment fragment :path fragment-route})
+               (:fragment-route realization)) :fragment-route)
+    (check! (= (acquisition/stream-route {:fragment fragment :path stream-route})
+               (:stream-route realization)) :stream-route)
+    (check! (and (= publication-topic (:topic scope))
+                 (= subject-key (:id-key scope))
+                 (= (model/default-label fragment) (:label scope))) :reader-scope)
+    (check! (= {publication-topic [{:scope fragment :id-key subject-key}]}
+               (:graph compiled)) :reader-publications)
+    (check! (and (identical? target-id (:id-fn reader))
+                 (= :outerHTML (:swap reader))) :reader-target)))
+
 (defn prepare-backbone!
   "Prepare the actual runtime backbone. Trusted deployment supplies the
    executors, principal and read/render callbacks; correspondence remains open."
@@ -191,6 +220,7 @@
                                      :query query :render render :swap :outerHTML}}})})]
       (let [original (require-coverage! (:execution-assembly backbone))]
         (require-deployment-callbacks! prepared inputs)
+        (require-reader-requirements! prepared)
         (assoc prepared :original original
                :required-sampled-affordances (:required-sampled-affordances original))))))
 
