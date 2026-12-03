@@ -510,3 +510,33 @@
              (:marker (first (xt/q node ["SELECT marker FROM gesso_v1524_unmediated_writer_probe WHERE _id = ?" id])))))
       (is (= r (coverage/require-current-writer-capabilities! declaration r))
           "Even after a real outside write, a source-only recheck is not enforcement"))))
+
+(deftest capability-source-binding-independent-of-diagnostic-print-settings
+  (let [{:keys [source registrations]} (scenario)
+        location [:writer-capabilities issued-path :document-targets]
+        original (update-in source location conj [:foreign/table "original-target"])
+        changed (update-in source location conj [:foreign/table "different-target"])
+        report (inspect! original)
+        changed-report (inspect! changed)
+        bind-source! #'coverage/secret-binding
+        paths @registrations]
+    (is (not= (:process-local-source-binding report)
+              (:process-local-source-binding changed-report)))
+    (is (= (dissoc report :process-local-source-binding)
+           (dissoc changed-report :process-local-source-binding)))
+    (doseq [settings [{#'*print-length* 0}
+                      {#'*print-level* 1}
+                      {#'*print-readably* false}
+                      {#'*print-dup* true}
+                      {#'*print-meta* true}
+                      {#'*print-namespace-maps* false}]]
+      (with-bindings settings
+        (is (= (:process-local-source-binding report) (bind-source! original paths)))
+        (is (= (:process-local-source-binding changed-report) (bind-source! changed paths)))))
+    ;; Exercise the real report consumer, not only the HMAC helper.
+    (binding [*print-length* 0]
+      (let [observed (inspect! original)]
+        (is (= report observed))
+        (is (= report (coverage/require-current-writer-capabilities! original report)))
+        (rejects! :stale-or-substituted-capability-report
+                  #(coverage/require-current-writer-capabilities! changed observed))))))

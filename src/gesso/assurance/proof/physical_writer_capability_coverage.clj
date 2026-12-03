@@ -190,9 +190,17 @@
                         (sort-by (comp str key) paths))
         mac (Mac/getInstance "HmacSHA256")]
     (.init mac (SecretKeySpec. binding-key "HmacSHA256"))
-    (.encodeToString (.withoutPadding (Base64/getUrlEncoder))
-                     (.doFinal mac (.getBytes (pr-str [source callables])
-                                              "UTF-8")))))
+    ;; Redacted counts cannot distinguish sources. Never let diagnostic
+    ;; printing truncate or otherwise change the HMAC input.
+    (binding [*print-length* nil
+              *print-level* nil
+              *print-readably* true
+              *print-dup* false
+              *print-meta* false
+              *print-namespace-maps* true]
+      (.encodeToString (.withoutPadding (Base64/getUrlEncoder))
+                       (.doFinal mac (.getBytes (pr-str [source callables])
+                                                "UTF-8"))))))
 
 (defn- row [i [_ observed] capability protected-by-target declared-operations]
   (let [{:keys [target-scope document-targets table-targets mutation-forms
