@@ -337,6 +337,22 @@
 (def ^:private ^ThreadLocal submission-scope (ThreadLocal.))
 (def ^:private original-outbox-prepare outbox/prepare!)
 (def ^:private original-initial-document initial-document)
+(def ^:private selected-policies (java.util.WeakHashMap.))
+
+(defn selected-policy-generation-matches?
+  "Observe the exact registered selected policy for this slot. Managed
+   selection is distinct from the standalone diagnostic policy. This is
+   current local identity evidence, not historical writer correspondence."
+  [node slot-id token managed?]
+  (boolean
+   (when (and node token (= :open (:phase (xtdb/owned-submission-policy-state node token))))
+     (locking selected-policies
+       (some (fn [[policy selection]]
+               (and (identical? node (:node selection))
+                    (= slot-id (:slot-id selection))
+                    (= managed? (:managed? selection))
+                    (identical? token (xtdb/submission-policy-token node policy))))
+             selected-policies)))))
 
 (defn- with-expected-submission! [ctx slot-id ops execute!]
   (when (.get submission-scope)
@@ -361,19 +377,25 @@
                         (some? (:managed-lineage infrastructure))
                         (nil? (:descriptor infrastructure)))))
      (reject! :unsupported-reservation-host-infrastructure))
-   (fn admit? [{:keys [api tx-ops tx-options]}]
-     (let [token (xtdb/submission-policy-token node admit?)]
-       (boolean
-        (when (and (= :execute-tx api) (empty? tx-options) (vector? tx-ops)
-                   (some? token) (= :open (:phase (xtdb/owned-submission-policy-state node token))))
-          (if-let [{:keys [connectable read-node generation ops consumed?] :as scope} (.get submission-scope)]
-            (and (= slot-id (:slot-id scope)) (= ops tx-ops)
-                 (xtdb/same-connectable? node connectable)
-                 (identical? generation token)
-                 (some? read-node) (xtdb/same-connectable? node read-node)
-                 (compare-and-set! consumed? false true))
-            (when infrastructure
-              (writer-policy/managed-worker-maintenance-admission node infrastructure tx-ops)))))))))
+   (let [policy
+         (fn admit? [{:keys [api tx-ops tx-options] :as envelope}]
+           (let [token (xtdb/submission-policy-token node admit?)]
+             (boolean
+              (when (and (= :execute-tx api) (empty? tx-options) (vector? tx-ops)
+                         (some? token) (= :open (:phase (xtdb/owned-submission-policy-state node token))))
+                (if-let [{:keys [connectable read-node generation ops consumed?] :as scope} (.get submission-scope)]
+                  (and (= slot-id (:slot-id scope)) (= ops tx-ops)
+                       (xtdb/same-connectable? node connectable)
+                       (identical? generation token)
+                       (some? read-node) (xtdb/same-connectable? node read-node)
+                       (compare-and-set! consumed? false true))
+                  (when infrastructure
+                    (when-let [admission (writer-policy/managed-worker-maintenance-admission node infrastructure tx-ops)]
+                      (xtdb/observe-policy-admission! admit? envelope admission)
+                      true)))))))]
+     (locking selected-policies
+       (.put selected-policies policy {:node node :slot-id slot-id :managed? (some? infrastructure)}))
+     policy)))
 
 (defn initialize-slot!
   "Seed one slot on the selected provider through the existing model boundary."

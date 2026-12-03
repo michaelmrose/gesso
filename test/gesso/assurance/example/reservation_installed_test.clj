@@ -30,6 +30,7 @@
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.acquisition :as lease]
             [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.outbox.maintenance-policy :as maintenance]
             [gesso.live.outbox.http-operation :as transport]
             [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.ui :as ui]
@@ -110,16 +111,53 @@
 
 (def ^:dynamic *owned-policy?* false)
 
-(defn- await-dispatch! [worker]
-  (let [deadline (+ (System/nanoTime) 15000000000)]
-    (loop []
-      (let [{:keys [status total-dispatch-accepted in-cycle?] :as state} (lifecycle/status worker)]
-        (cond
-          (and (= :idle status) (= 2 total-dispatch-accepted) (not in-cycle?)) state
-          (or (not (#{:starting :waiting-for-activation :running :idle} status))
-              (>= (System/nanoTime) deadline))
-          (throw (ex-info "Reservation dispatch did not settle." state))
-          :else (do (Thread/sleep 10) (recur)))))))
+(defn- await-dispatch!
+  ([worker] (await-dispatch! worker 2))
+  ([worker expected]
+   (let [deadline (+ (System/nanoTime) 15000000000)]
+     (loop []
+       (let [{:keys [status total-dispatch-accepted in-cycle?] :as state} (lifecycle/status worker)]
+         (cond
+           (and (= :idle status) (= expected total-dispatch-accepted) (not in-cycle?)) state
+           (or (not (#{:starting :waiting-for-activation :running :idle} status))
+               (>= (System/nanoTime) deadline))
+           (throw (ex-info "Reservation dispatch did not settle." state))
+           :else (do (Thread/sleep 10) (recur))))))))
+
+(defn- observe-owned-operation! [system expected post!]
+  (let [node (:xtdb/connectable system)
+        capture (xtdb/capture-policy-outcomes!
+                 node 8 #(let [response (post!)]
+                           (await-dispatch! (get system managed/handle-key) expected)
+                           response))
+        calls (:calls capture)
+        worker-calls (filterv #(= :worker (get-in % [:admission :kind])) calls)]
+    (when (= :threw (:outcome capture)) (throw (:error capture)))
+    (is (= :matched-local-policy-outcome-window (:policy-window capture)))
+    (is (xtdb/policy-capture-origin-matches? capture node))
+    (is (not (xtdb/policy-capture-origin-matches? (into {} capture) node)))
+    (is (= 3 (count calls)))
+    (is (= [:leased :dispatch-accepted] (mapv #(get-in % [:admission :status]) worker-calls)))
+    (is (= 1 (count (set (map #(get-in % [:admission :intent-id]) worker-calls)))))
+    (doseq [{:keys [api outcome tx-options tx-result admission]} worker-calls]
+      (let [{:keys [tx-id system-time]} (xtdb/tx-consistency tx-result)
+            id (:intent-id admission)
+            at (fn [t] (first (xtdb/q node
+                                      ["SELECT *, _system_from FROM gesso_live_outbox FOR VALID_TIME AS OF ? FOR SYSTEM_TIME AS OF ? WHERE _id = ?"
+                                       system-time t id])))
+            before (at (.minusNanos ^Instant system-time 1000))
+            after (at system-time)
+            committed (xtdb/q node ["SELECT _id, committed FROM xt.txs WHERE _id = ?" tx-id])]
+        (is (= :execute-tx api))
+        (is (= :returned outcome))
+        (is (empty? tx-options))
+        (is (= [{:xt/id tx-id :committed true}] committed))
+        (is (= :matched-scheduled-maintenance (get-in admission [:worker-origin :call-chain])))
+        (is (= (get-in admission [:worker-origin :maintenance])
+               (maintenance/observe-worker-transition physical/outbox-source-id system-time before after)))))
+    (is (= :none (:authority capture)))
+    (is (= :not-issued (:certificate capture)))
+    (:result capture)))
 
 (defn exercise-installed! []
   (session/with-session-authority!
@@ -463,7 +501,10 @@
                             (is (= history (domain-history ctx)))
                             (is (= 1 (count intents)))
                             (is (= intents (intent-ids ctx)))))
-                        (let [response (post! writer op command)
+                        (let [response (if *owned-policy?*
+                                         (observe-owned-operation! system (if (= :slot/reserve op) 1 2)
+                                                                   #(post! writer op command))
+                                         (post! writer op command))
                               settlement (settlement-of response)
                               after (read-slot! ctx slot)]
                           (is (= 200 (.statusCode response)))
@@ -527,6 +568,9 @@
                     report (observe @samples)]
                 (is (= [writers/bootstrap :slot/reserve :slot/release] (mapv :path @samples)))
                 (is (= :observed (:retained-snapshot report)))
+                (is (= (if *owned-policy?* :matched-selected-current :unobserved)
+                       (:installed-policy-generation report)))
+                (is (= :not-established (:generation-correspondence report)))
                 (is (= required (:required-writers report) (:observed-writers report)) (pr-str report))
                 (is (empty? (:missing-writers report)))
                 (is (empty? (:unmatched-sample-indices report)))
@@ -567,7 +611,8 @@
                     (is (contains? (:unmatched-sample-indices r) 1))))
                 (let [foreign (writers/observe! (with-meta system {:copy true}) assembly delegate slot @samples)]
                   (is (= required (:missing-writers foreign)))
-                  (is (= :unavailable (:retained-snapshot foreign))))
+                  (is (= :unavailable (:retained-snapshot foreign)))
+                  (is (= :unobserved (:installed-policy-generation foreign))))
                 (if *owned-policy?*
                   (let [node (:xtdb/connectable system)
                         handle (xtdb/adapter-connectable! node)

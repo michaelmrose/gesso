@@ -48,6 +48,14 @@
         reserve #(physical/execute-slot! ctx slot :slot/reserve :durable-outbox)
         release #(physical/execute-slot! ctx slot :slot/release :durable-outbox)]
     (try
+      (testing "Only the exact selected registered generation is observed"
+        (let [token (xtdb/current-submission-policy-token node)]
+          (is (physical/selected-policy-generation-matches? node slot token false))
+          (is (not (physical/selected-policy-generation-matches? node slot token true)))
+          (is (not (physical/selected-policy-generation-matches? node "other" token false)))
+          (is (not (physical/selected-policy-generation-matches? node slot (Object.) false)))
+          (physical/selected-submission-policy! node "other")
+          (is (physical/selected-policy-generation-matches? node slot token false))))
       (testing "No copied transaction, foreign slot or altered bootstrap reaches the API"
         (refused-before-api! node #(xtdb/execute-tx! handle [extra]))
         (refused-before-api! node #(physical/initialize-slot! ctx "foreign-slot"))

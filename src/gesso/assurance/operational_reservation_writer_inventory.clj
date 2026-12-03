@@ -8,6 +8,7 @@
             [gesso.assurance.proof.application-dependency :as dependency]
             [gesso.assurance.proof.typed-presence-semantics :as typed]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.host :as host]
             [xtdb.api :as xt])
   (:import [java.time Instant ZonedDateTime]))
 
@@ -90,6 +91,11 @@
         required (conj operation-ids bootstrap)
         installed (installation/observe-reservation! system assembly delegate)
         node (:xtdb/connectable system)
+        generation (when (= :selected-installation-matched (:status installed))
+                     (::host/owned-policy-token system))
+        selected-current? #(and generation
+                                (physical/selected-policy-generation-matches? node slot generation true))
+        selected-at-start? (selected-current?)
         token (when (= :selected-installation-matched (:status installed))
                 (let [rows (xt/q node "SHOW SNAPSHOT_TOKEN")]
                   (when (= 1 (count rows)) (:snapshot-token (first rows)))))
@@ -132,5 +138,7 @@
      :unmatched-version-rows (when stable? (excess-count retained-rows expected-rows))
      :missing-version-rows (when stable? (excess-count expected-rows retained-rows))
      :observer-premise :trusted-same-host-sample :complete-writer-coverage :not-established
+     :installed-policy-generation (if (and stable? selected-at-start? (selected-current?))
+                                    :matched-selected-current :unobserved)
      :generation-correspondence :not-established :physical-refinement :not-established
      :authority :none :certificate :not-issued}))

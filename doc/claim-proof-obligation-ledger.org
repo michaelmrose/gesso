@@ -22587,3 +22587,37 @@ or release authority. 32 O+Q packets, five writer-isolation premises and
 39 general CLM-R2 conditions remain open. Next: join the selected
 Reservation policy generation and actual worker maintenance to the
 installed writer inventory without promoting it to release authority.
+
+* v3261 — observe selected Reservation writer generation and maintenance
+
+Bind the selected Reservation predicate identity, physical node, slot
+and managed selection. The retained writer inventory reports a matched
+current selected generation only for the exact installed owner and
+open registered policy at both ends of its observation. Standalone,
+foreign and copied ownership inputs cannot establish that result. This
+is current local identity evidence, not historical correspondence for
+all domain transactions or a lease on the generation.
+
+Annotate actual admitted scheduled maintenance using the existing
+bounded adapter outcome capture and exact original maintenance lineage.
+Capture the Reserve and Release HTTP calls separately, wait for each
+worker cycle to settle, and inspect three returned calls per operation:
+one domain submission, one lease and one acknowledgment. For each
+worker call check committed transaction identity, the original scheduled
+call chain, and the independently classified retained before/after row
+transition. Reject copied capture identity. Preserve the original
+unmediated same-transaction extra-write and outside-write counterexamples.
+
+Java 25.0.2, Pacific TZ, recovered ordinary relocated :dev:test bundle
+(gesso-deps.tar(10).gz), exact v3260 parent, four active processors and
+1800 MiB maximum heap: standalone selected policy 1 / 77, owned
+installed 1 / 264, original unmediated installed 1 / 202. Total 3 / 543,
+zero failures or errors, all three exits 0. Earlier combined invocation
+was terminated at its 200-second limit without a test result. Actual HTTP,
+XTDB and SSE exercised with recorded browser bytes. Full retained worker
+envelope comparison, restart correspondence, manifest establishment and
+raw-provider exclusion remain outstanding. No new browser, native or
+full-suite qualification or release authority. All 32 O+Q packets, five
+writer-isolation premises and 39 general CLM-R2 conditions remain open.
+Next: compare the selected captured maintenance envelopes to independently
+reconstructed retained envelopes, including adverse provenance controls.
