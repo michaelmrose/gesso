@@ -22060,3 +22060,33 @@ No native/browser/full-suite qualification or P08/O/C discharge. 32 O+Q
 packets, five writer-isolation premises and 39 general CLM-R2 conditions
 remain open. Carry the enforcing issuer into the next revision before
 opening a production activation path; do not weaken original requirements.
+
+* v3244 — activate the exact private owner for a selected probe
+
+Retain the private host's activation transition in an owner-local registry.
+Under the retirement lock, require the exact current owner, starting phase,
+and literal acceptance by a fresh trusted check; recheck selected store and
+writer-code custody before opening the existing shared HTTP/worker fence.
+The Claim entry reobserves the original candidate, artifact and installed
+bindings, not a caller-supplied diagnostic map. Ordinary startup uses the
+same open transition. Reject copied host/Claim owners, declined checks,
+artifact drift, retired generations, cross-generation substitution and
+repeat activation. A refused check leaves the still-private owner fenced.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath:
+claim-private-installation-test and reference-writer-classification-test
+passed 4 tests / 119 assertions, zero failures/errors, exit 0. The retained
+successor returned HTTP 503 with zero worker cycles before activation,
+then HTTP 200; a denied Claim returned 403, an admitted Claim returned
+200, and the actual managed worker acknowledged nonempty durable outbox
+work. Retained-store ordinary startup remains exercised. Executable tree
+1ec4981649e9e4930c3b111ec67cd6dbead28f84 before ledger addition.
+
+This is explicitly trusted diagnostic activation on a dedicated store,
+not a production release issuer or eligibility credential. It does not
+establish qualification of the full Operational denominator. Failure
+between admission preparation and activation and retry cleanup remain the
+next physical experiment; native confinement, browser and full-suite
+lanes were not rerun. No O/C/P13 discharge. 32 O+Q packets, five writer
+isolation premises and 39 general CLM-R2 conditions remain open.
+Next: partial activation failure and owner cleanup at v3245.

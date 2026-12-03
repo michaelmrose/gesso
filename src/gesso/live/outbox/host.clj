@@ -637,6 +637,8 @@
    (when-let [matches? (::installed-binding-matches? system)]
      (matches? system assembly delegate (:biff.ring/handler system) (get system listener-key)))))
 
+(def ^:private private-activation-owners (java.util.WeakHashMap.))
+
 (defn- start-owned!
   "Acquire a concrete canonical Gesso/Biff host with the exact module order.
 
@@ -789,6 +791,7 @@
           stop-lock (Object.)
           trust-token (Object.)
           local-store-token (Object.)
+          private-activation-token (Object.)
           isolation-token (Object.)
           provider-trust-token (Object.)
           worker-capture-token (Object.)
@@ -840,6 +843,7 @@
                                               :disconnected-count :closed? :drained?]))
           @recovery* (assoc recovery-status-key
                             (select-keys @recovery* [:status :stats :drained?]))
+                       (not activate?) (assoc ::private-activation-token private-activation-token)
                        (:local-custody config) (assoc ::local-store-token local-store-token)
                        (:storage-trust config) (assoc ::storage-trust-token trust-token)
                        (:writer-isolation config) (assoc ::writer-isolation-token isolation-token)
@@ -875,19 +879,35 @@
           ;; pre-traffic callback's literal true is not a transferable token.
           ;; Opening Ring context first still leaves requests and mapped
           ;; worker cycles blocked until the exact writer generation is checked.
-          (locking stop-lock
-            (when (:writer-isolation config)
-              (writer-code-boundaries!)
-              (original-writer-code-current
-               (:in-process-code (locking writer-isolation-hosts
-                                   (.get writer-isolation-hosts isolation-token)))))
-            (when (:local-custody config)
-              (require-store-root! system resolved store-root))
-            (when activate?
-              ((:open! admission) system)
-              ((:activate! activation)
-               (when (:mapped-writer-policy config)
-                 {:node (:xtdb/connectable system) :token (::mapped-policy-token system)}))))
+          (let [check-current! (fn [owner]
+                                 (when (:writer-isolation config)
+                                   (writer-code-boundaries!)
+                                   (original-writer-code-current
+                                    (:in-process-code (locking writer-isolation-hosts
+                                                        (.get writer-isolation-hosts isolation-token)))))
+                                 (when (:local-custody config)
+                                   (require-store-root! owner resolved store-root)))
+                open! (fn [owner]
+                        ((:open! admission) owner)
+                        ((:activate! activation)
+                         (when (:mapped-writer-policy config)
+                           {:node (:xtdb/connectable owner) :token (::mapped-policy-token owner)})))]
+            (locking stop-lock
+              (check-current! system)
+              (if activate?
+                (open! system)
+                (locking private-activation-owners
+                  (.put private-activation-owners private-activation-token
+                        (fn [owner check!]
+                          (locking stop-lock
+                            (when-not (and @trust-active
+                                           (identical? owner (some-> ^java.lang.ref.WeakReference @owner-ref .get))
+                                           (= :starting ((:phase activation))))
+                              (reject! :private-activation-owner-not-current {}))
+                            (when-not (true? (check!))
+                              (reject! :private-activation-check-refused {}))
+                            (check-current! owner)
+                            (open! owner))))))))
           system)
         (catch Throwable startup-error
           ;; No traffic has been handed to the caller. Keep the original
@@ -917,6 +937,17 @@
    issued by this entry; a trusted check is mandatory."
   [assembly handler config]
   (start-owned! assembly handler config false))
+
+(defn activate-private-for-probe!
+  "Trusted diagnostic activation of the exact private owner on a dedicated
+   store. A fresh lexical check is required, not a portable report. This
+   entry does not issue or consume production release authority."
+  [system check!]
+  (when-not (fn? check!) (reject! :private-activation-check-required {}))
+  (if-let [activate! (locking private-activation-owners
+                       (.get private-activation-owners (::private-activation-token system)))]
+    (activate! system check!)
+    (reject! :unissued-private-activation {})))
 
 (defn history-status
   "Observe the last successfully persisted history report and controller phase.

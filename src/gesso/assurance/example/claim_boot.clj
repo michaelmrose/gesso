@@ -394,6 +394,14 @@
               :unissued-private-installation)
     ((:observe! entry))))
 
+(defn activate-private-for-probe!
+  "Activate only the original privately installed Claim owner, rechecking
+   its source, artifact and physical bindings under the host's owner lock.
+   For a trusted diagnostic on a dedicated store, not production release."
+  [owner]
+  (host/activate-private-for-probe! (:system owner)
+    (fn [] (read-private-installation! owner) true)))
+
 (defn probe-installation!
   "Opt-in, effectful installation probe. Inspect the exact installed host
    while request and worker admission are closed, then deliberately abort
