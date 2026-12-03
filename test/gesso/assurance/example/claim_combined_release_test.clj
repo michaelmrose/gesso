@@ -1,0 +1,143 @@
+(ns gesso.assurance.example.claim-combined-release-test
+  "Independent JVM job for the combined Operational release diagnostic."
+  (:require [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
+            [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-release-evidence :as release-evidence]
+            [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-profile-jobs :as jobs]
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.assurance.example.claim-profile-run-test :as run-fixture]
+            [gesso.assurance.operational-acceptance-jobs :as operational-jobs]
+            [gesso.assurance.operational-execution-plan-test :as operational-fixture]
+            [gesso.assurance.operational-job-observation :as operational-observation]
+            [gesso.assurance.subject :as subject]
+            [gesso.live.application-preflight.fixture :as fixture]
+            [gesso.live.browser.build :as build]
+            [gesso.live.browser.entrypoint :as entrypoint]
+            [gesso.live.outbox.claim-semantic-fixture :as claim]
+            [gesso.model.inductive-plan :as induction]))
+
+(defn- check-combined-release! [root options]
+  ;; Real release entry and attempt reconstruction, synthetic stopped
+  ;; basket and control matches. Neither can establish managed execution
+  ;; or the independent release qualification of the complete O scope.
+  (let [r (run/bind-checkout!
+           (selection/freeze! {:profile-id profile/profile-id :artifact-path "claim.js"
+                               :observers (zipmap jobs/required-lanes (repeat {:status :available}))
+                               :selected-operational-job-ids operational-jobs/required-job-ids})
+           run-fixture/run-id root)
+        inventory (#'run/expected-inventory r root)
+        m (assoc inventory :format :shard/jobs :version 1
+                  :inventory-sha256 (#'run/inventory-sha256 inventory))
+        receipts (mapv #(#'run-fixture/receipt m % 0) (:jobs m))
+        shard-id #(str (namespace %) "-" (name %))
+        markers (into {} (map (fn [id] [(shard-id id) [(operational-observation/observation
+                                                        {:binding (:binding r) :job-id id} id
+                                                        (#'operational-fixture/synthetic-reports r id))]]))
+                      operational-jobs/required-job-ids)
+        input {:manifest m :receipts receipts
+               :exit-markers (into {} (map (fn [j] [(:id j) [(#'run-fixture/marker r j 0)]])) (:jobs m))
+               :control-markers {} :operational-markers (assoc markers (shard-id :claim-job/browser-framework) [(operational-fixture/synthetic-framework-marker r)])
+               :supervisor-report {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                                   :overall :pass :unpublished [] :jobs receipts}
+               :collection-boundary {:origin :rechecked :workspace :rechecked
+                                     :worker-termination :trusted-stopped-run-premise}}
+        reservation-id :operational-job/reservation-installed
+        reservation-path [:operational-markers (shard-id reservation-id) 0 :reports :lifecycle]
+        ;; Reuse the old two-role report under a CURRENT binding and a
+        ;; correlated successful receipt. This must fail on report content,
+        ;; not merely an obsolete run fingerprint.
+        partial (update-in input reservation-path select-keys [:writer :acquisition])
+        original-path [:selection :operational-supplement :original]
+        original (get-in r (into [:plan] original-path))
+        reduced (update-in original [:jobs reservation-id :reports :lifecycle]
+                           select-keys [:writer :acquisition])
+        fingerprint (fn [id interface]
+                      (:fingerprint (subject/describe-subject
+                                      {:kind :application :id id :interface interface})))
+        reduced (assoc reduced :fingerprint
+                       (fingerprint :operational-profile/selected-jobs-v1 (dissoc reduced :fingerprint)))
+        old-plan (assoc-in (dissoc (:plan r) :plan-fingerprint) original-path reduced)
+        old-plan (assoc old-plan :plan-fingerprint (fingerprint profile/profile-id old-plan))
+        old-binding (assoc (dissoc (:binding r) :run-fingerprint)
+                           :plan-fingerprint (:plan-fingerprint old-plan)
+                           :operational-job-fingerprint (:fingerprint reduced))
+        old-run (assoc r :plan old-plan :binding
+                       (assoc old-binding :run-fingerprint (run/binding-fingerprint old-binding)))
+        evaluate controls/evaluate!
+        matching (fn [& args]
+                   (update (apply evaluate args) :controls
+                           #(into {} (map (fn [[id row]] [id (assoc row :status :observed-match)])) %)))
+        fail (fn [& _] (throw (AssertionError. "unexpected release probe")))]
+    (with-redefs [controls/evaluate! matching boot/probe-installation! fail
+                  boot/probe-activation! fail boot/probe-completion! fail]
+      (is (not= (:fingerprint original) (:fingerprint reduced)))
+      (is (= (:required-job-ids (get-in r [:plan :selection]))
+             (get-in old-plan [:selection :required-job-ids])))
+      (is (= (set (keys (:jobs original))) (set (keys (:jobs reduced)))))
+      (is (= :stale-or-altered-plan
+             (:reason (fixture/error-data #(release-evidence/assess! root old-run nil options)))))
+      (doseq [[in expected selected-status fixture-status]
+              [[input :operational-release-qualification-required :selected-checks-passed-only :matched-historical-fixture]
+               [(update input :operational-markers dissoc (shard-id :operational-job/reservation-installed))
+                :operational-execution-blocked :blocked :unobserved]
+               [partial :operational-execution-blocked :blocked :mismatched]]]
+        (let [attempt (run/evaluate-collected-attempt! r root in)
+              report (release-evidence/assess! root r attempt options)
+              candidate (:candidate-evidence report)
+              combined (get-in candidate [:execution-summary :combined-selected])
+              diagnostic (:reservation-acceptance-evidence report)]
+          (is (= fixture-status (:status diagnostic)))
+          (is (= reservation-id (:job-id diagnostic)))
+          (is (= :historical-installed-fixture-only (:scope diagnostic)))
+          (is (= (get-in r [:binding :run-fingerprint]) (:run-fingerprint diagnostic)))
+          (is (= :not-qualified (:current-deployment diagnostic)))
+          (is (= :not-performed (:live-scope-match diagnostic) (:qualification diagnostic)))
+          (is (= :none (:release-authority diagnostic) (:runtime-effect-permission diagnostic)))
+          (is (= :blocked (:status candidate) (:status report)))
+          (is (= expected (get-in candidate [:blockers :profile])))
+          (is (= selected-status (:status combined)))
+          (is (= 18 (count (:job-dispositions combined))))
+          (is (= 12 (count (:unqualified-capabilities combined))))
+          (is (= :blocked (get-in candidate [:execution-summary :strict-status])))
+          (is (= :incomplete (get-in report [:release-evaluation :decisions :candidate :rows :release-check/current-profile-candidate :status])))
+          (is (= :not-examined (get-in report [:release-evaluation :decisions :installation :status])))
+          (is (= :none (:release-authority report)))
+          (is (= :not-issued (:certificate report)))
+          (if (= :blocked selected-status)
+            (do
+              (is (= fixture-status (get-in combined [:supplement-job-blockers reservation-id])))
+              (is (= :not-examined (get-in report [:release-evaluation :decisions :activation :status]))))
+            (do
+              (is (empty? (:supplement-job-blockers combined)))
+              (is (= report (release-evidence/assess-installation! root r attempt options)))
+              (is (= report (release-evidence/assess-activation! root r attempt options)))
+              (is (= report (release-evidence/assess-completion! root r attempt options {}))))))))))
+
+(deftest combined-release-requires-current-reservation-acceptance
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [root (str dir)
+           git! (fn [& args]
+                  (let [r (apply shell/sh (concat ["git"] args [:dir root]))]
+                    (is (zero? (:exit r)) (:err r))))
+           mapped (claim/physical-mapped-admission-source (claim/bound-inductive-source!))
+           admission (induction/build-inductive-mapped-admission! mapped)
+           path (fixture/child-path dir "claim.js")
+           options {:executor (fn [_] (throw (AssertionError. "unexpected execution")))
+                    :principal-fn (constantly fixture/trusted-principal)
+                    :may-read? (constantly true) :may-claim? (constantly true)
+                    :csrf-for (constantly "token") :mapped-source mapped
+                    :admission admission :artifact-path path}
+           browser (entrypoint/compile-browser-assembly! (boot/browser-declaration))]
+       (git! "init" "-q")
+       (spit (io/file root ".gitignore") "*.js\n*.gesso-artifact.edn\n/.ygg/\n")
+       (git! "add" ".gitignore")
+       (git! "-c" "user.name=Fixture" "-c" "user.email=fixture@example.invalid" "commit" "-qm" "Fixture")
+       (spit path "/* original */")
+       (build/record-generated-artifact! browser path)
+       (check-combined-release! root options)))))
