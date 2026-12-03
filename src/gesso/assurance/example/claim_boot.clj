@@ -208,10 +208,12 @@
         by-id (fn [id] (filterv #(= id (get-in % [:attrs :id])) elements))
         notices (by-id (:id recovery-notice))
         controls (by-id (:id recovery-control))
+        ;; These fixed recovery elements are owned by the deferred recovery
+        ;; script. Extra attributes can disable it or attach independent HTMX
+        ;; behavior, so a subset of the required attributes is not enough.
         matches? (fn [required {:keys [tag attrs]}]
                    (and (map? required) (= (:tag required) tag)
-                        (= (dissoc required :tag)
-                           (select-keys attrs (keys (dissoc required :tag))))))
+                        (= (dissoc required :tag) attrs)))
         check! (fn [ok requirement]
                  (when-not ok
                    ;; Never include the page or its recovery token in diagnostics.

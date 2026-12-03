@@ -43,6 +43,10 @@
                [(fn [body] (edit-id body recovery-id (constantly nil))) :recovery-control]
                [(fn [body] (edit-id body recovery-id #(assoc-in % [1 :data-csrf] "foreign"))) :recovery-control]
                [(fn [body] (edit-id body recovery-id #(assoc-in % [1 :type] "submit"))) :recovery-control]
+               [(fn [body] (edit-id body recovery-id #(assoc-in % [1 :disabled] true))) :recovery-control]
+               [(fn [body] (edit-id body recovery-id #(assoc-in % [1 :hx-post] "/operations/request/claim"))) :recovery-control]
+               [(fn [body] (edit-id body recovery-id #(assoc-in % [1 :hidden] true))) :recovery-control]
+               [(fn [body] (edit-id body notice-id #(assoc-in % [1 :hx-swap-oob] "true"))) :recovery-notice]
                [(fn [body] (edit-id body notice-id #(conj % [:button {:id recovery-id :type "button" :data-csrf "recovery-token"}]))) :recovery-control]
                [(fn [body] (let [notice (atom nil)
                                  removed (edit-id body notice-id #(do (reset! notice %) nil))]
