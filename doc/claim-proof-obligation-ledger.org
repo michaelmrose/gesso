@@ -23070,3 +23070,26 @@ physical, browser, native or full-suite qualification. All 32 O+Q
 packets, five isolation premises and 39 general conditions remain open.
 Re-run these namespaces on the exact ordinary dependency lane before
 claiming the historical failures are restored.
+
+
+* v3276 — recheck Claim qualification after source-pin repair
+
+Use the independently resolved ordinary JVM lane from the complete
+12-lane archive on the exact v3275 tree. The two Reservation physical
+HTTP/Live namespaces now pass (24 tests / 227 assertions, zero failures
+or errors, exit 0), replacing the synthetic-only v3275 diagnostic.
+Recheck the historical shared Claim rejection chain without changing its
+semantics. Writer classification and admitted-step argument: 5 / 99,
+zero failures or errors, exit 0. Original CLM-R2 binding and condition
+inventory, XTDB artifact origin, provider contract and provider trust:
+8 / 157, zero failures or errors in the final runner summary; the outer
+command timed out before returning a process exit status, so no exit
+status is claimed for that group. The initial four concurrent JVMs
+exceeded the local command limit without final test totals; they are
+not counted. All runs used the supplied Java 25.0.2 and the ordinary
+relocated classpath. These observations do not establish fresh native
+Ygg, installed browser, or complete release qualification. The remaining
+historical Claim recovery, mapped host, selected refinement and timeout
+jobs still require reconciliation. No new production or test changes:
+retain the existing repairs and all original requirements. All 32 O+Q
+packets, five isolation premises and 39 general conditions remain open.
