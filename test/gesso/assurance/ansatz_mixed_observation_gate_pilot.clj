@@ -207,9 +207,9 @@
         {:keys [model]} (pilot! bridge-ns 'bridge-obligations! catalog)
         sources (checked-source-operations! catalog model)
         current-id (get-in model [:source :catalog-fingerprint])]
-    (when-not (and (= :original-abstract-observer-source-forms-v1
+    (when-not (and (= :original-abstract-observer-source-forms-v2
                       (:policy source-attestation))
-                   (= :original-rule-syntax-types-evaluator-source-v1
+                   (= :original-rule-syntax-types-evaluator-source-v2
                       (:policy evaluator-attestation))
                    (= current-id (:catalog-fingerprint bridge-report))
                    (= (count sources) (:abstract-operation-count bridge-report))
@@ -356,19 +356,25 @@
         pre (initial-state source)
         after (expected-post source pre)
         evaluator rule-eval/evaluate-rule!
+        primary (abstract/observe-transition! source pre {} after)
         reason (fn [] (try (observe! :queue/start pre after) nil
                            (catch clojure.lang.ExceptionInfo e
                              (:reason (ex-data e)))))]
-    (with-redefs [rule-eval/evaluate-rule!
-                  (fn [& args] (assoc (apply evaluator args) :value false))]
-      (is (contains? #{:observer-report-disagreement
-                       :original-typed-guard-disagreement}
-                     (reason))))
-    (with-redefs [rule-eval/evaluate-rule!
-                  (fn [& args] (assoc (apply evaluator args) :checking :unchecked))]
-      (is (contains? #{:observer-report-disagreement
-                       :original-typed-guard-disagreement}
-                     (reason))))))
+    (is (:matches? (observe! :queue/start pre after)))
+    (doseq [[field forged] [[:value false] [:checking :unchecked]]]
+      (with-redefs [rule-eval/evaluate-rule!
+                    (fn [& args] (assoc (apply evaluator args) field forged))]
+        (testing "The production observer refuses an altered evaluator result first"
+          (is (= :rule-result-mismatch (reason))))
+        ;; Isolate the original independent check from that earlier refusal:
+        ;; supply the actual primary observation for this exact witness, not
+        ;; a fabricated acceptance or a weakened production implementation.
+        (with-redefs [abstract/observe-transition!
+                      (fn [d b in a]
+                        (is (= [source pre {} after] [d b in a]))
+                        primary)]
+          (testing "The pilot still rejects the altered result on its own"
+            (is (= :original-typed-guard-disagreement (reason)))))))))
 
 (deftest accepted-observations-still-require-the-checked-trace-step
   (let [catalog (first (examples))

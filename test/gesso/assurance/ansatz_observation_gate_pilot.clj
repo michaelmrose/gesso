@@ -1,5 +1,5 @@
 (ns gesso.assurance.ansatz-observation-gate-pilot
-  "Opt-in v1739 rule-evaluator-source-checked ABSTRACT observer boundary.
+  "Opt-in v3252 rule-evaluator-source-checked ABSTRACT observer boundary.
 
    After the original reservation's Ansatz source/step bridge is kernel-checked
    and dependency-audited, validate EVERY observed matching transition against
@@ -10,7 +10,7 @@
 
    Original interpreter forms are separately read from the current source
    resource, compared to reviewed, canonical form digests, and checked for the
-   exact Boolean acceptance conjunction before the observation boundary can
+   exact Boolean acceptance conjunction in the envelope before the boundary can
    be constructed. This is source-identity/structural evidence, not a proof
    that the JVM executes those forms or that their primitives are sound.
 
@@ -69,32 +69,50 @@
 (def ^:private expected-interpreter-form-digests
   {'same-field? "200a0a219bb50db33c443c5ff26e45705943e8444039d512546f5c35a98c45a5"
    'expected-assignment "e3665eea7e0d61204eff3393dd0255f5adb247d2a2005005e2857b3b1fc7c097"
-   'valid-bindings! "3c0ae6db47618986787f54e0130637c6e5c80075436d0865e66dc2e0d5a9e7a6"
-   'observe-transition! "e84f140ddffe37f8fd693fdd3a50d9c986108753a69ee7663a8f2fba5e418de9"})
+   'presence-probe "beb1d87fbbf1dd6cd770417052df9a3f38bdda432c2c7069c911735ac79d2f55"
+   'valid-bindings! "a788bc0e2f12c4109af980f6a94f2a206e607d45f2a4a284e67b7c36b85d9b25"
+   'binding-fingerprints "1ede98d7d779d3cfe19ec1ee1a9a3454bccd1813301ba2709124464859e6fa7c"
+   'observation-envelope "be512c5d7594f63722fbc1984da1f9d7ac0e33925c732a81d0d950784e1acac0"
+   'require-original-observation! "91a30fb121798529d879ca0086855b00e8359cfeafee4f16a41f76aad8676615"
+   'observe-transition! "776f00da004354e69333949082e04f550e8fec87af827d584a5eea854ae8cad2"})
 (def ^:private expected-interpreter-ns-digest
   "a9b7aa4074d98fc72a06930b2d88b75e50c2e396a65290f36c95d5c986f92e92")
+;; Pin the complete local source, including declaration normalization,
+;; constants and validators. External subject/normalizer implementations and
+;; compiler/runtime correspondence remain separate premises.
+(def ^:private expected-interpreter-source-digest
+  "6e08a9e5669f97ac3e72779f7707d05abd7480557abb496501d717ba6334da5d")
 (def ^:private reviewed-acceptance-form
-  '(boolean (and guard-value assignments-ok? frame-ok?)))
+  '(boolean (and guard? writes? frame?)))
 
-(defn- read-interpreter-forms! [source]
+(defn- read-interpreter-forms! [namespace source]
   ;; Clojure's reader parses the same source language used by the original
   ;; interpreter; read-time evaluation is disabled. Reader-expanded #()
   ;; argument names are normalized only for hashing, never for execution.
+  ;; Resolve auto-qualified keywords against the original source namespace,
+  ;; not whichever caller happens to run this pilot.
   (with-open [r (PushbackReader. (StringReader. source))]
-    (binding [*read-eval* false]
-      (loop [forms []]
-        (let [form (read {:eof ::end} r)]
-          (if (= ::end form) forms (recur (conj forms form))))))))
+    (binding [*read-eval* false *ns* (the-ns namespace)]
+      (let [end (Object.)]
+        (loop [forms []]
+          (let [form (read {:eof end} r)]
+            (if (identical? end form) forms (recur (conj forms form)))))))))
 
 (defn- form-digest [form]
-  (let [serialized (-> (pr-str form)
-                       (str/replace #"p([0-9]+)__[0-9]+#" "p$1__anon#"))
+  ;; Include source metadata; do not inherit truncated or non-readable
+  ;; printing from the invoking test/REPL. Retain the reviewed #() name
+  ;; normalization; this is not a byte hash or runtime authentication.
+  (let [serialized (binding [*print-meta* true *print-length* nil
+                             *print-level* nil *print-readably* true
+                             *print-dup* false *print-namespace-maps* false]
+                     (-> (pr-str form)
+                         (str/replace #"p([0-9]+)__[0-9]+#" "p$1__anon#")))
         bytes (.digest (MessageDigest/getInstance "SHA-256")
                        (.getBytes serialized "UTF-8"))]
     (format "%064x" (BigInteger. 1 bytes))))
 
 (defn- interpreter-source-attestation! [source]
-  (let [forms (read-interpreter-forms! source)
+  (let [forms (read-interpreter-forms! 'gesso.assurance.proof.transition source)
         ns-forms (filter #(and (seq? %) (= 'ns (first %))) forms)
         defs (filter #(and (seq? %) (#{'defn 'defn-} (first %))
                            (contains? expected-interpreter-form-digests
@@ -102,7 +120,7 @@
         observed (into {} (map (fn [form] [(second form) (form-digest form)])
                                defs))
         acceptance (->> defs
-                        (filter #(= 'observe-transition! (second %)))
+                        (filter #(= 'observation-envelope (second %)))
                         first
                         (tree-seq coll? seq)
                         (filter map?)
@@ -116,17 +134,21 @@
                       (form-digest (first ns-forms)))
                    (= (count defs) (count expected-interpreter-form-digests))
                    (= expected-interpreter-form-digests observed)
+                   (= expected-interpreter-source-digest (form-digest forms))
                    (= [reviewed-acceptance-form] acceptance))
       (fail! :unreviewed-interpreter-source
              {:expected-form-names (set (keys expected-interpreter-form-digests))
               :observed-form-names (set (keys observed))
               :accepted-form acceptance
+              :expected-source-digest expected-interpreter-source-digest
+              :observed-source-digest (form-digest forms)
               :changed-forms (set (for [[name hash] observed
                                         :when (not= hash
                                                     (get expected-interpreter-form-digests name))]
                                     name))}))
-    {:policy :original-abstract-observer-source-forms-v1
+    {:policy :original-abstract-observer-source-forms-v2
      :reviewed-form-digests observed
+     :source-digest (form-digest forms)
      :scope :source-form-and-acceptance-attestation-only
      :compiled-runtime-correspondence :not-established
      :guard-evaluator-correctness :not-established}))
@@ -146,23 +168,24 @@
   {"gesso/assurance/rule.clj"
    {:namespace 'gesso.assurance.rule
     :forms 26
-    :digest "3edfccc8e8d7b94531f82a16a415a4c542536e3414490e8e1d0ad661b15da2ad"
+    :digest "79ea2532d446812ff2bcfca1f6e2ef3e16ae3848fd767c862928575c8976046d"
     :required-functions #{'check-rule! 'check-expression!}}
    "gesso/assurance/rule_type.clj"
    {:namespace 'gesso.assurance.rule-type
     :forms 26
-    :digest "d70ecbcdec3da4d7ce2bdbded73039f2143af45b507452aa9ea82b25d689708d"
+    :digest "913082a57ce182665e9bd03f576637704b85d06df87619d319a520429c7aed15"
     :required-functions #{'check-rule-type! 'type-expression! 'refine 'valid-equality?}}
    "gesso/assurance/rule_eval.clj"
    {:namespace 'gesso.assurance.rule-eval
-    :forms 14
-    :digest "09b99cc8d3866c928ca48f841e12666fb4772a0bcb51e6f8b9360e858feb87a9"
-    :required-functions #{'evaluate-rule! 'check-bindings! 'interpret!}}})
+    :forms 17
+    :digest "1c35a7b2952b5d21c42d63a3787466e1d7cb68889b2b61000672b2291749c237"
+    :required-functions #{'evaluate-rule! 'evaluate-rule* 'check-bindings! 'interpret!
+                          'exact-result-data? 'require-original-result!}}})
 
 (defn- attest-rule-source! [path source]
   (let [{:keys [namespace forms digest required-functions] :as policy}
         (get reviewed-rule-source-closure path)
-        parsed (read-interpreter-forms! source)
+        parsed (when policy (read-interpreter-forms! namespace source))
         namespaces (filter #(and (seq? %) (= 'ns (first %))) parsed)
         functions (set (keep (fn [form]
                                (when (and (seq? form)
@@ -191,7 +214,7 @@
                  (set (map :source reports)))
       (fail! :incomplete-rule-evaluator-source-closure
              {:reports reports}))
-    {:policy :original-rule-syntax-types-evaluator-source-v1
+    {:policy :original-rule-syntax-types-evaluator-source-v2
      :source-form-closure reports
      :source-correspondence :reviewed-only
      :implementation-correctness :not-established}))
@@ -368,9 +391,9 @@
                       {status-field status claims-field claims audit-field audit}))
         hits (atom 0)]
     (is (= :kernel-audited-abstract-observation-boundary-pilot (:checking boundary)))
-    (is (= :original-abstract-observer-source-forms-v1
+    (is (= :original-abstract-observer-source-forms-v2
            (get-in boundary [:original-interpreter-source-attestation :policy])))
-    (is (= :original-rule-syntax-types-evaluator-source-v1
+    (is (= :original-rule-syntax-types-evaluator-source-v2
            (get-in boundary [:original-rule-source-closure :policy])))
     (is (= 3 (count (get-in boundary
                            [:original-rule-source-closure :source-form-closure]))))
@@ -520,7 +543,7 @@
                       nil
                       (catch clojure.lang.ExceptionInfo ex
                         (:reason (ex-data ex)))))]
-    (is (= :original-abstract-observer-source-forms-v1 (:policy clean)))
+    (is (= :original-abstract-observer-source-forms-v2 (:policy clean)))
     (is (= (set (keys expected-interpreter-form-digests))
            (set (keys (:reviewed-form-digests clean)))))
     (testing "Whitespace and comments do not change the original source forms"
@@ -528,30 +551,32 @@
              (:reviewed-form-digests
               (interpreter-source-attestation!
                (str "; pilot-only comment\n" source))))))
-    (testing "Mutation to the actual acceptance Boolean is never inherited"
-      (let [original ":matches? (boolean (and guard-value assignments-ok? frame-ok?))"]
-        (is (= :unreviewed-interpreter-source
-               (denial (str/replace source original ":matches? true"))))))
-    (testing "Dropping after-state validation changes the audited interpreter"
+    (testing "Source resolution is independent of the caller namespace"
+      (binding [*ns* (the-ns 'clojure.core)
+                *print-length* 1 *print-level* 1 *print-meta* false]
+        (is (= clean (interpreter-source-attestation! source)))))
+    (testing "Every mutation changes the actual source before attestation"
+      (doseq [[original mutation]
+              [[":matches? (boolean (and guard? writes? frame?))" ":matches? true"]
+               ["(valid-bindings! state-types after)" "(identity after)"]
+               [":read (get pre-and-input operand)" ":read nil"]
+               ["(= (contains? before field) (contains? after field))" "true"]
+               ["[gesso.assurance.rule-eval :as rule-eval]" "[clojure.core :as rule-eval]"]
+               ["guard-value (boolean assignments-ok?) (boolean frame-ok?)" "true (boolean assignments-ok?) (boolean frame-ok?)"]
+               [":boundary boundary :bindings bindings" ":boundary :before :bindings bindings"]
+               ["(rule-eval/require-original-result!\n     probe types bindings (rule-eval/evaluate-rule! probe types bindings))" "(rule-eval/evaluate-rule! probe types bindings)"]
+               ["(every? #(instance? Boolean %) components)" "true"]
+               ["(set/difference state-fields writes)" "#{}"]
+               ["(def ^:private max-state-fields 128)" "(def ^:dynamic max-state-fields 128)"]]]
+        (let [modified (str/replace source original mutation)]
+          (is (not= source modified) (str "Mutation target: " original))
+          (is (= :unreviewed-interpreter-source (denial modified)) (str original)))))
+    (testing "An added local definition cannot inherit whole-source attestation"
       (is (= :unreviewed-interpreter-source
-             (denial (str/replace source
-                                  "(valid-bindings! state-types after)"
-                                  "(identity after)")))))
-    (testing "Replacing the assigned-value semantics changes the audit"
+             (denial (str source "\n(defn backdoor [] true)"))))
       (is (= :unreviewed-interpreter-source
-             (denial (str/replace source
-                                  ":read (get pre-and-input operand)"
-                                  ":read nil")))))
-    (testing "Weakening presence-sensitive framing changes the audit"
-      (is (= :unreviewed-interpreter-source
-             (denial (str/replace source
-                                  "(= (contains? before field) (contains? after field))"
-                                  "true")))))
-    (testing "Changing the source namespace's evaluator binding is reviewed"
-      (is (= :unreviewed-interpreter-source
-             (denial (str/replace source
-                                  "[gesso.assurance.rule-eval :as rule-eval]"
-                                  "[clojure.core :as rule-eval]")))))))
+             (denial (str source
+                          "\n:gesso.assurance.ansatz-observation-gate-pilot/end\n(defn backdoor [] true)")))))))
 
 (deftest original-rule-evaluator-transitive-source-is-attested
   (let [report (current-rule-source-closure!)
@@ -561,9 +586,12 @@
                            nil
                            (catch clojure.lang.ExceptionInfo e
                              (:reason (ex-data e)))))]
-    (is (= :original-rule-syntax-types-evaluator-source-v1 (:policy report)))
+    (is (= :original-rule-syntax-types-evaluator-source-v2 (:policy report)))
     (is (= 3 (count (:source-form-closure report))))
     (is (= :not-established (:implementation-correctness report)))
+    (binding [*ns* (the-ns 'clojure.core)
+              *print-length* 1 *print-level* 1 *print-meta* false]
+      (is (= report (current-rule-source-closure!))))
     (doseq [path (keys reviewed-rule-source-closure)]
       (testing (str "Attesting original parsed forms " path)
         (let [source (read-source path)]
@@ -580,17 +608,19 @@
                 [[":read (if (contains? bindings a)" ":read true (if (contains? bindings a)"]
                  [":= (= (interpret! a" ":= true (= (interpret! a"]
                  ["(interpret! (:expression checked) bindings [:expression])"
-                  "true"]]]
+                  "true"]
+                 ["(when-not (exact-result-data? expected result)" "(when-not true"]
+                 ["(and (plain-map? actual) (= (count expected) (count actual))" "(and (plain-map? actual) true"]
+                 ["(evaluate-rule* declaration reader-types bindings))" "{:value true})"]]]
           (is (not= source (str/replace source original mutation)))
           (is (= :unreviewed-rule-evaluator-source
                  (fail-reason path (str/replace source original mutation)))))))
     (testing "Type checker and syntax check changes cannot inherit attestation"
       (let [p "gesso/assurance/rule_type.clj"
             source (read-source p)]
-        (is (= :unreviewed-rule-evaluator-source
-               (fail-reason p (str/replace source
-                                           "(valid-equality? left right)"
-                                           "true"))))))))
+        (let [modified (str/replace source "(valid-equality? left right)" "true")]
+          (is (not= source modified))
+          (is (= :unreviewed-rule-evaluator-source (fail-reason p modified))))))))
 
 (deftest typed-guard-evaluation-must-match-source-derived-guard
   (let [catalog (example/reservation-catalog)

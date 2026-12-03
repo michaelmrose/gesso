@@ -22306,3 +22306,41 @@ current builds, native or browser qualification; no executable changes.
 STOPPED, no authority or discharge. 32 O+Q packets, five writer-isolation
 premises and 39 general CLM-R2 conditions remain open. Next: v3252 repair
 first release-suite counterexample at the actual source boundary.
+
+* v3252 — requalify the actual Ansatz observation source boundary
+
+Review the v3144 observation-envelope extraction and v3162 original-rule
+result validation, not just their replacement digests. The guard/write/frame
+conjunction is unchanged; the current typed probes and guard evaluation
+require the original diagnostic result, and the observation binds the exact
+pre/input/post witness fingerprints. Version both test-only source policies
+to v2 and migrate the mixed-observation consumer. Pin all 30 local transition
+forms plus the eight named semantic/envelope helpers and all 26/26/17 rule
+syntax/type/evaluator forms. The two original rule syntax/type sources are
+unchanged; their digest change is due to explicit source-namespace reading
+and metadata-aware printing. Use an identity-only EOF object and fixed
+printing options; refuse changed metadata, trailing definitions even after
+the former EOF keyword, weakened envelope wiring and result checks. Require
+each replacement mutation to actually change the source. Preserve normalized
+anonymous argument names and the original comment-insensitivity checks.
+
+The initial full rerun recovered the stale source attestations: 281 tests,
+12878 assertions, two failures and zero errors, exit 1. Both remaining
+failures were altered evaluator reports now refused by :rule-result-mismatch
+before the old mixed-pilot oracle. Assert the exact production refusal and
+separately the independent pilot refusal using an actual precomputed primary
+observation for the identical witness. Preserve the positive match.
+
+Final exact executable candidate: same CI-discovered 16 Ansatz pilots and
+seven adjacent namespaces, including actual XTDB gateway; Java 25.0.2,
+Pacific TZ, merged 425-entry diagnostic basis from v3251, -Xmx2600m,
+240-second process ceiling. 281 tests / 12886 assertions, zero failures or
+errors, exit 0, 130.75 seconds, 1807148 KiB peak RSS. This repairs the
+v3251 observed counterexample on the local basis, not a fresh exact-alias
+Java 21 CI receipt. No production source or gate denominator changes.
+Normalized source-form identity is not byte authentication, transitive
+subject/normalizer soundness, compiled runtime correspondence or a general
+interpreter correctness theorem. No full project, native, browser, managed
+18-job or release-entry qualification rerun; other release blockers remain.
+No O/C discharge: 32 O+Q packets, five writer-isolation premises and 39
+general CLM-R2 conditions remain open. Next: downstream workflow v3253.
