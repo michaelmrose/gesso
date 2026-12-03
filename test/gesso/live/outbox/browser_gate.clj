@@ -16,105 +16,28 @@
    The Chromium selected by the existing harness (including an explicit
    GESSO_CHROMIUM override) is always subject to its installed policies; this
    gate never changes or bypasses those policies."
-  (:require [clojure.string :as str]
-            [clojure.test :as test]
+  (:require [clojure.test :as test]
             [gesso.assurance.example.physical-single-node-durable-live-test :as durable]
             [gesso.assurance.example.physical-single-node-session-test :as session]
-            [gesso.live.browser.chromium :as chromium]
+            [gesso.live.browser.readiness :as readiness]
             [gesso.live.outbox.browser-integration :as integration]
             [gesso.live.outbox.browser-restart-test :as restart]
             [gesso.live.outbox.claim-physical-test :as claim]
             [gesso.live.outbox.frontier-recovery-test :as frontier]
-            [gesso.live.outbox.http-fragment-test :as installed])
-  (:import [com.sun.net.httpserver HttpHandler HttpServer]
-           [java.net InetSocketAddress]
-           [java.nio.charset StandardCharsets]))
+            [gesso.live.outbox.http-fragment-test :as installed]))
 
 (def ^:private error-type :gesso.live.outbox/browser-gate-error)
-(def ^:private probe-path "/__gesso_outbox_browser_probe")
-(def ^:private probe-html
-  "<!doctype html><html><body><p id=\"gesso-browser-probe\">ready</p></body></html>")
-
 (defn- reject! [reason data]
   (throw (ex-info "Gesso outbox Chromium gate is not satisfied."
                   (assoc data :error/type error-type :reason reason))))
 
-(defn navigation-failure-reason
-  "Classify a real Playwright navigation failure; never infer app success.
-
-   Inspect the cause chain because Playwright and Gesso's Chromium wrapper
-   may add contextual exceptions. Only the browser's explicit policy error
-   is classified as an administrative navigation block; all other failures
-   remain independent errors that must be diagnosed, not skipped."
-  [error]
-  (let [messages (map #(.getMessage ^Throwable %)
-                      (take-while some? (iterate #(.getCause ^Throwable %) error)))]
-    (if (some #(and (string? %)
-                   (str/includes? % "ERR_BLOCKED_BY_ADMINISTRATOR"))
-              messages)
-      :managed-navigation-block
-      :navigation-failed)))
-
-(defn- start-probe-server! []
-  (let [server (HttpServer/create (InetSocketAddress. "127.0.0.1" 0) 0)
-        response (.getBytes probe-html StandardCharsets/UTF_8)]
-    (.createContext
-     server probe-path
-     (reify HttpHandler
-       (handle [_ exchange]
-         (try
-           (.set (.getResponseHeaders exchange) "content-type"
-                 "text/html; charset=utf-8")
-           (.sendResponseHeaders exchange 200 (alength response))
-           (with-open [body (.getResponseBody exchange)]
-             (.write body response))
-           (finally (.close exchange))))))
-    (.start server)
-    {:url (str "http://127.0.0.1:" (.getPort (.getAddress server)) probe-path)
-     :stop! #(.stop server 0)}))
+(def navigation-failure-reason readiness/navigation-failure-reason)
 
 (defn preflight!
-  "Navigate real Chromium to an isolated loopback page and read its DOM.
-
-   The probe does not use Gesso application code or pretend to establish
-   convergence. A managed browser block, failure to launch, and unexpected
-   probe content all fail closed. The caller retains no browser resources."
+  "Require actual Chromium loopback navigation before outbox convergence."
   []
-  (let [server (start-probe-server!)
-        browser* (atom nil)
-        context* (atom nil)]
-    (try
-      (let [harness (chromium/start! {:args ["--no-sandbox"
-                                             "--disable-dev-shm-usage"]})
-            _ (reset! browser* harness)
-            context (chromium/new-context! harness)
-            _ (reset! context* context)
-            page (chromium/new-page! context)]
-        (try
-          (chromium/navigate! page (:url server))
-          (catch Throwable cause
-            (throw (ex-info
-                    "Chromium could not open the local Gesso test origin."
-                    {:error/type error-type
-                     :reason (navigation-failure-reason cause)}
-                    cause))))
-        (when-not (= "ready"
-                     (chromium/evaluate
-                      page "() => document.getElementById('gesso-browser-probe')?.textContent"))
-          (reject! :probe-document-mismatch {}))
-        {:status :environment-ready
-         :browser-executable (str (:chromium-executable harness))
-         :browser-convergence-verified? false})
-      (finally
-        (try
-          (when-let [context @context*]
-            (chromium/close-context! context))
-          (finally
-            (try
-              (when-let [harness @browser*]
-                (chromium/stop! harness))
-              (finally
-                ((:stop! server))))))))))
+  (readiness/preflight! {:error-type error-type
+                         :launch-options {:args ["--no-sandbox" "--disable-dev-shm-usage"]}}))
 
 (defn- test-selection! [vars]
   (when-not (and (seq vars) (= (count vars) (count (distinct vars)))

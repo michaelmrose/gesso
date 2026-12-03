@@ -22,6 +22,7 @@
    [clojure.string :as str]
    [clojure.test :refer [deftest is run-tests testing]]
    [gesso.live.browser.chromium :as chromium]
+   [gesso.live.browser.readiness :as readiness]
    [gesso.live.browser.build :as build]
    [gesso.assurance.operational-build-inputs :as inputs]
    [gesso.assurance.operational-job-observation :as observation]
@@ -4502,6 +4503,10 @@
 
 (defn -main
   [& _]
+  ;; Refuse a blocked environment before launching the full scenario suite.
+  ;; Readiness is not convergence evidence and cannot emit a job report.
+  (readiness/preflight! {:error-type :gesso.live.browser.chromium-integration/error
+                         :launch-options {}})
   (let [runtime-path "resources/public/js/gesso-live.js"
         runtime (build/artifact-descriptor runtime-path)
         selected (atom nil)
