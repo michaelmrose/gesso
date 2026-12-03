@@ -21845,3 +21845,38 @@ No managed/browser/full-suite qualification, authenticated lineage,
 continuous writer exclusion or P08/O/C discharge. 32 O+Q packets, five
 writer-isolation premises and 39 general CLM-R2 conditions remain open.
 Next: qualify in-process writer exclusion at v3238.
+
+* v3238 — bind the in-process writer trust premise to selected code
+
+The v3237 host/custody changes left two reviewed source digests stale;
+refresh those exact reviewed boundaries, including the new writer-code
+observer. Capture the ordered JVM-declared classpath (canonical paths,
+file bytes and directory file inventories) and check the six selected
+XTDB, Biff and Gesso submission Var roots. Bind this point observation to
+the registered owner before traffic; reobserve after the installation
+callback. The exact generation's issued isolation scope and all original
+premise fingerprints retain the code observation. Configured adoption
+must match the startup selection; declaration and release-scope matching
+must reobserve the same code boundary. Refuse stale observations rather
+than accepting a newly observed substitute as the original selection.
+
+The JVM-declared classpath property and local filesystem are trusted
+observer inputs, not authenticated loaded-code or complete dynamic-loader
+attestation. The existing disposable actual-provider witnesses still
+exercise raw XTDB, alternate JDBC and Biff writer bypasses. The owner
+explicitly assumes their exclusion in the intended deployment; there is
+no JVM sandbox, continuous exclusion proof, authenticated deployment or
+provider correspondence. No premise is discharged or release issued.
+
+Java 25.0.2, Pacific TZ, ordinary dev/test classpath: reference-writer-code-test,
+reference-writer-classification-test and reference-mapped-host-lifecycle-test
+passed 6 tests / 599 assertions, zero failures/errors, exit 0. Controls
+change actual temporary source/dependency bytes and declared classpath
+order, substitute a selected Var root, omit the code scope and change the
+classpath property during pre-traffic startup and live adoption. Restore
+the original observation and exercise the existing physical lifecycle and
+bypass controls. Executable candidate tree
+05384c4680fdc3873d579a47993c51cd842be02d before ledger addition.
+No managed/browser/full-suite qualification or P08/O/C discharge.
+32 O+Q packets, five writer-isolation premises and 39 general CLM-R2
+conditions remain open. Next: external writer exclusion at v3239.

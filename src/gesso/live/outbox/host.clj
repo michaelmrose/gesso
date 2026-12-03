@@ -26,6 +26,7 @@
             [gesso.assurance.reference-retained-acquisition :as retained-acquisition]
             [gesso.assurance.reference-storage-identity :as storage]
             [gesso.assurance.reference-writer-isolation :as isolation]
+            [gesso.assurance.reference-writer-code :as writer-code]
             [gesso.assurance.reference-xtdb-provider-contract :as provider-contract]
             [gesso.assurance.reference-xtdb-provider-trust :as provider-trust]
             [gesso.assurance.reference-mapped-outcome :as outcome]
@@ -139,12 +140,21 @@
 (def ^:private original-isolation-declare isolation/declare!)
 (def ^:private original-isolation-cases outcome/derive-cases!)
 (def ^:private original-isolation-admission inductive/require-current-mapped-admission!)
+(def ^:private original-writer-code-observe writer-code/observe!)
+(def ^:private original-writer-code-current writer-code/require-current!)
+
+(defn- writer-code-boundaries! []
+  (when-not (and (identical? original-writer-code-observe writer-code/observe!)
+                 (identical? original-writer-code-current writer-code/require-current!))
+    (reject! :writer-code-observer-replaced {})))
 
 (defn- register-writer-isolation! [system token lock active trust]
+  (writer-code-boundaries!)
   (locking writer-isolation-hosts
     (.put writer-isolation-hosts token
           {:system (java.lang.ref.WeakReference. system)
-           :lock lock :active active :trust trust})))
+           :lock lock :active active :trust trust
+           :in-process-code (original-writer-code-observe)})))
 
 (def ^:private provider-premise-ids
   #{::provider-contract/decoded-assertions ::provider-contract/ordered-transaction-basis
@@ -862,6 +872,11 @@
           ;; Opening Ring context first still leaves requests and mapped
           ;; worker cycles blocked until the exact writer generation is checked.
           (locking stop-lock
+            (when (:writer-isolation config)
+              (writer-code-boundaries!)
+              (original-writer-code-current
+               (:in-process-code (locking writer-isolation-hosts
+                                   (.get writer-isolation-hosts isolation-token)))))
             (when (:local-custody config)
               (require-store-root! system resolved store-root))
             ((:open! admission) system)
@@ -979,6 +994,7 @@
                      (identical? original-isolation-cases outcome/derive-cases!)
                      (identical? original-isolation-admission inductive/require-current-mapped-admission!))
         (reject! :writer-isolation-host-boundary-replaced {}))
+      (writer-code-boundaries!)
       (let [{:keys [acceptance premise-ids] :as trust} (:trust entry)
             node (:xtdb/connectable system)
             admission (::mapped-admission system)
@@ -990,6 +1006,8 @@
         (when-not (and (= :open-isolation-requirements (:status prepared))
                        (= premise-ids (set (map #(get-in % [:assumption :id]) (:obligations prepared)))))
           (reject! :writer-isolation-host-scope-mismatch {:reason/detail (:reason prepared)}))
+        (when-not (= (:in-process-code entry) (get-in prepared [:scope :in-process-code]))
+          (reject! :writer-code-boundary-changed {}))
         (let [result (original-isolation-declare node admission (:handle prepared)
                                                 {:scope (:scope prepared) :acceptance acceptance
                                                  :premises (mapv :assumption (:obligations prepared))})]

@@ -73,6 +73,7 @@
         policy-events (atom [])
         contexts (atom [])
         lifecycle-observed (atom {})
+        code-controls? (atom false)
         operations {:request/claim (fixture/trusted-operation :request/claim {:published-change-topics #{:request :request-assignment}})}
         surface [:main (fixture/rendered-operation-button (fixture/render-context operations) :request/claim "/operations/request/claim")]
         config {:xtdb-config {:log [:local {:path (str root "/log")}]
@@ -182,6 +183,27 @@
                              (is (= :fixture/configured-database (get-in configured [:scope :database-id])))
                              (is (= :fixture/configured-boundary (get-in configured [:scope :isolation-boundary])))
                              (is (= 5 (count (:trusted-assumptions configured))))
+                             (is (= (get-in isolated [:scope :in-process-code])
+                                    (get-in configured [:scope :in-process-code])))
+                             (is (= :not-established (get-in configured [:scope :in-process-code :writer-exclusion])))
+                             (when (compare-and-set! code-controls? false true)
+                               (let [original (System/getProperty "java.class.path")
+                                     extra (Files/createTempFile "writer-code-input-" ".jar" (make-array FileAttribute 0))]
+                                 (try
+                                   (System/setProperty "java.class.path" (str original java.io.File/pathSeparator extra))
+                                   (is (= :writer-code-boundary-changed
+                                          (reason #(host/adopt-writer-isolation! started source declarations))))
+                                   (is (= :writer-code-boundary-changed (:reason (match-release! release-scope))))
+                                   (is (= :writer-code-boundary-changed
+                                          (:reason (isolation/declare! node admission isolation-handle declaration))))
+                                   (finally
+                                     (System/setProperty "java.class.path" original)
+                                     (Files/deleteIfExists extra))))
+                               (with-redefs [raw/execute-tx (constantly nil)]
+                                 (is (= :writer-code-root-replaced (:reason (match-release! release-scope))))
+                                 (is (= :writer-code-root-replaced
+                                        (:reason (isolation/declare! node admission isolation-handle declaration)))))
+                               (is (= :current-release-scope-matched (:status (match-release! release-scope)))))
                              (is (= :not-established (:writer-coverage configured) (:continuous-mediation configured)
                                     (:provider-correspondence configured)))
                              (is (= :not-performed (:proof-discharge configured)))
@@ -208,6 +230,7 @@
                              (doseq [other [(assoc-in release-scope [:scope :database-id] :fixture/other)
                                             (update-in release-scope [:scope :protected-store-tables] disj :gesso_live_outbox)
                                             (update-in release-scope [:scope] dissoc :reviewed-sources)
+                                            (update-in release-scope [:scope] dissoc :in-process-code)
                                             (update release-scope :premise-fingerprints disj (first (:premise-fingerprints release-scope)))
                                             accepted]]
                                (is (= :writer-isolation-release-scope-mismatch (:reason (match-release! other)))))
@@ -413,6 +436,25 @@
                         (is (= :drained (:status (managed/retry-startup-cleanup! cleanup)))))))
                   (is (nil? (xtdb/current-submission-policy-token @opened)))
                   (is (thrown? Exception (xtdb/q @opened "SELECT 1 AS x"))))))
+            ;; A startup-selected trust declaration cannot survive a changed
+            ;; observed classpath introduced by the pre-traffic callback.
+            (let [original (System/getProperty "java.class.path")
+                  extra (Files/createTempFile "writer-code-startup-" ".jar" (make-array FileAttribute 0))
+                  callback (atom false)]
+              (try
+                (is (= :writer-code-boundary-changed
+                       (reason #(let [owner (host/start! assembly handler
+                                                        (assoc config :pre-traffic-check!
+                                                               (fn [system]
+                                                                 (reset! callback true)
+                                                                 (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))
+                                                                 (System/setProperty "java.class.path" (str original java.io.File/pathSeparator extra))
+                                                                 true)))]
+                                  (host/stop! owner)))))
+                (is @callback)
+                (finally
+                  (System/setProperty "java.class.path" original)
+                  (Files/deleteIfExists extra))))
             (let [second-run (run!)]
               (is (= [:manifest :initializer] @policy-events))
               (is (not (identical? (:token first-run) (:token second-run))))

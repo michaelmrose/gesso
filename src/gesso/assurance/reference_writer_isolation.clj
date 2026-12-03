@@ -5,6 +5,7 @@
             [gesso.assurance.reference-admitted-step-argument :as admitted]
             [gesso.assurance.reference-installed-writer-classification :as installed]
             [gesso.assurance.reference-writer-classification :as classification]
+            [gesso.assurance.reference-writer-code :as writer-code]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.writer-policy :as policy]))
 
@@ -19,6 +20,8 @@
 (def ^:private original-root policy/activated-policy-root)
 (def ^:private original-describe assumption/describe-assumption)
 (def ^:private original-match assumption/match-premise!)
+(def ^:private original-code-observe writer-code/observe!)
+(def ^:private original-code-current writer-code/require-current!)
 
 (def ^:private base
   {:profile profile :writer-coverage :not-established
@@ -44,7 +47,9 @@
                  (identical? original-state xtdb/owned-submission-policy-state)
                  (identical? original-root policy/activated-policy-root)
                  (identical? original-describe assumption/describe-assumption)
-                 (identical? original-match assumption/match-premise!))
+                 (identical? original-match assumption/match-premise!)
+                 (identical? original-code-observe writer-code/observe!)
+                 (identical? original-code-current writer-code/require-current!))
     (reject! :writer-isolation-boundary-replaced)))
 
 (defn- named? [x] (and (keyword? x) (namespace x)))
@@ -123,6 +128,7 @@
                             ;; the wider reviewed durable store under custody.
                             :protected-store-tables store-tables
                             :reviewed-sources reviewed
+                            :in-process-code (original-code-observe)
                             :activation-root (update (:activation-root c) :system-time str)
                             :interval :one-owned-generation-from-acquisition-through-close})
               required (obligations scope)
@@ -184,6 +190,7 @@
             (reject! :writer-isolation-release-scope-mismatch))
           (when-not (= (:reviewed-sources scope) (original-reviewed-sources))
             (reject! :writer-isolation-reviewed-source-mismatch))
+          (original-code-current (:in-process-code scope))
           (boundaries!)
           (current! node admission token root)
           (merge base {:status :current-release-scope-matched
@@ -211,6 +218,7 @@
           (boundaries!)
           (when-not (= (:reviewed-sources scope) (original-reviewed-sources))
             (reject! :writer-isolation-reviewed-source-mismatch))
+          (original-code-current (:in-process-code scope))
           (current! node admission token root)
           (merge base {:status :conditional-declared-writer-isolation
                        :scope scope :obligations required
