@@ -53,7 +53,8 @@
   [{:keys [launch-options error-type]}]
   (let [server (start-probe-server!)
         browser* (atom nil)
-        context* (atom nil)]
+        context* (atom nil)
+        failure* (atom nil)]
     (try
       (let [harness (chromium/start! launch-options)
             _ (reset! browser* harness)
@@ -76,14 +77,23 @@
         {:status :environment-ready
          :browser-executable (str (:chromium-executable harness))
          :browser-convergence-verified? false})
+      (catch Throwable cause
+        (reset! failure* cause)
+        (throw cause))
       (finally
-        (try
-          (when-let [context @context*]
-            (chromium/close-context! context))
-          (finally
-            (try
-              (when-let [harness @browser*]
-                (chromium/stop! harness))
-              (finally
-                ((:stop! server))))))))))
-
+        ;; Cleanup must never erase the original navigation diagnostic.
+        ;; A cleanup-only failure also refuses readiness.
+        (doseq [cleanup [(fn [] (when-let [context @context*]
+                                  (chromium/close-context! context)))
+                         (fn [] (when-let [harness @browser*]
+                                  (chromium/stop! harness)))
+                         (:stop! server)]]
+          (try
+            (cleanup)
+            (catch Throwable cause
+              (if-let [^Throwable primary @failure*]
+                (when-not (identical? primary cause)
+                  (.addSuppressed primary cause))
+                (reset! failure* cause)))))
+        (when-let [failure @failure*]
+          (throw failure))))))

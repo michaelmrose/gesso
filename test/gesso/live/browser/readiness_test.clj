@@ -42,3 +42,36 @@
                true (into [:close :stop]))
              @calls))
       (is (thrown? java.io.IOException (slurp @url))))))
+
+(deftest cleanup-failures-preserve-primary-probe-diagnostic
+  (doseq [navigation-fails? [true false]]
+    (let [navigation-error (Exception. "net::ERR_BLOCKED_BY_ADMINISTRATOR")
+          context-error (Exception. "context cleanup")
+          browser-error (Exception. "browser cleanup")
+          calls (atom [])
+          url (atom nil)
+          failure (with-redefs [chromium/start! (constantly {:chromium-executable "test"})
+                                chromium/new-context! (constantly :context)
+                                chromium/new-page! (constantly :page)
+                                chromium/navigate! (fn [_ target]
+                                                     (reset! url target)
+                                                     (when navigation-fails?
+                                                       (throw navigation-error)))
+                                chromium/evaluate (constantly "ready")
+                                chromium/close-context! (fn [_]
+                                                          (swap! calls conj :close)
+                                                          (throw context-error))
+                                chromium/stop! (fn [_]
+                                                 (swap! calls conj :stop)
+                                                 (throw browser-error))]
+                    (try (readiness/preflight! {:launch-options {} :error-type ::probe-error})
+                         nil
+                         (catch Throwable cause cause)))]
+      (is (= [:close :stop] @calls))
+      (is (thrown? java.io.IOException (slurp @url)))
+      (if navigation-fails?
+        (do (is (= :managed-navigation-block (:reason (ex-data failure))))
+            (is (identical? navigation-error (ex-cause failure)))
+            (is (= [context-error browser-error] (vec (.getSuppressed ^Throwable failure)))))
+        (do (is (identical? context-error failure))
+            (is (= [browser-error] (vec (.getSuppressed ^Throwable failure)))))))))
