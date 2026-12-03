@@ -78,28 +78,27 @@
 
 (declare canonical-value)
 
-(defn- canonical-sort-key
-  [value]
-  (pr-str
-   (canonical-value value)))
-
 (defn- canonical-map
   [value]
+  ;; Decorate once: sort-by otherwise canonicalizes and prints keys on
+  ;; every comparison, then canonicalizes them again for the output.
   [:map
-   (mapv
-    (fn [[k v]]
-      [(canonical-value k)
-       (canonical-value v)])
-    (sort-by
-     (comp canonical-sort-key key)
-     value))])
+   (->> value
+        (mapv (fn [[k v]]
+                (let [k* (canonical-value k)]
+                  [(pr-str k*) k* v])))
+        (sort-by first)
+        (mapv (fn [[_ k* v]] [k* (canonical-value v)])))])
 
 (defn- canonical-set
   [value]
   [:set
-   (mapv canonical-value
-         (sort-by canonical-sort-key
-                  value))])
+   (->> value
+        (mapv (fn [v]
+                (let [v* (canonical-value v)]
+                  [(pr-str v*) v*])))
+        (sort-by first)
+        (mapv second))])
 
 (defn- canonical-value
   "Return a deterministic, type-preserving data representation suitable for

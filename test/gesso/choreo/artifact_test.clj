@@ -1164,3 +1164,30 @@
              (artifact/evidence-matches?
               emitted
               forged)))))))
+
+;; Keep the pre-v3285 encoding as an independent byte-level oracle.
+(defn- legacy-canonical [v]
+  (let [sort-key (comp pr-str legacy-canonical)]
+    (cond
+      (map? v) [:map (mapv (fn [[k x]] [(legacy-canonical k) (legacy-canonical x)])
+                            (sort-by (comp sort-key key) v))]
+      (set? v) [:set (mapv legacy-canonical (sort-by sort-key v))]
+      (vector? v) [:vector (mapv legacy-canonical v)]
+      (list? v) [:list (mapv legacy-canonical v)]
+      (seq? v) [:seq (mapv legacy-canonical v)]
+      :else [:scalar v])))
+
+(deftest canonical-ordering-preserves-original-encoding
+  (let [canonical #'artifact/canonical-value
+        nested (into {} (for [i (range 24)]
+                         [[i {:z #{:a 1 nil} :a (list i)}]
+                          #{[i :x] (list :y i) {:n i}}]))
+        plans (:executable-plans (artifact/emit-artifacts (all-boundary-choreography)))]
+    (doseq [v (concat [nil {} #{} [] '() (cons :a (range 3))
+                       nested (into (array-map) (reverse (seq nested)))
+                       (sorted-map :z 1 :a 2) (sorted-set 3 2 1)]
+                      (keys nested) (vals nested) (vals plans))]
+      (is (= (pr-str (legacy-canonical v)) (pr-str (canonical v)))))
+    (doseq [plan (vals plans)]
+      (is (= (#'artifact/sha-256-hex (pr-str (legacy-canonical plan)))
+             (artifact/executable-digest plan))))))
