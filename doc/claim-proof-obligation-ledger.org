@@ -22651,3 +22651,36 @@ credential. All 32 O+Q packets, five writer-isolation premises and 39
 general CLM-R2 conditions remain open. Next: qualify retained Reservation
 state and maintenance across physical restart with a distinct owned
 policy generation, keeping historical evidence separate from live authority.
+
+* v3263 — reopen owned Reservation history under a distinct generation
+
+Add a dedicated owned Reservation restart regression using the original
+assembled HTTP routes and persistent XTDB local log and storage. Reserve
+and Release, settle both scheduled publications, retain the current
+slot and complete domain/outbox temporal histories, and retire the owner.
+Reopen the same store without bootstrap. Before activation, requalify
+original deployment callbacks and observe closed HTTP and zero worker
+cycles. Check distinct physical node and policy generation, refuse old
+generation matching, and recheck all four predecessor maintenance
+transactions against independently reconstructed retained envelopes and
+the decoded source log. Their exact local capture origins remain tied
+to the predecessor, not the reopened node. After activation, observe
+unchanged retained state and no replay of terminal intents, reject a
+late predecessor submission, and perform a fresh authorized Reserve.
+Require exactly one new domain revision and terminal intent, unchanged
+old terminal rows, and successor-only origin for its fresh capture.
+Reuse the existing retained-envelope assertions, including adverse
+controls, without replacing the original installed regression cases.
+
+Java 25.0.2, ordinary relocated dependency lane, four active processors:
+dedicated restart 1 / 304, owned host 1 / 328, original unmediated host
+1 / 202. All exits 0; total 3 / 834, zero failures or errors. Earlier
+bounded invocations timed out without results; thread sampling showed
+active choreographic verification. No production source changed. This
+is an orderly same-JVM physical reopen, not a crash, cross-process,
+manifest, storage authenticity or exhaustive writer-coverage proof.
+No fresh browser, native or full-suite qualification or release authority.
+All 32 O+Q packets, five writer-isolation premises and 39 general CLM-R2
+conditions remain open. Next: establish a selected Reservation publication
+manifest from the original deployment and check its correspondence at the
+actual owned startup and retained-store boundary.

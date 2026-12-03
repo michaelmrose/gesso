@@ -111,6 +111,7 @@
         (recur)))))
 
 (def ^:dynamic *owned-policy?* false)
+(def ^:dynamic *owned-reopen?* false)
 
 (defn- await-dispatch!
   ([worker] (await-dispatch! worker 2))
@@ -125,7 +126,51 @@
            (throw (ex-info "Reservation dispatch did not settle." state))
            :else (do (Thread/sleep 10) (recur))))))))
 
-(defn- observe-owned-operation! [system expected post!]
+(defn- check-retained-maintenance! [node worker-calls]
+  (doseq [{:keys [api outcome tx-options tx-result admission tx-ops]} worker-calls]
+    (let [{:keys [tx-id system-time]} (xtdb/tx-consistency tx-result)
+          id (:intent-id admission)
+          at (fn [t] (first (xtdb/q node
+                                    ["SELECT *, _system_from FROM gesso_live_outbox FOR VALID_TIME AS OF ? FOR SYSTEM_TIME AS OF ? WHERE _id = ?"
+                                     system-time t id])))
+          before (at (.minusNanos ^Instant system-time 1000))
+          after (at system-time)
+          committed (xtdb/q node ["SELECT _id, committed, system_time FROM xt.txs WHERE _id = ?" tx-id])
+          reconstructed (maintenance/historical-worker-envelope physical/outbox-source-id system-time before after)
+          kind (:maintenance reconstructed)
+          projected (envelope/project-worker-attempt-ops kind tx-ops)
+          retained (envelope/check-worker-envelope! node tx-id (:ops reconstructed))
+          captured (envelope/check-worker-attempt-envelope! node tx-id projected true)]
+      (is (= :execute-tx api))
+      (is (= :returned outcome))
+      (is (empty? tx-options))
+      (is (= [{:xt/id tx-id :committed true}] (mapv #(dissoc % :system-time) committed)))
+      (is (= system-time (some-> committed first :system-time .toInstant)))
+      (is (= :matched-scheduled-maintenance (get-in admission [:worker-origin :call-chain])))
+      (is (= (get-in admission [:worker-origin :maintenance]) kind))
+      (is (= id (:xt/id after)))
+      (is (= (:command-id admission) (:gesso.live.outbox/command-id after)))
+      (is (= physical/outbox-source-id (:gesso.live.outbox/source-id after)
+             (get-in admission [:worker-origin :source-id])))
+      (is (= (:gesso.live.outbox/lease-owner after) (get-in admission [:worker-origin :worker-id])))
+      (is (= :matched (:status retained)) (pr-str retained))
+      (is (= :matched (:status captured)) (pr-str captured))
+      (is (= tx-id (:tx-id retained) (:tx-id captured)))
+      (is (= (count tx-ops) (:operation-count retained) (:operation-count captured)))
+      (is (true? (:committed? retained)))
+      (is (true? (:committed? captured)))
+      ;; Alternative envelopes must not match the same retained transaction.
+      (is (= :mismatch (:status (envelope/check-worker-attempt-envelope!
+                                node tx-id (assoc-in projected [0 1] (random-uuid)) true))))
+      (is (= :mismatch (:status (envelope/check-worker-attempt-envelope!
+                                node tx-id (assoc-in projected [(dec (count projected)) 2 :fixture/extra] true) true))))
+      (is (= :mismatch (:status (envelope/check-worker-attempt-envelope! node tx-id projected false))))
+      (let [other-id (:tx-id (xtdb/tx-consistency (:tx-result (first (remove #(identical? tx-result (:tx-result %)) worker-calls)))))]
+        (is (= :mismatch (:status (envelope/check-worker-attempt-envelope! node other-id projected true)))))
+      (is (nil? (maintenance/historical-worker-envelope "foreign-source" system-time before after)))))
+  nil)
+
+(defn- observe-owned-operation! [system expected captures post!]
   (let [node (:xtdb/connectable system)
         capture (xtdb/capture-policy-outcomes!
                  node 8 #(let [response (post!)]
@@ -140,50 +185,84 @@
     (is (= 3 (count calls)))
     (is (= [:leased :dispatch-accepted] (mapv #(get-in % [:admission :status]) worker-calls)))
     (is (= 1 (count (set (map #(get-in % [:admission :intent-id]) worker-calls)))))
-    (doseq [{:keys [api outcome tx-options tx-result admission tx-ops]} worker-calls]
-      (let [{:keys [tx-id system-time]} (xtdb/tx-consistency tx-result)
-            id (:intent-id admission)
-            at (fn [t] (first (xtdb/q node
-                                      ["SELECT *, _system_from FROM gesso_live_outbox FOR VALID_TIME AS OF ? FOR SYSTEM_TIME AS OF ? WHERE _id = ?"
-                                       system-time t id])))
-            before (at (.minusNanos ^Instant system-time 1000))
-            after (at system-time)
-            committed (xtdb/q node ["SELECT _id, committed, system_time FROM xt.txs WHERE _id = ?" tx-id])
-            reconstructed (maintenance/historical-worker-envelope physical/outbox-source-id system-time before after)
-            kind (:maintenance reconstructed)
-            projected (envelope/project-worker-attempt-ops kind tx-ops)
-            retained (envelope/check-worker-envelope! node tx-id (:ops reconstructed))
-            captured (envelope/check-worker-attempt-envelope! node tx-id projected true)]
-        (is (= :execute-tx api))
-        (is (= :returned outcome))
-        (is (empty? tx-options))
-        (is (= [{:xt/id tx-id :committed true}] (mapv #(dissoc % :system-time) committed)))
-        (is (= system-time (some-> committed first :system-time .toInstant)))
-        (is (= :matched-scheduled-maintenance (get-in admission [:worker-origin :call-chain])))
-        (is (= (get-in admission [:worker-origin :maintenance]) kind))
-        (is (= id (:xt/id after)))
-        (is (= (:command-id admission) (:gesso.live.outbox/command-id after)))
-        (is (= physical/outbox-source-id (:gesso.live.outbox/source-id after)
-               (get-in admission [:worker-origin :source-id])))
-        (is (= (:gesso.live.outbox/lease-owner after) (get-in admission [:worker-origin :worker-id])))
-        (is (= :matched (:status retained)) (pr-str retained))
-        (is (= :matched (:status captured)) (pr-str captured))
-        (is (= tx-id (:tx-id retained) (:tx-id captured)))
-        (is (= (count tx-ops) (:operation-count retained) (:operation-count captured)))
-        (is (true? (:committed? retained)))
-        (is (true? (:committed? captured)))
-        ;; Alternative envelopes must not match the same retained transaction.
-        (is (= :mismatch (:status (envelope/check-worker-attempt-envelope!
-                                  node tx-id (assoc-in projected [0 1] (random-uuid)) true))))
-        (is (= :mismatch (:status (envelope/check-worker-attempt-envelope!
-                                  node tx-id (assoc-in projected [(dec (count projected)) 2 :fixture/extra] true) true))))
-        (is (= :mismatch (:status (envelope/check-worker-attempt-envelope! node tx-id projected false))))
-        (let [other-id (:tx-id (xtdb/tx-consistency (:tx-result (first (remove #(identical? tx-result (:tx-result %)) worker-calls)))))]
-          (is (= :mismatch (:status (envelope/check-worker-attempt-envelope! node other-id projected true)))))
-        (is (nil? (maintenance/historical-worker-envelope "foreign-source" system-time before after)))))
+    (check-retained-maintenance! node worker-calls)
     (is (= :none (:authority capture)))
     (is (= :not-issued (:certificate capture)))
+    (swap! captures conj capture)
     (:result capture)))
+
+(defn- reservation-cut [ctx slot]
+  {:row (:row (read-slot! ctx slot))
+   :domain (domain-history ctx)
+   :intents (frequencies (xtdb/q (:xtdb/connectable ctx) "SELECT * FROM gesso_live_outbox"))
+   :outbox-history (frequencies (xtdb/q (:xtdb/connectable ctx)
+                       "SELECT *, _valid_from, _valid_to, _system_from, _system_to FROM gesso_live_outbox FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"))})
+
+(defn- exercise-owned-reopen!
+  [predecessor assembly delegate config expected-effects slot retained captures writer original command!]
+  (let [old-node (:xtdb/connectable predecessor)
+        old-token (::host/owned-policy-token predecessor)
+        check (fn check! [system]
+                (inventory/require-reservation-routes! system assembly delegate)
+                (inventory/require-reservation-deployment! system assembly delegate expected-effects
+                                                          (assoc config :pre-traffic-check! check!))
+                (let [node (:xtdb/connectable system)
+                      token (::host/owned-policy-token system)
+                      worker (get system managed/handle-key)]
+                  (is (not (identical? old-node node)))
+                  (is (not (identical? old-token token)))
+                  (is (physical/selected-policy-generation-matches? node slot token true))
+                  (is (not (physical/selected-policy-generation-matches? node slot old-token true)))
+                  (is (not (physical/selected-policy-generation-matches? old-node slot old-token true)))
+                  (is (= :waiting-for-activation (:status (lifecycle/status worker))))
+                  (is (zero? (:cycles (lifecycle/status worker))))
+                  (is (= 503 (:status ((:biff.ring/handler system) {:request-method :get :uri "/reservation-observer"}))))
+                  (is (= retained (reservation-cut {:xtdb/connectable node} slot)))
+                  (is (= 2 (count captures)))
+                  (doseq [capture captures]
+                    ;; Historical evidence must not become successor authority.
+                    (is (xtdb/policy-capture-origin-matches? capture old-node))
+                    (is (not (xtdb/policy-capture-origin-matches? capture node)))
+                    (let [calls (filterv #(= :worker (get-in % [:admission :kind])) (:calls capture))]
+                      (is (= 2 (count calls)))
+                      (check-retained-maintenance! node calls)))
+                  true))
+        successor (host/start! assembly delegate (assoc config :pre-traffic-check! check))]
+    (try
+      (let [node (:xtdb/connectable successor)
+            ctx {:xtdb/connectable node}
+            worker (get successor managed/handle-key)
+            _ (await-dispatch! worker 0)
+            _ (is (= retained (reservation-cut ctx slot)))
+            _ (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! old-node [])))))
+            before (read-slot! ctx slot)
+            command (command! :slot/reserve "after-reopen" (:basis before))
+            base (:base-url (get successor host/listener-key))
+            request (-> (HttpRequest/newBuilder (URI/create (str base (get-in original [:routes :slot/reserve :path]))))
+                        (.timeout (Duration/ofSeconds 15))
+                        (.header "cookie" (:cookie writer))
+                        (.header "x-gesso-proving-csrf" (:csrf-token writer))
+                        (.header "content-type" "application/x-www-form-urlencoded")
+                        (.POST (HttpRequest$BodyPublishers/ofString
+                                (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))
+                        (.build))
+            fresh (atom [])
+            response (observe-owned-operation! successor 1 fresh
+                        #(.send (HttpClient/newHttpClient) request (HttpResponse$BodyHandlers/ofString)))
+            after (read-slot! ctx slot)
+            rows (xtdb/q node "SELECT * FROM gesso_live_outbox")]
+        (is (= 200 (.statusCode response)))
+        (is (= :confirmed (:resolution (settlement-of response))))
+        (is (= :reserved (get-in after [:state :slot/status])))
+        (is (= (inc (get-in retained [:row :revision])) (get-in after [:row :revision])))
+        (is (= 3 (count rows)))
+        (is (every? #(= :dispatch-accepted (:gesso.live.outbox/status %)) rows))
+        (is (every? #(= 1 (get (frequencies rows) %)) (keys (:intents retained))))
+        (is (xtdb/policy-capture-origin-matches? (first @fresh) node))
+        (is (not (xtdb/policy-capture-origin-matches? (first @fresh) old-node)))
+        (doseq [capture captures]
+          (is (not (xtdb/policy-capture-origin-matches? capture node)))))
+      (finally (host/stop! successor)))))
 
 (defn exercise-installed! []
   (session/with-session-authority!
@@ -313,7 +392,8 @@
                                                 (= :committed (:commit/status result))))))
               ;; Start a real smaller host, not a fabricated diagnostic. The
               ;; selected gate refuses before the initializer or traffic.
-              omitted (try (host/start! assembly delegate (dissoc config :assembled-sse))
+              _ (when-not *owned-reopen?*
+                  (let [omitted (try (host/start! assembly delegate (dissoc config :assembled-sse))
                            (catch clojure.lang.ExceptionInfo e e))
               _ (when (map? omitted) (host/stop! omitted))
               report (:report (ex-data omitted))
@@ -370,8 +450,15 @@
                     (is (= :pre-traffic-check-not-accepted (:reason error))))
                   (doseq [node @factory-nodes]
                     (is (nil? (xtdb/current-submission-policy-token node)))
-                    (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! node [])))))))
-              system (host/start! assembly delegate config)
+                    (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! node [])))))))]
+                    nil))
+              installed-config (if *owned-reopen?*
+                                 (assoc config :xtdb-config
+                                        {:log [:local {:path (fixture/child-path dir "reservation-log")}]
+                                         :storage [:local {:path (fixture/child-path dir "reservation-storage")}]})
+                                 config)
+              captures (atom []) retained-cut (atom nil)
+              system (host/start! assembly delegate installed-config)
               base (:base-url (get system host/listener-key))
               client (HttpClient/newHttpClient)
               ctx {:xtdb/connectable (:xtdb/connectable system)}
@@ -402,6 +489,20 @@
                       (send! credential (get-in original [:routes op :path])
                              (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))]
           (try
+            (if *owned-reopen?*
+              (do
+                (is (= 1 @seeds))
+                (is (= :matched (:status @effects)))
+                (doseq [[op expected] [[:slot/reserve 1] [:slot/release 2]]]
+                  (let [before (read-slot! ctx slot)
+                        command (command! op (name op) (:basis before))
+                        response (observe-owned-operation! system expected captures #(post! writer op command))]
+                    (is (= 200 (.statusCode response)))
+                    (is (= :confirmed (:resolution (settlement-of response))))
+                    (is (= expected (get-in (read-slot! ctx slot) [:row :revision])))))
+                (is (= :available (get-in (read-slot! ctx slot) [:state :slot/status])))
+                (is (= 2 (count (intent-ids ctx)))))
+              (do
             (is (= 1 @seeds))
             (is (= :matched (:status @effects)))
             (is (= :no-mapped-initializer (:initializer-scope @effects)))
@@ -528,7 +629,7 @@
                             (is (= 1 (count intents)))
                             (is (= intents (intent-ids ctx)))))
                         (let [response (if *owned-policy?*
-                                         (observe-owned-operation! system (if (= :slot/reserve op) 1 2)
+                                         (observe-owned-operation! system (if (= :slot/reserve op) 1 2) captures
                                                                    #(post! writer op command))
                                          (post! writer op command))
                               settlement (settlement-of response)
@@ -701,13 +802,18 @@
                   (is (= #{:operational-job/reservation-installed}
                          (:mismatched-jobs (jobs/review! {:operational-job/reservation-installed
                                                         {:lifecycle {:writer extra :acquisition @acquisition-report}}}))))
-                  (is (= :not-established (:complete-writer-coverage extra)))))))))
+                  (is (= :not-established (:complete-writer-coverage extra)))))))))))
+            (when *owned-reopen?*
+              (reset! retained-cut (reservation-cut ctx slot)))
             (finally (host/stop! system)))
           (when *owned-policy?*
             (let [node (:xtdb/connectable system)]
               (is (nil? (xtdb/current-submission-policy-token node)))
               (is (= :owned-submission-retired (:reason (fixture/error-data #(xtdb/execute-tx! node [])))))
               (is (= :invalid-adapter-connectable (:reason (fixture/error-data #(xtdb/execute-tx! (first @request-providers) [])))))))
+          (when *owned-reopen?*
+            (exercise-owned-reopen! system assembly delegate installed-config expected-effects
+                                    slot @retained-cut @captures writer original command!))
           (let [retired (inventory/observe-reservation! system assembly delegate)]
             (is (= :unobserved (:host retired)))
             (is (= 4 (count (:missing retired))))
