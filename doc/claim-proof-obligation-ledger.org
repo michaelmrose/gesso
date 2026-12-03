@@ -22898,3 +22898,33 @@ release credential. The five writer-isolation premises, all 32 O+Q packets
 and 39 general CLM-R2 conditions remain open. Next: connect the complete
 selected writer-isolation premise set to the release candidate's actual
 qualification requirements, including explicit native and lifecycle duties.
+
+* v3270 — share and require the complete writer-isolation premise set
+
+Extract the canonical five open writer-isolation descriptions into a
+shared namespace without changing the original Claim assumption IDs,
+propositions, dependency graph, scope or fingerprints. Derive the same
+five requirements for the exact selected Reservation generation and
+original source/code observations, including provisioned directory
+identity and manifest observations where available. Keep the earlier
+single-premise diagnostic distinct from the complete release selection.
+Require the complete exact selection at the selected private activation
+check; reject omission, duplication, changed propositions, changed
+fingerprints and predecessor generation reuse. Matching all five does
+not discharge them, accept trust, grant authority or open admission.
+Preserve the real raw-provider counterexample, the separately explicit
+trusted diagnostic activation and the fresh successor operation.
+
+Java 25.0.2, ordinary relocated dependency lane, four active processors:
+canonical definition regression 1 / 4, Reservation persistent restart
+variants 2 / 1044, adjacent mapped Claim host lifecycle 2 / 814. All
+three invocations exit 0; total 5 / 1862, zero failures or errors.
+The mapped lifecycle result was pending at the previous response and
+was verified from its completed local log and exit file before commit.
+Native process/network observations remain substituted in the provisioned
+fixture. No fresh managed, browser, native or full-suite qualification.
+All five isolation premises, 32 O+Q packets and 39 general CLM-R2
+conditions remain open. Next: bind the strengthened Reservation owned
+and restart evidence to the original mandatory acceptance job without
+removing its unmediated controls or changing the job denominator;
+keep historical fixture evidence separate from live release authority.

@@ -2,6 +2,7 @@
   "Current selected writer boundaries; never infer isolation from a clean ledger."
   (:require [clojure.java.io :as io]
             [gesso.assurance.assumption :as assumption]
+            [gesso.assurance.writer-isolation-requirements :as requirements]
             [gesso.assurance.reference-writer-classification :as classification]
             [gesso.assurance.example.physical-single-node-proving :as physical]
             [gesso.assurance.example.reservation-assembly :as reservation]
@@ -62,6 +63,8 @@
 (def ^:private original-code physical/require-selected-policy-code!)
 (def ^:private original-describe assumption/describe-assumption)
 (def ^:private original-match assumption/match-premise!)
+(def ^:private original-requirements requirements/describe!)
+(def ^:private original-specifications requirements/specifications)
 
 (defn- reject! [reason]
   (throw (ex-info "Unqualified Reservation writer premise" {:reason reason})))
@@ -71,7 +74,9 @@
                  (identical? original-generation physical/selected-policy-generation-ref)
                  (identical? original-code physical/require-selected-policy-code!)
                  (identical? original-describe assumption/describe-assumption)
-                 (identical? original-match assumption/match-premise!))
+                 (identical? original-match assumption/match-premise!)
+                 (identical? original-requirements requirements/describe!)
+                 (identical? original-specifications requirements/specifications))
     (reject! :reservation-premise-boundary-replaced))
   (doseq [[path digest] reviewed-reservation-sources]
     (when-not (= digest (when-let [resource (io/resource path)]
@@ -143,16 +148,65 @@
   [system assembly delegate slot expected]
   (match-premise! (prepare-in-process-premise! system assembly delegate slot) expected))
 
+(defn- release-premises! [system assembly delegate slot report]
+  (let [single (premise! system assembly delegate slot report)
+        interface (get-in single [:assumption :subject :interface])
+        custody (:provisioned-store-custody report)
+        subject {:kind :runtime :id reservation/application-id
+                 :interface (assoc interface :provisioned-store
+                                   (if (= :matched-local-store-owner (:status custody))
+                                     (select-keys custody [:source-id :deployment-ids :generation
+                                                           :directory-identities :manifest])
+                                     :not-established))}
+        obligations (original-requirements original-describe subject
+                                           :selected-reservation-writer-release-v1
+                                           ::selected-owned-policy)]
+    (when-not (and (= (:reviewed-sources interface) (reviewed-sources!))
+                   (= (:generation interface)
+                      (original-generation (:xtdb/connectable system) slot (::host/owned-policy-token system)))
+                   (host/installed-binding-matches? system assembly delegate))
+      (reject! :reservation-premise-generation-changed))
+    obligations))
+
+(defn prepare-release-premises!
+  "Derive the canonical five open premises for this selected owner. Native
+   and lifecycle exclusion remain open even when point custody matches."
+  [system assembly delegate slot]
+  (release-premises! system assembly delegate slot (qualification-report! system assembly delegate slot)))
+
+(defn- match-release-premises! [required expected]
+  (let [by-id (into {} (map (juxt #(get-in % [:assumption :id]) identity)) required)
+        ids (set (keys by-id))]
+    (when-not (and (vector? expected) (nil? (meta expected))
+                   (= (count ids) (count expected))
+                   (= ids (set (map #(get-in % [:assumption :id]) expected))))
+      (reject! :reservation-release-premise-set-mismatch))
+    (doseq [offered expected]
+      (match-premise! (get by-id (get-in offered [:assumption :id])) offered))
+    {:status :current-release-premises-matched
+     :required-premise-ids ids :open-premise-ids ids
+     :premise-fingerprints (set (map :premise-fingerprint required))
+     :native-confinement :not-established :lifecycle-isolation :not-established
+     :discharge-state :open :premise-acceptance :not-performed
+     :writer-exclusion :not-established :release-authority :none}))
+
+(defn match-current-release-premises!
+  "Check the complete exact selection; never accept a subset or issue authority."
+  [system assembly delegate slot expected]
+  (match-release-premises! (prepare-release-premises! system assembly delegate slot) expected))
+
 (defn require-writer-isolation!
-  "Fail closed at a selected release qualification boundary. Even a
-   current matching release premise is not proof or accepted trust."
+  "Fail closed at the selected private activation boundary. A supplied
+   release selection must contain all five canonical open premises. Even
+   exact applicability is not proof or accepted trust."
   ([system assembly delegate slot]
    (require-writer-isolation! system assembly delegate slot nil))
   ([system assembly delegate slot expected]
-   (let [report (qualification-report! system assembly delegate slot)
+   (let [report (assoc (qualification-report! system assembly delegate slot)
+                       :required-premise-ids (set (map first (original-specifications))))
          report (if (some? expected)
-                  (assoc report :release-premise
-                         (match-premise! (premise! system assembly delegate slot report) expected))
+                  (assoc report :release-premises
+                         (match-release-premises! (release-premises! system assembly delegate slot report) expected))
                   report)]
      (throw (ex-info "Selected Reservation writer isolation is not qualified."
                      {:error/type ::writer-isolation-unqualified

@@ -2,6 +2,7 @@
   "Explicit, generation-scoped external writer isolation requirements.
    These diagnostics are not permissions or evidence of isolation."
   (:require [gesso.assurance.assumption :as assumption]
+            [gesso.assurance.writer-isolation-requirements :as requirements]
             [gesso.assurance.reference-admitted-step-argument :as admitted]
             [gesso.assurance.reference-installed-writer-classification :as installed]
             [gesso.assurance.reference-writer-classification :as classification]
@@ -20,6 +21,8 @@
 (def ^:private original-root policy/activated-policy-root)
 (def ^:private original-describe assumption/describe-assumption)
 (def ^:private original-match assumption/match-premise!)
+(def ^:private original-requirements requirements/describe!)
+(def ^:private original-specifications requirements/specifications)
 (def ^:private original-code-observe writer-code/observe!)
 (def ^:private original-code-current writer-code/require-current!)
 
@@ -48,6 +51,8 @@
                  (identical? original-root policy/activated-policy-root)
                  (identical? original-describe assumption/describe-assumption)
                  (identical? original-match assumption/match-premise!)
+                 (identical? original-requirements requirements/describe!)
+                 (identical? original-specifications requirements/specifications)
                  (identical? original-code-observe writer-code/observe!)
                  (identical? original-code-current writer-code/require-current!))
     (reject! :writer-isolation-boundary-replaced)))
@@ -68,24 +73,9 @@
     (reject! :writer-isolation-generation-not-open)))
 
 (defn- obligations [scope]
-  (let [subject {:kind :runtime :id (:deployment-id scope) :interface scope}
-        describe (fn [id proposition dependencies]
-                   (original-describe
-                    {:id id :subject subject :scope {:kind :runtime :id (:deployment-id scope)}
-                     :proposition [proposition] :parameters {}
-                     :semantic-context {:profile profile}
-                     :dependencies dependencies :origin :environment
-                     :implementation-boundary (:isolation-boundary scope)}))
-        bind ::database-owner-binding
-        local ::in-process-writer-exclusion
-        external ::external-writer-exclusion
-        storage ::storage-and-log-writer-exclusion]
-    [(describe bind ::declared-owner-and-database-match-actual-protected-store #{})
-     (describe local ::no-unmediated-raw-alternate-biff-or-diagnostic-writers #{bind})
-     (describe external ::no-unmediated-external-provider-or-network-writers #{bind})
-     (describe storage ::no-unmediated-storage-log-or-restore-mutation #{bind})
-     (describe ::lifecycle-isolation ::exclusion-through-acquisition-activation-operation-drain-and-close
-               #{bind local external storage})]))
+  (original-requirements original-describe
+                          {:kind :runtime :id (:deployment-id scope) :interface scope}
+                          profile (:isolation-boundary scope)))
 
 (defn prepare!
   "Re-derive installed classification and issue a local scope for an explicit

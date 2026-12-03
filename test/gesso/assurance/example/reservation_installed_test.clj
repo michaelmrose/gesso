@@ -267,26 +267,44 @@
             ctx {:xtdb/connectable node}
             worker (get successor managed/handle-key)
             _ (when *selected-manifest?*
-                (let [obligation (boundary/prepare-in-process-premise! successor assembly delegate slot)
-                      expected (select-keys obligation [:assumption :premise-fingerprint])
-                      match! #(boundary/match-current-release-premise! successor assembly delegate slot %)
-                      _ (is (not= (:premise-fingerprint predecessor-premise) (:premise-fingerprint expected)))
+                (let [obligations (boundary/prepare-release-premises! successor assembly delegate slot)
+                      expected (mapv #(select-keys % [:assumption :premise-fingerprint]) obligations)
+                      match! #(boundary/match-current-release-premises! successor assembly delegate slot %)
+                      ids (set (map #(get-in % [:assumption :id]) obligations))
+                      owner :gesso.assurance.reference-writer-isolation/database-owner-binding
+                      lifecycle-id :gesso.assurance.reference-writer-isolation/lifecycle-isolation
+                      _ (is (= 5 (count ids) (count obligations)))
+                      _ (doseq [{:keys [assumption discharge-state]} obligations]
+                          (is (= :open discharge-state))
+                          (is (= (cond (= owner (:id assumption)) #{}
+                                       (= lifecycle-id (:id assumption)) (disj ids lifecycle-id)
+                                       :else #{owner})
+                                 (:dependencies assumption))))
+                      _ (is (not= (mapv :premise-fingerprint predecessor-premise) (mapv :premise-fingerprint expected)))
                       _ (is (= :reservation-release-premise-mismatch
                                (:reason (fixture/error-data #(match! predecessor-premise)))))
                       _ (is (= :reservation-release-premise-mismatch
-                               (:reason (fixture/error-data #(match! (assoc expected :premise-fingerprint "foreign"))))))
+                               (:reason (fixture/error-data #(match! (assoc-in expected [0 :premise-fingerprint] "foreign"))))))
                       _ (is (= :premise-mismatch
-                               (:reason (fixture/error-data #(match! (assoc-in expected [:assumption :proposition] [:fixture/false-premise]))))))
-                      _ (is (= :open (:discharge-state obligation)))
-                      _ (is (= :current-release-premise-matched (:status (match! expected))))
+                               (:reason (fixture/error-data #(match! (assoc-in expected [0 :assumption :proposition] [:fixture/false-premise]))))))
+                      _ (is (= :reservation-release-premise-set-mismatch
+                               (:reason (fixture/error-data #(host/activate-private-for-probe! successor
+                                   (fn [] (boundary/require-writer-isolation! successor assembly delegate slot (pop expected))))))))
+                      _ (is (= :reservation-release-premise-set-mismatch
+                               (:reason (fixture/error-data #(match! (assoc expected 4 (first expected)))))))
+                      _ (is (= :current-release-premises-matched (:status (match! expected))))
                       qualify! #(boundary/require-writer-isolation! successor assembly delegate slot expected)
                       error (fixture/error-data #(host/activate-private-for-probe! successor qualify!))]
                   (is (= ::boundary/writer-isolation-unqualified (:error/type error)))
                   (is (= :raw-provider-exclusion-not-established (:reason error)))
                   (is (= :matched (get-in error [:report :owner])))
-                  (is (= :current-release-premise-matched (get-in error [:report :release-premise :status])))
-                  (is (= :open (get-in error [:report :release-premise :discharge-state])))
-                  (is (= :none (get-in error [:report :release-premise :release-authority])))
+                  (is (= :current-release-premises-matched (get-in error [:report :release-premises :status])))
+                  (is (= :open (get-in error [:report :release-premises :discharge-state])))
+                  (is (= :none (get-in error [:report :release-premises :release-authority])))
+                  (is (= ids (get-in error [:report :release-premises :open-premise-ids])
+                         (get-in error [:report :required-premise-ids])))
+                  (is (= :not-established (get-in error [:report :release-premises :native-confinement])
+                         (get-in error [:report :release-premises :lifecycle-isolation])))
                   (is (= :selected-in-process-writer-code-v1 (get-in error [:report :in-process-code :profile])))
                   (is (= :not-established (get-in error [:report :in-process-code :writer-exclusion])))
                   (if custody-fixture/*selected?*
@@ -620,8 +638,8 @@
                     (is (= 2 (count (:duplicate-evidence-ids duplicate))))
                     (is (= (:unexplained-committed-ids missing) (:unexplained-committed-ids duplicate)))
                     (reset! predecessor-premise
-                            (select-keys (boundary/prepare-in-process-premise! system assembly delegate slot)
-                                         [:assumption :premise-fingerprint]))
+                            (mapv #(select-keys % [:assumption :premise-fingerprint])
+                                  (boundary/prepare-release-premises! system assembly delegate slot)))
                     (let [raw (raw-xt/execute-tx (:xtdb/connectable system)
                                 [[:put-docs :reservation_unreviewed {:xt/id "outside" :value 1}]])
                           id (:tx-id (xtdb/tx-consistency raw))
@@ -630,8 +648,8 @@
                       (is (= :observed (:status after)))
                       (is (= #{id} (:unexplained-committed-ids after)))
                       (is (= (:matched-transaction-ids report) (:matched-transaction-ids after)))
-                      (is (= :current-release-premise-matched
-                             (:status (boundary/match-current-release-premise! system assembly delegate slot @predecessor-premise))))
+                      (is (= :current-release-premises-matched
+                             (:status (boundary/match-current-release-premises! system assembly delegate slot @predecessor-premise))))
                       (is (= :raw-provider-exclusion-not-established
                              (:reason (fixture/error-data #(boundary/require-writer-isolation! system assembly delegate slot @predecessor-premise)))))
                       (is (= :raw-provider-exclusion-not-established
@@ -962,7 +980,7 @@
                    (:reason (ex-data (custody-fixture/problem #(host/read-local-store-binding! system)))))))
           (when *selected-manifest?*
             (is (= :selected-owner-unobserved
-                   (:reason (fixture/error-data #(boundary/match-current-release-premise! system assembly delegate slot @predecessor-premise))))))
+                   (:reason (fixture/error-data #(boundary/match-current-release-premises! system assembly delegate slot @predecessor-premise))))))
           (when *owned-reopen?*
             (exercise-owned-reopen! system assembly delegate installed-config expected-effects
                                     slot @retained-cut @captures @predecessor-premise writer original command!))
