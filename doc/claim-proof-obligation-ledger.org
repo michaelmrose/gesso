@@ -23654,3 +23654,36 @@ establish retry-stable command intent identity, arbitrary interleavings,
 complete writer exclusion, browser adoption or native qualification.
 All 32 O+Q packets, five writer premises and 39 general CLM-R2 conditions
 remain open. Next review initializer and writer census at owner ingress.
+
+* v3322 — qualify Reservation initializer and writer ingress
+
+At the actual pre-traffic owner gate capture the selected initializer's
+single adapter submission and correlate its receipt, original guarded
+creation envelope and retained transaction. A valid foreign slot seed
+is refused before the provider API, leaving the submitted frontier and
+foreign row unchanged. Omitted guard, substituted slot and wrong commit
+outcome cannot match the original retained envelope. The current
+census still reports raw owner access and unqualified bootstrap,
+continuous mediation and callback-body exclusion; no new authority.
+
+For each selected owned Reserve/Release and the successor's operation,
+join the first observed domain call to its actual writer sample and
+retained source envelope, while preserving the scheduled lease and
+acknowledgment checks. At retained reopening check the successor and
+retired predecessor census, original bootstrap history and rejection of
+predecessor capture as successor evidence. Preserve the raw-provider
+bypass witnesses and existing source-manifest and release refusals.
+Extract the maintenance assertions into the new ingress test fixture
+without weakening them; the main lifecycle fixture is 1157 lines.
+
+Java 25.0.2 ordinary dev-test lane: 7 tests / 2221 assertions, zero
+failures or errors, exit 0, across installation requirements, assembly
+and all four installed lifecycle variants. The new checks cover the
+three owned-policy variants and both retained successors. No production
+implementation change was necessary. Selected trusted local adapter
+observations and decoded retained envelopes do not establish raw writer
+exclusion, arbitrary interleavings or universal refinement. Native and
+browser qualification were not rerun; custody native observations
+remain substituted. All 32 O+Q packets, five writer premises and 39
+general CLM-R2 conditions remain open. Next inspect the one-shot and
+footprint boundary for the first reproducible Reservation defect.
