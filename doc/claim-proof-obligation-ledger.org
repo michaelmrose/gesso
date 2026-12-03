@@ -23330,3 +23330,23 @@ source identity or qualification denominator changes. Recovery transport
 and physical installed-reader correspondence still require evidence.
 All 32 O+Q packets, five isolation premises and 39 general CLM-R2
 conditions remain open. No fresh native qualification is claimed.
+
+* v3308 — refuse malformed recovery-only transport
+
+An explicitly supplied but malformed recovery-only header could reach
+request admission as an ordinary command because only the literal true
+value selected the restriction. The canonical HTMX transport now accepts
+an absent header or the existing literal true value and refuses other
+values before parsing the body or invoking the independent request gate.
+Include the validation and adapter predicate in the route-origin boundary
+inventory. No client header grants admission or chooses server mode.
+
+Java 25.0.2: the new adverse direct handler test reproduced eight failures
+in twelve assertions before repair. Four selected tests passed 82
+assertions with no failures or errors, exit 0, including the owned JDK
+HTTP listener and actual XTDB commit/settlement test with malformed and
+repeated headers, UTF-8 transport and independent recovery mode refusal.
+A broader local three-namespace run did not finish within its timeout;
+no full namespace or native release qualification is claimed. All 32
+O+Q packets, five writer premises and 39 general CLM-R2 conditions remain
+open. Continue the independent installed reader/recovery correspondence.

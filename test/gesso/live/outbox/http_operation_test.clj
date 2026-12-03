@@ -169,6 +169,10 @@
                             malformed-wire]]
                 (is (= 400 (.statusCode (send! body)))))
               (is (= 400 (.statusCode (send-at! path valid [["Content-Encoding" "gzip"]]))))
+              (doseq [value ["false" "TRUE" "true, false" ""]]
+                (is (= 400 (.statusCode (send-at! path valid [["x-gesso-recovery-only" value]])))))
+              (is (= 400 (.statusCode (send-at! path valid [["x-gesso-recovery-only" "true"]
+                                                            ["X-Gesso-Recovery-Only" "false"]]))))
               (let [bad-method (-> (HttpRequest/newBuilder (URI/create (str (:base-url listener) path)))
                                    (.timeout (Duration/ofSeconds 10))
                                    (.header "content-type" "application/x-www-form-urlencoded")
@@ -410,6 +414,32 @@
                            {"content-type" media "content-encoding" "Identity"}]]
             (is (= 403 (:status (handler (assoc (request valid) :headers headers)))) headers))
           (is (= 4 (count @gates)))
+          (is (empty? @calls)))))))
+
+(deftest recovery-header-cannot-silently-become-an-ordinary-command
+  (let [gates (atom []) calls (atom [])]
+    (with-assembly (fn [ctx] (swap! calls conj ctx) {:resolution :rejected :reason :test-only})
+      (fn [assembly]
+        (let [handler (transport/wrap-handler assembly (constantly {:status 404})
+                        {:authorize-request? (fn [ctx] (swap! gates conj ctx) false)})
+              valid (request (form :request/claim "valid"))
+              header "x-gesso-recovery-only"
+              unread (proxy [InputStream] []
+                       (read ([] (throw (AssertionError. "Malformed recovery body read")))
+                             ([_] (throw (AssertionError. "Malformed recovery body read")))
+                             ([_ _ _] (throw (AssertionError. "Malformed recovery body read")))))]
+          (doseq [value ["false" "TRUE" "true, false" "" nil ["true"]]]
+            (is (= 400 (:status (handler (assoc-in valid [:headers header] value))))))
+          (is (empty? @gates))
+          (is (= 400 (try (:status (handler (-> valid (assoc :body unread)
+                                                (assoc-in [:headers header] "false"))))
+                          (catch AssertionError _ :body-read))))
+          ;; Both ordinary and unambiguous recovery requests still reach the
+          ;; independent request gate; the header never grants authorization.
+          (reset! gates [])
+          (is (= 403 (:status (handler valid))))
+          (is (= 403 (:status (handler (assoc-in valid [:headers header] "true")))))
+          (is (= [nil "true"] (mapv #(get-in % [:headers header]) @gates)))
           (is (empty? @calls)))))))
 
 (deftest canonical-route-origin-is-not-request-metadata-or-a-reusable-handoff

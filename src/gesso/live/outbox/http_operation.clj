@@ -165,9 +165,16 @@
              (and (string? encoding)
                   (re-matches #"(?i)[ \t]*identity[ \t]*" encoding))))))
 
+(defn- valid-recovery-header? [request]
+  ;; Absence is an ordinary request; presence must express an unambiguous
+  ;; restriction. Never reinterpret a malformed restriction as submission.
+  (or (not (contains? (:headers request) adapter/recovery-only-header))
+      (adapter/recovery-only-request? request)))
+
 (defn- read-form [request]
   (let [body (:body request)]
-    (when (and (utf8-form-request? request)
+    (when (and (valid-recovery-header? request)
+               (utf8-form-request? request)
                (not (seq (:query-string request))))
       ;; Only the parser classifies malformed input. Physical reads happen
       ;; outside its exception boundary, before admission or authorization.
@@ -177,7 +184,8 @@
 (def ^:private route-boundaries
   (into {} (map (juxt identity deref))
         [#'selected-routes! #'application/application-assembly? #'route/matching-route
-         #'route/captured-arguments #'read-form #'server/decode-command
+         #'route/captured-arguments #'read-form #'valid-recovery-header?
+         #'adapter/recovery-only-request? #'server/decode-command
          #'choreo/require-operation #'run-command-or-deny #'server/run-command
          #'server/current-command-boundary-matches? #'route/authority-policy? #'route/authority-acceptance?]))
 
@@ -248,7 +256,8 @@
    Require an explicit trusted request gate (including CSRF/authentication
    policy as appropriate). Parse only the bounded raw UTF-8 form body, not
    caller-supplied Ring params. Admit only absent or UTF-8 charset and
-   absent or identity content encoding. Execute the admitted operation only when the
+   absent or identity content encoding. Require an absent or literal \"true\"
+   recovery-only header. Execute the admitted operation only when the
    wire operation agrees with the selected physical route. No alternate
    executor or response builder is accepted. Other paths remain trusted
    fallback code; complete writer coverage is not established. The returned
