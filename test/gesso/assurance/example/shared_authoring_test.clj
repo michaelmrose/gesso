@@ -191,3 +191,24 @@
        (is (application/application-assembly? (:assembly (reservation/prepare! inputs))))
        (is (= 4 @renders))
        (is (zero? @executions))))))
+
+(deftest claim-sampled-authoring-refuses-missing-original-control
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [executions (atom 0)
+           inputs {:executor (fn [& _] (swap! executions inc))
+                   :principal-fn (constantly fixture/trusted-principal)
+                   :may-read? (constantly true) :may-claim? (constantly true)
+                   :csrf-for (constantly "token")
+                   :artifact-path (fixture/child-path dir "claim.js")}
+           prepare (fn [f] (claim/prepare! (assoc inputs :render-surfaces
+                                                  (comp f claim-surfaces))))]
+       (fixture/record-artifact! (:backbone (claim/prepare-backbone! inputs)) (:artifact-path inputs))
+       (doseq [mutate [(constantly {:board [:section "No control"]})
+                       #(hash-map :other (:board %))]]
+         (let [error (fixture/error-data #(prepare mutate))]
+           (is (= ::authoring/incomplete-sampled-affordances (:error/type error)))
+           (is (= #{[:board :request/claim]} (:missing error)))))
+       (is (application/application-assembly? (:assembly (prepare identity))))
+       (is (application/application-assembly? (:assembly (claim/prepare! inputs))))
+       (is (zero? @executions))))))

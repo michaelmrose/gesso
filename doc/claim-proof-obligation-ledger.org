@@ -23194,3 +23194,33 @@ open. No new native Ygg evidence. All 32 O+Q packets, five isolation
 premises and 39 general CLM-R2 conditions remain open. Next: bind the
 selected sample floor to original source inventory and review the
 Claim counterpart without treating static samples as complete coverage.
+
+* v3281 — bind selected sampled affordances to original sources
+
+Claim accepted an inert board or a valid Claim control moved to an
+unrelated sample. Neither application's selected sample floor was present
+in the original source inventory. Declare the selected board/Claim pair
+in Claim's original source and consume it at the shared authoring gate
+through the actual prepared backbone. Include both applications' floors
+in their original source descriptions and fingerprints; Reservation
+preparation now consumes the same original description as its inventory.
+Record both floors and source owners in the Operational source inventory.
+Missing or reduced offered entries cannot match the original description.
+The 54-entry inventory becomes 56; no qualification jobs or acceptance
+packets are removed or added. Existing source-bound evidence must be
+requalified against the changed fingerprints. Preserve the no-sample
+and canonical malformed-control paths. Re-review the Reservation assembly
+source and refresh its reviewed digest; no writer semantics changed.
+
+Java 25.0.2 ordinary JVM lane: two new regressions before repair,
+5 passes and 14 failures; afterward 2 tests / 19 assertions, exit 0.
+Complete source inventory and selection suites 7 / 211, shared authoring,
+Reservation assembly and Claim requirements 13 / 232, both exit 0 with
+zero failures or errors. The focused tests are included in these totals.
+The initial combined run exceeded the command limit and is not counted.
+Actual reviewed Reservation source check matched all 21 resources.
+This is selected sample completeness, not exhaustive page/static/recovery
+or installed execution coverage. All 32 O+Q packets, five isolation
+premises and 39 general CLM-R2 conditions remain open. No new native or
+browser qualification. Next: independently check page/static/recovery
+route duties at the actual prepared/installed consumer.

@@ -49,9 +49,12 @@
                                     :transport :htmx}])) ids)
         identity (subject/describe-subject
                   {:kind :application :id application-id
-                   :interface {:version 1 :catalog catalog :surface surface :routes routes}})]
+                   :interface {:version 1 :catalog catalog :surface surface :routes routes
+                               :required-sampled-affordances required-sampled-affordances}})]
     {:application-id application-id :catalog catalog :operation-ids ids
-     :routes routes :surface surface :source-fingerprint (:fingerprint identity)
+     :routes routes :surface surface
+     :required-sampled-affordances required-sampled-affordances
+     :source-fingerprint (:fingerprint identity)
      :authority :none :certificate :not-issued}))
 
 (defn- direct-options [op]
@@ -159,8 +162,9 @@
                :graph {publication-topic [{:scope fragment :id-key :id}]}
                :fragments {fragment {:scope fragment :id-fn target-id
                                      :query query :render render :swap :outerHTML}}})})]
-      (assoc prepared :original (require-coverage! (:execution-assembly backbone))
-             :required-sampled-affordances required-sampled-affordances))))
+      (let [original (require-coverage! (:execution-assembly backbone))]
+        (assoc prepared :original original
+               :required-sampled-affordances (:required-sampled-affordances original))))))
 
 (defn prepare!
   "Require the same final ApplicationAssembly as Claim, using supplied browser

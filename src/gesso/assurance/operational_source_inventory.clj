@@ -27,9 +27,10 @@
                       [:method :path :boundary])}
         (for [[op route] commands] [[app :command-route op] [route]])))
 
-(defn- claim-entries [model {:keys [application-id source-fingerprint requirements]}]
+(defn- claim-entries [model {:keys [application-id source-fingerprint requirements required-sampled-affordances]}]
   (let [{:claim/keys [operation roles access reader browser-control]} requirements]
     (into {[application-id :application-source application-id] source-fingerprint
+           [application-id :sampled-affordances application-id] required-sampled-affordances
            [application-id :roles operation] roles
            [application-id :access operation] access
            [application-id :reader (:fragment reader)] reader
@@ -48,7 +49,7 @@
     :example/two-helper-claim
     (cond
       (catalog-kinds kind) "gesso.assurance.example.claim-model/catalog"
-      (= :application-source kind) "gesso.assurance.example.claim-requirements/describe!"
+      (#{:application-source :sampled-affordances} kind) "gesso.assurance.example.claim-requirements/describe!"
       (#{:mapped-target :outcome :publication} kind)
       "gesso.assurance.example.claim-model/model-source"
       (#{:roles :access :reader :browser-control :command-route :fragment-route :stream-route} kind)
@@ -58,7 +59,7 @@
       (catalog-kinds kind) "gesso.assurance.example.single-node-proving/reservation-catalog"
       (#{:surface :fragment-route :stream-route} kind)
       "gesso.assurance.example.reservation-assembly/surface"
-      (#{:application-source :command-route} kind)
+      (#{:application-source :command-route :sampled-affordances} kind)
       "gesso.assurance.example.reservation-assembly/describe!"
       (= :publication-selection kind) "gesso.assurance.example.reservation-assembly/publication-selection"
       (= :publication-descriptor kind) "gesso.assurance.example.reservation-assembly/publication-descriptor")
@@ -109,6 +110,7 @@
                        (route-entries application-id {operation route} reader)
                        {[(:application-id reserve) :application-source (:application-id reserve)] (:source-fingerprint reserve)
                         [(:application-id reserve) :surface (:application-id reserve)] (:surface reserve)
+                        [(:application-id reserve) :sampled-affordances (:application-id reserve)] (:required-sampled-affordances reserve)
                         [(:application-id reserve) :publication-selection (:application-id reserve)] (reservation/publication-selection)
                         [(:application-id reserve) :publication-descriptor (:application-id reserve)] (reservation/publication-descriptor)}
                        (catalog-entries (:application-id reserve) (:catalog reserve))

@@ -115,7 +115,8 @@
                                    :render (partial render-fragment source caps) :swap :outerHTML}}})})
         report (require-original-assembly! source (:execution-assembly backbone))]
     (assoc prepared :source source :original original :publication pub
-           :requirements-report report)))
+           :requirements-report report
+           :required-sampled-affordances (:required-sampled-affordances original))))
 
 (defn prepare!
   "Prepare the selected application; no provider or listener is started."

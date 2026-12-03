@@ -45,6 +45,8 @@
                                 [claim-id :reader :request-list]
                                 [claim-id :browser-control :request/claim]
                                 [reservation-id :surface reservation-id]
+                                [claim-id :sampled-affordances claim-id]
+                                [reservation-id :sampled-affordances reservation-id]
                                 [reservation-id :publication-selection reservation-id]
                                 [reservation-id :publication-descriptor reservation-id]]
                                (for [field [:request/status :request/revision :assignment/helper
@@ -160,7 +162,7 @@
     (is (= (reservation/publication-descriptor) (get entries descriptor)))
     (let [report (inventory/compare-source! older)]
       (is (= :incomplete-or-mismatched (:status report)))
-      (is (= 28 (count (:missing report))))
+      (is (= 30 (count (:missing report))))
       (is (= fingerprint (:fingerprint report))))
     (doseq [key [target outcome publication absent-publication reader surface selection descriptor]]
       (let [report (inventory/compare-source! (dissoc entries key))]
@@ -180,7 +182,7 @@
 (deftest selected-requirements-retain-original-owners-and-open-source-duties
   (let [{:keys [entries source-owners unresolved-source-duties fingerprint]} (inventory/describe!)]
     (is (= (set (keys entries)) (set (keys source-owners))))
-    (is (= 54 (count source-owners)))
+    (is (= 56 (count source-owners)))
     (is (= "gesso.assurance.example.claim-model/catalog"
            (get source-owners [claim-id :initial-rule :fixture/claim-epoch])))
     (is (= "gesso.assurance.example.claim-requirements/surface-declaration"
@@ -201,3 +203,23 @@
       (is (= unresolved-source-duties (:unresolved-source-duties reduced)))
       (is (= fingerprint (:fingerprint reduced)))
       (is (= :incomplete-or-mismatched (:status reduced))))))
+
+(deftest original-sample-floor-is-bound-to-source-inventory
+  (let [{:keys [entries source-owners]} (inventory/describe!)
+        c [claim-id :sampled-affordances claim-id]
+        r [reservation-id :sampled-affordances reservation-id]
+        claim-floor #{[:board :request/claim]}
+        reservation-floor #{[:available :slot/reserve] [:reserved :slot/release]}]
+    (is (= claim-floor (get entries c)
+           (:required-sampled-affordances (requirements/describe! (model/model-source)))))
+    (is (= reservation-floor (get entries r)
+           (:required-sampled-affordances (reservation/describe!))))
+    (is (= "gesso.assurance.example.claim-requirements/describe!" (get source-owners c)))
+    (is (= "gesso.assurance.example.reservation-assembly/describe!" (get source-owners r)))
+    (doseq [id [c r]]
+      (let [absent (inventory/compare-source! (dissoc entries id))
+            reduced (inventory/compare-source! (assoc entries id #{}))]
+        (is (= #{id} (:missing absent)))
+        (is (= #{id} (:mismatched reduced)))
+        (is (= :incomplete-or-mismatched (:status absent) (:status reduced)))
+        (is (= :none (:authority absent) (:authority reduced)))))))

@@ -21,6 +21,9 @@
    :control {:id "claim-request" :operation :request/claim
              :arguments {:request-id "r1"} :target-id "request-list-l1"}})
 
+;; Selected claim-capable board sample, not an inventory of all reader states.
+(def ^:private required-sampled-affordances #{[:board :request/claim]})
+
 (defn- require! [condition reason]
   (when-not condition
     (throw (ex-info "Invalid selected Claim requirement source."
@@ -115,9 +118,11 @@
                         :claim/browser-control control}
           identity (subject/describe-subject
                     {:kind :application :id application-id
-                     :interface {:version 1 :model model :surface surface-declaration}})]
+                     :interface {:version 1 :model model :surface surface-declaration
+                                 :required-sampled-affordances required-sampled-affordances}})]
       {:type ::original-requirements :version 1 :application-id application-id
        :source-fingerprint (:fingerprint identity) :requirements requirements
+       :required-sampled-affordances required-sampled-affordances
        :authority :none :certificate :not-issued})))
 
 (defn compare-prepared!
