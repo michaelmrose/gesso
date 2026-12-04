@@ -1,6 +1,7 @@
 (ns gesso.assurance.claim-incompatible-generation-test
   "Physical generation change with an intentionally incompatible request gate.
-   This is not an incompatible historical runtime binary."
+   May select independently compiled same-manifest artifacts. This is
+   not an incompatible historical runtime binary."
   (:require [clojure.data.json :as json]
             [clojure.edn :as edn]
             [clojure.test :refer [deftest is]]
@@ -39,24 +40,25 @@
   (protocol/command (assoc (select-keys (:action rendered) [:operation :arguments :observed-basis])
                            :command-id id :execution-id (identity/execution-id attempt))))
 
-(defn- post! [client base rendered cmd recovery?]
+(defn- post-wire! [client base rendered wire recovery?]
   (let [req (request base (:path rendered))]
     (doseq [[k v] (:headers rendered)] (.header req k v))
     (when recovery? (.header req "x-gesso-recovery-only" "true"))
     (.send client (-> req (.header "fixture-gate" "yes")
                       (.header "content-type" "application/x-www-form-urlencoded")
                       (.POST (HttpRequest$BodyPublishers/ofString
-                              (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire cmd))})))
+                              (codec/form-encode {transport/command-parameter (pr-str wire)})))
                       .build)
            (HttpResponse$BodyHandlers/ofString))))
 
-(defn- refuse! [response]
-  (is (= 403 (.statusCode response)))
+(defn- refuse! [status response]
+  (is (= status (.statusCode response)))
   (is (= "Command request not admitted." (.body response)))
   (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") ""))))
 
 (deftest obsolete-rendered-action-refused-by-successor-gate
-  (binding [recovery/*source-owned-claim-artifact* (System/getenv "GESSO_CLAIM_GENERATION_ARTIFACT")]
+  (binding [recovery/*source-owned-claim-artifact* (or recovery/*source-owned-claim-artifact*
+                                                     (System/getenv "GESSO_CLAIM_GENERATION_ARTIFACT"))]
     (with-redefs-fn
       {#'recovery/check-source-owned-boot!
        (fn [options winner before invocations _ submission-mode & _]
@@ -79,6 +81,7 @@
              (with-open [client (HttpClient/newHttpClient)]
                (let [obsolete (rendered! client base)
                      obsolete-cmd (command obsolete (identity/command-id "obsolete-generation-action") "obsolete-attempt")
+                     obsolete-wire (protocol/command->wire obsolete-cmd)
                      prior (coverage/observe-local-processed-retained-replay-inputs! old-node)
                      successor (generation/replace-owner! old successor-options)]
                  (try
@@ -101,20 +104,30 @@
                      (is (= (select-keys (:action obsolete) [:operation :arguments])
                             (select-keys (:action current) [:operation :arguments])))
                      (is (not= (:command-id obsolete-cmd) (:command-id current-cmd)))
-                     (refuse! (post! client base obsolete obsolete-cmd false))
+                     (refuse! 403 (post-wire! client base obsolete obsolete-wire false))
                      (unchanged!)
-                     (refuse! (post! client base obsolete obsolete-cmd true))
+                     (refuse! 403 (post-wire! client base obsolete obsolete-wire true))
                      (unchanged!)
+                     ;; Mutate only the captured wire version. Even refreshed
+                     ;; request credentials cannot admit an unsupported format.
+                     ;; These probes are not historical decoder executions.
+                     (doseq [version ["2" "4"] recovery? [false true]]
+                       (refuse! 400 (post-wire! client base (assoc obsolete :headers (:headers current))
+                                                (assoc obsolete-wire :protocol-version version) recovery?))
+                       (unchanged!))
+                     (is (= [["boot-csrf" false] ["boot-csrf" false]] @gate-observations))
                      ;; Refreshing request authorization must not convert an
                      ;; unknown old recovery-only command into a submission.
                      (reset! submission-mode :reconcile)
                      (try
-                       (refuse! (post! client base (assoc obsolete :headers (:headers current))
-                                       (assoc obsolete-cmd :execution-id (identity/execution-id "obsolete-recovery")) true))
+                       (let [wire (protocol/command->wire
+                                   (assoc obsolete-cmd :execution-id (identity/execution-id "obsolete-recovery")))]
+                         (is (= (dissoc obsolete-wire :execution-id) (dissoc wire :execution-id)))
+                         (refuse! 403 (post-wire! client base (assoc obsolete :headers (:headers current)) wire true)))
                        (unchanged!)
                        (finally (reset! submission-mode :submit)))
                      (is (= [["boot-csrf" false] ["boot-csrf" false] [current-token true]] @gate-observations))
-                     (let [r (post! client base current current-cmd false)
+                     (let [r (post-wire! client base current (protocol/command->wire current-cmd) false)
                            settled (@#'recovery/settlement! {:status (.statusCode r) :body (.body r)})]
                        (@#'recovery/check-boot-claim-correlation! node cut before (:action current) invocations current-cmd settled nil)
                        (is (= [current-token true] (last @gate-observations)))

@@ -25554,3 +25554,35 @@ native continuous custody, or new premise discharge. All 22 O packets,
 10 Q packets, eight source duties, five writer premises and 39 general
 CLM-R2 conditions remain open. Next exercise incompatible generation
 refusal, retaining the outstanding real-browser overlap experiment.
+
+* v3384 — exercise incompatible request admission across independent builds
+
+Extend the paired Claim build job with an explicit incompatible mode. Use
+both independently verified artifact receipts and the actual retained-store
+replacement path, preserving the ordinary no-compiler JVM regression.
+Capture the predecessor wire command before replacement. Refuse its old
+request credentials in ordinary and recovery-only modes. Challenge versions
+2 and 4 by changing only the wire version and supplying current credentials
+in both modes; require HTTP 400, no-store, unchanged retained replay inputs,
+request, assignment and journal rows, zero executor calls and no additional
+request-gate observations. An unknown recovery-only command with current
+credentials remains refused; only the attempt identity is changed. A fresh
+successor action commits and matches the independent Claim correlation.
+Verify the pair and its unchanged inputs again after the test; no successful
+report is emitted for a missing or failed test.
+
+Java 25.0.2, dev-test lane: ordinary incompatible-generation regression,
+one test and 114 assertions, zero failures/errors. Two fresh advanced
+compiler JVMs exited 0; both artifacts are 611660 bytes, matching assembly
+stamps with distinct SHA-256 digests
+184e9d0224107f57ee9a8757944be0cfb886df2b189a78661f4498635b7a5bf9 and
+c64400786faf1777549862f42ebfdbed7d830568c52b2001eae9ab1d60193e6c.
+Paired incompatible HTTP/XTDB job: one test, 115 assertions, zero failures
+or errors, exit 0. Both use the selected real protocol v3 decoder and
+intentionally changed configured request admission, not different historical
+source or decoder implementations. Unsupported versions are synthetic wire
+negative controls, not historical client executions. No live browser,
+production enforcement change, native continuous custody, release authority
+or premise discharge claimed. All 22 O packets, 10 Q packets, eight source
+duties, five writer premises and 39 general CLM-R2 conditions remain open.
+Next roll back with work in flight, retaining real-browser qualification.

@@ -108,11 +108,34 @@
                                     :facts (:facts result) :browser :observed :authority :none})
     result))
 
+(defn exercise-incompatible! [old-path new-path]
+  (let [snapshot (snapshot!)
+        [old new] (verified-pair! old-path new-path snapshot)
+        test-var (requiring-resolve
+                  'gesso.assurance.claim-incompatible-generation-test/obsolete-rendered-action-refused-by-successor-gate)
+        counts (ref t/*initial-report-counters*)]
+    (binding [t/*report-counters* counts
+              recovery/*source-owned-claim-artifact* old-path
+              generation/*successor-artifact* new-path]
+      (t/test-vars [test-var]))
+    (inputs/require-current! snapshot (snapshot!))
+    (verified-pair! old-path new-path snapshot)
+    (require! (and (= 1 (:test @counts)) (pos? (:pass @counts))
+                   (zero? (+ (:fail @counts) (:error @counts))))
+              :incompatible-generation-exercise-failed)
+    (prn :generation-incompatible-pair
+         {:scope :same-decoder-changed-request-gate
+          :old (select-keys old [:build-id :pid :receipt])
+          :new (select-keys new [:build-id :pid :receipt])
+          :decoder (:decoder snapshot) :assertions @counts
+          :browser :not-observed :authority :none})))
+
 (defn -main [& [mode a b :as args]]
   (try
     (case mode
       "build" (do (require! (= 2 (count args)) :invalid-build-arguments) (build! a))
       "exercise" (do (require! (= 3 (count args)) :invalid-exercise-arguments) (exercise! a b))
       "browser" (do (require! (= 3 (count args)) :invalid-exercise-arguments) (exercise-browser! a b))
-      (throw (ex-info "Use build PATH, exercise OLD NEW or browser OLD NEW." {})))
+      "incompatible" (do (require! (= 3 (count args)) :invalid-exercise-arguments) (exercise-incompatible! a b))
+      (throw (ex-info "Use build PATH, exercise OLD NEW, browser OLD NEW or incompatible OLD NEW." {})))
     (finally (shutdown-agents))))
