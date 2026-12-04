@@ -1,5 +1,9 @@
 (ns gesso.assurance.example.claim-profile-diagnostic-test
-  (:require [clojure.test :as t :refer [deftest is]]
+  (:require [clojure.edn :as edn]
+            [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
+            [gesso.live.application-preflight.fixture :as temp]
+            [clojure.test :as t :refer [deftest is]]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.example.claim-profile-report :as report]
@@ -57,3 +61,77 @@
     (is (= 21 (count (:required-gates passed)) (count (:required-gates failed))))
     (is (= :none (:release-authority failed)))
     (is (= :not-issued (:certificate failed)))))
+
+(deftest collect-cli-retains-original-control-floor
+  (temp/with-temp-dir
+   (fn [dir]
+     (let [root (.getCanonicalPath (io/file "."))
+           job-id :claim-job/requirements
+           id :claim-control/missing-operation
+           r (run/bind-run! (selection/freeze! (assoc fixture/request :selected-job-ids #{job-id}))
+                            fixture/run-id fixture/revision (run/environment))
+           inventory (dissoc (run/shard-config! r root) :version)
+           m (assoc inventory :format :shard/jobs :version 1
+                    :inventory-sha256 (#'run/inventory-sha256 inventory))
+           j (first (:jobs m))
+           receipt (#'fixture/receipt m j 0)
+           supervisor {:format :shard/report :version 1 :inventory-sha256 (:inventory-sha256 m)
+                       :overall :pass :unpublished [] :jobs [receipt]}
+           run-file (io/file dir "run.edn")
+           basket (io/file dir "basket")
+           logfile (io/file basket (:log receipt))
+           records (atom [])
+           calls (atom [])]
+       ;; Genuine original construction observations; checkout identity and
+       ;; stopped supervisor report are supplied fixture premises.
+       (with-redefs [controls/emit! (fn [& args]
+                                    (swap! records conj (apply controls/observation
+                                                              {:binding (:binding r) :job-id job-id} args)))]
+         (actual/observe-original-construction-and-missing-operation-refusal))
+       (is (= #{:claim-control/original-assembly id} (set (map :control-id @records))))
+       (.mkdirs (io/file basket "results"))
+       (.mkdirs (io/file basket "logs"))
+       (spit run-file (pr-str r))
+       (spit (io/file basket "jobs.edn") (pr-str m))
+       (spit (io/file basket "results" (str (:id j) ".edn")) (pr-str receipt))
+       (spit logfile (str "GESSO-ASSURANCE-EXECUTION " (pr-str (#'fixture/marker r j 0)) "\n"))
+       (let [emit! #(spit logfile (str controls/marker-prefix (pr-str %) "\n") :append true)
+             collect! #(edn/read-string (with-out-str (run/-main "collect" (str run-file) (str basket))))]
+         (doseq [record @records :when (not= id (:control-id record))] (emit! record))
+         (with-redefs [run/revision! (constantly fixture/revision)
+                       shell/sh (fn [& argv]
+                                  (swap! calls conj (vec argv))
+                                  {:exit 0 :out (pr-str supervisor) :err ""})]
+           (let [before (collect!)
+                 detail (get-in before [:gate-report :blocker-details id])]
+             (is (= :incomplete (:status detail)))
+             (is (= :request/claim (:operation detail)))
+             (is (= :boundary/application-preflight (:expected-boundary detail)))
+             (is (nil? (:observed-boundary detail)))
+             (is (= 'gesso.assurance.example.claim-requirements/surface-declaration
+                    (get-in detail [:declaration-location :var])))
+             (is (= [:operation] (get-in detail [:declaration-location :path])))
+             (is (= 'gesso.assurance.example.claim-boot/require-original-assembly!
+                    (get-in detail [:enforcement-location :var])))
+             (is (= :skipped (get-in before [:gate-report :gates :claim-control/wrong-target :status])))
+             (is (= 1 (run/dispatch-exit-code "dispatch-narrow" before)))
+             (doseq [record @records :when (= id (:control-id record))] (emit! record))
+             (let [after (collect!)]
+               (is (= r (:run before) (:run after)))
+               (is (= 21 (count (get-in before [:gate-report :required-gates]))
+                         (count (get-in after [:gate-report :required-gates]))))
+               (is (= (get-in before [:gate-report :required-gates])
+                      (get-in after [:gate-report :required-gates])))
+               (is (= :passed (get-in after [:gate-report :gates id :status])))
+               (is (= :boundary/application-preflight
+                      (get-in after [:gate-report :gates id :observation :boundary])))
+               (is (nil? (get-in after [:gate-report :blocker-details id])))
+               (is (= 0 (run/dispatch-exit-code "dispatch-narrow" after)))
+               (doseq [result [before after]]
+                 (is (= 1 (run/dispatch-exit-code "dispatch" result)))
+                 (is (= :blocked (get-in result [:gate-report :status])))
+                 (is (= :none (get-in result [:execution-summary :authority])))
+                 (is (= :not-issued (get-in result [:execution-summary :certificate])))
+                 (is (= 19 (count (get-in result [:execution-summary :unselected-controls])))))))
+           (is (= 4 (count @calls)))
+           (is (every? #{["shard" "report" (.getCanonicalPath basket) "--edn" :dir root]} @calls))))))))

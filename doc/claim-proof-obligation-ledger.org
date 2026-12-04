@@ -24177,3 +24177,29 @@ fresh browser build, strict browser gate or full suite ran. All 22 O
 packets, 10 Q packets, eight source duties, five writer premises and 39
 general CLM-R2 conditions remain open. Next exercise the CLI on an
 incomplete original selection without relaxing its denominator.
+
+* v3339 — preserve the original control floor in CLI collection
+
+Exercise the actual claim-profile-run collect entry point with a stopped
+single requirements-job basket. Capture the genuine original construction
+observer's positive and negative records, omit the missing-operation
+record from the log, and read the serialized CLI report. A passing
+receipt alone leaves that gate incomplete; the report names the
+original operation, declaration path and enforcement var, and the
+required application-preflight boundary without inventing an observed
+refusal. Restore exactly that record in the same fixture basket and
+collect again. The gate and narrow diagnostic pass, while all 21
+original controls remain required, 19 unselected controls remain
+visible, strict dispatch remains blocked and no certificate or authority
+is issued. The omitted wrong-target duty remains skipped. The fixture
+uses actual file ingestion and CLI serialization; checkout identity,
+terminal receipt and Shard supervisor report are controlled premises.
+No actual native dispatch or production code change occurred.
+
+Java 25.0.2, claim-profile-diagnostic-test: 3 tests, 58 assertions,
+zero failures or errors, exit 0. The existing broken-construction
+negative control remains passing. No native, browser or full-suite
+qualification is claimed. All 22 O packets, 10 Q packets, eight source
+duties, five writer premises and 39 general CLM-R2 conditions remain
+open. Next resolve the first independently actionable release dependency
+without weakening the original qualification floor.
