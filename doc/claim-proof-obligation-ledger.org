@@ -25285,3 +25285,30 @@ custody premises remain open. Browser and full-suite qualification were
 not rerun. All 22 O packets, 10 Q packets, eight source duties, five
 writer premises and 39 general CLM-R2 conditions remain open. Next qualify
 storage and log writer exclusion.
+
+* v3374 — observe closed log and storage custody before restore
+
+Extend the selected native experiment across the closed interval. Inventory
+all original descendant device/inode identities, ownership and private
+permissions; retain content hashes and modes for both stores. A distinct
+capability-free UID in the outside namespace exercises successful directory
+listing, creation and file opens on its own control, then requires actual
+permission denial for those operations on the closed store. Creation uses
+an exclusive disposable pathname, never truncates provider data and cannot
+mistake a cleanup failure for denied creation. Require the same original
+identities and inventories after both existing pre-acquisition substitution
+controls and before retained reopening. Privileged launcher, mount custody
+and exclusive use of the service identity remain trusted assumptions.
+
+Python 3.13.5: three closed-store, two outside TCP and eight launcher tests
+passed, including actual UID denial, accessible-directory refusal, writable
+unlistable-directory refusal, changed inode and permissive mode rejection.
+Java 25.0.2 selected native attempt completed the fresh generation and
+observed closed-store denial on 27 actual directories and 35 files; the
+command timed out during the subsequent substitution sequence. This native
+attempt preceded the final cleanup-error hardening, which was covered by
+focused Python tests. No terminal substitution/restoration or retained
+reopen result, continuous custody, native release suite or full-suite
+qualification claimed. All 22 O packets, 10 Q packets, eight source duties,
+five writer premises and 39 general CLM-R2 conditions remain open. Next
+qualify lifecycle isolation, retaining the outstanding restoration run.

@@ -23,6 +23,8 @@ import time
 
 from exec_mapped_host import SELECTED_ENV, provision_launch, selected_java_classpath
 
+from check_mapped_host_closed_store import closed_store_identities, observe_closed_store
+
 from check_mapped_host_process_custody import (
     DROP_PRIVILEGES, SERVICE_COMMAND, SERVICE_ID, observe_custody,
     persistent_file, require_private_owner, require_service_process, service_namespace,
@@ -442,6 +444,7 @@ def refuse_replacement(launch, root, identity, role):
     saved = root / (role + ".original")
     if role not in ("log", "storage") or saved.exists():
         raise RuntimeError("Invalid replacement experiment")
+    original_identities = closed_store_identities(root)
     original = closed_inventory(path)
     other = root / ("storage" if role == "log" else "log")
     other_before = closed_inventory(other)
@@ -463,9 +466,25 @@ def refuse_replacement(launch, root, identity, role):
         if path.exists():
             shutil.rmtree(path)
         saved.rename(path)
-    if identity != directory_identity(root) or original != closed_inventory(path):
+    if (identity != directory_identity(root) or original != closed_inventory(path)
+            or original_identities != closed_store_identities(root)
+            or other_before != closed_inventory(other)):
         raise RuntimeError("Original directory custody was not restored")
     print(f"PASS: copied {role} refused, original directory restored unchanged", flush=True)
+
+
+def qualify_closed_store(launch, root, identity):
+    # The privileged launcher and dedicated service UID remain trusted.
+    # This experiment does not exclude root, alternate mounts or another
+    # process acting as the service UID, nor establish continuous custody.
+    inventory = {role: closed_inventory(root / role) for role in ("log", "storage")}
+    before = observe_closed_store(root)
+    for role in ("log", "storage"):
+        refuse_replacement(launch, root, identity, role)
+    if (before != observe_closed_store(root)
+            or inventory != {role: closed_inventory(root / role) for role in inventory}):
+        raise RuntimeError("Restored closed store differs from original")
+    print("PASS: selected closed-store custody and exact original identities restored", flush=True)
 
 
 def run(command):
@@ -497,8 +516,7 @@ def run(command):
         run_generation(launch, root, "incompatible", identity)
         if identity != directory_identity(root):
             raise RuntimeError("Incompatible generation replaced database directories")
-        for role in ("log", "storage"):
-            refuse_replacement(launch, root, identity, role)
+        qualify_closed_store(launch, root, identity)
         second = run_generation(launch, root, "retained", identity)
         if first != second or identity != directory_identity(root):
             raise RuntimeError("Retained generation changed initialization root or custody")
