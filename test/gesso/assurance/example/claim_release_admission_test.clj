@@ -449,3 +449,66 @@
   (with-redefs-fn
     {#'recovery/check-source-owned-boot! (fn [options & _] (interrupted-activation! options))}
     #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(defn- independent-completion! [options]
+  (let [options (assoc-in options [:worker-options :poll-ms] 50)
+        {:keys [report receipt]} (boot/prepare-candidate! options)
+        assessment {:candidate-report report :binding {:artifact-binding {:receipt receipt}}
+                    :requirements (requirements/describe!) :missing #{} :unexpected #{}
+                    :candidate-blockers {:profile :operational-release-qualification-required}}
+        current (atom assessment) qualified? (atom true)
+        owner (#'admission/consume! scope
+               (#'admission/issue! scope (fn [] @current)
+                #(when @qualified? (fixture-qualification %)) options))
+        system (:system owner) worker (get system managed/handle-key)
+        helper {"fixture-principal" "helper-1" "fixture-gate" "yes" "x-gesso-proving-csrf" "boot-csrf"}
+        headers {:helper helper :reader {"fixture-principal" "reader"}
+                 :denied (assoc helper "fixture-gate" "no")}
+        complete! #(#'admission/complete! scope owner headers)
+        before (retained-rows owner)]
+    (try
+      (is (false? (host/private-owner-active? system)))
+      (is (= :unissued-admitted-installation
+             (:reason (refusal #(#'admission/complete! scope (boot/read-private-installation! owner) headers)))))
+      (is (= :wrong-admission-scope (:reason (refusal #(admission/complete-admitted! owner headers)))))
+      (is (= :unissued-admitted-installation
+             (:reason (refusal #(#'admission/complete! scope (with-meta owner {:copy true}) headers)))))
+      (is (= :completion-owner-not-active (:reason (refusal complete!))))
+      (is (= before (retained-rows owner)))
+      (is (zero? (:cycles (lifecycle/status worker))))
+      (is (true? (#'admission/activate! scope owner)))
+      (is (host/private-owner-active? system))
+      (is (false? (host/private-owner-active? (with-meta system {:copy true}))))
+      (reset! qualified? false)
+      (is (= :qualification-incomplete (:reason (refusal complete!))))
+      (reset! qualified? true)
+      (swap! current assoc :missing #{[:packet 60]})
+      (is (= :candidate-changed-at-completion (:reason (refusal complete!))))
+      (reset! current assessment)
+      (is (= before (retained-rows owner)))
+      (let [result (complete!)
+            after (retained-rows owner)]
+        (is (= :selected-completion-matched (:status result)))
+        (is (= scope (:scope result)))
+        (is (= (:binding assessment) (:binding result)))
+        (is (= (str (lifecycle/lifecycle-reference worker)) (get-in result [:generation :worker-ref])))
+        (is (= 200 (get-in result [:generation :http-status])))
+        (is (= true (get-in result [:generation :completed-cycle?])))
+        (is (= {:http-status 200 :fragment-status 200 :projection {:status :claimed :helper "helper-1"}
+                :journal-count 1 :assignment-count 1} (get-in result [:completion :positive])))
+        (is (= {:http-status 403 :observed-boundary :boundary/http-admission
+                :protected-rows-unchanged? true :retained-history-unchanged? true}
+               (get-in result [:completion :negative])))
+        (is (= :not-issued (:operational-completion result) (:certificate result)))
+        (is (= :none (:release-authority result)))
+        (is (= 1 (count (get after "gesso_commands")) (count (get after "request_assignments"))))
+        (is (= :nonfresh-completion-store (:reason (refusal complete!))))
+        (is (= (dissoc after "gesso_live_outbox") (dissoc (retained-rows owner) "gesso_live_outbox"))))
+      (finally (boot/stop! owner)))
+    (is (false? (host/private-owner-active? system)))
+    (is (= :completion-owner-not-active (:reason (refusal complete!))))))
+
+(deftest independent-completion-requires-current-activated-owner
+  (with-redefs-fn
+    {#'recovery/check-source-owned-boot! (fn [options & _] (independent-completion! options))}
+    #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

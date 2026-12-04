@@ -889,7 +889,13 @@
                                               :disconnected-count :closed? :drained?]))
           @recovery* (assoc recovery-status-key
                             (select-keys @recovery* [:status :stats :drained?]))
-                       (not activate?) (assoc ::private-activation-token private-activation-token)
+                       (not activate?) (assoc ::private-activation-token private-activation-token
+                                             ::private-owner-active?
+                                             (fn [owner]
+                                               (locking stop-lock
+                                                 (and @trust-active
+                                                      (identical? owner (some-> ^java.lang.ref.WeakReference @owner-ref .get))
+                                                      (= :open ((:phase activation)))))))
                        (:local-custody config) (assoc ::local-store-token local-store-token)
                        (:storage-trust config) (assoc ::storage-trust-token trust-token)
                        (:writer-isolation config) (assoc ::writer-isolation-token isolation-token)
@@ -1019,6 +1025,12 @@
                        (.get private-activation-owners (::private-activation-token system)))]
     (activate! system check!)
     (reject! :unissued-private-activation {})))
+
+(defn private-owner-active?
+  "Observe the exact private owner's current shared activation phase.
+   A discrete observation, not an authority or a lease on later effects."
+  [system]
+  (true? (when-let [active? (::private-owner-active? system)] (active? system))))
 
 (defn history-status
   "Observe the last successfully persisted history report and controller phase.

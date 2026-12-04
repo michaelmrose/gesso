@@ -4,7 +4,8 @@
    verifier, report or fixture credential can open this entry. Like the
    other in-process issuers, this boundary assumes trusted JVM code."
   (:require [gesso.assurance.example.claim-release-evidence :as evidence]
-            [gesso.assurance.example.claim-boot :as boot]))
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-completion-observation :as completion]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -84,17 +85,22 @@
           (require-qualified! scope after qualify!)
           (locking installed
             (.put installed (:private-installation-token owner)
-                  {:scope scope :owner (java.lang.ref.WeakReference. owner)}))
+                  {:scope scope :owner (java.lang.ref.WeakReference. owner)
+                   :assessment assessment :current! current! :qualify! qualify!}))
           owner)
         (catch Throwable error (retire-after-refusal! owner error))))))
 
-(defn- activate! [scope owner]
+(defn- require-installed! [scope owner]
   (let [entry (locking installed (.get installed (:private-installation-token owner)))]
     (when-not (and entry (identical? owner (.get ^java.lang.ref.WeakReference (:owner entry))))
       (refuse! :unissued-admitted-installation))
     (when-not (= scope (:scope entry)) (refuse! :wrong-admission-scope))
-    ;; The actual owner lock runs the acquisition-captured issuer check.
-    (boot/activate-private-for-probe! owner)))
+    entry))
+
+(defn- activate! [scope owner]
+  (require-installed! scope owner)
+  ;; The actual owner lock runs the acquisition-captured issuer check.
+  (boot/activate-private-for-probe! owner))
 
 (defn activate-admitted!
   "Activate the exact privately installed Operational owner only after its
@@ -102,6 +108,32 @@
    Does not declare Operational completion."
   [owner]
   (activate! operational-scope owner))
+
+(defn- complete! [scope owner headers]
+  (let [{:keys [assessment current! qualify!]} (require-installed! scope owner)
+        observe! (fn []
+                   (let [current (current!)]
+                     (when-not (= assessment current) (refuse! :candidate-changed-at-completion))
+                     (require-qualified! scope current qualify!)
+                     (let [observed (boot/read-active-private-installation! owner)]
+                       (when-not (= (:candidate-report assessment) (:candidate observed))
+                         (refuse! :completion-candidate-mismatch))
+                       observed)))
+        before (observe!)
+        reobserve! (completion/exercise! (:system owner) headers)
+        after (observe!)]
+    (when-not (= before after) (refuse! :completion-generation-changed))
+    {:status :selected-completion-matched :scope scope :binding (:binding assessment)
+     :generation (:activation after) :completion (reobserve!)
+     :operational-completion :not-issued :release-authority :none :certificate :not-issued}))
+
+(defn complete-admitted!
+  "Run selected completion checks on the exact active Operational owner.
+   Effectful: requires a fresh dedicated Claim store and trusted access
+   headers. Not a general completion certificate; an error after execution
+   does not imply that the command was rolled back."
+  [owner headers]
+  (complete! operational-scope owner headers))
 
 (defn- qualify-operational! [_assessment]
   ;; No independent production qualification mechanism has been connected.

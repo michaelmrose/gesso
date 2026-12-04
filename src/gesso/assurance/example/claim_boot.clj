@@ -592,7 +592,7 @@
      :activation :not-performed :release-authority :none
      :installation-eligibility :not-issued :certificate :not-issued}))
 
-(declare read-private-installation!)
+(declare read-private-installation! observe-active-private!)
 
 (defn install-private!
   "Check the original Claim candidate and install the actual mapped owner
@@ -626,7 +626,8 @@
         (locking private-installations
           (.put private-installations token
                 {:owner (java.lang.ref.WeakReference. owner)
-                 :observe! #(observe-private! running options inspect!)}))
+                 :observe! #(observe-private! running options inspect!)
+                 :observe-active! #(observe-active-private! running options inspect!)}))
         (reset! owner-ref (java.lang.ref.WeakReference. owner))
         owner
         (catch Throwable error
@@ -712,6 +713,34 @@
                                   :path path :expected wanted :actual actual
                                   :status (.statusCode response) :content-type content-type})))
                [path actual]))))
+
+(defn- observe-active-private! [running options inspect!]
+  (let [system (:system running)
+        worker (get system managed/handle-key)]
+    (require! (host/private-owner-active? system) :completion-owner-not-active)
+    (await-activated-worker! worker)
+    (let [candidate (prepare-candidate! options)
+          observed (inspect!)
+          assets (with-open [client (HttpClient/newHttpClient)]
+                   (require-active-static-assets! client (get-in system [host/listener-key :base-url])
+                                                  (:static-assets observed)))]
+      (require! (and (= (:candidate-report running) (:report candidate))
+                     (= (:browser-receipt running) (:receipt candidate))
+                     (= observed (select-keys (:installation running) (keys observed)))
+                     (= (:static-assets observed) assets)
+                     (host/private-owner-active? system)) :active-private-installation-changed)
+      {:candidate (:report candidate) :installation observed
+       :activation {:worker-ref (str (lifecycle/lifecycle-reference worker))
+                    :source-id (:source-id observed) :static-assets assets
+                    :http-status 200 :completed-cycle? true}})))
+
+(defn read-active-private-installation!
+  "Observe the exact registered private owner after actual activation."
+  [owner]
+  (let [entry (locking private-installations (.get private-installations (:private-installation-token owner)))]
+    (require! (and entry (identical? owner (.get ^java.lang.ref.WeakReference (:owner entry))))
+              :unissued-private-installation)
+    ((:observe-active! entry))))
 
 (defn- probe-active!
   "Opt-in diagnostic on a dedicated store. Privately install the owner,

@@ -24506,3 +24506,35 @@ Native basket, fresh browser build, Chromium and full-suite qualification
 were not run. All 22 O packets, 10 Q packets, eight source duties, five
 writer premises and 39 general CLM-R2 conditions remain open. Next attach
 independent completion to the actual activated generation.
+
+* v3349 — observe independent completion on the admitted owner
+
+Retain the original assessment and qualification functions in the
+installed admission registry. Require exact owner identity and scope at
+completion; installation-only observations cannot substitute. Observe
+the shared active phase of that exact private host under its retirement
+lock. Recheck the original candidate, artifact, installed bindings,
+served static assets and active worker before and after the existing
+physical completion observer runs. Requalify the original issuer at
+both observations and require matching generation evidence. Return the
+selected positive and negative completion observations bound to the
+original candidate and worker reference, not a release credential or
+Operational completion certificate.
+
+Java 25.0.2: new independent completion regression, 28 assertions;
+adjacent activation regression, 28 assertions; zero failures or errors,
+both exits 0. Refuse an installation report, copied owner, wrong scope,
+inactive owner, withdrawn qualification and changed assessment before
+business execution. Observe actual HTTP 200, confirmed Claim, reader
+projection and exactly one durable command and assignment; the denied
+operation returns HTTP 403 with protected rows and retained history
+unchanged. Refuse another completion on the nonfresh store and refuse
+the retired owner. The observer is effectful on a dedicated fresh store;
+post-execution refusal does not imply rollback. These are discrete
+observations under trusted JVM code, not a lease or continuous
+qualification. Fixture qualification and recorded artifact remain
+diagnostic; no production qualification, native basket, fresh browser
+build, Chromium or full-suite result or obligation closure is claimed.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next exercise the four
+phases through the supported entry points and retain the earliest refusal.
