@@ -82,6 +82,17 @@
             (dissoc facts :second-notice))
          (second-notice-matches? second-state (:second-notice facts)))))
 
+(defn held-response-matches?
+  "Require a completed upstream response before target replacement, with
+   neither delivery nor lifecycle effects until the original bytes are released."
+  [{:keys [status response-body held-response]}]
+  (let [cut {:counts [4 3] :original-current? true :xhr-bound? true
+             :xhr-status 0 :before-swaps 0 :after-swaps 0 :terminal-events 0}]
+    (= {:status 200 :body response-body :same-bytes? true
+        :before-replacement cut :before-delivery (assoc cut :original-current? false)}
+       (when (and (= 200 status) (string? response-body) (seq response-body))
+         held-response))))
+
 (defn- obsolete-acquisition-matches? [target reader]
   (let [{:keys [refused current]} (:obsolete-acquisition reader)
         canonical {:target target :status "claimed" :helper "helper-1"}
@@ -97,7 +108,8 @@
              :stable-root? true :stable-refresh? true
              :swap [{:bound-target? true :should-swap false :prevented true}]
              :after-swaps 0 :terminal-events 1 :continuity-counts [0 0]}
-            refused)
+            (dissoc refused :held-response))
+         (held-response-matches? refused)
          (= {:before state :after state :method "GET" :status 200 :counts [5 5]
              :stable-root? true :stable-refresh? true :replaced-target? true
              :stable-invalidation? true :replaced-controls? true

@@ -121,6 +121,33 @@
           (is (not (accepts? bad)))))
       (finally (source/close! src)))))
 
+(defn- held-response [body]
+  (let [cut {:counts [4 3] :original-current? true :xhr-bound? true
+             :xhr-status 0 :before-swaps 0 :after-swaps 0 :terminal-events 0}]
+    {:status 200 :body body :same-bytes? true
+     :before-replacement cut :before-delivery (assoc cut :original-current? false)}))
+
+(deftest obsolete-response-must-be-fetched-before-replacement-and-delivered-unchanged
+  (let [body "<section id=\"request-list-l1\">claimed</section>"
+        facts {:status 200 :response-body body :held-response (held-response body)}
+        required (operational/required-report)]
+    (is (matrix/held-response-matches? facts))
+    (is (= :observed (:retained-obsolete-response required)))
+    (is (not (jobs/report-matches? required (dissoc required :retained-obsolete-response))))
+    (doseq [bad [(dissoc facts :held-response)
+                 (assoc-in facts [:held-response :status] 503)
+                 (assoc-in facts [:held-response :body] "different bytes")
+                 (assoc-in facts [:held-response :same-bytes?] false)
+                 (assoc-in facts [:held-response :before-replacement :original-current?] false)
+                 (assoc-in facts [:held-response :before-delivery :original-current?] true)
+                 (assoc-in facts [:held-response :before-replacement :xhr-bound?] false)
+                 (assoc-in facts [:held-response :before-delivery :counts] [4 4])
+                 (assoc-in facts [:held-response :before-delivery :xhr-status] 200)
+                 (assoc-in facts [:held-response :before-delivery :before-swaps] 1)
+                 (assoc-in facts [:held-response :before-delivery :terminal-events] 1)
+                 (assoc facts :status 503)]]
+      (is (not (matrix/held-response-matches? bad))))))
+
 (deftest matrix-collector-requires-correlated-complete-paired-facts
   ;; Only the HTTP race and installed artifact evidence are real here.
   ;; Browser stages, reader facts and Shard receipts are synthetic controls
@@ -182,6 +209,7 @@
             canonical {:target "request-list-l1" :status "claimed" :helper "helper-1"}
             reader (assoc reader :obsolete-acquisition
                           {:refused {:method "GET" :status 200 :response-body body
+                                     :held-response (held-response body)
                                      :before canonical :after canonical :counts [4 4]
                                      :local-before second-state :local-after second-state
                                      :bound-original? true :replacement-before-response? true
@@ -301,6 +329,8 @@
                    #(assoc-in % [:reader :wrong-target :counts] [2 2 1])
                    #(update-in % [:reader] dissoc :wrong-target)
                    #(update-in % [:reader] dissoc :obsolete-acquisition)
+                   #(update-in % [:reader :obsolete-acquisition :refused] dissoc :held-response)
+                   #(assoc-in % [:reader :obsolete-acquisition :refused :held-response :same-bytes?] false)
                    #(assoc-in % [:reader :obsolete-acquisition :refused :bound-original?] false)
                    #(assoc-in % [:reader :obsolete-acquisition :refused :replacement-before-response?] false)
                    #(assoc-in % [:reader :obsolete-acquisition :refused :original-unchanged?] false)

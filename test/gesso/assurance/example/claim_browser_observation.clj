@@ -670,7 +670,21 @@
   ;; Keep the obsolete node connected so its real HTMX event reaches the
   ;; installed document boundary. The observer never cancels the response.
   (let [held (atom nil)
-        handler (reify Consumer (accept [_ route] (reset! held route)))
+        handler (reify Consumer
+                  (accept [_ route]
+                    (when @held (throw (ex-info "Repeated obsolete response interception" {})))
+                    ;; Complete the real HTTP exchange before changing the DOM.
+                    (reset! held {:route route :response (.fetch ^Route route)})))
+        browser-cut (fn []
+                      (merge {:counts [(count @requests) (count @responses)]}
+                             (json/read-str
+                              (chromium/evaluate reader "() => {
+                                const o = window.claimMatrix.obsolete;
+                                return JSON.stringify({'original-current?':o.original === document.getElementById('request-list-l1'),
+                                  'xhr-bound?':!!o.xhr && o.bound,
+                                  'xhr-status':o.xhr?.status, 'before-swaps':o.swaps.length,
+                                  'after-swaps':o.afterSwaps, 'terminal-events':o.terminal});
+                              }") :key-fn keyword)))
         before (reader-snapshot reader)]
     (chromium/evaluate reader "() => {
       const f = window.claimMatrix, original = document.getElementById('request-list-l1');
@@ -693,52 +707,61 @@
     (try
       (.click (.locator reader "button[data-gesso-live-refresh='request-list-l1']"))
       (.waitForCondition reader (reify BooleanSupplier (getAsBoolean [_] (some? @held))))
-      (is (= [4 3] [(count @requests) (count @responses)]))
-      (chromium/evaluate reader "() => {
-        const f = window.claimMatrix, o = f.obsolete, old = o.original;
-        const replacement = old.cloneNode(true);
-        old.hidden = true; old.id = 'claim-obsolete-target';
-        for (const el of old.querySelectorAll('[id]')) el.id = 'obsolete-' + el.id;
-        old.after(replacement);
-        o.replacement = replacement;
-        o.replacedBeforeResponse = replacement !== old && old.isConnected &&
-          replacement.parentElement === f.root && replacement.outerHTML === o.originalHTML;
-        o.oldHTML = old.outerHTML; o.newHTML = replacement.outerHTML;
-      }")
-      ;; Edit the replacement while the obsolete response is still held.
-      ;; DOM attributes alone cannot establish preserved live input values,
-      ;; focus, selection range or scroll position.
-      (let [local-before (prepare-local-state! reader true)]
-        (.resume ^Route @held)
-        (chromium/wait-for-js! reader "() => window.claimMatrix.obsolete.terminal === 1")
-        (let [^Response response (nth @responses 3)
-              physical (json/read-str
-                        (chromium/evaluate reader "() => {
-                          const f = window.claimMatrix, o = f.obsolete;
-                          return JSON.stringify({'bound-original?':o.bound,
-                            'replacement-before-response?':o.replacedBeforeResponse,
-                            'original-unchanged?':o.original.isConnected && o.original.outerHTML === o.oldHTML,
-                            'replacement-unchanged?':o.replacement === document.getElementById('request-list-l1') && o.replacement.outerHTML === o.newHTML,
-                            'stable-root?':f.root === document.querySelector('[data-gesso-live-fragment]'),
-                            'stable-refresh?':f.refresh === document.querySelector('button[data-gesso-live-refresh]'),
-                            swap:o.swaps, 'after-swaps':o.afterSwaps, 'terminal-events':o.terminal,
-                            'continuity-counts':[f.captures.length-o.captureStart,f.restores.length-o.restoreStart]});
-                        }") :key-fn keyword)
-              facts (merge physical {:method (.method (.request response)) :status (.status response)
-                                     :response-body (.text response) :before before :after (reader-snapshot reader)
-                                     :local-before local-before :local-after (local-snapshot reader)
-                                     :counts [(count @requests) (count @responses)]})]
-          (is (= [{:bound-target? true :should-swap false :prevented true}] (:swap facts)))
-          (is (every? true? (map facts [:bound-original? :replacement-before-response?
-                                       :original-unchanged? :replacement-unchanged? :stable-root? :stable-refresh?])))
-          (is (= [4 4] (:counts facts)))
-          (is (= [0 0] (:continuity-counts facts)))
-          (is (= 0 (:after-swaps facts)))
-          (is (= before (:after facts)))
-          (is (= local-before (:local-after facts)))
-          (is (= 200 (:status facts)))
-          facts))
+      (let [^APIResponse upstream (:response @held)
+            fetched {:status (.status upstream) :body (.text upstream)
+                     :before-replacement (browser-cut)}]
+        (is (= 200 (:status fetched)))
+        (is (= [4 3] (get-in fetched [:before-replacement :counts])))
+        (chromium/evaluate reader "() => {
+          const f = window.claimMatrix, o = f.obsolete, old = o.original;
+          const replacement = old.cloneNode(true);
+          old.hidden = true; old.id = 'claim-obsolete-target';
+          for (const el of old.querySelectorAll('[id]')) el.id = 'obsolete-' + el.id;
+          old.after(replacement);
+          o.replacement = replacement;
+          o.replacedBeforeResponse = replacement !== old && old.isConnected &&
+            replacement.parentElement === f.root && replacement.outerHTML === o.originalHTML;
+          o.oldHTML = old.outerHTML; o.newHTML = replacement.outerHTML;
+        }")
+        ;; Edit the replacement while the obsolete response is still held.
+        ;; DOM attributes alone cannot establish preserved live input values,
+        ;; focus, selection range or scroll position.
+        (let [local-before (prepare-local-state! reader true)
+              before-delivery (browser-cut)]
+          (.fulfill ^Route (:route @held) (doto (Route$FulfillOptions.) (.setResponse upstream)))
+          (chromium/wait-for-js! reader "() => window.claimMatrix.obsolete.terminal === 1")
+          (let [^Response response (nth @responses 3)
+                physical (json/read-str
+                          (chromium/evaluate reader "() => {
+                            const f = window.claimMatrix, o = f.obsolete;
+                            return JSON.stringify({'bound-original?':o.bound,
+                              'replacement-before-response?':o.replacedBeforeResponse,
+                              'original-unchanged?':o.original.isConnected && o.original.outerHTML === o.oldHTML,
+                              'replacement-unchanged?':o.replacement === document.getElementById('request-list-l1') && o.replacement.outerHTML === o.newHTML,
+                              'stable-root?':f.root === document.querySelector('[data-gesso-live-fragment]'),
+                              'stable-refresh?':f.refresh === document.querySelector('button[data-gesso-live-refresh]'),
+                              swap:o.swaps, 'after-swaps':o.afterSwaps, 'terminal-events':o.terminal,
+                              'continuity-counts':[f.captures.length-o.captureStart,f.restores.length-o.restoreStart]});
+                          }") :key-fn keyword)
+                facts (merge physical {:method (.method (.request response)) :status (.status response)
+                                       :response-body (.text response) :before before :after (reader-snapshot reader)
+                                       :held-response (assoc fetched :before-delivery before-delivery
+                                                             :same-bytes? (Arrays/equals ^bytes (.body upstream) ^bytes (.body response)))
+                                       :local-before local-before :local-after (local-snapshot reader)
+                                       :counts [(count @requests) (count @responses)]})]
+            (is (= [{:bound-target? true :should-swap false :prevented true}] (:swap facts)))
+            (is (every? true? (map facts [:bound-original? :replacement-before-response?
+                                         :original-unchanged? :replacement-unchanged? :stable-root? :stable-refresh?])))
+            (is (= [4 4] (:counts facts)))
+            (is (= [0 0] (:continuity-counts facts)))
+            (is (= 0 (:after-swaps facts)))
+            (is (= before (:after facts)))
+            (is (= local-before (:local-after facts)))
+            (is (= 200 (:status facts)))
+            (is (matrix-observation/held-response-matches? facts))
+            facts)))
       (finally
+        (when-let [^APIResponse response (:response @held)] (.dispose response))
         (.unroute reader fragment-url handler)
         ;; Remove only the test's obsolete node, after observing refusal.
         (chromium/evaluate reader "() => { const o = window.claimMatrix.obsolete; if (o?.replacement) o.original.remove(); }")))))

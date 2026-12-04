@@ -25064,3 +25064,29 @@ qualification remain open. No business operation semantics or general
 browser correspondence is established by this repeat-notice probe. All 22
 O packets, 10 Q packets, eight source duties, five writer premises and 39
 general CLM-R2 conditions remain open. Next refuse obsolete browser adoption.
+
+* v3366 — retain a completed obsolete response across target replacement
+
+The earlier matrix held the outgoing fragment request until after target
+replacement. Strengthen this to fetch the real server response while the
+original target still owns the XHR, retain it at the Playwright route, then
+replace the target and deliver the fetched response unchanged. Require a
+successful upstream status, the same body bytes, and browser observations
+before replacement and immediately before delivery: one pending request,
+no browser response, unchanged bound XHR and no swap or terminal effects.
+The prior refusal, unchanged local state, stable owner and successful
+successor acquisition checks remain required. Add a distinct Operational
+report field so earlier request-only observations cannot qualify.
+
+Java 25.0.2: five focused tests, 79 assertions, zero failures or errors,
+exit 0. Negative controls exercise the retained-response comparison and
+report requirement; the existing scoped-notice and matrix diagnostics
+also pass. An initial unconstrained test-runner discovery selected an
+unavailable Recife namespace; direct named test vars corrected selection.
+The expanded matrix collector attempt reached the physical XTDB fixture
+but exceeded the execution limit without a test summary. No fresh browser
+build or physical Chromium execution was performed. The selected target
+replacement probe is not general generation or temporal refinement.
+Native and full-suite qualification remain open. All 22 O packets, 10 Q
+packets, eight source duties, five writer premises and 39 general CLM-R2
+conditions remain open. Next recover Live after disconnect.
