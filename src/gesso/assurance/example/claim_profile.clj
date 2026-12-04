@@ -57,7 +57,15 @@
   "Recompute the profile against the original Claim model and surface.
    No jobs, receipts or caller-defined reduced requirements are accepted."
   []
-  (let [source (original/describe! (model/model-source))
+  (let [source (try
+                 (original/describe! (model/model-source))
+                 (catch clojure.lang.ExceptionInfo error
+                   (throw (ex-info (ex-message error)
+                                   (assoc (ex-data error)
+                                          :source-requirement :candidate/original-source
+                                          :source-application original/application-id
+                                          :source-owner 'gesso.assurance.example.claim-model/model-source)
+                                   error))))
         covered (into #{} (mapcat :source-keys) (vals requirements))
         controls (for [[requirement {:keys [controls]}] requirements
                        [id [kind class boundary]] controls]

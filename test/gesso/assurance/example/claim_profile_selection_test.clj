@@ -1,10 +1,12 @@
 (ns gesso.assurance.example.claim-profile-selection-test
   (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-jobs :as jobs]
             [gesso.assurance.example.claim-profile-selection :as selection]
-            [gesso.assurance.operational-source-inventory :as source]))
+            [gesso.assurance.operational-source-inventory :as source]
+            [gesso.assurance.writer-isolation-requirements :as writer]))
 
 (def request {:profile-id profile/profile-id :artifact-path "target/claim.js"})
 
@@ -62,3 +64,63 @@
                  (assoc request :artifact-path "../outside.js") (assoc request :artifact-path "target//claim.js")
                  (assoc request :profile-id :claim-profile/unknown) (assoc request :jobs [])]]
       (is (thrown? clojure.lang.ExceptionInfo (selection/freeze! bad))))))
+
+(deftest cli-refuses-broken-original-source-without-emitting-a-plan
+  (let [file (java.io.File/createTempFile "claim-plan-" ".edn")
+        catalog (model/catalog)
+        broken (assoc-in catalog [:invariants :claim/nonnegative-revision :expression 2 1] "0")
+        observers (zipmap jobs/required-lanes (repeat {:status :available}))
+        request (assoc request :observers observers)
+        invoke (fn []
+                 (let [out (java.io.StringWriter.) err (java.io.StringWriter.)
+                       failure (binding [*out* out *err* err]
+                                 (try (selection/-main "plan" (str file)) nil
+                                      (catch clojure.lang.ExceptionInfo e e)))]
+                   {:out (str out) :err (str err) :failure failure}))]
+    (try
+      (spit file (pr-str request))
+      (let [{:keys [out err failure]} (with-redefs [model/catalog (constantly broken)] (invoke))
+            diagnostic (edn/read-string err)
+            data (:failure diagnostic)]
+        (is (not= catalog broken))
+        (is (instance? clojure.lang.ExceptionInfo failure))
+        (is (= "" out))
+        (is (= :gesso.assurance/planning-diagnostic (:format diagnostic)))
+        (is (= :blocked (:status diagnostic)))
+        (is (= :candidate/original-source (:source-requirement data)))
+        (is (= :example/two-helper-claim (:source-application data)))
+        (is (= 'gesso.assurance.example.claim-model/model-source (:source-owner data)))
+        (is (= :gesso.assurance.rule-type/invalid-rule-type (:error/type data)))
+        (is (= :expected-nonnullable-integers (:reason data)))
+        (is (= [:invariants :claim/nonnegative-revision :expression] (:source-path data)))
+        (is (= [:invariants :claim/nonnegative-revision] (:rule-path data)))
+        (is (= [:integer :string] [(:left-type data) (:right-type data)]))
+        (is (= (:repair (ex-data failure)) (:repair data)))
+        (is (re-find #"integer operands" (:repair data)))
+        (is (= :selected-claim-planning-only (:scope diagnostic)))
+        (is (= :not-completed (:planning diagnostic)))
+        (is (= :not-started (:execution diagnostic)))
+        (is (= :not-performed (:qualification diagnostic)))
+        (is (= (zipmap (map first (writer/specifications)) (repeat :unexamined))
+               (:writer-premises diagnostic)))
+        (is (= :none (:authority diagnostic)))
+        (is (= :not-issued (:certificate diagnostic))))
+      ;; Caller-reported available observers are a test input, not evidence.
+      (let [{:keys [out err failure]} (invoke)
+            plan (edn/read-string out)]
+        (is (nil? failure))
+        (is (= "" err))
+        (is (= plan (selection/freeze! request)))
+        (is (= :ready-to-dispatch (get-in plan [:selection :selection-status])))
+        (is (= :not-started (:execution plan)))
+        (is (= :not-performed (get-in plan [:selection :qualification])))
+        (is (= :none (get-in plan [:selection :authority]))))
+      ;; A request error is not mislabeled as an application-source error.
+      (spit file (pr-str (assoc request :profile-id :claim-profile/unknown)))
+      (let [{:keys [out err failure]} (invoke)
+            data (:failure (edn/read-string err))]
+        (is (some? failure))
+        (is (= "" out))
+        (is (= :unknown-profile-or-request-field (:reason data)))
+        (is (not (contains? data :source-requirement))))
+      (finally (.delete file)))))

@@ -11,7 +11,8 @@
             [gesso.assurance.operational-review :as review]
             [gesso.assurance.operational-source-inventory :as source]
             [clojure.set :as set]
-            [gesso.assurance.subject :as subject])
+            [gesso.assurance.subject :as subject]
+            [gesso.assurance.writer-isolation-requirements :as writer])
   (:import [java.io PushbackReader]))
 
 (defn- reject! [reason]
@@ -108,11 +109,35 @@
         (reject! :expected-one-edn-form))
       value)))
 
+(defn- planning-diagnostic [mode error]
+  {:format :gesso.assurance/planning-diagnostic :version 1
+   :command mode :status :blocked :scope :selected-claim-planning-only
+   :failure (assoc (select-keys (ex-data error)
+                                [:error/type :reason :at :source-requirement
+                                 :source-application :source-owner :source-path
+                                 :rule-path :left-type :right-type :repair
+                                 :alternative :construction-error :application
+                                 :missing-invariants :unexpected-invariants
+                                 :mismatched-use-sites :missing-use-sites
+                                 :unexpected-use-sites])
+                   :message (ex-message error))
+   :planning :not-completed :execution :not-started
+   :qualification :not-performed
+   :writer-premises (zipmap (map first (writer/specifications)) (repeat :unexamined))
+   :authority :none :certificate :not-issued})
+
 (defn -main [& [mode path & extra]]
-  (when-not (and path (empty? extra) (#{"plan" "shard-config"} mode))
-    (reject! :usage-plan-or-shard-config-with-edn-file))
-  (let [value (read-one! path)]
-    (binding [*print-length* nil *print-level* nil]
-      (prn (case mode
-             "plan" (freeze! value)
-             "shard-config" (shard-config! value (.getCanonicalPath (io/file "."))))))))
+  (try
+    (when-not (and path (empty? extra) (#{"plan" "shard-config"} mode))
+      (reject! :usage-plan-or-shard-config-with-edn-file))
+    (let [value (read-one! path)]
+      (binding [*print-length* nil *print-level* nil]
+        (prn (case mode
+               "plan" (freeze! value)
+               "shard-config" (shard-config! value (.getCanonicalPath (io/file ".")))))))
+    (catch clojure.lang.ExceptionInfo error
+      ;; Preserve stdout as the plan/config channel and the original failure
+      ;; as the nonzero process outcome. Never emit a plan-shaped error.
+      (binding [*out* *err* *print-length* nil *print-level* nil]
+        (prn (planning-diagnostic mode error)))
+      (throw error))))

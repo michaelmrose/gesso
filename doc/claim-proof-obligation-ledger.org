@@ -25705,3 +25705,27 @@ No native complete suite, managed collection, browser adoption, opt-in
 execution, production authority or premise discharge. All 22 O packets,
 10 Q packets, eight source duties, five writer premises and 39 general
 CLM-R2 conditions remain open. Next exercise the downstream assurance CLI.
+
+* v3389 — preserve original-source diagnostics at the planning CLI
+
+Keep the existing assurance:plan and shard-config paths and successful
+stdout schema. Annotate refusals from the actual original Claim source
+checker with application, source owner and candidate requirement. Emit a
+versioned stderr diagnostic and propagate the exception; no frozen plan on
+failure. Report selected planning scope and the five canonical writer
+premises as unexamined, not as a release decision. Invalid requests remain
+separate from source refusals. Document the downstream repair procedure.
+
+Java 25.0.2: actual base-lane CLI accepted the original declaration, then
+refused a source-file edit of the nonnegative revision invariant (integer 0
+replaced by string "0"): exit 1, empty stdout, canonical rule and expression
+paths, operand types and repair. Restored source emitted byte-identical
+plan output; final process exit was not captured in that invocation.
+JVM lane: selection and profile tests, 5 tests / 159 assertions, zero
+failures/errors, exit 0, 20.79 s. The regression exercises restored
+ready-to-dispatch with caller-reported available observers and separately
+checks invalid request refusal; actual omitted observers remain unobserved.
+No managed execution, complete downstream deployment, native/browser
+qualification or authority. All 22 O packets, 10 Q packets, eight source
+duties, five writer premises and 39 general CLM-R2 conditions remain open.
+Next issue the earliest justified Operational disposition.

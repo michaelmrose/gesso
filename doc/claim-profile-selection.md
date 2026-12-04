@@ -36,6 +36,30 @@ and receipt correlation are separate work. This plan does not bind Git
 revision, environment or artifact bytes, does not establish actual observer
 availability, and does not grant qualification or permission.
 
+## Repair a refused source before dispatch
+
+A planning refusal prints a versioned `:gesso.assurance/planning-diagnostic`
+EDN record on stderr, followed by the original exception, and exits nonzero.
+No plan is printed on stdout. For example, change only the invariant entry
+`:claim/nonnegative-revision` in `claim-model/catalog` from `revision` to
+`(assoc-in revision [:expression 2 1] "0")`, then run:
+
+```sh
+bb assurance:plan request.edn > plan.edn
+```
+
+The canonical original-source checker reports the named rule and source
+paths, integer/string operands, and its repair hint. The diagnostic retains
+`:candidate/original-source`, the application and source owner, the selected
+planning-only scope and all five writer premises as `:unexamined`. It does
+not claim that any job ran or that the full candidate source gate passed.
+Restore `revision` and repeat the command: the plan is again constructible,
+with its original controls, source duties and observer dispositions intact.
+Omitted observers still mean unobserved; `:ready-to-dispatch` with reported
+available observers is not execution or release authority. Invalid request
+fields are not mislabeled as a source error. The successful stdout format
+is unchanged; do not consume the diagnostic as a frozen plan.
+
 ## Bind a run and correlate execution
 
 Keep request, plan and run files **outside** the Git checkouts. From the
