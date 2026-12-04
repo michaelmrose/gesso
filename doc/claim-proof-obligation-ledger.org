@@ -25683,3 +25683,25 @@ load, general queue bound, Aleph, browser, native custody or production
 release qualification is claimed. Packet 60 and all 22 O packets, 10 Q
 packets, eight source duties, five writer premises and 39 general CLM-R2
 conditions remain open. Next qualify exact toolchain and mandatory lanes.
+
+* v3388 — qualify separate compiler and HTTP execution lanes
+
+Use the exact v3387 tree and the complete twelve-lane dependency archive.
+All archived dependency declarations match and all packaged entries exist.
+Execute the fixed quick selection plus shared downstream authoring tests
+in the JVM lane; advanced-compile Claim with :dev:outbox-browser and run
+paired startup in :outbox-browser, not the previously mixed basis.
+All 3338 tracked paths in the disposable export match after execution.
+Record reproducer and distinct outcomes in doc/qualification-v3388.md.
+
+Java 25.0.2: direct JVM selection 234 tests / 1987 assertions, zero
+failures/errors, 61.90 s; advanced build exit 0, 42.06 s; paired actual
+HTTP/XTDB startup 1 / 139, zero failures/errors, 39.83 s. Fresh 611660-byte
+runtime SHA-256 ce95cfc20ce596ae6195b862ae3f82d9c98a7fe3e0daf3a393d4f09833ae3ed6
+matches the receipt and served bytes. Prepared inventory 629 jobs and
+formal inventory 16, both exit 0. Native integrity refuses missing Fish;
+real Chromium readiness refuses administrative navigation, both exit 1.
+No native complete suite, managed collection, browser adoption, opt-in
+execution, production authority or premise discharge. All 22 O packets,
+10 Q packets, eight source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Next exercise the downstream assurance CLI.
