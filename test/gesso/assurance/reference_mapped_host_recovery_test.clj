@@ -13,6 +13,7 @@
             [gesso.assurance.claim-rollback-fixture :as rollback]
             [gesso.assurance.claim-generation-fixture :as generation]
             [gesso.assurance.claim-retirement-fixture :as retirement]
+            [gesso.assurance.example.claim-lost-response-fixture :as lost-response]
             [gesso.live.browser.build :as browser-build]
             [gesso.live.browser.adapter :as adapter]
             [gesso.live.progression :as progression]
@@ -1140,6 +1141,40 @@
                  writes)))
     writes))
 
+(defn- browser-lost-refusal-hooks [node prior invocations response-gate submission-mode]
+  (let [held (atom nil)
+        cut! (fn [] {:history (coverage/observe-local-processed-retained-replay-inputs! node)
+                     :rows (selected-rows node lost-response/protected-tables)
+                     :invocations @invocations})]
+    {:check-refusal-held! (fn [command]
+                            (when-not (= true (deref (:projected response-gate) 20000 ::timeout))
+                              (throw (ex-info "Guarded refusal did not reach the response barrier." {})))
+                            (is (not (realized? (:release response-gate))))
+                            (let [cut (cut!)
+                                  record (resolution/command-record
+                                          (resolution/require-binding
+                                           (assoc (select-keys command [:command-id :operation :arguments])
+                                                  :principal (identity/principal "helper-2")))
+                                          {:outcome :request/not-claimable :reason :already-claimed} "t2")]
+                              (is (= 2 (count (:invocations cut))))
+                              (is (= [record] (live-xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?" (:xt/id record)])))
+                              (check-loser-retained-cut! node prior (:history cut))
+                              (reset! held cut)))
+     :release-refusal! #(deliver (:release response-gate) true)
+     :observe-refusal-recovery! (fn [observe!]
+                                  (when-not @held
+                                    (throw (ex-info "Missing held refusal cut." {})))
+                                  (reset! submission-mode :reconcile)
+                                  (let [frontier-before (frontier/query-options! node)
+                                        window (live-xtdb/capture-policy-outcomes! node 8 observe!)]
+                                    (when (= :threw (:outcome window)) (throw (:error window)))
+                                    (is (= :matched-local-policy-outcome-window (:policy-window window)))
+                                    (is (live-xtdb/policy-capture-origin-matches? window node))
+                                    (is (empty? (:calls window)))
+                                    (is (= frontier-before (frontier/query-options! node)))
+                                    (is (= @held (cut!)))
+                                    (:result window)))}))
+
 (defn- cancel-held-claim-response! [pending response-gate observe!]
   (let [{:keys [projected release]} response-gate]
     (try
@@ -1886,7 +1921,7 @@
                                     a (future (submit-http! winning-helper command))]
                                 (if (= :loser *source-owned-claim-response-loss*)
                                   (let [pending (post! "yes" "helper-2" other-command true)
-                                        tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}
+                                        tables lost-response/protected-tables
                                         record (resolution/command-record
                                                 (resolution/require-binding
                                                  (assoc (select-keys other-command [:command-id :operation :arguments])
@@ -1907,20 +1942,15 @@
                                         recovery-command (assoc other-command :execution-id (identity/execution-id "boot-competitor-recovery"))]
                                     (is (= (dissoc other-command :execution-id) (dissoc recovery-command :execution-id)))
                                     (is (not= (:execution-id other-command) (:execution-id recovery-command)))
-                                    (let [reloaded (get! "/claim-observer" "helper-2")]
-                                      (is (= 200 (.statusCode reloaded)))
-                                      (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
-                                      (is (.contains (.body reloaded) "data-field=\"helper\">helper-1<"))
-                                      (is (not (.contains (.body reloaded) "id=\"claim-request\""))))
-                                    (reset! submission-mode :reconcile)
-                                    (let [denied (post! "no" "helper-2" recovery-command)]
-                                      (is (= 403 (.statusCode denied)))
-                                      (is (= "Command request not admitted." (.body denied)))
-                                      (is (= "no-store" (.orElse (.firstValue (.headers denied) "cache-control") ""))))
-                                    (is (= rows (selected-rows node tables)))
-                                    (is (= committed (coverage/observe-local-processed-retained-replay-inputs! node)))
-                                    (is (= 2 (count @invocations)))
-                                    (let [result (submit-http! "helper-2" recovery-command)
+                                    (let [reloaded (get! "/claim-observer" "helper-2")
+                                          _ (is (= 200 (.statusCode reloaded)))
+                                          _ (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
+                                          _ (is (.contains (.body reloaded) "data-field=\"helper\">helper-1<"))
+                                          _ (is (not (.contains (.body reloaded) "id=\"claim-request\"")))
+                                          _ (reset! submission-mode :reconcile)
+                                          result (lost-response/recover! node reloaded post-wire! "helper-2"
+                                                                         other-command recovery-command
+                                                                         {:resolution :rejected :outcome :request/not-claimable} settlement!)
                                           sample (coverage/observe-local-processed-retained-replay-inputs! node)]
                                       (is (= 200 (:http-status result)))
                                       (is (= rows (selected-rows node tables)))
@@ -1932,8 +1962,10 @@
                                   (let [b (future (submit-http! losing-helper other-command))]
                                     [@a @b])))
                               (*source-owned-claim-compete* base (:artifact-path options) action
-                                {:subscription-count #(-> system :gesso.live/system :source live-source/stats :subscription-count)
-                                 :await-worker-ack! #(await-worker-state! worker (fn [s] (pos? (:total-dispatch-accepted s))))}))]
+                                (cond-> {:subscription-count #(-> system :gesso.live/system :source live-source/stats :subscription-count)
+                                         :await-worker-ack! #(await-worker-state! worker (fn [s] (pos? (:total-dispatch-accepted s))))}
+                                  (= :loser *source-owned-claim-response-loss*)
+                                  (merge (browser-lost-refusal-hooks node prior invocations response-gate submission-mode)))))]
                 (check-boot-race! node prior before action invocations results)
                 (when *source-owned-claim-replay-observer*
                   (await-worker-state! worker #(and (= :idle (:status %)) (pos? (:total-dispatch-accepted %))))
@@ -2103,7 +2135,7 @@
                                       (is (= 1 (count (live-xtdb/q-from node "SELECT * FROM request_assignments"))))
                                       (is (= 1 (count (live-xtdb/q-from node "SELECT * FROM gesso_commands"))))
                                       (let [committed (coverage/observe-local-processed-retained-replay-inputs! node)
-                                            rows (selected-rows node #{:requests :request_assignments :gesso_commands})]
+                                            rows (selected-rows node lost-response/protected-tables)]
                                         (is (= :observed (:status committed)))
                                         [committed rows])))
                                    recovery-command (assoc command :execution-id (identity/execution-id "boot-claim-recovery"))]
@@ -2173,15 +2205,17 @@
                                  (do
                                    (when *source-owned-claim-incompatible-wire*
                                      (check-incompatible! recovery-command))
-                                   (let [reloaded (get! "/claim-observer" "helper-1")]
-                                     (is (= 200 (.statusCode reloaded)))
-                                     (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
-                                     (is (.contains (.body reloaded) "data-field=\"helper\">helper-1<"))
-                                     (is (not (.contains (.body reloaded) "id=\"claim-request\""))))
-                                   (reset! submission-mode :reconcile)
-                                   (let [denied-status (.statusCode (post! "no" "helper-1" recovery-command))
-                                         result (submit-http! "helper-1" recovery-command)
-                                         same-rows? (= rows (selected-rows node #{:requests :request_assignments :gesso_commands}))
+                                   (let [reloaded (get! "/claim-observer" "helper-1")
+                                         _ (is (= 200 (.statusCode reloaded)))
+                                         _ (is (.contains (.body reloaded) "data-field=\"status\">claimed<"))
+                                         _ (is (.contains (.body reloaded) "data-field=\"helper\">helper-1<"))
+                                         _ (is (not (.contains (.body reloaded) "id=\"claim-request\"")))
+                                         _ (reset! submission-mode :reconcile)
+                                         result (lost-response/recover! node reloaded post-wire! "helper-1"
+                                                                        command recovery-command
+                                                                        {:resolution :already-incorporated :outcome :request/claimed} settlement!)
+                                         denied-status (:unauthorized-status result)
+                                         same-rows? (= rows (selected-rows node lost-response/protected-tables))
                                          same-history? (= committed (coverage/observe-local-processed-retained-replay-inputs! node))
                                          invocation-count (count @invocations)]
                                      (is (= 403 denied-status))
@@ -2195,7 +2229,7 @@
                                               :recovery-command (select-keys recovery-command [:command-id :execution-id :operation :arguments])
                                               :recovery-cut {:same-rows? same-rows? :same-history? same-history?
                                                              :invocation-count invocation-count :unauthorized-status denied-status}))
-                                     (assoc result :command command :recovery-command recovery-command)))))
+                                     (dissoc result :unauthorized-status)))))
                              *source-owned-claim-pending*
                              (let [{:keys [prepared release]} pending-gate
                                    checked (atom 0)

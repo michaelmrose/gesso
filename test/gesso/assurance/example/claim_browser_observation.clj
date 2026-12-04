@@ -423,6 +423,76 @@
                   results))))))
       (finally (chromium/stop! harness)))))
 
+(defn refused-reload!
+  "Lose the guarded loser's actual response, then recover it in the same tab."
+  [base artifact-path expected-action {:keys [check-refusal-held! release-refusal! observe-refusal-recovery!]}]
+  (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
+        harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})
+        storage-js "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1')"
+        notice-js "() => document.getElementById('claim-recovery-status')?.hidden === false"
+        canonical-js "() => !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'claimed' && document.querySelector('#request-list-l1 [data-field=helper]')?.textContent === 'helper-1' && !document.getElementById('claim-request') && window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length === 0"]
+    (try
+      (observe-page! harness base bytes expected-action "helper-1" true
+        (fn [^Page a]
+          (observe-page! harness base bytes expected-action "helper-2" true
+            (fn [^Page b]
+              (let [ra (capture-race! a base) rb (capture-race! b base)
+                    stored #(some-> (chromium/evaluate b storage-js) edn/read-string protocol/wire->command)]
+                (is (nil? (stored)))
+                (is (false? (chromium/evaluate b notice-js)))
+                (chromium/evaluate b "() => { window.claimOriginalDocument = document; }")
+                (.click (.locator b "#claim-request"))
+                (.waitForCondition b (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @(:posts rb))))))
+                (let [original (request-command (first @(:posts rb)))]
+                  (is (= original (stored)))
+                  (is (= (select-keys expected-action [:operation :arguments :observed-basis])
+                         (select-keys original [:operation :arguments :observed-basis])))
+                  (.click (.locator a "#claim-request"))
+                  (let [winner (finish-claim! a (:responses ra) expected-action :confirmed)]
+                    (check-refusal-held! original)
+                    (is (empty? @(:responses rb)))
+                    (is (= original (stored)))
+                    (is (true? (chromium/evaluate b notice-js)))
+                    (let [navigation (.reload b)]
+                      (is (= 200 (.status ^Response navigation))))
+                    (chromium/wait-for-js! b canonical-js)
+                    (is (chromium/evaluate b "() => typeof window.claimOriginalDocument === 'undefined'"))
+                    (is (= original (stored)))
+                    (is (true? (chromium/evaluate b notice-js)))
+                    (is (= 1 (count @(:posts rb))))
+                    (is (empty? @(:responses rb)))
+                    (release-refusal!)
+                    [winner
+                     (observe-refusal-recovery!
+                      (fn []
+                        (let [button (.locator b "#claim-recover")]
+                          (is (.isVisible button))
+                          (.click button)
+                          (.waitForCondition b (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @(:responses rb))))))
+                          (chromium/wait-for-js! b "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1') === null && document.getElementById('claim-recovery-status')?.hidden === true")
+                          (chromium/wait-for-js! b canonical-js)
+                          (let [^Response response (first @(:responses rb))
+                                attempt (request-command (.request response))
+                                marker (xml/parse (ByteArrayInputStream. (.getBytes (.text response) StandardCharsets/UTF_8)))
+                                settled (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))]
+                            (is (= 200 (.status response)))
+                            (is (= "true" (get (.headers (.request response)) "x-gesso-recovery-only")))
+                            (is (= "no-store" (get (.headers response) "cache-control")))
+                            (is (= "none" (get (.headers response) "hx-reswap")))
+                            (is (= (dissoc original :execution-id) (dissoc attempt :execution-id)))
+                            (is (not= (:execution-id original) (:execution-id attempt)))
+                            (is (= (:command-id attempt) (:command-id settled)))
+                            (is (= (:execution-id attempt) (:execution-id settled)))
+                            (is (= :rejected (:resolution settled)))
+                            (is (= :request/not-claimable (:outcome settled)))
+                            (is (= {:status :claimed :helper "helper-1"} (get-in settled [:authoritative :projection])))
+                            (is (= 2 (count @(:posts rb))))
+                            (is (= attempt (request-command (second @(:posts rb)))))
+                            (is (= 1 (count @(:responses rb))))
+                            (is (nil? (stored)))
+                            {:command original :recovery-command attempt :settlement settled :http-status (.status response)}))))])))))))
+      (finally (release-refusal!) (chromium/stop! harness)))))
+
 (defn- local-snapshot [^Page reader]
   (json/read-str
    (chromium/evaluate reader "() => {
@@ -778,7 +848,7 @@
   "Run an installed Chromium observation without terminating the owning JVM.
    Matrix and pending-reload yield separate paired source-bound facts."
   [artifact-path mode]
-  (when-not (contains? #{nil "submit" "compete" "pending" "matrix" "pending-reload" "unresolved-reload" "missing-reload" "compatible-generation"} mode)
+  (when-not (contains? #{nil "submit" "compete" "pending" "matrix" "pending-reload" "unresolved-reload" "missing-reload" "compatible-generation" "refused-reload"} mode)
     (throw (ex-info "Unknown browser qualification mode." {:mode mode})))
   (when-not (and artifact-path (.isFile (io/file artifact-path)))
     (throw (ex-info "Supply the actual compiled Claim browser artifact and its adjacent receipt." {})))
@@ -802,7 +872,8 @@
               recovery/*source-owned-claim-artifact* artifact-path
               recovery/*source-owned-claim-browser-observer* (when (nil? mode) observe!)
               recovery/*source-owned-claim-browser-submit* (when (= "submit" mode) submit!)
-              recovery/*source-owned-claim-compete* (case mode "compete" compete! "matrix" matrix! nil)
+              recovery/*source-owned-claim-compete* (case mode "compete" compete! "matrix" matrix! "refused-reload" refused-reload! nil)
+              recovery/*source-owned-claim-response-loss* (when (= "refused-reload" mode) :loser)
               recovery/*source-owned-claim-advisory* (when (= "matrix" mode) :browser-matrix)
               recovery/*source-owned-claim-compatible-generation* (= "compatible-generation" mode)
               recovery/*source-owned-claim-unresolved-reload* (when (#{"unresolved-reload" "compatible-generation"} mode) (partial unresolved-reload! false))
