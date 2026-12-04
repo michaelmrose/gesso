@@ -24538,3 +24538,37 @@ build, Chromium or full-suite result or obligation closure is claimed.
 All 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next exercise the four
 phases through the supported entry points and retain the earliest refusal.
+
+* v3350 — retain the first public release refusal
+
+Drive the supported public admission, installation, activation and
+completion entries in sequence, stopping at the actual refusing phase.
+Use the current-candidate diagnostic fixture with reconstructed bound
+attempt and the original duty floor. Submit a matching collected marker
+where the reviewed packet crosswalk permits one, and references for the
+remaining duties. Omit the independently required supported-public-
+constructors duty first: the actual issuer refuses candidate admission
+with that exact missing duty. Restore all forty slots: the selected
+observations match and the original references remain unverified. The
+issuer now refuses independent qualification; all forty duties remain
+unverified. Preserve the exact candidate binding, original floor and
+qualification blocker. Neither attempt enters installation, activation
+or completion, and a refused assessment cannot serve as a credential
+at any of the three later public entries. Observe zero host acquisition
+attempts. No production code change was necessary.
+
+Java 25.0.2: one focused regression, 32 assertions, zero failures or
+errors, exit 0. The reconstructed stopped basket, matched controls and
+recorded artifact are synthetic diagnostic inputs. The production
+qualification function remains deliberately closed; no genuinely
+qualified production subject was available, so the later phases were
+not traversed successfully through the public Operational scope. Prior
+fixture-scoped physical observations do not repair this refusal. No
+native basket, fresh browser build, Chromium or full-suite qualification
+or obligation closure claimed. All 22 O packets, 10 Q packets, eight
+source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. The required repair is independently qualified evidence at
+the original consumers, beginning with the supported public constructor
+and rule-use-site inventory (v3351), then connect qualified duties to the
+actual issuer. Do not replace the missing qualification with references,
+selected matching or a fixture credential.

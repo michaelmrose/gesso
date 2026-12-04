@@ -1,5 +1,6 @@
 (ns gesso.assurance.example.claim-release-admission-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-combined-release-test :as combined]
             [gesso.assurance.example.claim-profile-run :as run]
@@ -512,3 +513,76 @@
   (with-redefs-fn
     {#'recovery/check-source-owned-boot! (fn [options & _] (independent-completion! options))}
     #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(defn- try-public-release! [root bound attempt options evidence]
+  ;; Do not replace the production issuer or skip the first refusing phase.
+  (let [phase (volatile! :candidate)
+        entered (atom [])
+        enter! (fn [id] (vreset! phase id) (swap! entered conj id))]
+    (try
+      (enter! :candidate)
+      (let [handle (admission/admit-operational! root bound attempt options evidence)]
+        (enter! :installation)
+        (let [owner (admission/install-admitted! handle)]
+          (try
+            (enter! :activation)
+            (admission/activate-admitted! owner)
+            (enter! :completion)
+            {:entered @entered :completion (admission/complete-admitted! owner {})}
+            (finally (boot/stop! owner)))))
+      (catch clojure.lang.ExceptionInfo e
+        {:entered @entered :refused-at @phase :error (ex-data e)}))))
+
+(deftest public-release-preserves-earliest-real-refusal
+  (#'combined/with-current-candidate!
+   (fn [root bound input options]
+     (let [attempt (run/evaluate-collected-attempt! bound root input)
+           floor (requirements/describe!)
+           origin (.getCanonicalPath (io/file root))
+           selected (into {}
+                          (for [[id packet] (:packets floor)
+                                :let [job (first (sort (:selected-observation-jobs packet)))]
+                                :when job]
+                            [[:packet id] {:origin origin
+                                           :observation (first (get-in input [:operational-markers
+                                                                             (str (namespace job) "-" (name job))]))}]))
+           offered (merge (submitted) selected)
+           omitted [:source-duty :supported-public-constructors]
+           starts (atom 0)]
+       (is (seq selected))
+       (is (= (:required-evidence floor) (set (keys offered))))
+       ;; The stopped basket is synthetic. It is deliberately sufficient for
+       ;; selected matching, not for the independent production qualifier.
+       (with-redefs [host/install-private! (fn [& _] (swap! starts inc)
+                                             (throw (AssertionError. "Unexpected host acquisition")))]
+         (let [missing (try-public-release! root bound attempt options (dissoc offered omitted))
+               full (try-public-release! root bound attempt options offered)
+               report (get-in full [:error :assessment])]
+           (doseq [result [missing full]]
+             (is (= [:candidate] (:entered result)))
+             (is (= :candidate (:refused-at result)))
+             (is (= ::admission/admission-refused (get-in result [:error :error/type])))
+             (is (= :none (get-in result [:error :assessment :release-authority])))
+             (is (= :not-issued (get-in result [:error :assessment :candidate-admission])))
+             (is (= :not-issued (get-in result [:error :assessment :certificate]))))
+           (is (= :candidate-incomplete (get-in missing [:error :reason])))
+           (is (= #{omitted} (get-in missing [:error :assessment :missing])))
+           (is (= :qualification-incomplete (get-in full [:error :reason])))
+           (is (= {:profile :operational-release-qualification-required} (:candidate-blockers report)))
+           (is (= {:qualification :independent-evidence-not-verified} (:blockers report)))
+           (is (= floor (:requirements report)))
+           (is (= (:binding bound) (:binding report)))
+           (is (= 40 (count (:unverified report))))
+           (is (= (:required-evidence floor) (:unverified report)))
+           (is (= (into {} (map (fn [id] [id (if (contains? selected id)
+                                               :current-selected-observation :reference-only)]))
+                        (:required-evidence floor))
+                  (:observation-dispositions report)))
+           (is (= :independent-supported-constructor-and-rule-use-site-inventory
+                  (get-in report [:requirements :source-duties :supported-public-constructors :missing])))
+           ;; A refused assessment cannot be repurposed as a credential for
+           ;; any subsequent public phase, even when all slots were offered.
+           (is (= :unissued-admission (:reason (refusal #(admission/install-admitted! report)))))
+           (is (= :unissued-admitted-installation (:reason (refusal #(admission/activate-admitted! report)))))
+           (is (= :unissued-admitted-installation (:reason (refusal #(admission/complete-admitted! report {})))))
+           (is (zero? @starts))))))))
