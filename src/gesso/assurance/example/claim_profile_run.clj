@@ -171,6 +171,12 @@
         (reject! :worker-artifact-mismatch {:path path})))
     observed))
 
+(defn observe-managed-workspaces!
+  "Check retained native mounts and the bound Git/artifact observations.
+   A current match cannot establish which historical worker used them."
+  [binding source]
+  (managed/observe-retained-workspaces! source #(verify-observation! binding %)))
+
 (defn- execution-command! [{:keys [id command]} prepared?]
   (if (and prepared? (= :claim-job/browser-framework id))
     ;; Preserve the same advanced build and browser gate, but leave

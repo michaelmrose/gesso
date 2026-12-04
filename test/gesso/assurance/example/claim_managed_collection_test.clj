@@ -145,3 +145,50 @@
                 (:reason (temp/error-data #(run/collect! r root (str basket))))))
          (spit source-file (pr-str (assoc source :ygg-run-id "20261201-000000-00000002")))
          (is (thrown? clojure.lang.ExceptionInfo (run/collect! r root (str basket)))))))))
+
+(deftest retained-workspace-observation-is-not-historical-custody
+  (temp/with-temp-dir
+   (fn [dir]
+     (let [root (#'inventory/checkout! dir)
+           r (run/bind-checkout! (selection/freeze! fixture/request) (id 1) root)
+           input (managed-input root r 1 (:attempt-input (#'retry-fixture/attempt r {requirements 0} false)))
+           source (:managed-source input)
+           {:keys [dataset guid mountpoint]} (first (:clones source))
+           mode (atom :matched)
+           reads (atom 0)
+           shell! shell/sh
+           observe #(run/observe-managed-workspaces! (:binding r) source)
+           status #(get-in (observe) [:workspaces 0 :observation])]
+       (is (= :workspace-absent (status)))
+       (.mkdirs (.getParentFile (io/file mountpoint)))
+       (#'inventory/git! root "clone" "-q" root mountpoint)
+       ;; Real Git checkout, synthetic native command responses. Do not
+       ;; treat this positive control as an actual ZFS/mount observation.
+       (with-redefs [shell/sh (fn [& args]
+                                (case (first args)
+                                  "zfs" (do (swap! reads inc)
+                                            (if (= :unavailable @mode)
+                                              (throw (java.io.IOException. "missing zfs"))
+                                              {:exit 0 :out (str dataset "\t"
+                                                               (if (or (= :foreign-guid @mode)
+                                                                       (and (= :changed @mode) (> @reads 1))) "foreign" guid)
+                                                               "\t" (:ygg-snapshot source) "\t" mountpoint "\tyes\n") :err ""}))
+                                  "findmnt" {:exit 0 :out (str (if (= :foreign-mount @mode) "other" dataset) " zfs\n") :err ""}
+                                  (apply shell! args)))]
+         (let [result (observe)]
+           (is (= :current-mounts-matched (:status result)))
+           (is (= :current-checkout-matched (get-in result [:workspaces 0 :observation])))
+           (is (= :not-observed (:historical-worker-custody result)))
+           (is (= :not-performed (:qualification result)))
+           (is (= :none (:authority result))))
+         (doseq [[m expected] [[:unavailable :native-observer-unavailable]
+                              [:foreign-guid :dataset-identity-mismatch]
+                              [:foreign-mount :mount-identity-mismatch]
+                              [:changed :mount-changed-during-check]]]
+           (reset! reads 0) (reset! mode m)
+           (is (= expected (status))))
+         (reset! mode :matched)
+         (spit (io/file mountpoint "tracked") "changed")
+         (is (= :checkout-mismatch (status)))
+         (#'inventory/git! mountpoint "checkout" "--" "tracked")
+         (is (= :current-checkout-matched (status))))))))

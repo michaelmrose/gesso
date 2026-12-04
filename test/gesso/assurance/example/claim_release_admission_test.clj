@@ -64,7 +64,10 @@
   (let [source {:format :shard/source :version 1}
         boundary {:origin :rechecked :workspace :not-observed
                   :worker-termination :trusted-stopped-run-premise}
+        retained {:status :current-mounts-matched :scope :retained-workspaces-current-only
+                  :historical-worker-custody :not-observed :qualification :not-performed :authority :none}
         candidate {:supervisor {:managed-source source} :collection-boundary boundary
+                   :retained-workspaces retained
                    :blockers {:profile :operational-release-qualification-required
                               :workspace :not-observed}}
         assessment (requirements/assess-submission! candidate "fixture-origin" {} (submitted))
@@ -74,6 +77,7 @@
             :boundary boundary :qualification :not-performed}
            (:collection-evidence assessment)))
     (is (= (:blockers candidate) (:candidate-blockers assessment)))
+    (is (= retained (:retained-workspaces assessment)))
     (is (= :candidate-incomplete
            (:reason (refusal #(#'admission/require-qualified!
                               :release-scope/operational assessment qualify!)))))

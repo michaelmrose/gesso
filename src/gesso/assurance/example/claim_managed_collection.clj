@@ -2,6 +2,7 @@
   "Validate the managed supervisor's descriptive source and job records.
    These checks do not authenticate the supervisor or prove worker isolation."
   (:require [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
             [clojure.string :as str])
   (:import [java.time Instant]))
 
@@ -71,3 +72,47 @@
                                       (= {:worker-id worker-id :started-at started-at
                                           :timeout-ms (:timeout-ms (by-id id))} start))))) receipts))
       (reject! :wrong-managed-disposition))))
+
+
+(defn- native-row [argv]
+  (try
+    (let [{:keys [exit out]} (apply shell/sh argv)]
+      (if (zero? exit) {:row (str/split-lines out)} {:reason :native-query-failed}))
+    (catch java.io.IOException _ {:reason :native-observer-unavailable})))
+
+(defn- observe-mount [snapshot {:keys [dataset mountpoint guid]}]
+  (let [path (io/file mountpoint)]
+    (cond
+      (not= path (.getCanonicalFile path)) :unsafe-workspace-path
+      (not (.isDirectory path)) :workspace-absent
+      ;; Never interpret a recorded dataset as a command option.
+      (not (re-matches #"[A-Za-z][A-Za-z0-9_./:%-]*" dataset)) :unsafe-dataset-name
+      :else
+      (let [zfs (native-row ["zfs" "list" "-H" "-p" "-o" "name,guid,origin,mountpoint,mounted" dataset])
+            mount (native-row ["findmnt" "-n" "-r" "-o" "SOURCE,FSTYPE" "--mountpoint" mountpoint])]
+        (or (:reason zfs) (:reason mount)
+            (when-not (= [(str/join "\t" [dataset guid snapshot mountpoint "yes"])] (:row zfs))
+              :dataset-identity-mismatch)
+            (when-not (= [(str dataset " zfs")] (:row mount)) :mount-identity-mismatch)
+            :matched)))))
+
+(defn observe-retained-workspaces!
+  "Observe the currently retained mounts of an already verified managed
+   source, bracketing the actual checkout check with native identity reads.
+   Not historical worker attribution, termination or isolation evidence."
+  [source verify-checkout!]
+  (let [snapshot (:ygg-snapshot source)
+        rows (mapv (fn [clone]
+                     (let [before (observe-mount snapshot clone)
+                           result (if (= :matched before)
+                                    (try
+                                      (verify-checkout! (:mountpoint clone))
+                                      (if (= :matched (observe-mount snapshot clone))
+                                        :current-checkout-matched :mount-changed-during-check)
+                                      (catch clojure.lang.ExceptionInfo _ :checkout-mismatch))
+                                    before)]
+                       (assoc clone :observation result))) (:clones source))]
+    {:scope :retained-workspaces-current-only :snapshot snapshot :workspaces rows
+     :status (if (and (seq rows) (every? #(= :current-checkout-matched (:observation %)) rows))
+               :current-mounts-matched :incomplete)
+     :historical-worker-custody :not-observed :qualification :not-performed :authority :none}))

@@ -25895,3 +25895,40 @@ premises and 39 general CLM-R2 conditions remain open. No native or
 browser qualification, issuer enablement or completion. Next examine
 the managed worker workspace custody seam and its independent
 observations; preserve actual native-run prerequisites.
+
+* v3395 — observe currently retained managed workspaces
+
+Distinguish stored clone descriptions from present native observations.
+After managed basket re-collection, query each retained clone's ZFS
+name, GUID, snapshot origin, mountpoint and mounted state, and the
+independent findmnt exact-mountpoint source/filesystem type. Require
+the canonical existing directory; refuse option-shaped dataset names.
+Reuse the actual bound Git/environment/artifact checker between two
+native identity reads. Keep per-clone incomplete dispositions for
+absent paths, unavailable observers, mismatches and changed mounts.
+Carry the current-only report through candidate and release assessment.
+Do not change the managed collection boundary's workspace blocker:
+present mounts cannot establish historical worker-to-clone assignment,
+termination, confinement or execution-interval custody. Even a matched
+current report cannot invoke the production qualifier.
+
+Java 25.0.2, ordinary JVM lane: final exact two-var run (retained
+workspace observation and managed-description admission refusal),
+2 tests / 18 assertions, zero failures/errors, 20.88 s, exit 0.
+Actual temporary Git clone and dirty/restored checkout; synthetic ZFS
+and mount responses exercise GUID substitution, foreign mount, changed
+mount and missing observer. The earlier managed-collection namespace
+run reported 7 tests / 69 assertions, no failures/errors, exit not
+captured; the first exact-var harness counted a nested fixture test
+and exited 1 despite no assertion failures. Remove that unnecessary
+nested fixture execution in the final test. Actual candidate assessment
+via existing managed-current helper, 1 / 11, no failures/errors, exit
+not captured. Its basket and supervisor remain synthetic. All 3289
+tracked non-doc parent paths checked against reconstructed index with
+published deltas; local docs not fully synchronized. Native positive
+ZFS path unavailable here. No complete suite, browser, native custody
+or issuer qualification; all 22 O packets, 10 Q packets, eight source
+duties, five writer premises and 39 general CLM-R2 conditions remain open.
+Next establish the historical worker/clone identity join at the actual
+managed supervisor and execution boundaries; do not infer it from
+retained mount identity or promote trusted records.

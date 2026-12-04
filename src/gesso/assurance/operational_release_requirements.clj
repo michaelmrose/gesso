@@ -170,6 +170,7 @@
                            :managed-source (get-in candidate [:supervisor :managed-source])
                            :boundary (:collection-boundary candidate)
                            :qualification :not-performed}
+     :retained-workspaces (:retained-workspaces candidate)
      :candidate-report (:candidate candidate)
      :observation-dispositions dispositions
      :source-duty-dispositions duty-dispositions

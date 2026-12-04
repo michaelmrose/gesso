@@ -71,6 +71,8 @@
               (require! (= reconstructed
                            (run/collect! bound root (managed/basket-path root managed-source)))
                         :managed-basket-changed))
+          retained-workspaces (when managed-source
+                                (run/observe-managed-workspaces! binding managed-source))
           candidate (boot/prepare-candidate! (assoc options :artifact-path (str artifact-file)))
           report (:report candidate)
           gate-report (:gate-report reconstructed)
@@ -94,6 +96,7 @@
       (require! (= source-evidence (require-original-source! bound)) :original-source-inventory-mismatch)
       {:format :gesso.assurance/claim-candidate-evidence :version 1
        :binding binding :candidate report :collection-boundary boundary
+       :retained-workspaces retained-workspaces
        :source-inventory-evidence source-evidence
        :supervisor {:overall (:shard-overall reconstructed)
                     :unpublished (:shard-unpublished reconstructed)
