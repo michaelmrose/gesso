@@ -99,11 +99,13 @@
    :qualification :not-performed :authority :none :certificate :not-issued})
 
 (defn recovery-write-inventory
-  "Count selected document writes in the retained replay suffix, including
-   transactions without a journal. Unsupported payloads must fail the
+  "Count selected Claim domain and root document writes in the retained
+   replay suffix, including transactions without a journal. Outbox worker
+   maintenance is accounted separately. Unsupported payloads must fail the
    upstream selected replay acquisition."
   [inputs]
-  (let [tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}]
+  (let [tables #{:requests :request_assignments :memberships :gesso_commands
+                 :gesso_transition_evidence :gesso_initializations :gesso_publication_manifests}]
     (into []
           (keep (fn [{:keys [tx-id ops]}]
                   (let [counts (reduce (fn [counts [op target & docs]]

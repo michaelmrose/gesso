@@ -405,6 +405,9 @@
         ;; writes or extra documents in the original transaction.
         (doseq [mutate [#(conj % {:tx-id 999 :writes {:requests 1}})
                         #(conj % {:tx-id 999 :writes {:gesso_transition_evidence 1}})
+                        #(conj % {:tx-id 999 :writes {:memberships 1}})
+                        #(conj % {:tx-id 999 :writes {:gesso_initializations 1}})
+                        #(conj % {:tx-id 999 :writes {:gesso_publication_manifests 1}})
                         #(assoc-in % [0 :writes :request_assignments] 2)
                         #(assoc-in % [0 :writes :gesso_transition_evidence] 0)]]
           (let [bad (-> committed
@@ -472,8 +475,14 @@
                                  [:put-docs :gesso_commands {:xt/id "c1"}]]}
                 {:tx-id 11 :ops [[:put-docs :gesso_live_outbox {:xt/id "outbox"}]]}
                 {:tx-id 12 :ops [[:put-docs :request_assignments {:xt/id "a1"}]]}
-                {:tx-id 13 :ops [[:put-docs :gesso_transition_evidence {:xt/id "c1"}]]}]]
+                {:tx-id 13 :ops [[:put-docs :gesso_transition_evidence {:xt/id "c1"}]]}
+                {:tx-id 14 :ops [[:put-docs :memberships {:xt/id "helper-1"}]]}
+                {:tx-id 15 :ops [[:put-docs {:into :gesso_initializations :valid-from :fixture} {:xt/id "root"}]]}
+                {:tx-id 16 :ops [[:put-docs :gesso_publication_manifests {:xt/id "manifest"}]]}]]
     (is (= [{:tx-id 10 :writes {:requests 2 :gesso_commands 1}}
             {:tx-id 12 :writes {:request_assignments 1}}
-            {:tx-id 13 :writes {:gesso_transition_evidence 1}}]
+            {:tx-id 13 :writes {:gesso_transition_evidence 1}}
+            {:tx-id 14 :writes {:memberships 1}}
+            {:tx-id 15 :writes {:gesso_initializations 1}}
+            {:tx-id 16 :writes {:gesso_publication_manifests 1}}]
            (operational/recovery-write-inventory inputs)))))

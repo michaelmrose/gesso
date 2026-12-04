@@ -377,7 +377,13 @@
                         recovery-response {:status (.status response) :recovery-only (get (.headers (.request response)) "x-gesso-recovery-only")
                                            :body (when missing? (.text response)) :cache-control (when missing? (get (.headers response) "cache-control"))}]
                     (is (= (if missing? 403 200) (:status recovery-response)))
+                    (is (= attempt (request-command (second @posts))))
                     (is (= "true" (:recovery-only recovery-response)))
+                    (is (= "no-store" (get (.headers response) "cache-control")))
+                    (when-not missing?
+                      (is (= "none" (get (.headers response) "hx-reswap")))
+                      (is (= (:command-id attempt) (:command-id settled)))
+                      (is (= (:execution-id attempt) (:execution-id settled))))
                     (is (= (dissoc command :execution-id) (dissoc attempt :execution-id)))
                     (is (not= (:execution-id command) (:execution-id attempt)))
                     (is (= 2 (:posts final)))

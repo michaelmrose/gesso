@@ -24901,3 +24901,35 @@ full-suite execution claimed. All 22 O packets, 10 Q packets, eight
 source duties, five writer premises and 39 general CLM-R2 conditions
 remain open. Next exercise reload after transmission before settlement
 through the actual installed browser and retained command history.
+
+* v3361 — strengthen unresolved-reload retained write observation
+
+Extend the existing selected Claim recovery write inventory to include
+membership, initialization and publication-manifest documents, not just
+requests, assignments, command journal and transition evidence. Reject
+extra journal-less writes even when both observed recovery cuts agree.
+Outbox maintenance remains separately accounted; this inventory counts
+selected PUT operations from the supported retained replay grammar.
+Strengthen the actual browser observer to correlate the recovery response
+with the second transmitted command, check no-store and the successful
+recovery HX-Reswap refusal, and match both settlement identities.
+
+Java 25.0.2: fresh advanced Claim artifact build exit 0, 611660 bytes,
+SHA-256 8252580c6bb475615bde0297a01e19f133cf16987b5c62aa1036abe9129910e6.
+Actual unresolved-reload Chromium invocation: one test, 130 assertions,
+zero failures, one error, exit 1. Chromium 144.0.7559.96 refused initial
+navigation to the owned loopback /claim-observer with
+net::ERR_BLOCKED_BY_ADMINISTRATOR. No actual command transmission,
+reload, checkpoint restoration or browser settlement was observed.
+The complete claim-browser-observation-test JVM namespace passed ten
+tests, 245 assertions, zero failures or errors, exit 0, including actual
+HTTP/provider histories and synthetic comparator negative controls.
+The separate redundant focused invocation was stopped after the complete
+namespace passed. No synthetic snapshot is credited as browser evidence.
+
+The source changes strengthen selected observation, not application
+behavior or the production qualifier. The browser-header assertions
+remain unexecuted. Native and full-suite qualification remain open.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Retain actual v3361 browser
+reload as blocked; next address the two lost-response recovery histories.
