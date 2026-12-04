@@ -1,7 +1,9 @@
 (ns gesso.assurance.example.claim-boot
   "Source-owned Claim assembly and canonical Biff startup. Trusted deployment
    inputs still own physical model execution and access policy."
-  (:require [clojure.java.io :as io]
+  (:require [clojure.data.json :as json]
+            [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as requirements]
@@ -128,6 +130,8 @@
       (check! (and (= :outerHTML (:swap fragment-desc))
                    (= target-id (live/fragment-dom-id compiled fragment scope))) :reader-target))))
 
+(declare require-fragment-surface!)
+
 (defn prepare-backbone!
   "Prepare Claim's public construction with its own mapped policy."
   [{:keys [executor principal-fn may-read? may-claim? csrf-for]}]
@@ -152,7 +156,9 @@
              :graph (into {} (map (fn [[topic field]] [topic [{:scope fragment :id-key field}]])) (:subject-keys pub))
              :fragments {fragment {:scope fragment :id-fn (constantly target-id)
                                    :query (fn [ctx _] (assoc (read-view! ctx may-claim? csrf-for) :id target-id))
-                                   :render (partial render-fragment source caps) :swap :outerHTML}}})})
+                                   :render (fn [observed]
+                                             (require-fragment-surface! r (render-fragment source caps observed) observed))
+                                   :swap :outerHTML}}})})
         report (require-original-assembly! source (:execution-assembly backbone))]
     (require-original-reader-routes! (:claim/reader r) prepared pub)
     (assoc prepared :source source :original original :publication pub
@@ -206,10 +212,68 @@
               :else nil))]
     (vec (visit body []))))
 
+(defn- require-claim-affordance!
+  "Join the original operation to its actual coordinate and per-read binding."
+  [{reader :claim/reader control :claim/browser-control route :claim/route}
+   body {:keys [may-claim? open? csrf basis]} scan check!]
+  (let [{:keys [affordances request-coordinates]} scan
+        mutations (filterv #(#{:post :put :patch :delete} (:method %)) request-coordinates)
+        elements (page-elements body)
+        buttons (filterv #(= (:id control) (get-in % [:attrs :id])) elements)
+        annotated (filterv #(some (fn [k] (contains? (:attrs %) k))
+                                  [:data-gesso-live-optimistic "data-gesso-live-optimistic"])
+                           elements)
+        actual (first affordances)
+        attrs (:attrs (first buttons))
+        expected (select-keys route [:method :path])
+        target-id (:target-id reader)]
+    (check!
+     (if (and may-claim? open? csrf)
+       (and (= 1 (count affordances) (count mutations) (count buttons) (count annotated))
+            (= (first buttons) (first annotated))
+            (= (:operation control) (:operation actual) (:plan-key actual))
+            (= expected (select-keys actual [:method :path])
+                        (select-keys (first mutations) [:method :path]))
+            (= (:render-path actual) (:render-path (first mutations)))
+            (= attrs (get-in body (conj (:render-path actual) 1)))
+            (some #(= target-id (get-in % [:attrs :id])) (:ancestors (first buttons)))
+            (= "none" (:hx-swap attrs))
+            (not-any? #(contains? attrs %) ["hx-swap" "hx-headers" "data-gesso-live-optimistic"])
+            (try
+              (and (= (ui/optimistic-action {:operation (:operation control)
+                                             :plan-key (:operation control)
+                                             :arguments (:arguments control)
+                                             :target-id target-id :observed-basis basis})
+                      (edn/read-string (:data-gesso-live-optimistic attrs)))
+                   (= {"x-gesso-proving-csrf" csrf} (json/read-str (:hx-headers attrs))))
+              (catch Exception _ false)))
+       (and (empty? affordances) (empty? mutations) (empty? buttons) (empty? annotated)))
+     :claim-affordance)))
+
+(defn- require-fragment-surface!
+  "Check each replacement before the canonical HTTP serializer receives it."
+  [{reader :claim/reader :as requirements} body observed]
+  (let [scan (rendered-surface/scan-rendered-surfaces {:claim/fragment body})
+        elements (page-elements body)
+        target-id (:target-id reader)
+        recovery-ids (set (map :id ((juxt :recovery-notice :recovery-control) (:page-surface reader))))
+        check! (fn [ok requirement]
+                 (when-not ok
+                   (throw (ex-info "Selected Claim fragment differs from its original surface."
+                                   {:error/type ::invalid-boot :reason :fragment-surface-mismatch
+                                    :requirement requirement}))))]
+    (check! (and (= target-id (get-in body [1 :id]))
+                 (= 1 (count (filter #(= target-id (get-in % [:attrs :id])) elements)))) :fragment-target)
+    (check! (empty? (:errors scan)) :fragment-structure)
+    (check! (not-any? #(or (recovery-ids (get-in % [:attrs :id]))
+                          (= :script (:tag %))) elements) :page-only-elements)
+    (require-claim-affordance! requirements body observed scan check!)
+    body))
+
 (defn- require-page-surface!
   "Enforce the original selected page floor on the exact rendered Hiccup.
    This is not a browser DOM or recovery transport observation."
-  [{reader :claim/reader control :claim/browser-control route :claim/route}
+  [{reader :claim/reader :as requirements}
    body {:keys [may-claim? csrf] :as observed} acquisition-policy]
   (let [{:keys [target-id page-surface fragment-route stream-route scope]} reader
         recovery-csrf csrf
@@ -259,24 +323,7 @@
       (check! (and (seq scripts) (= scripts (mapv :attrs actual))
                    (every? #(= :body (:tag (peek (:ancestors %)))) actual))
               :scripts))
-    (let [{:keys [affordances request-coordinates]} scan
-          mutations (filterv #(#{:post :put :patch :delete} (:method %)) request-coordinates)
-          buttons (by-id (:id control))
-          expected (select-keys route [:method :path])
-          actual (first affordances)]
-      ;; The static sample cannot establish the actual page's selected
-      ;; mutation inventory. Join the canonical affordance to its physical
-      ;; coordinate and the original operation/target on this read.
-      (check! (if (and may-claim? (:open? observed) csrf)
-                (and (= 1 (count affordances) (count mutations) (count buttons))
-                     (= (:operation control) (:operation actual) (:plan-key actual))
-                     (= expected (select-keys actual [:method :path])
-                                 (select-keys (first mutations) [:method :path]))
-                     (= (:render-path actual) (:render-path (first mutations)))
-                     (= (:id control) (get-in (get-in body (:render-path actual)) [1 :id]))
-                     (some #(= target-id (get-in % [:attrs :id])) (:ancestors (first buttons))))
-                (and (empty? affordances) (empty? mutations) (empty? buttons)))
-              :claim-affordance))
+    (require-claim-affordance! requirements body observed scan check!)
     body))
 
 (defn- shell [prepared may-read? may-claim? csrf-for artifact]

@@ -24055,3 +24055,30 @@ basket, fresh browser build, full namespace or full suite is claimed.
 The 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next trace the original
 rendered surface through actual response enforcement.
+
+* v3335 — enforce original Claim bindings on every replacement
+
+The source-owned full page checked its selected mutation coordinate but
+its compiled fragment renderer did not enforce that original affordance
+floor. Share the affordance check between the actual page and fragment
+response paths. Join the canonical metadata and physical coordinate to
+the original operation, arguments and target, the observed read basis,
+none swap and per-read CSRF. Require the replacement's original root and
+exclude the page-owned recovery notice, recovery control and scripts.
+The reader and settled fragment have no Claim action; a capable helper's
+settled full page retains its original recovery affordance. Refusal does
+not expose the rendered token in the exception data.
+
+Java 25.0.2: claim-page-surface-test and claim-reader-routes-test, 5 tests,
+224 assertions, zero failures or errors, exit 0. The new regression uses
+the actual source-owned page and compiled fragment response functions with
+a controlled projection and role/token callbacks. Mutate the rendered
+action's presence, arguments, target, basis, swap and CSRF in both paths;
+refuse a page recovery element in a replacement. Existing original page
+and reader-route checks remain passing. No physical XTDB, browser DOM,
+native basket or full suite was executed for this revision. The original
+rendered-surface duty is strengthened, not discharged: its complete
+installed and browser observations remain outstanding. All 22 O packets,
+10 Q packets, eight source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Next correlate browser settlement with
+actual durable command and assignment records when available.

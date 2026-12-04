@@ -1,5 +1,7 @@
 (ns gesso.assurance.example.claim-page-surface-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.edn :as edn]
+            [gesso.live.core :as live]
+            [clojure.test :refer [deftest is]]
             [clojure.walk :as walk]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.live.application-preflight.fixture :as fixture])
@@ -151,3 +153,54 @@
         (is (= [true false false] @roles))
         (is (zero? @tokens))
         (is (zero? @reads))))))
+
+(deftest original-fragment-and-page-bindings-are-enforced
+  (let [inputs {:executor (fn [& _] (throw (AssertionError. "Unexpected command")))
+                :principal-fn (constantly fixture/trusted-principal)
+                :may-read? #(not= :denied (:reader %))
+                :may-claim? #(= :helper (:reader %))
+                :csrf-for (constantly "session-token")}
+        prepared (boot/prepare-backbone! inputs)
+        shell (#'boot/shell prepared (:may-read? inputs) (:may-claim? inputs)
+                             (:csrf-for inputs) (.getBytes "runtime" StandardCharsets/UTF_8))
+        read! (fn [surface ctx]
+                (case surface
+                  :page (shell (assoc ctx :request-method :get :uri "/claim-observer"))
+                  :fragment (live/render-fragment-response (:compiled prepared) ctx :request-list "l1")))
+        render @#'boot/render-fragment
+        helper {:reader :helper :open? true}
+        change-action (fn [node k v]
+                        (update-in node [1 :data-gesso-live-optimistic]
+                                   #(pr-str (assoc (edn/read-string %) k v))))
+        mutations [(constantly nil)
+                   #(change-action % :arguments {:request-id "r2"})
+                   #(change-action % :target-id "foreign")
+                   #(change-action % :observed-basis {:tx-id 42 :system-time "2026-09-08T00:00:00Z"})
+                   #(assoc-in % [1 :hx-swap] "outerHTML")
+                   #(assoc-in % [1 :hx-headers] "{\"x-gesso-proving-csrf\":\"foreign\"}")]]
+    (with-redefs-fn {#'boot/projection! (fn [ctx]
+                                        {:row {:status (if (:open? ctx) :open :claimed)}
+                                         :basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}})}
+      (fn []
+        (doseq [surface [:page :fragment]]
+          (let [response (read! surface helper)]
+            (is (= 200 (:status response)))
+            (is (re-find #"id=\"claim-request\"" (:body response)))
+            (is (re-find #"session-token" (:body response))))
+          (doseq [ctx [{:reader :reader :open? true} {:reader :helper :open? false}]]
+            (let [response (read! surface ctx)]
+              (is (= 200 (:status response)))
+              (is (not (re-find #"id=\"claim-request\"" (:body response))))
+              (is (= (and (= :page surface) (= :helper (:reader ctx)))
+                     (boolean (re-find #"id=\"claim-recover\"" (:body response)))))))
+          (doseq [mutate mutations]
+            (with-redefs-fn {#'boot/render-fragment (fn [& args]
+                                                    (edit-id (apply render args) "claim-request" mutate))}
+              #(let [error (fixture/error-data (fn [] (read! surface helper)))]
+                 (is (= ::boot/invalid-boot (:error/type error)) surface)
+                 (is (= :claim-affordance (:requirement error)) surface)))))
+        (with-redefs-fn {#'boot/render-fragment (fn [& args]
+                                                (conj (apply render args)
+                                                      [:button {:id "claim-recover" :type "button"}]))}
+          #(is (= :page-only-elements
+                  (:requirement (fixture/error-data (fn [] (read! :fragment helper)))))))))))
