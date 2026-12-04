@@ -125,6 +125,11 @@
         (is (= :leased (get-in crash [:report :pre-ack-status])))
         (is (nil? (get-in crash [:report :pre-ack-receipt])))
         (is (uuid? (get-in crash [:report :lease-id])))
+        (let [{:keys [intent attempted-ack lease-id]} (:report crash)]
+          (is (= (:xt/id intent) (:intent-id attempted-ack)))
+          (is (= lease-id (:gesso.live.outbox/lease-id intent) (:lease-id attempted-ack)))
+          (is (= "before-hard-crash" (:gesso.live.outbox/lease-owner intent) (:worker-id attempted-ack)))
+          (is (uuid? (get-in attempted-ack [:receipt :receipt-id]))))
         (is (true? (get-in crash [:report :progression?])))
         (is (= :pending (get-in crash [:report :foreign-status])))
         (is (integer? (get-in crash [:report :pid])))
@@ -141,6 +146,15 @@
             (is (true? (get-in recovery [:report :reclaimed?])))
             (is (true? (get-in recovery [:report :new-lease?])))
             (is (true? (get-in recovery [:report :receipt?])))
+            (let [{:keys [prior-intent successor terminal]} (:report recovery)]
+              (is (= (get-in crash [:report :intent]) prior-intent))
+              (is (= :stale-lease (get-in successor [:old-ack-refusal :reason])))
+              (is (= (:xt/id prior-intent) (:xt/id (:lease successor)) (:xt/id terminal)))
+              (is (= (:gesso.live.outbox/lease-id (:lease successor))
+                     (:gesso.live.outbox/lease-id terminal)))
+              (is (= (:receipt-id successor) (:gesso.live.outbox/dispatch-receipt-id terminal)))
+              (is (not= (get-in crash [:report :attempted-ack :receipt :receipt-id])
+                        (:receipt-id successor))))
             (is (true? (get-in recovery [:report :progression?])))
             (is (= :pending (get-in recovery [:report :foreign-status])))
             (is (= (get-in crash [:report :logical-event])
@@ -155,6 +169,8 @@
                 (is (= "Asia/Tokyo" (get-in verification [:report :default-zone])))
                 (is (= :verify (get-in verification [:report :phase])))
                 (is (true? (get-in verification [:report :verified?])))
+                (is (= (get-in recovery [:report :terminal])
+                       (get-in verification [:report :terminal])))
                 (is (= :dispatch-accepted
                        (get-in verification [:report :status])))
                 (is (= :pending

@@ -85,6 +85,17 @@
   (first (stable-query node
                        ["SELECT * FROM gesso_live_outbox WHERE _id = ?" id])))
 
+(defn- intent-observation [row]
+  ;; EDN-safe across JVM zones, including exact durable intent and lease IDs.
+  (cond-> (into {} (remove (comp nil? val)) row)
+    (:gesso.live.outbox/lease-until row)
+    (update :gesso.live.outbox/lease-until #(str (.toInstant %)))))
+
+(defn- publication-identity [observation]
+  (dissoc observation :gesso.live.outbox/status :gesso.live.outbox/lease-id
+          :gesso.live.outbox/lease-owner :gesso.live.outbox/lease-until
+          :gesso.live.outbox/dispatch-receipt-id :gesso.live.outbox/dispatch-adapter))
+
 (defn- domain [node]
   (first (stable-query node
                        ["SELECT * FROM requests WHERE _id = ?" subject-id])))
@@ -157,6 +168,8 @@
                            :pre-ack-receipt (:gesso.live.outbox/dispatch-receipt-id
                                               pending)
                            :lease-id (:gesso.live.outbox/lease-id pending)
+                           :intent (intent-observation pending)
+                           :attempted-ack receipt
                            :logical-event (select-keys event
                                                        [:topic :id :change/kind])
                            :progression? (some? (:progression event))
@@ -182,18 +195,46 @@
                                                     (get started managed/handle-key))}))))))))
 
 (defn- recover! [root output]
-  ;; A barrier on the dispatch adapter makes the subscription deterministic
-  ;; even if the original lease expired before this JVM finished starting.
-  ;; The real adapter is still used after the barrier is released.
+  ;; Gate discovery before acquisition so the crash-time row is observed
+  ;; even if the original lease expired during JVM startup.
   (let [original delivery/dispatch-acquired!
-        crashed-lease (:lease-id
-                       (edn/read-string (slurp (str root "/crash.edn"))))
-        ready (promise)]
-    (with-redefs [delivery/dispatch-acquired!
+        discover discovery/discover-eligible!
+        crash (edn/read-string (slurp (str root "/crash.edn")))
+        crashed-lease (:lease-id crash)
+        ready (promise)
+        recovered (promise)]
+    (with-redefs [discovery/discover-eligible!
                   (fn [& args]
                     (require! (true? (deref ready 25000 false))
                               "Recovery subscription not ready" {})
-                    (apply original args))]
+                    (apply discover args))
+                  delivery/dispatch-acquired!
+                  (fn [node system ctx acquisition source]
+                    (let [leased (row node intent-id)
+                          before (intent-observation leased)
+                          reason (try (acknowledgment/acknowledge-dispatch!
+                                       node (:attempted-ack crash))
+                                      nil
+                                      (catch clojure.lang.ExceptionInfo error
+                                        (select-keys (ex-data error) [:error/type :reason])))]
+                      (require! (= {:error/type :gesso.live.outbox/invalid-acknowledgment
+                                    :reason :stale-lease} reason)
+                                "Old acknowledgment was not fenced" {:reason reason})
+                      (require! (= leased (row node intent-id))
+                                "Old acknowledgment modified successor lease" {})
+                      (require! (and (= :reclaimed (:status acquisition))
+                                     (= intent-id (:intent-id acquisition))
+                                     (= (:lease-id acquisition) (:gesso.live.outbox/lease-id before))
+                                     (= (:worker-id acquisition) (:gesso.live.outbox/lease-owner before))
+                                     (= (publication-identity (:intent crash))
+                                        (publication-identity before)))
+                                "Successor acquired a different publication" {:lease before})
+                      (let [result (original node system ctx acquisition source)]
+                        (require! (= :dispatch-accepted (:status result))
+                                  "Successor dispatch did not acknowledge" {:result result})
+                        (deliver recovered {:lease before :receipt-id (:receipt-id result)
+                                            :old-ack-refusal reason})
+                        result)))]
       (assembly-host!
        root "after-hard-crash"
        (fn [started]
@@ -207,6 +248,7 @@
              (let [old (row node intent-id)
                    foreign (row node foreign-id)]
                (require! (and (= :claimed (:status (domain node)))
+                              (= (:intent crash) (intent-observation old))
                               (= :leased (:gesso.live.outbox/status old))
                               (nil? (:gesso.live.outbox/dispatch-receipt-id old))
                               (= :pending (:gesso.live.outbox/status foreign)))
@@ -223,7 +265,18 @@
                                   (lifecycle/status handle))))
                          "Reopened host did not report source acceptance" {})
                (let [event (deref (stream/take! tap) 4000 ::timeout)
-                     after (row node intent-id)]
+                     after (row node intent-id)
+                     terminal (intent-observation after)
+                     observed (deref recovered 5000 nil)]
+                 (require! (and (map? observed)
+                                (= (:receipt-id observed) (:gesso.live.outbox/dispatch-receipt-id terminal))
+                                (not= (get-in crash [:attempted-ack :receipt :receipt-id]) (:receipt-id observed))
+                                (= (:lease observed)
+                                   (-> terminal
+                                       (assoc :gesso.live.outbox/status :leased)
+                                       (dissoc :gesso.live.outbox/dispatch-receipt-id
+                                               :gesso.live.outbox/dispatch-adapter))))
+                           "Terminal receipt does not match the successor lease" {:terminal terminal})
                  (require! (and (= subject-id (:id event))
                                 (some? (:progression event))
                                 (uuid? crashed-lease)
@@ -236,6 +289,9 @@
                            {:event event :after after :crashed-lease crashed-lease})
                  (let [result {:phase :recover
                                :recovered? true
+                               :prior-intent (intent-observation old)
+                               :successor observed
+                               :terminal terminal
                                :before-status (:gesso.live.outbox/status old)
                                :after-status (:gesso.live.outbox/status after)
                                :reclaimed? (and (not= crashed-lease
@@ -291,7 +347,12 @@
                                  (lifecycle/status worker)))
                         (zero? (:total-processed (lifecycle/status worker))))
                    "Terminal intent replayed from third JVM" {})
-         (let [report {:phase :verify
+         (let [terminal (intent-observation (row node intent-id))
+               recovery (edn/read-string (slurp (str root "/recover.edn")))
+               _ (require! (= terminal (:terminal recovery))
+                           "Terminal receipt or intent changed after reopening" {:terminal terminal})
+               report {:phase :verify
+                       :terminal terminal
                        :verified? true
                        :status (:gesso.live.outbox/status (row node intent-id))
                        :foreign-status (:gesso.live.outbox/status

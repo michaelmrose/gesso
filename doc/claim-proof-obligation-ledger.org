@@ -25366,3 +25366,29 @@ managed lease handoff, universal writer exclusion or release authority is
 established. All 22 O packets, 10 Q packets, eight source duties, five
 writer premises and 39 general CLM-R2 conditions remain open. Next reclaim
 work with the legitimate successor.
+
+* v3378 — bind successor recovery to the original durable intent
+
+Strengthen the existing three-JVM concrete Biff host restart experiment.
+Hard-halt after actual Live source acceptance but before acknowledgment;
+record the physical leased intent and the exact attempted acknowledgment.
+Gate successor discovery until the crash-time row is observed unchanged.
+The real managed worker reclaims the expired lease. Before dispatch,
+submit the predecessor's actual acknowledgment through the original API;
+require typed stale-lease refusal and unchanged successor row. Correlate
+publication identity, acquisition intent/lease/worker, dispatch result
+receipt and terminal row. Require a different receipt from the original
+attempt. A third independently started host observes exactly the same
+terminal intent, lease and receipt and does not resend. Preserve the
+foreign source, retained domain mutation and distinct timezone controls.
+
+Java 25.0.2, host-restart-test: two tests, 48 assertions, zero failures
+or errors, exit 0. The test uses the existing ordinary concrete host
+with selected discovery/dispatch barriers and an intercepted crash-time
+acknowledgment, not an independently confined mapped-writer host. This
+establishes selected durable maintenance recovery and stale receipt
+refusal, not exactly-once external delivery, browser receipt, continuous
+native custody, full physical restoration or release qualification.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next exercise failed
+cleanup before reopening.
