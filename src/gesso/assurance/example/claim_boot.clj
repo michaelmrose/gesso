@@ -166,11 +166,16 @@
            :required-sampled-affordances (:required-sampled-affordances original))))
 
 (defn- require-source-application! [prepared options]
-  (let [{:keys [requirements]} (requirements/describe! (model/model-source))
-        {:claim/keys [operation route reader roles]} requirements]
+  (let [source (model/model-source)
+        {:keys [requirements]} (requirements/describe! source)
+        {:claim/keys [operation route reader roles]} requirements
+        derived (choreo/derive! source)
+        command {:name (get-in derived [:source :direct-options :name])
+                 :plans (:command-plans derived)
+                 :published-change-topics (:claim/publication-topics requirements)}]
     (authoring/require-source-application! requirements/application-id
       (authoring/original-route-inventory requirements/application-id {operation route} reader)
-      {operation roles} prepared options)))
+      {operation roles} {operation command} prepared options)))
 
 (defn prepare!
   "Prepare the selected application; no provider or listener is started."

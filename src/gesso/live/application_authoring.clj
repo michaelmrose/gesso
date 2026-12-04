@@ -134,9 +134,10 @@
 
 (defn require-source-application!
   "Finish a selected application against independently supplied original
-   route and role requirements, before rendering or admitting the backbone.
+   route, role and command requirements, before rendering or admitting the
+   backbone.
    The source owner supplies the floor, not the candidate or caller options."
-  [app required required-roles prepared options]
+  [app required required-roles required-commands prepared options]
   (let [report (compare-route-inventory! app required (:backbone prepared))]
     (when-not (= :description-matched (:status report))
       (throw (ex-info "Prepared application differs from its original route inventory."
@@ -151,4 +152,23 @@
                         {:error/type ::original-role-mismatch :application app
                          :required-roles required-roles :observed-roles observed
                          :mismatched mismatched}))))
+    (let [execution (get-in prepared [:backbone :execution-assembly])
+          operations (get-in execution [:server :operations])
+          assembly (get-in execution [:route-assembly :operation-assembly])
+          browser-plans (get-in assembly [:browser-assembly :plan-registry :plans])
+          observed (into {} (for [[op {:keys [browser-role authority-role authority-plan name published-change-topics]}] operations
+                                  :let [plan-key (get-in assembly [:operations op :plan-key])]]
+                              [op {:plan-key plan-key :name name
+                                   :published-change-topics published-change-topics
+                                   :plans {browser-role (get browser-plans plan-key)
+                                           authority-role authority-plan}}]))
+          expected (into {} (map (fn [[op command]] [op (assoc command :plan-key op)])) required-commands)
+          mismatched (into #{} (remove #(= (get expected %) (get observed %)))
+                           (set/union (set (keys expected)) (set (keys observed))))]
+      (when (or (empty? expected) (seq mismatched)
+                (not= (set (keys expected)) (set (keys browser-plans))))
+        (throw (ex-info "Prepared application differs from its original command inventory."
+                        {:error/type ::original-command-mismatch :application app
+                         :mismatched mismatched :required-plan-keys (set (keys expected))
+                         :observed-plan-keys (set (keys browser-plans))}))))
     (require-authored-application! app prepared options)))

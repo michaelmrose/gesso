@@ -233,4 +233,8 @@
     (assoc prepared :assembly
            (authoring/require-source-application! application-id
              (authoring/original-route-inventory application-id routes surface)
-             (zipmap (keys routes) (repeat (:roles surface))) prepared inputs))))
+             (zipmap (keys routes) (repeat (:roles surface)))
+             (into {} (map (fn [op] [op {:name (:name (direct-options op))
+                                       :plans (:plans (derive-command! op))
+                                       :published-change-topics #{(:publication-topic surface)}}])) (keys routes))
+             prepared inputs))))

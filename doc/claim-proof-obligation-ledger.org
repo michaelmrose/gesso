@@ -24572,3 +24572,38 @@ the original consumers, beginning with the supported public constructor
 and rule-use-site inventory (v3351), then connect qualified duties to the
 actual issuer. Do not replace the missing qualification with references,
 selected matching or a fixture credential.
+
+* v3351 — retain the original public command inventory at admission
+
+The v3328 route floor and v3330 role comparison do not by themselves
+retain the selected command constructor's original identity and Live
+publication declarations. At the common source-owned application
+admission, require the independently derived command inventory as well
+as the original routes and roles. Claim derives the command from
+claim-choreo/derive! and its original publication topics; Reservation
+derives both catalog operations via derive-command! and its original
+publication topic. Compare the actual trusted server operation, logical
+plan key, exact browser and authority projections and browser registry
+keys. The choreography name is retained separately because the projected
+executable plans erase that name. The selected final preparation and
+Claim candidate/startup paths share this check before rendering. The
+six-argument source-owned admission now requires this floor explicitly;
+the generic authoring entry and its smaller applications are unchanged.
+
+Java 25.0.2: complete shared-authoring and operational-source-inventory
+namespaces, 15 tests, 333 assertions; adjacent claim-candidate and
+reservation-assembly namespaces, six tests, 124 assertions; zero
+failures or errors, both exits 0. The new paired regression passes valid
+generic assemblies with renamed commands or empty publication sets and
+matching routes, then refuses both substitutions at the original selected
+Claim and Reservation entries before render or executor invocation.
+The original selected products pass, as do the v3328 omissions and
+route and role regressions. The initial plan-only check failed to refuse
+renaming; explicit original identity repaired that gap. This is selected
+structural source correspondence using recorded test artifacts, not
+exhaustive framework constructor enumeration, rule-use-site closure,
+installed listener or actual publication coverage. No native basket,
+fresh browser build, Chromium, full-suite qualification or production
+release is claimed. All 22 O packets, 10 Q packets, eight source duties,
+five writer premises and 39 general CLM-R2 conditions remain open. Next
+follow the original rule use sites into their enforcing consumers.

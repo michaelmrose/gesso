@@ -406,3 +406,49 @@
                                                             :event-contracts event :required] disj observation)
                                           {:entry-knowledge {:browser #{provisional}}}))
                      :value-not-definitely-established state :browser observation)))))
+
+(deftest final-admission-retains-original-command-inventory
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [calls (atom 0)
+           execute (fn [& _] (swap! calls inc))
+           common {:principal-fn (constantly fixture/trusted-principal)}
+           claim-input (merge common {:executor execute :may-read? (constantly true)
+                                      :may-claim? (constantly true) :csrf-for (constantly "token")})
+           reserve-input (merge common {:executors {:slot/reserve execute :slot/release execute}
+                                        :authorized? (constantly true) :query (fn [_ id] {:id id})
+                                        :render (fn [{:keys [id]}] [:section {:id id}])})
+           prepare authoring/prepare-backbone!]
+       (doseq [[app prepare-var finish inputs op] [[requirements/application-id #'claim/prepare-backbone! claim/prepare! claim-input :request/claim]
+                                                  [reservation/application-id #'reservation/prepare-backbone! reservation/prepare! reserve-input :slot/release]]]
+         (let [supplied (atom nil)
+               full (with-redefs [authoring/prepare-backbone!
+                                  (fn [opts] (reset! supplied opts) (prepare opts))]
+                      (@prepare-var inputs))
+               full-path (fixture/child-path dir (str (name app) "-original.js"))
+               renamed (assoc-in @supplied [:operation-options op :name] :foreign/command)
+               foreign-plan (optimistic/command-plan
+                             (select-keys (get-in renamed [:operation-options op])
+                                          [:name :operation :browser-role :authority-role])
+                             (get-in renamed [:operation-options op :browser-role]))
+               variants {:renamed (prepare (assoc-in renamed [:browser-declaration :plans op] foreign-plan))
+                         :missing-publication (prepare (assoc-in @supplied [:operation-options op :published-change-topics] #{}))}
+               original-routes (:observed-routes (authoring/compare-route-inventory! app {} (:backbone full)))]
+           (fixture/record-artifact! (:backbone full) full-path)
+           (doseq [[variant altered] variants]
+             (let [path (fixture/child-path dir (str (name app) "-" (name variant) ".js"))
+                   _ (fixture/record-artifact! (:backbone altered) path)
+                   generic (authoring/require-authored-application! app altered {:artifact-path path})
+                   renders (atom 0)]
+               (is (application/application-assembly? generic))
+               (is (= :description-matched
+                      (:status (authoring/compare-route-inventory! app original-routes (:backbone altered)))))
+               (let [error (with-redefs-fn {prepare-var (constantly altered)}
+                             #(fixture/error-data
+                               (fn [] (finish (assoc inputs :artifact-path path
+                                                         :render-surfaces (fn [_] (swap! renders inc) {}))))))]
+                 (is (= ::authoring/original-command-mismatch (:error/type error)))
+                 (is (= #{op} (:mismatched error)))
+                 (is (zero? @renders)))))
+           (is (application/application-assembly? (:assembly (finish (assoc inputs :artifact-path full-path)))))))
+       (is (zero? @calls))))))
