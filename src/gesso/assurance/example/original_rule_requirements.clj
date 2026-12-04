@@ -226,12 +226,36 @@
                       {:error/type ::predicate-structure-mismatch :application application
                        :mismatched-predicates mismatched})))))
 
+;; The selected operation interfaces are source duties too. A catalog can
+;; be internally well typed while naming an unrelated operation in its
+;; semantic subject interface. Derive the required identities from the
+;; independent guard-site floor, not the proposed catalog's operation IDs.
+(defn- require-operation-subjects! [application catalog]
+  (let [required (into {} (for [[kind id] (keys (get required-reader-uses application))
+                               :when (= :guards kind)]
+                           [id {:kind :operation :id id :interface {:operation id}}]))
+        observed (into {} (map (fn [{:keys [id construction]}]
+                                 [id (:subject construction)]))
+                       (:operations catalog))
+        missing (set/difference (set (keys required)) (set (keys observed)))
+        unexpected (set/difference (set (keys observed)) (set (keys required)))
+        mismatched (into {} (for [[id expected] required
+                                  :when (and (contains? observed id)
+                                             (not= expected (get observed id)))]
+                              [id {:expected expected :actual (get observed id)}]))]
+    (when (or (seq missing) (seq unexpected) (seq mismatched))
+      (throw (ex-info "Original selected operation subjects are incomplete or mismatched."
+                      {:error/type ::operation-subject-mismatch :application application
+                       :missing-subjects missing :unexpected-subjects unexpected
+                       :mismatched-subjects mismatched})))))
+
 (defn require-original-rules!
   "At source preparation, require the independently named initial predicate
    and invariant identities, then recheck the original catalog. The existing
    operation-set checker checks typed initial/invariant predicates, each
    operation's guard, assignments and frame, and derives their obligations.
-   The independent state-domain floor also retains frame-only fields.
+   The independent floor also retains frame-only fields and exact selected
+   operation subject interfaces.
    No evaluation, proof, physical enforcement or release authority follows."
   [application catalog]
   (let [{:keys [catalog-id invariants]} (get required-catalogs application)
@@ -252,4 +276,5 @@
       (require-value-uses! application sites)
       (require-predicate-structure! application sites)
       (require-state-domains! application catalog)
+      (require-operation-subjects! application catalog)
       catalog-report)))

@@ -25755,3 +25755,36 @@ qualification. Do not repeat successful fixture checks as new closure.
 All 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. No C transfer. Forty reserve
 slots remain; stop consuming them if only an unavailable host can decide.
+
+* v3391 — retain selected original operation subject interfaces
+
+Reproduce a concrete omission in the existing original-rule consumer:
+Reservation's reserve subject interface can name release while keeping
+its reserve subject ID, guard, replacements and state domains. The
+generic operation-set checker, selected original-rule checker and
+Reservation describe! accepted it on the v3390 executable baseline.
+A valid smaller generic one-operation catalog also remains constructible.
+
+Require the exact selected operation subjects at require-original-rules!,
+deriving their denominator from the independent guard-site floor. Do not
+change the generic subject or operation-set construction contract.
+Test both Claim and Reservation with a nonempty interface missing the
+operation binding, a sibling operation binding and an additional field.
+All six internally valid altered catalogs change generic fingerprints
+but now refuse before shared authoring. Restore both original backbones;
+accept legitimate smaller generic catalogs with no authority.
+
+Java 25.0.2, ordinary JVM lane: original-rule-requirements-test and
+shared-authoring-test, 18 tests / 414 assertions, zero failures/errors,
+43.35 s, exit 0. Initial empty-interface negative control was already
+invalid at the generic subject checker; corrected to a nonempty
+omission. An isolated-var invocation accidentally discovered the
+opt-in Recife namespace; reran the two explicit namespaces. The
+v3389 local executable tree matches the v3390 parent (documentation-only
+delta). No native or browser run, independent deployment census or
+issuer qualification. All 22 O packets, 10 Q packets, eight source
+duties, five writer premises and 39 general CLM-R2 conditions remain
+open. Next prioritize genuine native failures if available; otherwise
+continue the independent constructor/use-site inventory at its actual
+consumers, then the production issuer. Do not count selected subject
+retention as closure of the complete source duty.

@@ -287,3 +287,47 @@
     (is (= browser (claim/browser-declaration)))
     (is (= inventory-report (inventory/describe!)))
     (is (= :none (:authority baseline) (:authority inventory-report)))))
+
+(deftest selected-operation-subject-interfaces-cannot-disappear-or-name-a-sibling
+  (let [claim-source (model/model-source)
+        reserve-catalog (pilot/reservation-catalog)
+        calls (atom 0)
+        effect (fn [& _] (swap! calls inc))
+        common {:principal-fn (constantly fixture/trusted-principal)}
+        claim-input (merge common {:executor effect :may-read? (constantly true)
+                                  :may-claim? (constantly true) :csrf-for (constantly "token")})
+        reserve-input (merge common {:executors {:slot/reserve effect :slot/release effect}
+                                    :authorized? (constantly true) :query effect :render effect})
+        path [:operations 0 :construction :subject :interface]]
+    (doseq [[app catalog source-var wrap prepare]
+            [[:example/two-helper-claim (:catalog claim-source) #'model/model-source
+              #(assoc claim-source :catalog %) #(claim/prepare-backbone! claim-input)]
+             [:example/reservation reserve-catalog #'pilot/reservation-catalog identity
+              #(reservation/prepare-backbone! reserve-input)]]]
+      (let [id (get-in catalog [:operations 0 :id])
+            sibling (get-in catalog [:operations 1 :id])
+            expected (get-in catalog [:operations 0 :construction :subject])
+            baseline (operation-set/check-operation-set! catalog)
+            ;; Legitimate smaller declared catalog: the generic constructor
+            ;; must not acquire the selected application's fixed denominator.
+            smaller (assoc catalog :declared-operation-ids #{id}
+                                   :operations [(first (:operations catalog))])]
+        (is (= #{id} (:declared-operation-ids (operation-set/check-operation-set! smaller))))
+        (is (= :none (:authority (operation-set/check-operation-set! smaller))))
+        (doseq [interface [{:test/other true} {:operation sibling} {:operation id :test/extra true}]]
+          (let [bad (assoc-in catalog path interface)
+                generic (operation-set/check-operation-set! bad)
+                actual (assoc expected :interface interface)]
+            (is (not= expected actual))
+            (is (= (:declared-operation-ids baseline) (:declared-operation-ids generic)))
+            (is (not= (:fingerprint baseline) (:fingerprint generic)))
+            (with-redefs-fn {source-var (constantly (wrap bad))
+                             #'authoring/prepare-backbone! effect}
+              (fn []
+                (let [err (fixture/error-data prepare)]
+                  (is (= ::original/operation-subject-mismatch (:error/type err)))
+                  (is (= app (:application err)))
+                  (is (= {id {:expected expected :actual actual}} (:mismatched-subjects err)))
+                  (is (= #{} (:missing-subjects err) (:unexpected-subjects err))))))))
+        (is (backbone/operation-acquisition-assembly? (:backbone (prepare))))))
+    (is (zero? @calls))))
