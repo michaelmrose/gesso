@@ -1,6 +1,9 @@
 (ns gesso.assurance.claim-generation-fixture
   "Selected cross-generation HTTP recovery, not a browser observation."
-  (:require [clojure.test :refer [is]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [is]]
+            [gesso.live.browser.build :as build]
+            [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.live.consistency.xtdb :as xtdb]
@@ -13,6 +16,7 @@
   (:import [java.net URI]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
            [java.time Duration]
+           [java.nio.file Files]
            [java.util Arrays]))
 
 (def ^:private assets
@@ -67,10 +71,17 @@
                           (select-keys state [:status :cycles :in-cycle? :stop-requested?])))
           :else (do (Thread/sleep 10) (recur)))))))
 
+(def ^:dynamic *successor-artifact* nil)
+
+(defn- artifact-bytes [path]
+  (Files/readAllBytes (.toPath (io/file path))))
+
 (defn replace-owner!
   "Retire the predecessor and reopen its original HTTP origin and retained
    store. Return the exact successor; the caller must stop it. This is an
-   explicit compatible same-build restart, not changed-build qualification."
+   explicit compatible same-build restart by default. The opt-in paired
+   build job supplies a separately verified, same-manifest successor artifact.
+   Neither path establishes changed-decoder compatibility."
   [running options]
   (let [old (:system running)
         old-node (:xtdb/connectable old)
@@ -78,15 +89,30 @@
         old-worker (get old managed/handle-key)
         listener (get old host/listener-key)
         base (:base-url listener)
-        before (rows old-node)]
+        before (rows old-node)
+        predecessor-path (:artifact-path options)
+        successor-path (or *successor-artifact* predecessor-path)
+        expected (when *successor-artifact*
+                   (let [manifest (entrypoint/compile-browser-assembly! (boot/browser-declaration))
+                         prior (build/verify-generated-artifact! manifest predecessor-path)
+                         next (build/verify-generated-artifact! manifest successor-path)]
+                     (when-not (and (= prior (:browser-receipt running))
+                                    (= (:stamp prior) (:stamp next))
+                                    (not (Files/isSameFile (.toPath (io/file predecessor-path))
+                                                           (.toPath (io/file successor-path)))))
+                       (throw (ex-info "Paired generation artifacts do not correspond." {})))
+                     next))]
     (with-open [client (HttpClient/newHttpClient)]
       (let [retained-assets (get-assets! client base)]
+        (when expected
+          (is (Arrays/equals ^bytes (retained-assets "/claim-assets/runtime.js")
+                             ^bytes (artifact-bytes predecessor-path))))
         (boot/stop! running)
         (is (= :stopped (:status (lifecycle/status old-worker))))
         (is ((:drained? listener)))
         (is (nil? (xtdb/current-submission-policy-token old-node)))
         (let [next (boot/start! (-> options
-                                   (assoc :http-port (:port listener))
+                                   (assoc :http-port (:port listener) :artifact-path successor-path)
                                    (assoc-in [:worker-options :worker-id] "compatible-successor")))
               system (:system next)
               node (:xtdb/connectable system)
@@ -103,11 +129,16 @@
             (is (= 503 (:status ((:biff.ring/handler old) {:request-method :post :uri "/operations/request/claim"}))))
             (is (= (get-in running [:installation :initialization-root])
                    (get-in next [:installation :initialization-root])))
-            (is (= (:browser-receipt running) (:browser-receipt next)))
+            (is (= (or expected (:browser-receipt running)) (:browser-receipt next)))
+            (is (= (get-in running [:installation :source-fingerprint])
+                   (get-in next [:installation :source-fingerprint])))
             (is (= before (rows node)))
             (let [served (get-assets! client successor-base)]
               (doseq [asset assets]
-                (is (Arrays/equals ^bytes (retained-assets asset) ^bytes (served asset)) asset)))
+                (is (Arrays/equals ^bytes (if (and expected (= asset "/claim-assets/runtime.js"))
+                                            (artifact-bytes successor-path)
+                                            (retained-assets asset))
+                                   ^bytes (served asset)) asset)))
             (await-successor-cycle! (get system managed/handle-key))
             next
             (catch Throwable error

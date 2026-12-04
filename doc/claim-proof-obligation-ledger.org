@@ -25481,3 +25481,41 @@ connecting applicable live evidence to it is still mandatory. All 22 O
 packets, 10 Q packets, eight source duties, five writer premises and 39
 general CLM-R2 conditions remain open. Continue the compatibility work while
 retaining the positive issuer and native custody duties explicitly open.
+
+* v3382 — prepare and exercise independently compiled Claim generations
+
+Add an explicit build/exercise job, separate from the ordinary JVM suite.
+Two fresh compiler JVMs each call the source-owned advanced build, record
+its exact artifact receipt, independent process/build identity and ordered
+source/dependency classpath snapshot. Bind the selected protocol and HTTP
+transport source bytes and protocol version. Require unchanged inputs
+before/after each build and at exercise; refuse reused build identities,
+changed artifact receipt, path or manifest. Preserve the ordinary
+same-artifact restart path. The opt-in paired fixture verifies both actual
+artifacts, installs each under its exact receipt, compares served bytes
+and unchanged HTMX/SSE assets, retires the predecessor and reopens the
+original HTTP origin and retained authoritative store. Preserve the exact
+initialization, source identity, command correlation and replay checks.
+
+Java 25.0.2, dev-test classpath, two independent advanced compilations
+and a third JVM integration exercise, all exit 0. Both artifacts are
+611660 bytes; predecessor SHA-256
+2d271a3f11934dc40c1019e5ca4008f8dd82607b5ee6d32bb194868e4a34c0e3;
+successor SHA-256
+9c891fc7e9c0d197bd6a0034f670952d8a893381bab52f94a04d3c5fa437b58c.
+The matching assembly stamps bind the same Claim plan and decoder v3.
+The direct integration exercise reports 205 passing assertions (not a
+clojure.test var count), zero failures/errors. A separate duplicate-build
+attempt refused with :reused-build, exit 1. Ordinary claim-incompatible-
+generation-test: one test, 80 assertions, zero failures/errors, exit 0.
+No source change to production enforcement or decoder. The distinct
+compiler outputs are independently built from the same source and
+classpath; not independently evolved source releases. HTTP recovery
+uses the selected JVM wire encoder, not a running old browser. The local
+compiler, process supervisor, report writer and filesystem are trusted;
+metadata is not authenticated build provenance. No changed-decoder,
+Chromium, independent production issuer, native continuous custody or
+release qualification established. All 22 O packets, 10 Q packets, eight
+source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. Next exercise the old client's pending operation across
+the prepared compatible pair with actual browser observation if available.
