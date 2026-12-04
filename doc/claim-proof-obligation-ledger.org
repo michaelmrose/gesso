@@ -25256,3 +25256,32 @@ XTDB startup without a terminal result. No continuous mediation, callback
 body exclusion, native or full-suite qualification claimed. All 22 O
 packets, 10 Q packets, eight source duties, five writer premises and 39
 CLM-R2 conditions remain open. Next qualify external writer exclusion.
+
+* v3373 — qualify outside provider refusal under the adverse identity
+
+The native experiment previously tested the outside provider port from the
+trusted launcher and the private ingress from a distinct unprivileged UID.
+Join the latter observer to the exact provisioned outside namespace and
+provider port. Require successful loopback TCP exchange in that same
+capability-free process, followed by actual ECONNREFUSED at the provider
+endpoint. A reachable endpoint, timeout or other network error is not a
+successful refusal. Preserve the original same-port launcher control,
+permitted service HTTP before and after the adverse observer, process and
+file denials, ingress identity, retirement and unchanged host history.
+
+Python 3.13.5: two focused subprocess tests and eight existing launcher
+regressions passed; the actual probe rejects a reachable TCP listener.
+Java 25.0.2: direct selected native fresh and retained generation runs
+completed with exit 0 on the same provisioned directory identities and
+exact retained initialization root. Both observed the distinct UID 65534
+provider TCP refusal and original process, namespace, ingress and file
+refusals; the permitted UID 65533 HTTP requests succeeded before and after.
+The first standalone fresh run also passed. These were selected positive
+generations using the original run_generation helper, not the complete
+native suite of startup and substitution controls. No Claim mutation was
+performed in this read/history probe; the concurrent admitted-operation
+qualification, continuous exclusion, service exclusivity and privileged
+custody premises remain open. Browser and full-suite qualification were
+not rerun. All 22 O packets, 10 Q packets, eight source duties, five
+writer premises and 39 general CLM-R2 conditions remain open. Next qualify
+storage and log writer exclusion.

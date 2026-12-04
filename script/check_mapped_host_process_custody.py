@@ -49,6 +49,34 @@ def require_private_owner(path, directory=False):
         raise RuntimeError(f"Unexpected service ownership/mode: {path}")
 
 
+# Shared verbatim with the focused subprocess regression.
+TCP_PROBE = '''
+# Establish working TCP in this exact outside process before trying the
+# private provider endpoint. The launcher separately exercises the same
+# provider port before closing its outside listener. Timeouts and other
+# network errors must not count as a refusal.
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    listener.settimeout(3)
+    if listener.getsockname()[1] == provider_port:
+        raise RuntimeError("TCP control accidentally occupied provider port")
+    with socket.create_connection(listener.getsockname(), timeout=3) as client:
+        with listener.accept()[0] as server:
+            server.sendall(b"outside-tcp-control")
+            with client.makefile("rb") as stream:
+                if stream.read(19) != b"outside-tcp-control":
+                    raise RuntimeError("Outside TCP positive control failed")
+try:
+    with socket.create_connection(("127.0.0.1", provider_port), timeout=3):
+        raise RuntimeError("Outside observer reached provider TCP port")
+except ConnectionRefusedError as e:
+    if e.errno != errno.ECONNREFUSED:
+        raise RuntimeError("Unexpected provider refusal") from e
+    print("DENIED provider TCP port: connection refused", flush=True)
+'''
+
+
 # Run in a separate interpreter after dropping every capability and group.
 OBSERVER = '''
 import errno
@@ -57,12 +85,15 @@ import pathlib
 import socket
 import sys
 
-pid, control, ingress, log_file, storage_file = sys.argv[1:]
+pid, control, ingress, log_file, storage_file, provider_port, outside = sys.argv[1:]
+provider_port = int(provider_port)
 status = dict(line.split(":", 1) for line in pathlib.Path("/proc/self/status").read_text().splitlines() if ":" in line)
 if (os.getresuid() != (65534,) * 3 or os.getresgid() != (65534,) * 3
         or os.getgroups() or status["NoNewPrivs"].strip() != "1"
         or any(int(status[key], 16) for key in ("CapInh", "CapPrm", "CapEff", "CapBnd", "CapAmb"))):
     raise RuntimeError("Observer credentials not confined")
+if str(pathlib.Path("/proc/self/ns/net").readlink()) != outside:
+    raise RuntimeError("Observer not in provisioned outside namespace")
 
 # Positive controls exercise the same open modes and process/namespace APIs.
 with open(control, "rb") as f:
@@ -100,6 +131,7 @@ def connect_ingress():
         client.settimeout(3)
         client.connect(ingress)
 
+''' + TCP_PROBE + '''
 denied("host process signal permission", lambda: os.kill(int(pid), 0))
 denied("host network namespace entry", join_namespace)
 denied("private HTTP socket", connect_ingress)
@@ -122,7 +154,7 @@ def persistent_file(directory):
     raise RuntimeError(f"No actual persistent file observed: {directory}")
 
 
-def observe_custody(root, child, ingress):
+def observe_custody(root, child, ingress, provider_port, outside):
     """Require a service-owned private tree and adverse observations by another UID."""
     if os.geteuid() != 0:
         raise RuntimeError("Custody experiment requires a privileged launcher")
@@ -142,7 +174,8 @@ def observe_custody(root, child, ingress):
             ["setpriv", "--reuid", "65534", "--regid", "65534", "--clear-groups",
              "--bounding-set=-all", "--inh-caps=-all", "--ambient-caps=-all",
              "--no-new-privs", sys.executable, "-I", "-c", OBSERVER,
-             str(child.pid), str(control), str(ingress), str(log_file), str(storage_file)],
+             str(child.pid), str(control), str(ingress), str(log_file), str(storage_file),
+             str(provider_port), str(outside)],
             check=True, timeout=10)
     if child.poll() is not None:
         raise RuntimeError("Host stopped during custody probe")

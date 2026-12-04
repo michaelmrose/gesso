@@ -373,7 +373,7 @@ def run_generation(launch, root, mode, identity):
             require_active_ingress(child, relay, path, inside, ingress_identity)
             observe_allowed_http(path, outside)
             require_refused(port)
-            observe_custody(root, child, path)
+            observe_custody(root, child, path, port, outside)
             observe_allowed_http(path, outside)
             require_refused(port)
             require_active_ingress(child, relay, path, inside, ingress_identity)
@@ -397,7 +397,7 @@ def run_generation(launch, root, mode, identity):
                 require_private_owner(persistent_file(root / name))
             print("PASS: non-root capability-free host and relay, retained service-owned files,"
                   " distinct namespaces, same-port outside control, outside connection refused,"
-                  " fixed Unix-socket HTTP ingress and retirement, distinct-UID custody, mapped HTTP/read/history"
+                  " fixed Unix-socket HTTP ingress and retirement, distinct-UID custody and provider TCP refusal, mapped HTTP/read/history"
                   " unchanged and host stopped", flush=True)
             return (root / "root-observation").read_bytes()
         finally:
