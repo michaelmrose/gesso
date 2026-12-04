@@ -4,7 +4,8 @@
   (:require [gesso.assurance.example.claim-candidate-evidence :as candidate]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.release.decision :as decision]
-            [gesso.assurance.operational-review :as review]))
+            [gesso.assurance.operational-review :as review]
+            [gesso.assurance.operational-release-requirements :as requirements]))
 
 ;; Fixed selected scope, independent of observed results. The candidate gate
 ;; consumes the full original profile inventory, not a smaller replacement.
@@ -205,3 +206,11 @@
                                       #(qualify-probe! current! initial %))
              :probe-lifecycle :retired-after-completion)
       (assess-current! current! initial nil))))
+
+(defn assess-operational-admission!
+  "Precheck independent qualification evidence against the original O floor
+   and the actual current candidate. No installation or authority is issued.
+   Selected diagnostic checks cannot substitute for independent qualification."
+  [root bound attempt options submitted]
+  (let [current (candidate/assess! root bound attempt options)]
+    (requirements/assess-submission! current submitted)))

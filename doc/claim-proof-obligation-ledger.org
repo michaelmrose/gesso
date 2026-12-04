@@ -24232,3 +24232,41 @@ Chromium and full suite were not rerun. All 22 O packets, 10 Q packets,
 eight source duties, five writer premises and 39 general CLM-R2 conditions
 remain open. Proceed to original release requirement derivation and the
 actual issuer/host enforcement sequence, retaining the native blocker.
+
+* v3341 — derive the original Operational admission requirement floor
+
+Derive the 32 original packet identities and their reviewed capability,
+source and boundary from operational-review and operational-inventory;
+retain the eight source duties from the original source inventory. Keep
+all eleven strict jobs, seven supplemental jobs, 21 original controls
+and the four selected release phases with their existing five gates.
+This is the reviewed floor, not an exhaustive supported-source census.
+Packet references and source duties overlap; the 40 reference keys are
+not a count of independent receipts or new proof obligations. Candidate
+qualification evidence is distinct from the future live observations
+required for this candidate's installation, activation and completion.
+
+Expose an Operational admission precheck through the existing selected
+release namespace. It first reconstructs the actual current candidate,
+then compares a submission's independent evidence references to the
+original floor. Missing and unexpected duties are explicit. Even a
+complete reference submission remains unverified and blocked; no
+candidate admission, installation authority or certificate is issued.
+The existing selected diagnostic path and its five gates are unchanged.
+This is not yet the production issuer or an authenticated evidence
+format. The binding of actual evidence to its subject remains v3342.
+
+Java 25.0.2: focused combined-release admission regression, one test,
+29 assertions, zero failures or errors, exit 0. The actual candidate
+assessor reconstructs the combined attempt from synthetic stopped
+receipts and matching control dispositions. Omit the packet 60 envelope
+reference and the original Claim deployment duty reference, then restore
+both; the missing-duty diagnostic changes but neither submission grants
+authority. Adjacent operational-review-test: four tests, 305 assertions,
+zero failures or errors, exit 0. The references are fixture strings,
+not qualified independent observations. No actual installation, native
+basket, fresh browser build, Chromium or full suite ran. All 22 O packets,
+10 Q packets, eight source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Next bind actual evidence to the exact
+candidate origin, application, artifact and run, retaining justified
+scope-specific reuse without treating a reference as authority.

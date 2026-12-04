@@ -12,6 +12,7 @@
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.example.claim-profile-run-test :as run-fixture]
             [gesso.assurance.operational-acceptance-jobs :as operational-jobs]
+            [gesso.assurance.operational-release-requirements :as release-requirements]
             [gesso.assurance.operational-execution-plan-test :as operational-fixture]
             [gesso.assurance.operational-job-observation :as operational-observation]
             [gesso.assurance.subject :as subject]
@@ -193,3 +194,43 @@
 
 (deftest combined-release-refuses-unfinished-native-browser-job
   (with-current-candidate! check-incomplete-native!))
+
+(deftest operational-admission-retains-independent-original-duties
+  (with-current-candidate!
+    (fn [root r input options]
+      (let [attempt (run/evaluate-collected-attempt! r root input)
+            floor (release-requirements/describe!)
+            packet [:packet 60]
+            duty [:source-duty :claim-deployment]
+            ;; References are deliberately synthetic, never qualified evidence.
+            complete (zipmap (:required-evidence floor) (repeat "fixture-reference"))
+            assess #(release-evidence/assess-operational-admission! root r attempt options %)
+            result (assess (dissoc complete packet duty))]
+        (is (= #{1 3 5 8 9 10 11 12 14 15 17 19 21 22 23 24 26 27 28 29 30 31
+                 34 35 36 37 38 39 59 60 61 62} (set (keys (:packets floor)))))
+        (is (= 8 (count (:source-duties floor))))
+        (is (= 40 (count (:required-evidence floor))))
+        (is (= 11 (count (:required-strict-jobs floor))))
+        (is (= 7 (count (:required-supplement-jobs floor))))
+        (is (= 21 (count (:required-controls floor))))
+        (is (= #{:candidate :installation :activation :completion}
+               (set (keys (:selected-phase-gates floor)))))
+        (is (= :operational/envelope (get-in floor [:packets 60 :capability])))
+        (is (= :operational-envelope (get-in floor [:packets 60 :boundary])))
+        (is (= :original-deployment-owned-principal-policy-and-initializer
+               (get-in floor [:source-duties :claim-deployment :missing])))
+        (is (= floor (:requirements result)))
+        (is (= (:binding r) (:binding result)))
+        (is (= :blocked (:selected-candidate-status result)))
+        (is (= #{packet duty} (:missing result)
+               (get-in result [:blockers :missing-original-duties])))
+        (is (= 38 (count (:unverified result))))
+        (let [restored (assess complete)]
+          (is (= floor (:requirements restored)))
+          (is (empty? (:missing restored)))
+          (is (= (:required-evidence floor) (:unverified restored)))
+          (doseq [report [result restored]]
+            (is (= :blocked (:status report)))
+            (is (= :independent-evidence-not-verified (get-in report [:blockers :qualification])))
+            (is (= :not-issued (:candidate-admission report) (:certificate report)))
+            (is (= :none (:release-authority report)))))))))
