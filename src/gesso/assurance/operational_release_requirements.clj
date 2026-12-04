@@ -10,6 +10,53 @@
             [gesso.assurance.operational-review :as review]
             [gesso.assurance.operational-source-inventory :as source]))
 
+;; Reviewed selected consumers, independently of submitted evidence and the
+;; job inventory. These locators describe enforcement sites, not proof that
+;; every supported use of a duty reaches them or that the duty is discharged.
+(def ^:private source-duty-consumers
+  {:supported-public-constructors
+   ['gesso.live.application-authoring/require-source-application!
+    'gesso.assurance.example.original-rule-requirements/require-original-rules!
+    'gesso.assurance.example.physical-single-node-proving/checked-guard-plan!]
+   :role-knowledge
+   ['gesso.assurance.example.claim-choreo/require-construction!
+    'gesso.assurance.example.reservation-assembly/require-command!
+    'gesso.choreo.machine/resume
+    'gesso.live.browser.adapter/step]
+   :rendered-surfaces
+   ['gesso.assurance.example.claim-boot/require-page-surface!
+    'gesso.assurance.example.claim-boot/require-fragment-surface!
+    'gesso.live.application-preflight/checked-rendered-response!]
+   :claim-deployment
+   ['gesso.assurance.example.claim-boot/start-owned!
+    'gesso.assurance.example.claim-boot/require-initialization-root!
+    'gesso.assurance.operational-installation-inventory/require-effect-bindings!]
+   :claim-writers
+   ['gesso.live.outbox.writer-policy/build-policy!
+    'gesso.live.outbox.writer-policy/managed-worker-maintenance-admission
+    'gesso.live.outbox.worker-capture/qualify-installed-worker!]
+   :reservation-deployment
+   ['gesso.assurance.example.reservation-assembly/require-deployment-callbacks!
+    'gesso.assurance.example.reservation-assembly/require-reader-requirements!
+    'gesso.assurance.operational-installation-inventory/require-reservation-deployment!]
+   :reservation-writers
+   ['gesso.assurance.example.physical-single-node-proving/execute-slot!
+    'gesso.assurance.example.physical-single-node-proving/selected-submission-policy!
+    'gesso.live.outbox.maintenance-policy/admit]
+   :reservation-initializer
+   ['gesso.assurance.example.physical-single-node-proving/initialize-slot!
+    'gesso.assurance.example.physical-single-node-proving/require-retained-bootstrap!]})
+
+(defn- require-duty-consumers! [duties]
+  (let [required (set (keys duties))
+        reviewed (set (keys source-duty-consumers))]
+    (when-not (and (= required reviewed) (every? seq (vals source-duty-consumers)))
+      (throw (ex-info "Original source duty consumer review is incomplete."
+                      {:error/type ::incomplete-source-duty-review
+                       :missing (set/difference required reviewed)
+                       :unexpected (set/difference reviewed required)})))
+    source-duty-consumers))
+
 (defn describe!
   "Retain original packet numbers, source duties and selected phase gates.
    Candidate qualification evidence is distinct from future observations of
@@ -31,6 +78,7 @@
      :operational-inventory-fingerprint (:fingerprint original)
      :source-inventory-fingerprint (:fingerprint sources)
      :packets packets :source-duties duties
+     :source-duty-consumers (require-duty-consumers! duties)
      :required-evidence (into (set (map #(vector :packet %) (keys packets)))
                               (map #(vector :source-duty %) (keys duties)))
      :required-strict-jobs (:required-strict-jobs reviewed)
@@ -83,10 +131,17 @@
                            unverified)
         mismatched (into {} (remove (fn [[_ status]]
                                       (#{:reference-only :current-selected-observation} status)))
-                         dispositions)]
+                         dispositions)
+        duty-dispositions (into {}
+                                (for [[id original] (:source-duties floor)]
+                                  [id {:requirement original
+                                       :selected-consumers (get-in floor [:source-duty-consumers id])
+                                       :submission (get dispositions [:source-duty id] :missing)
+                                       :qualification :open}]))]
     {:requirements floor :binding (:binding candidate) :origin origin
      :candidate-report (:candidate candidate)
      :observation-dispositions dispositions
+     :source-duty-dispositions duty-dispositions
      :reusable-source-evidence {:scope :original-source-description-only
                                 :comparison (:source-inventory-evidence candidate)
                                 :qualification :not-performed}

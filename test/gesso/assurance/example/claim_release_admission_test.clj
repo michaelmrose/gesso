@@ -547,7 +547,6 @@
                                            :observation (first (get-in input [:operational-markers
                                                                              (str (namespace job) "-" (name job))]))}]))
            offered (merge (submitted) selected)
-           omitted [:source-duty :supported-public-constructors]
            starts (atom 0)]
        (is (seq selected))
        (is (= (:required-evidence floor) (set (keys offered))))
@@ -555,23 +554,49 @@
        ;; selected matching, not for the independent production qualifier.
        (with-redefs [host/install-private! (fn [& _] (swap! starts inc)
                                              (throw (AssertionError. "Unexpected host acquisition")))]
-         (let [missing (try-public-release! root bound attempt options (dissoc offered omitted))
-               full (try-public-release! root bound attempt options offered)
-               report (get-in full [:error :assessment])]
-           (doseq [result [missing full]]
+         (let [full (try-public-release! root bound attempt options offered)
+               report (get-in full [:error :assessment])
+               duties (:source-duties floor)
+               consumers (:source-duty-consumers floor)]
+           (is (= (set (keys duties)) (set (keys consumers))))
+           (doseq [[id locators] consumers]
+             (is (seq locators) (str id))
+             (doseq [locator locators]
+               (is (var? (requiring-resolve locator)) (str locator))))
+           (doseq [[id original] duties]
+             (let [edge [:source-duty id]
+                   missing (try-public-release! root bound attempt options (dissoc offered edge))
+                   assessment (get-in missing [:error :assessment])]
+               (is (= [:candidate] (:entered missing)))
+               (is (= :candidate (:refused-at missing)))
+               (is (= ::admission/admission-refused (get-in missing [:error :error/type])))
+               (is (= :candidate-incomplete (get-in missing [:error :reason])))
+               (is (= #{edge} (:missing assessment) (get-in assessment [:blockers :missing-original-duties])))
+               (is (= :none (:release-authority assessment)))
+               (is (= :not-issued (:candidate-admission assessment) (:certificate assessment)))
+               (is (= {:requirement original :selected-consumers (get consumers id)
+                       :submission :missing :qualification :open}
+                      (get-in assessment [:source-duty-dispositions id])))
+               (is (= (assoc-in (:source-duty-dispositions report) [id :submission] :missing)
+                      (:source-duty-dispositions assessment)))
+               (is (= (:binding report) (:binding assessment)))
+               (is (= floor (:requirements assessment)))))
+           (doseq [result [full]]
              (is (= [:candidate] (:entered result)))
              (is (= :candidate (:refused-at result)))
              (is (= ::admission/admission-refused (get-in result [:error :error/type])))
              (is (= :none (get-in result [:error :assessment :release-authority])))
              (is (= :not-issued (get-in result [:error :assessment :candidate-admission])))
              (is (= :not-issued (get-in result [:error :assessment :certificate]))))
-           (is (= :candidate-incomplete (get-in missing [:error :reason])))
-           (is (= #{omitted} (get-in missing [:error :assessment :missing])))
            (is (= :qualification-incomplete (get-in full [:error :reason])))
            (is (= {:profile :operational-release-qualification-required} (:candidate-blockers report)))
            (is (= {:qualification :independent-evidence-not-verified} (:blockers report)))
            (is (= floor (:requirements report)))
            (is (= (:binding bound) (:binding report)))
+           (is (= (into {} (for [[id original] duties]
+                             [id {:requirement original :selected-consumers (get consumers id)
+                                  :submission :reference-only :qualification :open}]))
+                  (:source-duty-dispositions report)))
            (is (= 40 (count (:unverified report))))
            (is (= (:required-evidence floor) (:unverified report)))
            (is (= (into {} (map (fn [id] [id (if (contains? selected id)

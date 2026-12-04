@@ -24870,3 +24870,34 @@ native observations; no browser or full-suite qualification claimed.
 All 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next apply the eight original
 source-duty dispositions at the release boundary.
+
+* v3360 — retain original source-duty dispositions at release
+
+Extend the original Operational release floor with a reviewed selected
+consumer inventory independent of offered evidence and selected jobs.
+Require a nonempty consumer list for every original duty and no extra
+duties. Retain each original source locator and missing requirement.
+For each duty the release assessment records its original requirement,
+selected enforcing consumers, submitted-evidence disposition and open
+qualification. The reviewed locators include trusted fixture-installed
+boundaries; they are not a complete application-wide consumer census.
+No source reference or selected observation is promoted to qualification.
+Exercise the actual public issuer on one otherwise matching candidate,
+removing each of the eight required source-duty edges independently.
+Each omission refuses admission with its exact missing duty and no host
+acquisition; the other dispositions and candidate binding are unchanged.
+Restore all forty evidence slots and require independent qualification
+refusal. The refused assessment cannot serve as a credential for later
+public phases. Resolve all 24 selected consumer locators to actual vars.
+
+Java 25.0.2: focused public release regression, one test, 146 assertions;
+combined-release and operational-source-inventory namespaces, nine tests,
+263 assertions. Both invocations exit 0 with zero failures or errors.
+The stopped basket, control matches and recorded artifact are synthetic;
+this checks original-floor traceability and issuer refusal, not actual
+production qualification or successful installation. The production
+qualifier remains deliberately closed. No fresh browser, native or
+full-suite execution claimed. All 22 O packets, 10 Q packets, eight
+source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. Next exercise reload after transmission before settlement
+through the actual installed browser and retained command history.
