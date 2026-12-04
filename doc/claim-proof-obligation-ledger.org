@@ -24402,3 +24402,38 @@ No native, fresh browser build, Chromium or full-suite qualification or
 obligation closure claimed. All 22 O packets, 10 Q packets, eight source
 duties, five writer premises and 39 general CLM-R2 conditions remain open.
 Next enforce the issuer at activation of the exact private owner.
+
+* v3346 — enforce the original issuer at actual activation
+
+Capture an optional private activation qualification at host acquisition;
+reject its use with ordinary immediate startup and require it at the
+actual private-owner activation boundary under the existing retirement
+lock. A diagnostic caller's literal true cannot replace the captured
+qualification. The admitted Claim installation captures the exact issuer
+assessment and qualification scope, reobserves the original installed
+owner before and after requalification, and refuses changed assessments
+or incomplete qualification before opening HTTP and worker admission.
+The public Operational activation entry checks registered owner identity
+and scope, rather than accepting a report or copied installation map.
+Existing non-admitted trusted diagnostic startup remains separate.
+
+Java 25.0.2: three focused regressions, 60 assertions, zero failures or
+errors, all exits 0. The new physical activation regression (28
+assertions) refuses a fixture owner in the Operational entry, a copied
+owner, loss of qualification and changed assessment, including attempts
+through the lower-level host and Claim diagnostic entries. All refused
+attempts leave HTTP 503, zero worker cycles and unchanged protected rows.
+Restored fixture qualification activates the exact owner, accepts HTTP,
+incorporates one durable Claim, refuses the denied command and observes
+acknowledged outbox intents. Repeated and retired activation refuse.
+The first run failed only the acknowledgement deadline: the inherited
+60-second poll exceeded the 30-second deadline. The passing fixture
+selects a 50-ms poll before acquisition; production pacing is unchanged.
+Adjacent scoped admission and retained installation regressions pass 10
+and 22 assertions respectively. Fixture qualification is synthetic and
+the recorded artifact is not a fresh browser build. This is an owner-local
+activation check, not continuous qualification or untrusted JVM isolation.
+No production qualification, native basket, Chromium or full-suite result
+or obligation closure is claimed. All 22 O packets, 10 Q packets, eight
+source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. Next exercise the worker fence with preexisting pending work.

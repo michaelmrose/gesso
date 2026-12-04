@@ -464,7 +464,7 @@
 
 (defn- start-owned!
   [{:keys [admission initializer authorize-request? may-read? may-claim? csrf-for executor principal-fn
-           source-id xtdb-config worker-options observe!] :as options} inspect! private? & [expected]]
+           source-id xtdb-config worker-options observe!] :as options} inspect! private? & [expected activation-check!]]
   (require! (and (every? fn? [authorize-request? may-read? may-claim? csrf-for observe!])
                  (vector? initializer)) :invalid-host-input)
   (let [{:keys [prepared receipt bytes report]} (prepare-candidate! options)
@@ -546,11 +546,12 @@
                                   (try (inspect! observe-current!)
                                        (finally (locking lock (reset! active? false))))))
                               true)
-        config (merge transport-options
+        config (cond-> (merge transport-options
                       {:pre-traffic-check! check-installation! :xtdb-config xtdb-config :source-id source-id
                        :rules-context {} :live-options {} :worker-options worker-options
                        :http-jdk {:port (get options :http-port 0)}
                        :mapped-writer-policy mapped-policy :assembled-publication publication})
+                 activation-check! (assoc :private-activation-check! activation-check!))
         system (if private?
                  (host/install-private! assembly delegate config)
                  (host/start! assembly delegate config))]
@@ -591,15 +592,31 @@
      :activation :not-performed :release-authority :none
      :installation-eligibility :not-issued :certificate :not-issued}))
 
+(declare read-private-installation!)
+
 (defn install-private!
   "Check the original Claim candidate and install the actual mapped owner
    without opening HTTP or worker admission. Only the exact returned owner
    can be inspected. Not a production release credential; caller must stop
    the exact returned owner. An optional expected report and receipt must
-   match the candidate prepared before acquiring the writer or listener."
+   match the candidate prepared before acquiring the writer or listener.
+   The optional issuer check is captured by the host at acquisition and
+   cannot be replaced by an activation caller."
   ([options] (install-private! options nil))
-  ([options expected]
-    (let [running (start-owned! options (constantly nil) true expected)
+  ([options expected] (install-private! options expected nil))
+  ([options expected qualify!]
+    (require! (or (nil? qualify!) (fn? qualify!)) :invalid-activation-qualification)
+    (let [owner-ref (atom nil)
+          activation-check! (when qualify!
+                              (fn [system]
+                                (let [owner (some-> ^java.lang.ref.WeakReference @owner-ref .get)]
+                                  (require! (and owner (identical? system (:system owner)))
+                                            :unissued-private-installation)
+                                  (read-private-installation! owner)
+                                  (require! (true? (qualify!)) :activation-qualification-refused)
+                                  (read-private-installation! owner)
+                                  true)))
+          running (start-owned! options (constantly nil) true expected activation-check!)
           token (PrivateInstallation.)
           inspect! (:inspect-current-installation! running)
           owner (assoc (dissoc running :inspect-current-installation!)
@@ -610,6 +627,7 @@
           (.put private-installations token
                 {:owner (java.lang.ref.WeakReference. owner)
                  :observe! #(observe-private! running options inspect!)}))
+        (reset! owner-ref (java.lang.ref.WeakReference. owner))
         owner
         (catch Throwable error
           (try (host/stop! (:system running))

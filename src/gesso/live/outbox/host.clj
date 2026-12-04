@@ -74,7 +74,7 @@
 
 (def ^:private allowed-config
   #{:xtdb-config :xtdb-submission-policy! :owned-submission-policy-factory! :mapped-writer-policy :history-audit :live-options :source-id :worker-options :rules-context
-    :pre-traffic-check! :stop-timeout-ms :http-jdk :authorized-sse :sse-recovery :assembled-operations :assembled-fragments :assembled-sse :assembled-publication :storage-trust :writer-isolation :provider-trust :worker-authority :local-custody})
+    :pre-traffic-check! :private-activation-check! :stop-timeout-ms :http-jdk :authorized-sse :sse-recovery :assembled-operations :assembled-fragments :assembled-sse :assembled-publication :storage-trust :writer-isolation :provider-trust :worker-authority :local-custody})
 (def ^:private allowed-live-options
   #{:rules :source-options :dispatch-options})
 
@@ -283,6 +283,9 @@
   (when (and (contains? config :pre-traffic-check!)
              (not (fn? (:pre-traffic-check! config))))
     (reject! :invalid-pre-traffic-check {}))
+  (when (and (contains? config :private-activation-check!)
+             (not (fn? (:private-activation-check! config))))
+    (reject! :invalid-private-activation-check {}))
   (when (and (contains? config :http-jdk) (not (map? (:http-jdk config))))
     (reject! :invalid-http-jdk-options {}))
   (when (and (contains? config :authorized-sse)
@@ -780,6 +783,8 @@
    an independent handler nor independent recovery or retirement controls."
   [assembly handler config activate?]
   (validate-config! config)
+  (when (and activate? (contains? config :private-activation-check!))
+    (reject! :private-activation-check-requires-private-installation {}))
   (when-not (or activate? (fn? (:pre-traffic-check! config)))
     (reject! :private-installation-check-required {}))
   (when-not (fn? handler)
@@ -950,6 +955,12 @@
                             (when-not (true? (check!))
                               (reject! :private-activation-check-refused {}))
                             (check-current! owner)
+                            ;; A caller's probe check cannot replace the issuer
+                            ;; selected at private acquisition. Run the captured
+                            ;; check last, under the same retirement lock.
+                            (when-let [qualify! (:private-activation-check! config)]
+                              (when-not (true? (qualify! owner))
+                                (reject! :private-activation-qualification-refused {})))
                             ;; Once admission preparation begins, failure is
                             ;; terminal for this generation. Use the same
                             ;; owner-local drain as a failed ordinary startup.
@@ -992,14 +1003,16 @@
    request admission and the managed worker fence closed. The caller owns
    the returned native system and must stop it, even without activation.
    Initialization may be durable. No activation or release authority is
-   issued by this entry; a trusted check is mandatory."
+   issued by this entry; a trusted check is mandatory. An optional
+   :private-activation-check! is captured here and enforced at activation."
   [assembly handler config]
   (start-owned! assembly handler config false))
 
 (defn activate-private-for-probe!
   "Trusted diagnostic activation of the exact private owner on a dedicated
    store. A fresh lexical check is required, not a portable report. This
-   entry does not issue or consume production release authority."
+   entry does not issue or consume production release authority. Any
+   acquisition-selected activation qualification must also pass."
   [system check!]
   (when-not (fn? check!) (reject! :private-activation-check-required {}))
   (if-let [activate! (locking private-activation-owners

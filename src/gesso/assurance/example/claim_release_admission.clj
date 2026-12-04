@@ -9,6 +9,7 @@
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
 (def ^:private issued (java.util.WeakHashMap.))
+(def ^:private installed (java.util.WeakHashMap.))
 
 (defn- refuse! [reason & [data]]
   (throw (ex-info "Claim release candidate admission refused."
@@ -66,7 +67,13 @@
     (when-not (= assessment current) (refuse! :candidate-changed))
     (require-qualified! scope current qualify!)
     (let [expected (expected-candidate assessment)
-          owner (boot/install-private! options expected)]
+          activation-check! (fn []
+                              (let [current (current!)]
+                                (when-not (= assessment current)
+                                  (refuse! :candidate-changed-at-activation))
+                                (require-qualified! scope current qualify!)
+                                true))
+          owner (boot/install-private! options expected activation-check!)]
       (try
         (let [observed (boot/read-private-installation! owner)
               after (current!)]
@@ -75,8 +82,26 @@
             (refuse! :installed-candidate-mismatch))
           (when-not (= assessment after) (refuse! :candidate-changed-after-installation))
           (require-qualified! scope after qualify!)
+          (locking installed
+            (.put installed (:private-installation-token owner)
+                  {:scope scope :owner (java.lang.ref.WeakReference. owner)}))
           owner)
         (catch Throwable error (retire-after-refusal! owner error))))))
+
+(defn- activate! [scope owner]
+  (let [entry (locking installed (.get installed (:private-installation-token owner)))]
+    (when-not (and entry (identical? owner (.get ^java.lang.ref.WeakReference (:owner entry))))
+      (refuse! :unissued-admitted-installation))
+    (when-not (= scope (:scope entry)) (refuse! :wrong-admission-scope))
+    ;; The actual owner lock runs the acquisition-captured issuer check.
+    (boot/activate-private-for-probe! owner)))
+
+(defn activate-admitted!
+  "Activate the exact privately installed Operational owner only after its
+   original issuer requalifies it inside the host's activation boundary.
+   Does not declare Operational completion."
+  [owner]
+  (activate! operational-scope owner))
 
 (defn- qualify-operational! [_assessment]
   ;; No independent production qualification mechanism has been connected.

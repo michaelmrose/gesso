@@ -160,3 +160,68 @@
   (with-redefs-fn
     {#'recovery/check-source-owned-boot! (fn [options & _] (check-exact-installation! options))}
     #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(defn- check-issuer-activation! [options]
+  (let [options (assoc-in options [:worker-options :poll-ms] 50)
+        {:keys [report receipt]} (boot/prepare-candidate! options)
+        assessment {:candidate-report report :binding {:artifact-binding {:receipt receipt}}
+                    :requirements (requirements/describe!) :missing #{} :unexpected #{}
+                    :candidate-blockers {:profile :operational-release-qualification-required}}
+        current (atom assessment) qualified? (atom true) checks (atom 0)
+        issue! #(#'admission/issue! scope (fn [] @current)
+                  (fn [a] (swap! checks inc) (when @qualified? (fixture-qualification a))) options)
+        owner (#'admission/consume! scope (issue!))
+        system (:system owner) worker (get system managed/handle-key)
+        activate! #(#'admission/activate! scope owner)
+        before (retained-rows owner)
+        helper {"fixture-principal" "helper-1" "fixture-gate" "yes" "x-gesso-proving-csrf" "boot-csrf"}]
+    (try
+      (with-open [client (java.net.http.HttpClient/newHttpClient)]
+        (let [fenced! (fn []
+                        (is (= 503 (#'private/status! client system)))
+                        (is (= :waiting-for-activation (:status (lifecycle/status worker))))
+                        (is (zero? (:cycles (lifecycle/status worker))))
+                        (is (= before (retained-rows owner))))]
+          (fenced!)
+          (is (= :wrong-admission-scope (:reason (refusal #(admission/activate-admitted! owner)))))
+          (is (= :unissued-admitted-installation
+                 (:reason (refusal #(#'admission/activate! scope (with-meta owner {:copy true}))))))
+          (is (= 3 @checks))
+          (reset! qualified? false)
+          (is (= :qualification-incomplete (:reason (refusal activate!))))
+          ;; Even a literal true at the lower-level diagnostic entry cannot
+          ;; replace the qualification captured when this owner was acquired.
+          (is (= :qualification-incomplete
+                 (:reason (refusal #(host/activate-private-for-probe! system (constantly true))))))
+          (fenced!)
+          (reset! qualified? true)
+          (swap! current assoc :missing #{[:packet 60]})
+          (is (= :candidate-changed-at-activation (:reason (refusal activate!))))
+          (is (= :candidate-changed-at-activation
+                 (:reason (refusal #(boot/activate-private-for-probe! owner)))))
+          (fenced!)
+          (reset! current assessment)
+          (is (true? (activate!)))
+          (is (= 6 @checks))
+          (is (= 200 (#'private/status! client system)))
+          (is (= :private-activation-owner-not-current (:reason (refusal activate!))))
+          (let [result ((completion/exercise! system {:helper helper :reader {"fixture-principal" "reader"}
+                                                     :denied (assoc helper "fixture-gate" "no")}))
+                deadline (+ (System/nanoTime) 30000000000)]
+            (is (= 200 (get-in result [:positive :http-status])))
+            (is (= 1 (get-in result [:positive :journal-count])))
+            (is (= 403 (get-in result [:negative :http-status])))
+            (loop []
+              (let [rows (xtdb/q-from (:xtdb/connectable system) "SELECT * FROM gesso_live_outbox")]
+                (if (and (seq rows) (every? #(= :dispatch-accepted (:gesso.live.outbox/status %)) rows))
+                  (is (pos? (:cycles (lifecycle/status worker))))
+                  (if (< (System/nanoTime) deadline)
+                    (do (Thread/sleep 50) (recur))
+                    (is false (str "Worker failed to acknowledge: " rows)))))))))
+      (finally (boot/stop! owner)))
+    (is (= :private-activation-owner-not-current (:reason (refusal activate!))))))
+
+(deftest issuer-requalifies-at-actual-activation
+  (with-redefs-fn
+    {#'recovery/check-source-owned-boot! (fn [options & _] (check-issuer-activation! options))}
+    #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
