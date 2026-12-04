@@ -66,6 +66,50 @@
 ;; Internal provider API is deliberately excluded from the ordinary gate.
 (def ^:dynamic *claim-source-log-observer?* false)
 
+(defn- matching-durable-race?
+  "Join independently captured POSTs and settlements to one completed XTDB
+   snapshot. Session order supplies the expected authenticated principals."
+  [actors results {:keys [basis records document-rows]}]
+  (let [requests (:requests document-rows)
+        assignments (:request_assignments document-rows)
+        helper (:helper (first assignments))
+        ids (mapv second actors)]
+    (and (some? basis)
+         (= 2 (count actors) (count results) (count (set ids)))
+         (= (set ids) (set (keys records)))
+         (= #{"helper-1" "helper-2"} (set (map #(nth % 2) actors)))
+         (= [{:xt/id "r1" :status :claimed :revision 1}]
+            (mapv #(select-keys % [:xt/id :status :revision]) requests))
+         (= [{:xt/id "primary-r1" :request-id "r1" :helper helper}]
+            (mapv #(select-keys % [:xt/id :request-id :helper]) assignments))
+         (contains? #{"helper-1" "helper-2"} helper)
+         (every?
+          true?
+          (map (fn [[_ id principal] {:keys [command settlement status]}]
+                 (let [record (get records id)
+                       won? (= principal helper)
+                       outcome (if won? {:outcome :request/claimed :helper helper}
+                                   {:outcome :request/not-claimable :reason :already-claimed})]
+                   (and (= 200 status)
+                        (= (identity/command-id id) (:command-id command) (:command-id settlement))
+                        (identity/execution-id? (:execution-id command))
+                        (= (:execution-id command) (:execution-id settlement))
+                        (= :request/claim (:operation command))
+                        (= {:request-id "r1"} (:arguments command))
+                        (= {:command-id (:command-id command)
+                            :principal (identity/principal principal)
+                            :operation (:operation command) :arguments (:arguments command)}
+                           (:gesso.command/binding record))
+                        (try (= record (resolution/require-record record))
+                             (catch clojure.lang.ExceptionInfo _ false))
+                        (= outcome (:gesso.command/outcome record))
+                        (= (:outcome outcome) (:outcome settlement))
+                        (= (if won? :confirmed :rejected) (:resolution settlement))
+                        (= {:status :claimed :helper helper}
+                           (get-in settlement [:authoritative :projection])))))
+               actors results))
+         (= 2 (count (set (map #(get-in % [:command :execution-id]) results)))))))
+
 (deftest distinct-claim-commands-contend-for-one-primary-assignment
   (doseq [bound [(semantics/bound-inductive-source!)]
           recovery-mode *claim-recovery-modes*]
@@ -437,7 +481,9 @@
                                 (is (not (browser/matching-exchange? action sent (assoc settlement :command-id (identity/command-id "unrelated")))))
                                 (is (not (browser/matching-exchange? action sent (assoc settlement :execution-id (identity/execution-id "unrelated")))))
                                 (is (not (browser/matching-exchange? (assoc action :arguments {:request-id "other"}) sent settlement)))))
-                            {:status (:status response) :settlement settlement}))
+                            (cond-> {:status (:status response) :settlement settlement}
+                              (and (= :valid recovery-mode) settlement)
+                              (assoc :command (browser/decode-claim-post (:posted-body response))))))
                         (catch Exception e {:failure (ex-data e)})))]
          (try
            (is (= :observed-interval-checked (get-in (host/history-status started) [:report :status])))
@@ -570,6 +616,23 @@
                  (when valid?
                    (is (= (identity/principal loser-helper) (get-in records [loser-id :gesso.command/binding :principal])))
                    (is (= refusal (get-in records [loser-id :gesso.command/outcome])))))
+               (when valid?
+                 (let [snapshot (semantics/snapshot-at-frontier! node)]
+                   (is (matching-durable-race? actors results snapshot))
+                   (is (not (matching-durable-race? actors results (update snapshot :records dissoc loser-id))))
+                   (is (not (matching-durable-race? actors results
+                              (assoc-in snapshot [:records loser-id :gesso.command/binding :principal]
+                                        (identity/principal helper)))))
+                   (is (not (matching-durable-race? actors results
+                              (assoc-in snapshot [:records loser-id :gesso.command/outcome] {:outcome :request/claimed :helper helper}))))
+                   (is (not (matching-durable-race? actors results
+                              (assoc-in snapshot [:document-rows :request_assignments 0 :helper] loser-helper))))
+                   (is (not (matching-durable-race? actors results
+                              (assoc-in snapshot [:document-rows :requests 0 :revision] 2))))
+                   (is (not (matching-durable-race? actors
+                              (assoc-in results [winner-index :command :command-id] (identity/command-id loser-id)) snapshot)))
+                   (is (not (matching-durable-race? actors
+                              (assoc-in results [(- 1 winner-index) :settlement :authoritative :projection :helper] loser-helper) snapshot)))))
                (when (and valid? (not *claim-browser-observer?*))
                  (let [original (requirements/describe! (model/model-source))
                        journal (first (xt/q node ["SELECT * FROM gesso_commands WHERE _id = ?" id]))

@@ -238,7 +238,7 @@
 
 (defn race-actors [browser? results]
   (mapv (fn [[who fixed-id helper] result]
-          [who (if browser? (identity/raw-value (get-in result [:settlement :command-id])) fixed-id) helper])
+          [who (if browser? (identity/raw-value (get-in result [:command :command-id])) fixed-id) helper])
         [["a" "claim-a" "helper-1"] ["b" "claim-b" "helper-2"]] results))
 
 (defn close! [{:keys [context harness]}]

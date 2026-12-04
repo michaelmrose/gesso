@@ -24082,3 +24082,31 @@ installed and browser observations remain outstanding. All 22 O packets,
 10 Q packets, eight source duties, five writer premises and 39 general
 CLM-R2 conditions remain open. Next correlate browser settlement with
 actual durable command and assignment records when available.
+
+* v3336 — join both Claim POSTs to one durable snapshot
+
+Derive the browser race actors' command IDs from the independently
+captured POSTs, not their settlements. Retain the decoded HTTP POST in
+the ordinary physical regression so the same comparator is exercised
+without Chromium. After the original contention barrier, use the
+existing single completed XTDB snapshot for both command records,
+request revision and sole primary assignment. Join each POST and
+settlement to the exact session principal, command binding, incorporated
+record and outcome; require distinct command and execution identities,
+confirmed winner, guarded refusal and identical authoritative projection.
+The existing three-session DOM and reader exclusion checks remain in the
+strict browser observer. Seven negative controls alter the captured
+snapshot or exchanges, not the actual database: missing loser record,
+wrong principal, wrong outcome, wrong assignment, wrong revision, wrong
+POST command and wrong refusal projection must all be rejected.
+
+Java 25.0.2, selected valid-mode physical Claim regression: 1 test, 483
+passing assertions, zero failures or errors, exit 0. Actual HTTP and
+XTDB, not browser clicks. The v3335 baseline index matched the published
+tree. No production code changed. The strict Chromium gate was not
+rerun given the prior managed-navigation block; its real POST-to-durable
+join and three-session DOM observation still require an eligible host.
+Other recovery modes, native basket, fresh browser build and full suite
+were not run. All 22 O packets, 10 Q packets, eight source duties, five
+writer premises and 39 general CLM-R2 conditions remain open. Next triage
+the red Ansatz lane against original Operational release requirements.
