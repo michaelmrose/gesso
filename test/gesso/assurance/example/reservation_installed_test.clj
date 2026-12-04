@@ -17,6 +17,7 @@
             [gesso.assurance.operational-reservation-writer-boundary :as boundary]
             [gesso.assurance.example.reservation-custody-fixture :as custody-fixture]
             [gesso.assurance.example.reservation-ingress-fixture :as ingress-fixture]
+            [gesso.assurance.example.reservation-callback-fixture :as callbacks]
             [gesso.assurance.operational-writer-ingress :as ingress]
             [xtdb.api :as raw-xt]
             [gesso.assurance.xtdb-envelope :as envelope]
@@ -420,6 +421,7 @@
               principal-resolutions (atom [])
               reader-events (atom [])
               revoke-after-render (atom nil)
+              revoke-after-admission (atom nil)
               executor (fn [op]
                          (fn selected [{:keys [ctx arguments principal] :as invocation}]
                            (let [origin (server/current-command-origin invocation selected)
@@ -515,6 +517,11 @@
                          (let [principal (who ctx)
                                command (protocol/wire->command (edn/read-string (get-in ctx [:form-params transport/command-parameter])))]
                            (swap! admissions conj {:principal principal :path (:uri ctx) :command command})
+                           (when-let [credential @revoke-after-admission]
+                             (when (and (= :actor/writer principal)
+                                        (= (:cookie credential) (get-in ctx [:headers "cookie"])))
+                               (revoke! (:session-id credential))
+                               (reset! revoke-after-admission nil)))
                            (= :actor/writer principal)))}
                       :assembled-fragments {:resolve-id resolve-id}
                       :assembled-sse {:resolve-id resolve-id :sse-options {:keepalive-ms 50}
@@ -991,6 +998,13 @@
                         [:actor/reader :slot/release] [:actor/writer :slot/release]]
                        (mapv (fn [a] [(:principal a) (get-in a [:command :operation])]) @admissions)))
                 (is (= 2 (count (intent-ids ctx)))))
+              (when *owned-policy?*
+                (await-dispatch! (get system managed/handle-key))
+                (callbacks/check-ingress! {:node (:xtdb/connectable system) :snapshot! #(reservation-cut ctx slot)
+                                           :basis (:basis (read-slot! ctx slot)) :writer writer :issue! issue!
+                                           :revoke-after-admission revoke-after-admission :admissions admissions
+                                           :principals principal-resolutions :calls calls :origins command-origins
+                                           :send! send! :post! post! :command! command! :routes (:routes original)}))
               (let [observe #(writers/observe! system assembly delegate slot %)
                     required #{writers/bootstrap :slot/reserve :slot/release}
                     report (observe @samples)]
@@ -1139,8 +1153,10 @@
             (exercise-owned-reopen! system assembly delegate installed-config expected-effects
                                     slot @retained-cut @captures @seed-capture samples @predecessor-premise writer original command! @pending))
           (is (= @calls (mapv #(get-in % [:origin :operation]) @command-origins)))
-          (is (= (count @calls) (count @principal-resolutions)))
-          (is (every? #(= "actor/writer" (identity/raw-value %)) @principal-resolutions))
+          (is (= (count @calls) (count (remove nil? @principal-resolutions))))
+          (is (= (if (and *owned-policy?* (not *owned-reopen?*) (not *browser-observe!*)) 2 0)
+                 (count (filter nil? @principal-resolutions))))
+          (is (every? #(= "actor/writer" (identity/raw-value %)) (remove nil? @principal-resolutions)))
           (doseq [[op {:keys [origin route principal-matches? invocation-matches?]}]
                   (map vector @calls @command-origins)]
             (is (= op (:operation origin) (:operation route)))

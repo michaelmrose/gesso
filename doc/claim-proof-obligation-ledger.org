@@ -24775,3 +24775,30 @@ owner and lifecycle premises. No browser, native or full-suite result;
 all 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next account for Reservation
 installed callbacks and their original ingress/disclosure obligations.
+
+* v3357 — qualify Reservation's command principal handoff
+
+Extend the existing owned Reservation HTTP lifecycle after its positive
+Reserve/Release, private reader and durable dispatch observations. Use
+both original command routes with the opposite operation's valid wire
+command, and exercise GET on both owned POST routes. Require canonical
+400/405 refusals before the registered request gate or principal resolver
+is invoked. For each operation, issue a fresh writer session, admit it
+through the exact installed gate, revoke that session inside the trusted
+gate before it returns true, and observe nil from the original principal
+resolver. Require generic 403, no settlement handoff, no executor or
+command origin and no policy-window calls. The captured policy window
+matches the owned node; the submitted frontier and selected durable cut
+are unchanged. Preserve the positive callback identity and private
+reader controls. Keep the new assertions in a separate fixture rather
+than grow the existing large installed lifecycle body unnecessarily.
+
+Java 25.0.2: reservation-owned-host-test passed one test, 499 assertions,
+zero failures or errors, exit 0. No production code changed. Revocation
+is deliberately scheduled by trusted fixture code at the gate/resolver
+boundary; this is not proof of arbitrary concurrent revocation, callback
+body exclusion, fallback authority, browser adoption or native custody.
+Only the selected owned non-reopening variant was rerun, not the full
+four-variant lifecycle or complete suite. All 22 O packets, 10 Q packets,
+eight source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. Next account for Reservation maintenance and its owner.
