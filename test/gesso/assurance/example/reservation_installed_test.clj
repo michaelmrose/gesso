@@ -845,6 +845,8 @@
               (*browser-observe!*
                {:base base :artifact artifact :writer writer :reader reader
                 :subscriptions subscriptions :admissions! #(deref admissions)
+                :reader-events! #(deref reader-events)
+                :writer-samples! #(filterv (comp (:operation-ids original) :path) @samples)
                 :cut! (fn [] {:row (:row (read-slot! ctx slot))
                               :history (domain-history ctx) :intents (intent-ids ctx)
                               :calls @calls :refusals @refusals})

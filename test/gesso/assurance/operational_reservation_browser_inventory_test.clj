@@ -9,7 +9,8 @@
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint]
-            [gesso.live.optimistic.protocol :as protocol]))
+            [gesso.live.optimistic.protocol :as protocol]
+            [gesso.live.outbox :as outbox]))
 
 (defn- synthetic-facts [receipt]
   ;; Comparator unit inputs only. No browser run and no emission of evidence.
@@ -38,14 +39,30 @@
                 "/reservation-assets/runtime.js" [{:status 200 :matches? true}]}
         page (fn [role operation] {:role role :status 200 :assets assets :snapshot (snapshot "available" operation)})
         required #{writers/bootstrap :slot/reserve :slot/release}
-        middle (cut reserved [:slot/reserve] #{:reserve})]
+        reserve-id (random-uuid) release-id (random-uuid)
+        middle (cut reserved [:slot/reserve] #{reserve-id})
+        {:keys [fragment-route stream-route publication-topic]} reservation/surface
+        sample (fn [op before after id]
+                 {:path op :before before :after after :commit-status :committed
+                  :intents (:intents (outbox/prepare! {:intent-ids [id] :source-id physical/outbox-source-id
+                                                     :operation op :purpose :gesso.live/refresh}
+                                                    [{:topic publication-topic :id "s1" :change/kind :updated}]))})]
     {:passed? true :receipt receipt :pages [(page :writer :slot/reserve) (page :reader nil)] :subscriptions 2
-     :cuts [(cut initial [] #{}) middle middle (cut released [:slot/reserve :slot/release] #{:reserve :release})]
+     :cuts [(cut initial [] #{}) middle middle (cut released [:slot/reserve :slot/release] #{reserve-id release-id})]
      :transitions [(transition reserve reserved :slot/release) (transition release released :slot/reserve)]
      :denied {:command denied :action (action denied) :status 403 :body "Command request not admitted." :cache-control "no-store" :reader (snapshot "reserved" nil)}
      :admissions (mapv (fn [principal c] {:principal principal :command c
                                          :path (get-in (reservation/describe!) [:routes (:operation c) :path])})
                        [:actor/writer :actor/reader :actor/writer] [reserve denied release])
+     :reader-scope {:allowed {:path fragment-route :query "scope=s1" :status 200 :cache-control "no-store"
+                              :fragment {:tag :section :attrs {:id "reservation-slot-s1"}
+                                         :content [{:tag :span :attrs nil :content ["reserved"]}]}}
+                    :denied [{:path fragment-route :query "scope=other" :status 403 :body "Fragment request not admitted."}
+                             {:path stream-route :query "scope=other" :status 403 :body "Forbidden"}]
+                    :foreign-events [[:authorize fragment-route "other" :actor/reader false]
+                                     [:authorize stream-route "other" :actor/reader false]]
+                    :subscriptions [2 2] :before (snapshot "reserved" nil) :after (snapshot "reserved" nil)}
+     :writer-samples [(sample :slot/reserve initial reserved reserve-id) (sample :slot/release reserved released release-id)]
      :writer-report {:scope writers/inventory-scope :source-fingerprint (:source-fingerprint (reservation/describe!)) :required-writers required :observed-writers required
                      :missing-writers #{} :unmatched-sample-indices #{} :retained-snapshot :observed :unmatched-version-times 0
                      :unmatched-version-rows 0 :missing-version-rows 0}}))
@@ -64,6 +81,8 @@
        (is (= (inventory/required-report) (dissoc report :artifact)))
        (is (= #{job} (:matched-jobs (jobs/review! {job reports}))))
        (is (= #{job} (:mismatched-jobs (jobs/review! {job (dissoc reports :reservation-browser)}))))
+       (doseq [field [:reader-scope :originating-intents]]
+         (is (= #{job} (:mismatched-jobs (jobs/review! {job (update reports :reservation-browser dissoc field)})))))
        (doseq [bad [(assoc facts :passed? false)
                     (assoc facts :receipt {})
                     (assoc-in facts [:pages 1 :assets "/reservation-assets/runtime.js" 0 :matches?] false)
@@ -90,6 +109,19 @@
                     (assoc-in facts [:admissions 1 :command] {})
                     (assoc-in facts [:denied :action :arguments] {})
                     (assoc-in facts [:denied :body] "outcome disclosed")
+                    (dissoc facts :reader-scope)
+                    (assoc-in facts [:reader-scope :allowed :fragment :attrs :id] "reservation-slot-other")
+                    (assoc-in facts [:reader-scope :denied 0 :status] 200)
+                    (assoc-in facts [:reader-scope :denied 1 :body] "private slot")
+                    (assoc-in facts [:reader-scope :subscriptions] [2 3])
+                    (update-in facts [:reader-scope :foreign-events] conj [:query "/foreign" "other" :actor/reader])
+                    (assoc-in facts [:reader-scope :after :controls] ["/release"])
+                    (dissoc facts :writer-samples)
+                    (update facts :writer-samples #(vec (reverse %)))
+                    (assoc-in facts [:writer-samples 0 :intents 0 :xt/id] (random-uuid))
+                    (assoc-in facts [:writer-samples 1 :intents 0 :gesso.live.outbox/subject-id] "other")
+                    (assoc-in facts [:writer-samples 1 :intents 0 :gesso.live.outbox/operation] :slot/reserve)
+                    (assoc-in facts [:writer-samples 0 :before] {})
                     (assoc-in facts [:writer-report :unmatched-version-times] 1)
                     (assoc-in facts [:writer-report :unmatched-version-rows] 1)
                     (assoc-in facts [:writer-report :missing-version-rows] 1)

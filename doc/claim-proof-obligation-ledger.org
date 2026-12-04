@@ -25116,3 +25116,29 @@ physical DOM convergence, native and full-suite qualification remain open.
 No obligation discharged: 22 O packets, 10 Q packets, eight source duties,
 five writer premises and 39 general CLM-R2 conditions remain open. Next
 exercise Reservation through the browser, retaining reconnect DOM work.
+
+* v3368 — bind Reservation browser scope and originating intents
+
+Extend the original Reserve/Release browser gate rather than substituting
+HTTP evidence for DOM adoption. After Reserve, the page-associated API
+client uses the reader's existing session to acquire the permitted s1
+fragment and probe the foreign fragment and stream routes. Require the
+reserved read-only fragment, exact denials, foreign authorization events
+without a foreign query, unchanged subscriptions and reader snapshot.
+Retain the existing reader write refusal and unchanged durable cut.
+Join the same installed writer samples used for retained-version checking
+to the exact per-operation intent-ID differences, original slot pre/post
+rows and canonical outbox intent declarations. Require both observations
+in the versioned Operational browser report; old reports cannot qualify.
+
+Java 25.0.2: focused comparator test, 51 assertions, zero failures or
+errors, exit 0; new browser observer namespace loaded. Synthetic browser
+and retained-cut facts exercise the comparator, using actual outbox
+preparation. Fresh advanced compilation and installed host startup
+completed; initial Chromium navigation failed with
+ERR_BLOCKED_BY_ADMINISTRATOR (one test, 77 passes, one error). The new
+physical browser scope and operation observations were not reached.
+Native and full-suite qualification remain open. No obligation discharged:
+22 O packets, 10 Q packets, eight source duties, five writer premises and
+39 general CLM-R2 conditions remain open. Next check concurrent observation
+without double effects.

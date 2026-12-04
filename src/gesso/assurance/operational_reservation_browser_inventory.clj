@@ -5,14 +5,16 @@
             [gesso.assurance.operational-reservation-writer-inventory :as writers]
             [gesso.choreo.identity :as identity]
             [clojure.set :as set]
-            [gesso.live.browser.build :as build]))
+            [gesso.live.browser.build :as build]
+            [gesso.live.outbox :as outbox]))
 
 (defn required-report []
-  {:scope :selected-reservation-browser-lifecycle-v2
+  {:scope :selected-reservation-browser-lifecycle-v3
    :source-fingerprint (:source-fingerprint (reservation/describe!))
    :host :chromium :compilation :fresh-advanced
    :operations [:slot/reserve :slot/release]
    :retained-versions :matched :reader-write :refused :reader-adoption :observed
+   :reader-scope :observed :originating-intents :matched
    :observer-premise :trusted-local-build-and-browser
    :qualification :not-performed :authority :none :certificate :not-issued})
 
@@ -42,7 +44,37 @@
              :writer (snapshot status next-operation) :reader (snapshot status nil)}
             (dissoc observed :command :action :settlement)))))
 
-(defn compare! [built verified {:keys [passed? receipt pages subscriptions cuts transitions denied admissions writer-report] :as facts}]
+(defn- reader-scope-matches? [facts]
+  (let [{:keys [fragment-route stream-route]} (:surface (reservation/describe!))]
+    (= {:allowed {:path fragment-route :query "scope=s1" :status 200 :cache-control "no-store"
+                  :fragment {:tag :section :attrs {:id (reservation/target-id "s1")}
+                             :content [{:tag :span :attrs nil :content ["reserved"]}]}}
+        :denied [{:path fragment-route :query "scope=other" :status 403 :body "Fragment request not admitted."}
+                 {:path stream-route :query "scope=other" :status 403 :body "Forbidden"}]
+        :foreign-events [[:authorize fragment-route "other" :actor/reader false]
+                         [:authorize stream-route "other" :actor/reader false]]
+        :subscriptions [2 2] :before (snapshot "reserved" nil) :after (snapshot "reserved" nil)} facts)))
+
+(defn- originating-intents-match? [cuts samples]
+  (try
+    (and (vector? samples) (= 2 (count samples))
+         (every? true?
+                 (map (fn [op before after sample]
+                        (let [id (get-in sample [:intents 0 :xt/id])]
+                          (and (= op (:path sample)) (= :committed (:commit-status sample))
+                               (= (:row before) (:before sample)) (= (:row after) (:after sample))
+                               (uuid? id) (= #{id} (set/difference (:intents after) (:intents before)))
+                               (= (:intents sample)
+                                  (:intents (outbox/prepare!
+                                             {:intent-ids [id] :source-id physical/outbox-source-id
+                                              :operation op :purpose :gesso.live/refresh}
+                                             [{:topic (:publication-topic reservation/surface)
+                                               :id "s1" :change/kind :updated}]))))))
+                      [:slot/reserve :slot/release] [(nth cuts 0) (nth cuts 2)]
+                      [(nth cuts 1) (nth cuts 3)] samples)))
+    (catch Exception _ false)))
+
+(defn compare! [built verified {:keys [passed? receipt pages subscriptions cuts transitions denied admissions writer-report reader-scope writer-samples] :as facts}]
   (let [initial (physical/initial-document "s1")
         reserved (assoc initial :status "reserved" :claims 1 :revision 1 :updated-at "v1494-revision-1")
         released (assoc initial :revision 2 :updated-at "v1494-revision-2")
@@ -52,7 +84,7 @@
         ids (map :command-id [(:command reserve) (:command denied) (:command release)])
         executions (map :execution-id [(:command reserve) (:command denied) (:command release)])]
     (when-not (and (true? passed?) (build/receipt? built) (= built verified receipt)
-                   (= #{:passed? :receipt :pages :subscriptions :cuts :transitions :denied :admissions :writer-report} (set (keys facts)))
+                   (= #{:passed? :receipt :pages :subscriptions :cuts :transitions :denied :admissions :writer-report :reader-scope :writer-samples} (set (keys facts)))
                    (= [{:role :writer :status 200 :assets (expected-page-assets) :snapshot (snapshot "available" :slot/reserve)}
                        {:role :reader :status 200 :assets (expected-page-assets) :snapshot (snapshot "available" nil)}] pages)
                    (= 2 subscriptions) (= 4 (count cuts)) (= 2 (count transitions))
@@ -62,6 +94,8 @@
                    (every? (comp seq :history) cuts)
                    (every? (comp map? :history) cuts)
                    (= after-reserve after-denial)
+                   (reader-scope-matches? reader-scope)
+                   (originating-intents-match? cuts writer-samples)
                    (every? set? (map :intents cuts))
                    (= [0 1 1 2] (mapv (comp count :intents) cuts))
                    (set/subset? (:intents after-reserve) (:intents after-release))

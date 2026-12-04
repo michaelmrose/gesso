@@ -101,7 +101,29 @@
           :cache-control (get (.headers response) "cache-control") :reader (snapshot reader)}
          (finally (.dispose response)))))
 
-(defn- observe! [{:keys [base artifact writer reader subscriptions admissions! cut! writer-report!]}]
+(defn- reader-scope! [^Page reader base subscriptions reader-events!]
+  ;; The page-associated API client shares the reader's authenticated cookie.
+  (let [{:keys [fragment-route stream-route]} reservation/surface
+        request! (fn [path scope allowed?]
+                   (let [query (str "scope=" scope)
+                         response (.get (.request reader) (str base path "?" query))]
+                     (try
+                       (merge {:path path :query query :status (.status response)}
+                              (if allowed?
+                                {:cache-control (get (.headers response) "cache-control")
+                                 :fragment (xml/parse (ByteArrayInputStream. (.body response)))}
+                                {:body (.text response)}))
+                       (finally (.dispose response)))))
+        before (snapshot reader) subscribed (subscriptions)
+        start (count (reader-events!))
+        allowed (request! fragment-route "s1" true)
+        denied [(request! fragment-route "other" false) (request! stream-route "other" false)]
+        foreign (->> (drop start (reader-events!))
+                     (filterv #(and (#{:authorize :query} (first %)) (= "other" (nth % 2 nil)))))]
+    {:allowed allowed :denied denied :foreign-events foreign
+     :subscriptions [subscribed (subscriptions)] :before before :after (snapshot reader)}))
+
+(defn- observe! [{:keys [base artifact writer reader subscriptions admissions! cut! writer-report! reader-events! writer-samples!]}]
   (let [expected (expected-assets artifact)
         harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})
         contexts (atom [])
@@ -115,6 +137,7 @@
             before (cut!)
             reserve (click! wp rp base writer :slot/reserve "reserved")
             after-reserve (cut!)
+            reader-scope (reader-scope! rp base subscriptions reader-events!)
             release-action (edn/read-string (.getAttribute (.locator ^Page wp "#release-reservation-slot-s1") "data-gesso-live-optimistic"))
             denied (attempt-reader-write! rp base reader release-action)
             after-denial (cut!)
@@ -123,7 +146,8 @@
         (doseq [ctx @contexts] (chromium/assert-clean! ctx))
         {:pages [(:facts w) (:facts r)] :subscriptions subscribed
          :cuts [before after-reserve after-denial after-release]
-         :transitions [reserve release] :denied denied :admissions (admissions!) :writer-report (writer-report!)})
+         :transitions [reserve release] :denied denied :admissions (admissions!) :writer-report (writer-report!)
+         :reader-scope reader-scope :writer-samples (writer-samples!)})
       (finally (try (doseq [ctx (reverse @contexts)] (chromium/close-context! ctx))
                     (finally (chromium/stop! harness)))))))
 
