@@ -529,7 +529,7 @@
       const target = document.getElementById('request-list-l1');
       const refresh = document.querySelector('button[data-gesso-live-refresh]');
       const invalidation = root.querySelector('[data-gesso-live-invalidation=request-list-l1]');
-      window.claimMatrix = {root, target, refresh, invalidation, notices: [], captures: [], restores: [], requestOwners: []};
+      window.claimMatrix = {root, target, refresh, invalidation, initialHTML: target.outerHTML, notices: [], captures: [], restores: [], requestOwners: []};
       document.addEventListener('htmx:beforeRequest', e => {
         const f = window.claimMatrix;
         if (e.detail?.elt === f.root || e.detail?.target?.id === 'request-list-l1')
@@ -757,8 +757,19 @@
             (chromium/wait-for-js! reader "() => window.claimMatrix.notices.length > 0")
             (is (true? (chromium/evaluate reader "() => window.claimMatrix.target === document.getElementById('request-list-l1') && window.claimMatrix.target.querySelector('[data-field=status]').textContent === 'open' && window.claimMatrix.target.querySelector('[data-field=helper]').textContent === 'unassigned'")))
             (is (empty? @requests))
-            (let [notices (mapv edn/read-string (chromium/evaluate reader "() => window.claimMatrix.notices.slice()"))
+            (is (empty? @responses))
+            (let [preserved? (chromium/evaluate reader "() => {
+                    const f = window.claimMatrix;
+                    return f.target.isConnected && f.target === document.getElementById('request-list-l1') &&
+                      f.target.outerHTML === f.initialHTML &&
+                      f.root === document.querySelector('[data-gesso-live-fragment]') &&
+                      f.refresh === document.querySelector('button[data-gesso-live-refresh]') &&
+                      f.invalidation === f.root.querySelector('[data-gesso-live-invalidation=request-list-l1]') &&
+                      f.requestOwners.length === 0 && f.captures.length === 0 && f.restores.length === 0;
+                  }")
+                  notices (mapv edn/read-string (chromium/evaluate reader "() => window.claimMatrix.notices.slice()"))
                   local-after (local-snapshot reader)]
+              (is (true? preserved?))
               (is (= local-before local-after))
               (doseq [event notices]
                 (is (= {:topic :example/request-list :id "l1"}
@@ -766,6 +777,7 @@
                 (is (= (:progression event) (get-in event [:invalidation :progression])))
                 (progression/wire->requirement (:progression event)))
               {:notices notices :before (reader-snapshot reader) :requests-before (count @requests)
+               :responses-before (count @responses) :advisory-preserved? preserved?
                :local-after-advisory local-after})))
         refused (stage! :reader-wrong-target-refused #(refuse-wrong-target! reader observations))
         adopted

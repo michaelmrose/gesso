@@ -36,17 +36,31 @@
 
 (defn- advisory-matches? [reader requirement commit prior advisory]
   (try
-    (let [{:keys [initial-reads fragment-reads effects inflight queued-requirements]} advisory
+    (let [{:keys [initial-reads fragment-reads effects inflight queued-refresh? queued-requirements]} advisory
           {:keys [basis rows]} (first initial-reads)]
       (and (some? requirement)
            (= 1 (count initial-reads)) (= [{:status :open}] rows)
            (xtdb/basis-advances? basis commit)
            (= (reader-observation/expected-fragment (:target-id reader) "open" "unassigned") prior)
-           (= [] fragment-reads effects) (nil? inflight)
+           (= [] fragment-reads effects) (nil? inflight) (false? queued-refresh?)
            (= #{requirement} queued-requirements)))
     (catch clojure.lang.ExceptionInfo _ false)))
 
-(defn- fragment-matches? [reader projection requirement commit {:keys [response reads replacement]}]
+(defn- refresh-coordination-matches? [requirement {:keys [bound without-swap adopted finished] :as coordination}]
+  (let [inflight (:inflight bound)
+        idle {:inflight nil :queued-refresh? false :queued-advisory? false :queued-requirements #{}}]
+    (and (= #{:bound :without-swap :adopted :finished} (set (keys coordination)))
+         (pos-int? (:generation inflight))
+         (= "reader-refresh" (:request-id inflight))
+         (= (assoc idle :inflight {:generation (:generation inflight)
+                                   :request-id (:request-id inflight)
+                                   :requirements #{requirement}
+                                   :authoritative nil :adopted? false :advisory? false}) bound)
+         (= (assoc idle :queued-requirements #{requirement}) without-swap)
+         (= (assoc-in bound [:inflight :adopted?] true) adopted)
+         (= idle finished))))
+
+(defn- fragment-matches? [reader projection requirement commit prior-basis {:keys [response reads replacement coordination]}]
   (try
     (let [{:keys [minimum result]} (first reads)
           {:keys [basis rows]} result]
@@ -55,7 +69,9 @@
            (= "no-store" (:cache-control response))
            (= requirement (http/decode-request-progression (:progression-header response)))
            (= 1 (count reads)) (progression/covers? minimum requirement)
+           (xtdb/basis-advances? prior-basis basis)
            (satisfies-basis? basis requirement) (satisfies-basis? basis (progression/requirement commit))
+           (refresh-coordination-matches? requirement coordination)
            (= [projection] rows)
            (= (reader-observation/expected-fragment (:target-id reader) (name (:status projection)) (:helper projection))
               replacement)))
@@ -82,7 +98,7 @@
         required #{stream-id fragment-id}
         observed (cond-> #{} requirement (conj stream-id)
                    (and bound? (advisory-matches? reader requirement commit (:prior fragment) advisory)
-                        (fragment-matches? reader projection requirement commit fragment)) (conj fragment-id))
+                        (fragment-matches? reader projection requirement commit (get-in advisory [:initial-reads 0 :basis]) fragment)) (conj fragment-id))
         denied (cond-> #{}
                  (and bound? (response-matches? (:denied stream) (:stream-route reader) (:scope reader) "other" 403)
                       (= 0 (:subscriptions-before stream) (:subscriptions-after-denial stream))) (conj stream-id)

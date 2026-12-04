@@ -113,7 +113,7 @@
                     :notices [{:invalidation {:topic :example/request-list :id "l1" :progression wire}
                                :progression wire}]
                     :header (progression-http/encode-request-progression req)
-                    :requests-before 0 :requests-after 2 :responses-after 2 :method "GET" :status 200
+                    :requests-before 0 :responses-before 0 :advisory-preserved? true :requests-after 2 :responses-after 2 :method "GET" :status 200
                     :before {:target "request-list-l1" :status "open" :helper "unassigned"}
                     :after {:target "request-list-l1" :status "claimed" :helper "helper-1" :claim-control-count 0}
                     :stable-root? true :stable-refresh? true :replaced-target? true
@@ -213,6 +213,9 @@
                    #(assoc-in % [:reader :notices 0 :invalidation :id] "l2")
                    #(assoc-in % [:reader :header] nil)
                    #(assoc-in % [:reader :requests-before] 1)
+                   #(assoc-in % [:reader :responses-before] 1)
+                   #(assoc-in % [:reader :advisory-preserved?] false)
+                   #(update % :reader dissoc :advisory-preserved?)
                    #(assoc-in % [:reader :requests-after] 3)
                    #(assoc-in % [:reader :after :claim-control-count] 1)
                    #(assoc-in % [:reader :replaced-target?] false)

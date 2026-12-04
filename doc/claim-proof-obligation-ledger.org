@@ -25004,3 +25004,34 @@ established here. No browser rerun after the prior navigation block, no
 fresh build, native or full-suite qualification. All 22 O packets, 10 Q
 packets, eight source duties, five writer premises and 39 general CLM-R2
 conditions remain open. Next exercise advisory and explicit Refresh.
+
+* v3364 — strengthen advisory and explicit Refresh observation
+
+Extend the selected reader HTTP sample with actual portable adapter states
+at the bound acquisition, the alternative completion without adoption,
+correlated adoption and terminal completion. Require no automatic queued
+refresh at advisory observation, retention of the exact requirement on
+transport-only completion, and clearing it only on the correlated adopted
+branch. Independently require the acquired XTDB basis to strictly advance
+the reader's initial basis as well as satisfy the notice and Claim commit.
+Add negative controls for missing coordination, stale basis, lost debt,
+premature adoption, mismatched generation and queued automatic refresh.
+
+The installed Chromium matrix now records zero fragment responses before
+Refresh and observes unchanged target identity and markup, stable root,
+Refresh and invalidation owners, and no request-owner or continuity events.
+The comparator requires those selected preservation observations. Synthetic
+matrix samples test comparison, not physical browser execution.
+
+Java 25.0.2: acquisition inventory and browser observation JVM namespaces
+passed eleven tests, 723 assertions, zero failures or errors, exit 0.
+The actual matrix invocation used the existing v3361 advanced artifact
+(no application JavaScript changes); one test, 121 assertions, zero
+failures, one error, exit 1. Chromium refused the first loopback navigation
+with net::ERR_BLOCKED_BY_ADMINISTRATOR. No physical advisory preservation,
+Refresh, DOM adoption or continuity observation was obtained. Portable
+adapter events are fixture-driven; no claim of installed DOM adoption or
+general temporal refinement follows. Native and full-suite qualification
+remain open. All 22 O packets, 10 Q packets, eight source duties, five
+writer premises and 39 general CLM-R2 conditions remain open. Next observe
+continuity and a second notice across consecutive swaps.

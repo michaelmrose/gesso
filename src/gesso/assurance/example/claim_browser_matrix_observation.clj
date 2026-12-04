@@ -116,12 +116,13 @@
            (= {:completed boundaries :first-missing-observation nil} (dissoc matrix :race-posts))
            (race-posts-match? (:commands race) (:race-posts matrix))
            (command/browser-race-matches? binding race)
-           (= #{:notices :header :requests-before :requests-after :responses-after
+           (= #{:notices :header :requests-before :responses-before :advisory-preserved? :requests-after :responses-after
                 :method :status :before :after :stable-root? :stable-refresh? :replaced-target? :wrong-target :continuity
                 :obsolete-acquisition} (set (keys reader)))
            (= {:target target :status "open" :helper "unassigned"} (:before reader))
            (= {:target target :status "claimed" :helper "helper-1" :claim-control-count 0} (:after reader))
-           (= 0 (:requests-before reader))
+           (= 0 (:requests-before reader) (:responses-before reader))
+           (true? (:advisory-preserved? reader))
            (= 2 (:requests-after reader) (:responses-after reader))
            (refusal-matches? target reader carried)
            (continuity-matches? target (:continuity reader))

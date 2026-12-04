@@ -1295,7 +1295,12 @@
     (is (empty? (get-in finished [:fragments id :queued-requirements])))
     (is (false? (get-in finished [:fragments id :queued-advisory?])))
     (is (empty? finish-effects))
-    (merge @denial {:response (acquisition-response response) :reads @observations :prior prior :replacement replacement})))
+    (merge @denial {:response (acquisition-response response) :reads @observations :prior prior :replacement replacement
+                    ;; Include the alternative transport completion without adoption.
+                    :coordination (into {} (map (fn [[phase snapshot]]
+                                                  [phase (adapter/fragment-state snapshot id)]))
+                                        [[:bound bound] [:without-swap unadopted]
+                                         [:adopted adopted] [:finished finished]])})))
 
 (defn- check-late-reader-interest! [client request get! reader initial system worker command submit-http!]
   (let [source (:source (:gesso.live/system system))
@@ -1542,6 +1547,7 @@
                                advisory {:initial-reads initial :fragment-reads @before-refresh
                                          :effects effects
                                          :inflight (get-in state [:fragments "request-list-l1" :inflight])
+                                         :queued-refresh? (get-in state [:fragments "request-list-l1" :queued-refresh?])
                                          :queued-requirements (get-in state [:fragments "request-list-l1" :queued-requirements])}
                                _ (is (= 1 (count initial)))
                                _ (is (= [{:status :open}] (:rows (first initial))))
