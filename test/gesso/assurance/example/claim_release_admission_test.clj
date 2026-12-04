@@ -39,17 +39,46 @@
      (let [attempt (run/evaluate-collected-attempt! bound root input)
            refs (submitted)
            acquire-count (atom 0)
+           qualification-count (atom 0)
            admit #(admission/admit-operational! root bound attempt options %)]
-       (with-redefs [host/install-private! (fn [& _] (swap! acquire-count inc)
-                                             (throw (AssertionError. "Unexpected host acquisition")))]
-         (doseq [[offered reason] [[(dissoc refs [:packet 60]) :candidate-incomplete]
-                                  [refs :qualification-incomplete]]]
-           (let [error (refusal #(admit offered))]
-             (is (= ::admission/admission-refused (:error/type error)))
-             (is (= reason (:reason error)))
-             (is (= :none (get-in error [:assessment :release-authority])))))
-         (is (= :unissued-admission (:reason (refusal #(admission/install-admitted! {:status :admitted})))))
-         (is (zero? @acquire-count)))))))
+       (with-redefs-fn {#'admission/qualify-operational! (fn [_] (swap! qualification-count inc) nil)
+                         #'host/install-private! (fn [& _] (swap! acquire-count inc)
+                                                  (throw (AssertionError. "Unexpected host acquisition")))}
+         (fn []
+           (doseq [[offered reason] [[(dissoc refs [:packet 60]) :candidate-incomplete]
+                                   [refs :managed-collection-required]]]
+             (let [error (refusal #(admit offered))]
+               (is (= ::admission/admission-refused (:error/type error)))
+               (is (= reason (:reason error)))
+               (is (= :none (get-in error [:assessment :release-authority])))
+               (is (= {:status :unmanaged-diagnostic :managed-source nil
+                       :boundary (:collection-boundary attempt) :qualification :not-performed}
+                      (get-in error [:assessment :collection-evidence])))))
+           (is (= :unissued-admission (:reason (refusal #(admission/install-admitted! {:status :admitted})))))
+           (is (zero? @qualification-count))
+           (is (zero? @acquire-count))))))))
+
+(deftest managed-description-does-not-discharge-workspace-custody
+  ;; A synthetic candidate description isolates the precheck; neither a
+  ;; successful re-collection nor an independent custody witness is claimed.
+  (let [source {:format :shard/source :version 1}
+        boundary {:origin :rechecked :workspace :not-observed
+                  :worker-termination :trusted-stopped-run-premise}
+        candidate {:supervisor {:managed-source source} :collection-boundary boundary
+                   :blockers {:profile :operational-release-qualification-required
+                              :workspace :not-observed}}
+        assessment (requirements/assess-submission! candidate "fixture-origin" {} (submitted))
+        calls (atom 0)
+        qualify! (fn [_] (swap! calls inc) nil)]
+    (is (= {:status :managed-recollected :managed-source source
+            :boundary boundary :qualification :not-performed}
+           (:collection-evidence assessment)))
+    (is (= (:blockers candidate) (:candidate-blockers assessment)))
+    (is (= :candidate-incomplete
+           (:reason (refusal #(#'admission/require-qualified!
+                              :release-scope/operational assessment qualify!)))))
+    (is (zero? @calls))
+    (is (= :none (:release-authority assessment)))))
 
 (defn- check-fixture-admission! [options]
   (let [candidate (boot/prepare-candidate! options)
@@ -624,7 +653,7 @@
              (is (= :none (get-in result [:error :assessment :release-authority])))
              (is (= :not-issued (get-in result [:error :assessment :candidate-admission])))
              (is (= :not-issued (get-in result [:error :assessment :certificate]))))
-           (is (= :qualification-incomplete (get-in full [:error :reason])))
+           (is (= :managed-collection-required (get-in full [:error :reason])))
            (is (= {:profile :operational-release-qualification-required} (:candidate-blockers report)))
            (is (= {:qualification :independent-evidence-not-verified} (:blockers report)))
            (is (= floor (:requirements report)))

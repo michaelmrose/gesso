@@ -162,6 +162,14 @@
                                          :premise-acceptance :not-performed
                                          :qualification :open}]))]
     {:requirements floor :binding (:binding candidate) :origin origin
+     ;; The candidate owner re-collects managed attempts before returning.
+     ;; Preserve that distinction without authenticating the stored records
+     ;; or treating an unobserved workspace as independently qualified.
+     :collection-evidence {:status (if (get-in candidate [:supervisor :managed-source])
+                                     :managed-recollected :unmanaged-diagnostic)
+                           :managed-source (get-in candidate [:supervisor :managed-source])
+                           :boundary (:collection-boundary candidate)
+                           :qualification :not-performed}
      :candidate-report (:candidate candidate)
      :observation-dispositions dispositions
      :source-duty-dispositions duty-dispositions

@@ -23,6 +23,13 @@
             (not= {:profile :operational-release-qualification-required}
                   (:candidate-blockers assessment)))
     (refuse! :candidate-incomplete {:assessment assessment}))
+  ;; A reconstructed standalone diagnostic is not the original managed
+  ;; execution required for Operational release. This check is necessary,
+  ;; not sufficient: the existing candidate blockers retain the independent
+  ;; workspace obligation, and the issuer must still qualify every duty.
+  (when (and (= operational-scope scope)
+             (not= :managed-recollected (get-in assessment [:collection-evidence :status])))
+    (refuse! :managed-collection-required {:assessment assessment}))
   ;; Only the issuer's independent qualification mechanism can produce this
   ;; decision. The precheck itself never qualifies an offered duty.
   (let [required (get-in assessment [:requirements :required-evidence])

@@ -25852,3 +25852,46 @@ No native or browser qualification or issuer change. All 22 O packets,
 10 Q packets, eight source duties, five writer premises and 39 general
 CLM-R2 conditions remain open. Next prioritize actual native
 counterexamples or the remaining independent release qualification gaps.
+
+* v3394 — require managed collection before production qualification
+
+The production admission precheck accepted a reconstructed unmanaged
+diagnostic with complete reference submissions as an input to its
+independent qualifier. The qualifier currently returns nil, so this
+does not reproduce an issued credential. The baseline instrumented
+regression observes one qualifier call. The original managed execution
+required by the Operational roadmap must not be substituted with this
+diagnostic path when the independent qualifier is implemented.
+
+Retain the candidate owner's collection description in the release
+assessment: managed source, observed boundary and qualification
+not-performed. The existing candidate reconstruction re-collects
+managed attempts; the copied description is not authentication.
+Refuse an unmanaged diagnostic before invoking the production
+qualifier, after the existing original-evidence/candidate blocker checks.
+Preserve the separate diagnostic fixture scope. In particular the
+managed collector currently marks its workspace not-observed, which
+continues to refuse admission even with complete references and a
+managed-source description. Neither relax that blocker nor claim
+the missing workspace custody proof. The production qualifier remains
+deliberately closed.
+
+Java 25.0.2, exact ordinary JVM dependency lane. Baseline instrumented
+production test: 1 test, 14 assertions, four expected failures, no
+errors (exit not captured). Corrected explicit three-var confirmation:
+production-refuses-before-acquisition,
+managed-description-does-not-discharge-workspace-custody and
+operational-admission-retains-independent-original-duties; 3 tests,
+49 assertions, zero failures/errors, 44.97 s, exit 0. Both production
+refusal paths invoke neither qualifier nor acquisition. The new
+managed description control is synthetic, not actual managed custody.
+Update the corresponding full public release test expectation; that
+longer test and full suites were not rerun. Reconstructed v3393
+non-doc inventory: 3289 tracked paths matched, three intended
+source/test changes; local documentation overlay incomplete.
+
+All 22 O packets, 10 Q packets, eight source duties, five writer
+premises and 39 general CLM-R2 conditions remain open. No native or
+browser qualification, issuer enablement or completion. Next examine
+the managed worker workspace custody seam and its independent
+observations; preserve actual native-run prerequisites.
