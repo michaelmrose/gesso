@@ -25729,3 +25729,29 @@ No managed execution, complete downstream deployment, native/browser
 qualification or authority. All 22 O packets, 10 Q packets, eight source
 duties, five writer premises and 39 general CLM-R2 conditions remain open.
 Next issue the earliest justified Operational disposition.
+
+* v3390 — decide Operational disposition at the 60-slot checkpoint
+
+STOPPED: O not qualified. Reconstruct exact v3389 tree
+67068944926e31f3488a680b6716594c361fc3eb from the v3387 archive and two
+published deltas. Java 25.0.2 base-lane planning with all 18 jobs retains
+21 controls and 45 evidence slots (32 packets, eight source duties,
+five premises); all five observers unobserved, incomplete-selection,
+execution not-started, authority none. Exit 0, 22.93 s. Native integrity
+exits 1 for missing Fish. No eligible managed basket.
+
+Three selected current release-refusal regressions, 58 assertions,
+zero failures/errors, exit 0, 66.91 s. Missing original duties and an
+unfinished native browser job refuse admission; even complete references
+do not qualify. The stopped basket and control/asset inputs are synthetic.
+The actual issuer's independent production qualifier still returns nil.
+No host acquisition, qualified later phase or production authority.
+Reconcile original requirements, historical selected evidence and current
+blockers in doc/operational-decision-v3390.md. No executable change.
+Native qualification and real browser acceptance take priority; while
+waiting, pursue a concrete uncovered supported public constructor or
+rule-use site at its original consumer, then independent issuer
+qualification. Do not repeat successful fixture checks as new closure.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. No C transfer. Forty reserve
+slots remain; stop consuming them if only an unavailable host can decide.
