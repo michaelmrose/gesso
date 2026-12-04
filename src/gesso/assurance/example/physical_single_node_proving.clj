@@ -24,6 +24,7 @@
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.maintenance-policy :as maintenance]
+            [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.outbox.writer-policy :as writer-policy]
             [gesso.model.command :as command]
@@ -31,7 +32,8 @@
             [xtdb.api :as xt]
             [xtdb.basis :as basis]
             [xtdb.node :as xtn])
-  (:import [java.nio.file Path]))
+  (:import [java.nio.file Path]
+           [java.time ZonedDateTime]))
 
 (def table :gesso_v1494_reservation_slots)
 (def operation-ids #{:slot/reserve :slot/release})
@@ -435,6 +437,45 @@
                             :slot-id slot-id :ops ops :consumed? (atom false)})
     (try (execute!) (finally (.remove submission-scope)))))
 
+(defn- bootstrap-operations [slot-id]
+  [["ASSERT ? = (SELECT COUNT(*) FROM gesso_v1494_reservation_slots WHERE _id = ?)" 0 slot-id]
+   [:put-docs table (original-initial-document slot-id)]])
+
+(defn- require-retained-bootstrap! [node slot-id descriptor]
+  ;; Acquisition of a dedicated selected store precedes policy registration
+  ;; and manifest establishment. Await the retained log, including pending
+  ;; work. Never infer a fresh seed from absence at a stale current snapshot.
+  (let [opts (frontier/query-options! node)
+        q #(xtdb/q node % opts)
+        history (q "SELECT DISTINCT _id, _system_from FROM gesso_v1494_reservation_slots FOR VALID_TIME ALL FOR SYSTEM_TIME ALL")
+        current (q "SELECT _id FROM gesso_v1494_reservation_slots")]
+    (if (empty? history)
+      (when-not (and (empty? current)
+                     (empty? (q ["SELECT _id FROM gesso_live_outbox WHERE gesso$live$outbox$source_id = ?" outbox-source-id])))
+        (reject! :reservation-retained-root-mismatch))
+      (let [stamp (:xt/system-from (first (sort-by :xt/system-from history)))]
+        (when-not (and (= #{slot-id} (set (map :xt/id history)))
+                       (= [{:xt/id slot-id}] current)
+                       (instance? ZonedDateTime stamp))
+          (reject! :reservation-retained-root-mismatch))
+        (let [time (.toInstant ^ZonedDateTime stamp)
+              ledger (q ["SELECT _id, committed, system_time FROM xt.txs WHERE system_time = ? LIMIT 2" time])
+              entry (first ledger)
+              id (:xt/id entry)
+              seed (q ["SELECT * FROM gesso_v1494_reservation_slots FOR VALID_TIME AS OF ? FOR SYSTEM_TIME AS OF ? WHERE _id = ?" time time slot-id])
+              establishment (manifest/check-retained-establishment! node outbox-source-id descriptor)]
+          (when-not (and (= 1 (count ledger)) (integer? id) (true? (:committed entry))
+                         (= [(original-initial-document slot-id)] seed))
+            (reject! :reservation-retained-root-mismatch))
+          (let [checked (xtdb/check-initialization-envelope! node id (bootstrap-operations slot-id))]
+            (when-not (and (= :matched (:status checked)) (= id (:tx-id checked))
+                           (true? (:committed? checked)) (= 2 (:operation-count checked)))
+              (reject! :reservation-retained-root-mismatch)))
+          (manifest/require-initialization-root! node outbox-source-id establishment
+                                                 {:initialization-tx-id id :system-time time}))))
+    (when-not (= opts (frontier/query-options! node))
+      (reject! :reservation-retained-root-frontier-changed))))
+
 (defn selected-submission-policy!
   "Build an opt-in exact-footprint predicate for one Reservation slot and
    one physical node. With an original host lineage, also admit its exact
@@ -452,6 +493,7 @@
      (reject! :unsupported-reservation-host-infrastructure))
    (let [code (when (:descriptor infrastructure)
                 (require-code-boundaries!)
+                (require-retained-bootstrap! node slot-id (:descriptor infrastructure))
                 (original-code-observe))
          policy
          (fn admit? [{:keys [api tx-ops tx-options] :as envelope}]
@@ -487,8 +529,7 @@
     (reject! :substituted-bootstrap-document))
   (let [document (original-initial-document slot-id)
         plan {:commands [(command/create table document version-keys)] :emit false}
-        expected [["ASSERT ? = (SELECT COUNT(*) FROM gesso_v1494_reservation_slots WHERE _id = ?)" 0 slot-id]
-                  [:put-docs table document]]]
+        expected (bootstrap-operations slot-id)]
     (when-not (and (identical? original-prepare tx/prepare)
                    (= expected (:tx-ops (original-prepare ctx plan))))
       (reject! :bootstrap-plan-diverges))

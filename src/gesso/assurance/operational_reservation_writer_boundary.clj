@@ -53,8 +53,10 @@
   ;; model prepares domain plans; the selected policy consumes the exact
   ;; local submission scope. Assembly callbacks and raw provider access
   ;; remain trusted inputs, not proved unreachable paths.
-  {"gesso/assurance/example/physical_single_node_proving.clj" "180f1fff566167aff0532667493ba96ed614841528654f6951b5ffde9b5a84d7"
-   "gesso/assurance/example/reservation_assembly.clj" "c838ba23c15a7dc8b67e1f50ee2e2e3780c00ab5e24b0f437c151499b662f2bc"
+  ;; v3351 adds original command inventory and v3352 checks invariants
+  ;; before submission. v3359 checks the retained seed at acquisition.
+  {"gesso/assurance/example/physical_single_node_proving.clj" "0de8cd1b194acbfed6b39d278f824a0c8a23b439165a593d6f4d9267d8707f6b"
+   "gesso/assurance/example/reservation_assembly.clj" "bb9eb6bf1b74d633e3cf5e4a76d1416db0885112889be82c9ff6a0b146e3b038"
    "gesso/assurance/operational_writer_ingress.clj" "70565109770934acb4e4b19be5718837d491cd72310668652f02fb224be8813e"
    "gesso/model/tx.clj" "0270dffdbdbcca2c5dc1d17aaff423a6b139556de994a8d7539eca5dc46fde63"})
 

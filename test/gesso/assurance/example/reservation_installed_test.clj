@@ -280,6 +280,20 @@
               (is (= :drained (:rollback/status (ex-data attempt))))
               (is (= :publication-manifest-mismatch (:reason (ex-data (ex-cause attempt)))))
               (is (false? @entered))))
+        _ (when pending
+            (let [entered (atom false)
+                  attempt (xtdb/capture-tx-api-calls!
+                           #(host/install-private! assembly delegate
+                              (assoc config :owned-submission-policy-factory!
+                                     (fn [node infrastructure]
+                                       (physical/selected-submission-policy! node (str slot "-foreign") infrastructure))
+                                     :pre-traffic-check! (fn [_] (reset! entered true) false))))]
+              (when (= :returned (:outcome attempt)) (host/stop! (:result attempt)))
+              (is (= :threw (:outcome attempt)))
+              (is (= :drained (:rollback/status (ex-data (:error attempt)))))
+              (is (= :reservation-retained-root-mismatch (:reason (ex-data (ex-cause (:error attempt))))))
+              (is (empty? (:events attempt)))
+              (is (false? @entered))))
         successor ((if *selected-manifest?* host/install-private! host/start!)
                    assembly delegate (assoc config :pre-traffic-check! check))]
     (try

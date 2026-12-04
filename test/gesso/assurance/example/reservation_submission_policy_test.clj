@@ -224,3 +224,27 @@
         (is (= {:phase :fenced :in-flight 0} ((:fence-and-await! owner) 5000)))
         (.close node)
         ((:release! owner))))))
+
+(deftest retained-seed-must-have-original-guarded-envelope
+  (with-open [node (xtn/start-node {})]
+    (let [slot "selected-slot"
+          descriptor (reservation/publication-descriptor)
+          infrastructure {:source-id physical/outbox-source-id
+                          :managed-lineage (lifecycle/new-managed-lineage)
+                          :descriptor descriptor}
+          seed (physical/initial-document slot)]
+      (manifest/require-compatible! node physical/outbox-source-id descriptor)
+      ;; The exact seed row alone is insufficient: its original assertion
+      ;; must also be present in the physical retained transaction.
+      (xtdb/execute-tx! node [[:put-docs physical/table seed]])
+      (is (= seed (row node slot)))
+      (let [before (frontier node)
+            cut (retained-cut node)
+            capture (xtdb/capture-tx-api-calls!
+                     #(physical/selected-submission-policy! node slot infrastructure))]
+        (is (= :threw (:outcome capture)))
+        (is (= :reservation-retained-root-mismatch (:reason (ex-data (:error capture)))))
+        (is (empty? (:events capture)))
+        (is (= before (frontier node)))
+        (is (= cut (retained-cut node)))
+        (is (nil? (xtdb/current-submission-policy-token node)))))))

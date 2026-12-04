@@ -24833,3 +24833,40 @@ not a process crash, uncertain external send, arbitrary writer exclusion,
 installed browser or native qualification. All 22 O packets, 10 Q packets,
 eight source duties, five writer premises and 39 general CLM-R2 conditions
 remain open. Next qualify Reservation initialization at acquisition.
+
+* v3359 — check Reservation retained seed at selected acquisition
+
+At manifest-selected owned Reservation policy construction, await the
+submitted frontier and inspect the retained slot history and current
+identity. A fresh history must have no current slot or source intent.
+On reopening, require the selected slot alone, recover its earliest
+system-time seed and committed transaction identity, compare the exact
+original guarded bootstrap envelope, and bind the same retained manifest
+at the seed time. Refuse a changed frontier. Reuse the bootstrap operation
+constructor in the actual initializer rather than duplicate its footprint.
+The check runs before policy registration and manifest establishment.
+
+In the physical pending-work reopening regression, offer a different slot
+selection through the actual host factory. Require drained rollback,
+retained-root refusal, no API calls and no pre-traffic callback. Reopen
+with the original selection and retain the prior root and pending intent;
+the actual managed successor recovers it. A second real-node regression
+stores the exact original seed without its required assertion and refuses
+policy construction without altering the cut or registering a token.
+
+Review and rebind the previously stale Reservation source digests: v3351
+adds the original command inventory, v3352 evaluates original invariants
+before submission, and v3359 adds acquisition-time retained-root checking.
+The initial combined run had six tests, 807 assertions, zero failures and
+three stale-source errors. Java 25.0.2 final owned restart and submission
+policy run: seven tests, 2172 assertions, zero failures or errors, exit 0.
+
+This is a dedicated manifest-selected store check, not generalized
+multi-slot migration, a complete initialization proof, or a raw-writer
+exclusion mechanism. Standalone and unselected diagnostic entries retain
+their existing boundaries; historical scanning assumes local exclusive
+acquisition and retained log availability. Custody fixture substitutes
+native observations; no browser or full-suite qualification claimed.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next apply the eight original
+source-duty dispositions at the release boundary.
