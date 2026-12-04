@@ -24733,3 +24733,45 @@ custody, general migration, browser execution, native isolation or
 production release. All 22 O packets, 10 Q packets, eight source duties,
 five writer premises and 39 general CLM-R2 conditions remain open.
 Next account for Claim's protected writers and their enforcing owners.
+
+* v3356 — account for selected Claim protected writers
+
+Extend the installed principal regression to observe one connected
+startup, Claim, recovery, retirement and reopening history. The selected
+manifest establishment and guarded initializer submit under the installed
+mapped policy; the admitted Claim uses its consumed framed handoff to
+write requests, assignments, journal, evidence and outbox. The scheduled
+worker's lease acquisition and dispatch acknowledgment write only outbox
+rows. Match each maintenance admission to the issued local policy window,
+registered worker lineage and durable intent, lease and receipt identity.
+Join all returned transaction IDs to the independently observed retained
+cut and committed ledger. The authorized recovery and missing-basis
+refusal produce no calls in a separate intact policy window. Unframed
+replay of the exact Claim operations via both adapter submission APIs is
+refused before invocation. Orderly stop submits nothing in the selected
+synchronous capture; the retired handler, node and adapter refuse further
+use. Reopen the same store and verify the unchanged retained cut.
+
+The adjacent classification regression exposed a stale reviewed host
+source digest from v3268. Review the actual v3346/v3349 host changes:
+acquisition-selected private qualification is rechecked under retirement
+locking and the exact owner's open phase is observed. No new mapped or
+maintenance policy branch is introduced. Rebind the reviewed host bytes;
+the callback remains trusted, not an additional proof of writer exclusion.
+Preserve refusal for unreviewed source and substituted boundaries.
+
+Java 25.0.2: initial principal run passed one test, 140 assertions.
+Expanded combined run found the pre-existing stale-source rejection
+(6 tests, 219 assertions, 30 failures and 2 errors). After source review
+and requalification, principal, installed writer history and writer
+classification passed 6 tests, 330 assertions, zero failures or errors,
+exit 0. The fixture uses a 250 ms poll, trusted session issuer, recorded
+artifact and delegating policy observer. The selected history does not
+exercise expired-lease reclamation, all Claim alternatives or native
+bypass exclusion. Raw provider, alternate connectables, Biff execute and
+submit, diagnostic writers, external clients and storage/log replacement
+remain subject to the original in-process, external, storage, database
+owner and lifecycle premises. No browser, native or full-suite result;
+all 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next account for Reservation
+installed callbacks and their original ingress/disclosure obligations.

@@ -26,7 +26,10 @@
    "gesso/assurance/wire_edn.clj" "db6f9fcc860bbd8abcbf6482905beac165188e812ea8fba6d66c4d9aad021e9e"
    ;; v3260 adds the owned policy factory and selected maintenance helper.
    ;; v3268 extends custody without admitting a non-mapped initialization root.
-   "gesso/live/outbox/host.clj" "2bbd52e9bd04818be732915c5b8e8d09e3d5a36c40cbdefd18c85d38196e0c3b"
+   ;; v3346 binds the private activation check at acquisition and v3349
+   ;; observes the exact owner under the retirement lock. Neither introduces
+   ;; a policy branch; the selected qualification callback remains trusted.
+   "gesso/live/outbox/host.clj" "4c227992b352f011b4dde8c99691c1a8eb747baa16ce11357f343ef0b71374ef"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
    "gesso/live/outbox/lifecycle.clj" "7986506b9b8a9dd8749c4437c796982028c9b7ff34569a61def4e7cd67fe1542"
    ;; The owner-local activation fence and concrete listener now participate

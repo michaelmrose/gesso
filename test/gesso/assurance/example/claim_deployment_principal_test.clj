@@ -14,6 +14,10 @@
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.biff :as managed]
+            [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.outbox.worker-capture :as workers]
+            [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.live.outbox.http-operation :as transport]
             [ring.util.codec :as codec])
   (:import [java.io ByteArrayInputStream]
@@ -90,6 +94,73 @@
         (is (nil? (browser/execution done "reread")))
         (is (some #(= :execution/completed (first %)) effects))))))
 
+(defn- tx-id [event] (:tx-id (xtdb/tx-consistency (:tx-result event))))
+
+(defn- write-tables [event]
+  (into #{} (keep (fn [[op table]] (when (= :put-docs op) table))) (:tx-ops event)))
+
+(defn- reason [f]
+  (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
+
+(defn- check-writer-window! [system root-events observed post!]
+  (let [node (:xtdb/connectable system)
+        worker (get system managed/handle-key)
+        window (xtdb/capture-policy-outcomes!
+                node 32 (fn []
+                          (is (= 200 (.statusCode (post!))))
+                          (#'recovery/await-worker-state! worker
+                           #(and (= :idle (:status %)) (pos? (:total-dispatch-accepted %))
+                                 (every? (fn [row] (= :dispatch-accepted (:gesso.live.outbox/status row)))
+                                         (xtdb/q-from node "SELECT * FROM gesso_live_outbox"))))))
+        _ (when (= :threw (:outcome window)) (throw (:error window)))
+        calls (:calls window) mapped (first calls) maintenance (subvec calls 1)
+        origins (mapv #(get-in % [:admission :worker-origin]) maintenance)
+        binding (workers/qualify-installed-worker! system origins)
+        history (coverage/observe-local-processed-retained-replay-inputs! node)
+        outbox (xtdb/q-from node "SELECT * FROM gesso_live_outbox")]
+    (is (= :matched-local-policy-outcome-window (:policy-window window)))
+    (is (xtdb/policy-capture-origin-matches? window node))
+    (is (= [:manifest :initializer :mapped-operation] (mapv :kind (take 3 @observed))))
+    (is (= (mapv :admission maintenance) (subvec @observed 3)))
+    (is (every? #(and (= :execute-tx (:api %)) (= :returned (:outcome %))) calls))
+    (is (= #{:requests :request_assignments :gesso_commands :gesso_transition_evidence :gesso_live_outbox}
+           (write-tables mapped)))
+    (is (seq outbox))
+    (is (= (* 2 (count outbox)) (count maintenance)))
+    (is (= (set (map :xt/id outbox)) (set (map #(get-in % [:admission :intent-id]) maintenance))))
+    (is (= (lifecycle/lifecycle-reference worker) (get-in binding [:root :lifecycle-ref])))
+    (doseq [[lease ack] (partition 2 maintenance)]
+      (let [receipt (get-in ack [:admission :local-dispatch-receipt])
+            row (first (filter #(= (:intent-id receipt) (:xt/id %)) outbox))]
+        (is (= :dispatch-accepted (:gesso.live.outbox/status row)))
+        (is (= (:receipt-id receipt) (:gesso.live.outbox/dispatch-receipt-id row)))
+        (is (= (:lease-id receipt) (:gesso.live.outbox/lease-id row)))
+        (is (= (:worker-id receipt) (:gesso.live.outbox/lease-owner row))))
+      (is (= [:lease-acquisition :dispatch-acknowledgment]
+             (mapv #(get-in % [:admission :worker-origin :maintenance]) [lease ack])))
+      (is (= (get-in lease [:admission :intent-id]) (get-in ack [:admission :intent-id])))
+      (is (some? (get-in ack [:admission :local-dispatch-receipt :receipt-id])))
+      (is (= (get-in ack [:admission :local-dispatch-receipt :receipt-id])
+             (get-in ack [:admission :local-source-acceptance :receipt-id])))
+      (doseq [call [lease ack]]
+        (is (= #{:gesso_live_outbox} (write-tables call)))
+        (is (= (lifecycle/lifecycle-reference worker) (get-in call [:admission :worker-origin :lifecycle-ref])))))
+    (is (= :observed (:status history)))
+    (is (= (into (mapv tx-id (filter #(= :returned (:phase %)) root-events)) (map tx-id calls))
+           (:transaction-ids history)))
+    (doseq [id (:transaction-ids history)]
+      (is (= [{:committed true}] (xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" id]))))
+    (let [before @observed
+          denied (xtdb/capture-policy-outcomes! node 4
+                   #(doseq [submit! [xtdb/execute-tx! xtdb/submit-tx!]]
+                      (is (= :submission-policy-refused (reason (fn [] (submit! node (:tx-ops mapped))))))))]
+      (is (= :returned (:outcome denied)))
+      (is (= :matched-local-policy-outcome-window (:policy-window denied)))
+      (is (= [:not-invoked :not-invoked] (mapv :outcome (:calls denied))))
+      (is (= before @observed))
+      (is (= history (coverage/observe-local-processed-retained-replay-inputs! node))))
+    {:history history :ops (:tx-ops mapped)}))
+
 (defn- exercise! [options invocations submission-mode]
   (let [helper (identity/principal "helper-1")
         reader (identity/principal "reader")
@@ -107,13 +178,23 @@
                        :authorize-request? (fn [ctx]
                                              (swap! gates inc)
                                              (= "boot-csrf" (get-in ctx [:headers "x-gesso-proving-csrf"]))))
-        owner (boot/install-private! options)
+        observed (atom []) observe (:observe! options)
+        options (-> options (assoc-in [:worker-options :poll-ms] 250)
+                    (assoc :observe! (fn [event] (observe event) (swap! observed conj event))))
+        startup (xtdb/capture-tx-api-calls! #(boot/install-private! options))
+        _ (when (= :threw (:outcome startup)) (throw (:error startup)))
+        owner (:result startup)
         system (:system owner) node (:xtdb/connectable system)
+        adapter (xtdb/adapter-connectable! node)
+        writer-account (atom nil)
         base (get-in system [host/listener-key :base-url])
         binding (host/read-command-authority-binding! system)
         page "/claim-observer" fragment "/fragments/request-list?scope=l1"
         stream "/streams/request-list?scope=l1"]
     (try
+      (is (= [:manifest :initializer] (mapv :kind @observed)))
+      (is (= [#{:gesso_publication_manifests} #{:requests :memberships :gesso_initializations}]
+             (mapv write-tables (filter #(= :invoked (:phase %)) (:events startup)))))
       (is (= policy (:policy binding)))
       (is (= binding (get-in (boot/read-private-installation! owner) [:installation :command-authority :binding])))
       (is (= :not-established (get-in owner [:installation :command-authority :qualification])))
@@ -176,7 +257,8 @@
               (is (= 403 (.statusCode (post! "unknown-session" false cmd))))
               (is (= before (rows node)))
               (is (empty? @invocations)))
-            (is (= 200 (.statusCode (post! "session-a" false cmd))))
+            (reset! writer-account (check-writer-window! system (:events startup) observed
+                                                          #(post! "session-a" false cmd)))
             (is (= [nil helper] @calls))
             (is (= 1 (count @invocations)))
             (is (= helper (:principal (first @invocations))))
@@ -189,29 +271,39 @@
                   received (atom [])
                   resume machine/resume
                   original-read frontier/q-with-basis!
-                  reads (atom [])]
+                  reads (atom [])
+                  policy-before @observed]
               (reset! submission-mode :reconcile)
               ;; Capture the real receiver result without replacing its validation.
-              (with-redefs [machine/resume (fn [execution envelope]
-                                             (let [result (resume execution envelope)]
-                                               (when (= protocol/command-event (:event envelope))
-                                                 (swap! received conj result))
-                                               result))]
-                (let [response (post! "session-a" true (dissoc attempt :observed-basis))]
-                  (is (= 400 (.statusCode response)))
-                  (is (= "Command request not admitted." (.body response)))
-                  (is (empty? @received))
-                  (is (= before (rows node))))
-                (let [response (post! "session-a" true attempt)]
-                  (is (= 200 (.statusCode response)))
-                  (let [result (settlement response)]
-                    (is (= :already-incorporated (:resolution result)))
-                    (is (= (:command-id attempt) (:command-id result)))
-                    (is (= (:execution-id attempt) (:execution-id result)))
-                    (is (some? (get-in result [:authoritative :basis]))))
-                  (is (= 1 (count @received)))
-                  (check-received-command! derived attempt (first @received))))
+              (let [window (xtdb/capture-policy-outcomes!
+                            node 8
+                            (fn []
+                              (with-redefs [machine/resume (fn [execution envelope]
+                                                             (let [result (resume execution envelope)]
+                                                               (when (= protocol/command-event (:event envelope))
+                                                                 (swap! received conj result))
+                                                               result))]
+                                (let [response (post! "session-a" true (dissoc attempt :observed-basis))]
+                                  (is (= 400 (.statusCode response)))
+                                  (is (= "Command request not admitted." (.body response)))
+                                  (is (empty? @received))
+                                  (is (= before (rows node))))
+                                (let [response (post! "session-a" true attempt)]
+                                  (is (= 200 (.statusCode response)))
+                                  (let [result (settlement response)]
+                                    (is (= :already-incorporated (:resolution result)))
+                                    (is (= (:command-id attempt) (:command-id result)))
+                                    (is (= (:execution-id attempt) (:execution-id result)))
+                                    (is (some? (get-in result [:authoritative :basis]))))
+                                  (is (= 1 (count @received)))
+                                  (check-received-command! derived attempt (first @received))))))]
+                (when (= :threw (:outcome window)) (throw (:error window)))
+                (is (= :matched-local-policy-outcome-window (:policy-window window)))
+                (is (xtdb/policy-capture-origin-matches? window node))
+                (is (empty? (:calls window))))
               (is (= before (rows node)))
+              (is (= policy-before @observed))
+              (is (= (:history @writer-account) (coverage/observe-local-processed-retained-replay-inputs! node)))
               (is (= 1 (count @invocations)))
               ;; Retain the actual selected fragment observation under the same
               ;; admitted session, not an independently fabricated basis.
@@ -234,7 +326,21 @@
               (is (= 5 @gates))
               (is (= 1 (count @invocations)))
               (is (= before (rows node)))))))
-      (finally (boot/stop! owner)))))
+      (finally
+        (let [stopped (xtdb/capture-tx-api-calls! #(boot/stop! owner))]
+          (when (= :threw (:outcome stopped)) (throw (:error stopped)))
+          (is (empty? (:events stopped))))))
+    (is (= :stopped (:status (lifecycle/status (get system managed/handle-key)))))
+    (is (nil? (xtdb/current-submission-policy-token node)))
+    (is (= 503 (:status ((:biff.ring/handler system) {:request-method :get :uri page}))))
+    (doseq [submit! [xtdb/execute-tx! xtdb/submit-tx!]]
+      (is (= :owned-submission-retired (reason #(submit! node (:ops @writer-account)))))
+      (is (= :invalid-adapter-connectable (reason #(submit! adapter (:ops @writer-account))))))
+    (let [reopened (boot/start! options)]
+      (try
+        (is (= (:history @writer-account)
+               (coverage/observe-local-processed-retained-replay-inputs! (get-in reopened [:system :xtdb/connectable]))))
+        (finally (boot/stop! reopened))))))
 
 (deftest installed-principal-issuer-governs-command-and-private-acquisition
   (with-redefs-fn
