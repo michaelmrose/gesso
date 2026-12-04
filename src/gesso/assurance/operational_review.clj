@@ -47,10 +47,10 @@
 
 (def supplement-routes
   {:operational-job/claim-orders [:jvm "gesso.assurance.operational-replay-inventory-test" :test-namespace #{:helper-1 :helper-2}]
-   :operational-job/claim-acquisition [:jvm "gesso.assurance.operational-acquisition-inventory-test" :test-namespace #{:reader :reconnect}]
+   :operational-job/claim-acquisition [:jvm "gesso.assurance.operational-acquisition-inventory-test" :test-namespace #{:reader :reconnect :interrupted-publication}]
    :operational-job/reservation-installed [:jvm "gesso.assurance.example.reservation-installed-test" :test-namespace #{:lifecycle}]
    :operational-job/writer-isolation-lifecycle [:jvm "gesso.assurance.reference-mapped-host-lifecycle-test" :test-namespace #{:lifecycle}]
-   :operational-job/claim-recovery [:jvm "gesso.assurance.operational-recovery-inventory-test" :test-namespace #{:recovery}]
+   :operational-job/claim-recovery [:jvm "gesso.assurance.operational-recovery-inventory-test" :test-namespace #{:recovery :concurrent-recovery}]
    :operational-job/portable-rules [:node "gesso.assurance.operational-portable-rule-job" :main #{:portable :build-inputs}]
    :operational-job/claim-browser [:chromium "gesso.assurance.operational-claim-browser-job" :main #{:browser :pending-reload :unresolved-reload :reservation-browser :build-inputs}]})
 

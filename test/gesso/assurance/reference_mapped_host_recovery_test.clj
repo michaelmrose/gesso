@@ -35,6 +35,7 @@
             [gesso.assurance.reference-physical-envelope-argument :as physical-envelope]
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.assurance.operational-browser-inventory :as browser-inventory]
+            [gesso.assurance.operational-concurrent-recovery :as concurrent]
             [gesso.assurance.reference-historical-cut :as cut]
             [gesso.assurance.reference-storage-identity :as storage]
             [gesso.assurance.reference-retained-acquisition :as acquisition]
@@ -944,6 +945,7 @@
 (def ^:dynamic *source-owned-claim-missing-reload* nil)
 (def ^:dynamic *unresolved-reload-facts* nil)
 (def ^:dynamic *source-owned-claim-response-loss* false)
+(def ^:dynamic *concurrent-recovery* nil)
 (def ^:dynamic *source-owned-claim-revoked-recovery* false)
 (def ^:dynamic *source-owned-claim-incompatible-wire* false)
 (def ^:dynamic *source-owned-claim-rollback* false)
@@ -1766,6 +1768,55 @@
                           :report (:candidate-report error) :reason (:error/kind error)
                           :provider-starts @starts}))))))
 
+(defn- check-concurrent-recovery! [node worker post-wire! command attempt submission-mode
+                                    committed rows invocations source-fingerprint gate]
+  ;; The discovery and projection barriers delay real paths; neither replaces
+  ;; the admission, journal read, worker transaction or settlement machinery.
+  (let [{:keys [worker-ready worker-release replay-ready replay-release facts]} gate]
+    (try
+      (when-not (= true (deref worker-ready 20000 ::timeout))
+        (throw (ex-info "Worker did not discover pending Claim intents" {})))
+      (recovery-store! :capture node *recovery-store-role*)
+      (let [pending (live-xtdb/q-from node "SELECT * FROM gesso_live_outbox")
+            worker-held? (not (realized? worker-release))
+            _ (reset! submission-mode :reconcile)
+            response (post-wire! "yes" "helper-1" (protocol/command->wire attempt) true true)]
+        (try
+          (when-not (= true (deref replay-ready 15000 ::timeout))
+            (throw (ex-info "Recovery did not enter replay projection" {})))
+          (let [recovery-held? (and (not (.isDone response)) (not (realized? replay-release)))]
+            (deliver worker-release true)
+            (let [done (await-worker-state! worker #(and (= :idle (:status %))
+                                                        (= (count pending) (:total-dispatch-accepted %))))
+                  response-pending? (not (.isDone response))
+                  _ (deliver replay-release true)
+                  reply (.get response 20 java.util.concurrent.TimeUnit/SECONDS)
+                  settlement (settlement! {:status (.statusCode reply) :body (.body reply)})
+                  observed (coverage/observe-local-processed-retained-replay-inputs! node)
+                  old (:replay-inputs committed) current (:replay-inputs observed)
+                  history (mapv (fn [tx]
+                                  (assoc tx :committed (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))))
+                                (drop (count old) current))
+                  sample {:source-fingerprint source-fingerprint :original command :attempt attempt
+                          :settlement settlement :before rows :after (selected-rows node lost-response/protected-tables)
+                          :pending pending
+                          :origin-intents (vec (mapcat (fn [[op table & docs]]
+                                                        (when (and (= :put-docs op) (= :gesso_live_outbox table)) docs))
+                                                      (:ops (peek old))))
+                          :terminal (live-xtdb/q-from node "SELECT * FROM gesso_live_outbox")
+                          :history-prefix? (and (= :observed (:status committed) (:status observed))
+                                                (= old (vec (take (count old) current))))
+                          :history history :results (get-in done [:last-cycle :results])
+                          :invocations (count @invocations)
+                          :overlap {:worker-held? worker-held? :recovery-held? recovery-held?
+                                    :response-pending-after-worker? response-pending?}}]
+              (is (= (concurrent/required-report) (concurrent/compare! sample)))
+              (recovery-store! :capture node *recovery-store-role*)
+              (reset! facts sample)
+              {:command command :recovery-command attempt :settlement settlement}))
+          (finally (deliver replay-release true))))
+      (finally (deliver worker-release true) (deliver replay-release true)))))
+
 (defn- check-source-owned-boot! [options winner before invocations pending-gate submission-mode response-gate projection-observations]
   (when (and (= :http-reversed *source-owned-claim-compete*) *source-owned-claim-response-loss*)
     (throw (ex-info "Reversed race does not support the response-loss fixture." {})))
@@ -2183,6 +2234,9 @@
                                    recovery-command (assoc command :execution-id (identity/execution-id "boot-claim-recovery"))]
                                (is (not= (:execution-id command) (:execution-id recovery-command)))
                                (cond
+                                 *concurrent-recovery*
+                                 (check-concurrent-recovery! node worker post-wire! command recovery-command
+                                   submission-mode committed rows invocations (:source-fingerprint install) *concurrent-recovery*)
                                  *source-owned-claim-revoked-recovery*
                                  (let [{:keys [revoked disclosures]} (:fixture-command-policy options)
                                        principal (identity/principal "helper-1")
@@ -2367,6 +2421,7 @@
         boot-unresolved? (boolean (and boot-artifact *source-owned-claim-unresolved-reload*))
         pending-gate (when (and boot-artifact *source-owned-claim-pending*)
                        {:prepared (promise) :release (promise)})
+        concurrent-gate *concurrent-recovery*
         response-gate (when (and boot-artifact (or *source-owned-claim-response-loss*
                                                    *source-owned-claim-unresolved-reload*))
                         {:projected (promise) :release (promise)
@@ -2440,6 +2495,10 @@
                               (deliver (:projected response-gate) true)
                               (when-not (= true (deref (:release response-gate) 30000 ::timeout))
                                 (throw (ex-info "Committed Claim response barrier timed out." {}))))
+                            (when (and concurrent-gate (= :replay (:status result)))
+                              (deliver (:replay-ready concurrent-gate) true)
+                              (when-not (= true (deref (:replay-release concurrent-gate) 25000 ::timeout))
+                                (throw (ex-info "Concurrent recovery projection timed out" {}))))
                             (when (and boot-race? (= (accepted race-winner) (:outcome result)))
                               (deliver winner-projected true))
                             {:resolution (cond (= refused (:outcome result)) :rejected
@@ -2581,7 +2640,7 @@
                                     ((get-in host-config [:assembled-operations :authorize-request?]) %))
           :mapped-source mapped-source :admission admit :initializer seed :xtdb-config config
           :source-id source-id :worker-options (cond-> (:worker-options host-config)
-                                               (or *source-owned-claim-advisory* replay-observer?) (assoc :poll-ms 5000))
+                                               (or *source-owned-claim-advisory* replay-observer? concurrent-gate) (assoc :poll-ms 5000))
           :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before boot-invocations pending-gate submission-mode response-gate projection-observations)
         (fixture/with-surfaced-application
         {:operations assembled-operations :route-capabilities (fixture/route-capabilities assembled-operations)

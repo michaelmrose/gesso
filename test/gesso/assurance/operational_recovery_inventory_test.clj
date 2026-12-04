@@ -1,6 +1,8 @@
 (ns gesso.assurance.operational-recovery-inventory-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-recovery-inventory :as inventory]
+            [gesso.assurance.operational-concurrent-recovery :as concurrent]
+            [gesso.live.outbox.discovery :as discovery]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]))
@@ -35,6 +37,28 @@
     (observe! :capture original :restart-origin)
     (is (= {:restart-origin [(get @opened :restart-origin)]} @captures))))
 
+(defn- observe-concurrent-recovery! [observe!]
+  (let [gate {:worker-ready (promise) :worker-release (promise)
+              :replay-ready (promise) :replay-release (promise) :facts (atom nil)}
+        discover! discovery/discover-eligible!
+        held? (atom false)]
+    (try
+      (with-redefs [discovery/discover-eligible!
+                    (fn [node opts]
+                      (let [page (discover! node opts)]
+                        (when (and (seq (:candidates page)) (compare-and-set! held? false true))
+                          (deliver (:worker-ready gate) true)
+                          (when-not (= true (deref (:worker-release gate) 25000 ::timeout))
+                            (throw (ex-info "Concurrent worker barrier timed out" {}))))
+                        page))]
+        (binding [fixture/*source-owned-claim-response-loss* true
+                  fixture/*concurrent-recovery* gate
+                  fixture/*recovery-store-observer* observe!
+                  fixture/*recovery-store-role* :concurrent-recovery]
+          (fixture/check-source-owned-claim-startup-with-recorded-artifact!)))
+      (concurrent/compare! @(:facts gate))
+      (finally (deliver (:worker-release gate) true) (deliver (:replay-release gate) true)))))
+
 (deftest selected-installed-recovery-and-deficits
   (let [loss (atom {}) restart (atom {}) conflict (atom {}) revoked (atom {})
         run-binding (or (:binding (observation/current-context)) {:run-fingerprint (str (random-uuid))})
@@ -59,17 +83,19 @@
     (let [samples {:response-loss @loss :restart @restart :conflicting-replay @conflict
                    :revoked-recovery @revoked}
           report (inventory/compare! samples)
+          concurrent-report (observe-concurrent-recovery! observe!)
           origin {:run-fingerprint (:run-fingerprint run-binding) :opened @opened :stores @captures}
-          offered {inventory/job-id {:recovery (assoc report :origin origin)}}]
+          offered {inventory/job-id {:recovery (assoc report :origin origin) :concurrent-recovery concurrent-report}}]
       (is (= (inventory/required-origin run-binding @opened) origin) (pr-str origin))
       (is (= #{inventory/job-id} (:matched-jobs (jobs/review! offered run-binding))))
       (is (= #{inventory/job-id} (:mismatched-jobs (jobs/review! offered (assoc run-binding :run-fingerprint "another-run")))))
       (is (= (inventory/required-report) report) (pr-str report))
+      (is (= #{inventory/job-id} (:mismatched-jobs (jobs/review! (update offered inventory/job-id dissoc :concurrent-recovery)))))
       (is (= #{inventory/job-id} (:matched-jobs (jobs/review! offered))))
       (doseq [id inventory/required-scenarios]
         (let [missing (inventory/compare! (dissoc samples id))]
           (is (= #{id} (:missing-scenarios missing)))
-          (is (= #{inventory/job-id} (:mismatched-jobs (jobs/review! {inventory/job-id {:recovery missing}}))))))
+          (is (= #{inventory/job-id} (:mismatched-jobs (jobs/review! (assoc-in offered [inventory/job-id :recovery] missing)))))))
       (doseq [[id bad] [[:response-loss (assoc-in @loss [:recovery-cut :invocation-count] 2)]
                         [:response-loss (assoc @loss :journals #{})]
                         [:restart (update @restart :attempts pop)]
@@ -97,7 +123,7 @@
                         [:revoked-recovery (assoc-in @revoked [:attempts 6 :disclosure :requested] {})]]]
         (let [r (inventory/compare! (assoc samples id bad))]
           (is (= #{id} (:mismatched-scenarios r)))
-          (is (= #{inventory/job-id} (:mismatched-jobs (jobs/review! {inventory/job-id {:recovery r}}))))))
+          (is (= #{inventory/job-id} (:mismatched-jobs (jobs/review! (assoc-in offered [inventory/job-id :recovery] r)))))))
       (is (= #{:other} (:unexpected-scenarios (inventory/compare! (assoc samples :other {})))))
       (is (= :not-performed (:qualification report)))
       (when (and (= (inventory/required-report) report)

@@ -13,7 +13,7 @@
 ;; Distinct local connectables, not durable identity or lineage proof.
 (def required-store-observations
   {:response-loss 2 :restart-origin 1 :restart-reopened 2 :restart-copy 2
-   :conflicting-replay 9 :revoked-recovery 9})
+   :conflicting-replay 9 :revoked-recovery 9 :concurrent-recovery 2})
 
 (defn store-reference [binding role opening-id]
   [(:run-fingerprint binding) role opening-id])

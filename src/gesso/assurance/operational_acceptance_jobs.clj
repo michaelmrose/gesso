@@ -12,6 +12,7 @@
             [gesso.assurance.operational-acquisition-inventory :as acquisition-inventory]
             [gesso.assurance.operational-reservation-browser-inventory :as reservation-browser]
             [gesso.assurance.operational-recovery-inventory :as recovery]
+            [gesso.assurance.operational-concurrent-recovery :as concurrent]
             [gesso.assurance.subject :as subject]))
 
 (def required-job-ids
@@ -154,7 +155,8 @@
               recovery/job-id
               {:namespace "gesso.assurance.operational-recovery-inventory-test"
                :lane :jvm :artifact :recorded-fixture
-               :reports {:recovery (recovery/required-report)}}
+               :reports {:recovery (recovery/required-report)
+                         :concurrent-recovery (concurrent/required-report)}}
               browser/job-id
               {:namespace "gesso.assurance.operational-claim-browser-job"
                :lane :chromium :artifact :fresh-advanced :entry :main

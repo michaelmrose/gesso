@@ -25142,3 +25142,34 @@ Native and full-suite qualification remain open. No obligation discharged:
 22 O packets, 10 Q packets, eight source duties, five writer premises and
 39 general CLM-R2 conditions remain open. Next check concurrent observation
 without double effects.
+
+* v3369 — require overlapping Claim recovery and worker maintenance
+
+Keep the isolated lost-response scenario and its unchanged-frontier check.
+Add a separate installed history with the original response canceled and
+pending worker discovery held before acquisition. Reconcile the original
+command through a fresh execution, hold the real replay projection, release
+the scheduled worker, and require both dispatch acknowledgments before
+releasing the recovery response. Compare the same-store protected rows,
+original command and assignment, original intent payloads and identities,
+and the retained suffix containing only committed lease/acknowledgment
+writes correlated to the worker receipts. Require two additional run-local
+store captures and a separate Operational report. This selects a successful
+worker pass overlapping replay projection, not arbitrary interleavings or
+forced redelivery. Safe redelivery is not a second business operation.
+
+The independent scheduling floor still omitted v3367's interrupted-
+publication role. Reconcile both new roles with the floor and retain negative
+controls for omission, without reducing the original job denominator.
+
+Java 25.0.2: six focused tests, 333 assertions, zero failures or errors,
+exit 0. Comparator inputs are synthetic retained history and overlap facts
+using actual outbox preparation; the source observer and scheduling floor
+checks also passed. The installed concurrency attempt reached XTDB startup
+but timed out without an overlap report. The broader execution-plan run
+first identified floor drift and the retry exceeded the execution limit;
+no full execution-plan or physical concurrency qualification is claimed.
+Browser, native and full-suite qualification remain open. All 22 O packets,
+10 Q packets, eight source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Next run the original installed acceptance
+matrix, retaining the missing physical observations.

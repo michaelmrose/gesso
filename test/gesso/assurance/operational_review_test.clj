@@ -74,6 +74,10 @@
     (is (= #{:operational-job/claim-browser}
            (get-in (review/review! p j o (update-in s [:jobs :operational-job/claim-browser :reports] dissoc :unresolved-reload))
                    [:differences :supplement :mismatched])))
+    (doseq [[id role] [[:operational-job/claim-acquisition :interrupted-publication]
+                       [:operational-job/claim-recovery :concurrent-recovery]]]
+      (is (= #{id} (get-in (review/review! p j o (update-in s [:jobs id :reports] dissoc role))
+                            [:differences :supplement :mismatched]))))
     (is (= #{:claim-job/browser-framework}
            (get-in (review/review! p (mapv #(if (= :claim-job/browser-framework (:id %)) (assoc % :command ["true"]) %) j) o s)
                    [:differences :strict :mismatched])))
