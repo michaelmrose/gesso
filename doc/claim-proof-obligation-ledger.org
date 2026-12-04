@@ -24150,3 +24150,30 @@ packet is discharged; 22 O, 10 Q, eight source duties, five writer
 premises and 39 general CLM-R2 conditions remain open. Next take the
 first independently testable native selection/collection blocker if the
 real native run remains unavailable.
+
+* v3338 — distinguish selected child launch failure from exit
+
+The original native failure cannot be reproduced here: Shard, Ygg and
+bubblewrap remain unavailable and no current native basket was supplied.
+Instead reproduce a distinct runner defect at its actual subprocess
+boundary. The selected prepared-job wrapper previously propagated a raw
+IOException when the child executable could not be launched. Preserve
+its cause and exact selected command, job, Shard job and run binding in
+a typed :child-launch-failed diagnostic. Do not manufacture an exit
+marker or reinterpret wrapper failure as an observed application exit.
+The original preflight and checkout checks remain unchanged.
+
+Use an actual clean temporary Git checkout with a controlled selected
+command mapping. Keep the command and binding unchanged while its ignored
+executable is initially absent, then provided with exit 7 and exit 0.
+Check the exact argument, diagnostic and exit observations. Both the
+original and corrected managed inventory and collection namespaces ran
+under Java 25.0.2: before 8 tests, 189 passes, two failures, zero errors,
+exit 1; after 8 tests, 191 passes, zero failures or errors, exit 0. The
+original failing diagnostic assertions and both successful child-launch
+cases are preserved. This does not execute the original native job or
+qualify a Shard worker, its isolation or its receipt collection. No
+fresh browser build, strict browser gate or full suite ran. All 22 O
+packets, 10 Q packets, eight source duties, five writer premises and 39
+general CLM-R2 conditions remain open. Next exercise the CLI on an
+incomplete original selection without relaxing its denominator.

@@ -144,3 +144,39 @@
            (commit! root)
            (is (= :worker-observation-mismatch (reason #(run/execute-prepared-job! input root (:id job) head))))
            (is (not (.exists child)))))))))
+
+(deftest prepared-worker-distinguishes-launch-failure-from-child-exit
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [root (checkout! dir)
+           head (run/revision! root)
+           id :claim-job/requirements
+           child (io/file root "target" "selected-child")
+           command [(.getPath child) "original-argument"]
+           original (jobs/jobs)]
+       (.mkdirs (.getParentFile child))
+       ;; Keep the exact selected command and checkout for all three
+       ;; attempts. Only the ignored executable's availability changes.
+       (with-redefs [jobs/jobs (constantly (mapv #(if (= id (:id %)) (assoc % :command command) %) original))]
+         (let [bound (run/bind-checkout! (selection/freeze! {:profile-id profile/profile-id :selected-job-ids #{id}})
+                                         (str (random-uuid)) root)
+               job (first (:jobs (run/managed-inventory! bound root)))
+               input (edn/read-string (peek (:command job)))
+               execute! #(run/execute-prepared-job! input root (:id job) head)
+               failure (try (execute!) (catch Exception e e))]
+           (is (instance? clojure.lang.ExceptionInfo failure))
+           (is (= {:error/type ::run/invalid-run :reason :child-launch-failed
+                   :job-id id :shard-job-id (:id job) :command command
+                   :binding (:binding bound)}
+                  (ex-data failure)))
+           (is (instance? java.io.IOException (.getCause ^Throwable failure)))
+           (is (not (contains? (ex-data failure) :exit-code)))
+           (spit child "#!/bin/sh\n[ \"$1\" = original-argument ] || exit 99\nexit 7\n")
+           (is (.setExecutable child true))
+           (let [observed (execute!)]
+             (is (= {:format :gesso.assurance/job-exit :version 1
+                     :binding (:binding bound) :job-id id :shard-job-id (:id job)
+                     :exit-code 7} observed)))
+           (spit child "#!/bin/sh\n[ \"$1\" = original-argument ] || exit 99\nexit 0\n")
+           (is (= 0 (:exit-code (execute!))))
+           (is (= head (run/revision! root)))))))))

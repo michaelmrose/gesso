@@ -198,7 +198,16 @@
                     (.directory (io/file root)) (.inheritIO))
           _ (.put (.environment builder) controls/context-variable
                   (wire/encode {:binding binding :job-id job-id}))
-          exit (.waitFor (.start builder))]
+          process (try (.start builder)
+                       (catch java.io.IOException cause
+                         ;; No child exit occurred. Retain the exact selected
+                         ;; invocation for diagnosis; do not emit an exit marker.
+                         (throw (ex-info "Selected Claim child could not be launched."
+                                         {:error/type ::invalid-run :reason :child-launch-failed
+                                          :job-id job-id :shard-job-id shard-id
+                                          :command command :binding binding}
+                                         cause))))
+          exit (.waitFor process)]
       (verify-observation! binding root)
       {:format :gesso.assurance/job-exit :version 1 :binding binding
        :job-id job-id :shard-job-id shard-id :exit-code exit})))
