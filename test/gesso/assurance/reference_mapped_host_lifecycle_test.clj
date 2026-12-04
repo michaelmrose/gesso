@@ -113,6 +113,7 @@
         contexts (atom [])
         lifecycle-observed (atom {})
         code-controls? (atom false)
+        drain-request (atom nil)
         operations {:request/claim (fixture/trusted-operation :request/claim {:published-change-topics #{:request :request-assignment}})}
         surface [:main (fixture/rendered-operation-button (fixture/render-context operations) :request/claim "/operations/request/claim")]
         config {:xtdb-config {:log [:local {:path (str root "/log")}]
@@ -137,6 +138,11 @@
                 :mapped-writer-policy {:admission admission :initializer seed
                                        :observe! #(swap! policy-events conj (:kind %))}}
         handler (fn [ctx]
+                  (when (= "/drain-probe" (:uri ctx))
+                    (let [{:keys [entered proceed]} @drain-request]
+                      (deliver entered true)
+                      (when-not (true? (deref proceed 30000 false))
+                        (throw (ex-info "Request drain probe timed out" {})))))
                   (swap! contexts conj ctx)
                   (is (= [request-row] (xtdb/q-from ctx "SELECT * FROM requests")))
                   (g/html-response surface))]
@@ -406,6 +412,39 @@
                                       (:reason (isolation/match-current-release-scope! node admission (:isolation-handle result) (:release-scope previous)))))
                                (is (= :conditional-declared-writer-isolation
                                       (:status (isolation/declare! node admission (:isolation-handle result) (:declaration result))))))
+                             ;; The first retirement interval precedes the native writer
+                             ;; fence. The captured request can still read the same store;
+                             ;; a provider-local diagnostic is not a live host credential.
+                             (let [entered (promise) proceed (promise)
+                                   _ (reset! drain-request {:entered entered :proceed proceed})
+                                   response (future ((:handler result) {:uri "/drain-probe"}))]
+                               (try
+                                 (is (= true (deref entered 10000 ::timeout)))
+                                 (is (= :request-drain-timed-out (reason #(host/stop! started))))
+                                 (is (= 503 (:status ((:handler result) {:uri "/"}))))
+                                 (is (false? (live/closed? (:live result))))
+                                 (is (identical? token (xtdb/current-submission-policy-token node)))
+                                 (is (= :open (:phase (xtdb/owned-submission-policy-state node token))))
+                                 (is (= :writer-isolation-host-retired
+                                        (reason #(host/adopt-writer-isolation! started source declarations))))
+                                 (is (= :provider-trust-host-retired
+                                        (reason #(host/adopt-provider-trust! started source declarations))))
+                                 (is (= :combined-trust-host-retired
+                                        (reason #(host/adopt-implementation-trust! started source declarations))))
+                                 (let [match (isolation/match-current-release-scope!
+                                              node admission (:isolation-handle result) (:release-scope result))]
+                                   (is (= :current-release-scope-matched (:status match)))
+                                   (is (= required-writer-premises
+                                          (set (map #(get-in % [:assumption :id]) (:obligations match)))))
+                                   (is (every? #(= :open (:discharge-state %)) (:obligations match)))
+                                   (is (= :not-performed (:qualification match) (:proof-discharge match)))
+                                   (is (= :none (:release-authority match) (:authority match)))
+                                   (swap! lifecycle-observed assoc :request-drain-scope
+                                          (select-keys match [:status :qualification :release-authority])))
+                                 (finally
+                                   (deliver proceed true)
+                                   (is (= 200 (:status (deref response 10000 {}))))
+                                   (reset! drain-request nil))))
                              (with-entered-refusal
                                (fn [launch! proceed call ops]
                                  (launch! adapter)
@@ -549,7 +588,7 @@
                 (is (= :writer-isolation-generation-not-open (:fresh-retired report) (:retained-retired report)))
                 (is (true? (:distinct-scope-refs? report)))
                 (is (true? (:distinct-premise-fingerprints? report)))
-                (reset! lifecycle-observed report)))
+                (swap! lifecycle-observed merge report)))
             ;; Final disposable generation: deliberately misuse owner-only
             ;; capabilities. Do not contaminate the positive restart checks.
             (let [started (host/start! assembly handler config)]

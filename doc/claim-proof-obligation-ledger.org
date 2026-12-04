@@ -25312,3 +25312,26 @@ reopen result, continuous custody, native release suite or full-suite
 qualification claimed. All 22 O packets, 10 Q packets, eight source duties,
 five writer premises and 39 general CLM-R2 conditions remain open. Next
 qualify lifecycle isolation, retaining the outstanding restoration run.
+
+* v3376 — observe retirement before the native writer fence
+
+Extend the existing mapped-host lifecycle experiment at the first drain
+interval: hold an admitted synchronous Ring request, time out host stop,
+and observe HTTP refusal while Live and the exact owned provider policy
+remain open. All three configured host trust adopters refuse retirement.
+The original provider-local scope still matches all five open premises,
+but supplies neither qualification nor release authority. The captured
+request reads the retained store and finishes before the existing late
+writer-fence experiment. Repeat across fresh and retained generations;
+preserve startup rollback, cleanup retry, retired scope rejection,
+retained initialization and history, and disposable bypass controls.
+
+Java 25.0.2, JVM lane: reference-mapped-host-lifecycle-test, two tests,
+846 assertions, zero failures or errors, exit 0. This is a synchronous
+Ring/actual XTDB lifecycle observation, not an external HTTP or native
+continuous custody experiment. No production enforcement change, no
+legitimate write held across drain, and no new premise discharge. Native
+restoration and concurrent external writer exclusion remain outstanding.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next observe an outstanding
+legitimate writer during drain.
