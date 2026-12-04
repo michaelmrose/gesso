@@ -1,0 +1,772 @@
+#+title: Gesso Multi-Node and Sharding Exploration
+#+subtitle: Shared-authority scaling, optional partitioning, and invariant-preserving deployment
+#+date: 2026-12-04
+#+filetags: :exploration:live:choreo:assurance:deployment:sharding:
+#+startup: overview
+
+* Status and provenance
+
+This is an exploratory engineering document, not an accepted implementation
+plan, an amendment to canonical Gessoplan R5.1, a release qualification, or
+a proof. It records the direction developed in the December 3-4, 2026
+discussion and the supplied nine-page /Gesso Live Multi-Node Architecture,
+Pluggable Scaling Strategies & gessokit k3s Blueprint/ (December 3, 2026;
+baseline v2756, 03e5e689e3cf). The discussion evaluated that proposal against
+a v3284 source snapshot and the then-current v3303 checkpoint. Neither
+snapshot should be mistaken for a fresh audit of the current branch.
+
+The discussion subsequently clarified the optional nature of sharding and
+the requirements for preserving atomicity and isolation across independent
+authorities. This document consolidates those clarifications with the
+earlier blueprint. It deliberately distinguishes desired semantics,
+candidate mechanisms, workload hypotheses, and questions requiring evidence.
+
+Continue the current single-node work first. Do not add Valkey, change XTDB
+versions, relax writer isolation, alter admission, or start distributed
+implementation merely because this note exists. The existing obligation
+ledger remains authoritative for outstanding work. No obligation is
+discharged by this document. Illustrative Clojure forms below are not an
+accepted API.
+
+* Governing design direction
+
+** One application, multiple deployment topologies
+
+Gesso Live, Choreo and Application Assurance should describe one semantic
+system. Topology changes how operations are hosted, how invalidations are
+routed, and how observations acquire an adequate basis. It must not silently
+change business rules, authorization, invariant preservation, commitment
+semantics, or client installation rules.
+
+Distinguish these configurations:
+
+- Embedded single authority: one web process with embedded XTDB.
+- Decoupled single authority: web processes use a separate database tier.
+- Distributed single authority: multiple Gesso hosts, one logical
+  transactional database, potentially several XTDB writer-capable and
+  read-only nodes, plus a broker for cross-host invalidation.
+- Partitioned authorities: multiple independent transactional databases.
+  This is a genuinely different consistency capability, not simply a
+  larger installation of the preceding configuration.
+
+An XTDB replica is not a shard. Replication within a logical authority
+does not give each physical node independent permission to decide the
+authoritative balance of an account. Multiple web nodes similarly do not
+imply multiple transaction authorities.
+
+** Sharding is optional, potentially forever
+
+Single-authority operation should be the default. An application may be
+complete, production-ready and formally assured within that scope without
+supporting partitioned authorities at all. There must be no requirement
+to redesign its operations, choose shard keys or learn distributed locks
+merely to develop an ordinary Gesso application.
+
+An illustrative deployment restriction is:
+
+#+begin_src clojure
+{:authority-policy :single}
+#+end_src
+
+The default may be implicit; the deployment admission boundary must enforce
+it. A deployment attempting to introduce independent authorities into an
+application qualified only for one must be rejected, not silently admitted.
+
+Prepare abstract authority identities and sufficiently general operation
+footprints early where they are useful. Defer actual multiple-authority
+execution, cross-shard workflows, automatic repartitioning and shard
+migration until justified. Single-authority operation should not incur
+coordination overhead for capabilities it does not use.
+
+The user favors co-location, distributed atomic commitment and locking as
+the primary general-purpose strategies for eventual sharding. Specialized
+escrow and compensation are optional, not mandatory foundations.
+
+* Authoritative operations and sharding
+
+** Separate atomicity, isolation and invariant preservation
+
+Atomicity means the declared atomic effects commit together or not at all.
+Isolation constrains concurrent execution and visibility. Invariant
+preservation means every admitted relevant transition maintains the
+declared business rules.
+
+Atomicity of each individual transaction is not sufficient. Suppose the
+balance of an account is 100 and two independent shards each observe that
+balance and approve an 80 withdrawal. Combining both committed debits
+produces a balance of -60. If each shard overwrites its own balance with
+20 instead, a debit may be lost instead. Neither behavior implements the
+specified account correctly, despite local atomicity.
+
+For an authoritative transition the familiar obligation is:
+
+  I(s) and Commit(s, op, s') implies I(s').
+
+For concurrent execution we additionally need correspondence between the
+actual permitted histories and the operation's declared semantics.
+Serializable execution is a general sufficient approach for suitable
+transactional specifications; strict serializability is needed where
+the contract also requires real-time ordering. Some weaker mechanisms
+can preserve particular invariants, but only when their adequacy is
+established. Do not claim that every invariant requires global
+serialization or that serializability alone proves arbitrary business rules.
+
+** Authority footprint and admission
+
+An operation's semantic contract should declare, or permit Gesso to derive:
+
+- Its reads (including guards, authorization and graph/resolver dependencies),
+  writes, predicate/range dependencies and invariant footprint.
+- Which effects form its indivisible authoritative commit.
+- Required isolation, ordering, visibility and progression semantics.
+- Which authority or authorities may own the relevant resources.
+- Admitted execution strategies, contention behavior and recovery.
+- Any permitted intermediate states, external effects and alternatives.
+
+Ordinary authoritative operations should retain the atomicity and
+invariant guarantees of their existing Gesso contract by default.
+Developers should express business rules, not re-declare the storage
+algorithm for every operation. Topology-specific evidence should be
+generated or required by the framework.
+
+Given an application, a topology, and a partitioning strategy, preflight
+must establish that every reachable authoritative execution path satisfies
+the operation contract. Reject a topology with an unsupported cross-shard
+atomic operation, incomplete dependency footprint, unqualified writer
+path, or undefined coordination mechanism. Diagnostics should identify
+the operation, invariant, relevant authorities and missing guarantee.
+
+Dynamic footprints require qualified runtime resolution, identity checks,
+and a defined failure path. For example, a transfer between two accounts
+may use the local transaction path when both are co-located, and a
+qualified distributed path otherwise. If the latter path is unsupported,
+the configuration must exclude it or reject the operation before effects.
+There must be no silent downgrade to best effort.
+
+** Primary mechanisms
+
+*** A. Co-location and local transactional authority
+
+Prefer placement by the contested resource and invariant footprint. A
+single account owner serializes that account's modifications. For
+HumanHelp, a store's requests and competing claims may naturally fit one
+authority; verify the actual authorization, membership and organization
+dependencies before declaring such a partition sufficient. A social
+graph might place authored posts by author, but that does not establish
+that all graph invariants are local.
+
+A local transaction remains the cheapest sufficient mechanism when all
+relevant dependencies belong to the same transactional authority. The
+placement rule and actual writer routing must agree. Read replicas,
+cache copies, web-node affinity and SSE socket location confer no
+independent write authority.
+
+*** B. Distributed atomic commitment
+
+Where changes to distinct authorities must be one indivisible operation
+(e.g. an atomic transfer), require an appropriate distributed transaction
+protocol, including isolation, durable decisions, participant recovery,
+idempotency and defined handling of uncertain commitment.
+
+A two-phase commit protocol can be a building block if participants
+actually support durable prepare, commit and abort, and the system
+provides the required isolation and decision durability. Two-phase commit
+by itself does not imply serializability or nonblocking availability.
+Independent XTDB databases must not be assumed to expose the requisite
+prepare or transaction visibility mechanisms. Establish actual provider
+capabilities and correspondence; otherwise reject the operation or select
+a different qualified provider/protocol.
+
+A coordinator must not report success before the contract's commitment
+condition holds. A timeout after submitting effects is not evidence of
+abort. Preserve Gesso's distinction between committed, rejected and
+commit-unknown outcomes. Recovery must recover the durable decision
+rather than repeat business effects blindly.
+
+*** D. Locking, leases and exclusive authority
+
+Some cross-authority operations need serialization of a shared logical
+resource or predicate. A lock, fenced lease or exclusive authoritative
+owner can provide that concurrency control.
+
+All relevant writers must obey the lock or fencing protocol, with
+appropriate validation at commitment, not merely at initial acquisition.
+Readers must also obey the visibility contract where necessary. Lock
+identity, ownership, scope, ordering, contention, expiry, deadlock
+handling, stale holder rejection and failure recovery need qualification.
+
+A lock alone is not a distributed atomic commit protocol. A holder that
+updates shard A and crashes before updating shard B has still violated
+all-or-nothing semantics unless an additional protocol prevents partial
+visibility or otherwise implements the specified atomic transition.
+B and D therefore overlap: locking may provide the isolation component
+of a distributed transaction, or suffice for an operation whose actual
+atomic write set is contained in one authority and whose remote
+dependencies are protected by the qualified protocol.
+
+On loss of coordination, prefer refusal, waiting within declared bounds,
+or an explicitly uncertain outcome to an unqualified commit. Availability
+during network partitions cannot simply be assumed.
+
+*** C. Escrow and reservations (specialized alternative)
+
+Some invariants admit a useful decomposition into independently
+exercisable rights. A balance of 100 might give shard A spending rights
+of 40 and shard B rights of 60. Independently committed withdrawals
+within those rights preserve the global bound, assuming allocations are
+conserved and transfer of rights is correctly coordinated.
+
+This is attractive as a future optimization, not a prerequisite to
+sharding. It may alter representation and observable behavior; show
+refinement to the original contract or explicitly declare the changed
+contract. Existing Choreo reservation concepts may be useful but do not
+automatically establish distributed escrow correctness.
+
+*** E. Compensation and convergence (explicit workflows)
+
+A saga, reservation/confirmation workflow or compensating transaction
+can be an appropriate business operation when intermediate states are
+permitted by the specification. Every intermediate state must satisfy
+its applicable invariant, and recovery must have defined safety and
+conditional liveness properties.
+
+Compensating an already negative balance does not satisfy an invariant
+that the balance is never negative. Compensation is not a transparent
+substitute for an all-or-nothing atomic transaction. Irreversible
+external effects require their own explicit delivery, commitment and
+recovery contract; ordinary database locks cannot make them atomic.
+
+** Implications for application assurance
+
+Think in terms of separate supported deployment scopes: embedded single
+authority, distributed single authority, partition-local operations, and
+qualified cross-authority operations. Completeness within one scope is
+a legitimate result. These are exploratory deployment distinctions, not
+a replacement for the existing O/C/F completion profiles.
+
+Reuse the operation-interface, dependency, Choreo and implementation
+correspondence machinery rather than constructing a competing
+verification system. Derive operation conflict and authority footprints,
+show that the chosen execution mechanism preserves the required
+history/invariants, and bind the actual admitted participants, provider,
+generation and writer pathways to that evidence.
+
+A useful future optimization is selecting the least expensive qualified
+mechanism: local when possible, coordinated when required. Commutativity,
+partition-locality and escrow are proof opportunities, not permissions to
+weaken semantics on the basis of workload assumptions.
+
+* Shared-authority multi-node Live
+
+** Semantic boundaries
+
+- Authoritative operation: commit durable state changes and declared
+  durable publication intent atomically within the authority.
+- Invalidation: an idempotent indication that an observation may be stale,
+  carrying a progression requirement; never indispensable incremental
+  business state.
+- Transport acceptance: acceptance at a specific adapter boundary, not
+  evidence of delivery to every web node or browser.
+- Acquisition: authorized authoritative observation satisfying the
+  required progression.
+- Installation: acceptance by the intended client owner, subject to
+  identity, progression non-regression, continuity and presentation policy.
+
+Valkey Pub/Sub is a candidate for ephemeral transport, not durable truth.
+Missed invalidations, broken SSE, failed GETs and broker restarts all
+leave an observer without sufficient installed authoritative state.
+Reacquisition at an adequate frontier subsumes missed refresh notices.
+It is not necessary to replay every notice, but it is necessary to ensure
+recovery actually occurs under the declared availability/freshness
+contract. Durable business effects cannot be delegated to ephemeral
+Pub/Sub.
+
+** Four independent scaling seams
+
+1. Authority and basis: opaque progression, provider-specific comparison,
+   read binding and authority-qualified requirements.
+2. Semantic scope expansion: derive affected scopes independently of
+   routing and current subscriber presence; retain progression.
+3. Macro-routing and channel projection: choose broker channels without
+   changing semantic matching.
+4. Dispatch and acquisition: coalescing, per-interest refresh policy,
+   jitter, backpressure and reconciliation.
+
+Application developers declare domain ownership, dependencies and
+refresh tolerance as ordinary data. Gesso absorbs transport machinery.
+
+*** Authority-qualified progression
+
+Extend the existing opaque progression algebra without interpreting
+arrival order or wall-clock time as authoritative ordering. Preserve
+incomparable pending requirements. An illustrative representation:
+
+#+begin_src clojure
+{:authority-id :humanhelp/production
+ :database-id :western-region
+ :generation 7
+ :basis provider-specific-basis}
+#+end_src
+
+The identity must distinguish independent deployments and authority
+incarnations; a database name alone is insufficient. An ordinary
+restart, leader election or replica replacement must not inadvertently
+change the identity of the same durable logical authority. Distinguish
+authority replacement, host/admission generation and transport epoch.
+Check actual provider evidence before treating two incarnations as
+equivalent. The exact representation and migration of existing closed
+basis schemas remain open.
+
+Provider-specific await tokens stay behind the consistency adapter.
+Multi-authority vector frontiers may be useful later, but they do not
+by themselves establish a globally atomic or causally consistent
+snapshot.
+
+*** Semantic scope expansion
+
+A request write can affect a store queue, helper list, organization
+board and request detail. Dependencies need not form a tree. A parent
+board depending on child changes must have that dependency represented
+rather than rely on accidental string-prefix matching. Semantic
+expansion should be pure, independent of local subscription state, and
+preserve the originating progression.
+
+Publication must not depend on the originating JVM knowing about an
+interested subscriber. Keep scopes typed and segment-aware: store 41
+must never be mistaken for store 419.
+
+*** Channel projection and routing completeness
+
+Prefer a standard broker plus local exact filtering over custom
+distributed filter hierarchies initially. Define pure functions
+publish-channels(scope) and subscribe-channels(interest). For every
+semantically matching pair, their channel sets must intersect:
+
+  Matches(scope, interest)
+    implies intersection(PublishChannels(scope),
+                         SubscribeChannels(interest)) is nonempty.
+
+This is a routing coverage obligation, not proof of transport delivery.
+False positives may be filtered locally; false negatives in the
+projection are unacceptable. Projection changes require compatible
+versioning, epoch transitions or reconciliation so rolling deployment
+cannot introduce a coverage gap.
+
+A HumanHelp workload can use depth-capped exact channels such as
+inval:store:<id>, with full semantic scope in the payload and local
+matching in each web process. More general overlapping roots,
+fixed hash buckets, and Valkey Cluster sharded Pub/Sub are later
+strategies. Avoid broad pattern subscriptions initially. Use bounded,
+versioned interoperable payloads (e.g. JSON or MessagePack; neither
+an unrestricted EDN nor Nippy deserializer on the broker boundary).
+Include deployment/domain, publication identity, scope and progression.
+Qualify malformed input, authorization, maximum sizes and tenant
+isolation.
+
+The blueprint's example has 10,000 locations, 100,000 connected users
+and four web nodes. Ideal location affinity yields approximately 2,500
+location channels per node. Random independent placement of ten users
+per location gives 10,000 * (1 - (3/4)^10), approximately 9,437 per
+node. Affinity optimizes routing; correctness must not depend on it.
+Its memory and cleanup latency estimates are unmeasured hypotheses.
+Bound subscriptions per socket, broker buffers, local pending work and
+channel churn; benchmark reconnect storms rather than extrapolating
+from idle connections.
+
+*** Acquisition barrier and transport epochs
+
+Opening SSE or enqueuing SUBSCRIBE is insufficient. Model acquisition
+as an explicit generation-sensitive state machine:
+
+1. Register local interest in an acquiring generation, retaining racing
+   invalidation requirements.
+2. Derive broker channels and request subscriptions in the current epoch.
+3. Confirm actual establishment; separately track desired, pending and
+   broker-confirmed channel state. Fence stale unsubscribe/acknowledgment
+   against newer registrations.
+4. Obtain an authoritative frontier covering relevant prior history,
+   not simply the position of a lagging local replica.
+5. Acquire and qualify an authorized observation at or beyond that frontier.
+6. Reconcile accumulated requirements without weakening any.
+7. Activate the interest with no unaccounted gap between reconciliation
+   and active dispatch.
+
+A broker disconnect while SSE remains open must open a new transport
+epoch, mark upstream continuity uncertain, re-establish subscriptions,
+and trigger bounded/jittered reacquisition. Obsolete callbacks must not
+mutate the new generation. Heartbeats cannot establish that no silent
+message loss occurred. Eventual or bounded freshness profiles need
+periodic reconciliation, perhaps by lightweight authoritative frontier
+digests, with explicit availability and scheduling premises.
+
+The provider must establish where the frontier comes from; AWAIT_TOKEN
+can wait for a known token but cannot establish that a token covers
+prior commits. A high-water mark that misses earlier history is not a
+valid acquisition barrier.
+
+*** Durable outbox and acceptance
+
+Keep atomic durable publication intent and lease-fenced worker recovery.
+A crash before broker dispatch leaves recoverable intent; a crash after
+publication but before acknowledgment can cause duplicate invalidations.
+The latter is safe when refresh requirements are coalesced without
+regression. Business effects must not be repeated.
+
+The existing synchronous-source acceptance must remain a local
+contract. Distributed adapter acceptance needs its own precise
+receipt semantics, stable logical source/deployment identity and
+qualified recovery by another admitted host. Preserve exact local
+identity checks where appropriate. Broker command acceptance (including
+an acceptance with zero subscribers, if permitted by the contract)
+does not imply delivery or installation. Partial multi-scope publication
+must be tracked/recovered without losing requirements.
+
+Initially route the publishing host through its own subscription.
+Suppressing self-echo by origin-node alone is unsafe; introduce a local
+fast path only with evidence that it fulfills the same obligation.
+Leases and generations must fence stale workers and retired hosts.
+
+*** Refresh policy and overload
+
+Illustrative declaration:
+
+#+begin_src clojure
+{:scope [:store 419 :queue]
+ :refresh :auto
+ :fallback :advisory}
+#+end_src
+
+Coalesce automatic refresh, jitter large fanouts, and permit advisory
+"new updates available" presentation under high load only where declared.
+Advisory mode cannot satisfy a mandatory acquisition/settlement obligation.
+Preserve pending progression, authorization and continuity across
+policy changes. Bound queues, reconnect and periodic reconciliation load.
+Explicitly distinguish best-effort observation, eventual reconciliation,
+bounded freshness under stated premises, and mandatory acquisition.
+
+* XTDB placement and remote authority
+
+Keep embedded XTDB convenient for development and modest production
+installations. Decouple XTDB for the initial distributed production
+topology so web-node rolling deployment, CPU, JVM heap, direct buffers,
+SSE sockets and lifecycle are independent of indexing, Arrow memory,
+compaction and database disk caches.
+
+The blueprint assumes XTDB 2.2 GA behavior (single writer/indexing leader
+per logical database, replica logs and object storage, read-only query
+nodes, AWAIT_TOKEN on remote reads). These are version-dependent
+hypotheses to verify against the pinned provider and actual APIs.
+In particular check first-query snapshot timing, transaction options,
+retired pipelined replica-append settings, protocol support, and the
+effects of connection pooling and transaction binding. No provider
+upgrade is authorized here.
+
+Gesso's existing local consistency, outbox, physical writer and host
+admission mechanisms bind more than a query endpoint: connectable
+identity, submission authority, source and transaction correspondence,
+owner lifecycle and generation fencing. A remote provider adapter
+must establish their appropriate remote counterparts, not replace
+them with trust in a connection URL. Explicitly qualify external
+writer exclusion, permissions, remote execution, leader changes,
+connection failure and recovery. This is likely more difficult than
+adding the broker itself.
+
+Postgres-wire and Arrow Flight SQL are candidate access protocols;
+choose based on actual support, measured costs and correctness.
+Use bounded pooled connections, never one database connection per
+browser. Batch independent queries or combine graph acquisitions
+only when authorization, snapshot and dependency semantics are
+preserved. A lagging replica must wait for the required basis or
+produce the declared failure, not serve an unqualified response.
+
+Ordinary Gesso rule, model, HTMX, Choreo and application deployments
+should not require database restarts. Database upgrades, OS/JVM
+maintenance, startup-bound configuration, infrastructure changes and
+exceptional recovery may require them. Compatible rolling maintenance
+should preserve availability where supported and qualified; do not
+assume every upgrade is rolling-safe. Warm database caches surviving
+application deployments are a major advantage. Five app deployments
+per day would otherwise imply 1,825 embedded database restart cycles
+per year if each deployment restarted its process.
+
+* Performance and capacity hypotheses
+
+These are discussion estimates to motivate measurements, not Gesso
+benchmarks, provider guarantees or deployment promises. Connected SSE
+clients, active human users, simultaneous acquisitions and mutations
+per second are distinct quantities. Hardware, rendering, query cost,
+fanout, traffic skew, cache state and failure reserve determine capacity.
+
+** Remote query overhead
+
+Illustrative added latency per round trip with warm pooled connections
+and small results: same machine separate process 0.1-0.5 ms; fast local
+network 0.2-1 ms; different availability zone 1-3 ms; different geographic
+region 20-100+ ms. Actual protocol conversion, TLS, queueing and result
+size can dominate. Four sequential extra round trips at 0.5 ms turn a
+15 ms request into approximately 17 ms if other costs stay constant.
+A provisional budget of 2-5 ms additional typical request latency is
+reasonable only as a benchmark hypothesis. Replica progression waiting
+may be far larger. Benchmark p50/p95/p99 and recovery behavior.
+
+** Web-node connection capacity
+
+The discussion proposed these targets for localized workloads with
+mostly idle SSE connections:
+
+| Cores | RAM | Connected clients per node |
+|-------+-----+----------------------------|
+|     4 | 8 GB | 5k-10k |
+|     8 | 16 GB | 15k-25k |
+|    16 | 32 GB | 25k-50k |
+|    32 | 64 GB | 50k-100k |
+|    64 | 128 GB | 100k-200k |
+
+Treat 100k connections on a large web node as a research target, not
+a demonstrated limit. The v3284 inspection reported a default
+4,096-consumer safety limit; review current code and qualify resources
+before raising it. Count connection buffers, TLS, HTTP/2 streams,
+file descriptors, load-balancer limits, heartbeats, client backpressure,
+allocation/GC and N+1 failover. A million idle sockets are not a
+million actively mutating users.
+
+** Shared XTDB query tier and write limit
+
+Dozens or hundreds of web nodes can in principle share a database tier
+through bounded pools. The useful limit is aggregate work, not the
+number of machines. Read replicas can distribute queries; a single
+logical transaction authority still has a write bottleneck. Replicas
+must not be counted as independent writers.
+
+Let U be connected users, a mean interval in seconds between
+acquisitions (including invalidation-driven GETs), q database queries
+per acquisition, t mean interval between business mutations, and w
+database transactions per mutation including outbox work. Approximate:
+
+  read demand = U * q / a
+  write demand = U * w / t + independent background writes.
+
+For R equivalent read replicas, measured sustainable Q queries/s
+per replica and a reserved fraction h after one replica loss, a simple
+planning envelope is (R - 1) * Q * h. This assumes adequate progression,
+even distribution and compatible workload; measure replica/indexer
+resource contention, burst load and tail latency. Bounded pool queues
+must enforce resource limits under failover.
+
+An illustrative topology for 500k connections uses ten 50k-client web
+nodes, a Valkey tier, two writer-capable XTDB nodes and 8-16 read
+replicas, plus failover capacity and edge load balancers. This is not
+a qualified sizing result. At 50k clients per node, one million
+connections would need approximately twenty nodes before redundancy.
+
+The HumanHelp example of 100k locations and ten connected users per
+location gives one million connected users. One business mutation per
+location per minute gives about 1,667 mutations/s; with three database
+transactions per mutation, about 5,000 transactions/s before background
+work. For comparison the discussion used 3,000 TPS as an adjustable
+assumption, not an XTDB measurement. Measure actual guarded operations,
+outbox lease/ack activity, writes and contention rather than using
+single-put ingestion benchmarks as application capacity.
+
+We should aim for 100k concurrent connections on a small qualified
+shared-authority cluster and investigate one million as a longer-term
+target. Several hundred thousand may be practical without sharding;
+there is no user-count threshold at which sharding becomes inherently
+essential. At 250k-500k or higher evaluate measured capacity, not
+automatic partitioning. Optimize operations, batch safely, scale
+reads and provision writer hardware before introducing independent
+authorities.
+
+The original blueprint's 10k/100k/1M sizing table proposes progressively
+larger web and read tiers and sharding at high write demand. Treat its
+8-16 database shards at one million siloed users (or 16-32 for a social
+graph) as optional scenarios, not requirements. Real write saturation,
+data size, locality, failure isolation and latency objectives determine
+whether any sharding is worthwhile.
+
+* Workload-specific optimization candidates
+
+HumanHelp-style localized scopes favor coarse location channels, local
+exact filtering, and optional location affinity. Maintain correctness
+when a user's HTTP request or SSE reconnect lands on a different host.
+
+Highly interconnected social graphs may need overlapping roots,
+hash-bucket channels, clustered broker routing, dedicated fanout
+workers, and read models. A hybrid fanout strategy could expand
+ordinary accounts to affected timelines and use a coarse marker for
+very high-fanout accounts (the blueprint's 10k-follower cutoff is
+illustrative). Use advisory refresh for appropriate timelines. Cached
+read models must not become unqualified authoritative state; define
+their derivation, freshness and authorization.
+
+Do not reintroduce the earlier global firehose, modulo routers and
+tiered probabilistic vacuum filters as the initial design. The standard
+broker/channel approach avoids maintaining independent routing filters,
+redundant router failure tracking and false-positive database work.
+That earlier exploration is not a proof that custom routing can never
+help; evaluate alternatives if measured workload justifies them.
+A standalone Rust router/SSE edge is deferred until profiling
+establishes a real bottleneck; do not introduce another network hop
+merely to use Rust. Durable stream delivery is a separate candidate if
+future semantics actually require it, not a default for invalidations.
+
+* gessokit and deployment exploration
+
+gessokit should remain a runnable HumanHelp analog and deps-new
+template generator, not a requirement that application code know
+deployment internals. Retain three candidate topology profiles
+selected in system.clj, e.g. GESSO_TOPOLOGY:
+
+- dev-embedded: zero-container REPL, local XTDB and in-process Live.
+- prod-single: one process/container with durable embedded storage,
+  or a separately qualified local provider configuration.
+- prod-cluster: multiple stateless web pods, separate XTDB, Valkey,
+  pooled connections, HAProxy/HTTP2 and qualified shared authority.
+
+Prefer plain Kustomize YAML rather than Helm templates in generated
+projects to avoid placeholder collisions with deps-new. Candidate
+layout: deploy/Containerfile; deploy/k3s/base/ with kustomization,
+app, broker, XTDB read/write and HAProxy manifests; overlays for
+self-contained development/bare-metal and external backing services;
+bin/ scripts for k3s installation and template building.
+
+The self-contained overlay proposes KRaft Kafka and Garage S3, and
+external-backing uses configured Kafka/object storage credentials and
+storage classes. Confirm provider compatibility, durability,
+replication, security, backup/restore, secret handling, TLS,
+network policy and failure-domain choices. Rehydratable disk caches
+are not the same as durable log/object storage; do not treat
+node-local volumes as an HA durable backing service. An ephemeral
+Valkey candidate may disable snapshot/AOF persistence because
+authoritative recovery is elsewhere. Qualify broker restarts and
+permissions; choose the actual supported client (GLIDE or Carmine
+are candidates) after checking reconnect/confirmation semantics.
+Keep pub/sub client resources separately bounded.
+
+The earlier blueprint proposes Phase 1 single-node template packaging
+without broker dependencies, followed by a real two-web-pod distributed
+integration harness. This document does not authorize gessokit changes
+now; inspect its actual current tree separately before implementing.
+
+* Qualification and proof targets
+
+Prioritize real tests across two independent web processes with one
+logical authority, real provider connections and real broker. Include:
+
+- Competing Claim operations across web hosts preserve the invariant.
+- Commit followed by publisher crash recovers durable intent.
+- Publish followed by crash before acknowledgment causes only safe
+  duplicate invalidation; expired worker is fenced.
+- Broker failure while SSE stays open marks continuity uncertain;
+  reconnect and periodic reconciliation recover missed notices.
+- Registration racing with commit covers all prior and racing
+  requirements; last unsubscribe racing with new registration cannot
+  remove desired subscriptions.
+- Post-invalidation GET on another host or lagging replica waits for
+  adequate progression or fails explicitly; out-of-order responses
+  never regress an installed observation.
+- Exact typed segment matching, overlapping scopes, partial multi-scope
+  publication, duplicate/out-of-order messages, malformed payloads
+  and tenant/deployment isolation.
+- Revoked authorization during reacquisition prevents unauthorized
+  installation; independently admitted host and writer generation
+  replacement preserve authority fencing.
+- Rolling deployment and compatible protocol versions, shared session
+  configuration, leader failover, partitions, connection exhaustion,
+  backpressure, resource exhaustion and recovery storms.
+- Verify that affinity is optional, that fallback never weakens mandatory
+  acquisition, and that an unsupported topology is refused.
+
+For eventual sharding add cross-authority bank/transfer counterexamples,
+co-location and dynamic footprint checks, all-writer fencing, stale
+lease-holder refusal, crash at each coordination phase, durable
+commit decision recovery, partial visibility/atomicity controls,
+ambiguous outcomes, and declared compensation semantics. Prove or
+otherwise qualify each mechanism at the intended assurance level.
+Do not equate a successful finite test with general mathematical proof.
+
+* Tentative revision estimates and sequencing
+
+Estimates below are historical planning hypotheses from the discussion,
+using the small atomic revision workflow. All are additional to
+completion of current single-node work, not current revision numbers.
+They exclude production HumanHelp implementation and complete R5.1
+mathematical verification. They are cumulative; do not add cumulative
+totals together or treat these as an allocated roadmap.
+
+** Usable single-authority multi-node: about 100 revisions (80-125)
+
+| Work package | Approximate revisions |
+|--------------+-----------------------|
+| Audit and semantic contracts | 8 |
+| XTDB upgrade/remote authority adapter | 22 |
+| Logical source identity and distributed outbox acceptance | 15 |
+| Valkey adapter and projection | 15 |
+| Subscription epochs and acquisition barrier | 20 |
+| Two-node integration and initial fault testing | 20 |
+| Total | 100 |
+
+** Production-qualified shared authority: about 170 cumulative (140-215)
+
+| Further work package | Approximate revisions |
+|----------------------+-----------------------|
+| Reconnect, reconciliation and overload | 20 |
+| Distributed admission and writer qualification | 20 |
+| Physical/browser/load qualification | 18 |
+| gessokit/deployment packaging | 12 |
+| Additional total | 70 |
+
+This is the preferred multi-node target. Re-estimate after single-node
+completion and an actual provider audit. The largest uncertainties are
+remote writer authority, frontier qualification, subscription races,
+and native testing, rather than ordinary Pub/Sub integration.
+
+** Advanced multi-authority architecture: about 300 cumulative (250-400)
+
+| Optional further work package | Approximate revisions |
+|-------------------------------+-----------------------|
+| Multiple authorities and vector progression | 30 |
+| Cross-authority workflows and coordination | 35 |
+| Hierarchical/overlapping/high-cardinality routing | 20 |
+| Hybrid fanout and read models | 20 |
+| Advanced deployment/scalability qualification | 25 |
+| Additional total | 130 |
+
+This last estimate preceded the stronger discussion of atomic
+cross-authority operations. In particular the 35-slot coordination
+allowance does not establish the feasibility or effort of a complete
+distributed atomic transaction provider with locking, recovery and
+proof. If XTDB lacks requisite primitives, a new mechanism or provider
+could substantially increase the cost. Re-estimate that work from
+actual contracts; do not imply sharding is promised at 300 revisions.
+A Rust edge, automated resharding and full universal proofs are not
+included. Most of this tranche can be deferred indefinitely.
+
+* Next questions, not implementation authorization
+
+When single-node work is complete, audit the actual source at the
+verified checkpoint:
+
+- gesso.live.progression: opaque basis schemas, authority identity,
+  comparison, incomparable requirements and existing proof contracts.
+- gesso.live.invalidation: pure expansion, dependencies and progression
+  preservation without subscriber knowledge.
+- gesso.live.source: matching, local indexing, acquisition generations,
+  limits, dispatch, coalescing and refresh/fallback boundaries.
+- gesso.live.outbox.*: expected-source identity, synchronous receipts,
+  durable intent, worker recovery and fenced host authority.
+- gesso.live.consistency.xtdb and provider/admission boundaries:
+  exact pinned behavior, remote operations, qualified frontiers,
+  read-only acquisition, physical writer correspondence and external
+  access restrictions.
+- gessokit: actual analog, topology wiring, template generation and
+  existing deployment layout.
+- Current qualification ledger and canonical plan: identify changes
+  that require explicit normative review before implementation.
+
+Retain the key decision: a single transactional authority may suffice
+for the entire lifetime of a Gesso application. Multi-node Gesso should
+make it easy to grow that topology without introducing sharding.
+If sharding is eventually chosen, the deployment must implement the
+declared operation semantics through co-location or qualified
+coordination; it must never make the business rules less true.
