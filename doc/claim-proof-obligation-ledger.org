@@ -24702,3 +24702,34 @@ full-suite qualification claimed. This checks selected surfaces, not
 arbitrary Hiccup or exhaustive rendering. All 22 O packets, 10 Q
 packets, eight source duties, five writer premises and 39 general CLM-R2
 conditions remain open. Next bind Claim deployment to its retained root.
+
+* v3355 — bind Claim startup to its retained root
+
+Exercise the original Claim boot entry point on a dedicated persistent
+store. Join the actual installed admission and writer token to the
+checked initializer, exact manifest and seed submissions, returned
+transaction identities, committed ledger entries, physical marker and
+retained manifest envelope. Serve the authorized page on the first
+owner, then retire its worker, request admission and policy token.
+Change a concrete seed field outside the abstract projection: the
+original initializer checker accepts the same abstract state but
+produces a different initialization fingerprint. The inconsistent
+successor acquires a real node and builds its selected policy, then
+refuses with initialization-evidence-mismatch and drained rollback,
+without an adapter submission or retained policy token. Reopen with the
+original deployment inputs under a distinct node and token; compare the
+entire selected root, eight protected-table snapshots and transaction
+ledger with the first installation, observe no new submissions and
+serve the authorized page. No command executor invocation occurs.
+
+Java 25.0.2: initial focused run passed one test, 54 assertions; final
+retained-root and publication-manifest regressions passed four tests,
+93 assertions, zero failures or errors, exit 0. No production code
+changed. The test owns its fixture seed, trusted authorization and
+policy-build observer, uses a recorded diagnostic artifact, and captures
+adapter calls, not all possible physical writers. This establishes
+selected acquisition and orderly reopening evidence, not external
+custody, general migration, browser execution, native isolation or
+production release. All 22 O packets, 10 Q packets, eight source duties,
+five writer premises and 39 general CLM-R2 conditions remain open.
+Next account for Claim's protected writers and their enforcing owners.
