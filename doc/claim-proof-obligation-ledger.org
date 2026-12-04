@@ -24299,3 +24299,37 @@ native dispatch, Chromium or full-suite qualification is claimed. All
 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next connect the scoped
 candidate admission decision to the owner of installation authority.
+
+* v3343 — own the scoped candidate admission decision
+
+Add an issuer-owned, nominal, single-use candidate admission at the
+Operational release-to-private-installation boundary. Reconstruct the
+current precheck and retain its original candidate blockers. Missing or
+unexpected duties, evidence subject mismatch and candidate blockers
+other than independent Operational qualification refuse admission.
+Only the issuer's own qualification mechanism may cover the exact
+assessment and full duty set. The production mechanism intentionally
+returns no qualification while independent evidence remains unavailable;
+there is no public caller-provided verifier or fixture issuance entry.
+The registered scope, assessment, current check, qualification check and
+original deployment options stay together. Reject an unissued or wrong
+scope handle; consume once, recheck the candidate and qualification,
+then delegate acquisition to the existing private Claim owner.
+
+Java 25.0.2: production refusal regression, one test, 11 assertions;
+fixture-scoped issuer regression, one test, 10 assertions; zero failures
+or errors, both exits 0. Complete synthetic reference submissions still
+refuse before host acquisition. The separate fixture uses trusted
+synthetic qualification and an assessment tied to a prepared artifact;
+it refuses production consumption, changed assessment, lost qualification
+and reuse. The fixture-only eligible path acquires and retires an actual
+Biff/XTDB private owner with HTTP handler status 503, zero worker cycles
+and a matched private installation. This is not production qualification
+or a browser build. Earlier combined invocation timed out, not a pass.
+Existing trusted diagnostic startup remains separate. Exact installed
+candidate correspondence and activation enforcement remain subsequent
+work; the recheck is discrete and assumes trusted in-process code. No
+native basket, Chromium, full suite or obligation closure claimed. All
+22 O packets, 10 Q packets, eight source duties, five writer premises and
+39 general CLM-R2 conditions remain open. Next bind the deployment's
+principal issuer at installation.

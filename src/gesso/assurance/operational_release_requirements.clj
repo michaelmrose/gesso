@@ -90,6 +90,7 @@
                                 :comparison (:source-inventory-evidence candidate)
                                 :qualification :not-performed}
      :selected-candidate-status (:status candidate)
+     :candidate-blockers (:blockers candidate)
      :missing missing :unexpected unexpected :unverified unverified
      :blockers (cond-> {:qualification :independent-evidence-not-verified}
                  (seq missing) (assoc :missing-original-duties missing)
