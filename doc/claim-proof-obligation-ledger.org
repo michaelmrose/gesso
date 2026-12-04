@@ -23975,3 +23975,28 @@ contention result. No original packet or source duty is discharged; 22 O
 and 10 Q packets, eight source duties, five writer premises and 39 general
 CLM-R2 conditions remain open. Next exercise the actual repaired actions
 from both sessions on an eligible Chromium host.
+
+* v3332 — correlate the two real Claim exchanges
+
+Keep the strict observer's original two helper clicks and server-side
+construction barrier. Capture each helper's actual POST independently
+of its response. Read the managed action within the live target just
+before clicking, compare its route, swap, target and session CSRF, then
+join its operation, arguments and observed basis to the decoded POST and
+its nominal command and execution identities to the returned settlement.
+Require one confirmed Claim, one guarded refusal, distinct command and
+execution identities, and exactly one POST and response per helper.
+Observe the reader's absent action, zero Claim traffic and convergence
+alongside both helpers. A click failure now identifies the helper.
+
+Exercise the shared exchange comparator on the real HTTP/XTDB valid
+contention and replay paths, including wrong-command, wrong-execution and
+wrong-argument negative controls. Java 25.0.2: one selected test, 475
+passing assertions, zero failures or errors, exit 0. The strict Chromium
+preflight on the same source exited 1 with :managed-navigation-block;
+no browser click, DOM convergence or browser POST is claimed from this
+run. The strengthened observer remains to be executed on an eligible
+host. No native basket, fresh browser build, other recovery modes or full
+suite was run. The 22 O packets, 10 Q packets, eight original source
+duties, five writer premises and 39 general CLM-R2 conditions remain
+open. Proceed with independent work while preserving the browser blocker.

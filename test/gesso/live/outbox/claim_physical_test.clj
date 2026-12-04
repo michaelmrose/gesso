@@ -420,16 +420,24 @@
                               (let [response (.send client (-> builder (.timeout (Duration/ofSeconds 35))
                                                                (.POST (HttpRequest$BodyPublishers/ofString body)) .build)
                                                     (HttpResponse$BodyHandlers/ofString))]
-                                {:status (.statusCode response) :body (.body response)}))
+                                {:status (.statusCode response) :body (.body response) :posted-body body}))
                             ((:biff.ring/handler started) {:uri "/operations/request/claim" :request-method :post
                                                           :headers headers :body body}))))
              invoke (fn [session id execution]
                       (try
                         (let [response (request! (headers-for session) id execution (= :valid recovery-mode))]
-                          {:status (:status response)
-                           :settlement (when (= 200 (:status response))
-                                         (let [marker (xml/parse (ByteArrayInputStream. (.getBytes ^String (:body response) StandardCharsets/UTF_8)))]
-                                           (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))))})
+                          (let [settlement (when (= 200 (:status response))
+                                             (let [marker (xml/parse (ByteArrayInputStream. (.getBytes ^String (:body response) StandardCharsets/UTF_8)))]
+                                               (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))))]
+                            (when (and (= :valid recovery-mode) settlement)
+                              (let [sent (browser/decode-claim-post (:posted-body response))
+                                    action (command execution)]
+                                (is (= (identity/command-id id) (:command-id sent)))
+                                (is (browser/matching-exchange? action sent settlement))
+                                (is (not (browser/matching-exchange? action sent (assoc settlement :command-id (identity/command-id "unrelated")))))
+                                (is (not (browser/matching-exchange? action sent (assoc settlement :execution-id (identity/execution-id "unrelated")))))
+                                (is (not (browser/matching-exchange? (assoc action :arguments {:request-id "other"}) sent settlement)))))
+                            {:status (:status response) :settlement settlement}))
                         (catch Exception e {:failure (ex-data e)})))]
          (try
            (is (= :observed-interval-checked (get-in (host/history-status started) [:report :status])))

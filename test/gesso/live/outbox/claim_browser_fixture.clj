@@ -14,9 +14,11 @@
             [gesso.live.core :as live]
             [gesso.live.ui :as ui]
             [gesso.live.optimistic.protocol :as protocol]
+            [gesso.live.outbox.http-operation :as transport]
+            [ring.util.codec :as codec]
             [gesso.choreo.identity :as identity]
             [gesso.live.browser.chromium :as chromium])
-  (:import [com.microsoft.playwright BrowserContext Page Response]
+  (:import [com.microsoft.playwright BrowserContext Page Request Response]
            [com.microsoft.playwright.options Cookie SameSiteAttribute]
            [java.util.function BooleanSupplier Consumer]
            [java.io ByteArrayInputStream]
@@ -128,53 +130,100 @@
   (is (true? (chromium/evaluate page "() => window.claimRoot === document.querySelector('[data-gesso-live-fragment]') && window.claimTarget !== document.getElementById('request-list-l1')")))
   (is (true? (chromium/assert-clean! context))))
 
-(defn- capture-claim! [{:keys [page]}]
-  (let [responses (atom [])]
-    (.onResponse ^Page page
-                 (reify Consumer
-                   (accept [_ response]
-                     (when (and (str/ends-with? (.url ^Response response) "/operations/request/claim")
-                                (= "POST" (.method (.request ^Response response))))
-                       (swap! responses conj response)))))
-    responses))
+(defn decode-claim-post [body]
+  (protocol/wire->command
+   (edn/read-string (get (codec/form-decode body) transport/command-parameter))))
 
-(defn- response-result [^Response response]
-  (let [marker (xml/parse (ByteArrayInputStream. (.getBytes (.text response) StandardCharsets/UTF_8)))]
-    {:status (.status response)
-     :settlement (protocol/wire->settlement
-                  (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))}))
+(defn matching-exchange? [action command settlement]
+  (and (identity/command-id? (:command-id command))
+       (identity/execution-id? (:execution-id command))
+       (= :request/claim (:operation action))
+       (= {:request-id "r1"} (:arguments action))
+       (some? (:observed-basis action))
+       (= (select-keys action [:operation :arguments :observed-basis])
+          (select-keys command [:operation :arguments :observed-basis]))
+       (= (select-keys command [:command-id :execution-id])
+          (select-keys settlement [:command-id :execution-id]))))
+
+(defn- capture-claim! [{:keys [page]} base]
+  (let [posts (atom []) responses (atom [])
+        claim? (fn [^Request request]
+                 (and (= (str base "/operations/request/claim") (.url request))
+                      (= "POST" (.method request))))]
+    (.onRequest ^Page page (reify Consumer
+                            (accept [_ request]
+                              (when (claim? request) (swap! posts conj request)))))
+    (.onResponse ^Page page (reify Consumer
+                             (accept [_ response]
+                               (when (claim? (.request ^Response response))
+                                 (swap! responses conj response)))))
+    {:posts posts :responses responses}))
+
+(defn- click-helper! [{:keys [page]} who csrf]
+  (try
+    (chromium/wait-for-js! page "() => document.querySelectorAll('#request-list-l1 #claim-request').length === 1")
+    (let [button (.locator ^Page page "#request-list-l1 #claim-request")
+          action (edn/read-string (.getAttribute button "data-gesso-live-optimistic"))]
+      (is (= "/operations/request/claim" (.getAttribute button "hx-post")) who)
+      (is (= "none" (.getAttribute button "hx-swap")) who)
+      (is (= {"x-gesso-proving-csrf" csrf}
+             (json/read-str (.getAttribute button "hx-headers"))) who)
+      (is (= "request-list-l1" (:target-id action)) who)
+      (.click button)
+      action)
+    (catch Exception cause
+      (throw (ex-info "Helper Claim control could not be exercised."
+                      {:helper who :stage :claim-click} cause)))))
+
+(defn- response-result [^Response response action csrf]
+  (let [request (.request response)
+        command (decode-claim-post (.postData request))
+        marker (xml/parse (ByteArrayInputStream. (.getBytes (.text response) StandardCharsets/UTF_8)))
+        settlement (protocol/wire->settlement
+                    (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))]
+    (is (= csrf (.headerValue request "x-gesso-proving-csrf")))
+    (is (matching-exchange? action command settlement))
+    {:status (.status response) :command command :settlement settlement}))
 
 (defn compete!
   "Click two genuine managed actions on the Playwright owner thread. The server
    fixture's construction barrier forces contention. No test-built command,
    programmatic form submission or synthetic settlement is used."
-  [{:keys [harness]} base credentials subscribed-count?]
-  (let [opened (atom [])]
+  [{:keys [harness page] :as reader} base credentials subscribed-count?]
+  (let [opened (atom [])
+        reader-capture (capture-claim! reader base)]
     (try
+      (is (zero? (.count (.locator ^Page page "#claim-request"))) "reader before race")
       (doseq [[who n] [["a" 4] ["b" 5]]]
         (swap! opened conj (open-context! harness base (get credentials who)
                                           #(subscribed-count? n))))
       (let [[a b] @opened
-            responses (mapv capture-claim! [a b])]
-        (doseq [{:keys [page]} [a b]]
-          (.click (.locator ^Page page "#claim-request")))
+            captures (mapv #(capture-claim! % base) [a b])
+            tokens (mapv #(get-in credentials [% :csrf-token]) ["a" "b"])
+            actions (mapv click-helper! [a b] ["a" "b"] tokens)]
         (.waitForCondition ^Page (:page a)
                            (reify BooleanSupplier
-                             (getAsBoolean [_] (every? seq (map deref responses)))))
-        (let [results (mapv #(response-result (first @%)) responses)
+                             (getAsBoolean [_] (every? #(seq @(:responses %)) captures))))
+        (let [results (mapv (fn [capture action csrf]
+                              (response-result (first @(:responses capture)) action csrf))
+                            captures actions tokens)
               settlements (mapv :settlement results)
               helper (some #(when (= :confirmed (:resolution %))
                               (get-in % [:authoritative :projection :helper])) settlements)]
           (is (= [200 200] (mapv :status results)))
-          (is (= #{:confirmed :rejected} (set (map :resolution settlements))))
-          (is (= 2 (count (set (map :command-id settlements)))))
-          (is (= 2 (count (set (map :execution-id settlements)))))
+          (is (= #{[:confirmed :request/claimed] [:rejected :request/not-claimable]}
+                 (set (map (juxt :resolution :outcome) settlements))))
+          (is (= 2 (count (set (map (comp :command-id :command) results)))))
+          (is (= 2 (count (set (map (comp :execution-id :command) results)))))
           (when-not helper (throw (ex-info "No confirmed browser Claim" {})))
-          (doseq [{:keys [page] :as context} [a b]]
+          (doseq [{:keys [page] :as context} [a b reader]]
             (verify! context helper)
             (chromium/wait-for-js! page "() => !document.getElementById('claim-request')")
             (chromium/wait-for-js! page "() => window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length === 0"))
-          (is (= [1 1] (mapv #(count @%) responses)))
+          (doseq [[capture result] (map vector captures results)]
+            (is (= [1 1] (mapv #(count @(get capture %)) [:posts :responses])))
+            (is (= (:command result) (decode-claim-post (.postData ^Request (first @(:posts capture)))))))
+          (is (= [0 0] (mapv #(count @(get reader-capture %)) [:posts :responses])))
           results))
       (finally (doseq [{:keys [context]} (reverse @opened)] (chromium/close-context! context))))))
 
