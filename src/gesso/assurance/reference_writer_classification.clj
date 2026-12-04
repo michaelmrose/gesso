@@ -31,7 +31,7 @@
    ;; a policy branch; the selected qualification callback remains trusted.
    ;; v3379 reserves local provider paths through failed owner cleanup.
    ;; This is same-registry exclusion, not external writer exclusion.
-   "gesso/live/outbox/host.clj" "8ade9b0827a34d9fbcfee12ec6ce88ff3ffbec22ca7f33db673be57f1c7fa28d"
+   "gesso/live/outbox/host.clj" "2d52e43b4a37db71367f1531c20009188fd5128198072a662c7416545d2e6c8f"
    "gesso/live/outbox/local_store_owner.clj" "fb2b60af3fb1fabe79e763a86bb0963f5470fffd939b5c7311d3b1311cb95515"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
    "gesso/live/outbox/lifecycle.clj" "7986506b9b8a9dd8749c4437c796982028c9b7ff34569a61def4e7cd67fe1542"

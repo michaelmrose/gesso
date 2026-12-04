@@ -976,6 +976,10 @@
                             (when-let [qualify! (:private-activation-check! config)]
                               (when-not (true? (qualify! owner))
                                 (reject! :private-activation-qualification-refused {})))
+                            ;; Qualification is a trusted callback, not an immutable
+                            ;; observation. Recheck the selected live premises after
+                            ;; it returns and before opening either admission fence.
+                            (check-current! owner)
                             ;; Once admission preparation begins, failure is
                             ;; terminal for this generation. Use the same
                             ;; owner-local drain as a failed ordinary startup.

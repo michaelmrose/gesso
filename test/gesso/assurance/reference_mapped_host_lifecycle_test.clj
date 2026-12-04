@@ -591,8 +591,45 @@
                 (swap! lifecycle-observed merge report)))
             ;; Final disposable generation: deliberately misuse owner-only
             ;; capabilities. Do not contaminate the positive restart checks.
-            (let [started (host/start! assembly handler config)]
+            (let [original (System/getProperty "java.class.path")
+                  extra (Files/createTempFile "writer-code-activation-" ".jar" (make-array FileAttribute 0))
+                  change? (atom true)
+                  checks (atom 0)
+                  started (host/install-private!
+                           assembly handler
+                           (assoc config
+                                  :pre-traffic-check! (fn [system]
+                                                        (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))
+                                                        true)
+                                  :private-activation-check!
+                                  (fn [_]
+                                    (swap! checks inc)
+                                    (when @change?
+                                      (System/setProperty "java.class.path" (str original java.io.File/pathSeparator extra)))
+                                    true)))]
               (try
+                (let [node (:xtdb/connectable started)
+                      worker (get started managed/handle-key)
+                      handler (:biff.ring/handler started)
+                      before (coverage/observe-local-processed-retained-replay-inputs! node)]
+                  (is (= 503 (:status (handler {:uri "/"}))))
+                  (is (= :writer-code-boundary-changed
+                         (reason #(host/activate-private-for-probe! started (constantly true)))))
+                  (is (= 1 @checks))
+                  (is (false? (host/private-owner-active? started)))
+                  (is (= 503 (:status (handler {:uri "/"}))))
+                  (is (= :waiting-for-activation (:status (lifecycle/status worker))))
+                  (is (zero? (:cycles (lifecycle/status worker))))
+                  (is (= before (coverage/observe-local-processed-retained-replay-inputs! node)))
+                  (is (= :writer-code-boundary-changed
+                         (reason #(host/adopt-writer-isolation! started source declarations))))
+                  (System/setProperty "java.class.path" original)
+                  (reset! change? false)
+                  (is (true? (host/activate-private-for-probe! started (constantly true))))
+                  (is (= 2 @checks))
+                  (is (host/private-owner-active? started))
+                  (is (= 200 (:status (handler {:uri "/"}))))
+                  (is (= before (coverage/observe-local-processed-retained-replay-inputs! node))))
                 (let [node (:xtdb/connectable started)
                       {:keys [adapter]} (inspect! started)
                       checked (induction/check-mapped-initialization! admission seed)
@@ -636,7 +673,10 @@
                     (is (= :not-established (get-in classification [:ingress-account :closure])))
                     (swap! lifecycle-observed assoc :bypass-history (:status observed)
                            :unclassified-count (count (filter #(= :unclassified (:classification %)) (:steps observed))))))
-                (finally (host/stop! started)))))))
+                (finally
+                  (System/setProperty "java.class.path" original)
+                  (Files/deleteIfExists extra)
+                  (host/stop! started)))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))
     (job-observation/emit! :operational-job/writer-isolation-lifecycle {:lifecycle @lifecycle-observed})))
 

@@ -25425,3 +25425,33 @@ native restoration and continuous writer custody remain unqualified.
 All 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next check deployment change
 invalidates its premise.
+
+* v3380 — recheck selected live premises after private qualification
+
+The installation-selected private qualification callback ran after the
+last writer-code and local-custody check. A true result could therefore
+open request and worker admission after changing a selected input. Reuse
+the original owner-local check after qualification and before admission
+preparation, under the existing retirement lock. Preserve both earlier
+checks and the original reviewed source boundary; no new authority or
+premise is introduced.
+
+In the actual retained mapped host, change the JVM-declared classpath
+inside the captured qualifier, return true, require typed refusal, closed
+Ring admission, zero worker cycles, unchanged retained history and refused
+configured writer adoption. Restore the original classpath and repeat the
+same private activation successfully before the existing disposable bypass
+controls. Java 25.0.2, development test lane: mapped-host lifecycle, writer
+classification and host activation failure, seven tests, 1114 assertions,
+zero failures/errors, exit 0. Initial run refused private installation
+because the test fixture omitted the required pre-traffic check; final run
+includes the original mandatory check.
+
+This is a selected declared-classpath change, not loaded-code attestation
+or proof of continuous custody. The same final check covers configured
+local custody but this new regression does not mutate physical custody.
+No production release issuer or premise discharge established. All 22 O
+packets, 10 Q packets, eight source duties, five writer premises and 39
+general CLM-R2 conditions remain open. Next submit the five dispositions
+to the real issuer, preserving the distinction between conditional trust
+and actual qualification.
