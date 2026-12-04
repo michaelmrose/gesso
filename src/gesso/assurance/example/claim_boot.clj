@@ -381,9 +381,14 @@
                            :client-continuity view/reader-continuity
                            :acquisition-policy acquisition-policy})]
               (let [recovery-csrf (:csrf observed)
-                    body (page-node panel node recovery-csrf)]
-                (assoc-in (http/html-response (require-page-surface! (get-in prepared [:original :requirements]) body observed acquisition-policy))
-                          [:headers "cache-control"] "no-store")))
+                    body (page-node panel node recovery-csrf)
+                    response (http/html-response (require-page-surface! (get-in prepared [:original :requirements]) body observed acquisition-policy))]
+                ;; Rendering does not extend the original read permission.
+                ;; Recheck the deployment's current reader gate at handoff,
+                ;; without resampling the presentation role or credential.
+                (if (true? (may-read? ctx))
+                  (assoc-in response [:headers "cache-control"] "no-store")
+                  {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})))
             {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})
           :else {:status 404 :headers {"content-type" "text/plain"} :body "Not found"})))))
 

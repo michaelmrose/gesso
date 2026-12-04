@@ -161,6 +161,55 @@
       (is (= history (coverage/observe-local-processed-retained-replay-inputs! node))))
     {:history history :ops (:tx-ops mapped)}))
 
+(defn- check-outstanding-read! [client request get! system sessions reader page fragment stream]
+  (let [node (:xtdb/connectable system)
+        source (:source (:gesso.live/system system))
+        original frontier/q-with-basis!
+        before (rows node)
+        submitted (frontier/query-options! node)
+        history (coverage/observe-local-processed-retained-replay-inputs! node)]
+    (doseq [[path uri body] [[page "/claim-observer" "Denied"]
+                             [fragment "/fragments/request-list" "Fragment request not admitted."]]]
+      (swap! sessions assoc "session-c" reader)
+      (let [stream-response (.send client (.build (request stream "session-c"))
+                                   (HttpResponse$BodyHandlers/ofInputStream))]
+        (with-open [input (.body stream-response)]
+          (is (= 200 (.statusCode stream-response)))
+          (is (= 1 (:subscription-count (#'recovery/reader-interest source))))
+          (let [read-completed (promise) release (promise) reads (atom [])]
+            (with-redefs [frontier/q-with-basis!
+                          (fn [ctx query]
+                            (let [result (original ctx query)]
+                              (when (and (= uri (:uri ctx))
+                                         (= "session-c" (get-in ctx [:headers "x-fixture-session"])))
+                                (swap! reads conj result)
+                                (deliver read-completed result)
+                                (when-not (= true (deref release 10000 ::timeout))
+                                  (throw (ex-info "Read release timed out." {}))))
+                              result))]
+              (let [pending (future (get! path "session-c"))]
+                (try
+                  (let [observed (deref read-completed 10000 ::timeout)]
+                    (is (= [{:status :claimed :helper "helper-1"}] (:rows observed)))
+                    (is (some? (:basis observed)))
+                    (is (not (realized? pending)))
+                    (swap! sessions dissoc "session-c")
+                    (deliver release true)
+                    (let [response (deref pending 15000 ::timeout)]
+                      (is (= 403 (.statusCode response)))
+                      (is (= body (.body response)))
+                      (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") nil))))
+                    (is (= {:subscription-count 0 :active-consumer-count 0 :indexed-scope-count 0}
+                           (#'recovery/await-reader-retirement! source)))
+                    (doseq [route [page fragment stream]]
+                      (is (= 403 (.statusCode (get! route "session-c")))))
+                    (is (= 1 (count @reads))))
+                  (finally (deliver release true) (future-cancel pending))))))))
+      (is (= 200 (.statusCode (get! path "session-b")))))
+    (is (= before (rows node)))
+    (is (= submitted (frontier/query-options! node)))
+    (is (= history (coverage/observe-local-processed-retained-replay-inputs! node)))))
+
 (defn- exercise! [options invocations submission-mode]
   (let [helper (identity/principal "helper-1")
         reader (identity/principal "reader")
@@ -315,6 +364,7 @@
                 (is (= 200 (.statusCode (get! fragment "session-a")))))
               (is (= 1 (count @reads)))
               (check-reread! derived cmd (first @reads)))
+            (check-outstanding-read! client request get! system sessions reader page fragment stream)
             (let [before (rows node)]
               (swap! sessions dissoc "session-a")
               (is (= 403 (.statusCode (post! "session-a" false cmd))))

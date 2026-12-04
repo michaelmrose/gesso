@@ -24970,3 +24970,37 @@ not general authentication or writer-exclusion proof. Native and full
 suite remain unrun. All 22 O packets, 10 Q packets, eight source duties,
 five writer premises and 39 general CLM-R2 conditions remain open. Next
 observe revocation while a private read is outstanding.
+
+* v3363 — recheck access before private page handoff
+
+The canonical fragment transport already reauthorizes its resolved scope
+at a newly selected frontier after serialization. The Claim full-page
+shell instead relied on its entry reader gate. Recheck that deployment
+callback after the original page validation and serialization; return
+only the generic no-store 403 on refusal. Preserve the single sampled
+presentation role and recovery credential. This uses the original request
+context and trusted reader callback, not a new general authority oracle.
+
+Extend the installed principal regression with a live reader stream and
+an outstanding actual XTDB query, for both full page and fragment. Hold
+the returned observation at the query boundary, revoke the session on
+the test runner, then release the response path. Require the actual
+no-store 403 and generic body, zero remaining subscription, consumer
+and indexed-scope counts before closing the client's stream, and later
+page, fragment and stream refusal without a second selected query.
+An independent reader remains authorized. The selected durable rows,
+submitted frontier and retained replay history remain unchanged.
+
+Java 25.0.2: installed principal and page-surface namespaces passed four
+tests, 372 assertions; the adjacent physical revoked-refresh regression
+passed one test, 167 assertions. Both exits 0, no failures or errors.
+The latter observes a test-driven portable adapter refusing the HTTP
+response and retaining the queued requirement, not installed DOM adoption.
+The revocation schedule and session map are trusted fixture inputs; the
+query wrapper delegates the actual provider operation. Handoff is not
+atomic with subsequent transmission or adoption; arbitrary authorization
+callback correctness and role changes that retain read access are not
+established here. No browser rerun after the prior navigation block, no
+fresh build, native or full-suite qualification. All 22 O packets, 10 Q
+packets, eight source duties, five writer premises and 39 general CLM-R2
+conditions remain open. Next exercise advisory and explicit Refresh.
