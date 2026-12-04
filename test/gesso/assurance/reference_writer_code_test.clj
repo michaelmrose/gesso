@@ -2,7 +2,10 @@
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
-            [gesso.assurance.reference-writer-code :as code])
+            [gesso.assurance.reference-writer-code :as code]
+            [gesso.live.consistency.xtdb :as adapter]
+            [com.biffweb.xtdb :as biff]
+            [xtdb.api :as raw])
   (:import [java.io File]
            [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]
@@ -107,6 +110,33 @@
             (spit dependency "after!")
             (is (= :writer-code-boundary-changed
                    (reason #(code/require-current! before)))))))
+      (finally
+        (System/setProperty "java.class.path" original)
+        (doseq [f (reverse (file-seq root))] (io/delete-file f true))))))
+
+(deftest all-reviewed-adapter-roots-are-bound
+  (let [original (System/getProperty "java.class.path")
+        root (.toFile (Files/createTempDirectory "writer-code-roots-" (make-array FileAttribute 0)))
+        dependency (io/file root "dependency.jar")
+        adapter-roots [#'adapter/execute-tx! #'adapter/submit-tx!
+                       #'adapter/execute-tx-from! #'adapter/submit-tx-from!
+                       #'adapter/execute-tx-task #'adapter/submit-tx-task]
+        roots (into adapter-roots [#'raw/execute-tx #'raw/submit-tx
+                                   #'biff/execute-tx #'biff/submit-tx])]
+    (try
+      (spit dependency "unchanged dependency")
+      (System/setProperty "java.class.path" (str dependency))
+      (let [observed (code/observe!)
+            legacy (assoc observed :profile :selected-in-process-writer-code-v1
+                                   :selected-var-roots (vec (sort (map str (concat (take 2 adapter-roots) (drop 6 roots))))))]
+        (is (= :selected-in-process-writer-code-v2 (:profile observed)))
+        (is (= (vec (sort (map str roots))) (:selected-var-roots observed)))
+        (is (= :writer-code-boundary-changed (reason #(code/require-current! legacy))))
+        (doseq [v roots]
+          (with-redefs-fn {v (fn [& _] (throw (AssertionError. "Observer invoked substituted writer")))}
+            #(do (is (= :writer-code-root-replaced (reason code/observe!)) (str v))
+                 (is (= :writer-code-root-replaced (reason (fn [] (code/require-current! observed)))) (str v))))
+          (is (= observed (code/require-current! observed)) (str v))))
       (finally
         (System/setProperty "java.class.path" original)
         (doseq [f (reverse (file-seq root))] (io/delete-file f true))))))

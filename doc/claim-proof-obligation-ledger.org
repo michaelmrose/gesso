@@ -25224,3 +25224,35 @@ substituted in this fixture. No continuous custody, authenticated lineage,
 physical lifetime success or full-suite qualification claimed. All 22 O
 packets, 10 Q packets, eight source duties, five writer premises and 39
 CLM-R2 conditions remain open. Next review in-process writer exclusion.
+
+* v3372 — bind all reviewed adapter submission entry points
+
+The reviewed ingress inventory already names six adapter entry points,
+but the shared in-process code observer checked only the two final
+adapter calls alongside the raw and Biff provider calls. A replacement
+of either context wrapper or either Missionary task constructor could
+therefore leave its point observation unchanged. Capture and check all
+six adapter roots, preserving the four raw and Biff roots. Version the
+observation and refuse an older six-root report. Both selected Reservation
+and mapped-host owner rechecks consume the shared observer. The original
+explicit callback, raw-connectable, lifecycle and dependency trust duties
+remain open; root identity is not a sandbox or proof of executing code.
+
+The adjacent reviewed-source gate exposed a stale command-attribution
+pin from v3344. Reviewed the actual HTTP operation change: a disappeared
+principal is refused before authoritative entry, while post-entry errors
+retain their original propagation. Requalify that source without changing
+the attribution proposition or its open premises.
+
+Java 25.0.2: thirteen focused tests, 527 assertions, zero failures or
+errors, exit 0. Actual Var replacements at all ten selected roots,
+legacy observation refusal, reviewed-source inventories, conditional
+command attribution and the post-entry principal error control. A separate
+real XTDB selected-policy manifest test passed one test, 42 assertions,
+zero failures or errors, exit 0; all six adapter replacements were refused
+by the selected owner observer, restored roots requalified and guarded
+manifest establishment succeeded. The broader HTTP namespace run reached
+XTDB startup without a terminal result. No continuous mediation, callback
+body exclusion, native or full-suite qualification claimed. All 22 O
+packets, 10 Q packets, eight source duties, five writer premises and 39
+CLM-R2 conditions remain open. Next qualify external writer exclusion.

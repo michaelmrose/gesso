@@ -193,7 +193,7 @@
             selected #(physical/require-selected-policy-code! node "selected-slot" token)
             observed (selected)
             cp (System/getProperty "java.class.path")]
-        (is (= :selected-in-process-writer-code-v1 (:profile observed)))
+        (is (= :selected-in-process-writer-code-v2 (:profile observed)))
         (is (= :not-established (:writer-exclusion observed) (:loaded-code-attestation observed)))
         (is (= :reservation-writer-code-not-selected
                (refusal #(physical/require-selected-policy-code! node "other" token))))
@@ -205,8 +205,11 @@
           (finally (System/setProperty "java.class.path" cp)))
         (with-redefs [writer-code/observe! (constantly observed)]
           (is (= :reservation-writer-code-observer-replaced (refusal selected))))
-        (with-redefs [xtdb/execute-tx! (fn [& _] (throw (ex-info "unexpected" {})))]
-          (is (= :writer-code-root-replaced (refusal selected))))
+        (doseq [v [#'xtdb/execute-tx! #'xtdb/submit-tx!
+                   #'xtdb/execute-tx-from! #'xtdb/submit-tx-from!
+                   #'xtdb/execute-tx-task #'xtdb/submit-tx-task]]
+          (with-redefs-fn {v (fn [& _] (throw (AssertionError. "Observer invoked substituted writer")))}
+            #(is (= :writer-code-root-replaced (refusal selected)) (str v))))
         (is (= observed (selected))))
       (is (= :unsupported-reservation-host-infrastructure
              (refusal #(physical/selected-submission-policy! node "selected-slot"

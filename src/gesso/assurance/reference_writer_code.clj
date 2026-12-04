@@ -17,7 +17,13 @@
 (def ^:private roots
   {#'raw/execute-tx raw/execute-tx #'raw/submit-tx raw/submit-tx
    #'biff/execute-tx biff/execute-tx #'biff/submit-tx biff/submit-tx
-   #'adapter/execute-tx! adapter/execute-tx! #'adapter/submit-tx! adapter/submit-tx!})
+   #'adapter/execute-tx! adapter/execute-tx! #'adapter/submit-tx! adapter/submit-tx!
+   ;; Context and task entry points are separately replaceable Var roots.
+   ;; Checking only the final adapter calls misses replacement at these seams.
+   #'adapter/execute-tx-from! adapter/execute-tx-from!
+   #'adapter/submit-tx-from! adapter/submit-tx-from!
+   #'adapter/execute-tx-task adapter/execute-tx-task
+   #'adapter/submit-tx-task adapter/submit-tx-task})
 
 (defn- reject! [reason]
   (throw (ex-info "Unqualified in-process writer code boundary" {:reason reason})))
@@ -85,7 +91,7 @@
     (check-roots!)
     (when-not (= classpath (System/getProperty "java.class.path"))
       (reject! :writer-classpath-changed))
-    {:profile :selected-in-process-writer-code-v1
+    {:profile :selected-in-process-writer-code-v2
      :classpath-sha256 (fingerprint observed)
      :classpath-entry-count (count observed)
      :selected-var-roots (vec (sort (map str (keys roots))))

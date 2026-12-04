@@ -342,7 +342,7 @@
                          (get-in error [:report :required-premise-ids])))
                   (is (= :not-established (get-in error [:report :release-premises :native-confinement])
                          (get-in error [:report :release-premises :lifecycle-isolation])))
-                  (is (= :selected-in-process-writer-code-v1 (get-in error [:report :in-process-code :profile])))
+                  (is (= :selected-in-process-writer-code-v2 (get-in error [:report :in-process-code :profile])))
                   (is (= :not-established (get-in error [:report :in-process-code :writer-exclusion])))
                   (if custody-fixture/*selected?*
                     (do
