@@ -20,7 +20,11 @@
             [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.progression :as progression]
-            [gesso.live.progression.http :as progression-http]))
+            [gesso.live.progression.http :as progression-http]
+            [gesso.live.source :as source]
+            [gesso.live.flow :as flow]
+            [gesso.live.transport.sse :as sse]
+            [manifold.stream :as stream]))
 
 (def ^:private boundaries
   [:chromium-launch [:page-ready "helper-1"] [:page-ready "helper-2"]
@@ -77,6 +81,46 @@
       (is (= :three-subscriptions (:first-missing-observation r)))
       (is (empty? (:completed @events))))))
 
+(deftest second-notice-requires-fresh-scoped-delivery-and-carried-requirement
+  (let [src (source/create)
+        scope {:topic :example/request-list :id "l1"}
+        req (progression/requirement :basis/second-fixture)
+        wire (progression/requirement->wire req)
+        state {:selected "r1" :note "second local note" :focus "claim-local-note"
+               :selection [2 7 "backward"] :scroll 96}
+        accepts? #(#'matrix/second-notice-matches? state %)]
+    (try
+      (let [sub (source/subscribe src scope)
+            unrelated (source/subscribe src (assoc scope :id "l2"))
+            invalidation (assoc scope :change/kind :claim-observation/continuity-probe :progression req)
+            delivery (source/emit! src invalidation)
+            received (deref (stream/take! sub) 2000 ::timeout)
+            notice (sse/live-event-payload (flow/invalidation-event received))
+            facts {:emitted wire :header (progression-http/encode-request-progression req)
+                   :notice notice :probe-counts [0 1] :counts-before [2 2] :counts-after [2 2]
+                   :preserved? true :local-before state :local-after state}]
+        (is (= :emitted (:status delivery)))
+        (is (= 1 (:attempted delivery)))
+        (is (= invalidation received))
+        (is (= ::timeout @(stream/try-take! unrelated ::timeout 25 ::timeout)))
+        (is (accepts? facts))
+        (let [required (operational/required-report)]
+          (is (= :observed (:second-scoped-notice required)))
+          (is (not (jobs/report-matches? required (dissoc required :second-scoped-notice)))))
+        (doseq [bad [(assoc facts :probe-counts [1 1])
+                     (assoc facts :probe-counts [0 2])
+                     (assoc facts :counts-before [1 1])
+                     (assoc facts :counts-after [3 3])
+                     (assoc facts :preserved? false)
+                     (assoc-in facts [:local-after :focus] "foreign")
+                     (assoc-in facts [:notice :invalidation :id] "l2")
+                     (assoc-in facts [:notice :invalidation :change/kind] :updated)
+                     (assoc-in facts [:notice :progression] (progression/requirement->wire (progression/requirement :basis/old)))
+                     (assoc facts :header nil)
+                     (assoc facts :header (progression-http/encode-request-progression (progression/requirement :basis/old)))]]
+          (is (not (accepts? bad)))))
+      (finally (source/close! src)))))
+
 (deftest matrix-collector-requires-correlated-complete-paired-facts
   ;; Only the HTTP race and installed artifact evidence are real here.
   ;; Browser stages, reader facts and Shard receipts are synthetic controls
@@ -108,7 +152,16 @@
                     :trigger "gesso:live-refresh" :captures [{:count 3 :target-matches? true}]
                     :restores [{:count 3 :target-matches? true}]
                     :canonical {:target "request-list-l1" :status "claimed" :helper "helper-1" :claim-control-count 0}})
+            second-req (progression/requirement :basis/second-fixture)
+            second-wire (progression/requirement->wire second-req)
             reader {:continuity {:before-competition first-state :after-advisory first-state
+                                 :second-notice {:emitted second-wire :header (progression-http/encode-request-progression second-req)
+                                                 :notice {:invalidation {:topic :example/request-list :id "l1"
+                                                                         :change/kind :claim-observation/continuity-probe
+                                                                         :progression second-wire}
+                                                          :progression second-wire}
+                                                 :probe-counts [0 1] :counts-before [2 2] :counts-after [2 2]
+                                                 :preserved? true :local-before second-state :local-after second-state}
                                  :swaps [(swap first-state 2) (swap second-state 3)]}
                     :notices [{:invalidation {:topic :example/request-list :id "l1" :progression wire}
                                :progression wire}]
@@ -219,6 +272,7 @@
                    #(assoc-in % [:reader :requests-after] 3)
                    #(assoc-in % [:reader :after :claim-control-count] 1)
                    #(assoc-in % [:reader :replaced-target?] false)
+                   #(update-in % [:reader :continuity] dissoc :second-notice)
                    #(assoc-in % [:reader :continuity :after-advisory :focus] "foreign")
                    #(assoc-in % [:reader :continuity :swaps 0 :after :selection] [0 0 "none"])
                    #(assoc-in % [:reader :continuity :swaps 1 :after :selected] "none")

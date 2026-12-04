@@ -25035,3 +25035,32 @@ general temporal refinement follows. Native and full-suite qualification
 remain open. All 22 O packets, 10 Q packets, eight source duties, five
 writer premises and 39 general CLM-R2 conditions remain open. Next observe
 continuity and a second notice across consecutive swaps.
+
+* v3365 — require a second scoped notice across consecutive swaps
+
+The prior browser matrix already exercised two explicit Refresh swaps,
+including stable owner identities and local continuity. Require the second
+swap to follow an independently observed scoped notice rather than merely
+another click. After the first adoption the trusted fixture emits a marked
+repeat invalidation through the actual installed Live source, with the
+provider's latest completed XTDB basis. This is not a second business write.
+Observe one marked notice at the surviving trigger, no request, response,
+DOM replacement or continuity event before explicit Refresh, and unchanged
+local interaction state. Require the subsequent GET to carry the emitted
+requirement, then preserve the existing replacement and restoration checks.
+Require the new observation in the Operational report comparison so older
+reports cannot inherit this evidence. Negative controls cover stale or
+multiple notices, premature acquisition, local focus loss, wrong scope or
+kind, mismatched wire requirement and absent or unrelated request header.
+
+Java 25.0.2: four focused tests, 64 assertions, zero failures or errors,
+exit 0. The new regression exercises actual indexed source delivery and
+SSE payload serialization, with synthetic browser observations; adjacent
+matrix stage/report checks also passed. The broader JVM namespace attempt
+reached the XTDB fixture but exceeded the execution limit without a test
+summary. No fresh browser build or physical Chromium observation was
+performed; prior loopback navigation was blocked. Native and full-suite
+qualification remain open. No business operation semantics or general
+browser correspondence is established by this repeat-notice probe. All 22
+O packets, 10 Q packets, eight source duties, five writer premises and 39
+general CLM-R2 conditions remain open. Next refuse obsolete browser adoption.

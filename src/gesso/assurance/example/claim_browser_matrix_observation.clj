@@ -48,6 +48,21 @@
    :worker-acknowledgment :reader-advisory :reader-wrong-target-refused :reader-refresh-adopted :reader-second-refresh-adopted
    :reader-obsolete-target-refused :reader-current-refresh-adopted])
 
+(defn- second-notice-matches? [state facts]
+  (let [{:keys [emitted notice header]} facts
+        required (progression/wire->requirement emitted)
+        carried (progression-http/decode-request-progression header)]
+    (and (= #{:emitted :notice :header :probe-counts :counts-before :counts-after
+              :preserved? :local-before :local-after} (set (keys facts)))
+         (= [0 1] (:probe-counts facts))
+         (= [2 2] (:counts-before facts) (:counts-after facts))
+         (true? (:preserved? facts))
+         (= state (:local-before facts) (:local-after facts))
+         (= {:topic :example/request-list :id "l1" :change/kind :claim-observation/continuity-probe}
+            (select-keys (:invalidation notice) [:topic :id :change/kind]))
+         (= emitted (:progression notice) (get-in notice [:invalidation :progression]))
+         (some? carried) (progression/covers? carried required))))
+
 (defn- continuity-matches? [target facts]
   (let [first-state {:selected "r1" :note "first local note" :focus "claim-local-note"
                      :selection [1 5 "forward"] :scroll 48}
@@ -62,8 +77,10 @@
                 :captures [{:count 3 :target-matches? true}]
                 :restores [{:count 3 :target-matches? true}]
                 :canonical {:target target :status "claimed" :helper "helper-1" :claim-control-count 0}})]
-    (= {:before-competition first-state :after-advisory first-state
-        :swaps [(swap first-state 2) (swap second-state 3)]} facts)))
+    (and (= {:before-competition first-state :after-advisory first-state
+             :swaps [(swap first-state 2) (swap second-state 3)]}
+            (dissoc facts :second-notice))
+         (second-notice-matches? second-state (:second-notice facts)))))
 
 (defn- obsolete-acquisition-matches? [target reader]
   (let [{:keys [refused current]} (:obsolete-acquisition reader)

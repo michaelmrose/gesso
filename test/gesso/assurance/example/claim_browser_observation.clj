@@ -750,7 +750,43 @@
     (is (true? replaced?))
     (assoc facts :response-body (.text response) :replaced-current? replaced?)))
 
-(defn- refresh-reader! [^Page reader {:keys [requests responses local-before] :as observations}]
+(defn- observe-second-notice! [^Page reader {:keys [requests responses]} emit!]
+  ;; Deliver through the installed source/SSE route, never dispatch a DOM event
+  ;; from the observer. A repeat notice need not entail a second mutation.
+  (let [local-before (prepare-local-state! reader true)
+        counts-before [(count @requests) (count @responses)]
+        _ (chromium/evaluate reader "() => {
+          const f = window.claimMatrix, target = document.getElementById('request-list-l1');
+          f.probe = {target, html: target.outerHTML, owners: f.requestOwners.length,
+                     captures: f.captures.length, restores: f.restores.length};
+        }")
+        probes (fn [] (->> (chromium/evaluate reader "() => window.claimMatrix.notices.slice()")
+                           (map edn/read-string)
+                           (filter #(= :claim-observation/continuity-probe
+                                       (get-in % [:invalidation :change/kind]))) vec))
+        before (count (probes))
+        emitted (emit!)]
+    (chromium/wait-for-js! reader "() => window.claimMatrix.notices.some(n => n.includes(':claim-observation/continuity-probe'))")
+    (let [notices (probes)
+          preserved? (chromium/evaluate reader "() => {
+            const f = window.claimMatrix, p = f.probe;
+            return p.target.isConnected && p.target === document.getElementById('request-list-l1') &&
+              p.target.outerHTML === p.html && f.root === document.querySelector('[data-gesso-live-fragment]') &&
+              f.refresh === document.querySelector('button[data-gesso-live-refresh]') &&
+              f.invalidation === f.root.querySelector('[data-gesso-live-invalidation=request-list-l1]') &&
+              p.owners === f.requestOwners.length && p.captures === f.captures.length && p.restores === f.restores.length;
+          }")
+          facts {:emitted emitted :notice (first notices) :probe-counts [before (count notices)]
+                 :counts-before counts-before :counts-after [(count @requests) (count @responses)]
+                 :preserved? preserved? :local-before local-before :local-after (local-snapshot reader)}]
+      (is (= [0 1] (:probe-counts facts)))
+      (is (= [2 2] (:counts-before facts) (:counts-after facts)))
+      (is (true? preserved?))
+      (is (= local-before (:local-after facts)))
+      (is (= emitted (get-in facts [:notice :progression]) (get-in facts [:notice :invalidation :progression])))
+      facts)))
+
+(defn- refresh-reader! [^Page reader {:keys [requests responses local-before] :as observations} emit!]
   (let [advisory
         (stage! :reader-advisory
           (fn []
@@ -792,8 +828,16 @@
                      {:header header :after (:canonical swap)
                       :requests-after (first (:counts swap)) :responses-after (second (:counts swap))
                       :first-swap swap}))))
-        second-swap (stage! :reader-second-refresh-adopted
-                            #(refresh-with-continuity! reader observations 3 true))
+        [second-notice second-swap]
+        (stage! :reader-second-refresh-adopted
+          (fn []
+            (let [notice (observe-second-notice! reader observations emit!)
+                  swap (refresh-with-continuity! reader observations 3 false)
+                  ^Response response (nth @responses 2)
+                  header (.headerValue (.request response) progression-http/request-header-name)]
+              (is (progression/covers? (progression-http/decode-request-progression header)
+                                       (progression/wire->requirement (:emitted notice))))
+              [(assoc notice :header header) swap])))
         obsolete (stage! :reader-obsolete-target-refused #(refuse-obsolete-target! reader observations))
         current (stage! :reader-current-refresh-adopted #(acquire-current-target! reader observations))]
     (when *reader-observation*
@@ -801,10 +845,10 @@
               (merge (dissoc advisory :local-after-advisory) (dissoc adopted :first-swap)
                      {:wrong-target refused
                       :continuity {:before-competition local-before :after-advisory (:local-after-advisory advisory)
-                                   :swaps [(:first-swap adopted) second-swap]}
+                                   :second-notice second-notice :swaps [(:first-swap adopted) second-swap]}
                       :obsolete-acquisition {:refused obsolete :current current}})))))
 
-(defn matrix! [base artifact-path expected-action {:keys [subscription-count await-worker-ack!]}]
+(defn matrix! [base artifact-path expected-action {:keys [subscription-count await-worker-ack! emit-continuity-notice!]}]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
         harness (stage! :chromium-launch #(chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]}))]
     (try
@@ -829,7 +873,7 @@
                                         results)))]
                       (stage! :worker-acknowledgment
                         (fn [] (is (pos? (:total-dispatch-accepted (await-worker-ack!))))))
-                      (refresh-reader! reader reader-observations)
+                      (refresh-reader! reader reader-observations emit-continuity-notice!)
                       ;; Keep capturing until the reader sequence finishes,
                       ;; so later duplicate posts cannot inherit the race.
                       (let [posts (check-race-posts! [ra rb] results)]

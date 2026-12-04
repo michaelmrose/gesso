@@ -1969,7 +1969,16 @@
                                     [@a @b])))
                               (*source-owned-claim-compete* base (:artifact-path options) action
                                 (cond-> {:subscription-count #(-> system :gesso.live/system :source live-source/stats :subscription-count)
-                                         :await-worker-ack! #(await-worker-state! worker (fn [s] (pos? (:total-dispatch-accepted s))))}
+                                         :await-worker-ack! #(await-worker-state! worker (fn [s] (pos? (:total-dispatch-accepted s))))
+                                         ;; A selected repeat notification, not a new business write.
+                                         :emit-continuity-notice!
+                                         (fn []
+                                           (let [requirement (progression/requirement (live-xtdb/latest-completed-basis node))]
+                                             (live-source/emit! (-> system :gesso.live/system :source)
+                                               {:topic :example/request-list :id "l1"
+                                                :change/kind :claim-observation/continuity-probe
+                                                :progression requirement})
+                                             (progression/requirement->wire requirement)))}
                                   (= :loser *source-owned-claim-response-loss*)
                                   (merge (browser-lost-refusal-hooks node prior invocations response-gate submission-mode)))))]
                 (check-boot-race! node prior before action invocations results)
