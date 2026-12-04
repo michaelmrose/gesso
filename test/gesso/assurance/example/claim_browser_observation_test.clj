@@ -573,3 +573,14 @@
             {:tx-id 15 :writes {:gesso_initializations 1}}
             {:tx-id 16 :writes {:gesso_publication_manifests 1}}]
            (operational/recovery-write-inventory inputs)))))
+
+(deftest reload-requires-the-selected-generation-runtime-bytes
+  (let [old (.getBytes "old runtime" java.nio.charset.StandardCharsets/UTF_8)
+        new (.getBytes "new runtime" java.nio.charset.StandardCharsets/UTF_8)
+        matches? #'observation/reload-asset-matches?]
+    (is (matches? old [200] [old]))
+    (is (matches? new [200] [new]))
+    (is (not (matches? new [200] [old])))
+    (is (not (matches? new [] [])))
+    (is (not (matches? new [304] [new])))
+    (is (not (matches? new [200 200] [new new])))))

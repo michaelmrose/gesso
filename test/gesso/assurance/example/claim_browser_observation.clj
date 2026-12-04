@@ -7,6 +7,7 @@
             [clojure.string :as str]
             [clojure.test :as t :refer [is]]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
+            [gesso.assurance.claim-generation-fixture :as generation]
             [gesso.assurance.example.claim-browser-matrix-observation :as matrix-observation]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.example.claim-profile :as profile]
@@ -283,12 +284,21 @@
                       {:errors errors :request-failures failures})))
     true))
 
+(defn- reload-asset-matches? [expected statuses bodies]
+  (and (= [200] statuses) (= 1 (count bodies))
+       (Arrays/equals ^bytes expected ^bytes (first bodies))))
+
 (defn unresolved-reload!
   "Independent committed-response-loss and pre-delivery-loss histories."
   [missing? base artifact-path expected-action check-cut! release! recover-mode! & [restart!]]
   (when (and missing? restart!)
     (throw (ex-info "Generation change requires a committed response-loss case." {})))
+  (when (and generation/*successor-artifact* (not restart!))
+    (throw (ex-info "Paired artifacts require a generation transition." {})))
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
+        successor-bytes (if generation/*successor-artifact*
+                          (Files/readAllBytes (.toPath (io/file generation/*successor-artifact*)))
+                          bytes)
         harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})
         storage-js "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1')"
         notice-js "() => document.getElementById('claim-recovery-status')?.hidden === false"
@@ -345,7 +355,10 @@
                     reload (assoc (snapshot) :http-status (.status ^Response navigation)
                                   :fresh-document? (chromium/evaluate page "() => typeof window.claimOriginalDocument === 'undefined'")
                                   :asset-statuses (mapv #(.status ^Response %) @assets)
-                                  :asset-matches? (and (= 1 (count @assets)) (Arrays/equals ^bytes bytes ^bytes (.body ^Response (first @assets)))))]
+                                  :asset-matches? (reload-asset-matches?
+                                                    successor-bytes
+                                                    (mapv #(.status ^Response %) @assets)
+                                                    (mapv #(.body ^Response %) @assets)))]
                 (is (= 200 (:http-status reload)))
                 (is (:fresh-document? reload))
                 (is (= status (:status reload)))

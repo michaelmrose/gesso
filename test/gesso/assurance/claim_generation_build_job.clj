@@ -55,14 +55,18 @@
     (require! (and (uuid? (:build-id report)) (pos-int? (:pid report))) :invalid-build-identity)
     report))
 
-(defn exercise! [old-path new-path]
-  (let [snapshot (snapshot!)
-        old (verified! old-path snapshot)
+(defn- verified-pair! [old-path new-path snapshot]
+  (let [old (verified! old-path snapshot)
         new (verified! new-path snapshot)]
     (require! (and (not= (:path old) (:path new))
                    (not= (:build-id old) (:build-id new))
                    (not= (:pid old) (:pid new))) :reused-build)
     (require! (= (get-in old [:receipt :stamp]) (get-in new [:receipt :stamp])) :different-manifest)
+    [old new]))
+
+(defn exercise! [old-path new-path]
+  (let [snapshot (snapshot!)
+        [old new] (verified-pair! old-path new-path snapshot)]
     (let [counts (ref t/*initial-report-counters*)]
       (binding [t/*report-counters* counts
                 recovery/*source-owned-claim-artifact* old-path
@@ -81,10 +85,34 @@
       (require! (and (pos? (:pass @counts)) (zero? (+ (:fail @counts) (:error @counts))))
                 :generation-exercise-failed))))
 
+(defn exercise-browser! [old-path new-path]
+  (let [snapshot (snapshot!)
+        [old new] (verified-pair! old-path new-path snapshot)
+        ;; Do not load Chromium infrastructure in a compiler-only invocation.
+        observe! (requiring-resolve 'gesso.assurance.example.claim-browser-observation/run-observation!)
+        result (binding [generation/*successor-artifact* new-path]
+                 (observe! old-path "compatible-generation"))
+        facts (get-in result [:facts :recovery])]
+    (inputs/require-current! snapshot (snapshot!))
+    (verified-pair! old-path new-path snapshot)
+    (require! (and (:passed? result)
+                   (= (:receipt old) (get-in result [:facts :startup :receipt]))
+                   (true? (get-in facts [:reload :asset-matches?]))
+                   (= :already-incorporated (get-in facts [:settlement :resolution]))
+                   (map? (:server-before facts))
+                   (= (:server-before facts) (:server-after facts)))
+              :browser-generation-exercise-incomplete)
+    (prn :generation-browser-pair {:scope :independent-builds-same-source-and-decoder
+                                    :old (select-keys old [:build-id :pid :receipt])
+                                    :new (select-keys new [:build-id :pid :receipt])
+                                    :facts (:facts result) :browser :observed :authority :none})
+    result))
+
 (defn -main [& [mode a b :as args]]
   (try
     (case mode
       "build" (do (require! (= 2 (count args)) :invalid-build-arguments) (build! a))
       "exercise" (do (require! (= 3 (count args)) :invalid-exercise-arguments) (exercise! a b))
-      (throw (ex-info "Use build PATH or exercise OLD NEW." {})))
+      "browser" (do (require! (= 3 (count args)) :invalid-exercise-arguments) (exercise-browser! a b))
+      (throw (ex-info "Use build PATH, exercise OLD NEW or browser OLD NEW." {})))
     (finally (shutdown-agents))))

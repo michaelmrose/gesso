@@ -25519,3 +25519,38 @@ release qualification established. All 22 O packets, 10 Q packets, eight
 source duties, five writer premises and 39 general CLM-R2 conditions
 remain open. Next exercise the old client's pending operation across
 the prepared compatible pair with actual browser observation if available.
+
+* v3383 — bind old-tab recovery to the successor's own browser artifact
+
+Extend the opt-in independently built Claim generation job with a browser
+mode. Reuse exact pair verification before and after observation. Bind the
+successor artifact through the existing retained-owner fixture and use
+its bytes for the same-tab reload response, while the original page still
+requires the predecessor bytes. Require one successful runtime response;
+reject absent, duplicate, non-200 or predecessor bytes when different.
+Preserve the existing actual pending command, session checkpoint, response
+loss, recovery-only submission, settlement and physical history checks.
+Emit observed browser evidence only after successful observation with
+matching original receipt, successor bytes, already-incorporated
+settlement and equal independently observed protected state cuts. No HTTP
+fallback can satisfy that browser job.
+
+Java 25.0.2, dev-test classpath: focused runtime-byte control, one test,
+six assertions, no failures/errors. Two fresh advanced compiler JVMs
+exited 0; both artifacts are 611660 bytes with matching assembly stamps
+and distinct SHA-256 digests 0cf51293110eaade2c376d37f5dcd6c9d4c115cd5cb68b20075e8d94884ba784
+and 24f66119b5889d1dc892fffebb78c9864cb7e83f8b64c3b0aabf2da5d9315761.
+A separate paired unresolved-recovery HTTP/XTDB invocation, with exact
+pair rechecks, passed 226 assertions (direct invocation, not test-var
+count), zero failures/errors, exit 0; the original protected cuts match
+and the resolution is :already-incorporated. The actual browser job
+reached the predecessor navigation but Chromium returned
+ERR_BLOCKED_BY_ADMINISTRATOR; one test, 130 assertions, zero assertion
+failures, one error, exit 1. The job refused with
+:browser-generation-exercise-incomplete, emitting no observed browser
+pair report. The new live-browser path is therefore unqualified. No
+production enforcement changes; no changed-decoder or release authority,
+native continuous custody, or new premise discharge. All 22 O packets,
+10 Q packets, eight source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Next exercise incompatible generation
+refusal, retaining the outstanding real-browser overlap experiment.
