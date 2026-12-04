@@ -4,8 +4,11 @@
             [gesso.assurance.example.claim-combined-release-test :as combined]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-completion-observation :as completion]
+            [gesso.assurance.example.claim-private-installation-test :as private]
             [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
+            [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.lifecycle :as lifecycle]))
@@ -47,7 +50,8 @@
         floor (requirements/describe!)
         ;; A fixture assessment, scoped to the real prepared artifact and
         ;; options. No claim about a native run or the forty duties.
-        assessment {:binding (select-keys candidate [:report :receipt])
+        assessment {:candidate-report (:report candidate)
+                    :binding {:artifact-binding {:receipt (:receipt candidate)}}
                     :requirements floor :missing #{} :unexpected #{}
                     :candidate-blockers {:profile :operational-release-qualification-required}}
         current (atom assessment)
@@ -79,4 +83,80 @@
 (deftest fixture-admission-is-scoped-current-and-single-use
   (with-redefs-fn
     {#'recovery/check-source-owned-boot! (fn [options & _] (check-fixture-admission! options))}
+    #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(defn- retained-rows [owner]
+  (let [node (get-in owner [:system :xtdb/connectable])]
+    (into {} (for [table ["requests" "request_assignments" "memberships"
+                         "gesso_commands" "gesso_transition_evidence"
+                         "gesso_live_outbox" "gesso_publication_manifests"]]
+               [table (set (xtdb/q-from node (str "SELECT *, _system_from FROM " table)))]))))
+
+(defn- check-exact-installation! [options]
+  (let [{:keys [report receipt]} (boot/prepare-candidate! options)
+        assessment {:candidate-report report :binding {:artifact-binding {:receipt receipt}}
+                    :requirements (requirements/describe!) :missing #{} :unexpected #{}
+                    :candidate-blockers {:profile :operational-release-qualification-required}}
+        consume! #(#'admission/consume! scope %)
+        issue! #(#'admission/issue! scope % fixture-qualification options)
+        helper {"fixture-principal" "helper-1" "fixture-gate" "yes" "x-gesso-proving-csrf" "boot-csrf"}
+        original (consume! (issue! (constantly assessment)))]
+    ;; Establish actual incorporated state before attempting a replacement.
+    (try
+      (is (true? (boot/activate-private-for-probe! original)))
+      (is (= 1 (get-in ((completion/exercise! (:system original)
+                          {:helper helper :reader {"fixture-principal" "reader"}
+                           :denied (assoc helper "fixture-gate" "no")}))
+                       [:positive :journal-count])))
+      (finally (boot/stop! original)))
+    (let [baseline (consume! (issue! (constantly assessment)))
+          before (try (retained-rows baseline) (finally (boot/stop! baseline)))
+          starts (atom 0)]
+      (is (= 1 (count (get before "gesso_commands")) (count (get before "request_assignments"))))
+      ;; A self-consistent but wrong admitted report must fail before host acquisition.
+      (with-redefs [host/install-private! (fn [& _] (swap! starts inc)
+                                             (throw (AssertionError. "Unexpected acquisition")))]
+        (doseq [foreign [(assoc-in assessment [:candidate-report :source-fingerprint] "foreign")
+                         (assoc-in assessment [:binding :artifact-binding :receipt :stamp] "foreign")]]
+          (is (= :admitted-candidate-installation-mismatch
+                 (:reason (refusal #(consume! (issue! (constantly foreign))))))))
+        (is (zero? @starts)))
+      ;; Change the issuer's observation only after a real owner is installed.
+      (let [install! boot/install-private! acquired (atom nil)
+            checks (atom 0)
+            current! (fn [] (if (= 3 (swap! checks inc))
+                             (let [owner @acquired system (:system owner)
+                                   worker (get system managed/handle-key)]
+                               (with-open [client (java.net.http.HttpClient/newHttpClient)]
+                                 (is (= 503 (#'private/status! client system))))
+                               (is (= :waiting-for-activation (:status (lifecycle/status worker))))
+                               (is (zero? (:cycles (lifecycle/status worker))))
+                               (is (= before (retained-rows owner)))
+                               (assoc assessment :missing #{[:packet 60]}))
+                             assessment))
+            handle (issue! current!)]
+        (with-redefs [boot/install-private! (fn [& args]
+                                            (let [owner (apply install! args)]
+                                              (reset! acquired owner) owner))]
+          (is (= :candidate-changed-after-installation (:reason (refusal #(consume! handle))))))
+        (is (= :unissued-admission (:reason (refusal #(consume! handle)))))
+        (let [system (:system @acquired) worker (get system managed/handle-key)]
+          (is (= :stopped (:status (lifecycle/status worker))))
+          (is (zero? (:cycles (lifecycle/status worker))))
+          (is ((:drained? (get system host/listener-key))))
+          (is (= 503 (:status ((:biff.ring/handler system) {:request-method :get :uri "/claim-assets/runtime.js"}))))))
+      (let [successor (consume! (issue! (constantly assessment)))
+            observed (boot/read-private-installation! successor)]
+        (try
+          (is (= report (:candidate observed)))
+          (is (= receipt (:browser-receipt successor)))
+          (is (= :matched-installed-delegate-and-listener (get-in observed [:installation :handler])))
+          (is (= :matched (get-in observed [:installation :effect-bindings :status])))
+          (is (= :matched-current-owned-generation (get-in successor [:installation :writer])))
+          (is (= before (retained-rows successor)))
+          (finally (boot/stop! successor)))))))
+
+(deftest exact-admitted-installation-preserves-retained-state
+  (with-redefs-fn
+    {#'recovery/check-source-owned-boot! (fn [options & _] (check-exact-installation! options))}
     #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

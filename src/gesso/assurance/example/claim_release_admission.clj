@@ -39,6 +39,19 @@
                            :current! current! :qualify! qualify! :options options}))
     handle))
 
+(defn- expected-candidate [assessment]
+  {:report (:candidate-report assessment)
+   :receipt (get-in assessment [:binding :artifact-binding :receipt])})
+
+(defn- retire-after-refusal! [owner error]
+  (try (boot/stop! owner)
+       (catch Throwable cleanup
+         (let [failure (ex-info "Admitted private installation cleanup is blocked."
+                                {:cleanup/stop! #(boot/stop! owner)} error)]
+           (.addSuppressed failure cleanup)
+           (throw failure))))
+  (throw error))
+
 (defn- consume! [scope handle]
   (when-not (instance? CandidateAdmission handle) (refuse! :unissued-admission))
   (let [entry (locking issued
@@ -52,7 +65,18 @@
         current (current!)]
     (when-not (= assessment current) (refuse! :candidate-changed))
     (require-qualified! scope current qualify!)
-    (boot/install-private! options)))
+    (let [expected (expected-candidate assessment)
+          owner (boot/install-private! options expected)]
+      (try
+        (let [observed (boot/read-private-installation! owner)
+              after (current!)]
+          (when-not (and (= (:report expected) (:candidate observed))
+                         (= (:receipt expected) (:browser-receipt owner)))
+            (refuse! :installed-candidate-mismatch))
+          (when-not (= assessment after) (refuse! :candidate-changed-after-installation))
+          (require-qualified! scope after qualify!)
+          owner)
+        (catch Throwable error (retire-after-refusal! owner error))))))
 
 (defn- qualify-operational! [_assessment]
   ;; No independent production qualification mechanism has been connected.

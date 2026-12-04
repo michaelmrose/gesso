@@ -85,6 +85,7 @@
                                       (#{:reference-only :current-selected-observation} status)))
                          dispositions)]
     {:requirements floor :binding (:binding candidate) :origin origin
+     :candidate-report (:candidate candidate)
      :observation-dispositions dispositions
      :reusable-source-evidence {:scope :original-source-description-only
                                 :comparison (:source-inventory-evidence candidate)

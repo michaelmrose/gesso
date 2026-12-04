@@ -24369,3 +24369,36 @@ or full-suite qualification is claimed. All 22 O packets, 10 Q packets,
 eight source duties, five writer premises and 39 general CLM-R2 conditions
 remain open. Next bind the privately installed owner to its exact admitted
 candidate and preserve the retained store on mismatch.
+
+* v3345 — install the exact admitted candidate privately
+
+Retain the freshly reconstructed candidate report in the Operational
+precheck, alongside the bound artifact receipt. Carry both from the
+issuer-owned assessment to private startup; compare against the actual
+prepared report and receipt before host acquisition or initialization.
+Keep existing private boot diagnostics available without an admission.
+The admitted path observes the exact registered fenced owner again,
+checks its report and receipt, then rechecks the issuer assessment and
+qualification before returning the owner. On refusal retire that exact
+owner; preserve the original failure and same-owner cleanup continuation
+if retirement is blocked. No activation or release credential is issued.
+
+Java 25.0.2: three focused tests, 43 assertions, zero failures or errors,
+all exits 0. The retained-state regression (22 assertions) establishes an
+actual incorporated Claim through HTTP, stops and reopens the store, then
+refuses a mismatched source report and artifact receipt before acquisition.
+A changed assessment after actual acquisition observes HTTP 503, waiting
+worker with zero cycles and unchanged protected rows including system-from
+values. Refusal consumes the handle, drains the listener and stops the
+worker with zero cycles; a successor reopens the same durable rows,
+command, assignment, outbox and manifest with matched handler, effect
+bindings and writer generation. The existing fixture-scope (10 assertions)
+and production-refusal (11 assertions) regressions also pass.
+The eligible scope and post-installation drift are controlled fixture
+inputs, not independently qualified production evidence; the predecessor
+is diagnostically activated using a recorded opaque JVM artifact. Checks
+are discrete under trusted JVM code, not an atomic filesystem guarantee.
+No native, fresh browser build, Chromium or full-suite qualification or
+obligation closure claimed. All 22 O packets, 10 Q packets, eight source
+duties, five writer premises and 39 general CLM-R2 conditions remain open.
+Next enforce the issuer at activation of the exact private owner.

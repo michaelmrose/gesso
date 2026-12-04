@@ -456,12 +456,19 @@
     (assoc observation :scope :selected-initialization-root
            :subsequent-history :not-evaluated :certificate :not-issued)))
 
+(defn- require-admitted-candidate! [expected report receipt]
+  (when (some? expected)
+    (require! (and (map? (:report expected)) (map? (:receipt expected))
+                   (= expected {:report report :receipt receipt}))
+              :admitted-candidate-installation-mismatch)))
+
 (defn- start-owned!
   [{:keys [admission initializer authorize-request? may-read? may-claim? csrf-for executor principal-fn
-           source-id xtdb-config worker-options observe!] :as options} inspect! private?]
+           source-id xtdb-config worker-options observe!] :as options} inspect! private? & [expected]]
   (require! (and (every? fn? [authorize-request? may-read? may-claim? csrf-for observe!])
                  (vector? initializer)) :invalid-host-input)
   (let [{:keys [prepared receipt bytes report]} (prepare-candidate! options)
+        _ (require-admitted-candidate! expected report receipt)
         {:keys [assembly publication]} prepared
         checked (induction/check-mapped-initialization! admission initializer)
         scope (get-in prepared [:original :requirements :claim/reader :scope])
@@ -588,28 +595,30 @@
   "Check the original Claim candidate and install the actual mapped owner
    without opening HTTP or worker admission. Only the exact returned owner
    can be inspected. Not a production release credential; caller must stop
-   the exact returned owner."
-  [options]
-  (let [running (start-owned! options (constantly nil) true)
-        token (PrivateInstallation.)
-        inspect! (:inspect-current-installation! running)
-        owner (assoc (dissoc running :inspect-current-installation!)
-                     :private-installation-token token)]
-    (try
-      (observe-private! running options inspect!)
-      (locking private-installations
-        (.put private-installations token
-              {:owner (java.lang.ref.WeakReference. owner)
-               :observe! #(observe-private! running options inspect!)}))
-      owner
-      (catch Throwable error
-        (try (host/stop! (:system running))
-             (catch Throwable cleanup
-               (let [failure (ex-info "Private installation cleanup is blocked."
-                                      {:cleanup/stop! #(host/stop! (:system running))} error)]
-                 (.addSuppressed failure cleanup)
-                 (throw failure))))
-        (throw error)))))
+   the exact returned owner. An optional expected report and receipt must
+   match the candidate prepared before acquiring the writer or listener."
+  ([options] (install-private! options nil))
+  ([options expected]
+    (let [running (start-owned! options (constantly nil) true expected)
+          token (PrivateInstallation.)
+          inspect! (:inspect-current-installation! running)
+          owner (assoc (dissoc running :inspect-current-installation!)
+                       :private-installation-token token)]
+      (try
+        (observe-private! running options inspect!)
+        (locking private-installations
+          (.put private-installations token
+                {:owner (java.lang.ref.WeakReference. owner)
+                 :observe! #(observe-private! running options inspect!)}))
+        owner
+        (catch Throwable error
+          (try (host/stop! (:system running))
+               (catch Throwable cleanup
+                 (let [failure (ex-info "Private installation cleanup is blocked."
+                                        {:cleanup/stop! #(host/stop! (:system running))} error)]
+                   (.addSuppressed failure cleanup)
+                   (throw failure))))
+          (throw error))))))
 
 (defn read-private-installation!
   "Recheck the original installed and still-fenced owner. Copied maps and
