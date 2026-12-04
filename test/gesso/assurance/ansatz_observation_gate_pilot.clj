@@ -1,5 +1,5 @@
 (ns gesso.assurance.ansatz-observation-gate-pilot
-  "Opt-in v3252 rule-evaluator-source-checked ABSTRACT observer boundary.
+  "Opt-in v3337 rule-evaluator-source-checked ABSTRACT observer boundary.
 
    After the original reservation's Ansatz source/step bridge is kernel-checked
    and dependency-audited, validate EVERY observed matching transition against
@@ -74,14 +74,17 @@
    'binding-fingerprints "1ede98d7d779d3cfe19ec1ee1a9a3454bccd1813301ba2709124464859e6fa7c"
    'observation-envelope "be512c5d7594f63722fbc1984da1f9d7ac0e33925c732a81d0d950784e1acac0"
    'require-original-observation! "91a30fb121798529d879ca0086855b00e8359cfeafee4f16a41f76aad8676615"
-   'observe-transition! "776f00da004354e69333949082e04f550e8fec87af827d584a5eea854ae8cad2"})
+   'observe-transition! "776f00da004354e69333949082e04f550e8fec87af827d584a5eea854ae8cad2"
+   'require-original-rule! "7db829bb8702e8482fa5f8c7c682596d9314ccf95b333a1d4802d87b6db76b69"
+   'normalized-assignment! "138659a9351b56a0b9ba03f1eb7a660473e4ed0c627cf9c615407772cbeb9f02"
+   'describe-transition! "38426da84b89ab4f29ce9cb86e7fa7e2ef2cb5454e031e19e8a87cc3a313b672"})
 (def ^:private expected-interpreter-ns-digest
   "a9b7aa4074d98fc72a06930b2d88b75e50c2e396a65290f36c95d5c986f92e92")
 ;; Pin the complete local source, including declaration normalization,
 ;; constants and validators. External subject/normalizer implementations and
 ;; compiler/runtime correspondence remain separate premises.
 (def ^:private expected-interpreter-source-digest
-  "6e08a9e5669f97ac3e72779f7707d05abd7480557abb496501d717ba6334da5d")
+  "37c64daf8e510d934bb08981ec1efe19c7c6ca2c99e6f32343a26db56689ebc8")
 (def ^:private reviewed-acceptance-form
   '(boolean (and guard? writes? frame?)))
 
@@ -146,7 +149,7 @@
                                         :when (not= hash
                                                     (get expected-interpreter-form-digests name))]
                                     name))}))
-    {:policy :original-abstract-observer-source-forms-v2
+    {:policy :original-abstract-observer-source-forms-v3
      :reviewed-form-digests observed
      :source-digest (form-digest forms)
      :scope :source-form-and-acceptance-attestation-only
@@ -391,7 +394,7 @@
                       {status-field status claims-field claims audit-field audit}))
         hits (atom 0)]
     (is (= :kernel-audited-abstract-observation-boundary-pilot (:checking boundary)))
-    (is (= :original-abstract-observer-source-forms-v2
+    (is (= :original-abstract-observer-source-forms-v3
            (get-in boundary [:original-interpreter-source-attestation :policy])))
     (is (= :original-rule-syntax-types-evaluator-source-v2
            (get-in boundary [:original-rule-source-closure :policy])))
@@ -543,7 +546,7 @@
                       nil
                       (catch clojure.lang.ExceptionInfo ex
                         (:reason (ex-data ex)))))]
-    (is (= :original-abstract-observer-source-forms-v2 (:policy clean)))
+    (is (= :original-abstract-observer-source-forms-v3 (:policy clean)))
     (is (= (set (keys expected-interpreter-form-digests))
            (set (keys (:reviewed-form-digests clean)))))
     (testing "Whitespace and comments do not change the original source forms"
@@ -567,6 +570,10 @@
                ["(rule-eval/require-original-result!\n     probe types bindings (rule-eval/evaluate-rule! probe types bindings))" "(rule-eval/evaluate-rule! probe types bindings)"]
                ["(every? #(instance? Boolean %) components)" "true"]
                ["(set/difference state-fields writes)" "#{}"]
+               ["(= source observed)" "true"]
+               ["(try (rule/check-rule! observed) true" "(try true true"]
+               ["(require-original-rule! probe checked at)" "nil"]
+               ["(require-original-rule! guard guard-normalized [:guard])" "nil"]
                ["(def ^:private max-state-fields 128)" "(def ^:dynamic max-state-fields 128)"]]]
         (let [modified (str/replace source original mutation)]
           (is (not= source modified) (str "Mutation target: " original))

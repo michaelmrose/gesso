@@ -24110,3 +24110,43 @@ Other recovery modes, native basket, fresh browser build and full suite
 were not run. All 22 O packets, 10 Q packets, eight source duties, five
 writer premises and 39 general CLM-R2 conditions remain open. Next triage
 the red Ansatz lane against original Operational release requirements.
+
+* v3337 — requalify original transition rule source in Ansatz
+
+The exact v3330 hosted Ansatz failure is reproduced on the supplied
+:typed:ansatz lane using the v3336 tree. The previous eight pinned
+interpreter forms and the guard/write/frame acceptance conjunction
+match; only the complete transition source digest differs. Review the
+v3252 reviewed baseline against v3326: require-original-rule! checks
+original reader/expression equality and revalidates syntax before
+adopting a normalized guard or extracting the RHS of the synthetic
+assignment equality. Ordered operands are retained; mathematical integer
+normalization remains intentional. The observation still evaluates the
+original guard and checks exact assignments and framing. The rule syntax,
+type and evaluator sources are unchanged since v3252; external normalizer
+and subject semantics and compiled runtime correspondence remain premises.
+
+Original packet 59 (operational-closure-v3255.md and the full release
+suite) retains applicable opt-in regressions. The selected native
+18-job floor has Typed Clojure and Recife but no separate Ansatz job;
+that does not remove the independent applicable qualification lane.
+Independent S0–S4 proof completion is not an added O requirement.
+Version the interpreter source policy to v3 and pin the three changed
+or newly introduced declaration forms as well as the whole source.
+Update its mixed-observation consumer and keep the prior mutations;
+add four nonvacuous mutations for equality, syntax and both retention
+calls. The direct transition regressions exercise actual rejected
+normalizer substitutions and the independent observer remains unchanged.
+
+Java 25.0.2, supplied relocated :typed:ansatz classpath (290 entries):
+five affected/adjacent Ansatz pilots (observation-gate, mixed-observation-
+gate, rule-semantics, typed-read, finite-enum-partition) plus proof
+transition and independent-transition-semantics tests: 83 tests, 8910
+assertions, zero failures or errors, exit 0. Actual Ansatz Init loading
+and kernel checks, original adverse cases and new mutation checks.
+The entire 16-pilot CI lane, native selection, browser and full project
+were not run. No production source or release authority changed. No
+packet is discharged; 22 O, 10 Q, eight source duties, five writer
+premises and 39 general CLM-R2 conditions remain open. Next take the
+first independently testable native selection/collection blocker if the
+real native run remains unavailable.

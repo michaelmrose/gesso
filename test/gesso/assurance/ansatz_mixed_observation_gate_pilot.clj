@@ -207,7 +207,7 @@
         {:keys [model]} (pilot! bridge-ns 'bridge-obligations! catalog)
         sources (checked-source-operations! catalog model)
         current-id (get-in model [:source :catalog-fingerprint])]
-    (when-not (and (= :original-abstract-observer-source-forms-v2
+    (when-not (and (= :original-abstract-observer-source-forms-v3
                       (:policy source-attestation))
                    (= :original-rule-syntax-types-evaluator-source-v2
                       (:policy evaluator-attestation))
