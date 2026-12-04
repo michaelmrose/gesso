@@ -24437,3 +24437,38 @@ No production qualification, native basket, Chromium or full-suite result
 or obligation closure is claimed. All 22 O packets, 10 Q packets, eight
 source duties, five writer premises and 39 general CLM-R2 conditions
 remain open. Next exercise the worker fence with preexisting pending work.
+
+* v3347 — observe pending work across the activation fence
+
+Exercise the existing admitted-owner and managed-worker boundaries with
+real pending work from a preceding diagnostic Claim generation. No
+production changes were needed. Establish an incorporated command after
+the predecessor's first empty cycle, retain unleased pending intents
+and the processed transaction history, then retire that owner. Refuse
+activation of an installed replacement after fixture qualification is
+withdrawn. Observe zero cycles, unchanged protected rows and history,
+and no issued worker capture; the empty window is invalidated, not
+certified as complete writer coverage. Retire that replacement and
+refuse restart of both retired workers.
+
+Open a bounded worker outcome window before activating the next exact
+fixture-qualified owner. Join its first scheduled cycle's acquisition
+and acknowledgment for every original intent to the actual committed
+transaction suffix, installed synchronous source, lifecycle reference,
+worker name, lease and durable receipt. The original history prefix and
+protected rows including system-from values remain unchanged; no new
+command is executed. A foreign owner cannot match the capture and a
+retired owner cannot open another window.
+
+Java 25.0.2: one focused physical regression, 59 assertions, zero
+failures or errors, exit 0. The test uses the predecessor's 60-second
+poll to retain pending work and a 50-ms poll on replacement owners;
+asserts the predecessor did not run a second cycle. Early malformed
+fixture source failed to read and was corrected before the passing run.
+Qualification is synthetic, startup uses a recorded test artifact, and
+observed synchronous source acceptance does not establish subscriber
+receipt, authenticated worker identity, arbitrary crash recovery or
+production release. Native, fresh browser build, Chromium and full-suite
+qualification were not run. All 22 O packets, 10 Q packets, eight source
+duties, five writer premises and 39 general CLM-R2 conditions remain
+open. Next exercise interrupted activation and retry of the exact owner.

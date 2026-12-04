@@ -8,10 +8,12 @@
             [gesso.assurance.example.claim-private-installation-test :as private]
             [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
+            [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
-            [gesso.live.outbox.lifecycle :as lifecycle]))
+            [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.outbox.worker-capture :as capture]))
 
 (defn- refusal [f]
   (try (f) nil (catch clojure.lang.ExceptionInfo e (ex-data e))))
@@ -224,4 +226,112 @@
 (deftest issuer-requalifies-at-actual-activation
   (with-redefs-fn
     {#'recovery/check-source-owned-boot! (fn [options & _] (check-issuer-activation! options))}
+    #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(defn- pending-worker-handoff! [options]
+  (let [helper {"fixture-principal" "helper-1" "fixture-gate" "yes" "x-gesso-proving-csrf" "boot-csrf"}
+        old (boot/start! (assoc options :worker-options {:worker-id "pending-predecessor" :poll-ms 60000}))
+        old-system (:system old) old-node (:xtdb/connectable old-system)
+        old-worker (get old-system managed/handle-key)
+        history coverage/observe-local-processed-retained-replay-inputs!
+        {:keys [before cut]} (try
+                              (#'recovery/await-worker-state! old-worker #(and (= :idle (:status %)) (= 1 (:cycles %))))
+                              (is (= 1 (get-in ((completion/exercise! old-system
+                                                 {:helper helper :reader {"fixture-principal" "reader"}
+                                                  :denied (assoc helper "fixture-gate" "no")}))
+                                                [:positive :journal-count])))
+                              {:before (retained-rows old) :cut (history old-node)}
+                              (finally (boot/stop! old)))
+        pending (get before "gesso_live_outbox")
+        ids (set (map :xt/id pending))
+        protected (dissoc before "gesso_live_outbox")
+        retired (lifecycle/status old-worker)
+        new-owner! (fn [worker-id qualified?]
+                     (let [opts (assoc options :worker-options {:worker-id worker-id :poll-ms 50})
+                           {:keys [report receipt]} (boot/prepare-candidate! opts)
+                           assessment {:candidate-report report :binding {:artifact-binding {:receipt receipt}}
+                                       :requirements (requirements/describe!) :missing #{} :unexpected #{}
+                                       :candidate-blockers {:profile :operational-release-qualification-required}}]
+                       (#'admission/consume! scope
+                        (#'admission/issue! scope (constantly assessment)
+                         #(when @qualified? (fixture-qualification %)) opts))))
+        assert-fenced! (fn [owner]
+                         (let [system (:system owner) node (:xtdb/connectable system)
+                               worker (get system managed/handle-key)]
+                           (is (= :waiting-for-activation (:status (lifecycle/status worker))))
+                           (is (zero? (:cycles (lifecycle/status worker))))
+                           (is (= before (retained-rows owner)))
+                           (is (= cut (history node)))))
+        q (atom true)
+        blocked (new-owner! "unqualified-replacement" q)
+        blocked-system (:system blocked)
+        blocked-worker (get blocked-system managed/handle-key)]
+    (try
+      (is (= :observed (:status cut)))
+      (is (seq ids))
+      (is (every? #(and (= :pending (:gesso.live.outbox/status %))
+                         (nil? (:gesso.live.outbox/lease-id %))) pending))
+      (is (= :stopped (:status retired)))
+      (is (= 1 (:cycles retired)))
+      (is (= :retired-lifecycle (:reason (refusal #(lifecycle/restart-after-acquisition! old-worker {:worker-id "old-restart"})))))
+      (reset! q false)
+      (let [window (host/capture-worker-outcomes!
+                    blocked-system (inc (* 2 (count ids)))
+                    (fn []
+                      (is (= :qualification-incomplete (:reason (refusal #(#'admission/activate! scope blocked)))))
+                      (Thread/sleep 200)
+                      (assert-fenced! blocked)))]
+        (is (= :returned (:outcome window)))
+        (is (= :invalidated-local-worker-outcome-window (:policy-window window)))
+        (is (empty? (:calls window))))
+      (finally (boot/stop! blocked)))
+    (is (= :stopped (:status (lifecycle/status blocked-worker))))
+    (is (zero? (:cycles (lifecycle/status blocked-worker))))
+    (is (= :retired-lifecycle (:reason (refusal #(lifecycle/restart-after-acquisition! blocked-worker {:worker-id "blocked-restart"})))))
+    (let [owner (new-owner! "qualified-successor" (atom true))
+          system (:system owner) node (:xtdb/connectable system)
+          worker (get system managed/handle-key)]
+      (try
+        (assert-fenced! owner)
+        (let [window (host/capture-worker-outcomes!
+                      system (* 2 (count ids))
+                      (fn []
+                        (is (true? (#'admission/activate! scope owner)))
+                        (#'recovery/await-worker-state! worker #(and (= :idle (:status %)) (= (count ids) (:total-dispatch-accepted %))))))
+              _ (is (= :returned (:outcome window)))
+              binding (capture/qualify-installed-source! system window)
+              steps (:maintenance-attribution binding)
+              after (retained-rows owner)
+              terminal (into {} (map (juxt :xt/id identity)) (get after "gesso_live_outbox"))
+              full (history node)
+              suffix (drop (count (:replay-inputs cut)) (:replay-inputs full))]
+          (is (host/worker-outcome-capture-matches? system window))
+          (is (not (host/worker-outcome-capture-matches? blocked-system window)))
+          (is (= :matched-installed-synchronous-source (:correspondence binding)))
+          (is (= (* 2 (count ids)) (count steps) (count suffix)))
+          (is (= (:replay-inputs cut) (vec (take (count (:replay-inputs cut)) (:replay-inputs full)))))
+          (is (= (mapv :tx-id steps) (mapv :tx-id suffix)))
+          (is (= ids (set (keys terminal)) (set (map :intent-id steps))))
+          (doseq [[lease ack] (partition 2 steps)]
+            (let [row (terminal (:intent-id lease))
+                  receipt (:local-dispatch-receipt ack)]
+              (is (= [:lease-acquisition :dispatch-acknowledgment] (mapv :maintenance [lease ack])))
+              (is (= (:intent-id lease) (:intent-id ack) (:intent-id receipt)))
+              (is (= :dispatch-accepted (:gesso.live.outbox/status row)))
+              (is (= (:lease-id receipt) (:gesso.live.outbox/lease-id row)))
+              (is (= (:receipt-id receipt) (:gesso.live.outbox/dispatch-receipt-id row)))
+              (is (= "qualified-successor" (:worker-id receipt) (:gesso.live.outbox/lease-owner row)))
+              (doseq [step [lease ack]]
+                (is (= (lifecycle/lifecycle-reference worker) (get-in step [:worker-origin :lifecycle-ref])))
+                (is (= 1 (get-in step [:worker-origin :cycle-number])))
+                (is (= [{:committed true}] (xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id step)]))))))
+          (is (= protected (dissoc after "gesso_live_outbox")))
+          (is (= retired (lifecycle/status old-worker)))
+          (is (= :worker-capture-host-retired (:reason (refusal #(host/capture-worker-outcomes! blocked-system 1 (constantly nil))))))
+          (is (= full (history node))))
+        (finally (boot/stop! owner))))))
+
+(deftest pending-work-waits-for-qualified-successor
+  (with-redefs-fn
+    {#'recovery/check-source-owned-boot! (fn [options & _] (pending-worker-handoff! options))}
     #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
