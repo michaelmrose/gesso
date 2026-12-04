@@ -25619,3 +25619,35 @@ enforcement change, browser observation, continuous native custody, release
 authority or premise discharge. All 22 O packets, 10 Q packets, eight source
 duties, five writer premises and 39 general CLM-R2 conditions remain open.
 Next measure the declared single-node envelope.
+
+* v3386 — measure a finite physical slow-reader envelope
+
+Retain the eight v3250 envelope duties and add a real unread TCP socket
+through the selected production JDK HTTP adapter. Declare the finite
+workload, resource ceilings and observation deadlines before execution
+in doc/operating-envelope-v3386.md. Use four listener threads, two route,
+authorization and source slots, two puts per source consumer, one dispatch
+thread and queue capacity two. The slow client reads only response headers;
+a healthy peer consumes exact 2 MiB keepalive comments. At the single
+1500 ms handoff timeout, distinguish logical retirement from physical
+completion: one route, one source consumer, two listener owners before
+explicit socket abort. Healthy reader progress, replacement admission and
+final route, listener, source and dispatcher cleanup are required.
+
+Java 25.0.2, dev-test lane, 180 s wall and 3 GiB RSS ceilings. Initial
+focused startup refused missing fixture rules; corrected nine-var run
+passed 242 assertions. Add exact healthy-frame and physical-owner cut
+checks without relaxing limits; final nine-var run, 243 assertions, zero
+failures/errors, exit 0, 41.80 s, peak RSS 1231156 KiB. The physical case
+observed 106 samples, 15 healthy frames and one write timeout; sampled
+route/source/listener maxima two, pending and dispatch queue zero. The
+separate saturation case reaches queue capacity two and the durable
+backlog case drains nine original intents. Preserve per-test measurements
+and the predeclared limits digest in the report. No production enforcement
+change. This is a finite artificial large-frame JDK reference transport
+workload with explicit abort, not sustained production load, autonomous
+physical timeout, general executor queue bound, Aleph, Chromium, native
+custody or production release qualification. Packet 60 and all 22 O
+packets, 10 Q packets, eight source duties, five writer premises and 39
+general CLM-R2 conditions remain open. Next exercise restart under the
+declared fault case.
