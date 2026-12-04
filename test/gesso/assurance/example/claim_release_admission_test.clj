@@ -10,6 +10,8 @@
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.core :as live]
+            [gesso.live.outbox.activation :as activation]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.lifecycle :as lifecycle]
@@ -334,4 +336,116 @@
 (deftest pending-work-waits-for-qualified-successor
   (with-redefs-fn
     {#'recovery/check-source-owned-boot! (fn [options & _] (pending-worker-handoff! options))}
+    #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(defn- interrupted-activation! [options]
+  (let [helper {"fixture-principal" "helper-1" "fixture-gate" "yes" "x-gesso-proving-csrf" "boot-csrf"}
+        predecessor (boot/start! (assoc options :worker-options {:worker-id "interrupted-predecessor" :poll-ms 60000}))
+        old-system (:system predecessor)
+        old-worker (get old-system managed/handle-key)
+        history coverage/observe-local-processed-retained-replay-inputs!
+        [before cut] (try
+                       (#'recovery/await-worker-state! old-worker #(and (= :idle (:status %)) (= 1 (:cycles %))))
+                       (is (= 1 (get-in ((completion/exercise! old-system
+                                          {:helper helper :reader {"fixture-principal" "reader"}
+                                           :denied (assoc helper "fixture-gate" "no")}))
+                                         [:positive :journal-count])))
+                       [(retained-rows predecessor) (history (:xtdb/connectable old-system))]
+                       (finally (boot/stop! predecessor)))
+        pending (get before "gesso_live_outbox")
+        options (assoc options :worker-options {:worker-id "activation-retry" :poll-ms 50})
+        {:keys [report receipt]} (boot/prepare-candidate! options)
+        assessment {:candidate-report report :binding {:artifact-binding {:receipt receipt}}
+                    :requirements (requirements/describe!) :missing #{} :unexpected #{}
+                    :candidate-blockers {:profile :operational-release-qualification-required}}
+        issue! #(#'admission/issue! scope (constantly assessment) fixture-qualification options)
+        consume! #(#'admission/consume! scope %)
+        activate! #(#'admission/activate! scope %)
+        owner* (atom nil) reached (atom 0)
+        fault (ex-info "Interrupted before shared activation opens" {:reason :fixture-interruption})
+        create-activation activation/new-owner]
+    (is (= :observed (:status cut)))
+    (is (seq pending))
+    (is (every? #(and (= :pending (:gesso.live.outbox/status %))
+                      (nil? (:gesso.live.outbox/lease-id %))) pending))
+    (is (= 1 (:cycles (lifecycle/status old-worker))))
+    (let [handle (issue!)
+          ;; Interrupt the real shared-fence transition after Ring preparation.
+          owner (with-redefs [activation/new-owner
+                              (fn []
+                                (assoc (create-activation) :activate!
+                                       (fn [{:keys [node token]}]
+                                         (swap! reached inc)
+                                         (let [system (:system @owner*)
+                                               worker (get system managed/handle-key)]
+                                           (is (identical? node (:xtdb/connectable system)))
+                                           (is (= :open (:phase (xtdb/owned-submission-policy-state node token))))
+                                           (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-assets/runtime.js"}))))
+                                           (is (= :waiting-for-activation (:status (lifecycle/status worker))))
+                                           (is (zero? (:cycles (lifecycle/status worker))))
+                                           (is (= before (retained-rows @owner*)))
+                                           (is (= cut (history node))))
+                                         (throw fault))))]
+                  (consume! handle))
+          system (:system owner) node (:xtdb/connectable system)
+          worker (get system managed/handle-key)
+          token (xtdb/current-submission-policy-token node)
+          adapter (xtdb/adapter-connectable! node)]
+      (reset! owner* owner)
+      (try
+        (with-open [client (java.net.http.HttpClient/newHttpClient)]
+          (is (= 503 (#'private/status! client system)))
+          (let [failure (try (activate! owner) nil (catch Throwable e e))]
+            (is (identical? fault failure))
+            (when-let [cleanup! (:cleanup/stop! (ex-data failure))] (cleanup!)))
+          (is (= 1 @reached))
+          (is (= :stopped (:status (lifecycle/status worker))))
+          (is (zero? (:cycles (lifecycle/status worker))))
+          (is (live/closed? (:gesso.live/system system)))
+          (is ((:drained? (get system host/listener-key))))
+          (is (thrown? java.io.IOException (#'private/status! client system)))
+          (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-assets/runtime.js"}))))
+          (is (not (xtdb/submission-policy-current? node token)))
+          (is (nil? (xtdb/current-submission-policy-token node)))
+          (is (thrown? Exception (xtdb/q-from node "SELECT 1")))
+          (is (= :invalid-adapter-connectable
+                 (:reason (refusal #(xtdb/execute-tx! adapter [[:put-docs :requests {:xt/id "late"}]])))))
+          (is (= :private-activation-owner-not-current (:reason (refusal #(activate! owner)))))
+          (is (= :unissued-admission (:reason (refusal #(consume! handle)))))
+          (is (= :retired-lifecycle (:reason (refusal #(lifecycle/restart-after-acquisition! worker {:worker-id "late"})))))
+          (let [successor (consume! (issue!))
+                next-system (:system successor) next-node (:xtdb/connectable next-system)
+                next-worker (get next-system managed/handle-key)]
+            (try
+              (is (= before (retained-rows successor)))
+              (is (= cut (history next-node)))
+              (is (not (identical? token (xtdb/current-submission-policy-token next-node))))
+              (is (= 503 (#'private/status! client next-system)))
+              (is (zero? (:cycles (lifecycle/status next-worker))))
+              (is (true? (activate! successor)))
+              (is (= 200 (#'private/status! client next-system)))
+              (#'recovery/await-worker-state! next-worker #(and (= :idle (:status %))
+                                                               (= (count pending) (:total-dispatch-accepted %))))
+              (let [after (retained-rows successor)
+                    rows (get after "gesso_live_outbox")
+                    full (history next-node)]
+                (is (= (dissoc before "gesso_live_outbox") (dissoc after "gesso_live_outbox")))
+                (is (= (set (map :xt/id pending)) (set (map :xt/id rows))))
+                (is (every? #(and (= :dispatch-accepted (:gesso.live.outbox/status %))
+                                  (= "activation-retry" (:gesso.live.outbox/lease-owner %))) rows))
+                (is (= (:replay-inputs cut) (vec (take (count (:replay-inputs cut)) (:replay-inputs full)))))
+                (is (= (* 2 (count pending)) (- (count (:replay-inputs full)) (count (:replay-inputs cut)))))
+                (is (= :invalid-adapter-connectable
+                       (:reason (refusal #(xtdb/execute-tx! adapter [[:put-docs :requests {:xt/id "late"}]])))))
+                (is (= :private-activation-owner-not-current (:reason (refusal #(activate! owner)))))
+                (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-assets/runtime.js"}))))
+                (is (zero? (:cycles (lifecycle/status worker))))
+                (is (= after (retained-rows successor)))
+                (is (= full (history next-node))))
+              (finally (boot/stop! successor)))))
+        (finally (boot/stop! owner))))))
+
+(deftest interrupted-admitted-activation-retires-and-retries
+  (with-redefs-fn
+    {#'recovery/check-source-owned-boot! (fn [options & _] (interrupted-activation! options))}
     #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

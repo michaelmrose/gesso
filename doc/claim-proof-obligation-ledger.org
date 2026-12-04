@@ -24472,3 +24472,37 @@ production release. Native, fresh browser build, Chromium and full-suite
 qualification were not run. All 22 O packets, 10 Q packets, eight source
 duties, five writer premises and 39 general CLM-R2 conditions remain
 open. Next exercise interrupted activation and retry of the exact owner.
+
+* v3348 — recover interrupted admitted activation
+
+Exercise the actual admitted private-owner activation path with an
+incorporated Claim and unleased pending intents retained from a retired
+predecessor. Inject a controlled exception at the shared activation
+transition after Ring preparation, before opening the common fence.
+Observe the original writer generation, HTTP 503, zero worker cycles,
+and unchanged protected rows and processed transaction history at the
+interruption. The existing host retirement path propagates the original
+exception, closes Live, drains the listener, stops the worker, releases
+the writer registration and closes XTDB. Refuse reuse of the admission,
+activation of the retired owner, worker restart and writes through the
+revoked adapter handle.
+
+A fresh admission privately installs a distinct generation against the
+same store, with the original retained rows and history unchanged. Only
+the successor activates and acknowledges the original intents. Observe
+the original history prefix plus two maintenance transactions per
+intent, unchanged protected business rows and no extra command. Repeat
+retired-owner activation and write refusals after successor activation.
+No production change was necessary.
+
+Java 25.0.2: one new focused physical regression, 46 assertions; two
+adjacent host activation-failure tests, 74 assertions; zero failures or
+errors, both invocations exit 0. The adjacent tests also exercise a held
+writer that blocks retirement and exact-owner cleanup continuation.
+Fixture qualification and controlled synchronous interruption are not
+production qualification or arbitrary process-crash recovery. Startup
+uses a recorded JVM test artifact and controlled polling intervals.
+Native basket, fresh browser build, Chromium and full-suite qualification
+were not run. All 22 O packets, 10 Q packets, eight source duties, five
+writer premises and 39 general CLM-R2 conditions remain open. Next attach
+independent completion to the actual activated generation.
