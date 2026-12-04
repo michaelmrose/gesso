@@ -58,6 +58,14 @@
                             (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))
                     .build) (HttpResponse$BodyHandlers/ofString)))
 
+(def ^:dynamic *failed-candidate-artifact* nil)
+
+(defn- intent-content [row]
+  (into {} (remove (comp nil? val))
+        (dissoc row :gesso.live.outbox/status :gesso.live.outbox/lease-id
+                :gesso.live.outbox/lease-owner :gesso.live.outbox/lease-until
+                :gesso.live.outbox/dispatch-receipt-id :gesso.live.outbox/dispatch-adapter)))
+
 (defn- check-retired! [system adapter]
   (let [node (:xtdb/connectable system)
         worker (get system managed/handle-key)
@@ -65,7 +73,13 @@
         ops [[:put-docs :requests {:xt/id "retired-owner-probe" :status :open}]]]
     (is (= 503 (:status ((:biff.ring/handler system)
                          {:request-method :post :uri "/operations/request/claim"}))))
-    (is (= :stopped (:status (lifecycle/status worker))))
+    (let [retired (lifecycle/status worker)]
+      (is (= :stopped (:status retired)))
+      (doseq [restart! [lifecycle/restart-recorded! lifecycle/restart-after-acquisition!
+                        lifecycle/restart-with-redelivery!]]
+        (is (= :retired-lifecycle
+               (:reason (fixture/error-data #(restart! worker {:worker-id "forbidden-rollback-restart"}))))))
+      (is (= retired (lifecycle/status worker))))
     (is (live/closed? (:gesso.live/system system)))
     (is ((:drained? (get system host/listener-key))))
     (is (nil? (xtdb/current-submission-policy-token node)))
@@ -139,6 +153,15 @@
         artifact (get-in running [:installation :artifact])
         root (get-in running [:installation :initialization-root])
         bytes (Files/readAllBytes (.toPath (io/file (:artifact-path options))))
+        candidate-options (cond-> options
+                            *failed-candidate-artifact* (assoc :artifact-path *failed-candidate-artifact*))
+        candidate-receipt (when *failed-candidate-artifact*
+                            (let [candidate (boot/prepare-candidate! candidate-options)]
+                              (is (= (get-in running [:browser-receipt :stamp])
+                                     (get-in candidate [:receipt :stamp])))
+                              (is (not (Files/isSameFile (.toPath (io/file (:artifact-path options)))
+                                                         (.toPath (io/file *failed-candidate-artifact*)))))
+                              (:receipt candidate)))
         start host/start!]
     (is (seq (:schema before)))
     (is (seq ids))
@@ -147,6 +170,7 @@
     (is (= 1 (:cycles (lifecycle/status old-worker))))
     (is (= (set (map name tables)) (set (map :table-name (:schema before)))))
     (boot/stop! running)
+    (check-retired! old old-adapter)
     (is (nil? (xtdb/current-submission-policy-token node)))
     (is (= :stopped (:status (lifecycle/status (get old managed/handle-key)))))
     (fixture/with-temp-dir
@@ -164,7 +188,7 @@
            (is (zero? @starts))
            (is (= calls @invocations))))))
     (let [{candidate :system candidate-adapter :adapter candidate-token :token}
-          (fail-installed-candidate! start options before tables pending original-cut calls invocations)
+          (fail-installed-candidate! start candidate-options before tables pending original-cut calls invocations)
           checks (atom 0)
           retained (atom nil)
           restored (with-redefs [host/start!
@@ -203,6 +227,9 @@
         (is (not (identical? old-token candidate-token)))
         (is (= root (get-in restored [:installation :initialization-root])))
         (is (= artifact (get-in restored [:installation :artifact])))
+        (is (= (:browser-receipt running) (:browser-receipt restored)))
+        (when candidate-receipt
+          (is (= candidate-receipt (:receipt (boot/prepare-candidate! candidate-options)))))
         (is (= (:candidate-report running) (:candidate-report restored)))
         (is (= 503 (:status ((:biff.ring/handler old) {:uri "/claim-observer"}))))
         (let [worker (get-in restored [:system managed/handle-key])
@@ -228,6 +255,12 @@
           (is (= (count ids) (:total-dispatch-accepted done)))
           (is (= ids (set (map :xt/id terminal))))
           (is (every? #(= :dispatch-accepted (:gesso.live.outbox/status %)) terminal))
+          (is (= (set (map intent-content pending)) (set (map intent-content terminal))))
+          (is (= #{"rollback-restored"} (set (map :gesso.live.outbox/lease-owner terminal))))
+          (is (= (count ids) (count (set (map :gesso.live.outbox/lease-id terminal)))))
+          (is (= (count ids) (count (set (map :gesso.live.outbox/dispatch-receipt-id terminal)))))
+          (is (every? #(and (uuid? (:gesso.live.outbox/lease-id %))
+                            (uuid? (:gesso.live.outbox/dispatch-receipt-id %))) terminal))
           ;; Exercise both retired writer paths after the restored generation
           ;; has actually processed the retained work, not only before restart.
           (check-retired! old old-adapter)

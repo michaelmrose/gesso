@@ -25586,3 +25586,36 @@ production enforcement change, native continuous custody, release authority
 or premise discharge claimed. All 22 O packets, 10 Q packets, eight source
 duties, five writer premises and 39 general CLM-R2 conditions remain open.
 Next roll back with work in flight, retaining real-browser qualification.
+
+* v3385 — roll back an independently built candidate with retained work
+
+Extend the existing Claim rollback fixture to select the second verified
+artifact for the deliberately failed installed candidate. Keep the original
+artifact for the restored owner; compare its full receipt and served bytes.
+The failed candidate passes real installation inspection, but traffic and
+worker activation remain fenced. Retain the original protected rows, schema,
+replay prefix, pending publication and one incorporated command. Require
+terminal intent payloads to match the original pending payloads, distinct
+UUID leases and receipts, and the restored worker as lease owner. Exercise
+all three explicit lifecycle restart APIs on both retired owners and require
+:retired-lifecycle with unchanged lifecycle state. Preserve the existing
+retired adapter, raw node and request refusal controls and the independently
+checked acquisition/acknowledgment history suffix. The paired job verifies
+both build receipts and exact source inputs before and after the experiment.
+
+Java 25.0.2, dev-test lane: selected ordinary rollback test, one test and
+280 assertions, zero failures/errors. Two fresh advanced compiler JVMs
+exited 0; both artifacts are 611660 bytes, with matching assembly stamps
+and distinct SHA-256 digests
+d3b93ade0af5c098ea86bf94707c0e28ff3226eba9715976abbd7f1b2f10e4fc and
+d889aaafcff93021c845a21979e142d067c67f8ce69d86a5a86ee8e768bbdf10.
+Paired rollback HTTP/XTDB job: 283 passing assertions (direct invocation,
+not a test-var count), zero failures/errors, exit 0. The failed candidate
+is rejected before activation by a controlled pre-traffic refusal, not an
+independently evolved incompatible server release or an active successor
+crash. Work in flight is the already committed command with pending durable
+publication, not a suspended native writer or browser tab. No production
+enforcement change, browser observation, continuous native custody, release
+authority or premise discharge. All 22 O packets, 10 Q packets, eight source
+duties, five writer premises and 39 general CLM-R2 conditions remain open.
+Next measure the declared single-node envelope.
