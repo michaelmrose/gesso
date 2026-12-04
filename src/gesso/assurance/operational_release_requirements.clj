@@ -1,6 +1,6 @@
 (ns gesso.assurance.operational-release-requirements
   "Original Operational release floor and submitted-evidence precheck.
-   This is not an issuer: an evidence reference is not a verified observation."
+   This is not an issuer: matching a collected observation is not qualification."
   (:require [clojure.set :as set]
             [clojure.string :as str]
             [gesso.assurance.example.claim-profile :as profile]
@@ -16,13 +16,15 @@
    this candidate's installation, activation and completion."
   []
   (let [original (operational/describe!)
+        supplement (supplemental/describe!)
         reviewed (review/require-original! (profile/describe!) (jobs/jobs)
-                                           original (supplemental/describe!))
+                                           original supplement)
         sources (source/describe!)
         packets (into {}
                       (for [[capability [ids boundary owner]] review/capabilities
                             id ids]
                         [id {:capability capability :boundary boundary :source owner
+                             :selected-observation-jobs (get-in supplement [:capability-inventory capability :jobs])
                              :original (get-in original [:capabilities capability])}]))
         duties (:unresolved-source-duties sources)]
     {:profile-id (:profile-id original)
@@ -37,26 +39,61 @@
      :selected-phase-gates review/release-gates
      :scope :original-reviewed-floor-not-exhaustive}))
 
+(defn- observation-disposition
+  [floor candidate origin markers requirement submitted]
+  (if (string? submitted)
+    :reference-only
+    (let [{:keys [observation] :as row} submitted
+          job (:job-id observation)
+          [kind id] requirement
+          relevant (get-in floor [:packets id :selected-observation-jobs])
+          combined (get-in candidate [:execution-summary :combined-selected])]
+      (cond
+        (not= origin (:origin row)) :wrong-origin
+        (not= (:binding candidate) (:binding observation)) :wrong-candidate-binding
+        (not (and (= :packet kind) (contains? relevant job))) :unrelated-job
+        (not= [observation] (get markers (str (namespace job) "-" (name job)))) :not-current-observation
+        (or (not (contains? (:required-supplement-jobs combined) job))
+            (contains? (:supplement-job-blockers combined) job)) :unmatched-job
+        :else :current-selected-observation))))
+
+(defn- submission-row? [row]
+  (or (and (string? row) (not (str/blank? row)))
+      (and (map? row) (= #{:origin :observation} (set (keys row)))
+           (string? (:origin row)) (not (str/blank? (:origin row)))
+           (map? (:observation row)) (qualified-keyword? (get-in row [:observation :job-id])))))
+
 (defn assess-submission!
-  "Compare independent qualification references to the original floor.
-   No supplied reference is treated as an observed pass. In particular,
-   completeness of the reference inventory cannot grant installation rights."
-  [candidate submitted]
-  (when-not (and (map? submitted)
-                 (every? #(and (string? %) (not (str/blank? %))) (vals submitted)))
-    (throw (ex-info "Expected independent qualification evidence references."
+  "Compare references or selected observations to the original floor.
+   Origin and markers must come from the rechecked candidate/collected attempt.
+   A matched observation establishes selected relevance only, not independent
+   qualification; stored observations and their origin remain trusted premises."
+  [candidate origin markers submitted]
+  (when-not (and (map? submitted) (every? submission-row? (vals submitted)))
+    (throw (ex-info "Expected qualification references or selected observation records."
                     {:error/type ::invalid-submission :reason :invalid-evidence-references})))
   (let [floor (describe!)
         required (:required-evidence floor)
         offered (set (keys submitted))
         missing (set/difference required offered)
         unexpected (set/difference offered required)
-        unverified (set/intersection required offered)]
-    {:requirements floor :binding (:binding candidate)
+        unverified (set/intersection required offered)
+        dispositions (into {} (map (fn [id]
+                                     [id (observation-disposition floor candidate origin markers id (submitted id))]))
+                           unverified)
+        mismatched (into {} (remove (fn [[_ status]]
+                                      (#{:reference-only :current-selected-observation} status)))
+                         dispositions)]
+    {:requirements floor :binding (:binding candidate) :origin origin
+     :observation-dispositions dispositions
+     :reusable-source-evidence {:scope :original-source-description-only
+                                :comparison (:source-inventory-evidence candidate)
+                                :qualification :not-performed}
      :selected-candidate-status (:status candidate)
      :missing missing :unexpected unexpected :unverified unverified
      :blockers (cond-> {:qualification :independent-evidence-not-verified}
                  (seq missing) (assoc :missing-original-duties missing)
-                 (seq unexpected) (assoc :unexpected-evidence unexpected))
+                 (seq unexpected) (assoc :unexpected-evidence unexpected)
+                 (seq mismatched) (assoc :evidence-subject-mismatches mismatched))
      :status :blocked :candidate-admission :not-issued
      :release-authority :none :certificate :not-issued}))

@@ -24270,3 +24270,32 @@ basket, fresh browser build, Chromium or full suite ran. All 22 O packets,
 CLM-R2 conditions remain open. Next bind actual evidence to the exact
 candidate origin, application, artifact and run, retaining justified
 scope-specific reuse without treating a reference as authority.
+
+* v3342 — bind selected evidence to the current candidate
+
+At the original Operational admission precheck, retain the reviewed
+capability-to-supplemental-job relevance crosswalk with each packet.
+Reconstruct the candidate and collected attempt at the canonical origin
+before comparing submitted observation records. Require exact run
+binding (including revision, application, artifact receipt and run),
+exact collected marker, relevant job and a matched job disposition.
+Distinguish bare references, wrong origin or binding, unrelated jobs,
+altered observations and unmatched jobs without reducing the original
+40-duty floor. All offered duties remain unverified for qualification.
+The freshly rechecked original source description is reusable only as
+source-description evidence, not as installed or runtime coverage.
+
+Java 25.0.2: two focused admission regressions, 48 assertions; four
+adjacent Operational review tests, 305 assertions; zero failures or
+errors, exit 0. The new regression checks a distinct bound run, altered
+revision/application/artifact/origin and report, unrelated duty, bare
+reference, and a current incomplete Reservation report. The stopped
+basket and control matches are synthetic trusted premises, not native
+qualification; origin comparison is not authentication. The full
+combined namespace attempt exceeded the local execution limit, and
+single-var discovery loaded unrelated formal tests without their lane.
+Neither is counted as a pass. No host admission, fresh browser build,
+native dispatch, Chromium or full-suite qualification is claimed. All
+22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next connect the scoped
+candidate admission decision to the owner of installation authority.

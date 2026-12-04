@@ -1,7 +1,8 @@
 (ns gesso.assurance.example.claim-release-evidence
   "Selected release diagnostic for a current candidate and collected profile.
    Installation and activation require explicit owned host probes."
-  (:require [gesso.assurance.example.claim-candidate-evidence :as candidate]
+  (:require [clojure.java.io :as io]
+            [gesso.assurance.example.claim-candidate-evidence :as candidate]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.release.decision :as decision]
             [gesso.assurance.operational-review :as review]
@@ -212,5 +213,7 @@
    and the actual current candidate. No installation or authority is issued.
    Selected diagnostic checks cannot substitute for independent qualification."
   [root bound attempt options submitted]
-  (let [current (candidate/assess! root bound attempt options)]
-    (requirements/assess-submission! current submitted)))
+  (let [origin (.getCanonicalPath (io/file root))
+        current (candidate/assess! origin bound attempt options)]
+    (requirements/assess-submission! current origin
+                                     (get-in attempt [:attempt-input :operational-markers]) submitted)))

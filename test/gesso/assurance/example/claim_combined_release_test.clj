@@ -234,3 +234,60 @@
             (is (= :independent-evidence-not-verified (get-in report [:blockers :qualification])))
             (is (= :not-issued (:candidate-admission report) (:certificate report)))
             (is (= :none (:release-authority report)))))))))
+
+(deftest operational-admission-binds-collected-observations-to-candidate
+  (with-current-candidate!
+    (fn [root r input options]
+      (let [attempt (run/evaluate-collected-attempt! r root input)
+            marker (get-in input [:operational-markers "operational-job-claim-orders" 0])
+            origin (.getCanonicalPath (io/file root))
+            row {:origin origin :observation marker}
+            foreign-run (run/bind-checkout! (:plan r) "89e10a2b-f156-4667-a219-0eb78dd297fb" root)
+            submitted {[:packet 11] row
+                       [:packet 19] (assoc row :origin (str origin "/foreign"))
+                       [:packet 30] (assoc-in row [:observation :binding :revision] "foreign")
+                       [:packet 10] (assoc-in row [:observation :binding :application-id] :example/foreign)
+                       [:packet 14] (assoc-in row [:observation :binding :artifact-binding :path] "foreign.js")
+                       [:packet 15] (assoc-in row [:observation :binding] (:binding foreign-run))
+                       [:packet 12] (assoc-in row [:observation :reports] {})
+                       [:packet 60] row
+                       [:source-duty :claim-deployment] row
+                       [:packet 17] "reference-only"}
+            report (release-evidence/assess-operational-admission! root r attempt options submitted)
+            dispositions (:observation-dispositions report)]
+        (is (= :operational-job/claim-orders (:job-id marker)))
+        (is (= (:binding r) (:binding marker) (:binding report)))
+        (is (= origin (:origin report)))
+        (is (= {[:packet 11] :current-selected-observation
+                [:packet 19] :wrong-origin
+                [:packet 30] :wrong-candidate-binding
+                [:packet 10] :wrong-candidate-binding
+                [:packet 14] :wrong-candidate-binding
+                [:packet 15] :wrong-candidate-binding
+                [:packet 12] :not-current-observation
+                [:packet 60] :unrelated-job
+                [:source-duty :claim-deployment] :unrelated-job
+                [:packet 17] :reference-only}
+               dispositions))
+        (is (= (dissoc dispositions [:packet 11] [:packet 17])
+               (get-in report [:blockers :evidence-subject-mismatches])))
+        (is (= (set (keys submitted)) (:unverified report)))
+        (is (= :description-matched (get-in report [:reusable-source-evidence :comparison :status])))
+        (is (= :original-source-description-only (get-in report [:reusable-source-evidence :scope])))
+        (is (= :not-performed (get-in report [:reusable-source-evidence :qualification])))
+        (is (= :blocked (:status report)))
+        (is (= :not-issued (:candidate-admission report) (:certificate report)))
+        (is (= :none (:release-authority report)))
+        ;; A report from this very run may still fail the original job's
+        ;; observation contract. Exact marker identity does not repair it.
+        (let [shard-id "operational-job-reservation-installed"
+              path [:operational-markers shard-id 0]
+              incomplete (update-in input (into path [:reports :lifecycle]) select-keys [:writer :acquisition])
+              bad-attempt (run/evaluate-collected-attempt! r root incomplete)
+              bad (release-evidence/assess-operational-admission!
+                   root r bad-attempt options
+                   {[:packet 34] {:origin origin :observation (get-in incomplete path)}})]
+          (is (= :unmatched-job (get-in bad [:observation-dispositions [:packet 34]])))
+          (is (= {[:packet 34] :unmatched-job} (get-in bad [:blockers :evidence-subject-mismatches])))
+          (is (= :blocked (:status bad)))
+          (is (= :none (:release-authority bad))))))))
