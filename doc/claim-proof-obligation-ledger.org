@@ -24673,3 +24673,32 @@ basket or full-suite qualification claimed. All 22 O packets, 10 Q
 packets, eight source duties, five writer premises and 39 general CLM-R2
 conditions remain open. Next inspect the remaining rendered surfaces;
 installed role-local recovery delivery remains a qualification duty.
+
+* v3354 — enforce selected rendered surface identity
+
+Reuse the normalized rendered-element inventory and identity spellings
+at the original Claim surface boundary. Refuse page-only elements in
+replacement fragments even when expressed with string tags, shorthand
+IDs or keyword-valued IDs. Require the original Claim button's single
+canonical wrapper form, and refuse extra recovery-notice descendants,
+duplicate recovery identities and additional scripts. Preserve the
+valid page and fragment, and retain the generic scanner's earlier
+refusals. Exercise a shorthand recovery button through the actual owned
+Claim HTTP listener: observe the original structured fragment refusal,
+no successful response, unchanged selected durable rows and no command
+invocation. Restore the original renderer and serve both surfaces.
+Exercise Reservation reserve and release controls at the canonical
+wrapped HTML response boundary; a Release button targeting Reserve is
+refused, and the valid response remains available.
+
+Java 25.0.2: selected page, Reservation view and generic surface tests
+passed 32 tests, 464 assertions; installed Claim principal regression
+passed one test, 85 assertions. Both exits 0. The combined physical
+attempt did not finish within the allotted invocation; separate runs
+passed. Reservation uses supplied view observations and a wrapped
+response, not a fresh physical installation. The Claim mutation and
+refusal observation are test-owned; no browser DOM, native basket or
+full-suite qualification claimed. This checks selected surfaces, not
+arbitrary Hiccup or exhaustive rendering. All 22 O packets, 10 Q
+packets, eight source duties, five writer premises and 39 general CLM-R2
+conditions remain open. Next bind Claim deployment to its retained root.

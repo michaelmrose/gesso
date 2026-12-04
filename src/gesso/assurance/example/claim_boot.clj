@@ -217,6 +217,12 @@
               :else nil))]
     (vec (visit body []))))
 
+(defn- html-elements-by-id [elements id]
+  (filterv #(some #{id} (rendered-surface/identity-values % "id")) elements))
+
+(defn- html-tag? [tag element]
+  (= tag (str/lower-case (:tag element))))
+
 (defn- require-claim-affordance!
   "Join the original operation to its actual coordinate and per-read binding."
   [{reader :claim/reader control :claim/browser-control route :claim/route}
@@ -225,6 +231,10 @@
         mutations (filterv #(#{:post :put :patch :delete} (:method %)) request-coordinates)
         elements (page-elements body)
         buttons (filterv #(= (:id control) (get-in % [:attrs :id])) elements)
+        html-elements (rendered-surface/rendered-elements body)
+        physical (html-elements-by-id html-elements (:id control))
+        html-annotated (filterv #(some (fn [[k _]] (= "data-gesso-live-optimistic" k)) (:attrs %)) html-elements)
+        form-ancestors (filterv #(html-tag? "form" %) (:ancestors (first physical)))
         annotated (filterv #(some (fn [k] (contains? (:attrs %) k))
                                   [:data-gesso-live-optimistic "data-gesso-live-optimistic"])
                            elements)
@@ -234,7 +244,14 @@
         target-id (:target-id reader)]
     (check!
      (if (and may-claim? open? csrf)
-       (and (= 1 (count affordances) (count mutations) (count buttons) (count annotated))
+       (and (= 1 (count affordances) (count mutations) (count buttons) (count annotated) (count physical) (count html-annotated))
+            (= physical html-annotated)
+            (html-tag? "button" (first physical))
+            (= :button (:tag (first buttons)))
+            (= "button" (:type attrs))
+            (= 1 (count form-ancestors))
+            (= (first form-ancestors) (peek (:ancestors (first physical))))
+            (= {:data-gesso-live-post true} (:attrs (peek (:ancestors (first buttons)))))
             (= (first buttons) (first annotated))
             (= (:operation control) (:operation actual) (:plan-key actual))
             (= expected (select-keys actual [:method :path])
@@ -252,14 +269,14 @@
                       (edn/read-string (:data-gesso-live-optimistic attrs)))
                    (= {"x-gesso-proving-csrf" csrf} (json/read-str (:hx-headers attrs))))
               (catch Exception _ false)))
-       (and (empty? affordances) (empty? mutations) (empty? buttons) (empty? annotated)))
+       (and (empty? affordances) (empty? mutations) (empty? buttons) (empty? annotated) (empty? physical) (empty? html-annotated)))
      :claim-affordance)))
 
 (defn- require-fragment-surface!
   "Check each replacement before the canonical HTTP serializer receives it."
   [{reader :claim/reader :as requirements} body observed]
   (let [scan (rendered-surface/scan-rendered-surfaces {:claim/fragment body})
-        elements (page-elements body)
+        elements (rendered-surface/rendered-elements body)
         target-id (:target-id reader)
         recovery-ids (set (map :id ((juxt :recovery-notice :recovery-control) (:page-surface reader))))
         check! (fn [ok requirement]
@@ -268,10 +285,13 @@
                                    {:error/type ::invalid-boot :reason :fragment-surface-mismatch
                                     :requirement requirement}))))]
     (check! (and (= target-id (get-in body [1 :id]))
-                 (= 1 (count (filter #(= target-id (get-in % [:attrs :id])) elements)))) :fragment-target)
+                 (= 1 (count (html-elements-by-id elements target-id)))
+                 (= [target-id] (vec (rendered-surface/identity-values (first elements) "id")))) :fragment-target)
     (check! (empty? (:errors scan)) :fragment-structure)
-    (check! (not-any? #(or (recovery-ids (get-in % [:attrs :id]))
-                          (= :script (:tag %))) elements) :page-only-elements)
+    (check! (and (every? #(empty? (html-elements-by-id elements %)) recovery-ids)
+                 (not-any? #(or (html-tag? "script" %)
+                                (some (fn [[k _]] (= "data-gesso-live-fragment" k)) (:attrs %))) elements))
+            :page-only-elements)
     (require-claim-affordance! requirements body observed scan check!)
     body))
 
@@ -284,6 +304,7 @@
         recovery-csrf csrf
         {:keys [recovery-notice recovery-control scripts]} page-surface
         elements (page-elements body)
+        physical (rendered-surface/rendered-elements body)
         by-id (fn [id] (filterv #(= id (get-in % [:attrs :id])) elements))
         scan (rendered-surface/scan-rendered-surfaces {:claim/page body})
         notices (by-id (:id recovery-notice))
@@ -300,7 +321,7 @@
                    (throw (ex-info "Selected Claim page differs from its original surface."
                                    {:error/type ::invalid-boot :reason :page-surface-mismatch
                                     :requirement requirement}))))]
-    (check! (= 1 (count (by-id target-id))) :fragment-target)
+    (check! (= 1 (count (by-id target-id)) (count (html-elements-by-id physical target-id))) :fragment-target)
     (let [owners (filterv #(contains? (:attrs %) :data-gesso-live-fragment) elements)
           attrs (:attrs (first owners))]
       (check! (and (= 1 (count owners))
@@ -311,21 +332,26 @@
       ;; Reuse the generic owner, target, listener and Refresh checks. Do not
       ;; propagate scanner diagnostics containing application-rendered values.
       (check! (empty? (:errors scan)) :reader-structure))
-    (check! (and (= 1 (count notices))
+    (check! (and (= 1 (count notices) (count (html-elements-by-id physical (:id recovery-notice))))
                  (matches? recovery-notice (first notices))
                  (= :body (:tag (peek (:ancestors (first notices)))))
                  (not-any? #(= target-id (get-in % [:attrs :id]))
                            (:ancestors (first notices))))
             :recovery-notice)
     (check! (if recovery-csrf
-              (and (= 1 (count controls))
+              (and (= 1 (count controls) (count (html-elements-by-id physical (:id recovery-control))))
                    (matches? (assoc recovery-control :data-csrf recovery-csrf) (first controls))
                    (= (:id recovery-notice)
                       (get-in (peek (:ancestors (first controls))) [:attrs :id])))
-              (empty? controls))
+              (and (empty? controls) (empty? (html-elements-by-id physical (:id recovery-control)))))
             :recovery-control)
+    (let [notice (first (html-elements-by-id physical (:id recovery-notice)))
+          descendants (filterv #(some (fn [ancestor] (= (:path notice) (:path ancestor))) (:ancestors %)) physical)]
+      (check! (= (if recovery-csrf (html-elements-by-id physical (:id recovery-control)) []) descendants)
+              :recovery-notice))
     (let [actual (filterv #(= :script (:tag %)) elements)]
-      (check! (and (seq scripts) (= scripts (mapv :attrs actual))
+      (check! (and (seq scripts) (= (count scripts) (count (filter #(html-tag? "script" %) physical)))
+                   (= scripts (mapv :attrs actual))
                    (every? #(= :body (:tag (peek (:ancestors %)))) actual))
               :scripts))
     (require-claim-affordance! requirements body observed scan check!)

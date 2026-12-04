@@ -145,6 +145,33 @@
                                                    (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))}))))
                                  recovery? (.header "x-gesso-recovery-only" "true"))))]
             (is (= 200 (.statusCode view) (.statusCode (get! fragment "session-a"))))
+            ;; Exercise a representation that used to evade the selected
+            ;; fragment's page-only-element check through the owned listener.
+            (let [before (rows node)
+                  render @#'boot/render-fragment
+                  guard @#'boot/require-fragment-surface!
+                  refused (atom [])]
+              (with-redefs-fn
+                {#'boot/render-fragment (fn [& args]
+                                         (conj (apply render args) [:button#claim-recover {:type "button"}]))
+                 #'boot/require-fragment-surface! (fn [& args]
+                                                    (try (apply guard args)
+                                                         (catch clojure.lang.ExceptionInfo e
+                                                           (swap! refused conj (ex-data e))
+                                                           (throw e))))}
+                #(let [response (try (get! fragment "session-a")
+                                     (catch java.io.IOException _ nil))]
+                   (is (or (nil? response) (<= 400 (.statusCode response))))))
+              (is (seq @refused))
+              (is (every? #(= {:error/type ::boot/invalid-boot :reason :fragment-surface-mismatch
+                               :requirement :page-only-elements} %) @refused))
+              (is (= before (rows node)))
+              (is (empty? @invocations))
+              (let [response (get! fragment "session-a")]
+                (is (= 200 (.statusCode response)))
+                (is (re-find #"id=\"claim-request\"" (.body response)))
+                (is (not (re-find #"id=\"claim-recover\"" (.body response)))))
+              (is (= 200 (.statusCode (get! page "session-a")))))
             (let [before (rows node)]
               (is (= 403 (.statusCode (post! "unknown-session" false cmd))))
               (is (= before (rows node)))

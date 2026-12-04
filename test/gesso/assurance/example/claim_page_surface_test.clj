@@ -40,6 +40,9 @@
                [(fn [body] (edit-reader body #(assoc-in % [1 :data-gesso-live-acquisition-policy] "explicit-refresh"))) :reader-policy]
                [(fn [body] (edit-reader body #(update % 1 dissoc :data-gesso-live-fragment))) :reader-owner]
                [(fn [body] (edit-reader body #(assoc-in % [1 :hx-target] "#foreign"))) :reader-structure]
+               [(fn [body] (edit-id body notice-id #(conj % [:form {} [:input {:type "text"}]]))) :recovery-notice]
+               [(fn [body] (edit-id body notice-id #(conj % ["button" {"id" recovery-id :type "button"}]))) :recovery-control]
+               [(fn [body] (edit-id body target-id #(conj % [:span#claim-recovery-status]))) :recovery-notice]
                [(fn [body] (edit-id body notice-id (constantly nil))) :recovery-notice]
                [(fn [body] (edit-id body notice-id #(assoc-in % [1 :hidden] false))) :recovery-notice]
                [(fn [body] (edit-id body recovery-id (constantly nil))) :recovery-control]
@@ -53,6 +56,7 @@
                [(fn [body] (let [notice (atom nil)
                                  removed (edit-id body notice-id #(do (reset! notice %) nil))]
                              (edit-id removed target-id #(conj % @notice)))) :recovery-notice]
+               [(fn [body] (edit-id body target-id #(conj % ["script" {:src "/foreign.js"}]))) :scripts]
                [(fn [body] (walk/postwalk #(if (and (vector? %) (= "/claim-assets/sse.js" (:src (second %)))) nil %) body)) :scripts]
                [(fn [body] (walk/postwalk #(if (and (vector? %) (= "/claim-assets/runtime.js" (:src (second %))))
                                              (update % 1 dissoc :defer) %) body)) :scripts]]]
@@ -173,6 +177,7 @@
                         (update-in node [1 :data-gesso-live-optimistic]
                                    #(pr-str (assoc (edn/read-string %) k v))))
         mutations [(constantly nil)
+                   #(vector :form {} %)
                    #(change-action % :arguments {:request-id "r2"})
                    #(change-action % :target-id "foreign")
                    #(change-action % :observed-basis {:tx-id 42 :system-time "2026-09-08T00:00:00Z"})
@@ -199,8 +204,12 @@
               #(let [error (fixture/error-data (fn [] (read! surface helper)))]
                  (is (= ::boot/invalid-boot (:error/type error)) surface)
                  (is (= :claim-affordance (:requirement error)) surface)))))
-        (with-redefs-fn {#'boot/render-fragment (fn [& args]
-                                                (conj (apply render args)
-                                                      [:button {:id "claim-recover" :type "button"}]))}
-          #(is (= :page-only-elements
-                  (:requirement (fixture/error-data (fn [] (read! :fragment helper)))))))))))
+        (doseq [extra [[:button {:id "claim-recover" :type "button"}]
+                       ["button" {"id" "claim-recover" :type "button"}]
+                       [:button#claim-recover {:type "button"}]
+                       [:button {:id :claim-recover :type "button"}]
+                       ["script" {:src "/foreign.js"}]
+                       [:div {"data-gesso-live-fragment" "foreign"}]]]
+          (with-redefs-fn {#'boot/render-fragment (fn [& args] (conj (apply render args) extra))}
+            #(is (= :page-only-elements
+                    (:requirement (fixture/error-data (fn [] (read! :fragment helper))))))))))))

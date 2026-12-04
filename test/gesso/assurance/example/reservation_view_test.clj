@@ -6,6 +6,7 @@
             [gesso.assurance.example.reservation-view :as view]
             [gesso.assurance.rule-eval :as rule]
             [gesso.assurance.example.single-node-proving :as pilot]
+            [gesso.http :as http]
             [gesso.choreo.project :as project]
             [gesso.choreo.verify :as verify]
             [gesso.live.application-preflight :as application]
@@ -76,8 +77,19 @@
        (is (thrown? clojure.lang.ExceptionInfo (view/operation-control ctx :slot/release (assoc observed :slot-id ""))))
        (is (thrown? clojure.lang.ExceptionInfo (view/operation-control ctx :slot/release (assoc observed :state {}))))
        (let [wrong-button (with-meta (assoc-in (button control) [1 :hx-post] "/__gesso_proving/slot/reserve") (meta (button control)))
-             wrong-report (application/check-rendered-surface assembly :reservation [:section {:id target} wrong-button])]
-         (is (false? (:valid? wrong-report))))))))
+             wrong-surface [:section {:id target} wrong-button]
+             wrong-report (application/check-rendered-surface assembly :reservation wrong-surface)
+             render-response (application/wrap-application-handler assembly http/html-response)
+             available (assoc-in observed [:state :slot/status] :available)
+             reserve [:section {:id target} (view/operation-control ctx :slot/reserve available)]]
+         (is (false? (:valid? wrong-report)))
+         (doseq [[node path] [[surface "/__gesso_proving/slot/release"] [reserve "/__gesso_proving/slot/reserve"]]]
+           (let [response (render-response node)]
+             (is (= 200 (:status response)))
+             (is (.contains (:body response) (str "hx-post=\"" path "\"")))))
+         (is (= :rendered-surface-preflight-failed
+                (:error/kind (fixture/error-data #(render-response wrong-surface)))))
+         (is (= 200 (:status (render-response surface)))))))))
 
 (deftest source-command-refuses-reduced-and-foreign-projections
   (let [original (reservation/derive-command! :slot/release)

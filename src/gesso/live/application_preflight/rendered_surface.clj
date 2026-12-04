@@ -22,7 +22,7 @@
   [kind message data]
   (merge {:kind kind :message message} data))
 
-(defn- rendered-elements
+(defn rendered-elements
   "Retain element ancestry and Hiccup paths through transparent sequences
    and fragment nodes. This is inspection of supplied data, not HTML parsing."
   [rendered]
@@ -57,7 +57,9 @@
 (defn- attribute-values [element attribute]
   (map second (filter #(= attribute (first %)) (:attrs element))))
 
-(defn- identity-values [element attribute]
+(defn identity-values
+  "Return rendered identity spellings, retaining ambiguous duplicates."
+  [element attribute]
   ;; Match Rum's attribute emission for identity values. False is omitted,
   ;; true is an empty attribute, and keywords render without their colon.
   (keep #(cond (false? %) nil (true? %) "" :else (rum/to-str %))
