@@ -541,3 +541,13 @@
                  (reason #(transport/wrap-handler assembly identity (assoc options :authority-policy {})))))
           (with-redefs [server/run-command (fn [& _] (throw (AssertionError. "not called")))]
             (is (nil? (read! h1)))))))))
+
+(deftest absent-principal-error-after-authority-entry-is-not-a-refusal
+  (let [boom (ex-info "failure after authority entry"
+                      {:error/type :gesso.live.optimistic.server/error
+                       :error/kind :invalid-principal :principal nil})]
+    (with-assembly (fn [_] (throw boom))
+      (fn [assembly]
+        (let [handler (transport/wrap-handler assembly identity {:authorize-request? (constantly true)})]
+          (is (identical? boom (try (handler (request (form :request/claim "valid")))
+                                    nil (catch Exception e e)))))))))

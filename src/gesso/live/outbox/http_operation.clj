@@ -49,22 +49,33 @@
    :body "Command request not admitted."})
 
 (defn- run-command-or-deny [prepared context command bind-context]
-  (try
-    (server/run-command prepared context command bind-context)
-    (catch clojure.lang.ExceptionInfo failure
-      (let [{:keys [error/type error/kind error/details]} (ex-data failure)]
-        ;; Explicit read-only recovery has the same generic refusal for
-        ;; missing records, unavailable disclosure and non-admitted mode.
-        ;; Ordinary unknown commitment and arbitrary failures still escape.
-        (if (and (= :gesso.live.optimistic.resolved-operation/invalid-adapter type)
+  (let [entered? (volatile! false)]
+    (try
+      (server/run-command prepared context command
+                          (fn [boundary]
+                            (vreset! entered? true)
+                            (bind-context boundary)))
+      (catch clojure.lang.ExceptionInfo failure
+        (let [{:keys [error/type error/kind error/details principal] :as data} (ex-data failure)]
+          (cond
+            ;; A session can disappear after the independent request gate.
+            ;; Only the absent principal before the authoritative boundary
+            ;; is a refusal. Malformed non-nil identities and exceptions
+            ;; after entry still escape, even with the same error shape.
+            (and (not @entered?)
+                 (= :gesso.live.optimistic.server/error type)
+                 (= :invalid-principal kind)
+                 (contains? data :principal) (nil? principal)) nil
+            ;; Explicit read-only recovery has the same generic refusal for
+            ;; missing records, unavailable disclosure and non-admitted mode.
+            (and (= :gesso.live.optimistic.resolved-operation/invalid-adapter type)
                  (or (and (= :resolution-not-settleable kind)
                           (or (#{:unavailable :incompatible} (:status details))
                               (and (adapter/recovery-only-request? context)
                                    (= :unresolved (:status details)))))
                      (and (adapter/recovery-only-request? context)
-                          (= :recovery-mode-not-admitted kind))))
-          nil
-          (throw failure))))))
+                          (= :recovery-mode-not-admitted kind)))) nil
+            :else (throw failure)))))))
 
 (defn- utf8-text [^ByteBuffer bytes]
   ;; A new decoder reports malformed/unmappable input by default. Neither

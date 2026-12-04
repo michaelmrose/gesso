@@ -468,7 +468,9 @@
         resolve-id (fn [ctx _] (when (= (str "scope=" scope) (:query-string ctx)) scope))
         delegate (shell prepared may-read? may-claim? csrf-for bytes)
         publication-descriptor (manifest/descriptor (:compiled prepared) (:subject-keys publication))
-        transport-options {:assembled-operations {:authorize-request? authorize-request?}
+        transport-options {:assembled-operations (cond-> {:authorize-request? authorize-request?}
+                                                  (contains? options :authority-policy)
+                                                  (assoc :authority-policy (:authority-policy options)))
                            :assembled-fragments {:resolve-id resolve-id}
                            :assembled-sse {:resolve-id resolve-id :session-authorized? may-read?
                                            :sse-options {:keepalive-ms 50} :max-connections 6}}
@@ -504,7 +506,14 @@
                                    :artifact (get assets "/claim-assets/runtime.js")
                                    :static-assets assets :asset-observation :pre-traffic-static-delegate
                                    :initialization-root initial-root :operational-inventory inventory
-                                   :effect-bindings effects}))))
+                                   :effect-bindings effects
+                                   :command-authority (when (contains? options :authority-policy)
+                                                        (let [binding (host/read-command-authority-binding! system)]
+                                                          (require! (= (:authority-policy options) (:policy binding))
+                                                                    :command-authority-installation-mismatch)
+                                                          {:binding binding
+                                                           :authentication :trusted-deployment-resolver
+                                                           :qualification :not-established}))}))))
         check-installation! (fn [system]
                               (reset! observed (inspect-installation! system))
                               (when inspect!

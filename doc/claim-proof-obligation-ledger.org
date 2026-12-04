@@ -24333,3 +24333,39 @@ native basket, Chromium, full suite or obligation closure claimed. All
 22 O packets, 10 Q packets, eight source duties, five writer premises and
 39 general CLM-R2 conditions remain open. Next bind the deployment's
 principal issuer at installation.
+
+* v3344 — retain the deployed principal issuer at Claim installation
+
+Pass an explicitly named deployment request-gate/principal-session
+policy into the existing canonical command-authority owner. Observe
+its exact registered installation binding in the private Claim check;
+retain the original principal resolver and configured request gate.
+The policy names and local owner binding are not acceptance of open
+premises or authentication certification. Unnamed legacy diagnostics
+remain available without an authority binding.
+
+A missing principal after the independent request gate is now a generic
+HTTP refusal before the authoritative entry. Preserve malformed non-nil
+resolver errors and do not reclassify an identically shaped exception
+raised after entry as a pre-execution denial. No settlement is invented.
+
+Java 25.0.2: four focused and adjacent tests, 94 assertions, zero failures
+or errors, exit 0. Actual private Biff/XTDB owner and JDK HTTP listener:
+observe 503 before diagnostic activation, then a trusted session lookup
+selecting helper-1 despite a conflicting raw identity header. A missing
+session refuses before the executor; the eligible command reaches the
+original mapped executor once and persists the matching principal and
+assignment. Revocation refuses ordinary and recovery POSTs and new
+page, fragment and SSE acquisitions, preserves the protected rows and
+system-from values, and leaves an independent reader eligible. The
+adjacent canonical route test joins its invocation to the installed
+authority binding. A post-entry same-shaped exception escapes. An initial
+attempt to wrap the strict executor was rejected by the original mapped
+publication admission; the passing test uses the unmodified executor.
+The session lookup, gate and read policy remain trusted deployment code;
+no real credential verification, instantaneous in-flight revocation,
+production release, native basket, fresh browser compilation, Chromium
+or full-suite qualification is claimed. All 22 O packets, 10 Q packets,
+eight source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. Next bind the privately installed owner to its exact admitted
+candidate and preserve the retained store on mismatch.
