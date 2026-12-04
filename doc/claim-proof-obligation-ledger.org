@@ -24802,3 +24802,34 @@ Only the selected owned non-reopening variant was rerun, not the full
 four-variant lifecycle or complete suite. All 22 O packets, 10 Q packets,
 eight source duties, five writer premises and 39 general CLM-R2 conditions
 remain open. Next account for Reservation maintenance and its owner.
+
+* v3358 — qualify Reservation managed lease reclamation
+
+Retain the existing physical Reserve/Release and private-reader lifecycle
+and its original domain/intent and maintenance envelope comparisons. In a
+separate owned-host regression, submit a further actual Reserve command.
+Fail the original worker's local result conversion after the guarded
+lease transaction returns; the provider API and submission admission
+remain unchanged. Observe the real leased row and acquisition failure,
+with no additional accepted dispatch. After the retained lease deadline,
+invoke the original reclaim constructor outside its scheduled lineage:
+refusal precedes the provider API and preserves the row and frontier.
+Explicitly restart through the original managed lifecycle's acquisition
+recovery path. Match the replacement lease and terminal acknowledgment
+with the issued policy window, exact successor lineage, same intent,
+local receipt and source acceptance, and independently reconstructed
+historical transaction envelopes. The two prior terminal rows remain
+unchanged. The policy token is unchanged; retiring the owning host drains
+and fences the successor as well as its root.
+
+Java 25.0.2: both reservation-owned-host-test regressions passed, two
+tests, 1111 assertions, zero failures or errors, exit 0. The initial
+var-only runner invocation selected unrelated formal namespaces and
+failed to load Recife; explicit namespace selection corrected the lane.
+The fixture selects an eight-second original lease and a twenty-second
+replacement lease, and injects result-conversion failure by thread name.
+No production code changed. This is selected local acquisition recovery,
+not a process crash, uncertain external send, arbitrary writer exclusion,
+installed browser or native qualification. All 22 O packets, 10 Q packets,
+eight source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. Next qualify Reservation initialization at acquisition.

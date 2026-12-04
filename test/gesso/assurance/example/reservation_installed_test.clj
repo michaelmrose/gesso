@@ -18,6 +18,7 @@
             [gesso.assurance.example.reservation-custody-fixture :as custody-fixture]
             [gesso.assurance.example.reservation-ingress-fixture :as ingress-fixture]
             [gesso.assurance.example.reservation-callback-fixture :as callbacks]
+            [gesso.assurance.example.reservation-maintenance-fixture :as maintenance-fixture]
             [gesso.assurance.operational-writer-ingress :as ingress]
             [xtdb.api :as raw-xt]
             [gesso.assurance.xtdb-envelope :as envelope]
@@ -161,6 +162,7 @@
 (def ^:dynamic *owned-policy?* false)
 (def ^:dynamic *owned-reopen?* false)
 (def ^:dynamic *pending-reopen?* false)
+(def ^:dynamic *maintenance-reclaim?* false)
 (def ^:dynamic *selected-manifest?* false)
 (def ^:dynamic *acceptance-observations* nil)
 
@@ -532,7 +534,8 @@
               factory-nodes (atom [])
               seed-capture (atom nil)
               base-config (cond-> (merge transport-options {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
-                      :worker-options {:worker-id "reservation-installed" :poll-ms 20}
+                      :worker-options (cond-> {:worker-id "reservation-installed" :poll-ms 20}
+                                        *maintenance-reclaim?* (assoc :lease-millis 8000))
                       :live-options {:rules [{:when-topic :gesso-proving-reservation
                                               :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
                       :http-jdk {}})
@@ -640,7 +643,7 @@
                                  :else config)
               _ (when custody-fixture/*selected?*
                   (custody-fixture/check-acquisition! assembly delegate installed-config))
-              captures (atom []) retained-cut (atom nil) predecessor-premise (atom nil) pending (atom nil)
+              captures (atom []) retained-cut (atom nil) predecessor-premise (atom nil) pending (atom nil) reclaimed-worker (atom nil)
               system (host/start! assembly delegate installed-config)
               base (:base-url (get system host/listener-key))
               client (HttpClient/newHttpClient)
@@ -1125,6 +1128,11 @@
                   (is (not (original-lifecycle-matches? {:writer extra :acquisition @acquisition-report})))
                   (record-observation! [:unmediated-controls :outside-unmatched-rows] (:unmatched-version-rows extra))
                   (is (= :not-established (:complete-writer-coverage extra)))))))))))
+            (when *maintenance-reclaim?*
+              (let [command (command! :slot/reserve "reclaim-after-lost-lease" (:basis (read-slot! ctx slot)))]
+                (reset! reclaimed-worker
+                        (maintenance-fixture/exercise-reclaim! system #(peek @samples)
+                          #(post! writer :slot/reserve command)))))
             (when *pending-reopen?*
               (let [before (read-slot! ctx slot)
                     command (command! :slot/reserve "pending-before-reopen" (:basis before))
@@ -1143,6 +1151,8 @@
                 (is (= :owned-submission-retired reason))
                 (when-not *owned-reopen?* (record-observation! [:owned :retired] reason)))
               (is (= :invalid-adapter-connectable (:reason (fixture/error-data #(xtdb/execute-tx! (first @request-providers) [])))))))
+          (when-let [successor @reclaimed-worker]
+            (maintenance-fixture/check-retired! successor))
           (when custody-fixture/*selected?*
             (is (= :local-custody-owner-not-current
                    (:reason (ex-data (custody-fixture/problem #(host/read-local-store-binding! system)))))))
