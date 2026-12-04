@@ -24203,3 +24203,32 @@ qualification is claimed. All 22 O packets, 10 Q packets, eight source
 duties, five writer premises and 39 general CLM-R2 conditions remain
 open. Next resolve the first independently actionable release dependency
 without weakening the original qualification floor.
+
+* v3340 — join live companion assets to the activation decision
+
+Native dispatch remains unavailable in this environment. Resolve an
+independent installed-observation dependency at the actual selected
+release consumer: the private installation already checks all original
+static routes against the delegate, but the active HTTP probe fetched
+only runtime.js. Require each installed asset through the actual listener,
+including HTMX and SSE, with HTTP 200, the declared JavaScript content
+type and matching byte descriptor. Retain the complete observed map in
+the activation evidence and require exact correspondence to the installed
+map, including the generated runtime binding. This is an active diagnostic
+observation, not a production release issuer or browser execution.
+
+Use the real source-owned Biff/XTDB host and selected release assessor
+with synthetic stopped receipts and matching control dispositions. The
+positive report checks the three original assets. Remove each observation
+in turn at the consuming assessment; activation blocks and completion
+is not examined. Alter HTMX and SSE bytes only for actual listener
+requests, retaining the original direct delegate evidence. Both altered
+responses must produce the typed asset-specific refusal. The opaque
+recorded fixture artifact is not a fresh compiled browser artifact.
+Java 25.0.2, focused regression: original 1 test, 14 passes, eight
+failures, zero errors, exit 1; corrected 1 test, 22 passes, zero failures
+or errors, exit 0. The complete existing namespace, native selection,
+Chromium and full suite were not rerun. All 22 O packets, 10 Q packets,
+eight source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. Proceed to original release requirement derivation and the
+actual issuer/host enforcement sequence, retaining the native blocker.

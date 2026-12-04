@@ -655,10 +655,32 @@
           (require! false :activated-worker-not-observed)
           :else (do (Thread/sleep 10) (recur)))))))
 
+(defn- require-active-static-assets!
+  "Observe the complete installed static surface through the active listener."
+  [^HttpClient client base expected]
+  (require! (and (map? expected) (contains? expected "/claim-assets/runtime.js"))
+            :invalid-static-asset-inventory)
+  (into {} (for [[path wanted] expected
+                 :let [response (.send client
+                                       (-> (HttpRequest/newBuilder (URI/create (str base path)))
+                                           (.timeout (Duration/ofSeconds 10)) .GET .build)
+                                       (HttpResponse$BodyHandlers/ofByteArray))
+                       actual (descriptor (.body response))
+                       content-type (.orElse (.firstValue (.headers response) "content-type") "")]]
+             (do
+               (when-not (and (= 200 (.statusCode response))
+                              (= "text/javascript; charset=utf-8" content-type)
+                              (= wanted actual))
+                 (throw (ex-info "Active Claim static asset differs from its installation."
+                                 {:error/type ::invalid-boot :reason :activation-static-asset-mismatch
+                                  :path path :expected wanted :actual actual
+                                  :status (.statusCode response) :content-type content-type})))
+               [path actual]))))
+
 (defn- probe-active!
   "Opt-in diagnostic on a dedicated store. Privately install the owner,
    recheck that exact fenced installation under the activation lock, and
-   inspect its actual HTTP asset and completed worker cycle. The observer expires before
+   inspect its actual HTTP assets and completed worker cycle. The observer expires before
    owner cleanup; no running host or activation credential is returned.
    This starts a real worker and may leave durable initialization effects."
   [options inspect! completion-headers qualify!]
@@ -706,16 +728,12 @@
                          (locking lock
                            (require! @active? :activation-probe-expired)
                            (let [current ((:inspect-current-installation! running))
-                                 response (.send client
-                                                 (-> (HttpRequest/newBuilder
-                                                      (URI/create (str (get-in system [host/listener-key :base-url])
-                                                                       "/claim-assets/runtime.js")))
-                                                     (.timeout (Duration/ofSeconds 10)) .GET .build)
-                                                 (HttpResponse$BodyHandlers/ofByteArray))
-                                 actual (descriptor (.body response))
+                                 assets (require-active-static-assets!
+                                         client (get-in system [host/listener-key :base-url])
+                                         (get-in installed [:installation :static-assets]))
+                                 actual (get assets "/claim-assets/runtime.js")
                                  state (lifecycle/status worker)]
                              (require! (and (= current (:installation installed))
-                                            (= 200 (.statusCode response))
                                             (= actual (get-in installed [:browser-receipt :artifact]))
                                             (= (:source-id current) (:source-id state))
                                             (#{:running :idle} (:status state))
@@ -725,7 +743,7 @@
                              (cond-> {:installation installed
                               :activation {:id (:id installed) :worker-ref (:worker-ref installed)
                                            :source-id (:source-id current)
-                                           :artifact actual :http-status (.statusCode response)
+                                           :artifact actual :static-assets assets :http-status 200
                                            :completed-cycle? true}}
                                @complete! (assoc :completion (assoc (@complete!) :id (:id installed)))))))]
           (try

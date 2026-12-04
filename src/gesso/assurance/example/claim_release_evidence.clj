@@ -61,9 +61,13 @@
 
 (defn- activation-matches? [installed activated]
   (and (some? installed) (some? activated)
+       (some? (get-in installed [:installation :artifact]))
+       (= (get-in installed [:installation :artifact])
+          (get-in installed [:installation :static-assets "/claim-assets/runtime.js"]))
        (= {:id (:id installed) :worker-ref (:worker-ref installed)
            :source-id (get-in installed [:installation :source-id])
            :artifact (get-in installed [:installation :artifact])
+           :static-assets (get-in installed [:installation :static-assets])
            :http-status 200 :completed-cycle? true}
           activated)))
 
