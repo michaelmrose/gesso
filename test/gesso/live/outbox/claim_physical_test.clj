@@ -118,6 +118,7 @@
         streams (atom [])
         observer (atom nil)
         page-basis (atom nil)
+        render-capabilities (atom nil)
         fragment-reads (atom [])
         physical-facts (atom nil)
         list-stream (atom nil)
@@ -133,6 +134,10 @@
                        (let [who (:principal-id ((:acquire-principal! source) ctx))]
                          (when (contains? #{:fixture/helper-1 :fixture/helper-2} who)
                            (identity/principal (name who)))))
+        csrf-for (fn [ctx]
+                   (let [who (:principal-id ((:acquire-principal! source) ctx))]
+                     (when (contains? #{:fixture/helper-1 :fixture/helper-2} who)
+                       ((:browser-csrf-token! source) ctx who))))
         actor (comp identity/raw-value :principal)
         before {:xt/id "r1" :status :open :revision 0 :created-at "t0"
                 :updated-at "t0" :request/location-id "l1"}
@@ -315,18 +320,35 @@
                   fixture/allow? (fn [ctx id] (and (= "l1" id) (read-authorized? ctx)))
                   fixture/generic-query
                   (fn [ctx id]
-                    (let [row (first (live/q ctx ["SELECT r.status, a.helper FROM requests r LEFT JOIN request_assignments a ON r._id = a.request_id WHERE r.request$location_id = ? AND r._id = ?" id "r1"]))]
+                    (let [fragment-id (str (last (str/split (:uri ctx) #"/")) "-" id)
+                          list? (= "request-list-l1" fragment-id)
+                          ;; Bind the action's basis to the same read that renders
+                          ;; its eligibility. Preserve the admitted Live frontier.
+                          basis (when list?
+                                  (or (xtdb/strongest-required-basis (live/progression ctx))
+                                      (xtdb/latest-completed-basis ctx)))
+                          _ (when list? (xtdb/require-xtdb-basis! basis))
+                          query ["SELECT r.status, a.helper FROM requests r LEFT JOIN request_assignments a ON r._id = a.request_id WHERE r.request$location_id = ? AND r._id = ?" id "r1"]
+                          row (first (if basis
+                                       (live/q ctx query {:snapshot-token (xtdb/basis-snapshot-token basis)})
+                                       (live/q ctx query)))
+                          open? (= :open (:status row))]
                       (swap! fragment-reads conj {:uri (:uri ctx) :id id
                                                   :progression (live/progression ctx) :row row
                                                   :wire (get-in ctx [:headers progression-http/request-header-name])
                                                   :auth ((:acquire-principal! source) ctx)})
-                      {:fragment/id (str (last (str/split (:uri ctx) #"/")) "-" id)
-                       :row row}))
+                      (cond-> {:fragment/id fragment-id :row row}
+                        (and list? open?)
+                        (assoc :claim-view {:basis basis :open? open? :csrf (csrf-for ctx)}
+                               :capabilities @render-capabilities))))
                   fixture/generic-render
-                  (fn [{:keys [fragment/id row]}]
-                    [:section {:id id}
-                     [:span {:data-field "status"} (name (:status row))]
-                     [:span {:data-field "helper"} (or (:helper row) "unassigned")]])]
+                  (fn [{:keys [fragment/id row claim-view capabilities]}]
+                    (let [node [:section {:id id}
+                                [:span {:data-field "status"} (name (:status row))]
+                                [:span {:data-field "helper"} (or (:helper row) "unassigned")]]]
+                      (if claim-view
+                        (browser/with-claim-control node {} capabilities claim-view)
+                        node)))]
      (fixture/with-surfaced-application
      {:operations {:request/claim operation}
       :route-capabilities (fixture/route-capabilities {:request/claim operation})
@@ -347,15 +369,15 @@
                 (reason (assoc-in config [:assembled-publication :subject-keys :request] :xt/id))))
          (is (= :mapped-publication-selector-mismatch
                 (reason (assoc-in config [:assembled-publication :model-entity-topics :requests] #{:request :request-assignment})))))
+       (reset! render-capabilities
+               (get-in assembly [:operation-acquisition-assembly :execution-assembly :route-assembly :operation-assembly :operation-capabilities]))
        (with-open [client (HttpClient/newHttpClient)]
         (let [delegate (if (= :valid recovery-mode)
                          (browser/shell-handler
                           (get-in assembly [:operation-acquisition-assembly :acquisition-assembly :realizations :request-list :live-app])
-                          (get-in assembly [:operation-acquisition-assembly :execution-assembly :route-assembly :operation-assembly :operation-capabilities])
+                          @render-capabilities
                           read-authorized?
-                          (fn [ctx] (let [who (:principal-id ((:acquire-principal! source) ctx))]
-                                      (when (contains? #{:fixture/helper-1 :fixture/helper-2} who)
-                                        ((:browser-csrf-token! source) ctx who))))
+                          csrf-for
                           (fn [ctx] (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r LEFT JOIN request_assignments a ON r._id = a.request_id WHERE r.request$location_id = ? AND r._id = ?" "l1" "r1"])
                                           row (first rows)]
                                       (reset! page-basis basis)

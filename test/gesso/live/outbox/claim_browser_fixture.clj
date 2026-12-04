@@ -26,6 +26,12 @@
   (view/claim-control (model/model-source) ctx
                       {:may-claim? true :open? true :basis basis :csrf csrf}))
 
+(defn with-claim-control [node ctx capabilities {:keys [basis open? csrf]}]
+  (let [control (view/claim-control (model/model-source)
+                  (ui/with-optimistic-operation-capabilities ctx capabilities)
+                  {:may-claim? (some? csrf) :open? open? :basis basis :csrf csrf})]
+    (cond-> node control (conj control))))
+
 (defn shell-handler [compiled capabilities authorized? csrf-for initial-state]
   (let [assets {"/claim-assets/htmx.js" (slurp (io/resource "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"))
                 "/claim-assets/sse.js" (slurp (io/resource "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js"))
@@ -41,10 +47,8 @@
         (if (authorized? ctx)
           (let [{:keys [node basis open?]} (initial-state ctx)
                 csrf (when open? (csrf-for ctx))
-                control (view/claim-control (model/model-source)
-                          (ui/with-optimistic-operation-capabilities ctx capabilities)
-                          {:may-claim? (some? csrf) :open? open? :basis basis :csrf csrf})
-                node (cond-> node control (conj control))
+                node (with-claim-control node ctx capabilities
+                                         {:basis basis :open? open? :csrf csrf})
                 panel (live/model-fragment-panel compiled :request-list "l1"
                          {:fragment-url "/fragments/request-list?scope=l1"
                           :stream-url "/streams/request-list?scope=l1"
@@ -65,32 +69,37 @@
     (:attrs (xml/parse (ByteArrayInputStream. (.getBytes ^String button StandardCharsets/UTF_8))))))
 
 (defn verify-helper-pages!
-  "Exercise the exact serialized page for each session; no browser claim here."
+  "Exercise the exact serialized page and replaceable fragment for each
+   session; no browser claim here. An open fragment must retain the action."
   [fragment! headers-for credentials observed-basis]
-  (doseq [who ["a" "b"]]
-    (let [response (fragment! "/claim-observer" (headers-for who))
+  (doseq [who ["a" "b"]
+          path ["/claim-observer" "/fragments/request-list?scope=l1"]]
+    (let [response (fragment! path (headers-for who))
           body (.body response)
           attrs (rendered-action body)
-          action (some-> (:data-gesso-live-optimistic attrs) edn/read-string)]
-      (is (= 200 (.statusCode response)))
-      (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") "")))
-      (is (= "/operations/request/claim" (:hx-post attrs)))
-      (is (= "none" (:hx-swap attrs)))
+          action (some-> (:data-gesso-live-optimistic attrs) edn/read-string)
+          label (str who " " path)]
+      (is (= 200 (.statusCode response)) label)
+      (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") "")) label)
+      (is (= "/operations/request/claim" (:hx-post attrs)) label)
+      (is (= "none" (:hx-swap attrs)) label)
       (is (= {"x-gesso-proving-csrf" (get-in credentials [who :csrf-token])}
-             (some-> (:hx-headers attrs) json/read-str)))
+             (some-> (:hx-headers attrs) json/read-str)) label)
       (is (= {:operation :request/claim :plan-key :request/claim
               :arguments {:request-id "r1"} :target-id "request-list-l1"
-              :observed-basis @observed-basis} action))
-      (is (not (str/includes? body (get-in credentials [who :session-id]))))))
-  (let [reader (fragment! "/claim-observer" (headers-for "reader"))]
-    (is (= 200 (.statusCode reader)))
-    (is (nil? (rendered-action (.body reader))))
-    (is (not (str/includes? (.body reader) (get-in credentials ["reader" :csrf-token]))))))
+              :observed-basis @observed-basis} action) label)
+      (is (not (str/includes? body (get-in credentials [who :session-id]))) label)))
+  (doseq [path ["/claim-observer" "/fragments/request-list?scope=l1"]]
+    (let [reader (fragment! path (headers-for "reader"))]
+      (is (= 200 (.statusCode reader)) path)
+      (is (nil? (rendered-action (.body reader))) path)
+      (is (not (str/includes? (.body reader) (get-in credentials ["reader" :csrf-token]))) path))))
 
 (defn verify-no-claim-action! [fragment! headers]
-  (let [response (fragment! "/claim-observer" headers)]
-    (is (= 200 (.statusCode response)))
-    (is (nil? (rendered-action (.body response))))))
+  (doseq [path ["/claim-observer" "/fragments/request-list?scope=l1"]]
+    (let [response (fragment! path headers)]
+      (is (= 200 (.statusCode response)) path)
+      (is (nil? (rendered-action (.body response))) path))))
 
 (defn- open-context! [harness base issued subscribed?]
   (let [context (chromium/new-context! harness)]

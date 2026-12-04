@@ -23940,3 +23940,38 @@ freshness or exhaustive recovery dependency coverage. All eight original
 source duties, 32 O+Q packets, five writer premises and 39 general CLM-R2
 conditions remain open. Next examine original rendered surfaces at actual
 response enforcement.
+
+* v3331 — retain Claim control on open fragment replacement
+
+The strict outbox browser preflight on Java 25.0.2 refused loopback
+navigation with :managed-navigation-block (ERR_BLOCKED_BY_ADMINISTRATOR).
+The hosted failing click was therefore not reproduced in Chromium here.
+Review the actual contention fixture: the shell appends the declared
+Claim action to the initial request-list node, but its installed fragment
+renderer emits only status and helper. Exercise the same authenticated
+helper and reader sessions through the actual HTTP fragment route before
+the race. On v3330 the expanded valid-mode regression recorded 1 test,
+447 passes, 8 failures and zero errors: each helper lost the route, swap,
+CSRF and optimistic binding on replacement while its initial page passed.
+
+Share the existing Claim-control rendering between the shell and the
+request-list fragment. Acquire the helper's session-specific token during
+query preparation, use the actual assembled operation capabilities, and
+pin the projection to its admitted progression basis or the observed
+completed XTDB basis. The toolbar and ordinary submission guards remain
+unchanged. The reader receives no action; a settled request removes it
+from both the page and fragment. The real HTTP contention and durable
+single-assignment checks remain intact. No browser click or barrier was
+replaced with a synthetic command in the strict observer.
+
+Java 25.0.2, selected valid-mode physical Claim regression: 1 test, 455
+passes, zero failures or errors. These are the observed test counters;
+the outer command timed out waiting for the process result, so its exit
+status was not captured. The other recovery modes, full strict browser
+gate, fresh compiled artifact, native and full-project gates were not
+rerun. This establishes the fixture's HTTP rendering divergence and its
+repair, not the first browser DOM divergence or the complete hosted
+contention result. No original packet or source duty is discharged; 22 O
+and 10 Q packets, eight source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Next exercise the actual repaired actions
+from both sessions on an eligible Chromium host.
