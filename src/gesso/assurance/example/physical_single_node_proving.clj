@@ -17,6 +17,8 @@
    deployment identity, principal, or certificate is asserted here."
   (:require [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.example.reservation-assembly :as reservation]
+            [gesso.assurance.example.original-rule-requirements :as original-rules]
+            [gesso.assurance.rule-eval :as rule-eval]
             [gesso.assurance.reference-writer-code :as writer-code]
             [gesso.assurance.proof.typed-presence-semantics :as typed]
             [gesso.live.consistency.xtdb :as xtdb]
@@ -153,6 +155,24 @@
 (def ^:private guard-report-type
   :gesso.assurance.example.physical-single-node-proving/guard-plan-correspondence)
 
+(defn- require-observed-invariants!
+  "Evaluate the original named invariants on the selected projected states.
+   The checked plan and atomic assertions bind the proposed write, not an
+   authenticated observation of XTDB's internal prestate or arbitrary writers."
+  [catalog types before after]
+  (doseq [[phase state] [[:before before] [:prepared-after after]]
+          [id declaration] (sort-by key (:invariants catalog))]
+    (let [reader-types (select-keys types (:readers declaration))
+          bindings (select-keys state (:readers declaration))
+          result (rule-eval/require-original-result!
+                  declaration reader-types bindings
+                  (rule-eval/evaluate-rule! declaration reader-types bindings))]
+      (when-not (true? (:value result))
+        (throw (ex-info "Original Reservation invariant failed before submission."
+                        {:physical-single-node-proving/rejection true
+                         :reason :source-invariant-not-satisfied
+                         :invariant id :phase phase}))))))
+
 (defn- checked-guard-plan!
   "Check a concrete plan BEFORE submission. The source-derived typed guard,
    assignments and frame must agree with the actual lowered SQL ASSERTs and
@@ -170,6 +190,7 @@
                  (= operation-ids (set (map :id (:operations catalog))))
                  (= 2 (count (:operations catalog))))
     (reject! :unbound-or-substituted-guard-source))
+  (original-rules/require-original-rules! reservation/application-id catalog)
   (let [operation (first (filter #(= op (:id %)) (:operations catalog)))
         construction (:construction operation)
         guard (:guard construction)
@@ -264,12 +285,16 @@
                    (= expected-cas-sql (nth tx-ops 1))
                    (= [:put-docs table expected-row] (nth tx-ops 2)))
       (reject! :source-guard-and-concrete-plan-diverge))
+    (require-observed-invariants! catalog types abstract
+                                  (physical->abstract (nth (nth tx-ops 2) 2)))
     ;; No raw SQL, physical row, document IDs, or callbacks in diagnostics.
     {:type guard-report-type
      :version 1
      :operation-id op
      :catalog-id (:id catalog)
      :source-guard-and-prepared-assertions-agree? true
+     :observed-invariants {:before (set (keys (:invariants catalog)))
+                           :prepared-after (set (keys (:invariants catalog)))}
      :prewrite-assertion-count 2
      :observed-plan-write-count 1
      :checking :original-typed-guard-and-actual-lowered-gesso-plan

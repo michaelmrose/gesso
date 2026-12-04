@@ -11,6 +11,7 @@
             [gesso.assurance.example.physical-single-node-proving :as physical]
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.typed-presence-semantics :as typed]
+            [gesso.assurance.rule-eval :as rule-eval]
             [gesso.live.consistency.xtdb :as adapter]
             [gesso.live.outbox.read-frontier :as frontier]
             [gesso.model.command :as command]
@@ -45,6 +46,9 @@
   (is (= catalog-id (:catalog-id report)))
   (is (= op (:operation-id report)))
   (is (true? (:source-guard-and-prepared-assertions-agree? report)))
+  (is (= (zipmap [:before :prepared-after]
+                 (repeat (set (keys (:invariants (pilot/reservation-catalog))))))
+         (:observed-invariants report)))
   (is (= 2 (:prewrite-assertion-count report)))
   (is (= 1 (:observed-plan-write-count report)))
   (is (= :original-typed-guard-and-actual-lowered-gesso-plan (:checking report)))
@@ -380,3 +384,46 @@
                 (is (not= (:history before) (:history after)))
                 (is (= (+ (count (:outbox before)) (if (= mode :durable-outbox) 1 0))
                        (count (:outbox after))))))))))))
+
+(deftest original-invariants-are-consumed-at-actual-reservation-write
+  (doseq [mode [:direct :durable-outbox]]
+    (physical/with-proving-application!
+      (str "source-invariants-" (name mode)) mode
+      (fn [{:keys [node read! execute!]}]
+        (let [evaluate! rule-eval/evaluate-rule!
+              invariants (:invariants (pilot/reservation-catalog))
+              expected (fn [status claims]
+                         (mapv (fn [[_ declaration]]
+                                 [declaration (select-keys {:slot/status status :slot/active-claims claims}
+                                                           (:readers declaration))])
+                               (sort-by key invariants)))
+              cut (fn [] [(read!) (frontier/query-options! node)
+                          (frequencies (xt/q node ["SELECT * FROM gesso_live_outbox"]))])]
+          (doseq [[op from n to m] [[:slot/reserve :available 0 :reserved 1]
+                                   [:slot/release :reserved 1 :available 0]]]
+            (let [before (cut)
+                  calls (atom [])
+                  expected-calls (into (expected from n) (expected to m))
+                  refused (with-redefs [rule-eval/evaluate-rule!
+                                        (fn [declaration types bindings]
+                                          (swap! calls conj [declaration bindings])
+                                          (let [result (evaluate! declaration types bindings)]
+                                            (if (= 4 (count @calls)) (assoc result :value false) result)))]
+                            (adapter/capture-tx-api-calls! #(execute! op)))]
+              (is (= :threw (:outcome refused)))
+              (is (= :rule-result-mismatch (:reason (ex-data (:error refused)))))
+              (is (= (subvec expected-calls 0 4) @calls))
+              (is (empty? (:events refused)))
+              (is (= before (cut)))
+              (reset! calls [])
+              (let [accepted (with-redefs [rule-eval/evaluate-rule!
+                                           (fn [declaration types bindings]
+                                             (swap! calls conj [declaration bindings])
+                                             (evaluate! declaration types bindings))]
+                               (adapter/capture-tx-api-calls! #(execute! op)))]
+                (is (= :returned (:outcome accepted)))
+                (is (= :committed (get-in accepted [:result :commit/status])))
+                (is (= expected-calls @calls))
+                (is (= [:invoked :returned] (mapv :phase (:events accepted))))
+                (is (= {:slot/status to :slot/active-claims m :slot/audit-tag :preserved}
+                       (physical/physical->abstract (read!))))))))))))

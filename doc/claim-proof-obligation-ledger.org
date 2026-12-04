@@ -24607,3 +24607,35 @@ fresh browser build, Chromium, full-suite qualification or production
 release is claimed. All 22 O packets, 10 Q packets, eight source duties,
 five writer premises and 39 general CLM-R2 conditions remain open. Next
 follow the original rule use sites into their enforcing consumers.
+
+* v3352 — consume original Reservation invariants before physical writes
+
+The selected original-rule floor checks initial predicates, named
+invariants, guard operands, replacements and state domains at source
+preparation. The Reservation physical writer previously checked its
+source guard, literal replacements, frame and lowered SQL, but did not
+consume the original named invariant declarations on the observed states.
+Recheck the existing independent original-rule floor at the actual
+checked-guard-plan! consumer. After exact lowered plan comparison,
+evaluate every original invariant with its declared reader types and
+bindings on the projected prestate and the actual lowered PUT document.
+Require the original closed-interpreter result and true value before
+submission. Retain the named invariant IDs for both observations in the
+limited guard report. No new rule language or parallel evaluator.
+
+Java 25.0.2: complete physical-single-node-guard-correspondence and
+original-rule-requirements namespaces, 26 tests, 534 assertions, zero
+failures or errors, exit 0. New paired regression exercises Reserve and
+Release in both direct and durable-outbox modes. Observe every original
+invariant's reader bindings on both sides of the prepared write. Alter
+the first prepared-poststate evaluation result and refuse before any
+transaction API invocation, retaining the slot, read frontier and outbox
+rows. Restore the original result and observe actual successful commits.
+Existing ordered atom, guard, replacement and frame checks still pass.
+This is selected pre-submission correspondence, not authenticated XTDB
+internal state, arbitrary opaque callback correctness, initialization or
+exhaustive rule-use-site closure. No native basket, fresh browser build,
+Chromium, full-suite qualification or production release is claimed.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next connect original role
+knowledge to runtime delivery and recovery.
