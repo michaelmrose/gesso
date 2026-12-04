@@ -3,6 +3,12 @@
             [clojure.test :refer [deftest is]]
             [clojure.xml :as xml]
             [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-choreo :as claim-choreo]
+            [gesso.assurance.example.claim-model :as claim-model]
+            [gesso.choreo.machine :as machine]
+            [gesso.live.browser.adapter :as browser]
+            [gesso.live.optimistic.choreo :as optimistic]
+            [gesso.live.outbox.read-frontier :as frontier]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.choreo.identity :as identity]
             [gesso.live.consistency.xtdb :as xtdb]
@@ -20,7 +26,71 @@
   (into {} (for [table ["requests" "request_assignments" "memberships" "gesso_commands" "gesso_transition_evidence"]]
              [table (set (xtdb/q-from node (str "SELECT *, _system_from FROM " table)))])))
 
-(defn- exercise! [options invocations]
+(defn- settlement [response]
+  (-> (.body response) (.getBytes StandardCharsets/UTF_8)
+      ByteArrayInputStream. xml/parse :attrs :data-gesso-live-optimistic-settlement
+      edn/read-string protocol/wire->settlement))
+
+(defn- check-received-command! [derived command execution]
+  (let [{:keys [browser-role authority-role]} (get-in derived [:source :direct-options])
+        required (get-in derived [:command :states :gesso.live.optimistic/execute-authoritative :requires])
+        receipt (last (machine/execution-history execution))]
+    (is (= authority-role (:role execution)))
+    (is (= (get-in derived [:command-plans authority-role]) (:plan execution)))
+    (is (machine/waiting-authoritative? execution))
+    (is (= {:kind :receive :from browser-role :to authority-role :event protocol/command-event}
+           (select-keys receipt [:kind :from :to :event])))
+    (is (= (select-keys command required) (select-keys (machine/execution-values execution) required)))
+    (doseq [key required]
+      (is (= #{:communicated} (machine/execution-provenance-kinds execution key)))
+      (is (every? #(= browser-role (:from %)) (machine/execution-provenance execution key))))))
+
+(defn- check-reread! [derived command {:keys [basis rows]}]
+  ;; Exercise the original projected recovery through the portable browser
+  ;; adapter using the actual fragment query result. This test owns the bridge
+  ;; from the server observation; it is not evidence of installed JS delivery.
+  (let [role (get-in derived [:source :reread-options :browser-role])
+        graph (:supersession derived)
+        state-id :gesso.live.optimistic/await-authoritative-reread
+        event optimistic/default-authoritative-observed-event
+        contract (get-in graph [:states state-id :event-contracts event])
+        scope (:authoritative-observation contract)
+        provisional (protocol/provisional (assoc (select-keys command [:command-id :execution-id :observed-basis])
+                                                 :projection {:status :pending}))
+        execution (machine/start (:supersession-plan derived) {:values {optimistic/provisional-value-key provisional}})
+        [started _] (browser/step (browser/initial-state) {:event :execution/start :execution-id "reread" :execution execution})
+        generation (browser/execution-generation started "reread")
+        authoritative (protocol/authoritative {:presence :present :basis basis :projection (first rows)})
+        data (optimistic/authoritative-reread-data authoritative)
+        deliver (fn [r d] (browser/step started {:event :machine/environment :execution-id "reread" :generation generation
+                                                :envelope (machine/environment-event r event d)}))]
+    (is (= role (:role execution)))
+    (is (= #{optimistic/reread-authoritative-key optimistic/reread-basis-key} (:required contract)))
+    (is (= {:status :claimed :helper "helper-1"} (first rows)))
+    (doseq [[r d] (concat (for [k (:required contract)] [role (dissoc data k)])
+                          [[(get-in derived [:source :direct-options :authority-role]) data]])]
+      (let [[unchanged effects] (deliver r d)]
+        (is (= started unchanged))
+        (is (= :environment-event-not-accepted (get-in (first effects) [1 :reason])))))
+    (let [[advanced effects] (deliver role data)
+          actual (:execution (browser/execution advanced "reread"))
+          local (some (fn [[kind effect]] (when (= :machine/local kind) effect)) effects)]
+      (is (= role (:role actual)))
+      (is (= optimistic/resolve-supersession-action (:action (machine/pending-action actual))))
+      (is (= data (select-keys (machine/execution-values actual) (:required contract))))
+      (doseq [k (:required contract)]
+        (is (= #{:authoritative} (machine/execution-provenance-kinds actual k)))
+        (is (every? #(= {:authority (:authority scope) :observation (:observation scope) :basis basis}
+                         (select-keys % [:authority :observation :basis]))
+                    (machine/execution-provenance actual k))))
+      (is (some? local))
+      (let [[done effects] (browser/step advanced {:event :machine/local-completed :execution-id "reread"
+                                                  :generation generation :effect-generation (:effect-generation local)
+                                                  :outputs {optimistic/resolution-value-key :superseded}})]
+        (is (nil? (browser/execution done "reread")))
+        (is (some #(= :execution/completed (first %)) effects))))))
+
+(defn- exercise! [options invocations submission-mode]
   (let [helper (identity/principal "helper-1")
         reader (identity/principal "reader")
         sessions (atom {"session-a" helper "session-b" reader})
@@ -67,34 +137,74 @@
                 cmd (protocol/command (assoc (select-keys action [:operation :arguments :observed-basis])
                                              :command-id (identity/command-id "deployment-principal")
                                              :execution-id (identity/execution-id "deployment-attempt")))
-                post! (fn [session recovery?]
+                post! (fn [session recovery? command]
                         (send! (cond-> (-> (request (:hx-post attrs) session)
                                            (.header "x-gesso-proving-csrf" "boot-csrf")
                                            (.header "content-type" "application/x-www-form-urlencoded")
                                            (.POST (HttpRequest$BodyPublishers/ofString
-                                                   (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire cmd))}))))
+                                                   (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))}))))
                                  recovery? (.header "x-gesso-recovery-only" "true"))))]
             (is (= 200 (.statusCode view) (.statusCode (get! fragment "session-a"))))
             (let [before (rows node)]
-              (is (= 403 (.statusCode (post! "unknown-session" false))))
+              (is (= 403 (.statusCode (post! "unknown-session" false cmd))))
               (is (= before (rows node)))
               (is (empty? @invocations)))
-            (is (= 200 (.statusCode (post! "session-a" false))))
+            (is (= 200 (.statusCode (post! "session-a" false cmd))))
             (is (= [nil helper] @calls))
             (is (= 1 (count @invocations)))
             (is (= helper (:principal (first @invocations))))
             (is (= binding (host/read-command-authority-binding! system)))
             (is (= [{:helper "helper-1"}] (xtdb/q-from node "SELECT helper FROM request_assignments")))
             (is (= helper (get-in (first (xtdb/q-from node "SELECT * FROM gesso_commands")) [:gesso.command/binding :principal])))
+            (let [before (rows node)
+                  derived (claim-choreo/derive! (claim-model/model-source))
+                  attempt (assoc cmd :execution-id (identity/execution-id "deployment-recovery"))
+                  received (atom [])
+                  resume machine/resume
+                  original-read frontier/q-with-basis!
+                  reads (atom [])]
+              (reset! submission-mode :reconcile)
+              ;; Capture the real receiver result without replacing its validation.
+              (with-redefs [machine/resume (fn [execution envelope]
+                                             (let [result (resume execution envelope)]
+                                               (when (= protocol/command-event (:event envelope))
+                                                 (swap! received conj result))
+                                               result))]
+                (let [response (post! "session-a" true (dissoc attempt :observed-basis))]
+                  (is (= 400 (.statusCode response)))
+                  (is (= "Command request not admitted." (.body response)))
+                  (is (empty? @received))
+                  (is (= before (rows node))))
+                (let [response (post! "session-a" true attempt)]
+                  (is (= 200 (.statusCode response)))
+                  (let [result (settlement response)]
+                    (is (= :already-incorporated (:resolution result)))
+                    (is (= (:command-id attempt) (:command-id result)))
+                    (is (= (:execution-id attempt) (:execution-id result)))
+                    (is (some? (get-in result [:authoritative :basis]))))
+                  (is (= 1 (count @received)))
+                  (check-received-command! derived attempt (first @received))))
+              (is (= before (rows node)))
+              (is (= 1 (count @invocations)))
+              ;; Retain the actual selected fragment observation under the same
+              ;; admitted session, not an independently fabricated basis.
+              (with-redefs [frontier/q-with-basis! (fn [ctx query]
+                                                   (let [result (original-read ctx query)]
+                                                     (when (= "/fragments/request-list" (:uri ctx))
+                                                       (swap! reads conj result))
+                                                     result))]
+                (is (= 200 (.statusCode (get! fragment "session-a")))))
+              (is (= 1 (count @reads)))
+              (check-reread! derived cmd (first @reads)))
             (let [before (rows node)]
               (swap! sessions dissoc "session-a")
-              (is (= 403 (.statusCode (post! "session-a" false))))
-              (is (= 403 (.statusCode (post! "session-a" true))))
+              (is (= 403 (.statusCode (post! "session-a" false cmd))))
+              (is (= 403 (.statusCode (post! "session-a" true cmd))))
               (doseq [path [page fragment stream]]
                 (is (= 403 (.statusCode (get! path "session-a")))))
               (is (= 200 (.statusCode (get! fragment "session-b"))))
-              (is (= [nil helper nil nil] @calls))
-              (is (= 4 @gates))
+              (is (= [nil helper helper nil nil] @calls))
+              (is (= 5 @gates))
               (is (= 1 (count @invocations)))
               (is (= before (rows node)))))))
       (finally (boot/stop! owner)))))
@@ -102,5 +212,6 @@
 (deftest installed-principal-issuer-governs-command-and-private-acquisition
   (with-redefs-fn
     {#'recovery/check-source-owned-boot!
-     (fn [options _winner _before invocations & _] (exercise! options invocations))}
+     (fn [options _winner _before invocations _pending-gate submission-mode & _]
+       (exercise! options invocations submission-mode))}
     #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

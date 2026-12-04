@@ -24639,3 +24639,37 @@ Chromium, full-suite qualification or production release is claimed.
 All 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next connect original role
 knowledge to runtime delivery and recovery.
+
+* v3353 — observe original role knowledge during Claim recovery
+
+Extend the installed principal-issuer regression using the original
+Claim command and reread graphs. After an actual authorized Claim, a
+read-only recovery POST without its observed basis is refused at the
+canonical HTTP route, before the authority receiver advances. The
+original command with a fresh execution identity and its retained basis
+recovers the incorporated result. Observe the actual authority machine's
+receive history, exact original plan, required values and communicated
+provenance from the original browser role. The construction count and
+selected durable domain, command and evidence rows do not change.
+Capture the actual selected fragment query's projection and basis under
+the same admitted session. Feed that observation into the original
+projected supersession plan through the portable browser adapter. Wrong
+role, missing observation and missing basis leave the waiting execution
+unchanged; valid delivery establishes authoritative provenance for the
+original observation scope and reaches the local resolution boundary.
+The test completes that local action with the declared superseded result.
+
+Java 25.0.2: the focused installed principal regression passed one test,
+76 assertions. Combined principal, Claim choreography, optimistic
+choreography and browser adapter regressions: 86 tests, 703 assertions,
+zero failures or errors, exit 0. No production code changed. The test
+observes the original machine resume and pinned query via delegating
+wrappers; the session issuer is a trusted fixture, and the test owns the
+bridge and local completion, not an installed JS or DOM delivery path.
+This does not establish observation freshness across arbitrary executions,
+physical browser correspondence, exhaustive role-knowledge coverage, or
+production release authority. No fresh browser build, Chromium, native
+basket or full-suite qualification claimed. All 22 O packets, 10 Q
+packets, eight source duties, five writer premises and 39 general CLM-R2
+conditions remain open. Next inspect the remaining rendered surfaces;
+installed role-local recovery delivery remains a qualification duty.
