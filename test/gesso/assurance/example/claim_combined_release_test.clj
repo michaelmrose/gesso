@@ -21,7 +21,49 @@
             [gesso.live.outbox.claim-semantic-fixture :as claim]
             [gesso.model.inductive-plan :as induction]))
 
-(defn- check-combined-release! [root options]
+(defn- check-incomplete-native! [root r input options]
+  ;; Synthetic stopped basket, not a native execution. Every other
+  ;; selected job has a passing receipt and correlated wrapper exit.
+  (let [id :operational-job/claim-browser
+        shard-id "operational-job-claim-browser"
+        selected? #(= shard-id (:id %))
+        incomplete (-> input
+                       (update :receipts #(into [] (remove selected?) %))
+                       (update :exit-markers dissoc shard-id)
+                       (update :operational-markers dissoc shard-id)
+                       (assoc-in [:supervisor-report :overall] :incomplete)
+                       (update-in [:supervisor-report :jobs]
+                                  #(mapv (fn [row] (if (selected? row)
+                                                     (assoc (select-keys row [:id :runtime])
+                                                            :status :claimed-without-result)
+                                                     row)) %)))
+        attempt (run/evaluate-collected-attempt! r root incomplete)
+        report (release-evidence/assess-activation! root r attempt options)
+        combined (get-in report [:candidate-evidence :execution-summary :combined-selected])
+        row (get-in combined [:job-dispositions id])]
+    (is (= :blocked (:status report) (:status combined)))
+    (is (= :operational-execution-blocked
+           (get-in report [:candidate-evidence :blockers :profile])))
+    (is (= 18 (count (:job-dispositions combined))))
+    (is (contains? (:boundary-blockers combined) :incomplete-supervised-execution))
+    (is (= (:supervisor-report incomplete)
+           (get-in attempt [:attempt-input :supervisor-report])))
+    (is (= {:selected? true :supervisor-status :claimed-without-result
+            :receipt-status :missing :exit-code nil
+            :wrapper-status :missing-receipt :observation-status :unobserved}
+           row))
+    (is (= :incomplete-execution (get-in combined [:supplement-job-blockers id])))
+    (is (= :blocked (get-in report [:release-evaluation :decisions :candidate :status])))
+    (doseq [phase [:installation :activation :completion]]
+      (is (= :not-examined (get-in report [:release-evaluation :decisions phase :status]))))
+    (is (= :none (:release-authority report) (:runtime-effect-permission report)))
+    (is (= :not-issued (:certificate report)))
+    (is (= :inconsistent-successful-report
+           (:reason (fixture/error-data
+                     #(run/evaluate-collected-attempt!
+                       r root (assoc-in incomplete [:supervisor-report :overall] :pass))))))))
+
+(defn- with-combined-attempt! [root options check!]
   ;; Real release entry and attempt reconstruction, synthetic stopped
   ;; basket and control matches. Neither can establish managed execution
   ;; or the independent release qualification of the complete O scope.
@@ -46,6 +88,17 @@
                                    :overall :pass :unpublished [] :jobs receipts}
                :collection-boundary {:origin :rechecked :workspace :rechecked
                                      :worker-termination :trusted-stopped-run-premise}}
+        evaluate controls/evaluate!
+        matching (fn [& args]
+                   (update (apply evaluate args) :controls
+                           #(into {} (map (fn [[id row]] [id (assoc row :status :observed-match)])) %)))
+        fail (fn [& _] (throw (AssertionError. "unexpected release probe")))]
+    (with-redefs [controls/evaluate! matching boot/probe-installation! fail
+                  boot/probe-activation! fail boot/probe-completion! fail]
+      (check! root r input options))))
+
+(defn- check-combined-release! [root r input options]
+  (let [shard-id #(str (namespace %) "-" (name %))
         reservation-id :operational-job/reservation-installed
         reservation-path [:operational-markers (shard-id reservation-id) 0 :reports :lifecycle]
         ;; Reuse the old two-role report under a CURRENT binding and a
@@ -67,14 +120,7 @@
                            :plan-fingerprint (:plan-fingerprint old-plan)
                            :operational-job-fingerprint (:fingerprint reduced))
         old-run (assoc r :plan old-plan :binding
-                       (assoc old-binding :run-fingerprint (run/binding-fingerprint old-binding)))
-        evaluate controls/evaluate!
-        matching (fn [& args]
-                   (update (apply evaluate args) :controls
-                           #(into {} (map (fn [[id row]] [id (assoc row :status :observed-match)])) %)))
-        fail (fn [& _] (throw (AssertionError. "unexpected release probe")))]
-    (with-redefs [controls/evaluate! matching boot/probe-installation! fail
-                  boot/probe-activation! fail boot/probe-completion! fail]
+                       (assoc old-binding :run-fingerprint (run/binding-fingerprint old-binding)))]
       (is (not= (:fingerprint original) (:fingerprint reduced)))
       (is (= (:required-job-ids (get-in r [:plan :selection]))
              (get-in old-plan [:selection :required-job-ids])))
@@ -116,9 +162,9 @@
               (is (empty? (:supplement-job-blockers combined)))
               (is (= report (release-evidence/assess-installation! root r attempt options)))
               (is (= report (release-evidence/assess-activation! root r attempt options)))
-              (is (= report (release-evidence/assess-completion! root r attempt options {}))))))))))
+              (is (= report (release-evidence/assess-completion! root r attempt options {})))))))))
 
-(deftest combined-release-requires-current-reservation-acceptance
+(defn- with-current-candidate! [check!]
   (fixture/with-temp-dir
    (fn [dir]
      (let [root (str dir)
@@ -140,4 +186,10 @@
        (git! "-c" "user.name=Fixture" "-c" "user.email=fixture@example.invalid" "commit" "-qm" "Fixture")
        (spit path "/* original */")
        (build/record-generated-artifact! browser path)
-       (check-combined-release! root options)))))
+       (with-combined-attempt! root options check!)))))
+
+(deftest combined-release-requires-current-reservation-acceptance
+  (with-current-candidate! check-combined-release!))
+
+(deftest combined-release-refuses-unfinished-native-browser-job
+  (with-current-candidate! check-incomplete-native!))

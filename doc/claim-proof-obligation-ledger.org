@@ -24000,3 +24000,34 @@ host. No native basket, fresh browser build, other recovery modes or full
 suite was run. The 22 O packets, 10 Q packets, eight original source
 duties, five writer premises and 39 general CLM-R2 conditions remain
 open. Proceed with independent work while preserving the browser blocker.
+
+* v3333 — refuse release on an unfinished native browser job
+
+Native dispatch remains blocked in this environment: Shard, Ygg and
+bubblewrap are absent. No substitute unsandboxed basket was presented as
+native evidence. The v3332 checkout was reconstructed from the supplied
+v3330 archive and the two intervening published changes; its tree hash
+matches the published v3332 tree exactly.
+
+At the actual selected Claim release activation assessment, exercise a
+synthetic stopped basket with 17 passing job receipts and the original
+Operational Claim browser job claimed without a result. Retain all 18
+job dispositions, distinguish the missing receipt and wrapper evidence,
+and require the candidate to block before installation, activation or
+completion. Assert no authority or certificate, with the host probes
+wired to fail if invoked. Merely changing the supervisor's incomplete
+verdict to pass must be rejected by the collector. The fixture shares
+setup with the original Reservation acceptance regression, whose checks
+are retained. No production behavior changed.
+
+Java 25.0.2, focused new test: 1 test, 17 passing assertions, zero
+failures or errors; the outer invocation timed out without a captured
+process exit status after the test counters were emitted. An earlier
+broader attempt did not return results, and a var-only runner invocation
+also discovered unrelated namespaces requiring the formal classpath.
+The original Reservation test, fresh browser build, native 18-job run,
+integrity, quick and full project gates remain unqualified for this
+candidate. The 22 O packets, 10 Q packets, eight source duties, five
+writer premises and 39 general CLM-R2 conditions remain open. Obtain the
+real stopped native basket on an eligible host; retain this diagnostic
+as a regression, not a native observation.
