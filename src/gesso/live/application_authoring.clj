@@ -135,9 +135,10 @@
 (defn require-source-application!
   "Finish a selected application against independently supplied original
    route, role and command requirements, before rendering or admitting the
-   backbone.
-   The source owner supplies the floor, not the candidate or caller options."
-  [app required required-roles required-commands required-sampled-affordances prepared options]
+   backbone. The source owner supplies the floor and its reader check, not
+   the candidate or caller options."
+  [app required required-roles required-commands required-sampled-affordances
+   require-source-reader! prepared options]
   (let [report (compare-route-inventory! app required (:backbone prepared))]
     (when-not (= :description-matched (:status report))
       (throw (ex-info "Prepared application differs from its original route inventory."
@@ -171,6 +172,8 @@
                         {:error/type ::original-command-mismatch :application app
                          :mismatched mismatched :required-plan-keys (set (keys expected))
                          :observed-plan-keys (set (keys browser-plans))}))))
+    ;; Recheck the source-owned reader on the final backbone, before rendering.
+    (require-source-reader! prepared)
     ;; Retain the original sampled affordance floor, not the intermediate
     ;; product's copy. The generic authoring path still supports smaller apps.
     (require-authored-application! app

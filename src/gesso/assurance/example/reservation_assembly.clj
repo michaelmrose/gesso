@@ -237,4 +237,6 @@
              (into {} (map (fn [op] [op {:name (:name (direct-options op))
                                        :plans (:plans (derive-command! op))
                                        :published-change-topics #{(:publication-topic surface)}}])) (keys routes))
-             required-sampled-affordances prepared inputs))))
+             required-sampled-affordances
+             #(require-reader-requirements! (get-in % [:backbone :acquisition-assembly]))
+             prepared inputs))))

@@ -175,7 +175,9 @@
                  :published-change-topics (:claim/publication-topics requirements)}]
     (authoring/require-source-application! requirements/application-id
       (authoring/original-route-inventory requirements/application-id {operation route} reader)
-      {operation roles} {operation command} required-sampled-affordances prepared options)))
+      {operation roles} {operation command} required-sampled-affordances
+      #(require-original-reader-routes! reader % (publication-profile source))
+      prepared options)))
 
 (defn prepare!
   "Prepare the selected application; no provider or listener is started."

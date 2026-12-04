@@ -498,3 +498,51 @@
                                  #(finish repaired)))))))
            (is (application/application-assembly? (:assembly (finish repaired))))))
        (is (zero? @executions))))))
+
+(deftest final-source-admission-retains-original-reader-semantics
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [calls (atom 0)
+           execute (fn [& _] (swap! calls inc))
+           common {:principal-fn (constantly fixture/trusted-principal)}
+           c-input (merge common {:executor execute :may-read? (constantly true)
+                                  :may-claim? (constantly true) :csrf-for (constantly "token")})
+           r-input (merge common {:executors {:slot/reserve execute :slot/release execute}
+                                  :authorized? (constantly true) :query (fn [_ id] {:id id})
+                                  :render (fn [{:keys [id]}] [:section {:id id}])})
+           prepare authoring/prepare-backbone!]
+       (doseq [[app inputs prepare-var finish fragment error-type render]
+               [[requirements/application-id c-input #'claim/prepare-backbone! claim/prepare!
+                 :request-list ::claim/invalid-boot claim-surfaces]
+                [reservation/application-id r-input #'reservation/prepare-backbone! reservation/prepare!
+                 :reservation-slot ::reservation/reader-requirement-mismatch reservation-surfaces]]]
+         (let [supplied (atom nil)
+               full (with-redefs [authoring/prepare-backbone!
+                                  (fn [opts] (reset! supplied opts) (prepare opts))]
+                      (@prepare-var inputs))
+               full-path (fixture/child-path dir (str (name app) "-original.js"))
+               original-routes (:observed-routes (authoring/compare-route-inventory! app {} (:backbone full)))]
+           (fixture/record-artifact! (:backbone full) full-path)
+           (doseq [[requirement alter]
+                   [[:reader-target #(assoc-in % [:fragments fragment :id-fn] (constantly "foreign-target"))]
+                    [:reader-publications #(assoc-in % [:graph :foreign/change]
+                                                     [{:scope fragment :id-key :id}])]]]
+             (let [wrong (prepare (update @supplied :live-declaration
+                                          (fn [declare-live] (comp alter declare-live))))
+                   path (fixture/child-path dir (str (name app) "-" (name requirement) ".js"))
+                   renders (atom 0)]
+               (fixture/record-artifact! (:backbone wrong) path)
+               (is (application/application-assembly?
+                    (authoring/require-authored-application! app wrong {:artifact-path path})))
+               (is (= :description-matched
+                      (:status (authoring/compare-route-inventory! app original-routes (:backbone wrong)))))
+               (let [error (with-redefs-fn {prepare-var (constantly wrong)}
+                             #(fixture/error-data
+                               (fn [] (finish (assoc inputs :artifact-path path
+                                                         :render-surfaces (fn [caps] (swap! renders inc) (render caps)))))))]
+                 (is (= error-type (:error/type error)))
+                 (is (= requirement (:requirement error)))
+                 (is (zero? @renders)))))
+           (is (application/application-assembly?
+                (:assembly (finish (assoc inputs :artifact-path full-path)))))))
+       (is (zero? @calls))))))

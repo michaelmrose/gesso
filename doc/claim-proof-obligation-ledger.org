@@ -25821,3 +25821,34 @@ All 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next prioritize actual
 native counterexamples, otherwise continue independent enforcement of
 original source duties and their production consumption.
+
+* v3393 — recheck original reader semantics at final authoring
+
+The original selected reader checks ran during preparation but did not
+run at the final source-application boundary. Rebuild legitimate generic
+backbones with unchanged routes, roles and commands but a foreign DOM
+target or an extra publication graph event. Both Claim and Reservation
+accepted these substituted readers at final authoring, even with valid
+rendered operation controls. Refuse before invoking the render callback.
+
+Connect each selected source owner's existing reader checker to the
+shared final source boundary, after original route/role/command checks
+and before rendered construction. Claim recomputes its reader and
+publication profile from original source; Reservation checks the actual
+acquisition product. Update both selected callers of the helper's new
+arity. Keep generic authored construction and prior diagnostic order.
+This is selected reader correspondence, not complete callback semantics,
+browser execution or a general source census.
+
+Java 25.0.2, ordinary JVM lane, original-rule-requirements-test and
+shared-authoring-test. Final baseline test with valid sampled surfaces:
+1 test, 23 assertions, 12 expected failures, no errors, exit 1, 21.42 s.
+Clean corrected confirmation: 20 tests / 472 assertions, zero failures
+or errors, exit 0, 52.14 s. Original backbones remain accepted and no
+executor runs. Reconstructed local v3392 non-doc inventory: 3289
+tracked paths match before edits, four intended executable/test paths
+differ after edits. Documentation overlay remains incomplete locally.
+No native or browser qualification or issuer change. All 22 O packets,
+10 Q packets, eight source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Next prioritize actual native
+counterexamples or the remaining independent release qualification gaps.
