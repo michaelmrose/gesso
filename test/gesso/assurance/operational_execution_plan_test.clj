@@ -81,7 +81,8 @@
                          (assoc (inputs/framework-webjar-assets) "/assets/gesso-live.js" runtime))]
     (observation/observation {:binding (:binding r) :job-id inputs/framework-job-id}
       inputs/framework-job-id {:framework-browser (inputs/framework-report runtime responses
-                                                   {:type :summary :test 1 :pass 1 :fail 0 :error 0})})))
+                                                   {:type :summary :test (count inputs/required-framework-scenarios) :pass 22 :fail 0 :error 0}
+                                                   (zipmap [:began :ended] (repeat (vec (sort inputs/required-framework-scenarios)))))})))
 
 (defn- manifest [r]
   (let [inventory (-> (run/shard-config! r root) (dissoc :version)

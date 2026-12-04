@@ -201,9 +201,33 @@
   {:algorithm :sha-256 :size (alength bytes)
    :digest (hex (.digest (MessageDigest/getInstance "SHA-256") bytes))})
 
-(defn framework-report [runtime responses summary]
-  {:scope :selected-framework-browser-integration
-   :runtime runtime :responses responses :summary summary
+(def required-framework-scenarios
+  #{:repeated-chromium-launches-survive-prior-root-cleanup-test
+    :queued-progression-survives-real-htmx-sse-single-flight-test
+    :failed-refresh-advances-queued-progression-through-real-send-error-test
+    :http-response-error-advances-queued-progression-without-swapping-error-body-test
+    :sse-reconnect-queues-one-advisory-successor-behind-in-flight-refresh-test
+    :canonical-progression-after-reconnect-advisory-refresh-queues-authoritative-successor-test
+    :multiple-canonical-progressions-compose-behind-reconnect-advisory-refresh-test
+    :duplicate-canonical-progression-is-idempotent-behind-reconnect-advisory-refresh-test
+    :duplicate-authority-already-carried-by-bound-request-does-not-schedule-successor-test
+    :duplicate-covered-authority-plus-new-authority-queues-only-new-successor-test
+    :failed-bound-canonical-refresh-preserves-active-and-queued-authority-test
+    :failed-bound-canonical-refresh-via-http-error-preserves-active-and-queued-authority-test
+    :two-isolated-browser-contexts-preserve-independent-single-flight-and-shared-authority-test
+    :targeted-canonical-progression-does-not-leak-across-browser-contexts-test
+    :targeted-and-shared-canonical-progression-compose-per-browser-context-test
+    :inconsistent-sse-progression-fails-closed-without-advisory-downgrade-test
+    :retired-fragment-aborts-in-flight-request-and-cannot-resurrect-replacement-test
+    :continuity-restore-failure-is-local-and-later-refresh-recovers-test
+    :explicit-refresh-preserves-debt-across-cancelled-physical-swap-test
+    :managed-response-refusals-preserve-physical-footprint-and-debt-test
+    :automatic-acquisition-grant-survives-competing-real-htmx-requests-test
+    :automatic-acquisition-grant-preserves-debt-after-cancelled-real-htmx-swap-test})
+
+(defn framework-report [runtime responses summary scenarios]
+  {:scope :selected-framework-browser-integration-v2
+   :runtime runtime :responses responses :summary summary :scenarios scenarios
    :observer-premise :trusted-local-build-and-browser
    :qualification :not-performed :authority :none :certificate :not-issued})
 
@@ -220,10 +244,10 @@
                    "META-INF/resources/webjars/htmx-ext-sse/2.2.4/sse.min.js"
                    "META-INF/resources/webjars/htmx-ext-sse/2.2.4/sse.js"])}))
 
-(defn framework-matches? [{:keys [runtime responses summary] :as report}]
+(defn framework-matches? [{:keys [runtime responses summary scenarios] :as report}]
   (try
     (and (browser-artifact? runtime)
-       (= report (framework-report runtime responses summary))
+       (= report (framework-report runtime responses summary scenarios))
        (= #{"/assets/htmx-2.0.7.js" "/assets/htmx-ext-sse-2.2.4.js" "/assets/gesso-live.js"}
           (set (keys responses)))
        (every? (fn [[_ {:keys [status artifact] :as response}]]
@@ -232,7 +256,12 @@
        (= (assoc (framework-webjar-assets) "/assets/gesso-live.js" runtime)
           (into {} (map (fn [[path response]] [path (:artifact response)])) responses))
        (= #{:test :pass :fail :error :type} (set (keys summary)))
-       (= :summary (:type summary)) (pos-int? (:test summary)) (pos-int? (:pass summary))
+       (= :summary (:type summary))
+       (= (count required-framework-scenarios) (:test summary)) (pos-int? (:pass summary))
+       (= #{:began :ended} (set (keys scenarios)))
+       (every? #(and (vector? %) (= (count required-framework-scenarios) (count %))
+                     (= required-framework-scenarios (set %)))
+               ((juxt :began :ended) scenarios))
        (= 0 (:fail summary) (:error summary)))
     (catch Exception _ false)))
 

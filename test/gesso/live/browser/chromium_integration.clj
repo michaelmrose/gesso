@@ -20,7 +20,7 @@
   (:require
    [clojure.java.io :as io]
    [clojure.string :as str]
-   [clojure.test :refer [deftest is run-tests testing]]
+   [clojure.test :as t :refer [deftest is run-tests testing]]
    [gesso.live.browser.chromium :as chromium]
    [gesso.live.browser.readiness :as readiness]
    [gesso.live.browser.build :as build]
@@ -4510,8 +4510,15 @@
   (let [runtime-path "resources/public/js/gesso-live.js"
         runtime (build/artifact-descriptor runtime-path)
         selected (atom nil)
+        scenarios (atom {:began [] :ended []})
+        report-event! t/report
         {:keys [fail error] :as summary}
-        (binding [*selected-asset-observation* selected]
+        (binding [*selected-asset-observation* selected
+                  t/report (fn [{:keys [type var] :as event}]
+                             (when (#{:begin-test-var :end-test-var} type)
+                               (swap! scenarios update (if (= :begin-test-var type) :began :ended)
+                                      conj (keyword (name (:name (meta var))))))
+                             (report-event! event))]
           (run-tests 'gesso.live.browser.chromium-integration))]
     (when (pos? (+ fail error))
       (throw
@@ -4521,7 +4528,7 @@
              fail " assertion failure(s) and "
              error " error(s).")
         {:summary summary})))
-    (let [report (inputs/framework-report runtime @selected summary)]
+    (let [report (inputs/framework-report runtime @selected summary @scenarios)]
       (when-not (and (= runtime (build/artifact-descriptor runtime-path))
                      (inputs/framework-matches? report))
         (throw (integration-error :asset-observation-mismatch "Framework browser asset evidence does not match." {})))

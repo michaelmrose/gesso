@@ -25173,3 +25173,30 @@ Browser, native and full-suite qualification remain open. All 22 O packets,
 10 Q packets, eight source duties, five writer premises and 39 general
 CLM-R2 conditions remain open. Next run the original installed acceptance
 matrix, retaining the missing physical observations.
+
+* v3370 — retain the original framework browser scenario denominator
+
+The combined browser join previously accepted any positive framework test
+count. Require all 22 reviewed framework scenario identities in the actual
+Clojure test begin/end events, without omissions, duplicates or unrelated
+substitutions. Retain the independent served runtime and pinned HTMX/SSE
+asset observations and successful summary requirements. Version the report;
+older reports and partial suite summaries cannot qualify the browser join.
+The original Claim control and Reservation application contracts remain
+independent, and combined selected agreement still grants no release.
+
+Java 25.0.2: build-input suite five tests, 47 assertions, zero failures or
+errors; actual framework namespace inventory equals the reviewed 22 names.
+Combined selected regression one test, 43 assertions, zero failures or
+errors, with synthetic run-bound reports. Direct physical lane attempts:
+framework readiness refused loopback navigation; fresh Claim advanced
+artifact 611660 bytes, installed matrix one test, 120 passes and one error,
+first missing observation helper-1 page readiness; Reservation fresh build
+and installed host one test, 77 passes and one error. All three navigation
+errors were ERR_BLOCKED_BY_ADMINISTRATOR. No physical browser success,
+managed native selection, or complete release-suite qualification claimed.
+The previous concurrent-recovery local log contains a matching overlap
+report but no terminal execution receipt; retain it as unqualified.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next bind database owner
+and retained store over the deployment lifetime.

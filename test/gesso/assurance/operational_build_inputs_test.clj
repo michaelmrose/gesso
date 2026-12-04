@@ -98,3 +98,24 @@
              (is (not= before after))
              (is (= :stale-build-inputs
                     (:reason (fixture/error-data #(inputs/require-current! before after))))))))))))
+
+(deftest framework-report-requires-original-executed-scenario-inventory
+  (let [runtime {:algorithm :sha-256 :size 1 :digest (apply str (repeat 64 "c"))}
+        responses (into {} (map (fn [[path artifact]] [path {:status 200 :artifact artifact}]))
+                         (assoc (inputs/framework-webjar-assets) "/assets/gesso-live.js" runtime))
+        ids (vec (sort inputs/required-framework-scenarios))
+        report (inputs/framework-report runtime responses
+                                        {:type :summary :test 22 :pass 22 :fail 0 :error 0}
+                                        {:began ids :ended ids})]
+    (is (= 22 (count ids)))
+    (is (inputs/framework-matches? report))
+    (doseq [bad [(dissoc report :scenarios)
+                 (assoc-in report [:summary :test] 1)
+                 (assoc-in report [:summary :test] 23)
+                 (update-in report [:scenarios :began] pop)
+                 (update-in report [:scenarios :ended] pop)
+                 (update-in report [:scenarios :began] conj (first ids))
+                 (assoc-in report [:scenarios :ended 0] :unrelated-test)
+                 (assoc-in report [:scenarios :began 0] (second ids))
+                 (assoc-in report [:summary :error] 1)]]
+      (is (not (inputs/framework-matches? bad))))))
