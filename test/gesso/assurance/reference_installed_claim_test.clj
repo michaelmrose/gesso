@@ -107,6 +107,74 @@
     (is (= :unsupported (:status (compose! node expected (disj tables :gesso_live_outbox)))))
     {:expected expected :compose! compose!}))
 
+(defn- reason [f]
+  (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
+
+(defn- drain-admitted-write! [node owner claimed submit!]
+  ;; Pause after the original framed admission, immediately before the real
+  ;; synchronous provider call. Do not replace the policy or its handoff.
+  (let [{:keys [status fence-and-await! release!]} owner
+        token (live-xtdb/current-submission-policy-token node)
+        handle (live-xtdb/adapter-connectable! node)
+        entered (promise) proceed (promise)
+        provider @#'live-xtdb/*execute-tx*
+        before (coverage/observe-local-processed-retained-replay-inputs! node)
+        journal (xt/q node "SELECT * FROM gesso_commands")
+        calls (atom 0)
+        writer (future
+                 (with-bindings {#'live-xtdb/*execute-tx*
+                                 (fn [actual-node ops options]
+                                   (is (identical? node actual-node))
+                                   (swap! calls inc)
+                                   (deliver entered ops)
+                                   (when-not (true? (deref proceed 60000 false))
+                                     (throw (ex-info "Held admitted write timed out" {})))
+                                   (provider actual-node ops options))}
+                   (submit!)))]
+    (try
+      (let [ops (deref entered 20000 ::timeout)]
+        (when (= ::timeout ops)
+          (throw (ex-info "Admitted provider boundary not reached" {})))
+        (is (= 2 @claimed))
+        (is (= 1 @calls))
+        (is (envelope/bound-transition-envelope? ops))
+        (is (= {:phase :open :in-flight 1} (status)))
+        (is (identical? token (live-xtdb/current-submission-policy-token node)))
+        (is (= :owned-submission-drain-timeout (reason #(fence-and-await! 0))))
+        (is (= {:phase :fenced :in-flight 1} (status)
+               (live-xtdb/owned-submission-policy-state node token)))
+        (is (= :owned-submission-not-drained (reason release!)))
+        (doseq [ingress [live-xtdb/execute-tx! live-xtdb/submit-tx!]
+                target [node handle]]
+          (is (= :owned-submission-fenced (reason #(ingress target ops)))))
+        (is (= 2 @claimed))
+        (is (= journal (xt/q node "SELECT * FROM gesso_commands")))
+        (is (= before (coverage/observe-local-processed-retained-replay-inputs! node)))
+        (deliver proceed true)
+        (is (= {:phase :fenced :in-flight 0} (fence-and-await! 20000)))
+        (let [result (deref writer 30000 ::timeout)]
+          (when (= ::timeout result)
+            (throw (ex-info "Admitted write did not settle" {})))
+          (is (= ops (get-in result [:expected :ops])))
+          (is (= 1 @calls))
+          (is (= 2 @claimed))
+          (doseq [ingress [live-xtdb/execute-tx! live-xtdb/submit-tx!]
+                  target [node handle]]
+            (is (= :owned-submission-fenced (reason #(ingress target ops)))))
+          result))
+      (finally
+        (deliver proceed false)
+        (deref writer 30000 ::timeout)))))
+
+(defn- retired-writer-refused! [{:keys [node handle owner]} ops]
+  (is (= {:phase :released :in-flight 0} ((:status owner))))
+  (is (nil? (live-xtdb/current-submission-policy-token node)))
+  (doseq [ingress [live-xtdb/execute-tx! live-xtdb/submit-tx!]]
+    (is (= :owned-submission-retired (reason #(ingress node ops))))
+    (is (= :invalid-adapter-connectable (reason #(ingress handle ops)))))
+  (is (= :owned-submission-retired
+         (reason #(live-xtdb/register-submission-policy! node (constantly true))))))
+
 (deftest issued-claim-executor-retained-transaction
   (let [root (Files/createTempDirectory "gesso-issued-claim-replay-" (make-array FileAttribute 0))
         config {:log [:local {:path (str root "/log")}] :storage [:local {:path (str root "/storage")}]}
@@ -131,11 +199,13 @@
         operations #{[:requests "r1" :claim] [:request_assignments "primary-r1" :create]}
         values (into #{} (mapcat (fn [[table row]] (map (fn [[k v]] [table (:xt/id row) k v]) row)))
                      [[:requests after] [:request_assignments assignment]])
-        capture (atom nil) prepared (atom nil) claimed (atom 0) composition (atom nil) refusal (atom nil)]
+        capture (atom nil) prepared (atom nil) claimed (atom 0) composition (atom nil) refusal (atom nil)
+        retired (atom nil)]
     (try
       (let [selected
-            (with-open [node (xtn/start-node config)]
-              (xt/execute-tx node [[:put-docs :requests before] (into [:put-docs :memberships] (:memberships docs))])
+            (let [node (xtn/start-node config)]
+              (try
+                (xt/execute-tx node [[:put-docs :requests before] (into [:put-docs :memberships] (:memberships docs))])
               (let [admission (induction/build-inductive-mapped-admission! (claim/physical-mapped-admission-source (claim/bound-inductive-source!)))
                     opts {:operation :request/claim :submission-mode! (constantly :submit) :mapped-admission admission
                           :single-command-per-principal? true :may-disclose? (constantly true)
@@ -168,10 +238,11 @@
                                                              (outbox/prepare! (assoc spec :source-id source-id :operation :request/claim :command-id "claim-1"
                                                                                      :intent-ids (mapv #(outbox/derived-intent-id source-id :request/claim helper "claim-1" %) (range (count changes))))
                                                                               (mapv (fn [{:keys [topic] :as change}] {:topic topic :id (get change (subjects topic))}) changes)))})
-                    release (live-xtdb/register-submission-policy! node (fn [submission]
+                    owner (live-xtdb/register-owned-submission-policy! node (fn [submission]
                               (when-let [_ (publication/claim-framed-submission! admission node submission)]
                                 (swap! claimed inc) true)))
                     execute live-xtdb/execute-tx-from!]
+                (reset! retired {:node node :owner owner :handle (live-xtdb/adapter-connectable! node)})
                 (try
                   (let [r (with-redefs [adapter/project-resolution! (fn [_ result _] result)
                                         live-xtdb/execute-tx-from! (fn [ctx ops & [options]]
@@ -288,13 +359,19 @@
                       (is (= :not-issued (:certificate report)))
                       (is (= :mismatch (:status (provider/compare-local-processed-retained-transaction! node tables (update expected :ops pop)))))
                       (is (= :unsupported (:status (provider/compare-local-processed-retained-transaction! node (disj tables :memberships) expected)))))
-                    (reset! refusal (submit-refusal! node admission opts prepare execute source-id tables binding outcome after assignment))
+                    (reset! refusal (drain-admitted-write! node owner claimed
+                                      #(submit-refusal! node admission opts prepare execute source-id tables binding outcome after assignment)))
                     (is (= 2 @claimed))
                     (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)]
                       (is (= [expected (:expected @refusal)] (subvec (:replay-inputs sample) 1)))
                       (is (= :matched (:status (@composition node expected tables)))))
                     expected)
-                  (finally (release)))))]
+                  (finally ((:fence-and-await! owner) 20000))))
+                (finally
+                  ;; Release only after the actual provider close succeeds.
+                  (.close ^java.lang.AutoCloseable node)
+                  (when @retired ((:release! (:owner @retired)))))))]
+        (retired-writer-refused! @retired (get-in @refusal [:expected :ops]))
         (with-open [node (xtn/start-node config)]
           (.awaitSourceBlocking (db/primary-db node) (:tx-id (:expected @refusal)) (Duration/ofSeconds 30))
           (is (= :matched (:status (provider/compare-local-processed-retained-transaction! node tables selected))))
@@ -305,7 +382,12 @@
           (let [report ((:compose! @refusal) node (:expected @refusal) tables)]
             (is (= :matched (:status report)) (pr-str report))
             (is (= :matched-source-relative-record (:transition-evidence report)))
-            (is (= :matched-source-relative-publication (:publication-fragment report))))))
+            (is (= :matched-source-relative-publication (:publication-fragment report))))
+          (let [history (coverage/observe-local-processed-retained-replay-inputs! node)]
+            (is (= :observed (:status history)))
+            (is (= [selected (:expected @refusal)] (subvec (:replay-inputs history) 1)))
+            (retired-writer-refused! @retired (get-in @refusal [:expected :ops]))
+            (is (= history (coverage/observe-local-processed-retained-replay-inputs! node))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
 
 (deftest distinct-alternative-and-command-identities-with-occupied-journal

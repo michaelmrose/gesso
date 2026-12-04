@@ -25335,3 +25335,34 @@ restoration and concurrent external writer exclusion remain outstanding.
 All 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next observe an outstanding
 legitimate writer during drain.
+
+* v3377 — observe a genuinely admitted mapped writer across drain
+
+Strengthen the selected issued Claim executor and retained transaction
+experiment using the owned adapter registration. Hold the second command's
+legitimate journal and transition-evidence write after its exact framed
+handoff is consumed, immediately before the real synchronous XTDB API
+call. Observe the original token and one outstanding submission. A zero
+wait fences ingress without permitting early release. Both adapter APIs
+refuse the same operation vector through both the physical node and its
+issued handle; the pending command has not changed the journal or retained
+history. Release the barrier, require one actual provider invocation and
+its matching committed readback, and retain the original independent
+predecessor, journal, publication and evidence comparisons. Close the
+provider before releasing registration. Both retired identities refuse
+late submissions, including after reopening; generic policy registration
+cannot restore retired authority. The original two commands and retained
+transaction sequence remain exact.
+
+Java 25.0.2, development test lane: reference-installed-claim-test and
+xtdb-adapter-handle-test, eight tests, 225 assertions, zero failures or
+errors, exit 0. This selects a genuine mapped refusal outcome (a durable
+journal and evidence write), not a second accepted domain mutation. The
+fixture installs the framed admission predicate in an owned adapter
+registration, not an assembled Biff host or managed worker. The provider
+call is delayed by a lexical test binding and delegates unchanged to
+XTDB. No native continuous custody, complete physical restoration,
+managed lease handoff, universal writer exclusion or release authority is
+established. All 22 O packets, 10 Q packets, eight source duties, five
+writer premises and 39 general CLM-R2 conditions remain open. Next reclaim
+work with the legitimate successor.
