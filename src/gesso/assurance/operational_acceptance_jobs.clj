@@ -217,7 +217,15 @@
                           :provisioned (assoc restart-report
                                         :custody {:status :matched-local-store-owner :initialization :not-established
                                                   :continuous-isolation :not-established :authority :none
-                                                  :native-observations :substituted})}}}}
+                                                  :native-observations :substituted}
+                                        :lifetime {:provisioning-and-manifest-preserved? true
+                                                   :generation-transition-matched? true
+                                                   :current-owner-observations? true
+                                                   :retained-substitution
+                                                   (zipmap [:log :storage]
+                                                           (repeat {:distinct-directory? true
+                                                                    :reason :local-custody-directory-identity-mismatch
+                                                                    :provider-starts 0 :rollback :drained}))})}}}}
         description {:scope :selected-operational-observation-jobs
                      :profile-id (:profile-id original)
                      :operational-fingerprint (:fingerprint original)

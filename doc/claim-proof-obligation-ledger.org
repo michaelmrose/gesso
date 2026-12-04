@@ -25200,3 +25200,27 @@ report but no terminal execution receipt; retain it as unqualified.
 All 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next bind database owner
 and retained store over the deployment lifetime.
+
+* v3371 — correlate provisioned Reservation store across generations
+
+Extend the existing selected Reservation lifecycle. Capture the exact live
+predecessor's custody report after its operations and before retirement;
+independently replace the closed log and storage directories with copies
+at the same configured paths. Require refusal before provider acquisition,
+drained rollback and restoration of the originals. Capture the private
+successor and active successor after its fresh operation. Join provisioned
+directory identities, source, deployment IDs and retained manifest
+transaction across all three observations, with a distinct successor
+generation retained across activation. Require the lifetime observation
+in both the job report and independent reviewed floor.
+
+Java 25.0.2: five review tests, 322 assertions, zero failures or errors,
+exit 0. Synthetic lifetime observations exercise the comparison and
+reviewed floor; installed namespace loaded and the physical attempt
+reached XTDB startup but did not return a terminal result within the
+execution limit. Storage may contain no flushed files; the retained log
+must contain files. Native cold and active network observations remain
+substituted in this fixture. No continuous custody, authenticated lineage,
+physical lifetime success or full-suite qualification claimed. All 22 O
+packets, 10 Q packets, eight source duties, five writer premises and 39
+CLM-R2 conditions remain open. Next review in-process writer exclusion.

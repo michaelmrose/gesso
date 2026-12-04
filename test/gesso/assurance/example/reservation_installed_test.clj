@@ -234,8 +234,10 @@
                        "SELECT *, _valid_from, _valid_to, _system_from, _system_to FROM gesso_live_outbox FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"))})
 
 (defn- exercise-owned-reopen!
-  [predecessor assembly delegate config expected-effects slot retained captures seed-capture samples predecessor-premise writer original command! pending]
-  (let [old-node (:xtdb/connectable predecessor)
+  [predecessor assembly delegate config expected-effects slot retained captures seed-capture samples predecessor-premise writer original command! pending predecessor-custody]
+  (let [substitutions (when custody-fixture/*selected?*
+                        (custody-fixture/check-retained-substitution! assembly delegate config))
+        old-node (:xtdb/connectable predecessor)
         old-token (::host/owned-policy-token predecessor)
         check (fn check! [system]
                 (inventory/require-reservation-routes! system assembly delegate)
@@ -300,6 +302,7 @@
       (let [node (:xtdb/connectable successor)
             ctx {:xtdb/connectable node}
             worker (get successor managed/handle-key)
+            private-custody (when custody-fixture/*selected?* (custody-fixture/check! successor))
             _ (when *selected-manifest?*
                 (let [obligations (boundary/prepare-release-premises! successor assembly delegate slot)
                       expected (mapv #(select-keys % [:assumption :premise-fingerprint]) obligations)
@@ -407,6 +410,13 @@
         (is (not (xtdb/policy-capture-origin-matches? (first @fresh) old-node)))
         (doseq [capture captures]
           (is (not (xtdb/policy-capture-origin-matches? capture node))))
+        (when custody-fixture/*selected?*
+          (let [report (custody-fixture/lifetime-report config predecessor-custody private-custody
+                         (custody-fixture/check! successor) substitutions)]
+            (is (true? (:provisioning-and-manifest-preserved? report)))
+            (is (true? (:generation-transition-matched? report)))
+            (is (true? (:current-owner-observations? report)))
+            (record-observation! [:provisioned :lifetime] report)))
         (record-observation! [(restart-role) :successor]
           {:distinct-generation? (not (identical? old-token (::host/owned-policy-token successor)))
            :http-status (.statusCode response) :resolution (:resolution (settlement-of response))
@@ -657,7 +667,7 @@
                                  :else config)
               _ (when custody-fixture/*selected?*
                   (custody-fixture/check-acquisition! assembly delegate installed-config))
-              captures (atom []) retained-cut (atom nil) predecessor-premise (atom nil) pending (atom nil) reclaimed-worker (atom nil)
+              captures (atom []) retained-cut (atom nil) predecessor-custody (atom nil) predecessor-premise (atom nil) pending (atom nil) reclaimed-worker (atom nil)
               system (host/start! assembly delegate installed-config)
               base (:base-url (get system host/listener-key))
               client (HttpClient/newHttpClient)
@@ -1159,6 +1169,8 @@
                 (reset! pending observed)))
             (when *owned-reopen?*
               (reset! retained-cut (reservation-cut ctx slot)))
+            (when custody-fixture/*selected?*
+              (reset! predecessor-custody (custody-fixture/check! system)))
             (finally (host/stop! system)))
           (when *owned-policy?*
             (let [node (:xtdb/connectable system)]
@@ -1177,7 +1189,7 @@
                    (:reason (fixture/error-data #(boundary/match-current-release-premises! system assembly delegate slot @predecessor-premise))))))
           (when *owned-reopen?*
             (exercise-owned-reopen! system assembly delegate installed-config expected-effects
-                                    slot @retained-cut @captures @seed-capture samples @predecessor-premise writer original command! @pending))
+                                    slot @retained-cut @captures @seed-capture samples @predecessor-premise writer original command! @pending @predecessor-custody))
           (is (= @calls (mapv #(get-in % [:origin :operation]) @command-origins)))
           (is (= (count @calls) (count (remove nil? @principal-resolutions))))
           (is (= (if (and *owned-policy?* (not *owned-reopen?*) (not *browser-observe!*)) 2 0)

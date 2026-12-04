@@ -1,6 +1,7 @@
 (ns gesso.assurance.example.reservation-custody-fixture
   "Real directory identity/permissions; native observations remain separate."
-  (:require [gesso.live.outbox.host :as host]
+  (:require [clojure.java.io :as io]
+            [gesso.live.outbox.host :as host]
             [gesso.live.outbox.local-custody :as custody]
             [clojure.test :refer [is]]
             [xtdb.node :as xtn])
@@ -68,6 +69,66 @@
       (finally
         (Files/delete storage)
         (Files/move saved storage (make-array CopyOption 0))))))
+
+(defn check-retained-substitution! [assembly delegate config]
+  ;; Replace one closed provider directory at a time, retaining the original.
+  (let [{:keys [root uid gid]} (:local-custody config)
+        root (Path/of root (make-array String 0))
+        starts (atom 0) start-node xtn/start-node]
+    (into {}
+      (for [role [:log :storage]
+            :let [path (.resolve root (name role))
+                  saved (.resolveSibling path (str (name role) "-retained-original"))]]
+        (do
+          (Files/move path saved (make-array CopyOption 0))
+          (try
+            (Files/createDirectory path (make-array FileAttribute 0))
+            (let [files (rest (file-seq (.toFile saved)))]
+              (when (and (= :log role) (not (some #(.isFile %) files)))
+                (throw (ex-info "Expected retained provider files" {:role role})))
+              (doseq [f files
+                      :let [source (.toPath f) target (.resolve path (.relativize saved source))]]
+                (when (Files/isSymbolicLink source)
+                  (throw (ex-info "Unexpected retained provider symlink" {:role role})))
+                (if (.isDirectory f)
+                  (Files/createDirectories target (make-array FileAttribute 0))
+                  (do (io/make-parents (.toFile target)) (io/copy f (.toFile target)))))
+              (permissions! path "rwx------")
+              (when (zero? (get (attrs path) "uid"))
+                (Files/setAttribute path "unix:gid" (int gid) (make-array LinkOption 0))
+                (Files/setAttribute path "unix:uid" (int uid) (make-array LinkOption 0)))
+              (let [distinct? (not= (mapv (attrs path) ["dev" "ino"]) (mapv (attrs saved) ["dev" "ino"]))
+                    before @starts
+                    error (with-redefs [xtn/start-node (fn [& args] (swap! starts inc) (apply start-node args))]
+                            (problem #(let [owner (host/install-private! assembly delegate config)] (host/stop! owner))))
+                    reason (some #{:local-custody-directory-identity-mismatch}
+                                 (map #(-> % ex-data :reason) (take-while some? (iterate ex-cause error))))
+                    observed {:distinct-directory? distinct? :reason reason
+                              :provider-starts (- @starts before) :rollback (:rollback/status (ex-data error))}]
+                (is (= {:distinct-directory? true :reason :local-custody-directory-identity-mismatch
+                        :provider-starts 0 :rollback :drained} observed))
+                [role observed]))
+            (finally
+              (doseq [f (reverse (file-seq (.toFile path)))] (io/delete-file f true))
+              (Files/move saved path (make-array CopyOption 0)))))))))
+
+(defn lifetime-report [config predecessor private active substitutions]
+  (let [fields [:source-id :deployment-ids :directory-identities :manifest]
+        stable (select-keys predecessor fields)
+        same? (and (= stable (select-keys private fields) (select-keys active fields))
+                   (= #{:root :log :storage} (set (keys (:directory-identities stable))))
+                   (= (get-in config [:local-custody :directory-identities]) (:directory-identities stable))
+                   (integer? (get-in stable [:manifest :manifest-tx-id]))
+                   (= :matched (get-in stable [:manifest :manifest-envelope]))
+                   (= (:source-id config) (:source-id stable)))
+        generations? (and (every? #(and (string? %) (seq %)) (map :generation [predecessor private active]))
+                          (not= (:generation predecessor) (:generation private))
+                          (= (:generation private) (:generation active)))
+        owners? (every? #(= :matched-local-store-owner (:status %)) [predecessor private active])]
+    {:provisioning-and-manifest-preserved? (boolean same?)
+     :generation-transition-matched? (boolean generations?)
+     :current-owner-observations? owners?
+     :retained-substitution substitutions}))
 
 (defn check-private-activation! [owner activate!]
   (let [root (get-in owner [host/config-key :local-custody :root])

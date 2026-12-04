@@ -4,6 +4,7 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.reservation-custody-fixture :as custody]
             [gesso.assurance.example.claim-profile-jobs :as strict]
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.example.claim-release-evidence :as release]
@@ -108,7 +109,9 @@
                   [:unmediated-controls :same-transaction-unmatched-rows]
                   [:owned :frontier-unchanged?] [:restart :raw-bypass :unexplained-count]
                   [:restart :activation :open-count] [:provisioned :custody :native-observations]
-                  [:provisioned :successor :predecessor-captures-excluded?]]]
+                  [:provisioned :successor :predecessor-captures-excluded?]
+                  [:provisioned :lifetime]
+                  [:provisioned :lifetime :retained-substitution :log]]]
       (check (update-in s (into path (butlast leaf)) dissoc (last leaf))))
     (doseq [[leaf value] [[[:writer :complete-writer-coverage] :established]
                           [[:restart :activation :http-status] 200]
@@ -142,3 +145,26 @@
             (is (= review/release-gates (:required error)))))))
     (with-redefs-fn {#'release/specifications (assoc-in specs [:completion 1 4] nil)}
       #(is (thrown? clojure.lang.ExceptionInfo (#'release/inventory))))))
+
+(deftest provisioned-lifetime-observations-must-correlate
+  (let [ids {:root [1 2] :log [1 3] :storage [1 4]}
+        config {:source-id "reservation" :local-custody {:directory-identities ids}}
+        predecessor {:status :matched-local-store-owner :source-id "reservation"
+                     :directory-identities ids :generation "old"
+                     :manifest {:manifest-envelope :matched :manifest-tx-id 10}}
+        successor (assoc predecessor :generation "new")
+        substitutions (zipmap [:log :storage]
+                              (repeat {:distinct-directory? true :reason :local-custody-directory-identity-mismatch
+                                       :provider-starts 0 :rollback :drained}))
+        report #(custody/lifetime-report config %1 %2 %3 substitutions)
+        required (get-in (supplement/describe!) [:jobs :operational-job/reservation-installed :reports :lifecycle :provisioned :lifetime])]
+    (is (= required (report predecessor successor successor)))
+    (doseq [bad [(report predecessor predecessor predecessor)
+                 (report predecessor successor (assoc successor :generation "foreign"))
+                 (report predecessor (assoc-in successor [:directory-identities :log] [1 9]) successor)
+                 (report predecessor successor (assoc-in successor [:manifest :manifest-tx-id] 11))
+                 (report predecessor successor (assoc successor :status :retired))
+                 (report (assoc predecessor :source-id "foreign") successor successor)
+                 (update required :retained-substitution dissoc :storage)
+                 (assoc-in required [:retained-substitution :log :provider-starts] 1)]]
+      (is (not (supplement/report-matches? required bad))))))

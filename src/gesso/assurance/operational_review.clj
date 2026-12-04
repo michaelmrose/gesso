@@ -100,7 +100,15 @@
      :provisioned (assoc restart :custody {:status :matched-local-store-owner
                                            :initialization :not-established
                                            :continuous-isolation :not-established :authority :none
-                                           :native-observations :substituted})}))
+                                           :native-observations :substituted}
+                                        :lifetime {:provisioning-and-manifest-preserved? true
+                                                   :generation-transition-matched? true
+                                                   :current-owner-observations? true
+                                                   :retained-substitution
+                                                   (zipmap [:log :storage]
+                                                           (repeat {:distinct-directory? true
+                                                                    :reason :local-custody-directory-identity-mismatch
+                                                                    :provider-starts 0 :rollback :drained}))})}))
 
 (defn- contains-floor? [required offered]
   (if (map? required)
