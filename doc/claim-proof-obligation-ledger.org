@@ -25090,3 +25090,29 @@ replacement probe is not general generation or temporal refinement.
 Native and full-suite qualification remain open. All 22 O packets, 10 Q
 packets, eight source duties, five writer premises and 39 general CLM-R2
 conditions remain open. Next recover Live after disconnect.
+
+* v3367 — require reader retirement before missed publication
+
+Keep the late-registration and post-acknowledgment reconnect cases. Add a
+separate installed-reader history in which the authorized SSE connection
+is opened, closed and its interest retired before Claim is submitted.
+Require source acceptance and fanout while there is no consumer, pending
+invalidation or delivery attempt; reject unauthorized reopening, then
+observe headerless authorized reacquisition and retirement again. Bind
+recovered HTML and portable coordination to the newer provider basis and
+missed dispatch requirements. An independent Operational report field
+prevents the earlier post-publication reconnect history from substituting.
+
+Java 25.0.2: one focused regression, 15 assertions, zero failures or
+errors, exit 0. Actual indexed source subscription, close, publication,
+new subscription and portable adapter transitions; HTTP and XTDB basis
+observations are synthetic comparison controls in that regression. Source
+acceptance is distinct from attempted delivery; compare the older basis
+without demanding an invalid backward progression witness. Initial focused
+positive comparison exposed that distinction and was corrected. The
+installed-host attempt reached XTDB startup but exceeded the execution
+limit with no test summary. The new installed history is unqualified;
+physical DOM convergence, native and full-suite qualification remain open.
+No obligation discharged: 22 O packets, 10 Q packets, eight source duties,
+five writer premises and 39 general CLM-R2 conditions remain open. Next
+exercise Reservation through the browser, retaining reconnect DOM work.

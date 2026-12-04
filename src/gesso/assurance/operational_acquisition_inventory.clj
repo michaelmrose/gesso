@@ -200,3 +200,88 @@
       (throw (ex-info "Selected interrupted reader acquisition incomplete or mismatched."
                       {:error/type ::invalid-reconnect-observation})))
     (required-reconnect-report)))
+
+(defn required-interrupted-publication-report []
+  {:scope :selected-claim-disconnect-before-publication
+   :source-fingerprint (:source-fingerprint (requirements/describe! (model/model-source)))
+   :interest-retirement :observed :publication-without-reader :observed
+   :authorized-reconnect :observed :headerless-reacquisition :observed
+   :browser-adoption :not-observed :observer-premise :trusted-same-host-sample
+   :qualification :not-performed :authority :none :certificate :not-issued})
+
+(defn interrupted-publication-cut?
+  "Require source fanout during a fully retired interest interval, not a
+   pending delivery or a delivery to a replacement subscription."
+  [publication]
+  (let [keys #{:subscription-count :active-consumer-count :indexed-scope-count
+               :pending-count :fanout-count :attempted-count :accepted-count}
+        [before after] publication]
+    (and (vector? publication) (= 2 (count publication))
+         (every? #(and (= keys (set (clojure.core/keys %)))
+                       (every? nat-int? (vals %))
+                       (every? zero? (map % [:subscription-count :active-consumer-count
+                                             :indexed-scope-count :pending-count]))) publication)
+         (< (:fanout-count before) (:fanout-count after))
+         (= (:attempted-count before) (:attempted-count after))
+         (< (:accepted-count before) (:accepted-count after)))))
+
+(defn compare-interrupted-publication!
+  "Match one selected disconnect-before-publication and reacquisition history.
+   The replacement is observed HTML plus portable coordination, not a DOM."
+  [{:keys [source-fingerprint settlement initial interruption publication dispatches
+           denied-stream denied-interest reopened-stream reopened-interest retired fragment]}]
+  (let [{:keys [requirements] fingerprint :source-fingerprint}
+        (requirements/describe! (model/model-source))
+        reader (:claim/reader requirements)
+        commit (get-in settlement [:authoritative :basis])
+        projection (get-in settlement [:authoritative :projection])
+        connected {:subscription-count 1 :active-consumer-count 1 :indexed-scope-count 1}
+        empty-interest (zipmap (keys connected) (repeat 0))
+        {:keys [minimum result]} (first (:reads fragment))
+        {:keys [bound without-swap adopted finished]} (:coordination fragment)
+        inflight (:inflight bound)
+        idle {:inflight nil :queued-refresh? false :queued-advisory? false :queued-requirements #{}}
+        stream? #(and (response-matches? % (:stream-route reader) (:scope reader) "reader" 200)
+                      (str/starts-with? (or (:content-type %) "") "text/event-stream;")
+                      (nil? (:progression-header %)))]
+    (when-not
+     (try
+       (and (= fingerprint source-fingerprint)
+            (= :confirmed (:resolution settlement)) (= :request/claimed (:outcome settlement))
+            (= {:status :claimed :helper "helper-1"} projection)
+            (= [{:status :open}] (:rows initial)) (xtdb/basis-advances? (:basis initial) commit)
+            (stream? (:original-stream interruption)) (stream? reopened-stream)
+            (= connected (:connected interruption) reopened-interest)
+            (= empty-interest (:retired interruption) denied-interest retired)
+            (interrupted-publication-cut? publication)
+            (vector? dispatches) (seq dispatches)
+            (every? #(and (= :dispatch-accepted (:status %)) (some? (:progression %))
+                          (every? (fn [basis] (satisfies-basis? basis (progression/requirement commit)))
+                                  (progression/required-bases (:progression %)))
+                          (every? (fn [basis] (xtdb/basis-advances? (:basis initial) basis))
+                                  (progression/required-bases (:progression %)))
+                          (satisfies-basis? (:basis result) (:progression %))) dispatches)
+            (response-matches? denied-stream (:stream-route reader) (:scope reader) "other" 403)
+            (response-matches? (:response fragment) (:fragment-route reader) (:scope reader) "reader" 200)
+            (nil? (get-in fragment [:response :progression-header]))
+            (= "no-store" (get-in fragment [:response :cache-control]))
+            (= 1 (count (:reads fragment))) (some? minimum)
+            (satisfies-basis? (:basis result) minimum)
+            (satisfies-basis? (:basis result) (progression/requirement commit))
+            (xtdb/basis-advances? (:basis initial) (:basis result))
+            (= [projection] (:rows result))
+            (= (reader-observation/expected-fragment (:target-id reader) "open" "unassigned") (:prior fragment))
+            (= (reader-observation/expected-fragment (:target-id reader) "claimed" "helper-1") (:replacement fragment))
+            (response-matches? (:denied fragment) (:fragment-route reader) (:scope reader) "other" 403)
+            (= [] (:denied-reads fragment))
+            (= #{:bound :without-swap :adopted :finished} (set (keys (:coordination fragment))))
+            (pos-int? (:generation inflight))
+            (= (assoc idle :inflight {:generation (:generation inflight) :request-id "reader-refresh"
+                                     :requirements #{} :authoritative nil :adopted? false :advisory? true}) bound)
+            (= (assoc idle :queued-advisory? true) without-swap)
+            (= (assoc-in bound [:inflight :adopted?] true) adopted)
+            (= idle finished))
+       (catch Exception _ false))
+      (throw (ex-info "Selected publication during reader disconnection incomplete or mismatched."
+                      {:error/type ::invalid-interrupted-publication})))
+    (required-interrupted-publication-report)))

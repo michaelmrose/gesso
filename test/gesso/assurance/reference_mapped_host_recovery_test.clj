@@ -1302,18 +1302,30 @@
                                         [[:bound bound] [:without-swap unadopted]
                                          [:adopted adopted] [:finished finished]])})))
 
-(defn- check-late-reader-interest! [client request get! reader initial system worker command submit-http!]
+(declare reader-interest await-reader-retirement!)
+
+(defn- check-late-reader-interest! [client request get! reader initial system worker command submit-http!
+                                   source-fingerprint]
   (let [source (:source (:gesso.live/system system))
-        before (live-source/stats source)
-        path (second (re-find #"sse-connect=\"([^\"]+)\"" (.body reader)))]
+        disconnected? (= :disconnect-before-publication *source-owned-claim-advisory*)
+        path (second (re-find #"sse-connect=\"([^\"]+)\"" (.body reader)))
+        open! #(.send client (.build (request path "reader")) (HttpResponse$BodyHandlers/ofInputStream))
+        interruption (when disconnected?
+                       (let [response (open!)
+                             connected (with-open [input (.body response)]
+                                         (is (= 200 (.statusCode response)))
+                                         (reader-interest source))]
+                         {:original-stream (acquisition-response response)
+                          :connected connected :retired (await-reader-retirement! source)}))
+        before (live-source/stats source)]
     (is (= "/streams/request-list?scope=l1" path))
     (is (= [{:status :open}] (:rows initial)))
     (is (zero? (:active-consumer-count before)))
     ;; No reader interest exists until the write and its dispatch are finished.
     (let [result (submit-http! "helper-1" command)
           done (await-worker-state! worker #(pos? (:total-dispatch-accepted %)))
-          dispatched (filter #(= :dispatch-accepted (:status %))
-                             (get-in done [:last-cycle :results]))
+          dispatched (filterv #(= :dispatch-accepted (:status %))
+                              (get-in done [:last-cycle :results]))
           missed (apply progression/compose (map :progression dispatched))
           after (live-source/stats source)
           committed (get-in result [:settlement :authoritative :basis])]
@@ -1326,23 +1338,38 @@
       (is (< (:fanout-count before) (:fanout-count after)))
       (is (= (:attempted-count before) (:attempted-count after)))
       (is (zero? (:pending-count after)))
-      (is (= 403 (.statusCode (get! path "other"))))
-      (let [response (.send client (.build (request path "reader"))
-                            (HttpResponse$BodyHandlers/ofInputStream))]
-        (with-open [input (.body response)]
-          (is (= 200 (.statusCode response)))
-          (is (= 1 (:subscription-count (live-source/stats source))))
-          ;; A successful stream open is a headerless observation, not a
-          ;; replay of the missed event or authority to fetch automatically.
-          (let [[state effects] (adapter/step (adapter/initial-state)
-                                             {:event :live/advisory-observed
-                                              :fragment-id "request-list-l1"})]
-            (is (empty? effects))
-            (is (true? (get-in state [:fragments "request-list-l1" :queued-advisory?])))
-            (is (empty? (get-in state [:fragments "request-list-l1" :queued-requirements])))
-            (is (nil? (get-in state [:fragments "request-list-l1" :inflight])))
-            (check-reader-refresh! client request reader state nil
-                                   (progression/compose missed (progression/requirement committed))))))
+      (let [denied (get! path "other")
+            denied-interest (reader-interest source)
+            response (open!)
+            recovered (with-open [input (.body response)]
+                        (is (= 403 (.statusCode denied)))
+                        (is (= 200 (.statusCode response)))
+                        (is (= 1 (:subscription-count (live-source/stats source))))
+                        ;; A successful stream open is headerless, not replay
+                        ;; of the missed event or automatic acquisition intent.
+                        (let [interest (reader-interest source)
+                              [state effects] (adapter/step (adapter/initial-state)
+                                                {:event :live/advisory-observed
+                                                 :fragment-id "request-list-l1"})]
+                          (is (empty? effects))
+                          (is (true? (get-in state [:fragments "request-list-l1" :queued-advisory?])))
+                          (is (empty? (get-in state [:fragments "request-list-l1" :queued-requirements])))
+                          (is (nil? (get-in state [:fragments "request-list-l1" :inflight])))
+                          {:interest interest
+                           :fragment (check-reader-refresh! client request reader state nil
+                                       (progression/compose missed (progression/requirement committed)))}))
+            retired (when disconnected? (await-reader-retirement! source))]
+        (when disconnected?
+          (when-let [observe! *source-owned-claim-acquisition-observer*]
+            (observe! {:source-fingerprint source-fingerprint :settlement (:settlement result)
+                       :initial initial :interruption interruption
+                       :publication (mapv #(select-keys % [:subscription-count :active-consumer-count
+                                                           :indexed-scope-count :pending-count
+                                                           :fanout-count :attempted-count :accepted-count]) [before after])
+                       :dispatches dispatched :denied-stream (acquisition-response denied)
+                       :denied-interest denied-interest :reopened-stream (acquisition-response response)
+                       :reopened-interest (:interest recovered) :retired retired
+                       :fragment (:fragment recovered)}))))
       result)))
 
 (defn- reader-interest [source]
@@ -1802,7 +1829,7 @@
               [page-helper _] (race-helpers)
               helper (get! "/claim-observer" page-helper)
               initial (atom [])
-              reader (if (#{:late-interest :refresh} *source-owned-claim-advisory*)
+              reader (if (#{:late-interest :disconnect-before-publication :refresh} *source-owned-claim-advisory*)
                        (let [original frontier/q-with-basis!]
                          (with-redefs [frontier/q-with-basis!
                                        (fn [ctx query]
@@ -2280,10 +2307,10 @@
                                             (finally (release!)))]
                                (is (= 1 @checked))
                                result)
-                             (= :late-interest *source-owned-claim-advisory*)
+                             (#{:late-interest :disconnect-before-publication} *source-owned-claim-advisory*)
                              (do (is (= 1 (count @initial)))
                                  (check-late-reader-interest! client request get! reader (first @initial)
-                                                              system worker command submit-http!))
+                                                              system worker command submit-http! (:source-fingerprint install)))
                              *source-owned-claim-advisory*
                              (check-reader-advisory! client request get! reader @initial system worker command submit-http!
                                                      (:fixture-reader-revoked? options) (:source-fingerprint install))

@@ -184,7 +184,8 @@
                                                       :unobserved-dispatch #{} :unobserved-denials #{}
                                                       :observer-premise :trusted-same-host-sample
                                                       :browser-adoption :not-observed})}
-                         :reconnect (acquisition-inventory/required-reconnect-report)}}
+                         :reconnect (acquisition-inventory/required-reconnect-report)
+                         :interrupted-publication (acquisition-inventory/required-interrupted-publication-report)}}
               :operational-job/reservation-installed
               {:namespace "gesso.assurance.example.reservation-installed-test"
                :lane :jvm :artifact :recorded-fixture

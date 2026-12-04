@@ -3,19 +3,29 @@
             [gesso.assurance.operational-acquisition-inventory :as inventory]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-job-observation :as observation]
-            [gesso.assurance.reference-mapped-host-recovery-test :as fixture]))
+            [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
+            [gesso.assurance.example.claim-reader-observation :as reader]
+            [gesso.live.browser.adapter :as adapter]
+            [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.progression :as progression]
+            [gesso.live.source :as source]
+            [manifold.stream :as streams])
+  (:import [java.time Instant]))
 
 (def stream [:example/two-helper-claim :stream-route :request-list])
 (def fragment [:example/two-helper-claim :fragment-route :request-list])
 (def routes #{stream fragment})
 
 (deftest installed-reader-dispatch-and-acquisition
-  (let [sample (atom nil) reconnect (atom nil)]
+  (let [sample (atom nil) reconnect (atom nil) interrupted (atom nil)]
     (binding [fixture/*source-owned-claim-advisory* :refresh
               fixture/*source-owned-claim-acquisition-observer* #(reset! sample %)]
       (fixture/check-source-owned-claim-startup-with-recorded-artifact!))
     (binding [fixture/*source-owned-claim-advisory* :reconnect
               fixture/*source-owned-claim-acquisition-observer* #(reset! reconnect %)]
+      (fixture/check-source-owned-claim-startup-with-recorded-artifact!))
+    (binding [fixture/*source-owned-claim-advisory* :disconnect-before-publication
+              fixture/*source-owned-claim-acquisition-observer* #(reset! interrupted %)]
       (fixture/check-source-owned-claim-startup-with-recorded-artifact!))
     (let [s @sample compare! inventory/compare-acquisition! report (compare! s)]
       (is (= routes (:required-dispatch report) (:observed-dispatch report) (:observed-denials report)))
@@ -26,9 +36,21 @@
       (is (= :not-issued (:certificate report)))
       (let [id :operational-job/claim-acquisition
             reconnect-report (inventory/compare-reconnect! @reconnect)
-            offered {id {:reader {:acquisition report} :reconnect reconnect-report}}
+            interrupted-report (inventory/compare-interrupted-publication! @interrupted)
+            offered {id {:reader {:acquisition report} :reconnect reconnect-report
+                         :interrupted-publication interrupted-report}}
             reviewed (jobs/review! offered)]
         (is (= :not-observed (:browser-adoption reconnect-report)))
+        (is (= :not-observed (:browser-adoption interrupted-report)))
+        (is (= #{id} (:mismatched-jobs (jobs/review! (update offered id dissoc :interrupted-publication)))))
+        (doseq [bad [(update @interrupted dissoc :interruption)
+                     (assoc-in @interrupted [:interruption :retired :subscription-count] 1)
+                     (assoc-in @interrupted [:publication 1 :attempted-count] 99)
+                     (assoc-in @interrupted [:reopened-stream :principal] "other")
+                     (assoc-in @interrupted [:retired :indexed-scope-count] 1)
+                     (assoc-in @interrupted [:fragment :reads 0 :result :basis] (get-in @interrupted [:initial :basis]))
+                     (assoc-in @interrupted [:fragment :coordination :without-swap :queued-advisory?] false)]]
+          (is (thrown? clojure.lang.ExceptionInfo (inventory/compare-interrupted-publication! bad))))
         (is (= #{id} (:mismatched-jobs (jobs/review! (update offered id dissoc :reconnect)))))
         (doseq [bad [(assoc @reconnect :source-fingerprint "foreign")
                      (assoc-in @reconnect [:reconnect :worker-counts 1] 99)
@@ -99,3 +121,77 @@
       (is (= #{fragment} (:observed-denials (compare! (assoc-in s [:stream :subscriptions-after-denial] 1)))))
       (is (= routes (:unobserved-dispatch (compare! {}))))
       (is (= routes (:unobserved-denials (compare! {})))))))
+
+(deftest retired-interest-misses-publication-without-inventing-reconnect-authority
+  ;; Real indexed source and portable adapter; HTTP and XTDB basis facts here
+  ;; are synthetic negative-control inputs, not installed-host evidence.
+  (let [src (source/create)
+        scope {:topic :example/request-list :id "l1"}
+        stats #(source/stats src)
+        interest #(select-keys (stats) [:subscription-count :active-consumer-count :indexed-scope-count])
+        cut #(select-keys (stats) [:subscription-count :active-consumer-count :indexed-scope-count
+                                   :pending-count :fanout-count :attempted-count :accepted-count])
+        t0 (Instant/parse "2026-01-01T00:00:00Z")
+        old (xtdb/basis 1 t0) committed (xtdb/basis 2 (.plusSeconds t0 1))
+        req (progression/requirement committed)
+        id "request-list-l1"
+        stream-response {:method "GET" :path "/streams/request-list" :query "scope=l1"
+                         :principal "reader" :status 200 :content-type "text/event-stream; charset=utf-8"}
+        fragment-response (assoc stream-response :path "/fragments/request-list"
+                                  :content-type "text/html" :cache-control "no-store")]
+    (try
+      (let [prior (source/subscribe src scope)
+            connected (interest)
+            _ (streams/close! prior)
+            retired (interest)
+            before (cut)
+            delivered (source/emit! src (assoc scope :progression req))
+            after (cut)
+            next (source/subscribe src scope)
+            reopened (interest)
+            [state effects] (adapter/step (adapter/initial-state)
+                                          {:event :live/advisory-observed :fragment-id id})
+            [started refresh] (adapter/step state {:event :fragment/refresh-requested :fragment-id id})
+            correlation {:fragment-id id :request-generation (get-in refresh [0 1 :request-generation])
+                         :request-id "reader-refresh"}
+            [bound _] (adapter/step started (assoc correlation :event :htmx/before-request))
+            [without-swap _] (adapter/step bound (assoc correlation :event :htmx/after-request))
+            [admitted _] (adapter/step bound (assoc correlation :event :htmx/before-swap))
+            [adopted _] (adapter/step admitted (assoc correlation :event :htmx/after-swap))
+            [finished _] (adapter/step adopted (assoc correlation :event :htmx/after-request))
+            report (inventory/required-interrupted-publication-report)
+            sample {:source-fingerprint (:source-fingerprint report)
+                    :settlement {:resolution :confirmed :outcome :request/claimed
+                                 :authoritative {:basis committed :projection {:status :claimed :helper "helper-1"}}}
+                    :initial {:basis old :rows [{:status :open}]}
+                    :interruption {:original-stream stream-response :connected connected :retired retired}
+                    :publication [before after]
+                    :dispatches [{:status :dispatch-accepted :progression req}]
+                    :denied-stream (assoc stream-response :principal "other" :status 403)
+                    :denied-interest retired :reopened-stream stream-response :reopened-interest reopened
+                    :fragment {:response fragment-response :reads [{:minimum req :result {:basis committed :rows [{:status :claimed :helper "helper-1"}]}}]
+                               :prior (reader/expected-fragment id "open" "unassigned")
+                               :replacement (reader/expected-fragment id "claimed" "helper-1")
+                               :denied (assoc fragment-response :principal "other" :status 403)
+                               :denied-reads []
+                               :coordination (into {} (map (fn [[phase snapshot]] [phase (adapter/fragment-state snapshot id)]))
+                                                   [[:bound bound] [:without-swap without-swap] [:adopted adopted] [:finished finished]])}}]
+        (is (= 0 (:attempted delivered)))
+        (is (= ::timeout @(streams/try-take! next ::timeout 25 ::timeout)))
+        (is (= connected reopened))
+        (is (empty? effects))
+        (is (= #{} (get-in refresh [0 1 :requirements])))
+        (streams/close! next)
+        (let [sample (assoc sample :retired (interest))]
+          (is (= report (inventory/compare-interrupted-publication! sample)))
+          (doseq [bad [(dissoc sample :interruption)
+                       (assoc-in sample [:interruption :retired :subscription-count] 1)
+                       (assoc-in sample [:publication 1 :attempted-count] 1)
+                       (assoc-in sample [:publication 1 :accepted-count] (:accepted-count before))
+                       (assoc-in sample [:publication 1 :pending-count] 1)
+                       (assoc-in sample [:reopened-stream :principal] "other")
+                       (assoc-in sample [:retired :indexed-scope-count] 1)
+                       (assoc-in sample [:fragment :reads 0 :result :basis] old)
+                       (assoc-in sample [:fragment :coordination :without-swap :queued-advisory?] false)]]
+            (is (thrown? clojure.lang.ExceptionInfo (inventory/compare-interrupted-publication! bad))))))
+      (finally (source/close! src)))))
