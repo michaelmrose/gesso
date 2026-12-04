@@ -78,7 +78,8 @@
     ;; caused the historical native writer-lineage qualification failures.
     (is (every? #(contains? reviewed %)
                 ["gesso/live/outbox/writer_policy.clj"
-                 "gesso/live/outbox/host.clj" "gesso/live/outbox/lifecycle.clj"
+                 "gesso/live/outbox/host.clj" "gesso/live/outbox/local_store_owner.clj"
+                 "gesso/live/outbox/lifecycle.clj"
                  "gesso/live/outbox/activation.clj" "gesso/live/outbox/http_jdk.clj"
                  "gesso/live/outbox/http_listener.clj"]))
     (doseq [path (sort (keys reviewed))]

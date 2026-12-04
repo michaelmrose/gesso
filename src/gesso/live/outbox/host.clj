@@ -46,6 +46,7 @@
             [gesso.live.outbox.http-sse :as assembled-sse]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.local-custody :as local-custody]
+            [gesso.live.outbox.local-store-owner :as local-owner]
             [gesso.live.outbox.model-publication :as publication]
             [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.writer-policy :as writer-policy]
@@ -421,6 +422,13 @@
                         (contains? config :local-custody)
                         (local-custody/require-custody! (:local-custody config)))
                       (:xtdb-config config))
+        ;; Register before provider acquisition so startup rollback retains
+        ;; this reservation behind any blocked provider cleanup.
+        release-store! (when (instance? xtdb.api.Xtdb$Config node-config)
+                         (managed/acquire-startup-resource!
+                          :gesso.live.outbox.host/local-store-owner
+                          #(local-owner/reserve! node-config)
+                          (fn [release!] (release!))))
         release (atom nil)
         owned-policy (atom nil)
         provider-closed? (atom false)
@@ -439,7 +447,8 @@
                      ((:fence-and-await! owner) timeout-ms))
                    (.close ^java.lang.AutoCloseable node)
                    (reset! provider-closed? true))
-                 (when-let [f @release] (f)))
+                 (when-let [f @release] (f))
+                 (when release-store! (release-store!)))
         node (managed/acquire-startup-resource!
               :gesso.live.outbox.host/node
               #(xtn/start-node node-config)

@@ -10,7 +10,8 @@
             [gesso.live.outbox.claim-semantic-fixture :as claim]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.lifecycle :as lifecycle]
-            [gesso.model.inductive-plan :as induction])
+            [gesso.model.inductive-plan :as induction]
+            [xtdb.node :as xtn])
   (:import [java.net URI]
            [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
            [java.time Duration]))
@@ -142,6 +143,24 @@
                  (is (= {:phase :fenced :in-flight 1} (xtdb/owned-submission-policy-state node token)))
                  (is (= :owned-submission-fenced
                         (:reason (ex-data (failure #(xtdb/execute-tx! node ops))))))
+                 (is (= [request-row] (xtdb/q node "SELECT * FROM requests")))
+                 ;; Retry cleanup while the exact writer is still outstanding.
+                 (is (= :owned-submission-drain-timeout
+                        (:reason (ex-data (failure @cleanup*)))))
+                 (let [calls (atom 0)
+                       competing (with-redefs [xtn/start-node
+                                               (fn [& _]
+                                                 (swap! calls inc)
+                                                 (throw (ex-info "Unexpected second provider acquisition" {})))]
+                                   (failure #(host/start! assembly render config)))]
+                   (is (= :gesso.live.outbox/checked-startup-failed (:error/type (ex-data competing))))
+                   (is (= :drained (:rollback/status (ex-data competing))))
+                   (is (some #{:local-provider-owner-outstanding}
+                             (keep #(-> % ex-data :reason)
+                                   (take-while some? (iterate ex-cause competing)))))
+                   (is (zero? @calls)))
+                 (is (identical? token (xtdb/current-submission-policy-token node)))
+                 (is (= {:phase :fenced :in-flight 1} (xtdb/owned-submission-policy-state node token)))
                  (is (= [request-row] (xtdb/q node "SELECT * FROM requests")))
                  (deliver release true)
                  (is (= :submission-policy-refused (:reason (ex-data (deref @writer* 20000 nil)))))

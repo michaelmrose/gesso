@@ -25392,3 +25392,36 @@ native custody, full physical restoration or release qualification.
 All 22 O packets, 10 Q packets, eight source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. Next exercise failed
 cleanup before reopening.
+
+* v3379 — retain local provider reservation through blocked cleanup
+
+A fenced but unclosed provider must not permit a competing selected host
+in the same JVM to reach provider acquisition. Reserve the resolved local
+log and storage paths before XTDB acquisition, journal the reservation
+before the provider resource and release it only after provider close and
+policy release. Canonical path overlap includes containment and crossed
+roles; disjoint paths remain available. Repeated release of an old token
+cannot remove a successor reservation. Re-review the host and new module
+in the pinned writer-classification source inventory; stale bytes remain
+refused. No new policy branch or authority is introduced.
+
+Extend ordinary and private activation failure controls: retry cleanup
+while the outstanding submission remains held, attempt a competing host
+and require typed refusal before the provider constructor (negative-control
+spy), preserve the exact fenced policy and request state, then drain and
+reopen the actual retained store under a distinct owner. The existing
+mapped lifecycle suite exercises normal stop and startup rollback too.
+Java 25.0.2, development test lane: classification, reviewed inventory and
+activation failure, six tests and 301 assertions; mapped lifecycle and
+local-store-owner, three tests and 853 assertions. Both exit 0 with zero
+failures/errors. An initial lifecycle run correctly rejected the old
+reviewed-source pin; the final runs include both reviewed source changes.
+
+This is a single trusted JVM registry for resolved local providers, not
+an OS lock, exclusion of ordinary unguarded/raw constructors, protection
+against filesystem replacement or other service processes, or a guarantee
+about a constructor that throws before returning its resource. Selected
+native restoration and continuous writer custody remain unqualified.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next check deployment change
+invalidates its premise.
