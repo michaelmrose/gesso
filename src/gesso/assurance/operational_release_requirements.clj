@@ -8,7 +8,8 @@
             [gesso.assurance.operational-acceptance-jobs :as supplemental]
             [gesso.assurance.operational-inventory :as operational]
             [gesso.assurance.operational-review :as review]
-            [gesso.assurance.operational-source-inventory :as source]))
+            [gesso.assurance.operational-source-inventory :as source]
+            [gesso.assurance.writer-isolation-requirements :as writer]))
 
 ;; Reviewed selected consumers, independently of submitted evidence and the
 ;; job inventory. These locators describe enforcement sites, not proof that
@@ -73,14 +74,21 @@
                         [id {:capability capability :boundary boundary :source owner
                              :selected-observation-jobs (get-in supplement [:capability-inventory capability :jobs])
                              :original (get-in original [:capabilities capability])}]))
-        duties (:unresolved-source-duties sources)]
+        duties (:unresolved-source-duties sources)
+        writer-premises (into {} (map (fn [[id proposition dependencies]]
+                                         [id {:proposition [proposition] :dependencies dependencies
+                                              :required-subject :exact-installed-deployment
+                                              :required-interval :one-owned-generation-from-acquisition-through-close}]))
+                              (writer/specifications))]
     {:profile-id (:profile-id original)
      :operational-inventory-fingerprint (:fingerprint original)
      :source-inventory-fingerprint (:fingerprint sources)
      :packets packets :source-duties duties
      :source-duty-consumers (require-duty-consumers! duties)
+     :writer-premises writer-premises
      :required-evidence (into (set (map #(vector :packet %) (keys packets)))
-                              (map #(vector :source-duty %) (keys duties)))
+                              (concat (map #(vector :source-duty %) (keys duties))
+                                      (map #(vector :writer-premise %) (keys writer-premises))))
      :required-strict-jobs (:required-strict-jobs reviewed)
      :required-supplement-jobs (:required-supplement-jobs reviewed)
      :required-controls (:required-controls reviewed)
@@ -99,6 +107,14 @@
       (cond
         (not= origin (:origin row)) :wrong-origin
         (not= (:binding candidate) (:binding observation)) :wrong-candidate-binding
+        ;; Even the exact collected writer fixture belongs to a historical
+        ;; owner, not the deployment whose admission is being decided.
+        (and (= :writer-premise kind) (= :operational-job/writer-isolation-lifecycle job))
+        (if (and (= [observation] (get markers (str (namespace job) "-" (name job))))
+                 (contains? (:required-supplement-jobs combined) job)
+                 (not (contains? (:supplement-job-blockers combined) job)))
+          :historical-writer-fixture-not-deployment-evidence
+          :unmatched-job)
         (not (and (= :packet kind) (contains? relevant job))) :unrelated-job
         (not= [observation] (get markers (str (namespace job) "-" (name job)))) :not-current-observation
         (or (not (contains? (:required-supplement-jobs combined) job))
@@ -137,11 +153,19 @@
                                   [id {:requirement original
                                        :selected-consumers (get-in floor [:source-duty-consumers id])
                                        :submission (get dispositions [:source-duty id] :missing)
-                                       :qualification :open}]))]
+                                       :qualification :open}]))
+        writer-dispositions (into {}
+                                  (for [[id original] (:writer-premises floor)]
+                                    [id {:requirement original
+                                         :submission (get dispositions [:writer-premise id] :missing)
+                                         :live-scope-match :not-performed
+                                         :premise-acceptance :not-performed
+                                         :qualification :open}]))]
     {:requirements floor :binding (:binding candidate) :origin origin
      :candidate-report (:candidate candidate)
      :observation-dispositions dispositions
      :source-duty-dispositions duty-dispositions
+     :writer-premise-dispositions writer-dispositions
      :reusable-source-evidence {:scope :original-source-description-only
                                 :comparison (:source-inventory-evidence candidate)
                                 :qualification :not-performed}

@@ -8,6 +8,7 @@
             [gesso.assurance.example.claim-completion-observation :as completion]
             [gesso.assurance.example.claim-private-installation-test :as private]
             [gesso.assurance.operational-release-requirements :as requirements]
+            [gesso.assurance.writer-isolation-requirements :as writer]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.live.consistency.xtdb :as xtdb]
@@ -25,7 +26,7 @@
 
 (defn- fixture-qualification [assessment]
   ;; Deliberately test-only. This checks issuer mechanics, not the truth of
-  ;; any of the forty original Operational qualification duties.
+  ;; any of the 45 Operational qualification inputs.
   {:scope scope :assessment assessment
    :qualified-duties (get-in assessment [:requirements :required-evidence])})
 
@@ -54,7 +55,7 @@
   (let [candidate (boot/prepare-candidate! options)
         floor (requirements/describe!)
         ;; A fixture assessment, scoped to the real prepared artifact and
-        ;; options. No claim about a native run or the forty duties.
+        ;; options. No claim about a native run or the 45 qualification inputs.
         assessment {:candidate-report (:report candidate)
                     :binding {:artifact-binding {:receipt (:receipt candidate)}}
                     :requirements floor :missing #{} :unexpected #{}
@@ -581,6 +582,41 @@
                       (:source-duty-dispositions assessment)))
                (is (= (:binding report) (:binding assessment)))
                (is (= floor (:requirements assessment)))))
+           ;; The original five premises are independently mandatory, even
+           ;; when every historical job has a matching collected marker.
+           (let [premises (:writer-premises floor)
+                 marker (first (get-in input [:operational-markers "operational-job-writer-isolation-lifecycle"]))]
+             (is (= (set (map first (writer/specifications))) (set (keys premises))))
+             (doseq [[id proposition dependencies] (writer/specifications)]
+               (let [edge [:writer-premise id]
+                     original (get premises id)
+                     missing (try-public-release! root bound attempt options (dissoc offered edge))
+                     assessment (get-in missing [:error :assessment])]
+                 (is (= [proposition] (:proposition original)))
+                 (is (= dependencies (:dependencies original)))
+                 (is (= [:candidate] (:entered missing)))
+                 (is (= :candidate-incomplete (get-in missing [:error :reason])))
+                 (is (= #{edge} (:missing assessment)))
+                 (is (= :missing (get-in assessment [:writer-premise-dispositions id :submission])))
+                 (is (= :none (:release-authority assessment)))))
+             (is (map? marker))
+             (let [historical (try-public-release! root bound attempt options
+                                (merge offered (into {} (for [id (keys premises)]
+                                                          [[:writer-premise id] {:origin origin :observation marker}]))))
+                   assessment (get-in historical [:error :assessment])]
+               (is (= [:candidate] (:entered historical)))
+               (is (= :candidate-incomplete (get-in historical [:error :reason])))
+               (is (= (zipmap (map #(vector :writer-premise %) (keys premises))
+                              (repeat :historical-writer-fixture-not-deployment-evidence))
+                      (get-in assessment [:blockers :evidence-subject-mismatches])))
+               (is (every? #(= :open (:qualification %)) (vals (:writer-premise-dispositions assessment))))
+               (is (= :none (:release-authority assessment))))
+             (is (= premises (into {} (map (fn [[id row]] [id (:requirement row)]))
+                                             (:writer-premise-dispositions report))))
+             (is (every? #(= {:submission :reference-only :live-scope-match :not-performed
+                              :premise-acceptance :not-performed :qualification :open}
+                             (dissoc % :requirement))
+                         (vals (:writer-premise-dispositions report)))))
            (doseq [result [full]]
              (is (= [:candidate] (:entered result)))
              (is (= :candidate (:refused-at result)))
@@ -597,7 +633,7 @@
                              [id {:requirement original :selected-consumers (get consumers id)
                                   :submission :reference-only :qualification :open}]))
                   (:source-duty-dispositions report)))
-           (is (= 40 (count (:unverified report))))
+           (is (= 45 (count (:unverified report))))
            (is (= (:required-evidence floor) (:unverified report)))
            (is (= (into {} (map (fn [id] [id (if (contains? selected id)
                                                :current-selected-observation :reference-only)]))

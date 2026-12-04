@@ -209,7 +209,8 @@
         (is (= #{1 3 5 8 9 10 11 12 14 15 17 19 21 22 23 24 26 27 28 29 30 31
                  34 35 36 37 38 39 59 60 61 62} (set (keys (:packets floor)))))
         (is (= 8 (count (:source-duties floor))))
-        (is (= 40 (count (:required-evidence floor))))
+        (is (= 5 (count (:writer-premises floor))))
+        (is (= 45 (count (:required-evidence floor))))
         (is (= 11 (count (:required-strict-jobs floor))))
         (is (= 7 (count (:required-supplement-jobs floor))))
         (is (= 21 (count (:required-controls floor))))
@@ -224,7 +225,7 @@
         (is (= :blocked (:selected-candidate-status result)))
         (is (= #{packet duty} (:missing result)
                (get-in result [:blockers :missing-original-duties])))
-        (is (= 38 (count (:unverified result))))
+        (is (= 43 (count (:unverified result))))
         (let [restored (assess complete)]
           (is (= floor (:requirements restored)))
           (is (empty? (:missing restored)))

@@ -25455,3 +25455,29 @@ packets, 10 Q packets, eight source duties, five writer premises and 39
 general CLM-R2 conditions remain open. Next submit the five dispositions
 to the real issuer, preserving the distinction between conditional trust
 and actual qualification.
+
+* v3381 — require the five original writer premises at release admission
+
+Extend the original Operational candidate floor, preserving its 32 packet
+and eight source-duty inputs and adding the five canonical writer premise
+identities, propositions and dependencies as separately required inputs.
+Describe the exact installed deployment and one-owned-generation interval
+required of each. Expose submission, live-scope matching, premise acceptance
+and qualification separately. Matching a collected writer lifecycle fixture
+is not evidence for the candidate's actual installation: refuse it even
+when its origin, candidate binding, marker and successful job all match.
+The public issuer's existing incomplete-candidate guard consumes this floor.
+
+Java 25.0.2, development test lane: four selected vars across claim-release-
+admission-test and claim-combined-release-test, 250 assertions, zero failures
+or errors, exit 0. Reconstruct the real candidate and call the public issuer
+with each original writer premise omitted, then all five supplied with the
+correlated historical fixture. Require refusal before provider acquisition;
+references for all 45 inputs still fail independent qualification. The
+stopped basket is synthetic, not fresh native evidence. No live scope
+matching, accepted premise, positive production admission or discharge is
+established. The independent production qualifier remains unimplemented;
+connecting applicable live evidence to it is still mandatory. All 22 O
+packets, 10 Q packets, eight source duties, five writer premises and 39
+general CLM-R2 conditions remain open. Continue the compatibility work while
+retaining the positive issuer and native custody duties explicitly open.
