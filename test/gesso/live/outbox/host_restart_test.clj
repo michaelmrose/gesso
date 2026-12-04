@@ -131,6 +131,13 @@
           (is (= "before-hard-crash" (:gesso.live.outbox/lease-owner intent) (:worker-id attempted-ack)))
           (is (uuid? (get-in attempted-ack [:receipt :receipt-id]))))
         (is (true? (get-in crash [:report :progression?])))
+        (is (= 9 (count (get-in crash [:report :cut :domain]))))
+        (is (= {:leased 1 :pending 9}
+               (frequencies (map :gesso.live.outbox/status (get-in crash [:report :cut :outbox])))))
+        (is (= {:route 1 :source 1 :listener 2}
+               (select-keys (get-in crash [:report :physical-cut]) [:route :source :listener])))
+        (is (= 1 (get-in crash [:report :write-timeouts])))
+        (is (pos? (get-in crash [:report :healthy-frames] 0)))
         (is (= :pending (get-in crash [:report :foreign-status])))
         (is (integer? (get-in crash [:report :pid])))
         (is (= 4 (count (get-in crash [:report :module-ids]))))
@@ -156,6 +163,13 @@
               (is (not= (get-in crash [:report :attempted-ack :receipt :receipt-id])
                         (:receipt-id successor))))
             (is (true? (get-in recovery [:report :progression?])))
+            (is (= (get-in crash [:report :cut]) (get-in recovery [:report :initial-cut])))
+            (is (= (get-in crash [:report :cut :domain]) (get-in recovery [:report :cut :domain])))
+            (is (= {:dispatch-accepted 9 :pending 1}
+                   (frequencies (map :gesso.live.outbox/status (get-in recovery [:report :cut :outbox])))))
+            (is (true? (get-in recovery [:report :transport-cleanup?])))
+            (is (zero? (get-in recovery [:report :write-timeouts] -1)))
+            (is (pos? (get-in recovery [:report :healthy-frames] 0)))
             (is (= :pending (get-in recovery [:report :foreign-status])))
             (is (= (get-in crash [:report :logical-event])
                    (get-in recovery [:report :logical-event])))
@@ -178,6 +192,18 @@
                 (is (zero? (get-in verification [:report :resends] -1)))
                 (is (= (get-in crash [:report :module-ids])
                        (get-in verification [:report :module-ids])))
+                (is (= (get-in recovery [:report :cut]) (get-in verification [:report :cut])))
+                (is (true? (get-in verification [:report :transport-cleanup?])))
+                (is (zero? (get-in verification [:report :write-timeouts] -1)))
+                (is (pos? (get-in verification [:report :healthy-frames] 0)))
+                (doseq [phase [crash recovery verification]]
+                  (let [r (:report phase)]
+                    (is (pos? (:sample-count r 0)))
+                    (is (every? true? (map (fn [[k bound]]
+                                             (<= 0 (get (:transport-maxima r) k -1) bound))
+                                           {:route 2 :source 2 :authorization 2 :pending 4 :queue 2 :listener 4})))))
+                (prn :restart-pressure (mapv #(select-keys (:report %) [:phase :physical-cut :transport-maxima :sample-count :healthy-frames :write-timeouts :transport-cleanup?])
+                                             [crash recovery verification]))
                 (is (= 3
                        (count (set (map #(get-in % [:report :pid])
                                         [crash recovery verification]))))))))))

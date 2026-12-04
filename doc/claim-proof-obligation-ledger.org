@@ -25651,3 +25651,35 @@ custody or production release qualification. Packet 60 and all 22 O
 packets, 10 Q packets, eight source duties, five writer premises and 39
 general CLM-R2 conditions remain open. Next exercise restart under the
 declared fault case.
+
+* v3387 — restart under the declared physical reader fault
+
+Extend the real three-JVM host restart from one to nine owned intents,
+with a foreign-source control. Predeclare the v3386 physical transport
+limits and the existing restart deadlines in doc/operating-restart-v3387.md.
+Use a real authorized HTTP reader and a physically stalled socket. Halt
+after the first owned source acceptance, before acknowledgment, while the
+slow socket still owns a listener slot after logical retirement. Record
+nine committed domain rows and the exact outbox cut (one leased, eight
+owned pending, one foreign pending). The successor observes the full
+cut before discovery, refuses the original acknowledgment under its new
+lease, drains all nine owned intents with distinct leases and receipts,
+and receives the original authorized invalidation with wire progression
+and further keepalives. Compare immutable intent content, domain rows and
+foreign intent; the third JVM retains the terminal cut with zero resends.
+Require successful transport cleanup in both orderly phases. Extract the
+shared raw socket fixture without changing the existing explicit-abort
+regression. No production enforcement change.
+
+Java 25.0.2, dev-test: three selected vars, 93 assertions, zero failures
+or errors, exit 0, 100.51 s, reported peak RSS 1058168 KiB, within the
+180 s and 3 GiB budgets. Crash/recover/verify samples 92/210/14, healthy
+frames 19/30/1, handoff timeouts 1/0/0. Crash cut one route, one source
+consumer, two physical listener owners; sampled maxima 2/2/2, with
+pending authorizations, puts and queue entries zero. The independent
+explicit-abort test also passes with 24 assertions. A hard halt aborts
+the physical writer; no autonomous physical write deadline, sustained
+load, general queue bound, Aleph, browser, native custody or production
+release qualification is claimed. Packet 60 and all 22 O packets, 10 Q
+packets, eight source duties, five writer premises and 39 general CLM-R2
+conditions remain open. Next qualify exact toolchain and mandatory lanes.

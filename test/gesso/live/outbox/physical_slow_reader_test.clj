@@ -7,9 +7,10 @@
             [gesso.live.core :as live]
             [gesso.live.dispatch :as dispatch]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.restart-transport-fixture :as transport]
             [gesso.live.source :as source])
   (:import [java.io BufferedReader InputStreamReader]
-           [java.net InetSocketAddress Socket URI]
+           [java.net Socket URI]
            [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
            [java.nio.charset StandardCharsets]
            [java.time Duration]))
@@ -24,26 +25,6 @@
       (cond (pred) true
             (>= (System/nanoTime) deadline) false
             :else (do (Thread/sleep 25) (recur))))))
-
-(defn- slow-socket! [^Socket socket port]
-  (.setReceiveBufferSize socket 4096)
-  (.setSoTimeout socket 5000)
-  (.connect socket (InetSocketAddress. "127.0.0.1" (int port)) 5000)
-  (let [out (.getOutputStream socket)
-        in (.getInputStream socket)]
-    (.write out (.getBytes (str "GET /pressure-events HTTP/1.1\r\n"
-                               "Host: 127.0.0.1:" port "\r\n"
-                               "Authorization: slow\r\n\r\n") StandardCharsets/US_ASCII))
-    (.flush out)
-    ;; Consume precisely the HTTP headers, with no buffered body read.
-    (loop [header ""]
-      (when (>= (count header) 8192)
-        (throw (ex-info "Unexpected response header size" {})))
-      (if (.endsWith header "\r\n\r\n")
-        header
-        (let [b (.read in)]
-          (when (neg? b) (throw (ex-info "Socket closed before headers" {})))
-          (recur (str header (char b))))))))
 
 (deftest stalled-physical-reader-retires-source-and-releases-listener-after-abort
   (let [comment (.repeat "x" frame-size)
@@ -101,7 +82,7 @@
                                     (catch java.io.IOException _ nil)))]
                     (try
                       (is (await! sample! #(pos? @reads)))
-                      (is (.startsWith (slow-socket! slow (:port listener)) "HTTP/1.1 200"))
+                      (is (.startsWith (transport/slow-socket! slow (:port listener)) "HTTP/1.1 200"))
                       (is (await! sample! #(= 2 ((:occupied-count route)))))
                       (is (await! sample! #(and (pos? @timed-out)
                                                  (= 1 ((:occupied-count route)))
