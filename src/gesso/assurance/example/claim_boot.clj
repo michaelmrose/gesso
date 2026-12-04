@@ -167,7 +167,7 @@
 
 (defn- require-source-application! [prepared options]
   (let [source (model/model-source)
-        {:keys [requirements]} (requirements/describe! source)
+        {:keys [requirements required-sampled-affordances]} (requirements/describe! source)
         {:claim/keys [operation route reader roles]} requirements
         derived (choreo/derive! source)
         command {:name (get-in derived [:source :direct-options :name])
@@ -175,7 +175,7 @@
                  :published-change-topics (:claim/publication-topics requirements)}]
     (authoring/require-source-application! requirements/application-id
       (authoring/original-route-inventory requirements/application-id {operation route} reader)
-      {operation roles} {operation command} prepared options)))
+      {operation roles} {operation command} required-sampled-affordances prepared options)))
 
 (defn prepare!
   "Prepare the selected application; no provider or listener is started."

@@ -452,3 +452,49 @@
                  (is (zero? @renders)))))
            (is (application/application-assembly? (:assembly (finish (assoc inputs :artifact-path full-path)))))))
        (is (zero? @calls))))))
+
+(deftest final-source-admission-retains-original-sampled-affordances
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [executions (atom 0)
+           execute (fn [& _] (swap! executions inc))
+           common {:principal-fn (constantly fixture/trusted-principal)}
+           claim-input (merge common {:executor execute :may-read? (constantly true)
+                                      :may-claim? (constantly true) :csrf-for (constantly "token")})
+           reserve-input (merge common {:executors {:slot/reserve execute :slot/release execute}
+                                        :authorized? (constantly true) :query (fn [_ id] {:id id})
+                                        :render (fn [{:keys [id]}] [:section {:id id}])})]
+       (doseq [[app inputs prepare-var finish render missing]
+               [[requirements/application-id claim-input #'claim/prepare-backbone! claim/prepare!
+                 claim-surfaces #{[:board :request/claim]}]
+                [reservation/application-id reserve-input #'reservation/prepare-backbone! reservation/prepare!
+                 reservation-surfaces #{[:reserved :slot/release]}]]]
+         (let [full (prepare-var inputs)
+               required (:required-sampled-affordances full)
+               path (fixture/child-path dir (str (name app) ".js"))
+               incomplete (fn [caps]
+                            (reduce (fn [surfaces [surface _]]
+                                      (assoc surfaces surface [:section "No control"]))
+                                    (render caps) missing))
+               options (assoc inputs :artifact-path path :render-surfaces incomplete)
+               repaired (assoc options :render-surfaces render)]
+           (fixture/record-artifact! (:backbone full) path)
+           (is (seq required))
+           (doseq [alter [(fn [p] (dissoc p :required-sampled-affordances))
+                          #(assoc % :required-sampled-affordances #{})
+                          #(assoc % :required-sampled-affordances (apply disj required missing))]]
+             (let [candidate (alter full)
+                   generic (authoring/require-authored-application! app candidate options)
+                   error (with-redefs-fn {prepare-var (constantly candidate)}
+                           #(fixture/error-data (fn [] (finish options))))]
+               ;; The intermediate backbone is still valid for the generic
+               ;; construction. Only the original source knows the floor.
+               (is (application/application-assembly? generic))
+               (is (= ::authoring/incomplete-sampled-affordances (:error/type error)))
+               (is (= missing (:missing error)))
+               (is (= required (:required error)))
+               (is (application/application-assembly?
+                    (:assembly (with-redefs-fn {prepare-var (constantly candidate)}
+                                 #(finish repaired)))))))
+           (is (application/application-assembly? (:assembly (finish repaired))))))
+       (is (zero? @executions))))))

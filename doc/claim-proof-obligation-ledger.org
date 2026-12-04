@@ -25788,3 +25788,36 @@ open. Next prioritize genuine native failures if available; otherwise
 continue the independent constructor/use-site inventory at its actual
 consumers, then the production issuer. Do not count selected subject
 retention as closure of the complete source duty.
+
+* v3392 — retain the original sampled affordance floor at final authoring
+
+Reproduce omission of the prepared map's required-sampled-affordances:
+Claim can lose its board control, and Reservation can lose its reserved
+release control despite a complete valid backbone. Six altered-map
+cases (absent, empty and reduced sample floors for both applications)
+succeed at final selected construction on v3391. The generic smaller
+surface remains legitimate relative to its own declaration.
+
+Pass the independent recomputed sample floor from each selected source
+owner to require-source-application! alongside the route, role and
+command floors. This changes the selected helper's arity; update both
+in-tree callers. Invoke the existing authored-application checker with
+the original floor, not the prepared product's copy. Keep generic
+authoring and the existing unsampled diagnostic path unchanged. Refuse
+the missing original controls; accept the repaired rendered surfaces
+even when the intermediate copy was omitted or reduced. No executor
+runs. This remains a minimum sample check, not complete surface census.
+
+Java 25.0.2, ordinary JVM lane: baseline targeted regression 1 test,
+35 assertions (18 expected assertion failures, no errors), exit 1,
+23.28 s. Corrected combined run reports 19 tests / 449 assertions,
+zero failures/errors; outer tool timed out before recording process
+exit. Independent exact-var confirmation 1 / 35, zero failures/errors,
+exit 0, 22.77 s. Reconstructed parent tree 632e78dd2b492d4b18cbba8c4a158e48c279a084;
+all 3289 tracked non-doc files matched, only four intended source/test
+files differ in candidate. Documentation overlay not fully materialized
+locally. No native/browser qualification or production issuer change.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next prioritize actual
+native counterexamples, otherwise continue independent enforcement of
+original source duties and their production consumption.

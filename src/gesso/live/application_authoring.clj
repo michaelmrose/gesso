@@ -137,7 +137,7 @@
    route, role and command requirements, before rendering or admitting the
    backbone.
    The source owner supplies the floor, not the candidate or caller options."
-  [app required required-roles required-commands prepared options]
+  [app required required-roles required-commands required-sampled-affordances prepared options]
   (let [report (compare-route-inventory! app required (:backbone prepared))]
     (when-not (= :description-matched (:status report))
       (throw (ex-info "Prepared application differs from its original route inventory."
@@ -171,4 +171,8 @@
                         {:error/type ::original-command-mismatch :application app
                          :mismatched mismatched :required-plan-keys (set (keys expected))
                          :observed-plan-keys (set (keys browser-plans))}))))
-    (require-authored-application! app prepared options)))
+    ;; Retain the original sampled affordance floor, not the intermediate
+    ;; product's copy. The generic authoring path still supports smaller apps.
+    (require-authored-application! app
+      (assoc prepared :required-sampled-affordances required-sampled-affordances)
+      options)))
