@@ -122,7 +122,7 @@
 
 
 ;; Shard start-worker! redirects each indexed clone/phase to this file.
-;; The subprocess assurance selection has no persistent-session replacement.
+;; JVM replacements remain inside the original supervisor phase.
 (def ^:private worker-log-pattern #"worker-([1-9][0-9]*)(?:-phase-([1-9][0-9]*))?\.log")
 
 (defn- worker-logs [dir]
@@ -142,7 +142,7 @@
   (and (valid-instant? a) (valid-instant? b)
        (not (.isAfter (Instant/parse a) (Instant/parse b)))))
 
-(defn- worker-record [source [file body]]
+(defn- worker-record [source manifest [file body]]
   (let [[_ index phase] (re-matches worker-log-pattern file)
         index (parse-long index)
         phase (if phase (parse-long phase) 0)
@@ -155,18 +155,30 @@
         [worker runtime _ header-line] (first headers)
         [start-worker start start-line] (first starts)
         [end-worker end end-line] (first ends)
+        replacements (vec (matches #"SHARD JVM REPLACEMENT ADMITTED (\S+) -> (\S+)" lines))
+        owners (into [worker] (map second replacements))
+        boundaries (concat [start-line] (map #(nth % 2) replacements) [end-line])
+        segments (zipmap owners (partition 2 1 boundaries))
         valid? (and clone phase (= 1 (count headers) (count starts) (count ends))
                     (worker? worker) (= worker start-worker end-worker)
-                    (< header-line start-line end-line) (at-or-before? start end))]
+                    (< header-line start-line end-line) (at-or-before? start end)
+                    (= (count owners) (count (distinct owners)))
+                    (= (count replacements) (count (filter #(str/starts-with? % "SHARD JVM REPLACEMENT ADMITTED") lines)))
+                    (or (empty? replacements)
+                        (and (some (fn [[k v]] (and (= runtime (str k)) (= :persistent-jvm (:execution v)))) (:runtimes manifest))
+                             (every? worker? owners)
+                             (= (butlast owners) (map first replacements))
+                             (apply < boundaries))))]
     {:file file :clone-index index :phase phase :clone clone
-     :worker-id worker :runtime runtime :loop-start start :loop-end end
+     :worker-id worker :worker-ids owners :segments segments :runtime runtime :loop-start start :loop-end end
      :valid? (boolean valid?) :start-line start-line :end-line end-line
      :job-starts (group-by first (matches #"SHARD JOB START (\S+) (\S+) timeout-ms ([0-9]+)" lines))
      :job-ends (group-by first (matches #"SHARD JOB (\S+) (\S+)" lines))}))
 
 (defn- correlate-receipt [records by-id {:keys [id worker-id runtime status started-at completed-at]}]
-  (let [owners (filter #(= worker-id (:worker-id %)) records)
+  (let [owners (filter #(some #{worker-id} (:worker-ids %)) records)
         record (first owners)
+        [segment-start segment-end] (get-in record [:segments worker-id])
         starts (get-in record [:job-starts id])
         ends (get-in record [:job-ends id])
         [_ time timeout start-line] (first starts)
@@ -179,12 +191,12 @@
                       (at-or-before? started-at completed-at)
                       (at-or-before? completed-at (:loop-end record))
                       (= 1 (count ends) (count all-ends)) (= (name status) disposition)
-                      (< (:start-line record) end-line (:end-line record))
+                      (< segment-start end-line segment-end)
                       (if (= :blocked status)
                         (empty? all-starts)
                         (and (= 1 (count starts) (count all-starts)) (= started-at time)
                              (= (str (:timeout-ms (by-id id))) timeout)
-                             (< (:start-line record) start-line end-line))))]
+                             (< segment-start start-line end-line))))]
     {:job-id id :worker-id worker-id
      :observation (cond (= 0 (count owners)) :worker-record-missing
                         (> (count owners) 1) :worker-record-ambiguous
@@ -192,6 +204,28 @@
                         :else :worker-record-mismatch)
      :record (when (= 1 (count owners))
                (select-keys record [:file :clone-index :phase :clone :runtime :loop-start :loop-end]))}))
+
+(defn- replacement-history? [receipts record]
+  (let [owners (:worker-ids record)]
+    (or (= 1 (count owners))
+        (let [rows (filter #(some #{(:worker-id %)} owners) receipts)
+              groups (mapv (fn [owner]
+                             (sort-by #(nth (first (get-in record [:job-ends (:id %)])) 2)
+                                      (filter #(= owner (:worker-id %)) rows))) owners)
+              executed (mapv #(remove (fn [r] (= :blocked (:status r))) %) groups)]
+          (and (= (set (map :id rows)) (set (keys (:job-ends record))))
+               (= (set (map :id (mapcat identity executed))) (set (keys (:job-starts record))))
+               (every? seq executed)
+               (every? #(not= :blocked (:status (first %))) (rest groups))
+               (every? #(not-any? (fn [r] (#{:timed-out :aborted} (:status r))) (butlast %)) executed)
+               (every? #(#{:timed-out :aborted} (:status (last %))) (butlast executed))
+               (every? (fn [[a b]]
+                         (and (at-or-before? (:completed-at a) (:started-at b))
+                              (< (nth (first (get-in record [:job-ends (:id a)])) 2)
+                                 (if (= :blocked (:status b))
+                                   (nth (first (get-in record [:job-ends (:id b)])) 2)
+                                   (nth (first (get-in record [:job-starts (:id b)])) 3)))))
+                       (partition 2 1 (mapcat identity groups))))))))
 
 (defn- recorded-phase-order? [records]
   (every? (fn [group]
@@ -213,7 +247,7 @@
         zfs-observations (supervisor/zfs-snapshot dir)
         custody-observations (custody/snapshot dir)
         execution-observations (custody/execution-snapshot dir receipts)
-        records (mapv #(worker-record source %) logs)
+        records (mapv #(worker-record source manifest %) logs)
         by-id (into {} (map (juxt :id identity)) (:jobs manifest))
         jobs (mapv #(correlate-receipt records by-id %) receipts)
         execution-stable? (= execution-observations (custody/execution-snapshot dir receipts))
@@ -225,7 +259,10 @@
         status (cond (not stable?) :records-changed
                      (and (seq jobs) (every? :valid? records)
                           (recorded-phase-order? records)
-                          (every? #(= :record-matched (:observation %)) jobs)) :terminal-records-matched
+                          (every? #(= :record-matched (:observation %)) jobs)
+                          (let [owners (mapcat :worker-ids records)]
+                            (= (count owners) (count (distinct owners))))
+                          (every? #(replacement-history? receipts %) records)) :terminal-records-matched
                      :else :incomplete)
         wrapper (supervisor/assess source manifest dir records observations
                                    status (and stable? observations-stable?))

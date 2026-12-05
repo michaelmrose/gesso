@@ -516,3 +516,114 @@
         (spit (io/file (phase-dir 1 "-dispatches") "browser-dispatch.edn") (pr-str row))
         (is (= :incomplete (:status (mixed-report)))))
       (finally (doseq [f (reverse (file-seq dir))] (.delete f))))))
+
+(deftest persistent-replacement-reconciles-distinct-owners-within-one-phase
+  (let [dir (.toFile (Files/createTempDirectory "replacement-custody-" (make-array FileAttribute 0)))
+        {:keys [restore! phases]} (fixture dir)
+        source {:clones [(get-in phases [0 :launch :clone])]}
+        jobs (mapv (fn [id] {:id id :runtime :jvm :timeout-ms 1000 :unit {:name (str "fixture." id)}})
+                   ["job" "blocked" "successor"])
+        manifest {:inventory-sha256 inventory :runtimes {:jvm {:execution :persistent-jvm}} :jobs jobs}
+        receipts [{:id "job" :runtime :jvm :worker-id (uuid 1) :status :timed-out
+                   :started-at (time-at 5) :completed-at (time-at 6)}
+                  {:id "blocked" :runtime :jvm :worker-id (uuid 1) :status :blocked
+                   :started-at (time-at 6) :completed-at (time-at 6)}
+                  {:id "successor" :runtime :jvm :worker-id (uuid 3) :status :passed
+                   :started-at (time-at 7) :completed-at (time-at 8)}]
+        phase-dir #(io/file dir (str "worker-1-phase-" %1 "-custody" %2))
+        binding (fn [phase owner bound]
+                  {:format :shard/namespace-execution-binding :version 1
+                   :run-directory (.getCanonicalPath dir) :clone-index 1 :phase phase
+                   :pin {:format :shard/namespace-custody :version 1 :event :pin :id (uuid (+ 400 owner))
+                         :owner-pid 301 :watcher-pid (+ 310 (* 3 owner)) :init-pid (+ 311 (* 3 owner))
+                         :init-start-ticks (str (+ 1234 owner)) :namespace (str "pid:[" (+ 1000 owner) "]")}
+                   :wrapper-pid (+ 312 (* 3 owner)) :boot-id (uuid 100) :bound-at (time-at bound)
+                   :execution {:kind :persistent-jvm :run-directory (.getCanonicalPath dir)
+                               :runtime :jvm :inventory-sha256 inventory :worker-id (uuid owner)
+                               :session {:session-id (format "%032x" owner) :worker-id (uuid owner)
+                                         :runtime-fingerprint inventory}}})
+        [original successor idle :as bindings] [(binding 0 1 3) (binding 0 3 6) (binding 1 2 15)]
+        row (fn [b job receipt]
+              {:format :shard/persistent-namespace-dispatch :version 1 :binding b
+               :dispatch {:format :shard/job-start :version 1 :inventory-sha256 inventory
+                          :id (:id job) :runtime :jvm :worker-id (:worker-id receipt)
+                          :started-at (:started-at receipt) :timeout-ms 1000}
+               :request (merge (get-in b [:execution :session])
+                               {:version 1 :type :run :seq 1 :job-id (:id job)
+                                :namespace (get-in job [:unit :name]) :timeout-ms 1000})
+               :recorded-at (:started-at receipt)})
+        rows [(row original (first jobs) (first receipts)) (row successor (last jobs) (last receipts))]
+        log (io/file dir "worker-1.log")
+        marker (str "SHARD JVM REPLACEMENT ADMITTED " (uuid 1) " -> " (uuid 3) "\n")
+        body (str "SHARD WORKER " (uuid 1) " runtime :jvm jobs 3\n"
+                  "SHARD WORKER LOOP START " (uuid 1) " " (time-at 4) "\n"
+                  "SHARD JOB START job " (time-at 5) " timeout-ms 1000\nSHARD JOB job timed-out\n"
+                  "SHARD JOB blocked blocked\n" marker
+                  "SHARD JOB START successor " (time-at 7) " timeout-ms 1000\nSHARD JOB successor passed\n"
+                  "SHARD WORKER LOOP END " (uuid 1) " " (time-at 8) "\n")
+        observe #(managed/observe-worker-records! source manifest receipts dir)
+        report #(:namespace-execution-observations (observe))
+        binding-file #(io/file (phase-dir (:phase %) "-bindings") (str (get-in % [:pin :id]) "-binding.edn"))
+        retirement-file (io/file (phase-dir 0 "") (str (get-in original [:pin :id]) "-retired.edn"))
+        dispatch-file (io/file (phase-dir 0 "-dispatches") "successor-dispatch.edn")]
+    (try
+      (restore!)
+      (spit log body)
+      (doseq [phase [0 1] suffix ["" "-bindings" "-dispatches"]] (.mkdir (phase-dir phase suffix)))
+      (doseq [b bindings]
+        (doseq [event [:pin :retired]]
+          (spit (io/file (phase-dir (:phase b) "") (str (get-in b [:pin :id]) "-" (name event) ".edn"))
+                (pr-str (assoc (:pin b) :event event))))
+        (spit (binding-file b) (pr-str b)))
+      (doseq [r rows :let [id (get-in r [:request :job-id])
+                           f (io/file dir "claims" id "start.edn")]]
+        (.mkdirs (.getParentFile f))
+        (spit f (pr-str (:dispatch r)))
+        (spit (io/file (phase-dir 0 "-dispatches") (str id "-dispatch.edn")) (pr-str r)))
+      (is (= :terminal-records-matched (:status (observe))))
+      (is (= :wrapper-records-matched (get-in (observe) [:supervisor-observations :status])))
+      (is (= :phase-pairs-matched (get-in (observe) [:namespace-observations :status])))
+      (is (= :dispatch-records-matched (:status (report))) (pr-str (report)))
+      (is (= [(uuid 1) (uuid 3)] (mapv :worker-id (get-in (report) [:phases 0 :sessions]))))
+      (is (= [1 1] (mapv :seq (get-in (report) [:phases 0 :dispatches]))))
+      (is (= :none (:authority (report))))
+      (is (= :not-observed (:descendant-termination (report))))
+      (doseq [bad [(clojure.string/replace body marker "")
+                   (clojure.string/replace body marker (str marker marker))
+                   (clojure.string/replace body marker (str "SHARD JVM REPLACEMENT ADMITTED " (uuid 2) " -> " (uuid 3) "\n"))
+                   (clojure.string/replace body marker (str "SHARD JVM REPLACEMENT ADMITTED " (uuid 1) " -> " (uuid 2) "\n"))
+                   (clojure.string/replace (clojure.string/replace body marker "")
+                                           "SHARD JOB successor passed\n" (str "SHARD JOB successor passed\n" marker))]]
+        (spit log bad)
+        (is (= :incomplete (:status (report)))))
+      (spit log body)
+      (let [changed (assoc-in receipts [0 :status] :passed)]
+        (spit log (clojure.string/replace body "job timed-out" "job passed"))
+        (is (= :incomplete (:status (managed/observe-worker-records! source manifest changed dir))))
+        (spit log body))
+      (let [changed (assoc-in receipts [1 :worker-id] (uuid 3))]
+        (is (= :incomplete (:status (managed/observe-worker-records! source manifest changed dir)))))
+      (let [changed (assoc-in receipts [1 :completed-at] (time-at 7))]
+        (is (= :terminal-records-matched (:status (managed/observe-worker-records! source manifest changed dir))))
+        (is (= :incomplete (get-in (managed/observe-worker-records! source manifest changed dir)
+                                   [:namespace-execution-observations :status]))))
+      (let [changed (assoc-in manifest [:runtimes :jvm :execution] :subprocess)]
+        (is (= :incomplete (:status (managed/observe-worker-records! source changed receipts dir)))))
+      (.delete retirement-file)
+      (is (= :incomplete (:status (report))))
+      (spit retirement-file (pr-str (assoc (:pin original) :event :retired)))
+      (doseq [bad [(assoc-in (last rows) [:request :seq] 2)
+                   (assoc (last rows) :binding original)]]
+        (spit dispatch-file (pr-str bad))
+        (is (= :incomplete (:status (report)))))
+      (spit dispatch-file (pr-str (last rows)))
+      (doseq [bad [(assoc successor :bound-at (time-at 5))
+                   (assoc-in successor [:execution :session :session-id] (get-in original [:execution :session :session-id]))]]
+        (spit (binding-file successor) (pr-str bad))
+        (spit dispatch-file (pr-str (assoc (last rows) :binding bad
+                                         :request (merge (:request (last rows)) (get-in bad [:execution :session])))))
+        (is (= :incomplete (:status (report)))))
+      (spit (binding-file successor) (pr-str successor))
+      (spit dispatch-file (pr-str (last rows)))
+      (is (= :dispatch-records-matched (:status (report))))
+      (finally (doseq [f (reverse (file-seq dir))] (.delete f))))))

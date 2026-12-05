@@ -26134,3 +26134,28 @@ writer premises and 39 general CLM-R2 conditions remain open. Production
 release authority remains closed. Next reconcile replacement sessions
 and worker identities within one supervisor phase without losing custody
 or permitting ambiguous dispatch ownership.
+
+* v3419 — reconcile replacement persistent JVM sessions
+
+Consume the Shard v3417 replacement admission marker within the original
+indexed supervisor phase. Require an ordered, globally distinct worker
+identity chain, exact receipt/log ownership on either side of each
+marker, a timed-out or aborted predecessor, serial job intervals and a
+nonblocked first successor job. Reconcile one retained pin/retirement
+pair and binding per session owner, exact dispatch coverage, independent
+contiguous sequences, distinct session identities and successor binding
+after all predecessor receipts. Preserve idle and subprocess coverage.
+Retained pairs and temporal consistency do not independently establish
+physical retirement, isolation or authenticated execution.
+
+Java 25 ordinary JVM lane: 7 tests / 262 assertions; adjacent managed
+worker var 1 / 25 assertions, both exit 0, no failures/errors. New
+fixture exercises a timed-out session, blocked receipt and replacement
+plus wrong owner, order, retirement, binding and sequence mutations.
+No new native producer run, Bubblewrap/ZFS, real persistent protocol or
+full managed acceptance qualification. All 22 O packets, 10 Q packets,
+eight source duties, five writer premises and 39 general CLM-R2
+conditions remain open. Production release authority remains closed.
+Next qualify replacement history against an actual managed persistent
+JVM run and return to original release source and operating obligations;
+retain native-host requirements as blocked where unavailable.
