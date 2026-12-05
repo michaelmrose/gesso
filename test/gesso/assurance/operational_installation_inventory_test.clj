@@ -8,6 +8,7 @@
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.core :as live]
             [gesso.live.progression :as progression]
+            [gesso.live.source :as source]
             [gesso.live.outbox.model-publication :as publication]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.host :as host]
@@ -449,7 +450,13 @@
                      (assoc (profile! assembly opts) :rules
                             [{:when (fn [_ _] true)
                               :expand (fn [_ change] (select-keys change [:topic :id]))}]))
-                   :known-expansion]]]
+                   :known-expansion]
+                  [boot/start! #'live/create
+                   (fn [opts] (create (assoc opts :source-options {:max-active-consumers 1})))
+                   :effective-source]
+                  [boot/install-private! #'live/create
+                   (fn [opts] (assoc-in (create opts) [:source :max-pending-puts-per-consumer] 1))
+                   :effective-source]]]
            (let [calls (atom 0) returned? (atom false)
                  error (with-redefs-fn
                          {seam (fn [& args]
@@ -508,18 +515,28 @@
   ;; Keep the original scheduler, cycle, acquisition, delivery and provider.
   ;; Observe completed cycles before later empty polls replace :last-cycle.
   (let [sample (atom nil)
+        installed-source (atom nil)
+        active-interest (atom nil)
         boot! @#'fixture/check-source-owned-boot!
         advisory! @#'fixture/check-reader-advisory!
         opts {:worker-id "assembled-recovery" :poll-ms 5000
               :max-items 1 :lease-millis 45000}]
     (binding [fixture/*source-owned-claim-advisory* :refresh
-              fixture/*source-owned-claim-acquisition-observer* #(reset! sample %)]
+              fixture/*source-owned-claim-acquisition-observer*
+              (fn [observation]
+                (reset! sample observation)
+                (reset! active-interest
+                        {:scopes (set (vals (into {} (:subscription-keys @installed-source))))
+                         :stats (source/stats @installed-source)}))]
       (with-redefs-fn
         {#'fixture/check-source-owned-boot!
          (fn [options & args] (apply boot! (assoc options :worker-options opts) args))
          #'fixture/check-reader-advisory!
          (fn [client request get! reader initial system worker & args]
-           (let [state (:state worker) cycles (atom [])]
+           (let [state (:state worker) cycles (atom [])
+                 src (get-in system [:gesso.live/system :source])
+                 before (source/stats src)]
+             (reset! installed-source src)
              (add-watch state ::completed-cycles
                         (fn [_ _ before after]
                           (when (and (> (:cycles after) (:cycles before))
@@ -535,6 +552,17 @@
                      wire (get-in @sample [:stream :payload :progression])
                      requirement (progression/wire->requirement wire)]
                  (is (= opts (:options worker)))
+                 (is (= #{{:topic :example/request-list :id "l1"}} (:scopes @active-interest)))
+                 (is (= 1 (get-in @active-interest [:stats :subscription-count])))
+                 (is (= 0 (get-in @active-interest [:stats :broadcast-tap-count])))
+                 (is (= (:id src) (get-in @active-interest [:stats :id])))
+                 (is (= #{[:request "l1"] [:request-assignment "l1"]}
+                        (set (map (juxt :gesso.live.outbox/topic :gesso.live.outbox/subject-id) rows))))
+                 (let [after (source/stats src)]
+                   (is (= 2 (- (:accepted-count after) (:accepted-count before))))
+                   (is (= 2 (- (:fanout-count after) (:fanout-count before))))
+                   (is (= 0 (- (:total-error-count after) (:total-error-count before))))
+                   (is (<= 1 (- (:attempted-count after) (:attempted-count before)) 2)))
                  (is (= 2 (:total-dispatch-accepted done) (count rows) (count items)))
                  (is (every? #(= 1 (get-in % [:last-cycle :processed])) observed))
                  (is (= (set (keys by-id)) (set (map :intent-id items))))

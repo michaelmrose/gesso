@@ -12,6 +12,7 @@
             [gesso.live.invalidation :as invalidation]
             [gesso.live.model :as live-model]
             [gesso.live.progression :as progression]
+            [gesso.live.source :as live-source]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.lifecycle :as lifecycle]
@@ -211,6 +212,24 @@
         (and (= :gesso.live.outbox/invalid-model-publication (:error/type data))
              (= reason (:reason data)))))))
 
+(defn- require-publication-source! [runtime configured]
+  ;; The selected host owns its source. Compare the effective settings used
+  ;; by source admission and fanout, not just the core configuration copy.
+  (let [expected (merge live-source/default-options (:source-options configured))
+        source (:source runtime)
+        settings (disj (set (keys live-source/default-options)) :id :on-error)]
+    (when-not (and (= (live/prepare-options! configured) (:options runtime))
+                   (true? (get-in runtime [:owned :source]))
+                   (nil? (get-in runtime [:options :source]))
+                   (map? source) (instance? clojure.lang.IDeref (:closed? source))
+                   (not (live-source/closed? source))
+                   (some? (:id source))
+                   (or (nil? (:id expected)) (= (:id expected) (:id source)))
+                   (= (select-keys expected settings) (select-keys source settings))
+                   (contains? source :on-error)
+                   (identical? (:on-error expected) (:on-error source)))
+      (publication-rule-refusal! :effective-source))))
+
 (defn require-claim-publication-rules!
   "Observe the actual current owner's compiled Live rules and sample their
    expansion against the original selected graph. No invalidations are emitted.
@@ -233,6 +252,7 @@
                    (every? #(identical? (get (first raw) %) (get (first effective) %))
                            [:when :expand]))
       (publication-rule-refusal! :effective-rules))
+    (require-publication-source! runtime (get-in system [host/config-key :live-options]))
     (when-not (and (seq subjects) (= (set (keys subjects)) (set (keys (:graph compiled)))))
       (publication-rule-refusal! :original-topics))
     (let [ids ["gesso-publication-probe" :gesso.assurance/probe 42
@@ -260,6 +280,7 @@
           (publication-rule-refusal! :conflicting-subject)))
       {:scope :selected-claim-publication-rules :phase :installed-config
        :status :matched :effective-rules :matched-compiled-callbacks
+       :effective-source :matched-owned-options
        :known-topics (set (keys subjects)) :positive-probes (* (count subjects) (count ids))
        :negative-probes (+ 1 (count subjects) (count (remove #{:id} (vals subjects))))
        :progression :matched-synthetic-requirement :physical-dispatch :not-observed

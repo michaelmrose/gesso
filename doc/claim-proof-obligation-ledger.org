@@ -27188,3 +27188,35 @@ without allowing substitution of the original check.
   The 22 O packets, ten Q packets, eight original source duties, five writer
   premises and 39 general CLM-R2 conditions remain open. Continue the original
   source correspondence at the installed publication and consumer boundaries.
+
+* v3451 — check effective Claim source settings and indexed consumption
+
+- The selected pre-traffic publication review now checks the full effective
+  core option copy, owned and open source, generated or explicitly selected
+  source instance ID, default-expanded source bounds and exact error callback.
+  Compare settings actually consumed by admission and fanout, not merely the
+  declaration. This remains an installation observation, not an independent
+  source-resource provenance proof or a release credential.
+- Extend the existing physical installation refusal test with ordinary-start
+  substitution of the core source options and private-installation substitution
+  of the actual source pending-put bound while the options copy is unchanged.
+  Both refuse with the selected effective-source error before returning an
+  owner. Retain the original effective-rule and expansion negative controls.
+- Extend the real scheduled Claim/HTTP refresh test: both original durable
+  topic/subject pairs are present, the actual open HTTP interest is exactly
+  the original request-list topic and location, with no broadcast tap, on
+  the installed source. Two accepted invalidations and two fanouts occur
+  without a new source error. One or both fanouts attempt the authorized
+  interest, depending on HTTP stream retirement; do not require delivery
+  to a closed stream. Existing lease, receipt and progression checks remain.
+- OpenJDK 25.0.2 dev-test lane: physical scheduled Claim one test and 222
+  assertions; effective publication refusal one test and 16 assertions.
+  Both isolated runs exit 0, zero failures or errors (238 assertions total).
+  Initial combined run timed out without totals and is not credited; no
+  separate writer-classification run was completed for this revision.
+- No fresh browser/native/full Ygg qualification, complete consumer coverage,
+  universal source translation, release authority or source-duty discharge.
+  The 22 O packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open. Continue the original
+  source correspondence at the authorized acquisition and reader boundaries,
+  including effective scope resolution and read/render input consumption.
