@@ -27518,3 +27518,44 @@ without allowing substitution of the original check.
   general CLM-R2 conditions remain open. Continue at the selected physical
   fragment response witness and correlated adoption boundary; do not infer
   a satisfied minimum from a successful HTTP response or opaque basis order.
+
+* v3460 — correlate selected fragment progression with adoption
+
+- Observe one completed physical selected projection during the existing
+  canonical response construction, retaining its admitted node, snapshot,
+  valid-time clock and requirement. No, ambiguous or different-context
+  selected reads issue no response basis. Only after the existing disclosure
+  recheck, emit the exact fragment identity, observed basis, request minimum
+  and direct XTDB advancement witnesses in the response carrier. Refuse an
+  observed basis that cannot cover the minimum. This is selected physical
+  read evidence, not a proof about arbitrary query/render callbacks.
+- The selected Claim realization explicitly requires response progression.
+  The next refresh includes the last installed basis alongside pending read
+  debt. Require the exact bound XHR, HTTP 200, unchanged response text and
+  the exact correlated fragment/minimum witness before admitting a swap.
+  Reuse the adapter's existing authoritative monotonicity and adoption
+  transitions. Outer replacement requires a distinct current primary target;
+  callbacks without the bound XHR or qualifying replacement cannot discharge
+  debt. The legacy provider-neutral path remains separate.
+- JVM codec and selected projection tests refuse malformed, incomplete and
+  ambiguous evidence. Compiled Node core tests refuse absent, mismatched and
+  changed response carriers and missing XHR; observe retained debt without
+  replacement and successful adoption plus subsequent basis carriage. The
+  installed Claim ordering fixture checks the real HTTP response witnesses
+  against its independently observed XTDB projection and request minimum.
+- OpenJDK 25.0.2 dev-test: 19 JVM tests/102 assertions; compiled CLJS Node
+  core and HTTP codec: 96 tests/1467 assertions; installed Claim ordering
+  with freshly advanced-compiled Claim artifact: 1 test/232 assertions.
+  All exit 0 (116 tests, 1801 assertions, zero failures/errors). The physical
+  test also passed using a recorded JVM-only artifact. The initial Cognitect
+  var-selection invocation loaded unrelated formal namespaces without Recife;
+  direct selected-var execution replaced that invocation. Advanced build
+  exits 0; generated artifacts are not committed.
+- The actual installed HTTP and XTDB witness is exercised; Node lifecycle
+  observations use simulated DOM objects, not a physical Chromium trace.
+  No general arbitrary-renderer, runtime-loss debt durability, native,
+  formal, full Ygg or release qualification. The 22 O packets, ten Q packets,
+  eight original source duties, five writer premises and 39 general CLM-R2
+  conditions remain open. Continue the selected acquisition acceptance path,
+  including preservation of unresolved minimum-read debt across runtime loss
+  and actual browser qualification where available.

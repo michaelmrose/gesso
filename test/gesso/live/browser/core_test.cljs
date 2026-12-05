@@ -3059,3 +3059,47 @@
            (error-kind
             #(core/register-event-observer!
               runtime "htmx:configRequest" :x :not-a-function))))))
+
+(deftest selected-response-witness-gates-swap-and-debt-discharge-test
+  (doseq [scenario [:missing :wrong-scope :wrong-minimum :changed-body :no-xhr :no-replacement :adopted]]
+    (let [{:keys [runtime root]} (runtime-fixture "panel" {:response-progression? true})
+          minimum (progression/requirement :basis-a)
+          witness {:version 1 :fragment-id "panel" :basis :basis-b :minimum minimum
+                   :advances [(progression/advance :basis-a :basis-b)]}
+          witness (case scenario
+                    :wrong-scope (assoc witness :fragment-id "other")
+                    :wrong-minimum (assoc witness :minimum nil :advances [])
+                    witness)
+          xhr (:xhr (make-xhr 200))
+          original (.-testPrimaryTarget root)]
+      (aset xhr "getResponseHeader"
+            (fn [name] (when (and (= name progression.http/response-header-name)
+                                  (not= :missing scenario))
+                         (progression.http/encode-response-witness witness))))
+      (aset xhr "responseText" (if (= :changed-body scenario) "other" "<div id=\"panel\"></div>"))
+      (begin-refresh! runtime "panel" minimum)
+      (bind-request! runtime root xhr)
+      (let [swap (before-swap! runtime root (when-not (= :no-xhr scenario) xhr))
+            allowed? (contains? #{:no-replacement :adopted} scenario)]
+        (is (= (not allowed?) @(:prevented? swap)))
+        (is (nil? (adapter/authoritative-frontier (core/state runtime) "panel")))
+        (when (= :adopted scenario)
+          (let [replacement (.-testPrimaryTarget (make-root "panel"))]
+            (aset original "parentElement" nil)
+            (aset replacement "parentElement" root)
+            (aset root "children" #js [replacement])
+            (aset root "testPrimaryTarget" replacement)))
+        (core/on-after-swap! runtime (:event (make-event "htmx:afterSwap" {:elt root :target original})))
+        (is (false? (get-in (core/state runtime) [:fragments "panel" :inflight :adopted?])))
+        (core/on-after-swap! runtime (:event (make-event "htmx:afterSwap" {:elt root :target original :xhr xhr})))
+        (is (= (= :adopted scenario) (get-in (core/state runtime) [:fragments "panel" :inflight :adopted?])))
+        (after-request! runtime root xhr true)
+        (is (= (if (= :adopted scenario) #{} #{minimum})
+               (get-in (core/state runtime) [:fragments "panel" :queued-requirements])))
+        (when (= :adopted scenario)
+          (is (= {:basis :basis-b} (adapter/authoritative-frontier (core/state runtime) "panel")))
+          (begin-refresh! runtime "panel")
+          (let [headers #js {}]
+            (core/on-config-request! runtime (:event (make-event "htmx:configRequest" {:elt root :extra-detail {:headers headers}})))
+            (is (= (progression/requirement :basis-b)
+                   (progression.http/decode-request-progression (aget headers progression.http/request-header-name))))))))))

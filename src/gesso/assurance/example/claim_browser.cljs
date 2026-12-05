@@ -90,7 +90,8 @@
   (do
     (restore-notice!)
     (when (exists? js/document) (attach-recovery!))
-    {:optimistic-htmx-options
+    {:core-options {:response-progression? true}
+     :optimistic-htmx-options
      {:accept-settlement? settlement-contract/accepts?
       :record-handoff! (fn [command]
                          (checkpoint/record-handoff! js/sessionStorage recovery-slot command)

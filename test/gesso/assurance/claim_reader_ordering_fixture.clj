@@ -52,6 +52,13 @@
     (is (= 200 (.statusCode response)))
     (is (= 1 (count @observations)))
     (is (some? basis))
+    (let [wire (.orElse (.firstValue (.headers response) progression-http/response-header-name) nil)
+          witness (progression-http/decode-response-witness wire)]
+      (is (progression-http/response-witness-matches? witness id minimum))
+      (is (= basis (:basis witness)))
+      (is (= (set (:advances witness))
+             (set (keep #(xtdb/progression-witness % basis)
+                        (progression/required-bases minimum))))))
     (when minimum
       (is (progression/covers? observed minimum))
       (is (progression/satisfied-by? basis minimum

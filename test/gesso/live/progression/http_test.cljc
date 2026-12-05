@@ -397,3 +397,22 @@
                      {"Gesso-Live-Progression" good :gesso-live-progression bad}]]
       (is (= :invalid-header-value
              (error-kind #(progression.http/bind-request-progression {:headers headers})))))))
+
+(deftest response-witness-requires-exact-coverage-and-correlation
+  (let [minimum (progression/requirement-from-bases [basis-a basis-b])
+        witness {:version 1 :fragment-id "panel" :basis basis-b :minimum minimum
+                 :advances [(progression/advance basis-a basis-b)]}
+        wire (progression.http/encode-response-witness witness)]
+    (is (= witness (progression.http/decode-response-witness wire)))
+    (is (progression.http/response-witness-matches? witness "panel" minimum))
+    (is (not (progression.http/response-witness-matches? witness "other" minimum)))
+    (is (not (progression.http/response-witness-matches? witness "panel" nil)))
+    (is (not (progression.http/response-witness-matches? nil "panel" minimum)))
+    (is (some? (error-data #(progression.http/decode-response-witness (str wire "%20%7B%7D")))))
+    (doseq [bad [(assoc witness :version 2)
+                 (assoc witness :advances [])
+                 (update witness :advances conj (first (:advances witness)))
+                 (assoc witness :advances [(progression/advance basis-b basis-a)])
+                 (assoc witness :minimum (progression/requirement basis-b))
+                 (assoc witness :extra true)]]
+      (is (some? (error-data #(progression.http/encode-response-witness bad)))))))

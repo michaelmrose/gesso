@@ -5,7 +5,11 @@
             [gesso.live.application-preflight :as application]
             [gesso.live.core :as live]
             [gesso.live.outbox.http-route :as route]
-            [gesso.live.outbox.managed-html :as managed-html]))
+            [gesso.live.outbox.managed-html :as managed-html]
+            [gesso.live.outbox.read-frontier :as frontier]
+            [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.progression :as progression]
+            [gesso.live.progression.http :as progression-http]))
 
 (defn- reject! [reason data]
   (throw (ex-info "Canonical fragment transport not admitted."
@@ -41,6 +45,14 @@
   (or (and (string? id) (not (str/blank? id)))
       (keyword? id) (integer? id) (uuid? id)))
 
+(defn- response-witness [basis fragment-id minimum]
+  (try
+    (progression-http/encode-response-witness
+     {:version 1 :fragment-id fragment-id :basis basis :minimum minimum
+      :advances (into [] (keep #(xtdb/progression-witness % basis))
+                      (progression/required-bases minimum))})
+    (catch clojure.lang.ExceptionInfo _ nil)))
+
 (defn wrap-handler
   "Own every method on the selected fragment routes. :resolve-id is a
    trusted (fn [request fragment-name] id-or-nil) mapping from the physical
@@ -74,9 +86,11 @@
                 (denied 400)
                 (try
                   (let [{:keys [live-app fragment]} selected
-                        response (live/render-fragment-response
-                                  live-app context fragment id
-                                  {:response managed-html/html-response})]
+                        {:keys [response basis]}
+                        (frontier/observe-selected-projection
+                         context #(live/render-fragment-response
+                                   live-app context fragment id
+                                   {:response managed-html/html-response}))]
                     ;; The initial query retains its admitted snapshot. Do not
                     ;; reuse that snapshot to decide whether disclosure is
                     ;; still permitted, or resolve a different scope for it.
@@ -85,7 +99,13 @@
                                (live/authorized-for-scope?
                                 live-app current
                                 (live/fragment-scope-name live-app fragment) id))
-                        (update response :headers assoc "cache-control" "no-store")
+                        (let [response (assoc-in response [:headers "cache-control"] "no-store")]
+                          (if basis
+                            (if-let [wire (response-witness basis (live/fragment-dom-id live-app fragment id)
+                                                            (progression-http/progression-from-request request))]
+                              (assoc-in response [:headers progression-http/response-header-name] wire)
+                              (denied 409))
+                            response))
                         (denied 403))
                       (denied 403)))
                   (catch clojure.lang.ExceptionInfo e

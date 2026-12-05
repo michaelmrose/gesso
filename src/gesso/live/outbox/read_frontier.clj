@@ -44,6 +44,19 @@
       (xtdb/bind-selected-read-clock bound))
     ctx))
 
+(def ^:dynamic ^:private *projection-observation* nil)
+
+(defn observe-selected-projection
+  "Observe exactly one completed selected projection during a synchronous
+   response construction. Zero, multiple or different-context reads cannot
+   issue a response basis. This is physical read evidence, not proof that an
+   arbitrary renderer consumes the observed rows."
+  [ctx build-response!]
+  (let [reads (atom [])
+        result (binding [*projection-observation* {:context ctx :reads reads}]
+                 (build-response!))]
+    {:response result :basis (when (= 1 (count @reads)) (first @reads))}))
+
 (defn- selected-projection! [ctx query]
   (let [node (xtdb/node-from ctx)
         required (xtdb/strongest-required-basis (xtdb/progression-from ctx))]
@@ -54,7 +67,15 @@
       (throw (ex-info "Projection does not retain the selected read frontier."
                       {:error/type ::invalid-projection-read
                        :reason :selected-frontier-mismatch})))
-    {:basis required :rows (xtdb/q-consistent-from ctx query)}))
+    (let [rows (xtdb/q-consistent-from ctx query)]
+      (when-let [{selected :context reads :reads} *projection-observation*]
+        (swap! reads conj
+               (when (and (identical? node (xtdb/node-from selected))
+                          (= (:biff.xtdb/snapshot-token selected) (:biff.xtdb/snapshot-token ctx))
+                          (= (:gesso.live/selected-read-clock selected) (:gesso.live/selected-read-clock ctx))
+                          (= (xtdb/progression-from selected) (xtdb/progression-from ctx)))
+                 required)))
+      {:basis required :rows rows})))
 
 (defn q-with-basis!
   "Read a trusted projection query at one explicit completed transaction basis.

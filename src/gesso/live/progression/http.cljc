@@ -260,3 +260,41 @@
           (progression/compose existing request-requirement)]
       (assoc ctx canonical-context-key combined))
     ctx))
+
+;; A response witness is distinct from a browser-supplied minimum. Only a
+;; trusted, selected physical read boundary may issue one. The codec checks
+;; exact endpoints and coverage, not the truth of an authority's ordering.
+(def response-header-name "gesso-live-fragment-progression")
+
+(defn require-response-witness!
+  [{:keys [version fragment-id basis minimum advances] :as witness}]
+  (when-not (and (map? witness)
+                 (= #{:version :fragment-id :basis :minimum :advances} (set (keys witness)))
+                 (= 1 version)
+                 (string? fragment-id) (not (str/blank? fragment-id))
+                 (progression/basis? basis)
+                 (vector? advances))
+    (throw (transport-error :invalid-response-witness "Invalid fragment progression witness." {})))
+  (let [required (disj (progression/required-bases minimum) basis)]
+    (when-not (and (every? progression/advance? advances)
+                   (every? #(= basis (:to %)) advances)
+                   (= (count required) (count advances))
+                   (= required (set (map :from advances))))
+      (throw (transport-error :invalid-response-advances "Fragment progression witness does not cover its exact minimum." {}))))
+  witness)
+
+(defn encode-response-witness [witness]
+  (uri-encode (pr-str (require-response-witness! witness))))
+
+(defn decode-response-witness [header]
+  (when (some? header)
+    (require-response-witness!
+     (wire-edn/read-one! (uri-decode (require-nonblank-string! "Fragment progression response header" header))))))
+
+(defn response-witness-matches?
+  "Compare a trusted response carrier to the exact correlated request. No
+   ordering of opaque bases is inferred here."
+  [witness fragment-id minimum]
+  (and (some? witness)
+       (= fragment-id (:fragment-id (require-response-witness! witness)))
+       (= minimum (:minimum witness))))

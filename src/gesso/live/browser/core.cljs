@@ -150,6 +150,7 @@
     :htmx
     :request-id-fn
     :authoritative-from-event
+    :response-progression?
     :handlers
     :continuity-options
     :continuity-capture!
@@ -896,6 +897,10 @@
    (let [options (or options {})
          _ (require-map! "Browser core options" options)
          _ (check-option-keys! options)
+         _ (when (and (contains? options :response-progression?)
+                      (not (boolean? (:response-progression? options))))
+             (throw (core-error :invalid-response-progression-option
+                                "Response progression selection must be boolean." {})))
          request-id-fn (or (:request-id-fn options)
                            default-request-id)
          authoritative-from-event
@@ -937,6 +942,7 @@
           :htmx (option-htmx options)
           :request-id-fn request-id-fn
           :authoritative-from-event authoritative-from-event
+          :response-progression? (true? (:response-progression? options))
           :continuity continuity-runtime
           :acquisition-owners (atom {})
           :retired-acquisition-roots (js/WeakSet.)
@@ -1311,6 +1317,13 @@
   [requirements]
   (apply progression/compose requirements))
 
+(defn- correlated-minimum [runtime record]
+  (let [installed (when (:response-progression? runtime)
+                    (get-in (state runtime) [:authoritative (:fragment-id record) :basis]))]
+    (progression/compose
+     (compose-refresh-requirements (:requirements record))
+     (when installed (progression/requirement installed)))))
+
 (defn- request-headers-from-event
   [event]
   (some-> (event-detail event)
@@ -1407,7 +1420,7 @@
       pending
       (try
         (when-some [requirement
-                    (compose-refresh-requirements (:requirements pending))]
+                    (correlated-minimum runtime pending)]
           (let [headers (request-headers-from-event event)]
             (when-not headers
               (throw
@@ -1488,7 +1501,9 @@
                               :xhr (xhr-from-event event)
                               :primary-target (primary-target root)
                               :before-send-observed? (atom false)
-                              :response-refused? (atom false))
+                              :response-refused? (atom false)
+                              :response-minimum (correlated-minimum runtime pending)
+                              :admitted-replacement (atom nil))
                 physical
                 (physical-context runtime event root record disposition)
                 result
@@ -1703,6 +1718,21 @@
                  (empty? matching))))))
     (catch :default _ false)))
 
+(defn- selected-response-candidate [runtime event record]
+  (try
+    (let [xhr (:xhr record)
+          witness (progression.http/decode-response-witness
+                   (.getResponseHeader xhr progression.http/response-header-name))
+          scope (:fragment-id record)
+          current (get-in (state runtime) [:authoritative scope :basis])]
+      (when (and (identical? xhr (xhr-from-event event))
+                 (= 200 (.-status xhr))
+                 (= (.-responseText xhr) (detail-field event "serverResponse"))
+                 (progression.http/response-witness-matches? witness scope (:response-minimum record)))
+        (cond-> {:scope scope :basis (:basis witness)}
+          current (assoc :progression (some #(when (= current (:from %)) %) (:advances witness))))))
+    (catch :default _ nil)))
+
 (defn on-before-swap!
   "Normalize HTMX beforeSwap for the exact currently correlated managed request."
   [runtime event]
@@ -1712,6 +1742,8 @@
                (.has (:retired-acquisition-xhrs runtime) (xhr-from-event event)))
       (cancel-swap-event! event))
     (when record
+      (when (:response-progression? runtime)
+        (reset! (:admitted-replacement record) nil))
       (let [disposition (atom :undecided)
             physical
             (physical-context runtime event root record disposition)]
@@ -1757,15 +1789,22 @@
                      "Gesso managed fragment swap refused: invalid replacement response shape."))
 
             :else
-            (let [candidate (event-authoritative-candidate runtime event)
-                  normalized
-                  (cond-> (normalized-request-event :htmx/before-swap record)
-                    candidate
-                    (assoc :authoritative candidate))]
-              (shell/dispatch!
-               (:shell runtime)
-               normalized
-               physical)))
+            (let [strict? (:response-progression? runtime)
+                  candidate (if strict?
+                              (selected-response-candidate runtime event record)
+                              (event-authoritative-candidate runtime event))]
+              (if (and strict? (nil? candidate))
+                (do (reset! (:response-refused? record) true)
+                    (cancel-swap-event! event))
+                (do
+                  (shell/dispatch!
+                   (:shell runtime)
+                   (cond-> (normalized-request-event :htmx/before-swap record)
+                     candidate (assoc :authoritative candidate))
+                   physical)
+                  (when (and strict? (= :allowed @disposition))
+                    (reset! (:admitted-replacement record)
+                            (first (str/split (str/trim (managed-swap-spec root event)) #"\s+"))))))))
           (catch :default error
             (cancel-swap-event! event)
             (throw error))))))
@@ -1781,7 +1820,15 @@
     ;; here; admission concerned the exact object that was mutated.
     (when (and record (current-acquisition-owner? runtime root)
                (:primary-target record)
-               (identical? (:primary-target record) (detail-field event "target")))
+               (identical? (:primary-target record) (detail-field event "target"))
+               (or (not (:response-progression? runtime))
+                   (and (identical? (:xhr record) (xhr-from-event event))
+                        (not @(:response-refused? record))
+                        (when-let [replacement (primary-target root)]
+                          (case @(:admitted-replacement record)
+                            "outerHTML" (not (identical? replacement (:primary-target record)))
+                            "innerHTML" (identical? replacement (:primary-target record))
+                            false)))))
       (shell/dispatch!
        (:shell runtime)
        (normalized-request-event :htmx/after-swap record)

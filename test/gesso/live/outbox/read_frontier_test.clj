@@ -103,3 +103,22 @@
               result (frontier/q-with-basis! current query)]
           (is (= [{:status :claimed}] (:rows result)))
           (is (xtdb/basis-advances? admitted (:basis result))))))))
+
+(deftest response-observation-requires-one-selected-physical-read
+  (with-open [node (xtn/start-node {})]
+    (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :status :open}]])
+    (let [request {:xtdb/node node :xtdb/connectable node}
+          selected (frontier/bind-selected-context request)
+          query ["SELECT status FROM requests WHERE _id = ?" "r1"]
+          basis (xtdb/strongest-required-basis (xtdb/progression-from selected))
+          read! #(frontier/q-with-basis! selected query)]
+      (is (= {:response :unobserved :basis nil}
+             (frontier/observe-selected-projection selected (constantly :unobserved))))
+      (is (= {:response {:basis basis :rows [{:status :open}]} :basis basis}
+             (frontier/observe-selected-projection selected read!)))
+      (is (nil? (:basis (frontier/observe-selected-projection selected #(do (read!) (read!))))))
+      (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :status :claimed}]])
+      (let [later (frontier/bind-selected-context request)
+            observed (frontier/observe-selected-projection selected #(frontier/q-with-basis! later query))]
+        (is (= [{:status :claimed}] (get-in observed [:response :rows])))
+        (is (nil? (:basis observed)))))))
