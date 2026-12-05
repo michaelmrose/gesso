@@ -27701,3 +27701,40 @@ without allowing substitution of the original check.
   premises and 39 general CLM-R2 conditions remain open. Run the selected
   browser acceptance job in a permitted environment; meanwhile move to the
   earliest independent remaining Operational qualification requirement.
+
+* v3465 — retain the selected Reservation response serializer
+
+- Advance the original supported-public-constructor and Reservation
+  deployment/rendered-surface duties at their existing reader consumer.
+  The selected source supplies gesso.http/html-response but the shared
+  Reservation reader check previously allowed a substituted or absent
+  compiled default. The ordinary public render-fragment-response uses that
+  default; the generic application may legitimately supply another renderer.
+  A foreign serializer returned bytes without entering the canonical dynamic
+  HTML guard. An omitted serializer failed at response execution instead of
+  the original selected source boundary. The managed HTTP route already
+  supplies its own checked serializer; no defect in that override is claimed.
+- Require the exact original default in require-reader-requirements!, reused
+  during backbone preparation, final source application admission and the
+  installed owner pre-traffic check. No generic renderer restrictions, new
+  evidence representation or parallel construction path.
+- New regression: both altered backbones remain valid generic products;
+  observe the ordinary default response and exact Hiccup guard input, then
+  refuse both changes at the original selected checks before sample render.
+  The unmodified source with the new regression reproduces 14 failures in
+  7 tests/172 assertions (exit 1), all in the added test. After repair the
+  full namespace passes. Extend the real installed Reservation owner test
+  with both variants; require the HTTP fence, refusal, retirement and valid
+  original owner activation, without invoking the altered callbacks.
+- OpenJDK 25.0.2 dev-test: reservation-assembly-test 7 tests/172 assertions;
+  reservation-installation-requirements-test 1 test/94 assertions. Both
+  exit 0 (8 tests, 266 assertions, zero failures/errors). Real Biff/XTDB
+  owner lifecycle in the latter; recorded fixture browser bytes, not a
+  newly compiled or physically observed browser artifact.
+- No general public-constructor census, arbitrary renderer correctness,
+  native managed run, Chromium, formal, full Ygg or release qualification.
+  The 22 O packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open. Do not extend this
+  default-serializer check into a separate qualification subsystem. Review
+  the next independent source-to-installed consumer against the original
+  release floor, or take the first genuine native result when available.

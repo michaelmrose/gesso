@@ -6,6 +6,8 @@
             [gesso.assurance.example.original-rule-requirements :as original-rules]
             [gesso.assurance.proof.operation-set :as operation-set]
             [gesso.assurance.example.single-node-proving :as pilot]
+            [gesso.http :as http]
+            [gesso.live.core :as live]
             [gesso.live.application-preflight :as application]
             [gesso.live.acquisition-preflight :as acquisition]
             [gesso.live.application-authoring :as authoring]
@@ -227,3 +229,54 @@
        (is (zero? @renders))
        (is (application/application-assembly? (:assembly (reservation/prepare! options))))
        (is (empty? @calls))))))
+
+(deftest selected-reader-requires-original-response-serializer
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [calls (atom [])
+           input (assoc (inputs calls) :authorized? (constantly true))
+           prepare authoring/prepare-backbone!
+           supplied (atom nil)
+           original (with-redefs [authoring/prepare-backbone!
+                                  (fn [opts] (reset! supplied opts) (prepare opts))]
+                      (reservation/prepare-backbone! input))
+           path (fixture/child-path dir "reservation.js")
+           options (assoc input :artifact-path path)
+           foreign (fn [_] (swap! calls conj :foreign-response)
+                     {:status 200 :body "foreign"})
+           render! (fn [candidate]
+                     (live/render-fragment-response (:compiled candidate) {} :reservation-slot "s1"))
+           seen (atom [])]
+       (fixture/record-artifact! (:backbone original) path)
+       (is (= 200 (:status (http/with-html-response-preflight
+                            (fn [node] (swap! seen conj node) true)
+                            #(render! original)))))
+       (is (= [[:section {:id "reservation-slot-s1"}]] @seen))
+       (doseq [[label alter] [[:foreign #(assoc % :response foreign)]
+                             [:missing #(dissoc % :response)]]]
+         (let [mutate #(update % :live-declaration (fn [declare] (comp alter declare)))
+               candidate (prepare (mutate @supplied))
+               reads (get-in candidate [:backbone :acquisition-assembly])
+               renders (atom 0)]
+           (is (joined/operation-acquisition-assembly? (:backbone candidate)) label)
+           (is (application/application-assembly?
+                (authoring/require-authored-application! reservation/application-id candidate options)) label)
+           ;; A generic renderer is allowed, but the selected declaration
+           ;; must not silently replace or omit its canonical HTML boundary.
+           (if (= :foreign label)
+             (is (= "foreign" (:body (http/with-html-response-preflight
+                                      (constantly false) #(render! candidate)))))
+             (is (= :gesso.live.model/missing-response-renderer
+                    (:error/type (fixture/error-data #(render! candidate))))))
+           (doseq [error [(with-redefs [authoring/prepare-backbone! (comp prepare mutate)]
+                            (fixture/error-data #(reservation/prepare-backbone! input)))
+                          (with-redefs [reservation/prepare-backbone! (constantly candidate)]
+                            (fixture/error-data #(reservation/prepare!
+                                                  (assoc options :render-surfaces
+                                                         (fn [_] (swap! renders inc) {})))))
+                          (fixture/error-data #(reservation/require-reader-requirements! reads))]]
+             (is (= ::reservation/reader-requirement-mismatch (:error/type error)) label)
+             (is (= :reader-response (:requirement error)) label))
+           (is (zero? @renders))))
+       (is (application/application-assembly? (:assembly (reservation/prepare! options))))
+       (is (= [:foreign-response] @calls))))))

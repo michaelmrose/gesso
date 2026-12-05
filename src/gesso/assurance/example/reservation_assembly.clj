@@ -196,7 +196,10 @@
     (check! (= {publication-topic [{:scope fragment :id-key subject-key}]}
                (:graph compiled)) :reader-publications)
     (check! (and (identical? target-id (:id-fn reader))
-                 (= :outerHTML (:swap reader))) :reader-target)))
+                 (= :outerHTML (:swap reader))) :reader-target)
+    ;; The ordinary fragment response path uses the compiled default. The
+    ;; managed HTTP route separately supplies its checked serializer.
+    (check! (identical? http/html-response (:response compiled)) :reader-response)))
 
 (defn prepare-backbone!
   "Prepare the actual runtime backbone. Trusted deployment supplies the

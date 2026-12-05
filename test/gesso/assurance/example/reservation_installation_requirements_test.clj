@@ -45,6 +45,8 @@
                                      [#(update % :live-declaration (fn [declare] (comp (fn [live] (assoc-in live [:scopes :reservation-slot :authorized?] foreign)) declare))) :authorized?]
                                      [#(update % :live-declaration (fn [declare] (comp (fn [live] (assoc-in live [:fragments :reservation-slot :query] foreign)) declare))) :query]
                                      [#(update % :live-declaration (fn [declare] (comp (fn [live] (assoc-in live [:fragments :reservation-slot :render] foreign)) declare))) :render]
+                                     [#(update % :live-declaration (fn [declare] (comp (fn [live] (assoc live :response foreign)) declare))) :reader-response]
+                                     [#(update % :live-declaration (fn [declare] (comp (fn [live] (dissoc live :response)) declare))) :reader-response]
                                      [identity nil]]]
          (let [prepared (prepare (mutate @options))
                assembly (authoring/require-application! reservation/application-id (:backbone prepared) artifact)
