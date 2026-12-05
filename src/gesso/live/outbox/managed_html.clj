@@ -105,6 +105,12 @@
     ;; managed renderer must supply inspectable data rather than such objects.
     :else (reject! :unsupported-render-node path {})))
 
+(defn admit-content!
+  "Return the admitted, realized selected fragment content. Also used when
+   the same fragment is embedded in a trusted initial document shell."
+  [node]
+  (admitted-node node []))
+
 (defn html-response
   "Admit the selected fragment's actual render data, then serialize through
    the existing canonical HTTP boundary (including any installed preflight).
@@ -113,4 +119,4 @@
    response headers, request-side OOB selection and physical admission are separate.
    Full-page shell asset scripts and unmanaged responses use other boundaries."
   [node]
-  (http/html-response (admitted-node node [])))
+  (http/html-response (admit-content! node)))

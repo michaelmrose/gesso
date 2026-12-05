@@ -8,6 +8,7 @@
             [gesso.http :as http]
             [gesso.live.core :as live]
             [gesso.live.outbox.http-route :as route]
+            [gesso.live.outbox.managed-html :as managed-html]
             [gesso.live.ui :as ui]))
 
 (defn operation-control
@@ -57,21 +58,29 @@
         denied {:status 403 :headers {"cache-control" "no-store"} :body "Denied"}]
     (if-let [selected (selected-context)]
       (if (allowed? selected)
-        (let [node (live/render-fragment-node compiled selected fragment slot-id)
-              panel (live/model-fragment-panel compiled fragment slot-id
-                      {:fragment-url (str fragment-route "?scope=" slot-id)
-                       :stream-url (str stream-route "?scope=" slot-id) :event "live-update"})
-              response (http/html-response
-                        [:html [:head [:meta {:charset "utf-8"}] [:title "Reservation example"]
-                                [:link {:rel "icon" :href "data:,"}]]
-                         [:body (assoc panel 3 node)
-                          [:script {:src "/reservation-assets/htmx.js"}]
-                          [:script {:src "/reservation-assets/sse.js"}]
-                          (ui/live-script {:src "/reservation-assets/runtime.js"})]])]
-          (if-let [current (selected-context)]
-            (if (allowed? current)
-              (assoc-in response [:headers "cache-control"] "no-store")
-              denied)
-            denied))
+        (try
+          (let [node (managed-html/admit-content!
+                      (live/render-fragment-node compiled selected fragment slot-id))
+                panel (live/model-fragment-panel compiled fragment slot-id
+                        {:fragment-url (str fragment-route "?scope=" slot-id)
+                         :stream-url (str stream-route "?scope=" slot-id) :event "live-update"})
+                response (http/html-response
+                          [:html [:head [:meta {:charset "utf-8"}] [:title "Reservation example"]
+                                  [:link {:rel "icon" :href "data:,"}]]
+                           [:body (assoc panel 3 node)
+                            [:script {:src "/reservation-assets/htmx.js"}]
+                            [:script {:src "/reservation-assets/sse.js"}]
+                            (ui/live-script {:src "/reservation-assets/runtime.js"})]])]
+            (if-let [current (selected-context)]
+              (if (allowed? current)
+                (assoc-in response [:headers "cache-control"] "no-store")
+                denied)
+              denied))
+          (catch clojure.lang.ExceptionInfo e
+            (if (= ::managed-html/invalid-content (:error/type (ex-data e)))
+              {:status 500 :headers {"cache-control" "no-store"
+                                     "content-type" "text/plain; charset=utf-8"}
+               :body "Invalid selected page content."}
+              (throw e))))
         denied)
       denied)))

@@ -27770,3 +27770,31 @@ without allowing substitution of the original check.
   packets, ten Q packets, eight original source duties, five writer premises
   and 39 general CLM-R2 conditions remain open. Continue at the first
   independent outstanding original requirement, avoiding optional hardening.
+
+* v3467 — admit Reservation initial fragment content
+
+- The selected initial document embedded the compiled fragment's rendered
+  content directly in the trusted page shell, bypassing the restricted
+  managed-fragment content admission already used for replacement responses.
+  The new page regression reproduces 12 failures in 5 tests/109 assertions
+  on v3466 (exit 1): four undeclared executable content variants return
+  successful documents and reach the disclosure handoff.
+- Expose the existing managed content admission independently of response
+  serialization and apply it to the actual initial fragment before composing
+  the page. Realize the admitted content once; preserve the trusted shell's
+  declared asset scripts and canonical HTML preflight. A rejected selected
+  content node produces a non-cacheable plain-text 500 without the rendered
+  content. Other exceptions still propagate. The valid page retains the
+  existing fresh authorization check. No general HTML sanitizer or new
+  independent content checker is introduced.
+- OpenJDK 25.0.2 dev-test: Reservation view and managed HTML namespaces,
+  9 tests/202 assertions, zero failures/errors, exit 0. Direct installed
+  ordinary-owner exercise: 302 passing assertions, zero failures/errors,
+  exit 0. The real HTTP/XTDB owner refuses an undeclared script with 500
+  and serves the next valid page with 200. The first physical invocation
+  timed out without counters; the completed rerun is the reported result.
+- Recorded fixture browser bytes, not fresh browser compilation or physical
+  Chromium evidence. No other owner variants, native, formal, full Ygg or
+  release qualification. The 22 O packets, ten Q packets, eight original
+  source duties, five writer premises and 39 general CLM-R2 conditions
+  remain open. Continue with a distinct original Operational requirement.

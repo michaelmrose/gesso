@@ -434,6 +434,7 @@
               principal-resolutions (atom [])
               reader-events (atom [])
               revoke-after-render (atom nil)
+              invalid-page-content? (atom false)
               revoke-after-admission (atom nil)
               executor (fn [op]
                          (fn selected [{:keys [ctx arguments principal] :as invocation}]
@@ -497,7 +498,8 @@
                                   (revoke! id))
                                 (let [ctx (ui/with-optimistic-operation-capabilities {} @caps)]
                                   (into [:section {:id (reservation/target-id slot-id)}
-                                         [:span (name (:slot/status state))]]
+                                         [:span (name (:slot/status state))]
+                                         (when @invalid-page-content? [:script "undeclared()"])]
                                         (keep #(view/operation-control ctx % observed) (:operation-ids original)))))}
               {:keys [backbone capabilities]} (reservation/prepare-backbone! inputs)
               _ (reset! caps capabilities)
@@ -845,6 +847,15 @@
               (is (.contains (.body writer-page) "hx-post="))
               (is (not (.contains (.body reader-page) "hx-post=")))
               (is (= (slurp artifact :encoding "UTF-8") (.body asset))))
+            ;; The initial page must apply the same content admission as
+            ;; managed fragment responses, without banning shell asset scripts.
+            (reset! invalid-page-content? true)
+            (let [response (try (send! reader view/page-uri nil)
+                                (finally (reset! invalid-page-content? false)))]
+              (is (= 500 (.statusCode response)))
+              (is (= "Invalid selected page content." (.body response)))
+              (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") ""))))
+            (is (= 200 (.statusCode (send! reader view/page-uri nil))))
             ;; The full document is a protected reader too. Revocation during
             ;; the original rendering must prevent disclosure, not merely
             ;; deny subsequent fragment requests.

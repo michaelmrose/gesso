@@ -175,3 +175,32 @@
       (reset! calls [])
       (is (= 403 (:status (view/page-response compiled (assoc request :headers {"gesso-live-progression" "malformed"}) "s1"))))
       (is (empty? @calls)))))
+
+(deftest page-applies-selected-fragment-content-admission
+  (let [rendered (atom nil)
+        calls (atom [])
+        compiled (:compiled
+                  (reservation/prepare-backbone!
+                   (assoc (inputs)
+                          :authorized? (fn [_ _] (swap! calls conj :authorize) true)
+                          :query (fn [_ id] (swap! calls conj :query) id)
+                          :render (fn [id] (swap! calls conj :render)
+                                    [:section {:id (reservation/target-id id)} @rendered]))))
+        request {:request-method :get :uri view/page-uri}
+        response! #(view/page-response compiled request "s1")]
+    (doseq [bad [[:script "undeclared()"] [:img {:onerror "undeclared()"}]
+                 [:iframe {:src "/other"}] [:a {:href "javascript:undeclared()"} "other"]]]
+      (reset! rendered bad)
+      (reset! calls [])
+      (let [response (response!)]
+        (is (= 500 (:status response)))
+        (is (= "no-store" (get-in response [:headers "cache-control"])))
+        (is (= "Invalid selected page content." (:body response)))
+        (is (= [:authorize :query :render] @calls))))
+    (reset! rendered (map identity [[:span "ordinary"]]))
+    (reset! calls [])
+    (let [response (response!)]
+      (is (= 200 (:status response)))
+      (is (= [:authorize :query :render :authorize] @calls))
+      (is (.contains (:body response) "<span>ordinary</span>"))
+      (is (.contains (:body response) "/reservation-assets/runtime.js")))))
