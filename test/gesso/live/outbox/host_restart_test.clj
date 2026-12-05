@@ -67,12 +67,17 @@
     (.put (.environment builder) "TZ" zone)
     (.redirectErrorStream builder true)
     (.redirectOutput builder (.toFile log))
-    (let [process (.start builder)
+    (let [started (System/nanoTime)
+          process (.start builder)
           {:keys [exit thread-dump]} (await-child! process child-timeout-seconds thread-log)
-          report (when (Files/exists output
-                                     (make-array java.nio.file.LinkOption 0))
+          elapsed-ms (quot (- (System/nanoTime) started) 1000000)
+          report (when (and (= 0 exit)
+                            (Files/exists output
+                                          (make-array java.nio.file.LinkOption 0)))
                    (edn/read-string (slurp (.toFile output))))]
       {:exit exit
+       :elapsed-ms elapsed-ms
+       :timeout-seconds child-timeout-seconds
        :report report
        :log (when-not (= 0 exit)
               (let [contents (slurp (.toFile log))]
@@ -81,6 +86,28 @@
                        (str "\nTimed-out child thread dump: " (pr-str thread-dump) "\n"
                             (when (Files/exists thread-log (make-array java.nio.file.LinkOption 0))
                               (slurp (.toFile thread-log))))))))})))
+
+(defn- require-completed-phase! [phase {:keys [exit report] :as result}]
+  ;; No phase-dependent assertions or successor launch without a completed
+  ;; child and its report. Preserve the original failure and thread dump.
+  (when-not (and (= 0 exit) (map? report))
+    (throw (ex-info "Host restart phase did not complete"
+                    (assoc (select-keys result [:exit :elapsed-ms :timeout-seconds :log])
+                           :error/type ::incomplete-phase :phase phase))))
+  result)
+
+(deftest incomplete-child-phase-is-refused-test
+  (doseq [result [{:exit :timed-out :elapsed-ms 100000 :timeout-seconds 100
+                   :log "captured stack" :report nil}
+                  {:exit 2 :elapsed-ms 1200 :timeout-seconds 100
+                   :log "child failed" :report {:phase :crash}}
+                  {:exit 0 :elapsed-ms 1200 :timeout-seconds 100 :report nil}]]
+    (is (= (assoc (select-keys result [:exit :elapsed-ms :timeout-seconds :log])
+                  :error/type ::incomplete-phase :phase "crash")
+           (try (require-completed-phase! "crash" result) nil
+                (catch clojure.lang.ExceptionInfo error (ex-data error))))))
+  (let [result {:exit 0 :report {:phase :crash}}]
+    (is (identical? result (require-completed-phase! "crash" result)))))
 
 (defn- cleanup! [^Path root]
   (doseq [entry (reverse (file-seq (.toFile root)))]
@@ -117,7 +144,7 @@
               "gesso-v2107-host-restart-"
               (make-array java.nio.file.attribute.FileAttribute 0))]
     (try
-      (let [crash (child! root "crash" "America/Los_Angeles")]
+      (let [crash (require-completed-phase! "crash" (child! root "crash" "America/Los_Angeles"))]
         (is (= 0 (:exit crash)) (:log crash))
         (is (= "America/Los_Angeles" (get-in crash [:report :default-zone])))
         (is (= :crash (get-in crash [:report :phase])))
@@ -142,7 +169,7 @@
         (is (integer? (get-in crash [:report :pid])))
         (is (= 4 (count (get-in crash [:report :module-ids]))))
         (when (and (= 0 (:exit crash)) (:report crash))
-          (let [recovery (child! root "recover" "Asia/Kolkata")]
+          (let [recovery (require-completed-phase! "recover" (child! root "recover" "Asia/Kolkata"))]
             (is (= 0 (:exit recovery)) (:log recovery))
             (is (= "Asia/Kolkata" (get-in recovery [:report :default-zone])))
             (is (= :recover (get-in recovery [:report :phase])))
@@ -178,7 +205,7 @@
             (is (not= (get-in crash [:report :pid])
                       (get-in recovery [:report :pid])))
             (when (and (= 0 (:exit recovery)) (:report recovery))
-              (let [verification (child! root "verify" "Asia/Tokyo")]
+              (let [verification (require-completed-phase! "verify" (child! root "verify" "Asia/Tokyo"))]
                 (is (= 0 (:exit verification)) (:log verification))
                 (is (= "Asia/Tokyo" (get-in verification [:report :default-zone])))
                 (is (= :verify (get-in verification [:report :phase])))
@@ -202,6 +229,8 @@
                     (is (every? true? (map (fn [[k bound]]
                                              (<= 0 (get (:transport-maxima r) k -1) bound))
                                            {:route 2 :source 2 :authorization 2 :pending 4 :queue 2 :listener 4})))))
+                (prn :restart-phase-elapsed-ms (mapv #(select-keys % [:elapsed-ms :timeout-seconds])
+                                                     [crash recovery verification]))
                 (prn :restart-pressure (mapv #(select-keys (:report %) [:phase :physical-cut :transport-maxima :sample-count :healthy-frames :write-timeouts :transport-cleanup?])
                                              [crash recovery verification]))
                 (is (= 3

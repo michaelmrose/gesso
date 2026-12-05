@@ -26567,3 +26567,26 @@ Ygg suite and browser/native qualification are not rerun. All 22 O
 packets, 10 Q packets, eight original source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. No release authority.
 Next: reproduce the host-restart child-process deadline failure.
+
+* v3433 — preserve the first incomplete host restart phase
+
+The historical 100-second child deadline failure does not reproduce in
+isolated execution on exact published v3432 under Java 25 and the
+complete :dev:test lane: two tests / 69 assertions, exit 0. All three
+physical JVM phases completed. The old Ygg result remains unresolved
+under six-worker contention; do not infer that it is repaired.
+Retain the 100-second child deadline and all physical assertions.
+Require successful child exit and a map report before any dependent
+assertions or successor launch. Do not parse a partial report from an
+unsuccessful child. Preserve phase, elapsed time, deadline, exit and
+captured diagnostics in the typed incomplete-phase error. Exercise
+synthetic timeout, nonzero exit, missing report and successful report
+controls. Keep the actual child teardown regression.
+Corrected namespace: three tests / 73 assertions, zero failures or
+errors, exit 0. Physical child durations: crash 26220 ms, recover
+27214 ms, verify 23142 ms. No production code changes. Request current
+loaded Ygg result for gesso.live.outbox.host-restart-test when available;
+continue independent failure work without waiting for it. No proof or
+release qualification credit. All 22 O packets, 10 Q packets, eight
+original source duties, five writer premises and 39 general CLM-R2
+conditions remain open. Next: Claim candidate evidence performance.
