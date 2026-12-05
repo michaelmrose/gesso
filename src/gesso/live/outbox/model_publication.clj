@@ -576,6 +576,20 @@
     (reconcile-mapped-command! ctx may-disclose? admission)
     (reconcile-command! ctx may-disclose?)))
 
+(defn- project-current-resolution! [invocation result may-disclose? project!]
+  (let [projected (adapter/project-resolution! invocation result project!)]
+    ;; A replay is a disclosure, not a new execution. Projection can take
+    ;; time or invoke other trusted code. Re-read the exact command binding
+    ;; and reauthorize its retained outcome before returning the settlement.
+    (when (= :replay (:status result))
+      (let [current (reconcile-command! (:ctx invocation) may-disclose?)]
+        (when-not (and (= :replay (:status current))
+                       (= (:outcome result) (:outcome current)))
+          ;; Use the existing generic non-disclosure path. Do not expose a
+          ;; disappeared or changed record, or run the projector a second time.
+          (adapter/project-resolution! invocation {:status :unavailable} project!))))
+    projected))
+
 (defn reconcile-settlement!
   "Return a validated replay operation result for the original optimistic
    server, not a transport settlement. The invocation must match its bound
@@ -589,9 +603,8 @@
   (when-not (= (command-binding! ctx)
                (adapter/require-context (:operation invocation) invocation))
     (reject! :mismatched-command-binding {}))
-  (adapter/project-resolution! invocation
-                               (reconcile-command! ctx may-disclose?)
-                               project!))
+  (project-current-resolution! invocation (reconcile-command! ctx may-disclose?)
+                               may-disclose? project!))
 
 (defn- recover-after-execute! [ctx may-disclose? failure after-abort! admission]
   (when (= ::mapped-postcommit-failure (:error/type (ex-data failure)))
@@ -802,7 +815,7 @@
                                                                       mapped-admission executor))
                                            mapped-admission))))
           prior)]
-    (adapter/project-resolution! invocation result project!)))
+    (project-current-resolution! invocation result may-disclose? project!)))
 
 (defn execute-resolved!
   "Compose a trusted initial submission or read-only reconciliation with

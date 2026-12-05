@@ -11,6 +11,7 @@
             [gesso.live.core :as live]
             [gesso.live.model :as model]
             [gesso.model.command :as model-command]
+            [gesso.model.command-resolution :as resolution]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.lifecycle :as lifecycle]
@@ -1495,7 +1496,7 @@
                                            :execution-id (identity/execution-id execution-id)
                                            :operation :request/claim :arguments arguments
                                            :observed-basis fixture/rendered-basis})]
-                             (assoc (select-keys command [:operation :command-id :execution-id :arguments])
+                             (assoc (select-keys command [:operation :command-id :execution-id :arguments :observed-basis])
                                     :command command :principal principal
                                     :ctx {:xtdb/connectable node
                                           publication/preparation-key
@@ -1616,7 +1617,7 @@
                                          :operation :request/claim :arguments {:request-id "r1"}
                                          :observed-basis fixture/rendered-basis})
               bind (:bind-command (publication/profile! assembly subject-mapping))
-              invocation (assoc (select-keys command [:operation :command-id :execution-id :arguments])
+              invocation (assoc (select-keys command [:operation :command-id :execution-id :arguments :observed-basis])
                                 :command command :principal fixture/trusted-principal
                                 :ctx {publication/preparation-key
                                       (bind "owned-source" (assoc command :principal (identity/principal "other")))})]
@@ -1767,7 +1768,7 @@
                                          :observed-basis fixture/rendered-basis})
               ctx {:xtdb/connectable node publication/preparation-key
                    (bind "owned-source" (assoc command :principal principal))}
-              invocation (assoc (select-keys command [:operation :command-id :execution-id :arguments])
+              invocation (assoc (select-keys command [:operation :command-id :execution-id :arguments :observed-basis])
                                 :command command :principal principal :ctx ctx)
               version {:revision-key :revision :created-at-key :created-at :updated-at-key :updated-at}
               row {:xt/id "r1" :status :done :revision 2 :created-at "t0" :updated-at "t2"}
@@ -1913,3 +1914,64 @@
           (is (empty? (xt/q node ["SELECT _id FROM gesso_live_outbox"])))
           (is (= [{:status :done :revision 2}]
                  (xt/q node ["SELECT status, revision FROM requests WHERE _id = ?" "r1"]))))))))
+
+
+(deftest replay-rechecks-current-disclosure-and-outcome-after-projection
+  (with-assembly
+    (fn [assembly]
+      (with-open [node (xtn/start-node {})]
+        (let [bind (:bind-command (publication/profile! assembly subject-mapping))
+              principal (identity/principal "helper-1")
+              command (protocol/command {:operation :request/claim
+                                         :command-id (identity/command-id "replay-handoff")
+                                         :execution-id (identity/execution-id "retry")
+                                         :arguments {:request-id "r1"}})
+              binding (assoc (select-keys command [:command-id :operation :arguments]) :principal principal)
+              ctx {:xtdb/connectable node publication/preparation-key
+                   (bind "owned-source" (assoc command :principal principal))}
+              invocation (assoc (select-keys command [:operation :command-id :execution-id :arguments])
+                                :command command :principal principal :ctx ctx)
+              outcome {:outcome :request/claimed}
+              record (resolution/command-record binding outcome "t1")
+              permitted? (atom true)
+              calls (atom [])
+              disclose (fn [b r] (swap! calls conj [:disclose b r]) @permitted?)
+              write! #(xt/execute-tx node [[:put-docs :gesso_commands %]])
+              project (fn [_ result]
+                        (swap! calls conj [:project (:outcome result)])
+                        (let [{:keys [basis rows]} (frontier/q-with-basis! ctx
+                                                    ["SELECT status FROM requests WHERE _id = ?" "r1"])]
+                          {:resolution :already-incorporated :outcome (:outcome outcome)
+                           :authoritative (protocol/authoritative
+                                           {:presence :present :basis basis :projection (first rows)})}))
+              options {:mode :reconcile :construct! (fn [& _] (throw (AssertionError. "Replay constructed")))
+                       :may-disclose? disclose}
+              denied? (fn [f] (try (f) false
+                                   (catch clojure.lang.ExceptionInfo e
+                                     (= [:resolution-not-settleable :unavailable]
+                                        [(:error/kind (ex-data e)) (get-in (ex-data e) [:error/details :status])]))))]
+          (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :status :done}]])
+          (doseq [run! [(fn [p] (publication/reconcile-settlement! invocation disclose p))
+                        (fn [p] (publication/execute-resolved! invocation (assoc options :project! p)))]]
+            (doseq [mutation [:none :revoked :changed :missing]]
+              (write! record)
+              (reset! calls [])
+              (reset! permitted? true)
+              (let [invoke #(run! (fn [i r]
+                                    (let [p (project i r)]
+                                      (case mutation
+                                        :none nil
+                                        :revoked (reset! permitted? false)
+                                        :changed (write! (resolution/command-record binding {:outcome :request/refused} "t2"))
+                                        :missing (xt/execute-tx node [[:delete-docs :gesso_commands (resolution/record-id binding)]]))
+                                      p)))]
+                (if (= :none mutation)
+                  (let [before (xt/q node "SELECT * FROM gesso_commands")
+                        result (invoke)]
+                    (is (= :already-incorporated (:resolution result)))
+                    (is (= {:status :done} (get-in result [:authoritative :projection])))
+                    (is (some? (get-in result [:authoritative :basis])))
+                    (is (= before (xt/q node "SELECT * FROM gesso_commands"))))
+                  (is (denied? invoke) mutation))
+                (is (= (if (= :missing mutation) [:disclose :project] [:disclose :project :disclose])
+                       (mapv first @calls)) mutation)))))))))

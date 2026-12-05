@@ -238,7 +238,8 @@
               bind (:bind-command (publication/profile! assembly selected))
               invocation (fn [id]
                            (let [cmd (assoc (command "attempt") :command-id (identity/command-id id))]
-                             (assoc (select-keys cmd [:operation :command-id :execution-id :arguments])
+                             (assoc (select-keys cmd (into [:operation :command-id :execution-id :arguments]
+                                                         protocol/command-optional-keys))
                                     :command cmd :principal fixture/trusted-principal
                                     :ctx {:xtdb/connectable node publication/preparation-key
                                           (bind "strict-2383" (assoc cmd :principal fixture/trusted-principal))})))

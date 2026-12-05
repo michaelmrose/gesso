@@ -27329,3 +27329,36 @@ without allowing substitution of the original check.
   premises and 39 general CLM-R2 conditions remain open. Continue from the
   selected command admission into actual settlement/recovery projection,
   including basis and current disclosure correspondence.
+
+* v3455 — recheck durable replay disclosure after projection
+
+- Both model-publication replay entry points now re-read the exact command
+  binding and reauthorize its retained outcome after the validated projector
+  returns. Refuse unavailable, changed or disappeared records through the
+  existing generic non-disclosure path. Do not resubmit or project twice;
+  leave fresh incorporation semantics unchanged. This is a selected
+  handoff check, not atomic disclosure through browser adoption.
+- Actual XTDB regressions exercise both replay entry points with a retained
+  grant, revocation during projection, changed durable outcome and deleted
+  record. Verify fresh projection from current domain state independently
+  of the recorded command outcome; deliberately injected record changes are
+  negative controls outside the managed writer policy.
+- The installed mapped-host revoked and conflicting replay controls retain
+  their physical store checks. Permitted replay now records two disclosure
+  checks; initial denial retains one. Update the corresponding observation
+  matcher and three reviewed-source argument digests. Correct four older
+  fixture invocation builders to retain the v3454 observation context.
+- OpenJDK 25.0.2 dev-test: focused replay 2 tests/45 assertions; adjacent
+  assurance arguments 15 tests/519 assertions; installed revoked/conflicting
+  replay 2 tests/617 assertions; corrected invocation fixtures 3 tests/77
+  assertions. All four runs exit 0 (22 tests, 1258 assertions, zero failures
+  or errors). The broader Operational recovery inventory progressed through
+  retained stores but reached the 145-second wrapper timeout (exit 124)
+  without final test counters; it is not credited or qualified.
+- No fresh browser, native, formal or full Ygg qualification. The second
+  read checks retained binding, outcome and disclosure, not a new proof of
+  historical mapped evidence or arbitrary projection correctness. No release
+  authority or source-duty discharge. The 22 O packets, ten Q packets, eight
+  original source duties, five writer premises and 39 general CLM-R2
+  conditions remain open. Continue the settlement and recovery projection
+  correspondence, including authoritative basis and disclosure handoff.

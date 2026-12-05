@@ -2962,7 +2962,8 @@
                         (is (= [] (:events capture)))
                         ;; The actual trusted callback saw the original record,
                         ;; including when the exact original principal is revoked.
-                        (is (= (inc disclosure-before) (count @disclosure-observations)))
+                        (is (= (+ disclosure-before (if (and revoked-recovery? allowed?) 2 1))
+                               (count @disclosure-observations)))
                         (is (= {:requested changed :record record :allowed? allowed?}
                                (peek @disclosure-observations)))
                         (if (and revoked-recovery? allowed?)

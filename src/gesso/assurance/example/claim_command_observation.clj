@@ -187,7 +187,7 @@
                     {:mode mode :execution-id execution
                      :revoked-principals (if allowed? #{} #{(:principal original)})
                      :disclosure {:requested original :record record :allowed? allowed?}
-                     :disclosure-count 1
+                     :disclosure-count (if allowed? 2 1)
                      :response (if allowed?
                                  {:status 200
                                   :settlement {:command-id (:command-id original) :execution-id execution
