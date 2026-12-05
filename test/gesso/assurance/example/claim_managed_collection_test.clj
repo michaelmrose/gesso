@@ -257,6 +257,21 @@
        (is (= :incomplete (:status (observe))))
        (spit phase second-log)
        (is (= :terminal-records-matched (:status (observe))))
+       ;; Every observed job belongs to a correlated terminal receipt, even
+       ;; in ordinary phases without a persistent JVM replacement. A valid
+       ;; receipt for one must not conceal an unrelated job in the log.
+       (doseq [extra [(str "SHARD JOB START ghost " t2 " timeout-ms 1000\n")
+                      "SHARD JOB ghost passed\n"
+                      (str "SHARD JOB START ghost " t2 " timeout-ms 1000\n"
+                           "SHARD JOB ghost passed\n")]]
+         (spit log (str/replace first-log "SHARD JOB one passed\n"
+                                (str "SHARD JOB one passed\n" extra)))
+         (let [result (observe)]
+           (is (= :incomplete (:status result)))
+           (is (= [:record-matched :record-matched] (mapv :observation (:jobs result))))
+           (is (= :none (:authority result)))))
+       (spit log first-log)
+       (is (= :terminal-records-matched (:status (observe))))
        ;; Disallow a linked file even when its contents look correct.
        (.delete phase)
        (java.nio.file.Files/createSymbolicLink (.toPath phase) (.toPath log)

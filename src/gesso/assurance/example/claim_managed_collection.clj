@@ -205,6 +205,15 @@
      :record (when (= 1 (count owners))
                (select-keys record [:file :clone-index :phase :clone :runtime :loop-start :loop-end]))}))
 
+(defn- recorded-job-inventory? [receipts record]
+  ;; A single-owner phase is not exempt from exact receipt coverage.
+  ;; Blocked jobs have terminal records but never start execution.
+  (let [owners (set (:worker-ids record))
+        rows (filter #(contains? owners (:worker-id %)) receipts)]
+    (and (= (set (map :id rows)) (set (keys (:job-ends record))))
+         (= (set (map :id (remove #(= :blocked (:status %)) rows)))
+            (set (keys (:job-starts record)))))))
+
 (defn- replacement-history? [receipts record]
   (let [owners (:worker-ids record)]
     (or (= 1 (count owners))
@@ -213,9 +222,7 @@
                              (sort-by #(nth (first (get-in record [:job-ends (:id %)])) 2)
                                       (filter #(= owner (:worker-id %)) rows))) owners)
               executed (mapv #(remove (fn [r] (= :blocked (:status r))) %) groups)]
-          (and (= (set (map :id rows)) (set (keys (:job-ends record))))
-               (= (set (map :id (mapcat identity executed))) (set (keys (:job-starts record))))
-               (every? seq executed)
+          (and (every? seq executed)
                (every? #(not= :blocked (:status (first %))) (rest groups))
                (every? #(not-any? (fn [r] (#{:timed-out :aborted} (:status r))) (butlast %)) executed)
                (every? #(#{:timed-out :aborted} (:status (last %))) (butlast executed))
@@ -262,6 +269,7 @@
                           (every? #(= :record-matched (:observation %)) jobs)
                           (let [owners (mapcat :worker-ids records)]
                             (= (count owners) (count (distinct owners))))
+                          (every? #(recorded-job-inventory? receipts %) records)
                           (every? #(replacement-history? receipts %) records)) :terminal-records-matched
                      :else :incomplete)
         wrapper (supervisor/assess source manifest dir records observations
