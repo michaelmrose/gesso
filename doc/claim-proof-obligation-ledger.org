@@ -26542,3 +26542,28 @@ callback semantics, complete writer exclusion or proof discharge.
 All 22 O packets, 10 Q packets, eight original source duties, five
 writer premises and 39 general CLM-R2 conditions remain open.
 No release authority. Next: reproduce acquisition inventory rejection.
+
+* v3432 — make interrupted acquisition controls effective
+
+Reproduce the historical installed-reader assertion on exact published
+v3431 with Java 25 and the complete :dev:test lane: two tests / 692
+assertions, one failure, zero errors, exit 1. A labeled diagnostic run
+(two tests / 699 assertions, one failure) identifies missing-interruption.
+The original (update @interrupted dissoc :interruption) uses dissoc as a
+map key and the keyword as a function; it leaves the original required
+interruption intact. The comparator had accepted valid evidence, not
+an observed missing-interruption history. Correct to dissoc, use an
+increment of the actual attempted count rather than a literal 99, and
+check that each labeled control changes its exact intended path. Require
+::inventory/invalid-interrupted-publication rather than any ExceptionInfo.
+No production comparator or assurance floor changes.
+
+Final acquisition and adjacent acceptance-job comparison run: four tests /
+1479 assertions, zero failures or errors, exit 0. Real installed HTTP,
+XTDB, retired interests, reconnect and portable coordination remain
+exercised. This repairs the recorded negative control, not general
+physical refinement or production qualification. The full persistent
+Ygg suite and browser/native qualification are not rerun. All 22 O
+packets, 10 Q packets, eight original source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. No release authority.
+Next: reproduce the host-restart child-process deadline failure.

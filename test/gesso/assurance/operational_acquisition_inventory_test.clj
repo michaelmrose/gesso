@@ -43,14 +43,29 @@
         (is (= :not-observed (:browser-adoption reconnect-report)))
         (is (= :not-observed (:browser-adoption interrupted-report)))
         (is (= #{id} (:mismatched-jobs (jobs/review! (update offered id dissoc :interrupted-publication)))))
-        (doseq [bad [(update @interrupted dissoc :interruption)
-                     (assoc-in @interrupted [:interruption :retired :subscription-count] 1)
-                     (assoc-in @interrupted [:publication 1 :attempted-count] 99)
-                     (assoc-in @interrupted [:reopened-stream :principal] "other")
-                     (assoc-in @interrupted [:retired :indexed-scope-count] 1)
-                     (assoc-in @interrupted [:fragment :reads 0 :result :basis] (get-in @interrupted [:initial :basis]))
-                     (assoc-in @interrupted [:fragment :coordination :without-swap :queued-advisory?] false)]]
-          (is (thrown? clojure.lang.ExceptionInfo (inventory/compare-interrupted-publication! bad))))
+        ;; Change the intended observation, not merely some unrelated map key.
+        ;; The exact rejection type matters; an arbitrary exception is not credit.
+        (let [sample @interrupted]
+          (doseq [[label path bad]
+                  [[:missing-interruption [:interruption] (dissoc sample :interruption)]
+                   [:retained-subscription [:interruption :retired :subscription-count]
+                    (assoc-in sample [:interruption :retired :subscription-count] 1)]
+                   [:attempted-publication [:publication 1 :attempted-count]
+                    (update-in sample [:publication 1 :attempted-count] inc)]
+                   [:wrong-principal [:reopened-stream :principal]
+                    (assoc-in sample [:reopened-stream :principal] "other")]
+                   [:retained-scope [:retired :indexed-scope-count]
+                    (assoc-in sample [:retired :indexed-scope-count] 1)]
+                   [:stale-basis [:fragment :reads 0 :result :basis]
+                    (assoc-in sample [:fragment :reads 0 :result :basis] (get-in sample [:initial :basis]))]
+                   [:lost-advisory [:fragment :coordination :without-swap :queued-advisory?]
+                    (assoc-in sample [:fragment :coordination :without-swap :queued-advisory?] false)]]]
+            (is (not= (get-in sample path ::missing) (get-in bad path ::missing))
+                (str "Effective mutation: " label))
+            (is (= ::inventory/invalid-interrupted-publication
+                   (try (inventory/compare-interrupted-publication! bad) nil
+                        (catch clojure.lang.ExceptionInfo e (:error/type (ex-data e)))))
+                (str "Reject altered observation: " label))))
         (is (= #{id} (:mismatched-jobs (jobs/review! (update offered id dissoc :reconnect)))))
         (doseq [bad [(assoc @reconnect :source-fingerprint "foreign")
                      (assoc-in @reconnect [:reconnect :worker-counts 1] 99)
