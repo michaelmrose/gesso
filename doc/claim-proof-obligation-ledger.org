@@ -26344,3 +26344,31 @@ resolved dependency-byte, arbitrary checkout mutation, browser or native
 qualification. The remaining 22 O packets, 10 Q packets, eight source
 duties, five writer premises and 39 general CLM-R2 conditions stay open.
 No release authority. Next inspect clean downstream authoring (v3426).
+
+* v3426 — expose the supported Reservation artifact build
+
+The documented Reservation authoring path previously stopped at recorded
+fixture bytes; the actual compiler invocation and realization Var lived
+in the browser observation harness. Expose build-browser! on the original
+Reservation assembly namespace, delegating to the existing owned artifact
+compiler and source-derived declaration. Make the browser observer use
+that same entry. Document the public build and installation commands.
+Retain the ordinary fixture and all four-variant acceptance requirements.
+Add an opt-in installation main that verifies the original plan keys and
+receipt, exercises the actual installed HTTP/XTDB application without a
+browser observer, and rechecks the receipt after retirement. Require the
+served JavaScript text to equal the compiled asset and check its HTTP
+content type and cache policy. Fail the main on test failure or zero tests.
+
+Java 25: advanced build exit 0, 610049 bytes, SHA-256
+63b3fb3373f5f9aa428ef21e31a0958e9ad45f77c55148cdc35f42e5f5d45384.
+Actual installed Reservation with compiled asset: one test / 296
+assertions in each of dev-test and outbox-browser lanes, both exit 0,
+zero failures/errors. Original typed rule refusal and repair, operation
+and reader boundaries, durable Reserve/Release and retirement exercised.
+This is the selected example with trusted fixture deployment callbacks,
+not a fresh independently authored downstream application or actual
+browser execution. Full four-variant gate and native qualification not
+rerun. No release authority. All 22 O packets, 10 Q packets, eight source
+duties, five writer premises and 39 general CLM-R2 conditions stay open.
+Next examine an outstanding original source duty (v3427).

@@ -11,7 +11,8 @@ executable reference for these authoring steps:
    callbacks to `gesso.assurance.example.reservation-assembly/prepare-backbone!`.
    The Hiccup view uses `reservation-view/operation-control` and the derived
    browser capabilities, not a duplicate guard or hand-authored choreography.
-3. Bind the artifact through `reservation-assembly/prepare!`, then start the
+3. Build the browser asset with `reservation-assembly/build-browser!` (see
+   below). Bind the artifact through `reservation-assembly/prepare!`, then start the
    managed host with `gesso.live.outbox.host/start!`, as shown in
    `test/gesso/assurance/example/reservation_installed_test.clj`. The host
    configuration selects the provider, worker, publication and request gates.
@@ -25,6 +26,30 @@ clojure -M:test -n gesso.assurance.example.reservation-installed-test
 It uses recorded fixture browser bytes, a local session authority, an owned
 XTDB node and real HTTP requests. It is not a fresh compiler or browser
 qualification, a standalone public-service deployment, or certification.
+
+## Build and install an actual browser artifact
+
+From the project root, with the pinned compiler and Java 25, build outside
+tracked source using the public Reservation entry point. No application
+caller needs the generated bootstrap's realization Var or a fixture receipt.
+
+```sh
+artifact=/tmp/reservation.js
+clojure -M:dev:outbox-browser -e '(require (quote [gesso.assurance.example.reservation-assembly :as reservation])) (reservation/build-browser! "/tmp/reservation.js")'
+clojure -M:outbox-browser -m gesso.assurance.example.reservation-authoring-installation "$artifact"
+```
+
+Keep the adjacent `.gesso-artifact.edn` receipt beside the JavaScript and
+pass the artifact path in `:artifact-path` when calling `prepare!`. Do not
+record a receipt for arbitrary retained JavaScript to repair a mismatch.
+The opt-in installation command runs the original HTTP/XTDB installation
+exercise using the compiled asset instead of recorded fixture bytes. It
+checks the original Reserve and Release plan keys, the actual served asset,
+rule repair, command and reader admission, durable execution and retirement,
+and verifies the receipt again after the host stops. It exits unsuccessfully
+on assertion failures or missing test execution. It does not run JavaScript
+in a browser or issue the full four-variant Operational acceptance marker.
+The complete ordinary JVM and opt-in physical browser gates remain separate.
 
 ## Repair a rejected business declaration
 

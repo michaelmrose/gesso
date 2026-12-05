@@ -168,8 +168,7 @@
     (fn [dir]
       (require-inputs!)
       (let [path (fixture/child-path dir "reservation.js")
-            built (build/build-application-artifact! (reservation/browser-declaration) path
-                    {:realization-options-var 'gesso.assurance.example.reservation-browser/realization-options})]
+            built (reservation/build-browser! path)]
         (require-inputs!)
         (let [report (execute! path built)
               verified (build/verify-generated-artifact! (entrypoint/compile-browser-assembly! (reservation/browser-declaration)) path)]

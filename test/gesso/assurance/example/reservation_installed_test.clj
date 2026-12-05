@@ -699,6 +699,13 @@
                       (send! credential (get-in original [:routes op :path])
                              (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))]
           (try
+            (when *browser-artifact*
+              (let [response (send! reader "/reservation-assets/runtime.js" nil)]
+                (is (= 200 (.statusCode response)))
+                (is (= "text/javascript; charset=utf-8"
+                       (.orElse (.firstValue (.headers response) "content-type") "")))
+                (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") "")))
+                (is (= (slurp artifact :encoding "UTF-8") (.body response)))))
             (if *owned-reopen?*
               (do
                 (is (= 1 @seeds))

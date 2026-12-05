@@ -10,6 +10,7 @@
             [gesso.live.optimistic.choreo :as choreo]
             [gesso.live.optimistic.execution-preflight :as execution]
             [gesso.live.application-authoring :as authoring]
+            [gesso.live.browser.build :as build]
             [gesso.live.acquisition-preflight :as acquisition]
             [gesso.live.model :as model]
             [gesso.live.outbox.publication-manifest :as manifest]))
@@ -96,6 +97,13 @@
      :plans (into {} (map (fn [op] [op (get-in (derive-command! op) [:plans role])])) ids)
      :required-plan-keys ids :browser-role role
      :optimistic? true :optimistic-htmx? true}))
+
+(defn build-browser!
+  "Compile the original Reservation browser declaration and realization through
+   the supported artifact build path. Requires the pinned compiler lane."
+  [path]
+  (build/build-application-artifact! (browser-declaration) path
+    {:realization-options-var 'gesso.assurance.example.reservation-browser/realization-options}))
 
 (defn compare-prepared!
   "Compare a current execution product to original requirements. Even a
