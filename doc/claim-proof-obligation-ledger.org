@@ -25972,3 +25972,31 @@ and 39 general CLM-R2 conditions remain open. Next establish durable
 supervisor-owned launch/exit observations binding a worker process and
 clone identity across the execution interval; qualify actual native
 isolation separately. Do not treat this retrospective join as closure.
+
+* v3398 — correlate supervised worker wrapper lifetimes
+
+Consume the exact Shard v3397 observation format introduced in Ygg
+0f1485311f0d69924443fc4d5793db26152c54f6. Join each launch and exit pair
+with the indexed worker log, inventory, clone descriptor, runtime, job
+receipt interval and run-directory name. Require every clone including
+idle wrappers, exact observation inventory, unique launch and worker
+identities, zero wrapper exits, nonoverlapping clone phases and no
+contradictory overlapping PID lifetimes. Sequential PID reuse is allowed.
+Reject unreadable, linked, malformed, substituted, extra and changing
+records. Keep the original terminal-record assessment separate and
+carry the new nested diagnostic through the existing candidate/release
+report. Never authenticate historical records by matching their shape.
+
+Java 25.0.2, exact ordinary JVM dependency lane: new worker-observations
+namespace 1 test / 54 assertions, existing retained-worker-records var
+1 test / 25 assertions, both exit 0, zero failures/errors. The complete
+managed-collection namespace did not finish within a 200 s bound;
+no result claimed. Synthetic retained records on actual temporary files;
+no native managed run or independent observer. The complete local
+parent tree matches v3396. The workspace blocker, termination and
+historical custody dispositions remain unchanged. No production issuer
+or full-suite qualification. All 22 O packets, 10 Q packets, eight
+source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. Next bind native process and workspace observations at
+actual launch/retirement; establish confinement and descendant cleanup
+rather than promoting retained wrapper records to custody proof.

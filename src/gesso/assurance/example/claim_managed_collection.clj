@@ -3,7 +3,8 @@
    These checks do not authenticate the supervisor or prove worker isolation."
   (:require [clojure.java.io :as io]
             [clojure.java.shell :as shell]
-            [clojure.string :as str])
+            [clojure.string :as str]
+            [gesso.assurance.example.claim-worker-observations :as supervisor])
   (:import [java.time Instant]
            [java.nio.file Files LinkOption]))
 
@@ -206,16 +207,20 @@
    authority. The caller has already checked source and receipt identity."
   [source manifest receipts dir]
   (let [logs (worker-logs dir)
+        observations (supervisor/snapshot dir)
         records (mapv #(worker-record source %) logs)
         by-id (into {} (map (juxt :id identity)) (:jobs manifest))
         jobs (mapv #(correlate-receipt records by-id %) receipts)
-        stable? (= logs (worker-logs dir))]
-    {:scope :retained-worker-records-only
-     :status (cond (not stable?) :records-changed
-                   (and (seq jobs) (every? :valid? records)
-                        (recorded-phase-order? records)
-                        (every? #(= :record-matched (:observation %)) jobs)) :terminal-records-matched
-                   :else :incomplete)
+        observations-stable? (= observations (supervisor/snapshot dir))
+        stable? (= logs (worker-logs dir))
+        status (cond (not stable?) :records-changed
+                     (and (seq jobs) (every? :valid? records)
+                          (recorded-phase-order? records)
+                          (every? #(= :record-matched (:observation %)) jobs)) :terminal-records-matched
+                     :else :incomplete)]
+    {:scope :retained-worker-records-only :status status
+     :supervisor-observations (supervisor/assess source manifest dir records observations
+                                                status (and stable? observations-stable?))
      :jobs jobs :record-count (count records)
      :historical-worker-custody :not-observed :worker-termination :not-observed
      :qualification :not-performed :authority :none}))
