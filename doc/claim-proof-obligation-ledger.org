@@ -26590,3 +26590,29 @@ continue independent failure work without waiting for it. No proof or
 release qualification credit. All 22 O packets, 10 Q packets, eight
 original source duties, five writer premises and 39 general CLM-R2
 conditions remain open. Next: Claim candidate evidence performance.
+
+* v3434 — isolate Claim candidate timeout and profile subject encoding
+
+Exact published v3433 baseline (3348 tracked entries matched) under
+OpenJDK 25.0.2 and complete :dev:test lane: four tests / 247 assertions,
+zero failures or errors, exit 0. Actual candidate test includes physical
+XTDB and release probes. The historical 900-second Ygg timeout does not
+reproduce in isolation; approximate local duration five minutes.
+A 25-second JFR sample during the early assurance computation contains
+1885 main-thread execution samples, of which 625 include subject
+encoding frames. This is sampled stack presence, not exclusive CPU
+attribution or a whole-suite profile. Investigate repeated derivations
+and canonicalization before introducing an optimization.
+Two local encoder experiments retained Claim and Reservation subject
+and catalog fingerprints but did not deliver repeatable speedup in
+alternating microbenchmarks. Discard both; no encoder, admission,
+deadline, or test changes are published. Do not claim a performance
+repair. Pin loaded Claim candidate evidence execution for the next
+six-worker Ygg run and continue to the Chromium failure independently.
+User's direct host-restart execution after v3433 reported three tests /
+73 assertions with no failure shown; crash 34152 ms, recovery 34592 ms,
+verification 31318 ms against unchanged 100-second child deadlines.
+Isolated external observation supplements local pass; loaded execution
+remains a separate qualification. No new proof or release credit.
+All 22 O packets, 10 Q packets, eight original source duties, five
+writer premises and 39 general CLM-R2 conditions remain open.
