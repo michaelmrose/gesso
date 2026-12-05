@@ -27859,3 +27859,126 @@ without allowing substitution of the original check.
   duties, five writer premises and 39 general CLM-R2 conditions remain open.
   Continue a distinct original Operational blocker; the actual production
   qualification issuer must still refuse unsupported scope.
+
+* v3470 — reconcile original Operational release requirements
+
+** Current release decision: STOPPED
+
+- Reviewed published v3469 3532930cb23b7acb90553501abe40814a6b10dab,
+  indexed tree 52327f30d71376ae733618a6f777b66331a47fc9. The supplied
+  checkout retains its older v3459 HEAD; the staged source exactly matches
+  the published v3469 tree. This is not an eligible clean native checkout.
+  Preserve the original v3068 Profile O scope, v3327 source crosswalk and
+  v3390 stopped decision. The v3331–v3430 roadmap remains governing work,
+  not a deadline or a reason to create a replacement roadmap.
+- Actual native integrity entry, bb script/gesso_test.clj integrity, exits
+  1: repository integrity checking requires fish on PATH. Shard, Ygg,
+  Bubblewrap and ZFS are also absent from PATH. The last actual Chromium
+  loopback preflight (v3464) exits 1 with managed-navigation-block. No
+  eligible stopped managed basket or actual browser result supplied.
+- On v3469, rerun the original production-refuses-before-acquisition,
+  combined-release-refuses-unfinished-native-browser-job and
+  operational-admission-retains-independent-original-duties test vars
+  under Java 25.0.2/dev-test. All three exit 0, 61 assertions, zero
+  failures/errors. The existing production entry refuses a reference-only
+  or unmanaged attempt before acquisition; an incomplete browser job
+  cannot qualify the release. These are synthetic candidate/collection
+  controls, not a new qualified native run. The production independent
+  qualifier still returns nil; that refusal is necessary, not a defect
+  to remove merely to obtain an activation.
+
+** Original requirement reconciliation, v3460–v3469
+
+These rows retain the previous open dispositions. The observations belong
+to the identified historical runs/owners, not to one assembled v3470 run.
+Do not sum overlapping tests or claim transfer into a certified C family.
+
+- Packets 21–24, 26–29, 34; rendered-surfaces, claim-deployment: v3460
+  selected Claim HTTP/XTDB and simulated browser controls now observe
+  actual selected projection and correlated adoption. v3461 preserves
+  settlement debt across three simulated Core lifetimes. v3462 binds
+  the initial document floor; v3463 binds exact configured request
+  minima. v3460/61 selected runs exit 0 (116/1801 and 126/1909
+  tests/assertions); v3462/63 Node/JVM lanes exit 0, physical final
+  counters and advanced artifacts observed but exit markers missing.
+  v3464 observer namespace 14/307 exits 0, including synthetic five-step
+  trace controls; the physical trace itself remains unobserved. Decisive
+  remaining condition: actual authorized helper/reader acquisition,
+  recovery, refusal and adopted DOM progression on a permitted Chromium
+  host, with the current artifact and original managed run.
+- Packets 01, 03, 05, 11, 19, 30; supported-public-constructors,
+  role-knowledge, rendered-surfaces: v3465 exposes a selected Reservation
+  default serializer mismatch (14 baseline failures), repairs the existing
+  preparation/installed reader consumer (8/266 pass). v3466/67 connect
+  the Reservation initial document to compiled reader authorization and
+  managed content admission. Ordinary owner HTTP/XTDB observes refusal on
+  mid-render revocation or executable content, then valid acquisition.
+  Selected tests and direct exercises pass 387 and 504 assertions,
+  respectively, with recorded fixture browser bytes. Remaining: independent
+  complete supported public constructor, rule-use-site, required-role and
+  page/static/recovery/control inventory, with each omitted original path
+  refused by its actual consumer. Neither the 56 selected entries nor the
+  new page locators complete that inventory.
+- Packets 08–10, 12, 14, 15, 17, 31; claim-deployment, claim-writers,
+  reservation-deployment, reservation-writers, reservation-initializer:
+  v3465 real owner pre-traffic refusal; v3466/67 ordinary installed
+  Reservation selected reader/projection checks. No new writer isolation
+  or initializer closure, other owned/reopen/custody variants not repeated.
+  Remaining: actual trusted principal/policy/root and provider custody,
+  complete protected writer and maintenance census, supported recovery
+  over owned generations and independent acceptance of five premises.
+- Packets 35–39, 60; enforcing release path: v3468/69 selected private Claim
+  owners refuse missing read witness or changed assessment before command
+  and successfully complete the unchanged fixture candidate over actual
+  HTTP/XTDB (2/42 and 3/52 tests/assertions, exit 0). They use the test-only
+  qualification scope, not production qualification. Remaining: current
+  native evidence and independently justified original duties, actual
+  production admission, private install, activation/worker fence and
+  independent completion on the same eligible subject, plus qualified
+  compatibility, rollback, operating envelope and downstream procedure.
+- Packets 59, 61, 62; native execution/build: no current eligible
+  managed execution or stopped native basket in this interval. Fresh
+  artifacts and exact HTTP observations retain their own scope. Actual
+  v3470 integrity refusal is a missing host prerequisite, not a native
+  application failure. Owner: native integrity, Shard and current collector.
+- P-family transfer: selected Claim recovery/settlement observations are
+  scoped P08 evidence; selected Claim and Reservation read authorization
+  and rendered-surface observations are scoped P09/P12 evidence. Shared
+  source/response consumers are potential P13 reuse, not a demonstrated
+  cross-family transfer. No C01 entry, genuine HumanHelp Claim, certified
+  family or new general CLM-R2 closure is claimed.
+
+** Correction at the existing release consumer inventory
+
+- The original release floor omitted the new source-owned Reservation
+  page-response and shared managed-html/admit-content! locators from
+  rendered-surfaces, and the page-response locator from reservation-
+  deployment. Add these actual reviewed consumers to the existing open
+  duties. Assert they resolve, are retained in the assessment and leave
+  qualification open. Do not change the independent packet, source-duty,
+  writer-premise or job denominator. No new runtime mechanism or report.
+- Re-run the same three test vars against the updated inventory under
+  Java 25.0.2/dev-test: 3 tests, 69 assertions, zero failures/errors,
+  exit 0. The eight additional assertions establish the reviewed locator
+  and assessment correspondence only. Native integrity remains refused;
+  no physical or production qualification was performed in this revision.
+
+** Next decisive requirement
+
+- First unblock the eligible native host for packets 59, 61, 62, using
+  the existing integrity, quick/full and applicable opt-in gates and
+  original 18-job managed selection. Collect the actual current stopped
+  basket and its artifact/owner/worker identities. Run the original
+  physical Chromium matrix with the five-exchange progression observer
+  introduced at v3464. Do not substitute direct JVM or simulated DOM tests.
+- While those prerequisites are unavailable, work on an independently
+  actionable original source duty, starting with the supported public
+  constructor and use-site inventory (01, 03, 05, 11, 19, 30) at its actual
+  enforcing consumers. Compare declared supported paths against an
+  independently enumerated floor and demonstrate a genuine omission
+  before changing implementation. No further speculative browser
+  hardening or additional qualification representation is warranted.
+- Unchanged accounting: 22 O packets, ten Q packets, eight original source
+  duties, five writer premises, 39 general CLM-R2 conditions remain open.
+  The 45 required evidence slots retain their original denominator; none
+  is promoted to qualified by this reconciliation. No C01 transfer.

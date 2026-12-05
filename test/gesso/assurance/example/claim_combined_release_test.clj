@@ -221,6 +221,20 @@
         (is (= :original-deployment-owned-principal-policy-and-initializer
                (get-in floor [:source-duties :claim-deployment :missing])))
         (is (= floor (:requirements result)))
+        ;; The current selected consumers include the source-owned initial
+        ;; Reservation page and its shared managed content boundary. They
+        ;; remain locators on open original duties, not qualification evidence.
+        (doseq [[id expected] [[:rendered-surfaces
+                                #{'gesso.assurance.example.reservation-view/page-response
+                                  'gesso.live.outbox.managed-html/admit-content!}]
+                               [:reservation-deployment
+                                #{'gesso.assurance.example.reservation-view/page-response}]]]
+          (let [locators (set (get-in floor [:source-duty-consumers id]))
+                disposition (get-in result [:source-duty-dispositions id])]
+            (is (every? locators expected))
+            (is (every? #(var? (requiring-resolve %)) expected))
+            (is (= locators (set (:selected-consumers disposition))))
+            (is (= :open (:qualification disposition)))))
         (is (= (:binding r) (:binding result)))
         (is (= :blocked (:selected-candidate-status result)))
         (is (= #{packet duty} (:missing result)

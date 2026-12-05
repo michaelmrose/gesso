@@ -27,6 +27,8 @@
    :rendered-surfaces
    ['gesso.assurance.example.claim-boot/require-page-surface!
     'gesso.assurance.example.claim-boot/require-fragment-surface!
+    'gesso.assurance.example.reservation-view/page-response
+    'gesso.live.outbox.managed-html/admit-content!
     'gesso.live.application-preflight/checked-rendered-response!]
    :claim-deployment
    ['gesso.assurance.example.claim-boot/start-owned!
@@ -39,6 +41,7 @@
    :reservation-deployment
    ['gesso.assurance.example.reservation-assembly/require-deployment-callbacks!
     'gesso.assurance.example.reservation-assembly/require-reader-requirements!
+    'gesso.assurance.example.reservation-view/page-response
     'gesso.assurance.operational-installation-inventory/require-reservation-deployment!]
    :reservation-writers
    ['gesso.assurance.example.physical-single-node-proving/execute-slot!
