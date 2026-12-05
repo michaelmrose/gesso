@@ -70,6 +70,21 @@
                       {:error/type ::effect-binding-mismatch :report report})))
     report))
 
+(defn require-claim-provider-config!
+  "Compare the selected raw XTDB configuration with the original deployment
+   input. This is configuration correspondence, not physical store identity,
+   effective provider configuration, or a proof of retained-root custody."
+  [expected actual phase]
+  (let [matched? (and (map? expected) (map? actual) (= expected actual))
+        report {:scope :selected-claim-provider-config :phase phase
+                :status (if matched? :matched :incomplete-or-mismatched)
+                :physical-provider-correspondence :not-established
+                :authority :none :certificate :not-issued}]
+    (when-not matched?
+      (throw (ex-info "Selected Claim provider configuration differs from its declaration."
+                      {:error/type ::provider-config-mismatch :report report})))
+    report))
+
 (defn require-claim-startup-config!
   "Require the original callback bindings before any host acquisition.
    This check has no owner, and grants no release or installation authority."

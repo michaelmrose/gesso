@@ -627,7 +627,10 @@
                                 (require! (= [{:xt/id source-id :profile-version 1 :descriptor publication-descriptor}]
                                              (frontier/q-from! node ["SELECT _id, profile_version, descriptor FROM gesso_publication_manifests WHERE _id = ?" source-id]))
                                           :publication-installation-mismatch)
-                                (let [initial-root (require-initialization-root! node token admission source-id
+                                (let [provider-config (installation/require-claim-provider-config!
+                                                       xtdb-config (get-in system [host/config-key :xtdb-config])
+                                                       :installed-config)
+                                      initial-root (require-initialization-root! node token admission source-id
                                                                                 initializer checked publication-descriptor)
                                       inventory (installation/require-claim! system assembly delegate admission)
                                       effects (installation/require-effect-bindings! system assembly delegate effect-bindings)
@@ -643,7 +646,8 @@
                                    :artifact (get assets "/claim-assets/runtime.js")
                                    :static-assets assets :asset-observation :pre-traffic-static-delegate
                                    :initialization-root initial-root :operational-inventory inventory
-                                   :effect-bindings (assoc effects :config-callbacks callbacks)
+                                   :effect-bindings (assoc effects :config-callbacks callbacks
+                                                          :provider-config provider-config)
                                    :command-authority (when (contains? options :authority-policy)
                                                         (let [binding (host/read-command-authority-binding! system)]
                                                           (require! (= (:authority-policy options) (:policy binding))
@@ -679,6 +683,8 @@
         config (assoc deployment-config :pre-traffic-check! check-installation!)
         check-startup! (fn [actual-config]
                          (installation/require-claim-startup-config! config actual-config)
+                         (installation/require-claim-provider-config!
+                          xtdb-config (:xtdb-config actual-config) :pre-acquisition)
                          true)
         system (if private?
                  (host/install-private! assembly delegate config check-startup!)

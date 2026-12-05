@@ -26907,3 +26907,36 @@ without allowing substitution of the original check.
 - Continue the original configuration source-duty sequence: inspect the
   remaining selected startup inputs and enforcing boundaries rather than
   infer completeness from the explicit function-valued callback inventory.
+
+* v3443 — bind selected Claim provider configuration
+
+- The selected callback inventory does not compare non-function-valued
+  provider options. A deliberately substituted empty (volatile) XTDB
+  configuration passed selected ordinary startup and private installation
+  on v3442: each acquired one node and returned an owner despite the
+  original persistent-store declaration. Baseline regression: one test,
+  11 assertions, ten failures, zero errors, exit 1.
+- Compare the original raw provider map before acquisition, separately from
+  callback identity, and compare it again against the retained installed
+  configuration on the exact observed owner. Report the installed match
+  without exposing configuration contents or granting authority. Missing
+  maps and changed storage paths fail; equal maps, including explicitly
+  selected volatile storage, remain supported. The generic host is unchanged.
+- Corrected installation inventory and private installation namespaces:
+  ten tests, 421 assertions, zero failures or errors, exit 0. Both physical
+  substitution controls now record zero node acquisitions and no returned
+  owner. Actual ordinary startup observes the installed provider match.
+- Adjacent local-store custody and exact admitted installation with retained
+  state: two tests, 191 assertions, zero failures or errors, exit 0. All runs
+  used the supplied dev-test lane and OpenJDK 25.0.2. The browser artifact
+  was the recorded fixture, not newly browser-qualified. The custody test
+  retains its controlled network-observation fixture.
+- Configuration equality is not resolved-provider correspondence, physical
+  store identity, proof of retained-root custody, or exclusion of opaque
+  mutable inputs and arbitrary trusted-code replacement. No new native,
+  browser, full loaded Ygg run, release authority, or source-duty discharge.
+  The 22 O packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open.
+- Continue reviewing the remaining non-callback startup selectors at their
+  enforcing boundaries, notably the original source identifier before
+  manifest establishment and initialization can write under another source.

@@ -1849,6 +1849,10 @@
         (is (= :not-issued (:certificate root))))
       (is (= :matched-installed-delegate-and-listener (:handler install)))
       (is (= :matched (get-in install [:effect-bindings :status])))
+      (is (= {:scope :selected-claim-provider-config :phase :installed-config
+              :status :matched :physical-provider-correspondence :not-established
+              :authority :none :certificate :not-issued}
+             (get-in install [:effect-bindings :provider-config])))
       (is (= :selected-mapped-policy (get-in install [:effect-bindings :initializer-scope])))
       (is (= {:executor :matched :principal :matched :reader :matched :dispatch :matched :initializer :matched}
              (get-in install [:effect-bindings :bindings])))

@@ -229,3 +229,52 @@
            (is (zero? @acquired))
            (is (zero? @calls)))))}
     fixture/check-source-owned-claim-startup-with-recorded-artifact!))
+
+(deftest selected-claim-refuses-substituted-provider-config-before-acquisition
+  (with-redefs-fn
+    {#'fixture/check-source-owned-boot!
+     (fn [options & _]
+       (is (seq (:xtdb-config options)))
+       (doseq [[entry host-var] [[boot/start! #'host/start!]
+                                [boot/install-private! #'host/install-private!]]]
+         (let [start @host-var
+               start-node xtn/start-node
+               acquired (atom 0)
+               returned? (atom false)
+               error (with-redefs-fn
+                       {host-var (fn [assembly delegate config & startup-checks]
+                                   ;; A valid volatile provider, not a malformed config.
+                                   (apply start assembly delegate (assoc config :xtdb-config {}) startup-checks))
+                        #'xtn/start-node (fn [& args]
+                                           (swap! acquired inc)
+                                           (apply start-node args))}
+                       (fn []
+                         (try
+                           (let [running (entry options)]
+                             (reset! returned? true)
+                             (boot/stop! running)
+                             nil)
+                           (catch clojure.lang.ExceptionInfo e (ex-data e)))))]
+           (is (= ::inventory/provider-config-mismatch (:error/type error)))
+           (is (= :pre-acquisition (get-in error [:report :phase])))
+           (is (= :incomplete-or-mismatched (get-in error [:report :status])))
+           (is (zero? @acquired))
+           (is (false? @returned?)))))}
+    fixture/check-source-owned-claim-startup-with-recorded-artifact!))
+
+(deftest selected-provider-config-comparison-requires-matching-maps
+  (let [original {:log [:local {:path "/declared/log"}]
+                  :storage [:local {:path "/declared/storage"}]}
+        check #(inventory/require-claim-provider-config! %1 %2 :pre-acquisition)]
+    (is (= :matched (:status (check original (into {} original)))))
+    (is (= :matched (:status (check {} {}))))
+    (doseq [[expected actual] [[original nil] [nil nil] [original {}]
+                               [original (assoc-in original [:storage 1 :path] "/other/storage")]]]
+      (let [error (try (check expected actual) nil
+                       (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+        (is (= ::inventory/provider-config-mismatch (:error/type error)))
+        (is (= {:scope :selected-claim-provider-config :phase :pre-acquisition
+                :status :incomplete-or-mismatched
+                :physical-provider-correspondence :not-established
+                :authority :none :certificate :not-issued}
+               (:report error)))))))
