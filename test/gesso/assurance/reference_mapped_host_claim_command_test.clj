@@ -1,6 +1,7 @@
 (ns gesso.assurance.reference-mapped-host-claim-command-test
   (:require [clojure.test :refer [deftest]]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
+            [gesso.assurance.claim-rollback-fixture :as rollback]
             [gesso.assurance.example.claim-command-control-fixture :as controls]))
 
 (deftest source-owned-claim-held-http-submission
@@ -47,3 +48,9 @@
   (binding [recovery/*source-owned-claim-response-loss* true
             recovery/*source-owned-claim-revoked-recovery* true]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest source-owned-claim-fences-retained-worker-effect-after-rollback
+  (binding [recovery/*source-owned-claim-response-loss* true
+            recovery/*source-owned-claim-rollback* true]
+    (rollback/with-late-effect!
+     recovery/check-source-owned-claim-startup-with-recorded-artifact!)))

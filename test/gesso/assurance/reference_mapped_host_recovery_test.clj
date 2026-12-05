@@ -2387,7 +2387,7 @@
       (finally (boot/stop! running)))
     (is (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))
     (let [snapshot (lifecycle/status worker)]
-      (is (= :stopped (:status snapshot)))
+      (is (= (if rollback/*late-effect* :failed :stopped) (:status snapshot)))
       (Thread/sleep 50)
       (is (= snapshot (lifecycle/status worker))))))
 
@@ -2642,7 +2642,8 @@
                                     ((get-in host-config [:assembled-operations :authorize-request?]) %))
           :mapped-source mapped-source :admission admit :initializer seed :xtdb-config config
           :source-id source-id :worker-options (cond-> (:worker-options host-config)
-                                               (or *source-owned-claim-advisory* replay-observer? concurrent-gate) (assoc :poll-ms 5000))
+                                               (or *source-owned-claim-advisory* replay-observer? concurrent-gate) (assoc :poll-ms 5000)
+                                               rollback/*late-effect* (assoc :poll-ms 5000 :lease-millis 5000))
           :observe! (get-in host-config [:mapped-writer-policy :observe!])} winner before boot-invocations pending-gate submission-mode response-gate projection-observations)
         (fixture/with-surfaced-application
         {:operations assembled-operations :route-capabilities (fixture/route-capabilities assembled-operations)

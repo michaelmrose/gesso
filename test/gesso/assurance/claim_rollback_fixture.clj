@@ -1,7 +1,7 @@
 (ns gesso.assurance.claim-rollback-fixture
   "Retained-store rollback to the previously accepted Claim artifact."
   (:require [clojure.java.io :as io]
-            [clojure.test :refer [is]]
+            [clojure.test :as t :refer [is]]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.choreo.identity :as identity]
@@ -11,6 +11,7 @@
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.core :as live]
             [gesso.live.optimistic.protocol :as protocol]
+            [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.history-coverage :as audit]
@@ -20,7 +21,7 @@
   (:import [java.net URI]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
            [java.nio.file Files]
-           [java.time Duration]
+           [java.time Duration Instant]
            [java.util Arrays]))
 
 (defn- snapshot [node tables]
@@ -66,6 +67,81 @@
   (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") ""))))
 
 (def ^:dynamic *failed-candidate-artifact* nil)
+(def ^:dynamic *late-effect* nil)
+
+(defn with-late-effect!
+  "Interrupt the original worker after real source acceptance and exact
+   acknowledgment construction, before its provider submission. On the
+   restored worker's reclaimed lease replay the retained effect at the
+   actual retired/current writer boundaries, then allow the original CAS."
+  [f]
+  (let [captured (promise) checked (promise)
+        seam #'acknowledgment/execute-maintenance!
+        original @seam
+        counters t/*report-counters*
+        testing-vars t/*testing-vars*]
+    (binding [*late-effect* {:captured captured :checked checked}]
+      (with-redefs-fn
+        {seam (fn [node maintenance ops submission]
+                (cond
+                  (= "assembled-recovery" (:worker-id submission))
+                  (do
+                    (when-not (deliver captured {:node node :adapter (xtdb/adapter-connectable! node)
+                                                :ops ops :submission submission})
+                      (throw (ex-info "Unexpected second predecessor acknowledgment" {})))
+                    (throw (ex-info "Interrupt after source acceptance, before acknowledgment" {})))
+
+                  (and (= "rollback-restored" (:worker-id submission))
+                       (= (:intent-id submission) (get-in @captured [:submission :intent-id])))
+                  (binding [t/*report-counters* counters t/*testing-vars* testing-vars]
+                    (let [{old-node :node old-adapter :adapter old-ops :ops old :submission} @captured
+                          before (outbox node)
+                          history (coverage/observe-local-processed-retained-replay-inputs! node)
+                          leased (first (filter #(= (:intent-id old) (:xt/id %)) before))]
+                      (is (not (identical? node old-node)))
+                      (is (= :dispatch-acknowledgment maintenance))
+                      (is (= :observed (:status history)))
+                      (is (= :leased (:gesso.live.outbox/status leased)))
+                      (is (= (:lease-id submission) (:gesso.live.outbox/lease-id leased)))
+                      (is (= (:worker-id submission) (:gesso.live.outbox/lease-owner leased)))
+                      (is (not= (:lease-id old) (:lease-id submission)))
+                      (is (not= (get-in old [:receipt :receipt-id]) (get-in submission [:receipt :receipt-id])))
+                      (doseq [submit [xtdb/execute-tx! xtdb/submit-tx!]]
+                        (is (= :owned-submission-retired
+                               (:reason (fixture/error-data #(submit old-node old-ops)))))
+                        (is (= :invalid-adapter-connectable
+                               (:reason (fixture/error-data #(submit old-adapter old-ops))))))
+                      (is (= :stale-lease
+                             (:reason (fixture/error-data #(acknowledgment/acknowledge-dispatch! node old)))))
+                      ;; Even a newly issued adapter cannot launder the retired
+                      ;; operation footprint into the current managed lineage.
+                      (is (= :submission-policy-refused
+                             (:reason (fixture/error-data #(xtdb/execute-tx! (xtdb/adapter-connectable! node) old-ops)))))
+                      (is (= before (outbox node)))
+                      (is (= history (coverage/observe-local-processed-retained-replay-inputs! node)))
+                      (let [result (original node maintenance ops submission)]
+                        (deliver checked {:old old :successor submission :result result})
+                        result)))
+
+                  :else (original node maintenance ops submission)))}
+        f))))
+
+(defn- await-late-effect! [worker]
+  (when *late-effect*
+    (let [capture (deref (:captured *late-effect*) 20000 nil)
+          deadline (+ (System/nanoTime) 10000000000)]
+      (when-not capture (throw (ex-info "Predecessor acknowledgment not reached" {})))
+      (loop []
+        (let [state (lifecycle/status worker)]
+          (if (= :failed (:status state))
+            (do (is (= :gesso.live.outbox/cycle-interrupted (get-in state [:failure :error/type])))
+                (is (= :reported (get-in state [:failure :source-acceptance])))
+                (is (= :gesso.live.outbox/post-dispatch-ack-unknown (get-in state [:failure :original-error/type])))
+                (is (= (:intent-id (:submission capture)) (get-in state [:failure :in-flight :intent-id])))
+                capture)
+            (if (< (System/nanoTime) deadline)
+              (do (Thread/sleep 10) (recur))
+              (throw (ex-info "Predecessor worker did not fail" state)))))))))
 
 (defn- intent-content [row]
   (into {} (remove (comp nil? val))
@@ -73,7 +149,7 @@
                 :gesso.live.outbox/lease-owner :gesso.live.outbox/lease-until
                 :gesso.live.outbox/dispatch-receipt-id :gesso.live.outbox/dispatch-adapter)))
 
-(defn- check-retired! [system adapter]
+(defn- check-retired! [system adapter & [expected-status]]
   (let [node (:xtdb/connectable system)
         worker (get system managed/handle-key)
         ;; Use the issued capability, not the raw provider handle.
@@ -81,7 +157,7 @@
     (is (= 503 (:status ((:biff.ring/handler system)
                          {:request-method :post :uri "/operations/request/claim"}))))
     (let [retired (lifecycle/status worker)]
-      (is (= :stopped (:status retired)))
+      (is (= (or expected-status :stopped) (:status retired)))
       (doseq [restart! [lifecycle/restart-recorded! lifecycle/restart-after-acquisition!
                         lifecycle/restart-with-redelivery!]]
         (is (= :retired-lifecycle
@@ -150,6 +226,7 @@
         old-token (xtdb/current-submission-policy-token node)
         old-adapter (xtdb/adapter-connectable! node)
         old-worker (get old managed/handle-key)
+        late (await-late-effect! old-worker)
         listener (get old host/listener-key)
         original-base (:base-url listener)
         options (assoc options :http-port (:port listener))
@@ -178,14 +255,22 @@
     (is (= (dissoc original-command :execution-id) (dissoc recovery-command :execution-id)))
     (is (seq (:schema before)))
     (is (seq ids))
-    (is (every? #(= :pending (:gesso.live.outbox/status %)) pending))
+    (if late
+      (let [leased (first (filter #(= :leased (:gesso.live.outbox/status %)) pending))
+            submission (:submission late)]
+        (is (= {:leased 1 :pending (dec (count ids))}
+               (frequencies (map :gesso.live.outbox/status pending))))
+        (is (= (:intent-id submission) (:xt/id leased)))
+        (is (= (:lease-id submission) (:gesso.live.outbox/lease-id leased)))
+        (is (nil? (:gesso.live.outbox/dispatch-receipt-id leased))))
+      (is (every? #(= :pending (:gesso.live.outbox/status %)) pending)))
     (is (= :observed (:status original-cut)))
-    (is (= 1 (:cycles (lifecycle/status old-worker))))
+    (is (if late (pos? (:cycles (lifecycle/status old-worker))) (= 1 (:cycles (lifecycle/status old-worker)))))
     (is (= (set (map name tables)) (set (map :table-name (:schema before)))))
     (boot/stop! running)
-    (check-retired! old old-adapter)
+    (check-retired! old old-adapter (when late :failed))
     (is (nil? (xtdb/current-submission-policy-token node)))
-    (is (= :stopped (:status (lifecycle/status (get old managed/handle-key)))))
+    (is (= (if late :failed :stopped) (:status (lifecycle/status old-worker))))
     (fixture/with-temp-dir
      (fn [dir]
        (let [bad (fixture/child-path dir "failed-candidate.js")
@@ -228,6 +313,17 @@
           (fail-installed-candidate! start candidate-options before tables pending original-cut calls invocations)
           checks (atom 0)
           retained (atom nil)
+          ;; Let the predecessor's physically recorded lease expire before the
+          ;; successor opens. Its acquisition still needs XTDB's time guard.
+          _ (when late
+              (let [leased (first (filter #(= :leased (:gesso.live.outbox/status %)) pending))
+                    deadline (.toInstant (:gesso.live.outbox/lease-until leased))
+                    limit (+ (System/nanoTime) 20000000000)]
+                (loop []
+                  (when (.isBefore (Instant/now) deadline)
+                    (when (>= (System/nanoTime) limit)
+                      (throw (ex-info "Predecessor lease did not expire" {:deadline deadline})))
+                    (Thread/sleep 20) (recur)))))
           restored (with-redefs [host/start!
                                  (fn [assembly delegate config]
                                    (let [qualify! (:pre-traffic-check! config)]
@@ -253,7 +349,8 @@
                                                          (reset! retained history))
                                                        (swap! checks inc)
                                                        true))))))]
-                     (boot/start! (assoc-in options [:worker-options :worker-id] "rollback-restored")))
+                     (boot/start! (cond-> (assoc-in options [:worker-options :worker-id] "rollback-restored")
+                                    late (assoc-in [:worker-options :lease-millis] 60000))))
           new-node (get-in restored [:system :xtdb/connectable])
           base (get-in restored [:system host/listener-key :base-url])]
       (try
@@ -286,9 +383,26 @@
           (is (every? #(and (= :verified-infrastructure-transition (:classification %))
                             (= :matched (:worker-envelope %)) (true? (:committed? %))) maintenance))
           (is (= ids (set (map :intent-id maintenance))))
-          (is (= (vec (mapcat (constantly [:lease-acquisition :dispatch-acknowledgment]) ids))
-                 (mapv :maintenance maintenance)))
-          (is (every? #(apply = (map :intent-id %)) (partition 2 maintenance)))
+          (is (= (frequencies (concat (repeat (- (count ids) (if late 1 0)) :lease-acquisition)
+                                      (when late [:expired-lease-reclamation])
+                                      (repeat (count ids) :dispatch-acknowledgment)))
+                 (frequencies (map :maintenance maintenance))))
+          (when late
+            (let [{:keys [old successor result]} (deref (:checked *late-effect*) 1000 nil)
+                  row (first (filter #(= (:intent-id old) (:xt/id %)) terminal))]
+              (is (= (:submission late) old))
+              (is (= (:lease-id successor) (:gesso.live.outbox/lease-id row)))
+              (is (= (get-in successor [:receipt :receipt-id]) (:gesso.live.outbox/dispatch-receipt-id row)))
+              (is (= (:intent-id old) (:intent-id successor)))
+              (is (some? (:tx-result result)))
+              (is (not (contains? (set (map :gesso.live.outbox/dispatch-receipt-id terminal))
+                                  (get-in old [:receipt :receipt-id]))))))
+          (is (every? (fn [[a b]]
+                        (and (= (:intent-id a) (:intent-id b))
+                             (= (if (= (:intent-id a) (get-in late [:submission :intent-id]))
+                                  :expired-lease-reclamation :lease-acquisition) (:maintenance a))
+                             (= :dispatch-acknowledgment (:maintenance b))))
+                      (partition 2 maintenance)))
           (is (= (count ids) (:total-dispatch-accepted done)))
           (is (= ids (set (map :xt/id terminal))))
           (is (every? #(= :dispatch-accepted (:gesso.live.outbox/status %)) terminal))
@@ -300,7 +414,7 @@
                             (uuid? (:gesso.live.outbox/dispatch-receipt-id %))) terminal))
           ;; Exercise both retired writer paths after the restored generation
           ;; has actually processed the retained work, not only before restart.
-          (check-retired! old old-adapter)
+          (check-retired! old old-adapter (when late :failed))
           (check-retired! candidate candidate-adapter)
           (is (= after (coverage/observe-local-processed-retained-replay-inputs! new-node))))
         (is (zero? (:cycles (lifecycle/status (get candidate managed/handle-key)))))

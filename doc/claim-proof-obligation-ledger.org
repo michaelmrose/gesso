@@ -26252,3 +26252,36 @@ Native qualification and full managed acceptance remain outstanding. All
 22 O packets, 10 Q packets, eight original source duties, five writer
 premises and 39 general CLM-R2 conditions remain open. No production release
 authority. Next consider the late retained effect after rollback (v3423).
+
+* v3423 — fence a retained worker effect across rollback
+
+Extend the selected physical Claim rollback with an actual managed worker
+interrupted after synchronous Live source acceptance and construction of
+its exact acknowledgment transaction, before maintenance submission.
+Retain the original provider, issued adapter, lease, receipt and operation
+vector. Observe the failed cycle and its physically leased intent without
+a terminal receipt; retire the original host and refuse the intervening
+candidate. Wait for the original lease deadline with a bounded wait and
+require the restored worker's actual provider-time guarded reclamation.
+Before the restored worker acknowledges the reclaimed intent, exercise
+both execute and submit through the original provider and adapter, the
+original acknowledgment against the new lease, and the retained operation
+vector through a newly issued adapter. All are refused at the applicable
+retirement, lease or submission-policy boundary. Require identical outbox
+and processed replay cut across these probes. Then execute the original
+successor acknowledgment, require its receipt and lease in the terminal
+row, and exclude the predecessor receipt. Check every maintenance pair,
+retained journal and protected temporal row. Preserve the ordinary rollback
+case and its five command replay attempts. No production code change.
+
+Java 25 ordinary JVM lane: final combined run 2 tests / 907 assertions,
+zero failures/errors, exit 0. Worker-thread assertions explicitly share
+the invoking test counters. Actual HTTP, persistent XTDB, scheduled worker
+and synchronous source path, with a deliberate pre-submission interruption
+and opaque recorded artifact. This is not an arbitrary crash or raw XTDB
+writer exclusion proof; repeated advisory invalidations remain permitted.
+No compiled-browser, native managed or full-suite qualification this turn.
+All 22 O packets, 10 Q packets, eight original source duties, five writer
+premises and 39 general CLM-R2 conditions remain open. No production
+release authority. Next inspect the supported operating-bound obligation
+(v3424), exercising real resource pressure and cleanup.
