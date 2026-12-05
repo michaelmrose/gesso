@@ -2,6 +2,7 @@
   (:require [gesso.assurance.example.claim-settlement :as selected]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.choreo.identity :as identity]
+            [gesso.live.progression :as progression]
             #?(:clj [clojure.test :refer [deftest is]]
                :cljs [cljs.test :refer-macros [deftest is]])))
 
@@ -17,6 +18,7 @@
                                          :authoritative (protocol/authoritative {:basis basis :presence :present
                                                                                  :projection {:status :claimed :helper "helper-1"}})})]
     (is (selected/accepts? command settlement))
+    (is (= (progression/requirement basis) (selected/refresh-requirement command settlement)))
     (is (selected/accepts? command (protocol/wire->settlement (protocol/settlement->wire settlement))))
     (doseq [resolution [:confirmed :reconciled :already-incorporated]]
       (is (selected/accepts? command (assoc settlement :resolution resolution))))
@@ -35,7 +37,8 @@
                  (assoc-in settlement [:authoritative :basis :tx-id] "01")
                  (assoc-in settlement [:authoritative :basis :database] "foreign")
                  (assoc-in settlement [:authoritative :basis :snapshot-token] "")]]
-      (is (not (selected/accepts? command bad))))
+      (is (not (selected/accepts? command bad)))
+      (is (nil? (selected/refresh-requirement command bad))))
     (is (not (selected/accepts? (assoc command :arguments {:request-id "r2"}) settlement)))
     (is (selected/projection? {:status :open}))
     (is (selected/projection? {:status :open :helper nil}))))

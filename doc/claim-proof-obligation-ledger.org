@@ -27476,3 +27476,45 @@ without allowing substitution of the original check.
   Continue original source correspondence at the authoritative refresh and
   browser progression/adoption boundary; retain the blocked physical
   browser qualification as an explicit obligation.
+
+* v3459 — preserve settlement minimum-read progression through refresh
+
+- The selected Claim settlement and explicit recovery now derive an exact
+  singleton refresh requirement from the correlated authoritative basis.
+  Submit that requirement through the existing Live runtime before removing
+  the exact unresolved checkpoint; a missing runtime or a thrown refresh
+  handoff cannot remove it. The correlated settlement callback owns this
+  notification for accepted and rejected outcomes, including successful
+  rollback, rather than issuing a second headerless optimistic wakeup.
+  Unknown-outcome repair retains its advisory path. The selected automatic
+  or explicit acquisition policy still governs request authorization.
+- Factor the exact-one-value EDN reader into a portable wire helper shared
+  by command/settlement, managed SSE and HTTP progression decoding. Retain
+  layer-specific errors. A matching progression header entry with nil or
+  any non-string/blank value is invalid, even beside a valid duplicate;
+  absence alone carries no minimum. Do not infer ordering of opaque bases.
+- Node controls exercise both selected completion helpers, accepted and
+  rejected dispositions, wrong execution, missing runtime and failed refresh
+  handoff while the original checkpoint is retained. Observe the exact
+  requirement before successful removal. Existing actual core lifecycle
+  tests exercise header encoding, coalescing, stale-swap and retained debt;
+  new SSE controls refuse trailing decoded values before a refresh.
+- The installed Claim HTTP/XTDB regression derives the progression header
+  from its actual replay settlement, rejects a trailing form and unknown
+  session before projection, and observes a selected read whose admitted
+  requirement contains that basis and whose actual basis equals or advances
+  it. The JVM client constructs this request; it is not a Chromium trace.
+- OpenJDK 25.0.2 dev-test: 41 JVM tests/595 assertions; compiled CLJS Node
+  bridge, core and portable tests 138 tests/1831 assertions; installed
+  principal and original requirements 9 tests/355 assertions. All three
+  exit 0 (188 tests, 2781 assertions, zero failures/errors). Fresh selected
+  advanced artifact build exits 0. Node reused its compiler output cache;
+  changed namespaces and the new runner were compiled. No new Chromium
+  execution: the v3458 administrator navigation blocker remains.
+- This records minimum-read debt, not proof that a DOM replacement has
+  satisfied it or that the debt survives loss of the whole browser runtime.
+  No new native, formal, full Ygg or release qualification. The 22 O packets,
+  ten Q packets, eight original source duties, five writer premises and 39
+  general CLM-R2 conditions remain open. Continue at the selected physical
+  fragment response witness and correlated adoption boundary; do not infer
+  a satisfied minimum from a successful HTTP response or opaque basis order.

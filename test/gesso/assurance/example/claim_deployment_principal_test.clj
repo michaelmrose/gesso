@@ -5,6 +5,10 @@
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-choreo :as claim-choreo]
             [gesso.assurance.example.claim-model :as claim-model]
+            [gesso.assurance.example.claim-settlement :as selected-settlement]
+            [gesso.live.progression :as progression]
+            [gesso.live.progression.http :as progression-http]
+            [gesso.live.core :as live]
             [gesso.choreo.machine :as machine]
             [gesso.live.browser.adapter :as browser]
             [gesso.live.optimistic.choreo :as optimistic]
@@ -334,6 +338,7 @@
                   resume machine/resume
                   original-read frontier/q-with-basis!
                   reads (atom [])
+                  recovered (atom nil)
                   policy-before @observed]
               (reset! submission-mode :reconcile)
               ;; Capture the real receiver result without replacing its validation.
@@ -353,6 +358,7 @@
                                 (let [response (post! "session-a" true attempt)]
                                   (is (= 200 (.statusCode response)))
                                   (let [result (settlement response)]
+                                    (reset! recovered result)
                                     (is (= :already-incorporated (:resolution result)))
                                     (is (= (:command-id attempt) (:command-id result)))
                                     (is (= (:execution-id attempt) (:execution-id result)))
@@ -369,14 +375,27 @@
               (is (= 1 (count @invocations)))
               ;; Retain the actual selected fragment observation under the same
               ;; admitted session, not an independently fabricated basis.
-              (with-redefs [frontier/q-with-basis! (fn [ctx query]
-                                                   (let [result (original-read ctx query)]
-                                                     (when (= "/fragments/request-list" (:uri ctx))
-                                                       (swap! reads conj result))
-                                                     result))]
-                (is (= 200 (.statusCode (get! fragment "session-a")))))
-              (is (= 1 (count @reads)))
-              (check-reread! derived cmd (first @reads)))
+              (let [required (selected-settlement/refresh-requirement attempt @recovered)
+                    encoded (progression-http/encode-request-progression required)
+                    header progression-http/request-header-name
+                    read! (fn [session value] (send! (.header (request fragment session) header value)))]
+                (is (some? required))
+                (with-redefs [frontier/q-with-basis! (fn [ctx query]
+                                                     (let [result (original-read ctx query)]
+                                                       (when (= "/fragments/request-list" (:uri ctx))
+                                                         (swap! reads conj [result (live/progression ctx)]))
+                                                       result))]
+                  (is (= 400 (.statusCode (read! "session-a" (str encoded "%20nil")))))
+                  (is (empty? @reads))
+                  (is (= 403 (.statusCode (read! "unknown-session" encoded))))
+                  (is (empty? @reads))
+                  (is (= 200 (.statusCode (read! "session-a" encoded)))))
+                (is (= 1 (count @reads)))
+                (let [[read admitted] (first @reads)
+                      lower (get-in @recovered [:authoritative :basis])]
+                  (is (progression/covers? admitted required))
+                  (is (or (= lower (:basis read)) (xtdb/basis-advances? lower (:basis read))))
+                  (check-reread! derived cmd read))))
             (check-outstanding-read! client request get! system sessions reader page fragment stream)
             (let [before (rows node)]
               (swap! sessions dissoc "session-a")

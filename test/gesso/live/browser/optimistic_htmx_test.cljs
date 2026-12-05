@@ -10,6 +10,9 @@
    [cljs.test :refer-macros [async deftest is testing]]
    [gesso.choreo.identity :as identity]
    [gesso.assurance.example.claim-settlement :as claim-settlement]
+   [gesso.assurance.example.claim-browser :as claim-browser]
+   [gesso.live.browser.runtime :as runtime]
+   [gesso.live.progression :as progression]
    [gesso.live.browser.adapter :as adapter]
    [gesso.live.browser.choreo :as browser-choreo]
    [gesso.live.browser.core :as core]
@@ -957,3 +960,52 @@
                       (is (= :await-authority (:reason (last @(:refreshes fixture)))))
                       (is (empty? @(:errors fixture)))
                       (done)))))))
+
+
+(deftest selected-settlement-and-recovery-retain-minimum-before-checkpoint-retirement
+  (let [storage (checkpoint-storage) slot claim-browser/recovery-slot
+        c (protocol/command {:operation claim-settlement/operation :arguments claim-settlement/arguments
+                             :command-id command-id :execution-id execution-id})
+        attempt (checkpoint/recovery-command c)
+        basis {:gesso.live.consistency.xtdb/type :gesso.live.consistency.xtdb/basis
+               :gesso.live.consistency.xtdb/version 1 :database "xtdb"
+               :tx-id "9223372036854775807" :snapshot-token "opaque-token"}
+        response (fn [cmd disposition outcome]
+                   (protocol/settlement {:command-id (:command-id cmd) :execution-id (:execution-id cmd)
+                                         :resolution disposition :outcome outcome
+                                         :authoritative (protocol/authoritative
+                                                         {:presence :present :basis basis
+                                                          :projection {:status :claimed :helper "helper-2"}})}))
+        notifications (atom [])
+        notify! (fn [active id requirement]
+                  (swap! notifications conj [active id requirement (checkpoint/read-command storage slot)]))]
+    (with-redefs [runtime/notify-fragment! notify!]
+      (doseq [[run! result] [[#(claim-browser/complete-settlement! :runtime storage c %)
+                              (response c :confirmed :request/claimed)]
+                             [#(claim-browser/complete-settlement! :runtime storage c %)
+                              (response c :rejected :request/not-claimable)]
+                             [#(claim-browser/complete-recovery! :runtime storage c attempt %)
+                              (response attempt :already-incorporated :request/claimed)]
+                             [#(claim-browser/complete-recovery! :runtime storage c attempt %)
+                              (response attempt :rejected :request/not-claimable)]]]
+        (reset! notifications [])
+        (checkpoint/record-handoff! storage slot c)
+        (is (nil? (run! (assoc result :execution-id (identity/execution-id "foreign")))))
+        (is (empty? @notifications))
+        (is (= c (checkpoint/read-command storage slot)))
+        (is (nil? (claim-browser/complete-settlement! nil storage c result)))
+        (is (= c (checkpoint/read-command storage slot)))
+        (is (true? (run! result)))
+        (is (= [[:runtime "request-list-l1" (progression/requirement basis) c]] @notifications))
+        (is (nil? (checkpoint/read-command storage slot))))
+      (checkpoint/record-handoff! storage slot c)
+      (reset! notifications [])
+      (let [refresh (get-in claim-browser/realization-options [:optimistic-options :refresh-authority])]
+        (with-redefs [runtime/default-runtime (constantly :runtime)]
+          ;; The correlated bridge owns the basis-bearing notification, even
+          ;; if the optimistic finish also requests a refresh.
+          (refresh {:target-id "request-list-l1" :effect {:settlement (response c :confirmed :request/claimed)}})
+          (is (empty? @notifications))))
+      (with-redefs [runtime/notify-fragment! (fn [& _] (throw (js/Error. "refresh refused")))]
+        (is (some? (thrown #(claim-browser/complete-settlement! :runtime storage c (response c :confirmed :request/claimed)))))
+        (is (= c (checkpoint/read-command storage slot)))))))

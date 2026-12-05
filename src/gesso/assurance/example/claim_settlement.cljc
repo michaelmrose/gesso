@@ -1,7 +1,8 @@
 (ns gesso.assurance.example.claim-settlement
   "Portable selected Claim response contract. Shape is not authority or proof
    of snapshot-token authenticity; server checks the physical XTDB basis."
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str]
+            [gesso.live.progression :as progression]))
 
 (def helpers #{"helper-1" "helper-2"})
 (def arguments {:request-id "r1"})
@@ -49,3 +50,11 @@
          :request/claimed (contains? #{:confirmed :reconciled :already-incorporated} (:resolution settlement))
          :request/not-claimable (= :rejected (:resolution settlement))
          false)))
+
+
+(defn refresh-requirement
+  "Preserve the exact basis of a correlated selected settlement as minimum
+   read debt. It is not a grant, an installed basis or advancement evidence."
+  [command settlement]
+  (when (accepts? command settlement)
+    (progression/requirement (get-in settlement [:authoritative :basis]))))

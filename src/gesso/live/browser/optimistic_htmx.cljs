@@ -55,7 +55,7 @@
    reread authority, and invoke the public model operation."
   (:require
    [cljs.reader :as reader]
-   [cljs.tools.reader.reader-types :as reader-types]
+   [gesso.live.wire-edn :as wire-edn]
    [clojure.set :as set]
    [clojure.string :as str]
    [gesso.choreo.identity :as identity]
@@ -249,14 +249,13 @@
    (protocol/command->wire command)))
 
 (defn- read-single-edn! [encoded]
-  (let [input (reader-types/string-push-back-reader encoded)
-        eof (js-obj)
-        value (reader/read {:eof eof} input)]
-    (when-not (and (not (identical? value eof))
-                   (identical? eof (reader/read {:eof eof} input)))
-      (throw (bridge-error :invalid-edn-envelope
-                           "Expected exactly one EDN value." {})))
-    value))
+  (try
+    (wire-edn/read-one! encoded)
+    (catch :default error
+      (if (= :gesso.live.wire-edn/invalid-envelope (:error/type (ex-data error)))
+        (throw (bridge-error :invalid-edn-envelope
+                             "Expected exactly one EDN value." {}))
+        (throw error)))))
 
 (defn decode-command-edn
   "Decode one EDN request parameter into a validated runtime command.

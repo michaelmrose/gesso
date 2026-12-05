@@ -8,8 +8,9 @@
 (def recovery-slot "gesso.example.claim.unresolved.v1")
 
 (defn- notice! [visible?]
-  (when-let [notice (.getElementById js/document "claim-recovery-status")]
-    (set! (.-hidden notice) (not visible?))))
+  (when (exists? js/document)
+    (when-let [notice (.getElementById js/document "claim-recovery-status")]
+      (set! (.-hidden notice) (not visible?)))))
 
 (defn- restore-notice! []
   ;; A denied or corrupt storage read is not proof of resolution. Do not
@@ -23,6 +24,30 @@
     (:reconciled :already-incorporated) (= :request/claimed (:outcome settlement))
     :rejected (= :request/not-claimable (:outcome settlement))
     false))
+
+(defn request-settlement-refresh!
+  "Submit the minimum read before forgetting an unresolved checkpoint.
+   A missing runtime or noncorrelating settlement cannot discharge it."
+  [active command settlement]
+  (when-let [requirement (settlement-contract/refresh-requirement command settlement)]
+    (when active
+      (runtime/notify-fragment! active "request-list-l1" requirement)
+      true)))
+
+(defn complete-settlement!
+  [active storage command settlement]
+  (when (and (request-settlement-refresh! active command settlement)
+             (checkpoint/record-settlement! storage recovery-slot command settlement))
+    (notice! false)
+    true))
+
+(defn complete-recovery!
+  [active storage original attempt settlement]
+  (when (and (qualifying-recovery? settlement)
+             (request-settlement-refresh! active attempt settlement)
+             (checkpoint/record-recovery-settlement! storage recovery-slot original attempt settlement))
+    (notice! false)
+    true))
 
 (defn- decode-recovery-response! [body]
   (let [doc (.parseFromString (js/DOMParser.) body "text/html")
@@ -53,13 +78,8 @@
                               (when (= 200 (.-status response)) (.text response))))
                      (.then (fn [text]
                               (when-let [settlement (when (string? text) (decode-recovery-response! text))]
-                                (when (and (settlement-contract/accepts? attempt settlement)
-                                           (qualifying-recovery? settlement)
-                                           (checkpoint/record-recovery-settlement! js/sessionStorage recovery-slot
-                                                                                   original attempt settlement))
-                                  (notice! false)
-                                  (when-let [active (runtime/default-runtime)]
-                                    (runtime/notify-fragment! active "request-list-l1"))))))
+                                (complete-recovery! (runtime/default-runtime) js/sessionStorage
+                                                    original attempt settlement))))
                      (.catch (fn [_] nil))
                      (.finally (fn [] (set! (.-disabled button) false)))))))
            (catch :default _ (set! (.-disabled button) false))))))))
@@ -79,16 +99,18 @@
       :record-settlement! (fn [command settlement]
                             ;; Generic protocol failures and authorization
                             ;; refusals are not evidence of a durable outcome.
-                            (when (and (settlement-contract/accepts? command settlement)
-                                       (checkpoint/record-settlement! js/sessionStorage recovery-slot command settlement))
-                              (notice! false)))}
+                            (complete-settlement! (runtime/default-runtime) js/sessionStorage command settlement))}
      :optimistic-options
      {:project-provisional (fn [_] {:status :pending})
       :render-provisional (fn [{:keys [target]}]
                             (when-let [status (.querySelector target "[data-field='status']")]
                               (set! (.-textContent status) "pending"))
                             nil)
-      :refresh-authority (fn [{:keys [target-id]}]
-                           (when-let [active (runtime/default-runtime)]
-                             (runtime/notify-fragment! active target-id))
+      ;; The correlated HTMX settlement callback above owns the minimum-read
+      ;; notification for durable outcomes, including a successful rollback
+      ;; of a rejected action. Do not also issue an unconstrained wakeup.
+      :refresh-authority (fn [{:keys [target-id effect]}]
+                           (when-not (settlement-contract/observation? (get-in effect [:settlement :authoritative]))
+                             (when-let [active (runtime/default-runtime)]
+                               (runtime/notify-fragment! active target-id)))
                            nil)}}))

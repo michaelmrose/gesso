@@ -1271,7 +1271,10 @@
 (deftest malformed-managed-sse-payload-fails-before-refresh-test
   (doseq [[label data]
           [["unreadable EDN" "{:progression"]
-           ["non-map EDN" "[:not :a :live-event]"]]]
+           ["non-map EDN" "[:not :a :live-event]"]
+           ["trailing EDN" "{} nil"]
+           ["trailing progression" (str (pr-str {:progression (progression/requirement->wire (progression/requirement {:basis :valid}))
+                                                  :invalidation {:progression (progression/requirement->wire (progression/requirement {:basis :valid}))}}) " {}")]]]
     (testing label
       (let [root (make-managed-root "fragment-1")
             listener (make-invalidation-listener root "fragment-1")

@@ -54,7 +54,7 @@
    adapter/shell. Applications may configure the physical runtime or replace
    individual continuity handler seams without changing the adapter protocol."
   (:require
-   [cljs.reader :as reader]
+   [gesso.live.wire-edn :as wire-edn]
    [clojure.string :as str]
    [gesso.live.acquisition :as acquisition]
    [gesso.live.browser.continuity :as continuity]
@@ -1031,7 +1031,7 @@
           {:data data})))
       (let [payload
             (try
-              (reader/read-string data)
+              (wire-edn/read-one! data)
               (catch :default error
                 (throw
                  (core-error

@@ -28,8 +28,7 @@
   (:require
    [clojure.string :as str]
    [gesso.live.progression :as progression]
-   #?(:clj [clojure.edn :as edn]
-      :cljs [cljs.reader :as edn])))
+   [gesso.live.wire-edn :as wire-edn]))
 
 ;; =============================================================================
 ;; Public transport vocabulary
@@ -148,7 +147,7 @@
                 error))))
           wire
           (try
-            (edn/read-string text)
+            (wire-edn/read-one! text)
             (catch #?(:clj Throwable :cljs :default) error
               (throw
                (transport-error
@@ -208,11 +207,10 @@
       (require-map! "Ring request :headers" headers))
     (let [matches
           (->> headers
-               (keep
-                (fn [[key value]]
-                  (when (= request-header-name
-                           (normalized-header-key key))
-                    value)))
+               (filter (fn [[key _]]
+                         (= request-header-name (normalized-header-key key))))
+               (map (fn [[_ value]]
+                      (require-nonblank-string! "Gesso Live progression request header" value)))
                vec)]
       (cond
         (empty? matches)

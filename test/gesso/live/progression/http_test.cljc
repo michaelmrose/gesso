@@ -382,3 +382,18 @@
            (error-kind
             #(progression.http/bind-request-progression
               ctx))))))
+
+
+(deftest present-header-is-exactly-one-value-and-never-absent-by-nil
+  (let [required (progression/requirement basis-a)
+        wire (pr-str (progression/requirement->wire required))
+        good (uri-encode wire)]
+    (is (= required (progression.http/decode-request-progression (uri-encode (str wire "  \n")))))
+    (doseq [suffix [" nil" " {}" " :other"]]
+      (is (= :invalid-header-edn
+             (error-kind #(progression.http/decode-request-progression (uri-encode (str wire suffix)))))))
+    (doseq [bad [nil false 42 "" " "]
+            headers [{progression.http/request-header-name bad}
+                     {"Gesso-Live-Progression" good :gesso-live-progression bad}]]
+      (is (= :invalid-header-value
+             (error-kind #(progression.http/bind-request-progression {:headers headers})))))))
