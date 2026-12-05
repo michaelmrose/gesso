@@ -166,6 +166,9 @@
                          executors)) :executor)
     ;; The original operations declare no additional settlement restriction.
     (check! (every? (comp nil? :settlement-contract val) (:operations server)) :settlement-contract)
+    ;; Retain the original command transport declaration at source admission.
+    (check! (not-any? #(contains? % :response-status-contract) (vals (:operations server)))
+            :response-status-contract)
     (check! (and (not (true? (:public? scope)))
                  (= fragment (:scope reader))
                  (identical? authorized? (:authorized? scope))) :reader-authorization)

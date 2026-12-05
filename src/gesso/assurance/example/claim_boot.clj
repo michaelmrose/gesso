@@ -224,7 +224,11 @@
     ;; The selected source delegates settlement classification to its executor.
     ;; An additional server contract can suppress its result after execution.
     (require-deployment-callback!
-     (nil? (get-in server [:operations :request/claim :settlement-contract])) :settlement-contract)))
+     (nil? (get-in server [:operations :request/claim :settlement-contract])) :settlement-contract)
+    ;; The selected source does not declare an alternate HTTP status contract.
+    (require-deployment-callback!
+     (not (contains? (get-in server [:operations :request/claim]) :response-status-contract))
+     :response-status-contract)))
 
 (declare require-fragment-surface!)
 

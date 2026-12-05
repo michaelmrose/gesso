@@ -28058,3 +28058,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   physical Chromium, native, formal or full Ygg qualification. No original
   duty is discharged. The 22 O packets, ten Q packets, eight source duties,
   five writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3474 — retain original command HTTP status policy
+
+- Original operation construction duties: the selected Claim and Reservation
+  sources declare no response-status contract. Generic authored candidates
+  with explicit 200 or 204 contracts previously entered selected backbone
+  preparation and reached final sample rendering. The actual canonical HTMX
+  handler constructor accepts the generic 200 declaration but refuses 204
+  as an unsupported command route, exposing a late admission mismatch.
+- Reject undeclared response-status contracts at the existing selected
+  deployment checks for every original operation. Generic assembly and
+  canonical transport semantics are unchanged. Original selected candidates
+  still construct the handler; no executor or premature sample is invoked.
+- Java 25.0.2 dev-test: baseline 8 tests/241 assertions, 26 failures, zero
+  errors, exit 1. Corrected same namespace: 8 tests/241 assertions, zero
+  failures/errors, exit 0. Wider run with http-operation-test recorded final
+  21 tests/450 assertions, zero failures/errors, but the wrapper timed out
+  before exit status was captured. Includes actual XTDB transport tests.
+- Recorded fixture browser bytes; no selected installed owner, Chromium,
+  native, formal or full Ygg qualification. No original duty discharged.
+  The 22 O packets, ten Q packets, eight source duties, five writer premises
+  and 39 general CLM-R2 conditions remain open.

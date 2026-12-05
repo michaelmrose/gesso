@@ -15,7 +15,8 @@
             [gesso.live.core :as live]
             [gesso.choreo.identity :as identity]
             [gesso.live.optimistic.protocol :as protocol]
-            [gesso.live.optimistic.server :as server]))
+            [gesso.live.optimistic.server :as server]
+            [gesso.live.outbox.http-operation :as transport]))
 
 (def claim-id :example/two-helper-claim)
 (def reservation-id :example/reservation)
@@ -347,3 +348,52 @@
                   (:error/kind (fixture/error-data
                                 #(server/run-command (:prepared-server generic) {} command)))))
            (is (= 2 @calls))))))))
+
+(deftest selected-command-retains-original-http-status-policy
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [prepare authoring/prepare-backbone!]
+       (doseq [[app prepare-var finish operations error-type]
+               [[claim-id #'claim/prepare-backbone! claim/prepare! #{:request/claim} ::claim/invalid-boot]
+                [reservation-id #'reservation/prepare-backbone! reservation/prepare! #{:slot/reserve :slot/release}
+                 ::reservation/deployment-callback-mismatch]]]
+         (let [calls (atom 0)
+               samples (atom 0)
+               input (if (= app claim-id)
+                       {:executor (fn [_] (swap! calls inc))
+                        :principal-fn (constantly fixture/trusted-principal)
+                        :may-read? (constantly false) :may-claim? (constantly false)
+                        :csrf-for (constantly "token")}
+                       (reservation-inputs operations calls))
+               supplied (atom nil)
+               original (with-redefs [authoring/prepare-backbone!
+                                      (fn [opts] (reset! supplied opts) (prepare opts))]
+                          (prepare-var input))
+               artifact (fixture/child-path dir (str (name app) "-http-status.js"))
+               options (assoc input :artifact-path artifact)
+               wrap #(transport/wrap-handler % (constantly {:status 404})
+                                             {:authorize-request? (constantly false)})]
+           (fixture/record-artifact! (:backbone original) artifact)
+           (doseq [op operations status [200 204]]
+             (let [mutate #(assoc-in % [:operation-options op :response-status-contract] {:status status})
+                   generic (prepare (mutate @supplied))
+                   candidate (merge original generic)
+                   assembled (authoring/require-authored-application! app generic options)]
+               ;; Generic operation declarations remain supported; the
+               ;; selected HTMX transport only realizes a 200 success.
+               (is (application/application-assembly? assembled))
+               (if (= 200 status)
+                 (is (fn? (wrap assembled)))
+                 (is (= :unsupported-command-route
+                        (:reason (fixture/error-data #(wrap assembled))))))
+               (doseq [error [(with-redefs [authoring/prepare-backbone! (comp prepare mutate)]
+                                (fixture/error-data #(prepare-var input)))
+                              (with-redefs-fn {prepare-var (constantly candidate)}
+                                #(fixture/error-data
+                                  (fn [] (finish (assoc options :render-surfaces
+                                                       (fn [_] (swap! samples inc) {}))))))]]
+                 (is (= error-type (:error/type error)))
+                 (is (= :response-status-contract (:requirement error))))))
+           (is (zero? @samples))
+           (is (fn? (wrap (:assembly (finish options)))))
+           (is (zero? @calls))))))))
