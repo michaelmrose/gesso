@@ -53,6 +53,14 @@
                                                        [:assembled-sse :session-authorized?]]))
                                           (is (= :not-established (:complete-writer-coverage writers)))
                                           (is (= :none (:authority writers))))
+                                        (let [strict (ingress/compare-config-callbacks! system assembly delegate config)
+                                              scoped (inventory/require-claim-config-callbacks! system assembly delegate config)]
+                                          (is (= :incomplete-or-mismatched (:status strict)))
+                                          (is (= #{[:pre-traffic-check!]} (:mismatched strict)))
+                                          (is (= :matched (:status scoped)))
+                                          (is (= #{[:pre-traffic-check!]} (:excluded-paths scoped)))
+                                          (is (not (contains? (:observed scoped) [:pre-traffic-check!])))
+                                          (is (= :not-established (:callback-body-exclusion scoped))))
                                         (is (= :unobserved (:host (observe (with-meta system {:copy true})))))
                                         (is (= :unobserved (:writer-generation
                                                            (inventory/observe-claim! system assembly delegate (constantly nil))))))
@@ -94,3 +102,25 @@
               (require n)
               (var? (ns-resolve n (symbol (name source)))))
             (class? (Class/forName (str source)))) [id source]))))
+
+(deftest selected-claim-refuses-extra-installed-config-callback
+  (let [start host/start! starts (atom 0) calls (atom 0)
+        foreign (fn [] (swap! calls inc))
+        error (with-redefs [host/start!
+                            (fn [assembly delegate config]
+                              ;; The fixture first exercises a deliberately wrong
+                              ;; source; change only the subsequent valid startup.
+                              (start assembly delegate
+                                     (cond-> config
+                                       (= 2 (swap! starts inc))
+                                       (assoc-in [:rules-context :foreign-callback] foreign))))]
+                (try (fixture/check-source-owned-claim-startup-with-recorded-artifact!)
+                     nil
+                     (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+    (is (= 2 @starts))
+    (is (= ::inventory/config-callback-mismatch (:error/type error)))
+    (is (= #{[:rules-context :foreign-callback]} (get-in error [:report :unexpected])))
+    (is (= :current (get-in error [:report :owner])))
+    (is (= #{[:pre-traffic-check!]} (get-in error [:report :excluded-paths])))
+    (is (= :not-established (get-in error [:report :callback-body-exclusion])))
+    (is (zero? @calls))))

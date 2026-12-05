@@ -26796,3 +26796,46 @@ Next: inspect the actual selected writer-ingress and installed
 configuration callback boundary; reuse existing Reservation inventory
 rather than introduce a separate inventory. External full loaded
 Ygg and Chromium integration remain pending.
+
+* v3440 — compare installed Claim deployment configuration callbacks
+
+Continue original source-duty and writer-ingress work. Claim already
+checks actual owner identity, reader and route assembly, executor,
+principal, transport options and mapped initializer; unlike Reservation
+it did not compare the broader explicit configuration callback inventory.
+Inject a harmless extra function at :rules-context :foreign-callback
+during the otherwise valid physical Claim startup. The old code admits
+the host, does not invoke this function, and returns without the required
+typed refusal. Clean direct selected regression on v3439 before
+correction: one test / 143 assertions, two failures, zero errors, exit 1.
+The initial combined control also disturbed the fixture's startup
+observer count (six failures); separate the injection from that fixture
+and reproduce only the two intended failures. An intervening direct
+invocation had an invalid reader escape; no test result credited.
+Capture the original deployment config before host acquisition and
+compare explicit function-valued map/vector leaves against the exact
+current installed owner, using the same path/identity comparator as
+Reservation. Keep the strict Reservation entry point unchanged in
+scope. Claim explicitly excludes only [:pre-traffic-check!] (the
+invoking checker, not independently qualified); private activation
+qualification remains in scope. Report the exclusion and continue to
+require publication selection agreement. Refuse unmatched callbacks
+before HTTP/worker activation, retaining the existing installation and
+effect checks. This is pre-traffic, not pre-acquisition: startup
+callbacks may already have run. No body or opaque dependency exclusion
+is established. Review the shared comparator refactor and update its
+reviewed Reservation source digest; no new submission branch.
+Corrected installation inventory and Reservation reviewed-source suites:
+four tests / 330 assertions, zero failures or errors, exit 0, Java
+25.0.2. Actual XTDB/JDK host paths and recorded fixture artifact.
+Strict comparison still refuses a substituted pre-traffic checker;
+Claim reports the scoped exclusion. The extra callback remains
+uninvoked in the negative control. Reconstructed v3439 baseline:
+3348 non-ledger tracked entries matched; append to the exact published
+ledger. All five changed executable/test files match tested bytes.
+No new real browser or native qualification. All 22 O packets, 10 Q
+packets, eight original source duties, five writer premises and 39
+general CLM-R2 conditions remain open. No release authority.
+Next: examine pre-acquisition configuration admission and the earlier
+history callback execution boundary; the present pre-traffic check
+must not be mistaken for a proof of prior callback exclusion.

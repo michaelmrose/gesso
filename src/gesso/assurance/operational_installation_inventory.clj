@@ -70,6 +70,16 @@
                       {:error/type ::effect-binding-mismatch :report report})))
     report))
 
+(defn require-claim-config-callbacks!
+  "Require original explicit deployment callbacks on the current Claim owner.
+   The running pre-traffic checker is outside this scoped observation."
+  [system assembly delegate expected-config]
+  (let [report (ingress/compare-claim-config-callbacks! system assembly delegate expected-config)]
+    (when-not (= :matched (:status report))
+      (throw (ex-info "Selected Claim configuration callbacks differ from their declarations."
+                      {:error/type ::config-callback-mismatch :report report})))
+    report))
+
 (defn observe-claim!
   "Inspect the exact current owner, assembly and delegate, not a copied
    configuration or a prepared backbone alone. The host installs the selected

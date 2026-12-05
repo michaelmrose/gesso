@@ -68,11 +68,7 @@
     (vector? value) (mapcat (fn [i v] (callback-bindings (conj path i) v)) (range) value)
     :else []))
 
-(defn compare-config-callbacks!
-  "Compare explicit installed configuration callbacks to original trusted
-   deployment inputs. Exclude generated publication rules only for the
-   matching selected profile. Never invoke or return executable values."
-  [system assembly delegate expected-config]
+(defn- compare-config-callbacks* [system assembly delegate expected-config excluded-paths]
   (when-not (map? expected-config)
     (throw (ex-info "Expected original deployment configuration."
                     {:error/type ::invalid-callback-config})))
@@ -83,8 +79,9 @@
                                  (not (contains? (:live-options expected-config) :rules)))
                           (update config :live-options dissoc :rules)
                           config)
-        required (into {} (callback-bindings [] expected-config))
-        actual (if owned? (into {} (callback-bindings [] explicit-config)) {})
+        required (apply dissoc (into {} (callback-bindings [] expected-config)) excluded-paths)
+        actual (if owned?
+                 (apply dissoc (into {} (callback-bindings [] explicit-config)) excluded-paths) {})
         r (set (keys required)) a (set (keys actual))
         missing (set/difference r a)
         unexpected (set/difference a r)
@@ -96,6 +93,24 @@
      :status (if (and owned? profile-matched? (empty? missing) (empty? unexpected) (empty? mismatched))
                :matched :incomplete-or-mismatched)
      :callback-body-exclusion :not-established :authority :none :certificate :not-issued}))
+
+(defn compare-config-callbacks!
+  "Compare explicit installed configuration callbacks to original trusted
+   deployment inputs. Exclude generated publication rules only for the
+   matching selected profile. Never invoke or return executable values."
+  [system assembly delegate expected-config]
+  (compare-config-callbacks* system assembly delegate expected-config #{}))
+
+(defn compare-claim-config-callbacks!
+  "Compare Claim's deployment configuration during its pre-traffic check.
+   The invoking checker itself is outside this observation, not qualified.
+   The independent private activation callback remains in scope. This does
+   not establish that startup callbacks were never invoked before checking."
+  [system assembly delegate expected-config]
+  (let [excluded #{[:pre-traffic-check!]}]
+    (assoc (compare-config-callbacks* system assembly delegate expected-config excluded)
+           :scope :selected-claim-deployment-callbacks
+           :excluded-paths excluded)))
 
 (defn observe!
   "Inventory selected entry points on the exact current host. No callbacks

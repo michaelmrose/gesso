@@ -607,6 +607,12 @@
         effect-bindings {:executors {:request/claim executor} :principal-fn principal-fn
                          :compiled (:compiled prepared) :transport-options transport-options
                          :mapped-policy mapped-policy}
+        deployment-config (cond-> (merge transport-options
+                                  {:xtdb-config xtdb-config :source-id source-id
+                                   :rules-context {} :live-options {} :worker-options worker-options
+                                   :http-jdk {:port (get options :http-port 0)}
+                                   :mapped-writer-policy mapped-policy :assembled-publication publication})
+                            activation-check! (assoc :private-activation-check! activation-check!))
         observed (atom nil)
         inspect-installation! (fn [system]
                               (let [node (:xtdb/connectable system) token (:gesso.live.outbox.host/mapped-policy-token system)]
@@ -624,7 +630,8 @@
                                 (let [initial-root (require-initialization-root! node token admission source-id
                                                                                 initializer checked publication-descriptor)
                                       inventory (installation/require-claim! system assembly delegate admission)
-                                      effects (installation/require-effect-bindings! system assembly delegate effect-bindings)]
+                                      effects (installation/require-effect-bindings! system assembly delegate effect-bindings)
+                                      callbacks (installation/require-claim-config-callbacks! system assembly delegate deployment-config)]
                                 ;; Check only the original static GET routes on the exact
                                 ;; delegate, without providers. Public HTTP is still closed.
                                 (let [assets (require-static-assets! delegate
@@ -635,7 +642,7 @@
                                    :artifact (get assets "/claim-assets/runtime.js")
                                    :static-assets assets :asset-observation :pre-traffic-static-delegate
                                    :initialization-root initial-root :operational-inventory inventory
-                                   :effect-bindings effects
+                                   :effect-bindings (assoc effects :config-callbacks callbacks)
                                    :command-authority (when (contains? options :authority-policy)
                                                         (let [binding (host/read-command-authority-binding! system)]
                                                           (require! (= (:authority-policy options) (:policy binding))
@@ -668,12 +675,7 @@
                                   (try (inspect! observe-current!)
                                        (finally (locking lock (reset! active? false))))))
                               true)
-        config (cond-> (merge transport-options
-                      {:pre-traffic-check! check-installation! :xtdb-config xtdb-config :source-id source-id
-                       :rules-context {} :live-options {} :worker-options worker-options
-                       :http-jdk {:port (get options :http-port 0)}
-                       :mapped-writer-policy mapped-policy :assembled-publication publication})
-                 activation-check! (assoc :private-activation-check! activation-check!))
+        config (assoc deployment-config :pre-traffic-check! check-installation!)
         system (if private?
                  (host/install-private! assembly delegate config)
                  (host/start! assembly delegate config))]
