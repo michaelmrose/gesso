@@ -28038,3 +28038,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   census or a migration protocol. The 22 O packets, ten Q packets, eight
   original source duties, five writer premises and 39 general CLM-R2
   conditions remain open.
+
+* v3473 — retain selected command settlement policy
+
+- Original rule-use and operation construction duties: Claim and Reservation
+  declare no additional server settlement contract. A valid generic sibling
+  could add a contract accepting only :confirmed and still enter selected
+  backbone preparation. Final preparation reached sample rendering. Actual
+  server/run-command accepted the original rejected result but refused the
+  sibling result after invoking the same trusted executor.
+- Refuse the undeclared contract at the existing selected deployment checks,
+  shared by backbone preparation and final admission. Keep generic contract
+  construction and execution unchanged; check every Reservation operation.
+- Java 25.0.2 dev-test: corrected regression on the parent, 7 tests/199
+  assertions, 10 failures, zero errors, exit 1. With the repair, the same
+  namespace passes all 7 tests/199 assertions, exit 0. The wider four-namespace
+  invocation timed out without final counters and is not counted as passed.
+- Test-only executor and artifact bytes; no durable command, installed owner,
+  physical Chromium, native, formal or full Ygg qualification. No original
+  duty is discharged. The 22 O packets, ten Q packets, eight source duties,
+  five writer premises and 39 general CLM-R2 conditions remain open.

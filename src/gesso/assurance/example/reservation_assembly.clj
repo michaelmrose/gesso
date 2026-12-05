@@ -164,6 +164,8 @@
                  (every? (fn [[op execute]]
                            (identical? execute (get-in server [:operations op :execute!])))
                          executors)) :executor)
+    ;; The original operations declare no additional settlement restriction.
+    (check! (every? (comp nil? :settlement-contract val) (:operations server)) :settlement-contract)
     (check! (and (not (true? (:public? scope)))
                  (= fragment (:scope reader))
                  (identical? authorized? (:authorized? scope))) :reader-authorization)

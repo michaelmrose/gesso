@@ -12,7 +12,10 @@
             [gesso.live.application-authoring :as authoring]
             [gesso.live.application-preflight :as application]
             [gesso.live.operation-acquisition-preflight :as joined]
-            [gesso.live.core :as live]))
+            [gesso.live.core :as live]
+            [gesso.choreo.identity :as identity]
+            [gesso.live.optimistic.protocol :as protocol]
+            [gesso.live.optimistic.server :as server]))
 
 (def claim-id :example/two-helper-claim)
 (def reservation-id :example/reservation)
@@ -289,3 +292,58 @@
                                          (get-in generic [:backbone :acquisition-assembly])))))))))
            (is (application/application-assembly? (:assembly (finish options))))))
        (is (zero? @calls))))))
+
+(deftest selected-command-retains-original-settlement-policy
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [prepare authoring/prepare-backbone!]
+       (doseq [[app prepare-var finish op error-type]
+               [[claim-id #'claim/prepare-backbone! claim/prepare! :request/claim ::claim/invalid-boot]
+                [reservation-id #'reservation/prepare-backbone! reservation/prepare! :slot/reserve
+                 ::reservation/deployment-callback-mismatch]]]
+         (let [calls (atom 0)
+               samples (atom 0)
+               execute (fn [_] (swap! calls inc) {:resolution :rejected :reason :not-authorized})
+               input (if (= app claim-id)
+                       {:executor execute :principal-fn (constantly fixture/trusted-principal)
+                        :may-read? (constantly false) :may-claim? (constantly false)
+                        :csrf-for (constantly "token")}
+                       (assoc (reservation-inputs #{:slot/reserve :slot/release} calls)
+                              :executors {:slot/reserve execute :slot/release execute}))
+               supplied (atom nil)
+               original (with-redefs [authoring/prepare-backbone!
+                                      (fn [opts] (reset! supplied opts) (prepare opts))]
+                          (prepare-var input))
+               mutate #(assoc-in % [:operation-options op :settlement-contract] {:confirmed {}})
+               generic (prepare (mutate @supplied))
+               candidate (merge original generic)
+               artifact (fixture/child-path dir (str (name app) "-settlement.js"))
+               options (assoc input :artifact-path artifact)
+               command (protocol/command {:command-id (identity/command-id "settlement-policy")
+                                          :execution-id (identity/execution-id "settlement-execution")
+                                          :operation op :arguments {}
+                                          :observed-basis {:tx-id 1 :system-time "2026-12-05T00:00:00Z"}})]
+           (fixture/record-artifact! (:backbone original) artifact)
+           (is (joined/operation-acquisition-assembly? (:backbone generic)))
+           (is (application/application-assembly?
+                (authoring/require-authored-application! app generic options)))
+           (doseq [error [(with-redefs [authoring/prepare-backbone! (comp prepare mutate)]
+                            (fixture/error-data #(prepare-var input)))
+                          (with-redefs-fn {prepare-var (constantly candidate)}
+                            #(fixture/error-data
+                              (fn [] (finish (assoc options :render-surfaces
+                                                   (fn [_] (swap! samples inc) {}))))))]]
+             (is (= error-type (:error/type error)))
+             (is (= :settlement-contract (:requirement error))))
+           (is (zero? @samples))
+           (is (application/application-assembly? (:assembly (finish options))))
+           (is (zero? @calls))
+           ;; Actual server execution: the added policy rejects an original
+           ;; legal result only after the trusted executor has run.
+           (is (= :rejected (get-in (server/run-command (:prepared-server original) {} command)
+                                    [:settlement :resolution])))
+           (is (= 1 @calls))
+           (is (= :settlement-resolution-not-allowed
+                  (:error/kind (fixture/error-data
+                                #(server/run-command (:prepared-server generic) {} command)))))
+           (is (= 2 @calls))))))))

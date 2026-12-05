@@ -220,7 +220,11 @@
                                       (identical? principal-fn (:principal-fn server))) :principal)
     (require-deployment-callback!
      (and (fn? executor)
-          (identical? executor (get-in server [:operations :request/claim :execute!]))) :executor)))
+          (identical? executor (get-in server [:operations :request/claim :execute!]))) :executor)
+    ;; The selected source delegates settlement classification to its executor.
+    ;; An additional server contract can suppress its result after execution.
+    (require-deployment-callback!
+     (nil? (get-in server [:operations :request/claim :settlement-contract])) :settlement-contract)))
 
 (declare require-fragment-surface!)
 
