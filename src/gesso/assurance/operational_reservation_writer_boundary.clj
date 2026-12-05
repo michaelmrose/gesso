@@ -55,8 +55,10 @@
   ;; remain trusted inputs, not proved unreachable paths.
   ;; v3351 adds original command inventory and v3352 checks invariants
   ;; before submission. v3359 checks the retained seed at acquisition.
+  ;; v3431 reviews the source-owned reader and callback checks and public
+  ;; browser build added since v3359. None adds a submission branch.
   {"gesso/assurance/example/physical_single_node_proving.clj" "0de8cd1b194acbfed6b39d278f824a0c8a23b439165a593d6f4d9267d8707f6b"
-   "gesso/assurance/example/reservation_assembly.clj" "bb9eb6bf1b74d633e3cf5e4a76d1416db0885112889be82c9ff6a0b146e3b038"
+   "gesso/assurance/example/reservation_assembly.clj" "02a0eb0be66bd0b4419fbf63d7162a265a0c5a7765c21167906de4364a1bed30"
    "gesso/assurance/operational_writer_ingress.clj" "70565109770934acb4e4b19be5718837d491cd72310668652f02fb224be8813e"
    "gesso/model/tx.clj" "0270dffdbdbcca2c5dc1d17aaff423a6b139556de994a8d7539eca5dc46fde63"})
 
@@ -71,6 +73,12 @@
 (defn- reject! [reason]
   (throw (ex-info "Unqualified Reservation writer premise" {:reason reason})))
 
+(defn- source-digest [path]
+  (when-let [resource (io/resource path)]
+    (with-open [in (io/input-stream resource)]
+      (.formatHex (HexFormat/of)
+                  (.digest (MessageDigest/getInstance "SHA-256") (.readAllBytes in))))))
+
 (defn- reviewed-sources! []
   (when-not (and (identical? original-reviewed classification/checked-reviewed-sources!)
                  (identical? original-generation physical/selected-policy-generation-ref)
@@ -81,11 +89,11 @@
                  (identical? original-specifications requirements/specifications))
     (reject! :reservation-premise-boundary-replaced))
   (doseq [[path digest] reviewed-reservation-sources]
-    (when-not (= digest (when-let [resource (io/resource path)]
-                          (with-open [in (io/input-stream resource)]
-                            (.formatHex (HexFormat/of)
-                                        (.digest (MessageDigest/getInstance "SHA-256") (.readAllBytes in))))))
-      (reject! :unreviewed-reservation-writer-source)))
+    (let [observed (source-digest path)]
+      (when-not (= digest observed)
+        (throw (ex-info "Unqualified Reservation writer premise"
+                        {:reason :unreviewed-reservation-writer-source
+                         :path path :expected-digest digest :observed-digest observed})))))
   (merge (original-reviewed) reviewed-reservation-sources))
 
 (defn- qualification-report! [system assembly delegate slot]

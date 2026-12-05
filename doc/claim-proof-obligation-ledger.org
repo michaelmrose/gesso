@@ -26506,3 +26506,39 @@ or overwritten by this repair. Other historical Ygg failures remain to
 be reproduced individually. All 22 O packets, 10 Q packets, eight
 original source duties, five writer premises and 39 general CLM-R2
 conditions remain open. No release authority.
+
+* v3431 — review Reservation writer pins and retained custody fixture
+
+Reproduced both historical Reservation failures on exact published v3430
+with Java 25 and the complete :dev:test lane: four tests / 1653
+assertions, zero failures, four errors at the reviewed-source guard.
+Compare the v3359-reviewed Reservation assembly to current source:
+source-owned reader and callback rechecks, executor-key/identity checks
+and public browser build add no direct submission branch. Review the
+v3424 JDK listener changes as well: bounded queue rejects before Ring
+admission and clears unadmitted work after listener stop. Update only
+these two literal pins, not the writer classification or premise floor.
+Retain rejection of missing or changed bytes, with path and expected
+and observed digests; reject substituted shared classifier. Extend the
+cheap literal inventory check to Reservation, resolving source reader
+aliases without requiring or evaluating implementation namespaces.
+
+First rerun: five tests / 3289 assertions, zero failures, two errors.
+The old digest rejection was gone; physical provisioned-store recovery
+reached a fixture error invoking a Java attribute map as a function.
+Use get on the actual device/inode maps; preserve the real substituted
+log/storage identity, no-provider-start and rollback assertions.
+Next combined rerun: six tests / 4200 assertions, zero failures, one
+error confined to the new cheap inventory reader. Both physical
+Reservation namespaces and the new boundary test completed without
+errors. Correct only the inventory reader; isolated final inventory
+run one test / 55 assertions, zero failures or errors, exit 0.
+Adjacent shared classification and physical JDK adapter run: 18 tests /
+343 assertions, zero failures or errors, exit 0. No combined all-green
+invocation after the isolated inventory-reader correction; the physical
+and boundary source and tests were unchanged by that correction.
+Source digests establish reviewed bytes, not native confinement,
+callback semantics, complete writer exclusion or proof discharge.
+All 22 O packets, 10 Q packets, eight original source duties, five
+writer premises and 39 general CLM-R2 conditions remain open.
+No release authority. Next: reproduce acquisition inventory rejection.

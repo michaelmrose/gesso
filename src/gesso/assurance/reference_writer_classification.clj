@@ -38,7 +38,9 @@
    ;; The owner-local activation fence and concrete listener now participate
    ;; in the reviewed host boundary. Their digests are not runtime attestation.
    "gesso/live/outbox/activation.clj" "241881860341cb51285bd5650ed7e87b7b7227a489341b7f2bce74847af0ae3b"
-   "gesso/live/outbox/http_jdk.clj" "59b096bb68cf1f03f30fdd37281161275b51a1fb9e5c3aff1982525b4be00246"
+   ;; v3424 bounds queued exchanges before Ring admission, rejects overflow
+   ;; and clears unadmitted work after listener stop. No new writer branch.
+   "gesso/live/outbox/http_jdk.clj" "e046cef1dfcc2dff0b076a6b2a6bca6476443fc22ae9a2f87151ce33b6797453"
    "gesso/live/outbox/http_listener.clj" "a83df61e56eb2b89dc7a5d5af1e4166082dc00786864a82209659e6942e5e750"
    "gesso/live/outbox/worker_capture.clj" "d521ae73e94a40260e566b80224d5d89713d6c765d40a5a3967ee162612d0f66"
    "gesso/live/outbox/biff.clj" "0a53c933f9c0f8c5cff6e60825cce396d8e49e31a552af5a20a7391d76020e1a"

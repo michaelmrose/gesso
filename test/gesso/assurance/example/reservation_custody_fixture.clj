@@ -97,7 +97,8 @@
               (when (zero? (get (attrs path) "uid"))
                 (Files/setAttribute path "unix:gid" (int gid) (make-array LinkOption 0))
                 (Files/setAttribute path "unix:uid" (int uid) (make-array LinkOption 0)))
-              (let [distinct? (not= (mapv (attrs path) ["dev" "ino"]) (mapv (attrs saved) ["dev" "ino"]))
+              (let [distinct? (not= (let [a (attrs path)] (mapv #(get a %) ["dev" "ino"]))
+                                    (let [a (attrs saved)] (mapv #(get a %) ["dev" "ino"])))
                     before @starts
                     error (with-redefs [xtn/start-node (fn [& args] (swap! starts inc) (apply start-node args))]
                             (problem #(let [owner (host/install-private! assembly delegate config)] (host/stop! owner))))
