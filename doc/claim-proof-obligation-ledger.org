@@ -28165,3 +28165,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Chromium, native, formal or full Ygg qualification. Production issuer
   remains fail-closed. The 22 O packets, ten Q packets, eight original source
   duties, five writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3479 — retain reconstructed execution for independent qualification
+
+- The independent Operational admission assessment retained the submitted
+  references but discarded the underlying reconstructed attempt, strict gate
+  report and execution summary. The qualifier could not inspect exact job
+  receipts, wrapper exits and collected observations through that assessment.
+  A changed receipt detail with unchanged dispositions was invisible to a
+  test-only issuer and reached the acquisition callback.
+- Preserve the exact re-evaluated attempt in candidate evidence and the
+  complete candidate evidence in the existing admission assessment. These
+  remain unqualified collected inputs. Existing currentness comparisons now
+  distinguish a changed receipt, even when no submitted reference changes.
+- Java 25.0.2 dev-test: new focused regressions on parent, 2 tests/51
+  assertions, 11 failures, zero errors, exit 1. Corrected 2 tests/51
+  assertions, zero failures/errors, exit 0. Includes real candidate
+  reconstruction against a synthetic stopped basket. Adjacent four issuer
+  vars recorded 37 assertions, zero failures/errors; wrapper timed out
+  without exit status.
+- No actual native execution, independent evidence authentication, installed
+  owner, Chromium, formal or full Ygg qualification. Production issuer
+  remains fail-closed. The 22 O packets, ten Q packets, eight source duties,
+  five writer premises and 39 general CLM-R2 conditions remain open.

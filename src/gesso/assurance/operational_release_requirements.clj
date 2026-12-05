@@ -169,6 +169,9 @@
      ;; Equal dispositions do not imply equal evidence subjects. The issuer's
      ;; assessment equality checks must also detect a substituted reference.
      :submitted-evidence submitted
+     ;; The qualifier needs the underlying job/control evidence, including
+     ;; records not individually referenced by a submitted requirement.
+     :candidate-evidence candidate
      ;; The candidate owner re-collects managed attempts before returning.
      ;; Preserve that distinction without authenticating the stored records
      ;; or treating an unobserved workspace as independently qualified.

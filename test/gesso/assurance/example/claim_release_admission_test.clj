@@ -128,6 +128,33 @@
       (is (= [offered] @qualified))
       (is (= :unissued-admission (:reason (refusal #(#'admission/consume! scope handle))))))))
 
+(deftest retain-reconstructed-execution-for-independent-qualification
+  (let [candidate {:binding {:run-fingerprint "fixture-run"}
+                   :blockers {:profile :operational-release-qualification-required}
+                   :collected-attempt {:attempt-input {:receipts [{:id "strict-job" :duration-ms 10}]}}
+                   :profile {:gates {:control/fixture {:status :passed}}}}
+        current (atom candidate)
+        current! #(requirements/assess-submission! @current "fixture-origin" {} (submitted))
+        received (atom nil)
+        qualify! (fn [assessment]
+                   (reset! received (:candidate-evidence assessment))
+                   (fixture-qualification assessment))
+        before (current!)
+        handle (#'admission/issue! scope current! qualify! {})
+        acquired (atom 0)]
+    (is (= candidate (:candidate-evidence before) @received))
+    (swap! current assoc-in [:collected-attempt :attempt-input :receipts 0 :duration-ms] 11)
+    (let [after (current!)]
+      (is (= (:observation-dispositions before) (:observation-dispositions after)))
+      (is (= @current (:candidate-evidence after)))
+      (is (not= before after)))
+    (with-redefs [boot/install-private! (fn [& _]
+                                        (swap! acquired inc)
+                                        (throw (ex-info "Unexpected acquisition" {:reason :unexpected-acquisition})))]
+      (is (= :candidate-changed (:reason (refusal #(#'admission/consume! scope handle)))))
+      (is (zero? @acquired))
+      (is (= :unissued-admission (:reason (refusal #(#'admission/consume! scope handle))))))))
+
 (deftest refuse-candidate-drift-during-independent-qualification
   (let [original {:requirements (requirements/describe!)
                   :candidate-blockers {:profile :operational-release-qualification-required}

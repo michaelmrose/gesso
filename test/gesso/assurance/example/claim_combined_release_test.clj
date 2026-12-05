@@ -221,6 +221,14 @@
         (is (= :original-deployment-owned-principal-policy-and-initializer
                (get-in floor [:source-duties :claim-deployment :missing])))
         (is (= floor (:requirements result)))
+        ;; Independent qualification consumes the actual reconstructed attempt.
+        (let [candidate (:candidate-evidence result)]
+          (is (= attempt (:collected-attempt candidate)))
+          (is (= (:binding r) (:binding candidate)))
+          (is (= (:gate-report attempt) (:profile candidate)))
+          (is (= (:execution-summary attempt) (:execution-summary candidate)))
+          (is (= :not-performed (:qualification candidate)))
+          (is (= :none (:release-authority candidate))))
         ;; The current selected consumers include the source-owned initial
         ;; Reservation page and its shared managed content boundary. They
         ;; remain locators on open original duties, not qualification evidence.

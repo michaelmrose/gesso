@@ -100,6 +100,9 @@
       (require! (= source-evidence (require-original-source! bound)) :original-source-inventory-mismatch)
       {:format :gesso.assurance/claim-candidate-evidence :version 1
        :binding binding :candidate report :collection-boundary boundary
+       ;; Keep the exact re-evaluated attempt for independent qualification.
+       ;; Receipt and observer details are still trusted collected inputs.
+       :collected-attempt reconstructed
        :retained-workspaces retained-workspaces
        :worker-records worker-records
        :source-inventory-evidence source-evidence
