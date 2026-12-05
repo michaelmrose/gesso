@@ -27054,3 +27054,38 @@ without allowing substitution of the original check.
   effective installed consumption, distinct from original raw configuration
   correspondence. Keep the actual original source duties and acceptance
   conditions as the active work list.
+
+* v3447 — observe installed Claim publication rule consumption
+
+- The v3446 installed configuration check excludes generated publication
+  rules. On the actual host, dropping those rules at Live creation, or
+  replacing the generated expansion with a raw-topic passthrough, each
+  returned an owner. The two trusted-code fault injections recorded one
+  test, eight assertions, six failures, zero errors, exit 1.
+- At the existing selected installed-owner check require the effective
+  compiled rules to match the retained generated rule and exact callbacks.
+  Compare non-emitting expansion on the actual Live runtime against the
+  original selected compiled graph, with four representative portable
+  subject types per declared topic and an explicitly synthetic progression
+  requirement. Require the intended refusal reasons for unknown topics,
+  blank subjects and conflicting subject fields. Report only the finite
+  observation, not a proof of rule bodies or physical delivery.
+- Corrected fault controls: one test, eight assertions, zero failures or
+  errors, exit 0. Actual valid installation inventory and Claim startup:
+  one test, 209 assertions, zero failures or errors, exit 0. Adjacent
+  retained-store custody and exact admitted installation: two tests, 199
+  assertions, zero failures or errors, exit 0. Total four tests, 416
+  assertions under OpenJDK 25.0.2 using the supplied dev-test classpath.
+  Recorded browser artifact and controlled custody evidence remain limited.
+- This is a selected pre-traffic/re-observation check, not pre-acquisition
+  prevention of every faulty derivation. It uses the existing model
+  expansion semantics as its reference and samples finite inputs, without
+  establishing independent translation soundness, arbitrary callback
+  correctness, actual worker dispatch correspondence, or exclusion of
+  trusted-code replacement. No new browser, native or loaded Ygg
+  qualification, release authority or source-duty discharge. The 22 O
+  packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open.
+- Next trace the exact effective Live runtime and rules context captured
+  by the installed worker, rather than infer worker correspondence from
+  the owner map or successful direct expansion probes alone.

@@ -6,6 +6,8 @@
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
             [gesso.live.application-preflight.fixture :as temp]
             [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.core :as live]
+            [gesso.live.outbox.model-publication :as publication]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.host-probe :as host-probe]
             [xtdb.node :as xtn]))
@@ -431,3 +433,34 @@
                        (catch clojure.lang.ExceptionInfo e (ex-data e)))]
         (is (= :pre-acquisition-check-not-accepted (:reason error)))
         (is (every? true? (map identical? [assembly delegate config] @seen)))))))
+
+(deftest selected-claim-rejects-incorrect-effective-publication-rules
+  (with-redefs-fn
+    {#'fixture/check-source-owned-boot!
+     (fn [options & _]
+       (let [create live/create profile! publication/profile!]
+         (doseq [[entry seam substitute expected]
+                 [[boot/start! #'live/create
+                   (fn [opts] (create (assoc opts :rules []))) :effective-rules]
+                  [boot/install-private! #'publication/profile!
+                   (fn [assembly opts]
+                     (assoc (profile! assembly opts) :rules
+                            [{:when (fn [_ _] true)
+                              :expand (fn [_ change] (select-keys change [:topic :id]))}]))
+                   :known-expansion]]]
+           (let [calls (atom 0) returned? (atom false)
+                 error (with-redefs-fn
+                         {seam (fn [& args]
+                                 (swap! calls inc)
+                                 (apply substitute args))}
+                         (fn []
+                           (try
+                             (let [running (entry (assoc options :xtdb-config {}))]
+                               (reset! returned? true)
+                               (boot/stop! running) nil)
+                             (catch clojure.lang.ExceptionInfo e (ex-data e)))))]
+             (is (pos? @calls))
+             (is (= ::inventory/publication-rule-mismatch (:error/type error)))
+             (is (= expected (get-in error [:report :failure])))
+             (is (false? @returned?))))))}
+    fixture/check-source-owned-claim-startup-with-recorded-artifact!))

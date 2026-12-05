@@ -1880,6 +1880,13 @@
              (get-in install [:effect-bindings :provider-config])))
       (is (= :matched (get-in install [:effect-bindings :deployment-config :status])))
       (is (= :excluded (get-in install [:effect-bindings :deployment-config :generated-publication-rules])))
+      (let [rules (get-in install [:effect-bindings :publication-rules])]
+        (is (= :matched (:status rules)))
+        (is (= :matched-compiled-callbacks (:effective-rules rules)))
+        (is (= :matched-synthetic-requirement (:progression rules)))
+        (is (= (* 4 (count (:known-topics rules))) (:positive-probes rules)))
+        (is (seq (:known-topics rules)))
+        (is (= :not-observed (:physical-dispatch rules))))
       (is (= :selected-mapped-policy (get-in install [:effect-bindings :initializer-scope])))
       (is (= {:executor :matched :principal :matched :reader :matched :dispatch :matched :initializer :matched}
              (get-in install [:effect-bindings :bindings])))

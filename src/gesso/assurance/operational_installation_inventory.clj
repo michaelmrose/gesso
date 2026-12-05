@@ -8,6 +8,10 @@
             [gesso.assurance.operational-source-inventory :as source]
             [gesso.assurance.operational-writer-ingress :as ingress]
             [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.core :as live]
+            [gesso.live.invalidation :as invalidation]
+            [gesso.live.model :as live-model]
+            [gesso.live.progression :as progression]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.writer-policy :as writer]
             [gesso.model.inductive-plan :as induction]))
@@ -143,6 +147,77 @@
       (throw (ex-info "Selected Claim deployment configuration differs from its declaration."
                       {:error/type ::deployment-config-mismatch :report report})))
     report))
+
+(defn- publication-rule-refusal! [failure]
+  (throw (ex-info "Selected Claim publication rules differ from the installed Live expansion."
+                  {:error/type ::publication-rule-mismatch
+                   :report {:scope :selected-claim-publication-rules
+                            :phase :installed-config :status :incomplete-or-mismatched
+                            :failure failure :authority :none :certificate :not-issued}})))
+
+(defn- rejects-publication-change? [runtime ctx change reason]
+  (try
+    (live/expand runtime ctx change)
+    false
+    (catch clojure.lang.ExceptionInfo e
+      ;; The canonical invalidation layer wraps rule expansion exceptions.
+      (let [data (some-> e ex-cause ex-data)]
+        (and (= :gesso.live.outbox/invalid-model-publication (:error/type data))
+             (= reason (:reason data)))))))
+
+(defn require-claim-publication-rules!
+  "Observe the actual current owner's compiled Live rules and sample their
+   expansion against the original selected graph. No invalidations are emitted.
+   Finite synthetic probes are not proof of arbitrary callback behavior."
+  [system assembly delegate compiled publication]
+  (when-not (host/installed-binding-matches? system assembly delegate)
+    (publication-rule-refusal! :owner))
+  (let [runtime (:gesso.live/system system)
+        raw (get-in system [host/config-key :live-options :rules])
+        effective (:rules runtime)
+        subjects (:subject-keys publication)
+        ctx (get-in system [host/config-key :rules-context])]
+    (when-not (and (map? runtime) (instance? clojure.lang.IDeref (:closed? runtime))
+                   (not (live/closed? runtime))
+                   (vector? raw) (= 1 (count raw))
+                   (= #{:when :expand} (set (keys (first raw))))
+                   (every? fn? (vals (first raw)))
+                   (invalidation/compiled-rules? effective)
+                   (= raw effective (get-in runtime [:options :rules]))
+                   (every? #(identical? (get (first raw) %) (get (first effective) %))
+                           [:when :expand]))
+      (publication-rule-refusal! :effective-rules))
+    (when-not (and (seq subjects) (= (set (keys subjects)) (set (keys (:graph compiled)))))
+      (publication-rule-refusal! :original-topics))
+    (let [ids ["gesso-publication-probe" :gesso.assurance/probe 42
+               (java.util.UUID/fromString "00000000-0000-0000-0000-000000000042")]
+          requirement (progression/requirement {:source :publication-probe :tx-id "42"})
+          unknown (first (remove #(contains? subjects %)
+                                 (map #(keyword "gesso.assurance.publication-probe" (str %)) (range))))]
+      (doseq [[topic field] subjects id ids]
+        (let [change {:topic topic :id id :progression requirement :change/kind :updated}
+              expected (mapv #(assoc % :progression requirement)
+                             (live-model/expand-change compiled ctx (assoc change field id)))
+              actual (try (live/expand runtime ctx change)
+                          (catch clojure.lang.ExceptionInfo _ ::expansion-failed))]
+          (when-not (and (seq expected) (= expected actual))
+            (publication-rule-refusal! :known-expansion))))
+      (when-not (rejects-publication-change? runtime ctx {:topic unknown :id (first ids)} :unknown-change-topic)
+        (publication-rule-refusal! :unknown-topic))
+      (doseq [[topic field] subjects]
+        (when-not (rejects-publication-change? runtime ctx {:topic topic :id ""} :invalid-subject)
+          (publication-rule-refusal! :invalid-subject))
+        ;; A declaration using :id itself has no separate conflicting field.
+        (when (and (not= :id field)
+                   (not (rejects-publication-change? runtime ctx
+                          (assoc {:topic topic :id (first ids)} field "different") :conflicting-subject-field)))
+          (publication-rule-refusal! :conflicting-subject)))
+      {:scope :selected-claim-publication-rules :phase :installed-config
+       :status :matched :effective-rules :matched-compiled-callbacks
+       :known-topics (set (keys subjects)) :positive-probes (* (count subjects) (count ids))
+       :negative-probes (+ 1 (count subjects) (count (remove #{:id} (vals subjects))))
+       :progression :matched-synthetic-requirement :physical-dispatch :not-observed
+       :authority :none :certificate :not-issued})))
 
 (defn require-claim-startup-config!
   "Require the original callback bindings before any host acquisition.
