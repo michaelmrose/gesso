@@ -26616,3 +26616,35 @@ Isolated external observation supplements local pass; loaded execution
 remains a separate qualification. No new proof or release credit.
 All 22 O packets, 10 Q packets, eight original source duties, five
 writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3435 — distinguish Chromium policy block from loaded deadline
+
+The archived browser integration job at a92c07420db887d8b0736b6b2728c0d0ed32eb48
+completed advanced compilation, entered the real browser suite and then
+exceeded the internal 150-second command deadline (243969 ms whole job).
+Current published script/gesso_test.clj retains a 300-second internal
+deadline. The supplied archive includes the separate local commit
+e61444aad01de80f7053df1e26497a95fadb843d reducing it to 150 seconds.
+The Ygg outer 900-second deadline does not override either value.
+Preserve the user's local commit and do not change the published deadline.
+
+Attempt the actual chromium-integration main using Java 25.0.2, the
+framework-browser dependency lane, packaged runtime and system Chromium
+144.0.7559.96. Integration entry, readiness and gate source blob hashes
+match the published v3434 versions. Chromium launches but refuses the
+loopback readiness probe with ERR_BLOCKED_BY_ADMINISTRATOR; exception
+data classifies :managed-navigation-block. Exit 1 before scenario
+execution. No fresh advanced build or convergence report; do not claim
+the archived timeout is reproduced or repaired in this environment.
+Adjacent chromium-ownership-test and readiness-test: 18 tests / 113
+assertions, zero failures or errors, exit 0. No production or test code
+changes. Request external bb test:browser:integration result including
+the actual internal timeout configuration and full output; continue
+independent work without waiting. Keep host restart and Claim candidate
+evidence pinned for loaded Ygg requalification as well.
+All seven historical unsuccessful jobs have been investigated: four
+reproduced and repaired, two passing in isolation and pending loaded
+requalification, one externally blocked. Full current Ygg qualification
+remains outstanding. All 22 O packets, 10 Q packets, eight original
+source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. No proof discharge or release authority.
