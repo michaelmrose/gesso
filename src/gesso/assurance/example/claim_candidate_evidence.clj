@@ -73,6 +73,10 @@
                         :managed-basket-changed))
           retained-workspaces (when managed-source
                                 (run/observe-managed-workspaces! binding managed-source))
+          worker-records (when managed-source
+                           (let [{:keys [manifest receipts]} (:attempt-input reconstructed)]
+                             (managed/observe-worker-records! managed-source manifest receipts
+                                                              (managed/basket-path root managed-source))))
           candidate (boot/prepare-candidate! (assoc options :artifact-path (str artifact-file)))
           report (:report candidate)
           gate-report (:gate-report reconstructed)
@@ -97,6 +101,7 @@
       {:format :gesso.assurance/claim-candidate-evidence :version 1
        :binding binding :candidate report :collection-boundary boundary
        :retained-workspaces retained-workspaces
+       :worker-records worker-records
        :source-inventory-evidence source-evidence
        :supervisor {:overall (:shard-overall reconstructed)
                     :unpublished (:shard-unpublished reconstructed)

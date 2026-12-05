@@ -171,6 +171,7 @@
                            :boundary (:collection-boundary candidate)
                            :qualification :not-performed}
      :retained-workspaces (:retained-workspaces candidate)
+     :worker-records (:worker-records candidate)
      :candidate-report (:candidate candidate)
      :observation-dispositions dispositions
      :source-duty-dispositions duty-dispositions

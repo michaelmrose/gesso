@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is]]
             [clojure.java.io :as io]
             [clojure.java.shell :as shell]
+            [clojure.string :as str]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.example.claim-profile-managed-inventory-test :as inventory]
@@ -192,3 +193,72 @@
          (is (= :checkout-mismatch (status)))
          (#'inventory/git! mountpoint "checkout" "--" "tracked")
          (is (= :current-checkout-matched (status))))))))
+
+(deftest retained-worker-records-correlate-terminal-jobs-with-indexed-phases
+  (temp/with-temp-dir
+   (fn [dir]
+     (let [worker (id 91) successor (id 92)
+           t0 "2026-12-01T00:00:00Z" t1 "2026-12-01T00:00:01Z"
+           t2 "2026-12-01T00:00:02Z" t3 "2026-12-01T00:00:03Z"
+           t4 "2026-12-01T00:00:04Z" t5 "2026-12-01T00:00:05Z"
+           clone {:dataset "pool/gesso/clone-1" :guid "1" :mountpoint "/recorded/1"}
+           source {:clones [clone]}
+           manifest {:jobs [{:id "one" :timeout-ms 1000} {:id "two" :timeout-ms 2000}]}
+           receipts [{:id "one" :worker-id worker :runtime :jvm :status :passed
+                      :started-at t1 :completed-at t2}
+                     {:id "two" :worker-id successor :runtime :browser :status :blocked
+                      :started-at t4 :completed-at t4}]
+           log (io/file dir "worker-1.log")
+           phase (io/file dir "worker-1-phase-1.log")
+           first-log (str "SHARD WORKER " worker " runtime :jvm jobs 1\n"
+                          "SHARD WORKER LOOP START " worker " " t0 "\n"
+                          "SHARD JOB START one " t1 " timeout-ms 1000\n"
+                          "SHARD JOB one passed\n"
+                          "SHARD WORKER LOOP END " worker " " t3 "\n")
+           second-log (str "SHARD WORKER " successor " runtime :browser jobs 1\n"
+                           "SHARD WORKER LOOP START " successor " " t3 "\n"
+                           "SHARD JOB two blocked\n"
+                           "SHARD WORKER LOOP END " successor " " t5 "\n")
+           observe #(managed/observe-worker-records! source manifest receipts dir)
+           observations #(mapv :observation (:jobs (observe)))]
+       (is (= [:worker-record-missing :worker-record-missing] (observations)))
+       (spit log first-log) (spit phase second-log)
+       (let [result (observe)]
+         (is (= :terminal-records-matched (:status result)))
+         (is (= [:record-matched :record-matched] (mapv :observation (:jobs result))))
+         (is (= [clone clone] (mapv #(get-in % [:record :clone]) (:jobs result))))
+         (is (= [0 1] (mapv #(get-in % [:record :phase]) (:jobs result))))
+         (is (= :not-observed (:historical-worker-custody result) (:worker-termination result)))
+         (is (= :none (:authority result)))
+         (is (= :not-performed (:qualification result))))
+       (doseq [changed [(str/replace first-log "1000" "1001")
+                        (str/replace first-log "one passed" "one failed")
+                        (str/replace first-log "runtime :jvm" "runtime :browser")
+                        (str/replace first-log (str "one " t1) (str "one " t0))
+                        (str/replace first-log (str "LOOP END " worker " " t3)
+                                     (str "LOOP END " worker " " t1))
+                        (str/replace first-log "SHARD JOB one passed\n"
+                                     "SHARD JOB one passed\nSHARD JOB one passed\n")]]
+         (spit log changed)
+         (is (= :incomplete (:status (observe))))
+         (is (= :worker-record-mismatch (first (observations)))))
+       (spit log first-log)
+       ;; Duplicate identity in another phase is ambiguous, even if the
+       ;; terminal receipt and its original log have not been modified.
+       (spit (io/file dir "worker-1-phase-2.log") first-log)
+       (is (= :worker-record-ambiguous (first (observations))))
+       (.delete (io/file dir "worker-1-phase-2.log"))
+       ;; A second worker claiming the same job cannot be ignored.
+       (spit phase (str/replace second-log "SHARD JOB two blocked"
+                                "SHARD JOB one passed\nSHARD JOB two blocked"))
+       (is (= :worker-record-mismatch (first (observations))))
+       (spit phase (str/replace second-log (str "LOOP START " successor " " t3)
+                                (str "LOOP START " successor " " t2)))
+       (is (= :incomplete (:status (observe))))
+       (spit phase second-log)
+       (is (= :terminal-records-matched (:status (observe))))
+       ;; Disallow a linked file even when its contents look correct.
+       (.delete phase)
+       (java.nio.file.Files/createSymbolicLink (.toPath phase) (.toPath log)
+                                               (make-array java.nio.file.attribute.FileAttribute 0))
+       (is (= :incomplete (:status (observe))))))))

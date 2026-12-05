@@ -4,7 +4,8 @@
   (:require [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.string :as str])
-  (:import [java.time Instant]))
+  (:import [java.time Instant]
+           [java.nio.file Files LinkOption]))
 
 (defn- nonblank? [x] (and (string? x) (not (str/blank? x))))
 (defn- valid-instant? [x]
@@ -116,3 +117,105 @@
      :status (if (and (seq rows) (every? #(= :current-checkout-matched (:observation %)) rows))
                :current-mounts-matched :incomplete)
      :historical-worker-custody :not-observed :qualification :not-performed :authority :none}))
+
+
+;; Shard start-worker! redirects each indexed clone/phase to this file.
+;; The subprocess assurance selection has no persistent-session replacement.
+(def ^:private worker-log-pattern #"worker-([1-9][0-9]*)(?:-phase-([1-9][0-9]*))?\.log")
+
+(defn- worker-logs [dir]
+  (into (sorted-map)
+        (for [f (.listFiles (io/file dir))
+              :when (re-matches worker-log-pattern (.getName f))]
+          [(.getName f)
+           (if (Files/isRegularFile (.toPath f) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
+             (slurp f)
+             nil)])))
+
+(defn- matches [pattern lines]
+  (keep-indexed (fn [i line] (when-let [m (re-matches pattern line)]
+                               (conj (vec (rest m)) i))) lines))
+
+(defn- at-or-before? [a b]
+  (and (valid-instant? a) (valid-instant? b)
+       (not (.isAfter (Instant/parse a) (Instant/parse b)))))
+
+(defn- worker-record [source [file body]]
+  (let [[_ index phase] (re-matches worker-log-pattern file)
+        index (parse-long index)
+        phase (if phase (parse-long phase) 0)
+        clone (when (and index (<= 1 index (count (:clones source))))
+                (nth (:clones source) (dec index)))
+        lines (str/split-lines (or body ""))
+        headers (matches #"SHARD WORKER (\S+) runtime (\S+) jobs ([0-9]+)" lines)
+        starts (matches #"SHARD WORKER LOOP START (\S+) (\S+)" lines)
+        ends (matches #"SHARD WORKER LOOP END (\S+) (\S+)" lines)
+        [worker runtime _ header-line] (first headers)
+        [start-worker start start-line] (first starts)
+        [end-worker end end-line] (first ends)
+        valid? (and clone phase (= 1 (count headers) (count starts) (count ends))
+                    (worker? worker) (= worker start-worker end-worker)
+                    (< header-line start-line end-line) (at-or-before? start end))]
+    {:file file :clone-index index :phase phase :clone clone
+     :worker-id worker :runtime runtime :loop-start start :loop-end end
+     :valid? (boolean valid?) :start-line start-line :end-line end-line
+     :job-starts (group-by first (matches #"SHARD JOB START (\S+) (\S+) timeout-ms ([0-9]+)" lines))
+     :job-ends (group-by first (matches #"SHARD JOB (\S+) (\S+)" lines))}))
+
+(defn- correlate-receipt [records by-id {:keys [id worker-id runtime status started-at completed-at]}]
+  (let [owners (filter #(= worker-id (:worker-id %)) records)
+        record (first owners)
+        starts (get-in record [:job-starts id])
+        ends (get-in record [:job-ends id])
+        [_ time timeout start-line] (first starts)
+        [_ disposition end-line] (first ends)
+        all-starts (mapcat #(get-in % [:job-starts id]) records)
+        all-ends (mapcat #(get-in % [:job-ends id]) records)
+        matched? (and (= 1 (count owners)) (:valid? record)
+                      (= (str runtime) (:runtime record))
+                      (at-or-before? (:loop-start record) started-at)
+                      (at-or-before? started-at completed-at)
+                      (at-or-before? completed-at (:loop-end record))
+                      (= 1 (count ends) (count all-ends)) (= (name status) disposition)
+                      (< (:start-line record) end-line (:end-line record))
+                      (if (= :blocked status)
+                        (empty? all-starts)
+                        (and (= 1 (count starts) (count all-starts)) (= started-at time)
+                             (= (str (:timeout-ms (by-id id))) timeout)
+                             (< (:start-line record) start-line end-line))))]
+    {:job-id id :worker-id worker-id
+     :observation (cond (= 0 (count owners)) :worker-record-missing
+                        (> (count owners) 1) :worker-record-ambiguous
+                        matched? :record-matched
+                        :else :worker-record-mismatch)
+     :record (when (= 1 (count owners))
+               (select-keys record [:file :clone-index :phase :clone :runtime :loop-start :loop-end]))}))
+
+(defn- recorded-phase-order? [records]
+  (every? (fn [group]
+            (let [ordered (sort-by :phase group)]
+              (and (= (range (count ordered)) (map :phase ordered))
+                   (every? (fn [[a b]] (at-or-before? (:loop-end a) (:loop-start b)))
+                           (partition 2 1 ordered)))))
+          (vals (group-by :clone-index records))))
+
+(defn observe-worker-records!
+  "Correlate terminal receipts with Shard's retained indexed worker logs.
+   This is a descriptive join, not an independent historical custody or
+   process-termination observation. Missing/inconsistent logs never confer
+   authority. The caller has already checked source and receipt identity."
+  [source manifest receipts dir]
+  (let [logs (worker-logs dir)
+        records (mapv #(worker-record source %) logs)
+        by-id (into {} (map (juxt :id identity)) (:jobs manifest))
+        jobs (mapv #(correlate-receipt records by-id %) receipts)
+        stable? (= logs (worker-logs dir))]
+    {:scope :retained-worker-records-only
+     :status (cond (not stable?) :records-changed
+                   (and (seq jobs) (every? :valid? records)
+                        (recorded-phase-order? records)
+                        (every? #(= :record-matched (:observation %)) jobs)) :terminal-records-matched
+                   :else :incomplete)
+     :jobs jobs :record-count (count records)
+     :historical-worker-custody :not-observed :worker-termination :not-observed
+     :qualification :not-performed :authority :none}))

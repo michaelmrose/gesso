@@ -25932,3 +25932,43 @@ duties, five writer premises and 39 general CLM-R2 conditions remain open.
 Next establish the historical worker/clone identity join at the actual
 managed supervisor and execution boundaries; do not infer it from
 retained mount identity or promote trusted records.
+
+* v3396 — correlate retained worker records with indexed clones
+
+Inspect actual Ygg v3120 (fc2e6af818c8d42cd3f391342fcc8338a860fb84)
+Shard worker-specs, start-worker!, run-claimed-job! and worker loop.
+The supervisor assigns clone index and serial handoff phase to the
+worker log filename; subprocess assurance jobs retain the initial
+worker UUID. The loop-end marker precedes teardown, not measured
+process termination. The supplied historical ordinary Ygg basket
+illustrates the log format, not current managed assurance execution.
+
+After candidate re-collection, join terminal receipts to unique
+indexed worker records and original clone descriptors. Compare runtime,
+start, deadline, outcome and recorded loop bounds; require contiguous
+nonoverlapping recorded phases per clone. Blocked receipts have no
+dispatch start. Detect duplicate workers/job markers, missing logs
+and linked files; reread the log inventory for consistency. Report
+terminal-records-matched only for the selected descriptive join.
+Preserve historical custody and termination as not-observed and
+qualification not-performed; carry the report to the release assessment
+without discharging the workspace blocker. Do not infer historical
+process ownership from filenames or authenticate mutable logs.
+
+Java 25.0.2, ordinary JVM lane: claim-managed-collection-test,
+7 tests / 86 assertions, zero failures/errors, 38.00 s, exit 0.
+Actual temporary files and existing Git fixtures, synthetic managed
+worker logs and native command responses. Current candidate integration
+via the existing check-managed-current! helper: 1 test / 14 assertions,
+zero failures/errors, 45.07 s, exit 0. Missing worker logs remain
+incomplete. Reconstructed exact v3395 index tree
+4fb2abfb668d0d831757fde299a080adf03491f7; all 3289 non-doc paths
+matched before editing; only five intended source/test paths differ.
+Local documentation overlay remains incomplete. No change to Ygg,
+no actual managed launch, native custody, browser or full-suite run.
+
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next establish durable
+supervisor-owned launch/exit observations binding a worker process and
+clone identity across the execution interval; qualify actual native
+isolation separately. Do not treat this retrospective join as closure.

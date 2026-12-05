@@ -62,6 +62,9 @@
         (is (= :incomplete (get-in result [:retained-workspaces :status])))
         (is (= :workspace-absent (get-in result [:retained-workspaces :workspaces 0 :observation])))
         (is (= :not-observed (get-in result [:retained-workspaces :historical-worker-custody])))
+        (is (= :incomplete (get-in result [:worker-records :status])))
+        (is (every? #(= :worker-record-missing (:observation %)) (get-in result [:worker-records :jobs])))
+        (is (= :not-observed (get-in result [:worker-records :worker-termination])))
         (is (= :blocked (:status (release-evidence/assess-activation! root r collected options))))
         (spit source-file (pr-str (update-in source [:preflight :duration-ms] inc)))
         (is (= :managed-basket-changed
