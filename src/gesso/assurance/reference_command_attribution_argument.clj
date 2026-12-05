@@ -14,7 +14,7 @@
    ;; the original context binding and post-entry failure semantics remain.
    "gesso/live/outbox/http_operation.clj" "ca006dd8d98dc89c95eece2a0874d5b38770fe4aa41f08127d6e4a0a85963e3d"
    "gesso/live/outbox/http_route.clj" "60ba3b739da635767c3518085a1230d64997da869c6cf5f56b586aab16e41eef"
-   "gesso/live/optimistic/resolved_operation.clj" "8c3b91722c8131798b5bbe40aa4f1f3e042acf691df26e207ef87b8bceafe01b"
+   "gesso/live/optimistic/resolved_operation.clj" "14f95bfa69770e91b8a9c720d2dae3d4f6b97c0c7b8e0331179e185d4d707b81"
    "gesso/live/outbox/model_publication.clj" "586cc05b83d0b9b4f9458de5bbab3aadc61e98c6bc1284fff9d67c6807bb49ee"
    "gesso/assurance/reference_mapped_submission.clj" "789c02cc2d3a47b105c9b19f44fe6510f1904334b11ade47f1f68a6fe79d07b8"
    "gesso/assurance/reference_mapped_observed_recovery.clj" "341356221ceab527ca9a3b5ed2c991232b161b0e0007fe8019309c72e43cda5a"

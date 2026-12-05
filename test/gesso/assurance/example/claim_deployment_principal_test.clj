@@ -260,7 +260,14 @@
           (is (= 503 (.statusCode (get! page "session-a"))))
           (is (empty? @calls))
           (is (true? (boot/activate-private-for-probe! owner)))
-          (let [view (get! page "session-a")
+          (let [page-read (atom [])
+                original-read frontier/q-with-basis!
+                view (with-redefs [frontier/q-with-basis!
+                                   (fn [ctx query]
+                                     (let [result (original-read ctx query)]
+                                       (swap! page-read conj result)
+                                       result))]
+                       (get! page "session-a"))
                 attrs (-> (re-find #"<button\b[^>]*id=\"claim-request\"[^>]*>.*?</button>" (.body view))
                           (.getBytes StandardCharsets/UTF_8) ByteArrayInputStream. xml/parse :attrs)
                 action (edn/read-string (:data-gesso-live-optimistic attrs))
@@ -275,6 +282,9 @@
                                                    (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))}))))
                                  recovery? (.header "x-gesso-recovery-only" "true"))))]
             (is (= 200 (.statusCode view) (.statusCode (get! fragment "session-a"))))
+            (is (= 1 (count @page-read)))
+            (is (= (:basis (first @page-read)) (:observed-basis action) (:observed-basis cmd)))
+            (is (= [{:status :open}] (:rows (first @page-read))))
             ;; Exercise a representation that used to evade the selected
             ;; fragment's page-only-element check through the owned listener.
             (let [before (rows node)
@@ -303,7 +313,9 @@
                 (is (not (re-find #"id=\"claim-recover\"" (.body response)))))
               (is (= 200 (.statusCode (get! page "session-a")))))
             (let [before (rows node)]
-              (is (= 403 (.statusCode (post! "unknown-session" false cmd))))
+              ;; A fabricated observation does not authenticate the submitter.
+              (is (= 403 (.statusCode (post! "unknown-session" false
+                                             (assoc cmd :observed-basis {:tx-id 99999})))))
               (is (= before (rows node)))
               (is (empty? @invocations)))
             (reset! writer-account (check-writer-window! system (:events startup) observed
@@ -311,6 +323,7 @@
             (is (= [nil helper] @calls))
             (is (= 1 (count @invocations)))
             (is (= helper (:principal (first @invocations))))
+            (is (= (:observed-basis action) (:observed-basis (first @invocations))))
             (is (= binding (host/read-command-authority-binding! system)))
             (is (= [{:helper "helper-1"}] (xtdb/q-from node "SELECT helper FROM request_assignments")))
             (is (= helper (get-in (first (xtdb/q-from node "SELECT * FROM gesso_commands")) [:gesso.command/binding :principal])))

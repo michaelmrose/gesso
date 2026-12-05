@@ -27292,3 +27292,40 @@ without allowing substitution of the original check.
   premises and 39 general CLM-R2 conditions remain open. Continue the reader
   and command handoff correspondence and resolve the adjacent execution
   uncertainty before crediting its qualification.
+
+* v3454 — preserve untrusted observation context at command admission
+
+- The resolved-operation invocation must agree with its received command on
+  all three optional observation fields, including presence: observed basis,
+  scope and fact versions. Refuse mismatches before mode selection, record
+  reads, construction or projection. Preserve the existing canonical durable
+  binding (principal, command identity, operation and arguments). Neither
+  equality of the observation copies nor a supplied basis proves authority.
+  Update the three reviewed-source argument digests without changing their
+  premises or conclusions.
+- Adapter regressions alter, omit and insert observation fields at the
+  invocation seam, preserve the exact server-decoded observation in a valid
+  context, and exercise replay with a fabricated basis, scope and versions.
+  Denied disclosure stays denied; permitted replay does not reconstruct or
+  submit the command. These particular replay controls use a fake commit
+  fixture and are not independent physical writer evidence.
+- The installed Claim principal regression captures the actual page projection
+  and compares its basis with the rendered affordance, submitted wire command
+  and admitted executor invocation. A fabricated basis from an unknown session
+  is refused without protected row changes or operation invocation. Retain the
+  existing current-principal, physical writer, replay and reader controls.
+- OpenJDK 25.0.2 dev-test: resolved-operation 16 tests/140 assertions; adjacent
+  source-envelope, read-only replay, configured recovery and correspondence
+  16 tests/479 assertions; installed principal 1 test/186 assertions; installed
+  scheduled Claim publication 1 test/222 assertions. All four final runs exit
+  0 (34 tests, 1027 assertions, zero failures/errors). Earlier physical wrapper
+  timeouts are not credited; the explicit exit-status retry also resolves the
+  v3453 adjacent scheduled-publication uncertainty on this candidate.
+- No fresh browser build, native, formal or full Ygg qualification. The
+  physical test assembles a wire command from served HTML in a JVM client,
+  not from a running browser. No arbitrary observation authenticity, general
+  source equivalence, release authority or original source-duty discharge.
+  The 22 O packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open. Continue from the
+  selected command admission into actual settlement/recovery projection,
+  including basis and current disclosure correspondence.

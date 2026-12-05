@@ -270,7 +270,14 @@
                  (server/begin-command (:server env)
                                        {:authenticated-principal principal}
                                        (:command env)))
-        changes [(assoc context :principal "untyped")
+        changes [(assoc context :observed-basis {:tx-id 99})
+                 (dissoc context :observed-basis)
+                 (assoc context :scope [:request "other"])
+                 (dissoc context :scope)
+                 (assoc context :fact-versions nil)
+                 (assoc-in context [:command :fact-versions] {:request/revision 1})
+                 (assoc-in context [:command :observed-basis] {:tx-id 99})
+                 (assoc context :principal "untyped")
                  (assoc context :command-id (identity/command-id (fresh-id "different")))
                  (assoc context :execution-id (identity/execution-id (fresh-id "other")))
                  (assoc context :operation :request/cancel)
@@ -467,3 +474,33 @@
     (is (= 1 (:read @(:calls env))))
     (is (zero? (:construct @(:calls env))))
     (is (zero? (:commit @(:calls env))))))
+
+(deftest optional-observation-context-does-not-become-durable-authority
+  (let [env (fake-environment)
+        original (:command env)
+        supplied (protocol/command
+                  (assoc (dissoc original :protocol-version)
+                         :observed-basis {:tx-id 99999}
+                         :scope [:request "foreign"]
+                         :fact-versions {:request/revision 99999}))
+        context (server/operation-context
+                 (server/begin-command (:server env)
+                                       {:authenticated-principal principal} supplied))]
+    (is (= (select-keys supplied protocol/command-optional-keys)
+           (select-keys context protocol/command-optional-keys)))
+    (is (= (:binding env) (adapter/require-context operation-id context)))
+    (doseq [key protocol/command-optional-keys
+            altered [(dissoc context key) (dissoc context :command)
+                     (update context :command dissoc key)]]
+      (is (= :invalid-operation-context (error-kind #((:executor env) altered)))))
+    (is (every? zero? (vals @(:calls env))))
+    (with-redefs [tx/transact! (fake-commit! env)]
+      (is (= :confirmed (get-in (invoke env) [:settlement :resolution])))
+      (reset! (:mode env) :reconcile)
+      (reset! (:permitted? env) false)
+      (is (= :resolution-not-settleable (error-kind #(invoke env supplied))))
+      (is (= 1 (:project @(:calls env))))
+      (reset! (:permitted? env) true)
+      (is (= :already-incorporated (get-in (invoke env supplied) [:settlement :resolution])))
+      (is (= 1 (:construct @(:calls env)) (:commit @(:calls env))))
+      (is (= 2 (:project @(:calls env)))))))

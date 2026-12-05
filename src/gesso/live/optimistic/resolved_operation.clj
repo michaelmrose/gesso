@@ -119,7 +119,9 @@
   config)
 
 (defn require-context
-  "Validate trusted invocation correlation and return its canonical binding."
+  "Validate trusted invocation correlation and return its canonical binding.
+   Optional observation fields must match the received command, including
+   presence. They are untrusted context, never durable identity or authority."
   [operation context]
   (when-not (and (map? context)
                  (every? #(contains? context %)
@@ -131,6 +133,8 @@
                  (= (:command-id context) (:command-id (:command context)))
                  (= (:execution-id context) (:execution-id (:command context)))
                  (= (:arguments context) (:arguments (:command context)))
+                 (= (select-keys context protocol/command-optional-keys)
+                    (select-keys (:command context) protocol/command-optional-keys))
                  (identity/execution-id? (:execution-id context)))
     (fail! :invalid-operation-context
            "Expected a correlated trusted optimistic operation context."
