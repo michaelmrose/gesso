@@ -277,3 +277,49 @@
        (java.nio.file.Files/createSymbolicLink (.toPath phase) (.toPath log)
                                                (make-array java.nio.file.attribute.FileAttribute 0))
        (is (= :incomplete (:status (observe))))))))
+
+(deftest retained-single-owner-jobs-must-be-serial
+  (temp/with-temp-dir
+   (fn [dir]
+     (let [worker (id 91)
+           t0 "2026-12-01T00:00:00Z" t1 "2026-12-01T00:00:01Z"
+           t2 "2026-12-01T00:00:02Z" t3 "2026-12-01T00:00:03Z"
+           t4 "2026-12-01T00:00:04Z" t5 "2026-12-01T00:00:05Z"
+           source {:clones [{:dataset "pool/gesso/clone-1" :guid "1" :mountpoint "/recorded/1"}]}
+           manifest {:jobs [{:id "one" :timeout-ms 1000}
+                            {:id "two" :timeout-ms 2000}
+                            {:id "three" :timeout-ms 1000}]}
+           receipts [{:id "one" :worker-id worker :runtime :jvm :status :passed
+                      :started-at t1 :completed-at t2}
+                     {:id "two" :worker-id worker :runtime :jvm :status :passed
+                      :started-at t2 :completed-at t4}
+                     {:id "three" :worker-id worker :runtime :jvm :status :blocked
+                      :started-at t4 :completed-at t4}]
+           log (io/file dir "worker-1.log")
+           one-start (str "SHARD JOB START one " t1 " timeout-ms 1000\n")
+           one-end "SHARD JOB one passed\n"
+           two-start #(str "SHARD JOB START two " % " timeout-ms 2000\n")
+           two-end "SHARD JOB two passed\n"
+           blocked "SHARD JOB three blocked\n"
+           observe (fn [rows & body]
+                     (spit log (str "SHARD WORKER " worker " runtime :jvm jobs 3\n"
+                                    "SHARD WORKER LOOP START " worker " " t0 "\n"
+                                    (apply str body)
+                                    "SHARD WORKER LOOP END " worker " " t5 "\n"))
+                     (managed/observe-worker-records! source manifest rows dir))]
+       (is (= :terminal-records-matched
+              (:status (observe receipts one-start one-end (two-start t2) two-end blocked))))
+       ;; Both receipts match individually, but their intervals overlap.
+       (doseq [result [(observe (assoc-in receipts [1 :started-at] t1)
+                               one-start one-end (two-start t1) two-end blocked)
+                       ;; Even nonoverlapping times cannot excuse concurrent dispatch markers.
+                       (observe receipts one-start (two-start t2) one-end two-end blocked)
+                       ;; Blocked receipts also belong to the serial worker loop.
+                       (observe (-> receipts (assoc-in [2 :started-at] t3)
+                                             (assoc-in [2 :completed-at] t3))
+                                one-start one-end (two-start t2) blocked two-end)]]
+         (is (= [:record-matched :record-matched :record-matched] (mapv :observation (:jobs result))))
+         (is (= :incomplete (:status result)))
+         (is (= :none (:authority result))))
+       (is (= :terminal-records-matched
+              (:status (observe receipts one-start one-end (two-start t2) two-end blocked))))))))

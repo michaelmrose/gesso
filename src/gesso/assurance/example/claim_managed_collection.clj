@@ -214,25 +214,26 @@
          (= (set (map :id (remove #(= :blocked (:status %)) rows)))
             (set (keys (:job-starts record)))))))
 
-(defn- replacement-history? [receipts record]
-  (let [owners (:worker-ids record)]
-    (or (= 1 (count owners))
-        (let [rows (filter #(some #{(:worker-id %)} owners) receipts)
-              groups (mapv (fn [owner]
-                             (sort-by #(nth (first (get-in record [:job-ends (:id %)])) 2)
-                                      (filter #(= owner (:worker-id %)) rows))) owners)
-              executed (mapv #(remove (fn [r] (= :blocked (:status r))) %) groups)]
-          (and (every? seq executed)
-               (every? #(not= :blocked (:status (first %))) (rest groups))
-               (every? #(not-any? (fn [r] (#{:timed-out :aborted} (:status r))) (butlast %)) executed)
-               (every? #(#{:timed-out :aborted} (:status (last %))) (butlast executed))
-               (every? (fn [[a b]]
-                         (and (at-or-before? (:completed-at a) (:started-at b))
-                              (< (nth (first (get-in record [:job-ends (:id a)])) 2)
-                                 (if (= :blocked (:status b))
-                                   (nth (first (get-in record [:job-ends (:id b)])) 2)
-                                   (nth (first (get-in record [:job-starts (:id b)])) 3)))))
-                       (partition 2 1 (mapcat identity groups))))))))
+(defn- recorded-job-order? [receipts record]
+  (let [owners (:worker-ids record)
+        rows (filter #(some #{(:worker-id %)} owners) receipts)
+        groups (mapv (fn [owner]
+                       (sort-by #(nth (first (get-in record [:job-ends (:id %)])) 2)
+                                (filter #(= owner (:worker-id %)) rows))) owners)
+        executed (mapv #(remove (fn [r] (= :blocked (:status r))) %) groups)]
+    (and (or (= 1 (count owners))
+             (and (every? seq executed)
+                  (every? #(not= :blocked (:status (first %))) (rest groups))
+                  (every? #(not-any? (fn [r] (#{:timed-out :aborted} (:status r))) (butlast %)) executed)
+                  (every? #(#{:timed-out :aborted} (:status (last %))) (butlast executed))))
+         ;; Every worker loop is serial, even without a JVM replacement.
+         (every? (fn [[a b]]
+                   (and (at-or-before? (:completed-at a) (:started-at b))
+                        (< (nth (first (get-in record [:job-ends (:id a)])) 2)
+                           (if (= :blocked (:status b))
+                             (nth (first (get-in record [:job-ends (:id b)])) 2)
+                             (nth (first (get-in record [:job-starts (:id b)])) 3)))))
+                 (partition 2 1 (mapcat identity groups))))))
 
 (defn- recorded-phase-order? [records]
   (every? (fn [group]
@@ -270,7 +271,7 @@
                           (let [owners (mapcat :worker-ids records)]
                             (= (count owners) (count (distinct owners))))
                           (every? #(recorded-job-inventory? receipts %) records)
-                          (every? #(replacement-history? receipts %) records)) :terminal-records-matched
+                          (every? #(recorded-job-order? receipts %) records)) :terminal-records-matched
                      :else :incomplete)
         wrapper (supervisor/assess source manifest dir records observations
                                    status (and stable? observations-stable?))

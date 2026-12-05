@@ -28101,3 +28101,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   No independent custody, process termination, production qualification or
   original duty discharge. The 22 O packets, ten Q packets, eight source
   duties, five writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3476 — require serial retained worker job histories
+
+- Native managed execution qualification: a single-owner phase previously
+  bypassed serial receipt interval and marker order checks used for JVM
+  replacement phases. Three histories with individually matched receipts
+  incorrectly reported :terminal-records-matched: overlapping receipt
+  intervals, interleaved execution markers and a blocked receipt during
+  another execution.
+- Apply the existing serial comparison to every worker phase. Preserve
+  replacement-specific timeout, abort and successor rules, equal adjacent
+  receipt times, blocked receipts without starts and idle workers.
+- Java 25.0.2 dev-test: new baseline regression 1 test/11 assertions,
+  three failures, zero errors, exit 1. Corrected focused collection run
+  2 tests/46 assertions and adjacent native/worker observation run
+  3 tests/113 assertions, zero failures/errors, both exit 0.
+- Synthetic retained histories, not actual native execution or proof of
+  termination. No original obligation discharged. The 22 O packets,
+  ten Q packets, eight source duties, five writer premises and 39 general
+  CLM-R2 conditions remain open. Actual managed qualification still needs
+  an eligible host and current native evidence.
