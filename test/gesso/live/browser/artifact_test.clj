@@ -5,7 +5,8 @@
    [gesso.choreo.preflight :as choreo-preflight]
    [gesso.choreo.project :as project]
    [gesso.live.browser.artifact :as artifact]
-   [gesso.live.browser.preflight :as browser-preflight]))
+   [gesso.live.browser.preflight :as browser-preflight]
+   [gesso.live.optimistic.protocol :as protocol]))
 
 (defn- thrown-data
   [f]
@@ -99,6 +100,7 @@
              (:features stamp)))
       (is (= :htmx
              (:optimistic-command-transport stamp)))
+      (is (= protocol/version (:optimistic-wire-version stamp)))
       (is (= browser-preflight/canonical-bootstrap-entrypoint
              (:bootstrap-entrypoint stamp))))
 
@@ -389,3 +391,33 @@
            (:error/kind stamp-error)))
     (is (= :invalid-current-browser-assembly-manifest
            (:error/kind correspondence-error)))))
+
+(deftest optimistic-wire-generation-is-part-of-artifact-correspondence
+  (let [manifest (browser-manifest)
+        current (artifact/stamp manifest)
+        old (with-redefs [protocol/version "unsupported-predecessor"]
+              (artifact/stamp manifest))
+        report (artifact/check-correspondence manifest old)]
+    (is (artifact/stamp? old))
+    (is (= (dissoc current :optimistic-wire-version)
+           (dissoc old :optimistic-wire-version)))
+    (is (= [{:kind :browser-artifact-field-mismatch
+             :field :optimistic-wire-version
+             :current protocol/version :generated "unsupported-predecessor"}]
+           (mapv #(dissoc % :message) (:errors report))))
+    (is (false? (artifact/valid? report)))
+    (is (artifact/valid? (artifact/check-correspondence manifest current)))
+    (doseq [bad [(dissoc current :optimistic-wire-version)
+                 (assoc current :optimistic-wire-version nil)
+                 (assoc current :optimistic-wire-version " ")
+                 (assoc current :optimistic-wire-version 3)
+                 (-> current (dissoc :optimistic-wire-version)
+                     (assoc :gesso.live.browser.artifact/version 1))]]
+      (is (not (artifact/stamp? bad))))
+    (let [plain (assoc manifest :features #{} :optimistic-command-transport :none)
+          stamp (artifact/stamp plain)]
+      (is (contains? stamp :optimistic-wire-version))
+      (is (nil? (:optimistic-wire-version stamp)))
+      (is (not (artifact/stamp? (assoc stamp :optimistic-wire-version protocol/version))))
+      (is (= stamp (with-redefs [protocol/version "unsupported-predecessor"]
+                     (artifact/stamp plain)))))))

@@ -26190,3 +26190,36 @@ All 22 O packets, 10 Q packets, eight original source duties, five writer
 premises and 39 general CLM-R2 conditions remain open. Continue the
 original release obligations independently of the waiting native host;
 next consider the v3421 incompatible historical decoder/asset boundary.
+
+* v3421 — bind optimistic wire version to browser artifacts
+
+The previous artifact stamp bound plans, features and transport but not
+protocol/version. An honestly built incompatible runtime could therefore
+match the current stamp. Advance the closed stamp/report format to 2;
+require a nonblank optimistic wire version for optimistic assemblies,
+nil for nonoptimistic assemblies, and exact current-version correspondence.
+Refuse version 1 stamps; rebuild through the owned compiler path rather
+than restamping retained bytes. No change to the wire protocol itself.
+
+Exercise the existing Claim candidate boundary before host acquisition.
+Build two actual advanced artifacts in separate Java 25 JVMs using the
+browser-build lane, with the predecessor source copy changing only the
+protocol version to "unsupported-predecessor". The artifacts differ in
+bytes and wire-version stamps but agree on all other stamp fields and
+plan digests. Both builds exit 0. The incompatible artifact is refused
+as stale with the exact wire-version mismatch and zero host starts.
+The current asset is served and the existing request-gate, unsupported
+wire, recovery refusal and fresh Claim controls run against HTTP and
+persistent XTDB. Java 25: artifact/build 29 tests / 236 assertions;
+compiled Claim 1 / 123; ordinary fixture Claim 1 / 122. All exit 0,
+zero failures/errors. Document the rebuild and opt-in reproduction.
+
+This is a controlled incompatible source build, not a historical
+release or actual execution of its JavaScript in a retained browser.
+The stamp relies on trusted compilation; it does not establish semantic
+identity of two decoders sharing a version. Historical decoder selection,
+actual old browser and native managed qualification remain outstanding.
+All 22 O packets, 10 Q packets, eight original source duties, five
+writer premises and 39 general CLM-R2 conditions remain open. No
+production release authority. Next consider the retained command outcome
+across rollback (v3422), preserving the distinction from same-build replay.

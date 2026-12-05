@@ -1,9 +1,11 @@
 (ns gesso.assurance.claim-incompatible-generation-test
   "Physical generation change with an intentionally incompatible request gate.
    May select independently compiled same-manifest artifacts. This is
-   not an incompatible historical runtime binary."
+   not a historical runtime replay. The opt-in incompatible artifact is
+   independently built with an unsupported wire version."
   (:require [clojure.data.json :as json]
             [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [clojure.xml :as xml]
             [gesso.assurance.claim-generation-fixture :as generation]
@@ -11,6 +13,9 @@
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.choreo.identity :as identity]
+            [gesso.live.application-preflight.fixture :as fixture]
+            [gesso.live.browser.build :as build]
+            [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.outbox.host :as host]
@@ -20,6 +25,7 @@
            [java.net URI]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
            [java.nio.charset StandardCharsets]
+           [java.nio.file Files CopyOption]
            [java.time Duration]))
 
 (defn- request [base path]
@@ -56,12 +62,49 @@
   (is (= "Command request not admitted." (.body response)))
   (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") ""))))
 
+(defn- refuse-incompatible-artifact! [options]
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [manifest (entrypoint/compile-browser-assembly! (boot/browser-declaration))
+           external (System/getenv "GESSO_CLAIM_INCOMPATIBLE_ARTIFACT")
+           path (or external (fixture/child-path dir "incompatible.js"))
+           current (:artifact-path options)
+           version "unsupported-predecessor"
+           starts (atom 0)]
+       (when-not external
+         ;; Ordinary JVM lane checks the receipt boundary, not a compiler.
+         (Files/copy (.toPath (io/file current)) (.toPath (io/file path)) (make-array CopyOption 0))
+         (with-redefs [protocol/version version]
+           (build/record-generated-artifact! manifest path)))
+       (let [receipt (with-redefs [protocol/version version]
+                       (build/verify-generated-artifact! manifest path))
+             expected (build/verify-generated-artifact! manifest current)]
+         (is (= version (get-in receipt [:stamp :optimistic-wire-version])))
+         (is (= protocol/version (get-in expected [:stamp :optimistic-wire-version])))
+         (is (= (dissoc (:stamp receipt) :optimistic-wire-version)
+                (dissoc (:stamp expected) :optimistic-wire-version)))
+         (when external
+           (is (not= (:artifact receipt) (:artifact expected))))
+         (let [error (with-redefs [host/start! (fn [& _]
+                                                (swap! starts inc)
+                                                (throw (ex-info "Unexpected host startup" {})))]
+                       (try (boot/start! (assoc options :artifact-path path)) nil
+                            (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+           (is (= :candidate/browser-artifact (:candidate-requirement error)))
+           (is (= :artifact-stamp-correspondence-failed (:error/kind error)))
+           (is (= :stale (get-in error [:candidate-report :requirements :candidate/browser-artifact])))
+           (is (= [{:kind :browser-artifact-field-mismatch :field :optimistic-wire-version
+                    :current protocol/version :generated version}]
+                  (mapv #(dissoc % :message) (get-in error [:correspondence :errors]))))
+           (is (zero? @starts))))))))
+
 (deftest obsolete-rendered-action-refused-by-successor-gate
   (binding [recovery/*source-owned-claim-artifact* (or recovery/*source-owned-claim-artifact*
                                                      (System/getenv "GESSO_CLAIM_GENERATION_ARTIFACT"))]
     (with-redefs-fn
       {#'recovery/check-source-owned-boot!
        (fn [options winner before invocations _ submission-mode & _]
+         (refuse-incompatible-artifact! options)
          (let [old (boot/start! options)
                base (get-in old [:system host/listener-key :base-url])
                old-gate (:authorize-request? options)

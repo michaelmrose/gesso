@@ -17,7 +17,7 @@
    well as the browser assembly facts that can change runtime meaning: physical
    role, runtime-visible plan set, feature closure, optimistic command transport,
    and bootstrap entrypoint. A stale plan, removed operation, changed role,
-   changed transport, or changed bootstrap contract therefore becomes explicit
+   changed transport, changed wire protocol, or changed bootstrap contract therefore becomes explicit
    artifact drift rather than a browser-time surprise.
 
    This namespace is pure. It does not decide how a build serializes the stamp or
@@ -25,15 +25,17 @@
    physical packaging policy."
   (:require
    [clojure.set :as set]
+   [clojure.string :as str]
    [gesso.choreo.preflight :as choreo-preflight]
-   [gesso.live.browser.preflight :as browser-preflight]))
+   [gesso.live.browser.preflight :as browser-preflight]
+   [gesso.live.optimistic.protocol :as protocol]))
 
 ;; -----------------------------------------------------------------------------
 ;; Identity / closed vocabulary
 ;; -----------------------------------------------------------------------------
 
 (def artifact-version
-  1)
+  2)
 
 (def stamp-type
   :gesso.live.browser.artifact/stamp)
@@ -53,6 +55,7 @@
     :required-plan-keys
     :features
     :optimistic-command-transport
+    :optimistic-wire-version
     :bootstrap-entrypoint})
 
 (def ^:private report-keys
@@ -186,6 +189,10 @@
    (feature-transport-coherent?
     (:features value)
     (:optimistic-command-transport value))
+   (let [version (:optimistic-wire-version value)]
+     (if (contains? (:features value) :optimistic)
+       (and (string? version) (not (str/blank? version)))
+       (nil? version)))
    (= browser-preflight/canonical-bootstrap-entrypoint
       (:bootstrap-entrypoint value))))
 
@@ -241,6 +248,9 @@
 
          :optimistic-command-transport
          (:optimistic-command-transport manifest)
+
+         :optimistic-wire-version
+         (when (contains? (:features manifest) :optimistic) protocol/version)
 
          :bootstrap-entrypoint
          (get-in manifest
@@ -414,6 +424,11 @@
                (:optimistic-command-transport generated-stamp))
 
               (field-mismatch
+               :optimistic-wire-version
+               (:optimistic-wire-version current-stamp)
+               (:optimistic-wire-version generated-stamp))
+
+              (field-mismatch
                :bootstrap-entrypoint
                (:bootstrap-entrypoint current-stamp)
                (:bootstrap-entrypoint generated-stamp))]))))]
@@ -522,6 +537,7 @@
      :features (:features value)
      :optimistic-command-transport
      (:optimistic-command-transport value)
+     :optimistic-wire-version (:optimistic-wire-version value)
      :bootstrap-entrypoint
      (:bootstrap-entrypoint value)}
 

@@ -377,12 +377,39 @@ GESSO_CLAIM_GENERATION_ARTIFACT=/tmp/claim.js \
   clojure -M:dev:test -n gesso.assurance.claim-incompatible-generation-test
 ```
 
-This is incompatibility of the selected trusted deployment request gate,
-not a protocol migration or an independently built incompatible browser
-runtime. In particular, it does not claim the old command envelope is
-intrinsically invalid under new authorization for ordinary submission.
-Historical decoder selection and incompatible changed-build qualification
-remain outstanding.
+The request-gate experiment is not itself a protocol migration. The old
+command envelope is not intrinsically invalid under new authorization for
+ordinary submission. Separately, browser artifact stamp version 2 binds
+`:optimistic-wire-version` to the actual protocol version for optimistic
+assemblies (nil otherwise). Version 1 receipts cannot be reused; rebuild
+the browser artifact through the supported compiler path, rather than
+restamping old bytes.
+
+The ordinary JVM regression records an incompatible stamp on fixture bytes
+and checks that Claim candidate preparation refuses it before host startup.
+For the compiled variant, build the current Claim artifact in a fresh JVM,
+then use a separate copy of the same source tree and change only the
+`version` declaration in `src/gesso/live/optimistic/protocol.cljc` from
+`"3"` to `"unsupported-predecessor"`. Build the incompatible artifact in
+another JVM using `claim-boot/build-browser!`, retaining its own receipt.
+Return to the unmodified current tree and run:
+
+```bash
+GESSO_CLAIM_GENERATION_ARTIFACT=/tmp/current-claim.js \
+GESSO_CLAIM_INCOMPATIBLE_ARTIFACT=/tmp/incompatible-claim.js \
+  clojure -M:dev:test -n gesso.assurance.claim-incompatible-generation-test
+```
+
+Both receipts must match their respective protocol versions, all other
+stamp fields must agree, and the independently built artifact descriptors
+must differ. Candidate preparation must reject the incompatible artifact
+with the specific wire-version mismatch before host acquisition. The
+current asset is then served and the existing HTTP gate/recovery controls
+execute against persistent XTDB. This is a controlled source-version
+mutation, not an actual historical release or browser execution. A trusted
+build is still required: a stamp does not authenticate a compiler or prove
+same-version decoder semantics. Retained historical browser execution and
+directional decoder selection remain outstanding.
 
 ## Check authored Claim Hiccup at preparation
 
