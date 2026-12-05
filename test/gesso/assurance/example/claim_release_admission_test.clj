@@ -17,7 +17,8 @@
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.lifecycle :as lifecycle]
-            [gesso.live.outbox.worker-capture :as capture]))
+            [gesso.live.outbox.worker-capture :as capture]
+            [xtdb.node :as xtn]))
 
 (defn- refusal [f]
   (try (f) nil (catch clojure.lang.ExceptionInfo e (ex-data e))))
@@ -373,7 +374,7 @@
     {#'recovery/check-source-owned-boot! (fn [options & _] (pending-worker-handoff! options))}
     #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
 
-(defn- interrupted-activation! [options]
+(defn- interrupted-activation! [options hold-writer?]
   (let [helper {"fixture-principal" "helper-1" "fixture-gate" "yes" "x-gesso-proving-csrf" "boot-csrf"}
         predecessor (boot/start! (assoc options :worker-options {:worker-id "interrupted-predecessor" :poll-ms 60000}))
         old-system (:system predecessor)
@@ -397,6 +398,22 @@
         consume! #(#'admission/consume! scope %)
         activate! #(#'admission/activate! scope %)
         owner* (atom nil) reached (atom 0)
+        entered (promise) release (promise) writer* (atom nil)
+        cleanup* (atom nil)
+        late-ops [[:put-docs :requests {:xt/id "late-cleanup-writer"}]]
+        invoke-var #'xtdb/invoke-admitted-xtdb-api!
+        original-invoke @invoke-var
+        hold-writer! (fn [node]
+                       (with-redefs-fn
+                         {invoke-var (fn [api operation target entry tx-ops opts]
+                                       (when (and (identical? node target) (= late-ops tx-ops))
+                                         (deliver entered true)
+                                         (when-not (true? (deref release 90000 false))
+                                           (throw (ex-info "Fixture writer release timed out" {}))))
+                                       (original-invoke api operation target entry tx-ops opts))}
+                         (fn [] (reset! writer* (future (refusal (fn [] (xtdb/execute-tx! node late-ops)))))
+                              (when-not (true? (deref entered 10000 false))
+                                (throw (ex-info "Fixture writer did not enter" {}))))))
         fault (ex-info "Interrupted before shared activation opens" {:reason :fixture-interruption})
         create-activation activation/new-owner]
     (is (= :observed (:status cut)))
@@ -420,6 +437,7 @@
                                            (is (zero? (:cycles (lifecycle/status worker))))
                                            (is (= before (retained-rows @owner*)))
                                            (is (= cut (history node))))
+                                         (when hold-writer? (hold-writer! node))
                                          (throw fault))))]
                   (consume! handle))
           system (:system owner) node (:xtdb/connectable system)
@@ -431,8 +449,47 @@
         (with-open [client (java.net.http.HttpClient/newHttpClient)]
           (is (= 503 (#'private/status! client system)))
           (let [failure (try (activate! owner) nil (catch Throwable e e))]
-            (is (identical? fault failure))
-            (when-let [cleanup! (:cleanup/stop! (ex-data failure))] (cleanup!)))
+            (if hold-writer?
+              (let [cleanup! (:cleanup/stop! (ex-data failure))
+                    attempts (atom 0)
+                    competing-handle (issue!)]
+                (reset! cleanup* cleanup!)
+                (is (= :gesso.live.outbox/host-cleanup-blocked (:error/type (ex-data failure))))
+                (is (identical? fault (ex-cause failure)))
+                (is (= [:owned-submission-drain-timeout]
+                       (mapv #(-> % ex-data :reason) (.getSuppressed failure))))
+                (is (fn? cleanup!))
+                (is (= :stopped (:status (lifecycle/status worker))))
+                (is (zero? (:cycles (lifecycle/status worker))))
+                (is (live/closed? (:gesso.live/system system)))
+                (is (thrown? java.io.IOException (#'private/status! client system)))
+                (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-assets/runtime.js"}))))
+                (is (= {:phase :fenced :in-flight 1} (xtdb/owned-submission-policy-state node token)))
+                (is (= :owned-submission-fenced (:reason (refusal #(xtdb/execute-tx! node late-ops)))))
+                (is (= before (retained-rows owner)))
+                (is (= cut (history node)))
+                (is (= :private-activation-owner-not-current (:reason (refusal #(activate! owner)))))
+                (is (= :owned-submission-drain-timeout (:reason (refusal cleanup!))))
+                ;; The original private owner still holds the store even though
+                ;; HTTP, Live and the worker have retired. An independently
+                ;; issued successor must not reach provider acquisition.
+                (let [competing (with-redefs [xtn/start-node (fn [& _]
+                                                              (swap! attempts inc)
+                                                              (throw (ex-info "Unexpected provider acquisition" {})))]
+                                  (try (boot/stop! (consume! competing-handle)) nil
+                                       (catch clojure.lang.ExceptionInfo e e)))]
+                  (is (= :gesso.live.outbox/checked-startup-failed (:error/type (ex-data competing))))
+                  (is (= :drained (:rollback/status (ex-data competing))))
+                  (is (some #{:local-provider-owner-outstanding}
+                            (keep #(-> % ex-data :reason) (take-while some? (iterate ex-cause competing)))))
+                  (is (zero? @attempts))
+                  (is (= :unissued-admission (:reason (refusal #(consume! competing-handle))))))
+                (is (identical? token (xtdb/current-submission-policy-token node)))
+                (is (= {:phase :fenced :in-flight 1} (xtdb/owned-submission-policy-state node token)))
+                (deliver release true)
+                (is (= :submission-policy-refused (:reason (deref @writer* 20000 ::writer-timeout))))
+                (cleanup!))
+              (is (identical? fault failure))))
           (is (= 1 @reached))
           (is (= :stopped (:status (lifecycle/status worker))))
           (is (zero? (:cycles (lifecycle/status worker))))
@@ -459,6 +516,13 @@
               (is (zero? (:cycles (lifecycle/status next-worker))))
               (is (true? (activate! successor)))
               (is (= 200 (#'private/status! client next-system)))
+              (when hold-writer?
+                ;; A retained predecessor continuation may be invoked again;
+                ;; it cannot retire the distinct active successor.
+                (@cleanup*)
+                (is (= 200 (#'private/status! client next-system)))
+                (is (= :open (:phase (xtdb/owned-submission-policy-state
+                                       next-node (xtdb/current-submission-policy-token next-node))))))
               (#'recovery/await-worker-state! next-worker #(and (= :idle (:status %))
                                                                (= (count pending) (:total-dispatch-accepted %))))
               (let [after (retained-rows successor)
@@ -478,11 +542,19 @@
                 (is (= after (retained-rows successor)))
                 (is (= full (history next-node))))
               (finally (boot/stop! successor)))))
-        (finally (boot/stop! owner))))))
+        (finally
+          (deliver release true)
+          (when @writer* (deref @writer* 20000 ::writer-timeout))
+          (boot/stop! owner))))))
 
 (deftest interrupted-admitted-activation-retires-and-retries
   (with-redefs-fn
-    {#'recovery/check-source-owned-boot! (fn [options & _] (interrupted-activation! options))}
+    {#'recovery/check-source-owned-boot! (fn [options & _] (interrupted-activation! options false))}
+    #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
+
+(deftest interrupted-admitted-cleanup-fences-successor-until-drained
+  (with-redefs-fn
+    {#'recovery/check-source-owned-boot! (fn [options & _] (interrupted-activation! options true))}
     #(recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (defn- independent-completion! [options]

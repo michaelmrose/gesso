@@ -26159,3 +26159,34 @@ conditions remain open. Production release authority remains closed.
 Next qualify replacement history against an actual managed persistent
 JVM run and return to original release source and operating obligations;
 retain native-host requirements as blocked where unavailable.
+
+* v3420 — retain admitted cleanup before successor acquisition
+
+Apply the roadmap's interrupted-cleanup reserve to the actual selected
+Claim issuer/install/activation path. Preserve the existing clean
+activation-failure regression and add a variant that holds a writer
+inside the owned submission boundary before the shared fence opens.
+The original activation failure survives a drain timeout with its exact
+cleanup continuation. HTTP, Live and worker retire; the fenced writer
+and local provider reservation remain outstanding. A separately issued
+successor is refused before provider acquisition and its admission is
+consumed. A repeated cleanup attempt still refuses while the writer is
+held. Release the writer, observe policy refusal, then retry cleanup and
+admit a distinct successor. Pending durable intents recover exactly
+once, the original replay prefix and protected rows remain unchanged,
+and re-invoking the predecessor continuation cannot stop the successor.
+No production implementation change was needed for this case.
+
+Java 25 ordinary JVM lane: new var 1 test / 70 assertions; existing
+interrupted-activation var 1 / 46 assertions, both exit 0 with zero
+failures/errors. Actual HTTP, persistent XTDB, original Claim assembly
+and worker paths; trusted fixture qualification, deliberate writer
+barrier and recorded opaque JVM artifact, not a compiled browser.
+Physical Shard replacement qualification remains blocked here: no
+Bubblewrap and fresh PID namespace /proc mount denied. Full native,
+browser and managed acceptance remain unqualified. This is a scoped
+recovery observation, not arbitrary crash recovery or production release.
+All 22 O packets, 10 Q packets, eight original source duties, five writer
+premises and 39 general CLM-R2 conditions remain open. Continue the
+original release obligations independently of the waiting native host;
+next consider the v3421 incompatible historical decoder/asset boundary.
