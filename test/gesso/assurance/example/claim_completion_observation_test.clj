@@ -1,6 +1,8 @@
 (ns gesso.assurance.example.claim-completion-observation-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-completion-observation :as completion]
+            [gesso.assurance.example.claim-release-admission :as admission]
+            [gesso.assurance.example.claim-boot :as boot]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.progression :as progression]
             [gesso.live.progression.http :as http])
@@ -36,3 +38,39 @@
     (is (nil? (observe target (progression/requirement later)
                        [(encode target (progression/requirement later) earlier
                                 [(progression/advance later earlier)])])))))
+
+(deftest completion-refuses-changes-during-observations
+  (doseq [phase [:initial-owner :durable-reobservation :final-owner :unchanged]]
+    (let [assessment {:candidate-report :candidate
+                      :requirements {:required-evidence #{:duty}}
+                      :candidate-blockers {:profile :operational-release-qualification-required}}
+          current (atom assessment)
+          scope :fixture/private-installation
+          owner {:system :system}
+          observations (atom 0)
+          effects (atom 0)
+          change! #(swap! current assoc :missing #{:duty})
+          entry {:assessment assessment :current! (fn [] @current)
+                 :qualify! (fn [a] {:scope scope :assessment a :qualified-duties #{:duty}})}]
+      (with-redefs-fn
+        {#'admission/require-installed! (fn [_ _] entry)
+         #'boot/read-active-private-installation!
+         (fn [_]
+           (let [n (swap! observations inc)]
+             (when (or (and (= phase :initial-owner) (= n 1))
+                       (and (= phase :final-owner) (= n 2)))
+               (change!))
+             {:candidate :candidate :activation :generation}))
+         #'completion/exercise!
+         (fn [_ _]
+           (swap! effects inc)
+           (fn []
+             (when (= phase :durable-reobservation) (change!))
+             :observed))}
+        (fn []
+          (let [result (try (#'admission/complete! scope owner {})
+                            (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+            (if (= phase :unchanged)
+              (is (= :selected-completion-matched (:status result)))
+              (is (= :candidate-changed-at-completion (:reason result)) phase))
+            (is (= (if (= phase :initial-owner) 0 1) @effects) phase)))))))

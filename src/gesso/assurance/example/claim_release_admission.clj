@@ -118,20 +118,29 @@
 
 (defn- complete! [scope owner headers]
   (let [{:keys [assessment current! qualify!]} (require-installed! scope owner)
+        require-current! (fn []
+                           (let [current (current!)]
+                             (when-not (= assessment current)
+                               (refuse! :candidate-changed-at-completion))
+                             (require-qualified! scope current qualify!)))
         observe! (fn []
-                   (let [current (current!)]
-                     (when-not (= assessment current) (refuse! :candidate-changed-at-completion))
-                     (require-qualified! scope current qualify!)
-                     (let [observed (boot/read-active-private-installation! owner)]
-                       (when-not (= (:candidate-report assessment) (:candidate observed))
-                         (refuse! :completion-candidate-mismatch))
-                       observed)))
+                   (require-current!)
+                   (let [observed (boot/read-active-private-installation! owner)]
+                     (when-not (= (:candidate-report assessment) (:candidate observed))
+                       (refuse! :completion-candidate-mismatch))
+                     ;; The physical observation can take time. Do not use
+                     ;; the earlier qualification to authorize a later effect.
+                     (require-current!)
+                     observed))
         before (observe!)
         reobserve! (completion/exercise! (:system owner) headers)
+        ;; Finish the durable reobservation before the final qualification
+        ;; and active-generation check, not after the decision.
+        result (reobserve!)
         after (observe!)]
     (when-not (= before after) (refuse! :completion-generation-changed))
     {:status :selected-completion-matched :scope scope :binding (:binding assessment)
-     :generation (:activation after) :completion (reobserve!)
+     :generation (:activation after) :completion result
      :operational-completion :not-issued :release-authority :none :certificate :not-issued}))
 
 (defn complete-admitted!

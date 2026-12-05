@@ -594,6 +594,16 @@
       (is (= :candidate-changed-at-completion (:reason (refusal complete!))))
       (reset! current assessment)
       (is (= before (retained-rows owner)))
+      ;; A change during the physical active-owner observation must refuse
+      ;; before issuing any protected command.
+      (let [observe boot/read-active-private-installation!]
+        (with-redefs [boot/read-active-private-installation!
+                      (fn [o] (let [observed (observe o)]
+                                (swap! current assoc :missing #{[:packet 60]})
+                                observed))]
+          (is (= :candidate-changed-at-completion (:reason (refusal complete!))))))
+      (reset! current assessment)
+      (is (= before (retained-rows owner)))
       ;; The real fragment route can return the correct HTML without a
       ;; selected read witness. This must not qualify the completion gate.
       (let [observe frontier/observe-selected-projection]

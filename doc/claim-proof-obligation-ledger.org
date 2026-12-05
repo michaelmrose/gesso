@@ -27829,3 +27829,33 @@ without allowing substitution of the original check.
   premises and 39 general CLM-R2 conditions remain open. Continue with a
   distinct original Operational blocker, rather than duplicating the
   existing progression subsystem.
+
+* v3469 — requalify Claim across completion observations
+
+- The original completion issuer checked the current assessment before the
+  active-owner observation, then performed its durable reobserver after
+  the final qualification. Deterministic boundary controls reproduce three
+  failures on v3468: an initial observation can make the candidate stale
+  before execution; a change during the durable reobserver or final owner
+  observation can still return matched completion.
+- Bracket each physical active-owner observation with the existing exact
+  candidate and qualification checks. Complete the durable reobservation
+  before the final active-generation and qualification decision. Retain
+  the original scoped admission, candidate, generation and durable checks;
+  no new issuer, authority handle or qualification representation.
+- The selected real installed owner control changes the assessment after
+  the original active-owner observer runs. Refuse before issuing Claim,
+  verify unchanged retained rows, restore the assessment and complete the
+  existing positive and missing-progression controls over real HTTP/XTDB.
+- OpenJDK 25.0.2 dev-test: claim-completion-observation-test 2 tests/20
+  assertions, exit 0; selected installed independent-completion test 1
+  test/32 assertions, exit 0. Total 3 tests/52 assertions, zero failures or
+  errors. Baseline focused run 2 tests/20 assertions, three failures, zero
+  errors, exit 1. The installed fixture uses recorded browser bytes.
+- These are discrete currentness checks, not atomicity across source,
+  storage, network and deployment lifetime. A refusal after execution does
+  not undo the effect. No physical Chromium, native, formal, full Ygg or
+  production qualification. The 22 O packets, ten Q packets, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions remain open.
+  Continue a distinct original Operational blocker; the actual production
+  qualification issuer must still refuse unsupported scope.
