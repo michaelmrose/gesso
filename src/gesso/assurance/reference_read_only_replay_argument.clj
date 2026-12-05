@@ -23,7 +23,7 @@
 (def ^:private reviewed-sources
   {"gesso/model/command_resolution.clj" "ff05e0e2962155e3f44fe5284971915ee3b48a508a69d0f6ec85f38582e820c4"
    "gesso/live/optimistic/resolved_operation.clj" "14f95bfa69770e91b8a9c720d2dae3d4f6b97c0c7b8e0331179e185d4d707b81"
-   "gesso/live/outbox/model_publication.clj" "fbc00c8ed8f639060dd5dfa579554a3cd4df72984e29236aeb59f9dcfb8e41e3"})
+   "gesso/live/outbox/model_publication.clj" "8dd377a1de4e03e5395e2035edd54d4b0dba636614054ec12288a6f4522ff820"})
 
 (def ^:private base
   {:profile profile :authority :none :certificate :not-issued

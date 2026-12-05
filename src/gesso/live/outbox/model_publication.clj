@@ -531,20 +531,26 @@
       (reject! :invalid-command-record-observation {}))
     (resolution/reconcile binding (first rows) may-disclose?)))
 
-(defn- reconcile-mapped-command! [ctx may-disclose? admission]
-  ;; Do not inspect evidence or historical domain state until the ordinary
-  ;; disclosure and exact-binding decision permits replay.
+(defn- mapped-record-observation! [ctx may-disclose?]
   (let [binding (command-binding! ctx)
         id (resolution/record-id binding)
         query ["SELECT *, _system_from FROM gesso_commands WHERE _id = ?" id]
-        rows (frontier/q-from! ctx query)
-        row (first rows)
-        record (some-> row (dissoc :xt/system-from))]
+        rows (frontier/q-from! ctx query)]
     (when-not (and (vector? rows) (<= (count rows) 1) (every? map? rows))
       (reject! :invalid-command-record-observation {}))
-    (let [prior (resolution/reconcile binding record may-disclose?)]
+    (let [row (first rows)]
+      {:id id :query query :row row
+       :resolution (resolution/reconcile binding (some-> row (dissoc :xt/system-from))
+                                         may-disclose?)})))
+
+(defn- reconcile-mapped-command! [ctx may-disclose? admission]
+  ;; Do not inspect evidence or historical domain state until the ordinary
+  ;; disclosure and exact-binding decision permits replay.
+  (let [{:keys [id query row] prior :resolution}
+        (mapped-record-observation! ctx may-disclose?)]
       (if (= :replay (:status prior))
-        (let [time (:xt/system-from row)
+        (let [record (dissoc row :xt/system-from)
+              time (:xt/system-from row)
               _ (when-not (instance? ZonedDateTime time)
                   (reject! :missing-mapped-command-commit-time {}))
               instant (.toInstant ^ZonedDateTime time)
@@ -569,22 +575,58 @@
                                           :prestate prestate
                                           :correspondence (correspondence/transition-report node admission evidence instant prestate semantic)
                                           :physical-correspondence :checked-historical-projection}))
-        prior))))
+        prior)))
 
 (defn- reconcile-selected! [ctx may-disclose? admission]
   (if admission
     (reconcile-mapped-command! ctx may-disclose? admission)
     (reconcile-command! ctx may-disclose?)))
 
+(defn- basis-at-least? [minimum observed]
+  (or (= minimum observed) (xtdb/basis-advances? minimum observed)))
+
+(defn- require-mapped-settlement-basis! [ctx result projected]
+  ;; The mapped branch has physical commit/replay coordinates. Do not accept
+  ;; an opaque, foreign, older or not-yet-completed basis for that branch.
+  ;; This bounds the reported coordinates; it does not attest projector code
+  ;; or establish the truth of arbitrary historical projections.
+  (when-let [readback (case (:status result)
+                       :incorporated (get-in result [:transaction :mapped-readback])
+                       :replay (:mapped-readback result)
+                       nil)]
+    (let [observed (get-in projected [:authoritative :basis])
+          minimum (:basis readback)
+          time (:system-time readback)
+          completed (xtdb/latest-completed-basis (xtdb/connectable-from ctx))]
+      (when-not (and (xtdb/xtdb-basis? observed)
+                     (= xtdb/default-database-name (xtdb/basis-database observed))
+                     completed
+                     (try
+                       (and (basis-at-least? observed completed)
+                            (case (:status result)
+                              :incorporated (and minimum (basis-at-least? minimum observed))
+                              :replay (and time (not (.isBefore (xtdb/basis-system-time observed) time)))))
+                       (catch clojure.lang.ExceptionInfo _ false)))
+        (reject! :mapped-settlement-basis-mismatch {})))))
+
 (defn- project-current-resolution! [invocation result may-disclose? project!]
   (let [projected (adapter/project-resolution! invocation result project!)]
+    (require-mapped-settlement-basis! (:ctx invocation) result projected)
     ;; A replay is a disclosure, not a new execution. Projection can take
     ;; time or invoke other trusted code. Re-read the exact command binding
     ;; and reauthorize its retained outcome before returning the settlement.
     (when (= :replay (:status result))
-      (let [current (reconcile-command! (:ctx invocation) may-disclose?)]
+      (let [historical-time (get-in result [:mapped-readback :system-time])
+            observation (when historical-time
+                          (mapped-record-observation! (:ctx invocation) may-disclose?))
+            current (if historical-time (:resolution observation)
+                        (reconcile-command! (:ctx invocation) may-disclose?))
+            current-time (get-in observation [:row :xt/system-from])]
         (when-not (and (= :replay (:status current))
-                       (= (:outcome result) (:outcome current)))
+                       (= (:outcome result) (:outcome current))
+                       (or (nil? historical-time)
+                           (and (instance? ZonedDateTime current-time)
+                                (= historical-time (.toInstant ^ZonedDateTime current-time)))))
           ;; Use the existing generic non-disclosure path. Do not expose a
           ;; disappeared or changed record, or run the projector a second time.
           (adapter/project-resolution! invocation {:status :unavailable} project!))))

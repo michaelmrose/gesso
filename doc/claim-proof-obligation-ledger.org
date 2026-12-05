@@ -27362,3 +27362,39 @@ without allowing substitution of the original check.
   original source duties, five writer premises and 39 general CLM-R2
   conditions remain open. Continue the settlement and recovery projection
   correspondence, including authoritative basis and disclosure handoff.
+
+* v3456 — bound mapped settlement coordinates and retained replay identity
+
+- Check the selected mapped settlement's reported XTDB basis against the
+  physical incorporation basis or historical replay system-time and the
+  same connectable's completed frontier. Reject opaque, foreign, regressing,
+  future or endpoint-conflicting coordinates. The generic non-mapped
+  opaque-basis contract remains unchanged. This bounds the reported basis;
+  it does not establish arbitrary historical coordinate pairing or the
+  truth or origin of the projected values.
+- Share the mapped command-record observation between historical recovery
+  and final disclosure. The final replay still checks current permission,
+  exact binding and retained outcome, and now rejects displacement of the
+  checked record's historical system-time even if its outcome is unchanged.
+  Do not repeat historical poststate verification or project again.
+- Physical XTDB boundary controls use actual commit coordinates and an
+  injected mapped readback to exercise the enforcing handoff, accepting
+  the commit and later bases and refusing stale, future, foreign, opaque
+  and conflicting endpoint bases. A deliberately replaced command record
+  with the same binding/outcome is refused. These controls do not establish
+  mapped admission for the injected record changes. Installed mapped-host
+  revoked/conflicting replay and the complete recovery inventory also pass.
+- OpenJDK 25.0.2 dev-test: focused replay and basis boundary 2 tests/37
+  assertions; adjacent assurance arguments 15 tests/519 assertions;
+  installed mapped-host recovery 2 tests/617 assertions; full selected
+  Operational recovery inventory 2 tests/1179 assertions. All four runs
+  exit 0 (21 tests, 2352 assertions, zero failures/errors). The inventory
+  uses a 300-second wrapper, preserving the intentional 60-second worker
+  poll; the v3455 inventory execution uncertainty is resolved on this tree.
+  Update the three reviewed-source argument digests.
+- No fresh browser, native, formal or full Ygg qualification. No general
+  projector truth, historical evidence immutability, atomic disclosure or
+  release authority is established. The 22 O packets, ten Q packets, eight
+  original source duties, five writer premises and 39 general CLM-R2
+  conditions remain open. Continue original source correspondence at the
+  settlement projector and authoritative value consumption boundaries.

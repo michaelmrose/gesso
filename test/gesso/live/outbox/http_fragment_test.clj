@@ -1975,3 +1975,53 @@
                   (is (denied? invoke) mutation))
                 (is (= (if (= :missing mutation) [:disclose :project] [:disclose :project :disclose])
                        (mapv first @calls)) mutation)))))))))
+
+(deftest mapped-settlement-bounds-and-retained-record-handoff
+  ;; Exercise the shared handoff on physical coordinates, without pretending
+  ;; the supplied readback is itself a checked mapped admission.
+  (with-assembly
+    (fn [assembly]
+      (with-open [node (xtn/start-node {})]
+        (let [bind (:bind-command (publication/profile! assembly subject-mapping))
+              principal (identity/principal "helper-1")
+              command (protocol/command {:operation :request/claim
+                                         :command-id (identity/command-id "mapped-handoff")
+                                         :execution-id (identity/execution-id "retry")
+                                         :arguments {:request-id "r1"}})
+              binding (assoc (select-keys command [:command-id :operation :arguments]) :principal principal)
+              ctx {:xtdb/connectable node publication/preparation-key
+                   (bind "owned-source" (assoc command :principal principal))}
+              invocation (assoc (select-keys command [:operation :command-id :execution-id :arguments])
+                                :command command :principal principal :ctx ctx)
+              outcome {:outcome :request/claimed}
+              record (resolution/command-record binding outcome "t1")
+              run! (fn [result observed mutate!]
+                     (#'publication/project-current-resolution!
+                      invocation result (constantly true)
+                      (fn [_ _]
+                        (mutate!)
+                        {:resolution (if (= :replay (:status result)) :already-incorporated :confirmed)
+                         :outcome (:outcome outcome)
+                         :authoritative (protocol/authoritative
+                                         {:presence :present :basis observed :projection {:status :claimed}})})))]
+          (let [old (xtdb/tx-result-basis (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :status :open}]]))
+                commit (xtdb/tx-result-basis (xt/execute-tx node [[:put-docs :gesso_commands record]]))
+                later (xtdb/tx-result-basis (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :status :claimed}]]))
+                time (xtdb/basis-system-time commit)
+                incorporated {:status :incorporated :outcome outcome :transaction {:mapped-readback {:basis commit}}}
+                replay {:status :replay :outcome outcome :mapped-readback {:system-time time}}
+                future (xtdb/basis (inc (xtdb/basis-tx-id later)) (.plusSeconds (xtdb/basis-system-time later) 1))
+                foreign (xtdb/basis "other" (xtdb/basis-tx-id later) (xtdb/basis-system-time later))
+                conflict (xtdb/basis (xtdb/basis-tx-id later) (.plusNanos (xtdb/basis-system-time later) 1))]
+            (doseq [result [incorporated replay]]
+              (doseq [accepted [commit later]]
+                (is (= accepted (get-in (run! result accepted (constantly nil)) [:authoritative :basis]))))
+              (doseq [bad [old future foreign conflict {:tx-id 42}]]
+                (is (= :mapped-settlement-basis-mismatch (reason #(run! result bad (constantly nil)))))))
+            ;; Same binding and outcome, but a replacement version is not
+            ;; the historical record whose mapped poststate was checked.
+            (is (= :resolution-not-settleable
+                   (try (run! replay later #(xt/execute-tx node [[:put-docs :gesso_commands
+                                                                  (resolution/command-record binding outcome "t2")]]))
+                        nil
+                        (catch clojure.lang.ExceptionInfo e (:error/kind (ex-data e))))))))))))
