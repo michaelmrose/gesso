@@ -612,7 +612,8 @@
                                    :rules-context {} :live-options {} :worker-options worker-options
                                    :http-jdk {:port (get options :http-port 0)}
                                    :mapped-writer-policy mapped-policy :assembled-publication publication})
-                            activation-check! (assoc :private-activation-check! activation-check!))
+                            activation-check! (assoc :private-activation-check! activation-check!)
+                            (contains? options :local-custody) (assoc :local-custody (:local-custody options)))
         observed (atom nil)
         inspect-installation! (fn [system verifier]
                               (let [node (:xtdb/connectable system) token (:gesso.live.outbox.host/mapped-policy-token system)]
@@ -635,7 +636,10 @@
                                       inventory (installation/require-claim! system assembly delegate admission)
                                       effects (installation/require-effect-bindings! system assembly delegate effect-bindings)
                                       callbacks (installation/require-claim-config-callbacks! system assembly delegate
-                                                                                          (assoc deployment-config :pre-traffic-check! verifier))]
+                                                                                          (assoc deployment-config :pre-traffic-check! verifier))
+                                      deployment (installation/require-claim-deployment-config!
+                                                  (assoc deployment-config :pre-traffic-check! verifier)
+                                                  (get system host/config-key) :installed-config)]
                                 ;; Check only the original static GET routes on the exact
                                 ;; delegate, without providers. Public HTTP is still closed.
                                 (let [assets (require-static-assets! delegate
@@ -647,7 +651,7 @@
                                    :static-assets assets :asset-observation :pre-traffic-static-delegate
                                    :initialization-root initial-root :operational-inventory inventory
                                    :effect-bindings (assoc effects :config-callbacks callbacks
-                                                          :provider-config provider-config)
+                                                          :provider-config provider-config :deployment-config deployment)
                                    :command-authority (when (contains? options :authority-policy)
                                                         (let [binding (host/read-command-authority-binding! system)]
                                                           (require! (= (:authority-policy options) (:policy binding))
@@ -686,6 +690,7 @@
                          (installation/require-claim-source-id! source-id (:source-id actual-config))
                          (installation/require-claim-provider-config!
                           xtdb-config (:xtdb-config actual-config) :pre-acquisition)
+                         (installation/require-claim-deployment-config! config actual-config :pre-acquisition)
                          true)
         system (if private?
                  (host/install-private! assembly delegate config check-startup!)

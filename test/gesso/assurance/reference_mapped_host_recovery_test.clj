@@ -1878,6 +1878,8 @@
               :status :matched :physical-provider-correspondence :not-established
               :authority :none :certificate :not-issued}
              (get-in install [:effect-bindings :provider-config])))
+      (is (= :matched (get-in install [:effect-bindings :deployment-config :status])))
+      (is (= :excluded (get-in install [:effect-bindings :deployment-config :generated-publication-rules])))
       (is (= :selected-mapped-policy (get-in install [:effect-bindings :initializer-scope])))
       (is (= {:executor :matched :principal :matched :reader :matched :dispatch :matched :initializer :matched}
              (get-in install [:effect-bindings :bindings])))

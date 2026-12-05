@@ -331,3 +331,52 @@
               :owner :not-acquired :status :incomplete-or-mismatched
               :authority :none :certificate :not-issued}
              (:report error))))))
+
+(deftest selected-claim-refuses-remaining-startup-config-substitutions
+  (with-redefs-fn
+    {#'fixture/check-source-owned-boot!
+     (fn [options & _]
+       (doseq [[entry host-var] [[boot/start! #'host/start!]
+                                [boot/install-private! #'host/install-private!]]
+               [field change] [[:worker-options #(assoc-in % [:worker-options :worker-id] "substituted-worker")]
+                               [:live-options #(assoc-in % [:live-options :source-options] {})]
+                               [:http-jdk #(dissoc % :http-jdk)]
+                               [:stop-timeout-ms #(assoc % :stop-timeout-ms 9000)]]]
+         (let [start @host-var start-node xtn/start-node
+               acquired (atom 0)
+               error (with-redefs-fn
+                       {host-var (fn [assembly delegate config & startup-checks]
+                                   (apply start assembly delegate (change config) startup-checks))
+                        #'xtn/start-node (fn [& args]
+                                          (swap! acquired inc)
+                                          (apply start-node args))}
+                       (fn []
+                         (try
+                           (let [running (entry (assoc options :xtdb-config {}))]
+                             (boot/stop! running) nil)
+                           (catch clojure.lang.ExceptionInfo e (ex-data e)))))]
+           (is (= ::inventory/deployment-config-mismatch (:error/type error)) field)
+           (is (= :pre-acquisition (get-in error [:report :phase])) field)
+           (is (contains? (get-in error [:report :different-fields]) field) field)
+           (is (zero? @acquired) field))))}
+    fixture/check-source-owned-claim-startup-with-recorded-artifact!))
+
+(deftest selected-deployment-config-compares-whole-map
+  (let [original {:assembled-publication {:subject-keys {:topic :id}}
+                  :live-options {} :worker-options {:worker-id "declared"}
+                  :http-jdk {:port 0} :rules-context {}}
+        check #(inventory/require-claim-deployment-config! original %1 %2)
+        installed (assoc-in original [:live-options :rules] [])]
+    (is (= :matched (:status (check original :pre-acquisition))))
+    (is (= :matched (:status (check installed :installed-config))))
+    (is (= :excluded (:generated-publication-rules (check installed :installed-config))))
+    (doseq [[actual phase field] [[installed :pre-acquisition :live-options]
+                                  [(assoc installed :stop-timeout-ms nil) :installed-config :stop-timeout-ms]
+                                  [(dissoc original :http-jdk) :pre-acquisition :http-jdk]
+                                  [(assoc-in installed [:worker-options :worker-id] "foreign") :installed-config :worker-options]
+                                  [(assoc-in installed [:live-options :source-options] {}) :installed-config :live-options]
+                                  [nil :pre-acquisition :http-jdk]]]
+      (let [error (try (check actual phase) nil
+                       (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+        (is (= ::inventory/deployment-config-mismatch (:error/type error)))
+        (is (contains? (get-in error [:report :different-fields]) field))))))

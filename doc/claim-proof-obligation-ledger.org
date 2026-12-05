@@ -26982,3 +26982,41 @@ without allowing substitution of the original check.
   including worker policy, Live options and listener selection, at their
   actual consuming boundaries. Prefer a coherent configuration contract
   over an indefinite series of isolated field checks.
+
+* v3445 — unify selected Claim deployment configuration correspondence
+
+- On v3444, changing the selected worker identity or adding a Live source
+  options map passed ordinary startup admission and acquired XTDB. The
+  exploratory baseline logged eight failed assertions in these two cases;
+  its subsequent listener-removal case timed out. Do not credit incomplete
+  baseline observations or infer results for the remaining cases.
+- Compare the entire raw selected deployment map at pre-acquisition,
+  including field presence and values, after the specific source, provider
+  and callback checks. Compare the retained installed map against the same
+  original declaration. Exclude only the host-generated publication rules
+  in the installed view, explicitly reporting that exclusion. Report field
+  names rather than values. Retain generic host startup unchanged.
+- Select local custody through original Claim deployment inputs instead of
+  injecting it at the host call. The custody fixture provisions the original
+  declaration before selected startup; standalone generic custody probes
+  remain separate. This is not new native confinement qualification.
+- Focused run: three tests, 250 assertions, zero failures/errors, exit 0.
+  Final installation inventory, private installation and release observation
+  run: 15 tests, 529 assertions, zero failures/errors, exit 0. All eight
+  worker, Live, listener and timeout substitution cases refuse before any
+  XTDB acquisition. The positive original-source installation observes the
+  retained configuration match. Adjacent custody and admitted installation:
+  two tests, 193 assertions, zero failures/errors, exit 0. Count the final
+  and adjacent runs, not the overlapping focused run: 17 tests, 722
+  assertions. Earlier interrupted attempts are not credited. All credited
+  runs used the supplied dev-test lane and OpenJDK 25.0.2.
+- Raw map correspondence is not effective option consumption, generated
+  publication-rule correctness, callback-body exclusion, physical custody,
+  or defense against arbitrary trusted-code replacement. No new browser,
+  native or full loaded Ygg qualification, release authority or source-duty
+  discharge. The 22 O packets, ten Q packets, eight original source duties,
+  five writer premises and 39 general CLM-R2 conditions remain open.
+- Next bind the exact selected assembly and delegate at the acquisition
+  boundary, not only at the subsequent installed-owner observation. Then
+  address actual effective configuration consumption and original source
+  duties as distinct from retained map equality.

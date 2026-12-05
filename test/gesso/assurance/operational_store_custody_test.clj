@@ -42,11 +42,26 @@
 (deftest actual-owner-rejects-copied-store-and-reopens-original
   (let [start! host/start! original-start xtn/start-node
         retired (atom nil) current (atom nil) checks (atom 0)
-        network-accepted? (atom true)]
+        network-accepted? (atom true)
+        probe-start @#'recovery/start-with-activation-probe!]
     ;; Ordinary JVM execution cannot reproduce the isolated cold launcher.
     ;; Keep real configuration and filesystem checks, substituting cold
     ;; confinement and active network observation in this experiment.
-    (with-redefs [custody/require-custody! custody/require-store!
+    (with-redefs-fn
+      {#'recovery/start-with-activation-probe!
+       (fn [options wrong-source?]
+         (if wrong-source?
+           (probe-start options true)
+           (let [root (.getParent (Path/of (get-in options [:xtdb-config :log 1 :path]) (make-array String 0)))
+                 a (attrs root) uid (let [v (get a "uid")] (if (zero? v) 65533 v))
+                 gid (let [v (get a "gid")] (if (zero? v) 65533 v))
+                 ids (provision! root uid gid)
+                 declaration {:root (str root) :uid uid :gid gid
+                              :directory-identities ids :network-namespace "net:[1]"
+                              :standard-io {:stdin [1 1] :output [1 2]}}]
+             (probe-start (assoc options :local-custody declaration) false))))}
+      (fn []
+        (with-redefs [custody/require-custody! custody/require-store!
                   custody/require-active-network!
                   (fn [_]
                     (when-not @network-accepted?
@@ -60,13 +75,8 @@
                       (let [;; Standalone custody probes deliberately use generic host startup.
                             ;; The final selected owner retains the original Claim check.
                             root (.getParent (Path/of (get-in config [:xtdb-config :log 1 :path]) (make-array String 0)))
-                            a (attrs root) uid (let [v (get a "uid")] (if (zero? v) 65533 v))
-                            gid (let [v (get a "gid")] (if (zero? v) 65533 v))
-                            ids (provision! root uid gid)
-                            declaration {:root (str root) :uid uid :gid gid
-                                         :directory-identities ids :network-namespace "net:[1]"
-                                         :standard-io {:stdin [1 1] :output [1 2]}}
-                            config (assoc config :local-custody declaration)
+                            {:keys [uid gid directory-identities]} (:local-custody config)
+                            ids directory-identities
                             first-owner (start! assembly handler (assoc config :pre-traffic-check! (constantly true)))
                             binding (try
                                       (let [r (host/read-local-store-binding! first-owner)]
@@ -136,7 +146,7 @@
                           (is (= [{:status :open}] (xtdb/q-from (:xtdb/connectable owner) "SELECT status FROM requests")))
                           owner))))]
       ;; Exercise actual HTTP and Claim through the reopened owner.
-      (recovery/check-source-owned-claim-startup-with-recorded-artifact!))
+      (recovery/check-source-owned-claim-startup-with-recorded-artifact!))))
     (is (zero? @checks))
     (is (some? @retired))
     (is (some? @current))
