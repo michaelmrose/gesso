@@ -70,10 +70,13 @@
                [[[:scopes :request-list :authorized?] :reader-authorization]
                 [[:fragments :request-list :query] :reader-query]
                 [[:fragments :request-list :render] :reader-render]
+                [[:fragments :request-list :id-fn] :reader-target-function]
                 [[:response] :reader-response]]]
-         (let [candidate (prepare (update @supplied :live-declaration
+         (let [replacement (if (= requirement :reader-target-function)
+                             (constantly "request-list-l1") foreign)
+               candidate (prepare (update @supplied :live-declaration
                                           (fn [declare-live]
-                                            #(assoc-in (declare-live %) path foreign))))]
+                                            #(assoc-in (declare-live %) path replacement))))]
            (is (joined/operation-acquisition-assembly? (:backbone candidate)) requirement)
            (is (application/application-assembly?
                 (authoring/require-authored-application! requirements/application-id candidate options)) requirement)

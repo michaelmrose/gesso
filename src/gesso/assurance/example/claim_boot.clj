@@ -56,9 +56,23 @@
     {:realization-options-var 'gesso.assurance.example.claim-browser/realization-options}))
 
 (defn- projection! [ctx]
-  (let [{:keys [basis rows]} (frontier/q-with-basis! ctx
-                              ["SELECT r.status, a.helper FROM requests r LEFT JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ?" "r1"])]
-    {:basis basis :row (first rows)}))
+  ;; Read only the original selected request and mapped assignment in the
+  ;; admitted location. A different assignment for the same request cannot
+  ;; supply its helper. Missing or ambiguous projections are not renderable.
+  (let [scope (get-in requirements/surface-declaration [:reader :scope])
+        request-id (get-in requirements/surface-declaration [:control :arguments :request-id])
+        assignment-id (nth (:assignment/helper model/target-map) 2)
+        helpers (get-in requirements/surface-declaration [:access :helpers])
+        {:keys [basis rows]} (frontier/q-with-basis! ctx
+                              ["SELECT r.status, a.helper FROM requests r LEFT JOIN request_assignments a ON r._id = a.request_id AND a._id = ? AND a.\"request$location_id\" = ? WHERE r._id = ? AND r.\"request$location_id\" = ?"
+                               assignment-id scope request-id scope])
+        {:keys [status helper] :as row} (first rows)]
+    (when-not (and (some? basis) (= 1 (count rows))
+                   (or (and (= :open status) (nil? helper))
+                       (and (= :claimed status) (contains? helpers helper))))
+      (throw (ex-info "Selected Claim reader projection is incomplete or inconsistent."
+                      {:error/type ::invalid-boot :reason :reader-projection-mismatch})))
+    {:basis basis :row row}))
 
 (defn- read-view! [ctx may-claim? csrf-for & [page?]]
   (let [{:keys [row] :as projection} (projection! ctx)
@@ -158,7 +172,12 @@
   [source requirements caps {:keys [may-read? may-claim? csrf-for]}]
   (let [{:keys [scope target-id]} (:claim/reader requirements)
         authorized? (fn [ctx id] (and (= scope id) (true? (may-read? ctx))))
-        query (fn [ctx _] (assoc (read-view! ctx may-claim? csrf-for) :id target-id))
+        id-fn (fn [id] (when (= scope id) target-id))
+        query (fn [ctx id]
+                (when-not (= scope id)
+                  (throw (ex-info "Selected Claim reader scope not admitted."
+                                  {:error/type :gesso.live/not-authorized})))
+                (assoc (read-view! ctx may-claim? csrf-for) :id target-id))
         render (fn [observed]
                  (require-fragment-surface! requirements (render-fragment source caps observed) observed))]
     ;; Weak keys and weak identity witnesses avoid retaining retired readers.
@@ -167,16 +186,17 @@
       (.put reader-bindings authorized?
             {:authorization (WeakReference. authorized?)
              :query (WeakReference. query) :render (WeakReference. render)
+             :id-fn (WeakReference. id-fn)
              :may-read? may-read? :may-claim? may-claim? :csrf-for csrf-for
              :source source :requirements requirements :capabilities caps}))
-    {:authorized? authorized? :query query :render render}))
+    {:authorized? authorized? :query query :render render :id-fn id-fn}))
 
 (defn- require-reader-callbacks!
   [source requirements {:keys [backbone capabilities]} {:keys [may-read? may-claim? csrf-for]}]
   (let [fragment (get-in requirements [:claim/reader :fragment])
         compiled (get-in backbone [:acquisition-assembly :live-app])
         authorized? (get-in compiled [:scopes fragment :authorized?])
-        {:keys [query render]} (get-in compiled [:fragments fragment])
+        {:keys [query render id-fn]} (get-in compiled [:fragments fragment])
         binding (locking reader-bindings (.get reader-bindings authorized?))
         matches? (fn [role callback]
                    (when-let [^WeakReference witness (get binding role)]
@@ -194,6 +214,7 @@
      (and (matches? :render render) (= source (:source binding))
           (= requirements (:requirements binding))
           (= assembled-caps capabilities (:capabilities binding))) :reader-render)
+    (require-deployment-callback! (matches? :id-fn id-fn) :reader-target-function)
     ;; The generic fragment response path uses the compiled default.
     ;; The managed HTTP transport independently supplies its checked serializer.
     (require-deployment-callback!
@@ -204,7 +225,7 @@
   [{:keys [executor principal-fn may-read? may-claim? csrf-for] :as inputs}]
   (require! (every? fn? [executor principal-fn may-read? may-claim? csrf-for]) :invalid-preparation-input)
   (let [source (model/model-source) original (requirements/describe! source) r (:requirements original)
-        {:keys [fragment-route stream-route fragment target-id topic]} (:claim/reader r)
+        {:keys [fragment-route stream-route fragment topic]} (:claim/reader r)
         op (:claim/operation r) derived (choreo/derive! source)
         pub (publication-profile source)
         {:keys [backbone] :as prepared}
@@ -217,11 +238,11 @@
           :fragment fragment :fragment-route fragment-route :stream-route stream-route
           :live-declaration
           (fn [caps]
-            (let [{:keys [authorized? query render]} (bound-reader! source r caps inputs)]
+            (let [{:keys [authorized? query render id-fn]} (bound-reader! source r caps inputs)]
               {:response http/html-response
                :scopes {fragment {:topic topic :id-key :request/location-id :authorized? authorized?}}
                :graph (into {} (map (fn [[topic field]] [topic [{:scope fragment :id-key field}]])) (:subject-keys pub))
-               :fragments {fragment {:scope fragment :id-fn (constantly target-id)
+               :fragments {fragment {:scope fragment :id-fn id-fn
                                      :query query :render render :swap :outerHTML}}}))})
         report (require-original-assembly! source (:execution-assembly backbone))]
     (require-original-reader-routes! (:claim/reader r) prepared pub)
@@ -356,6 +377,24 @@
        (and (empty? affordances) (empty? mutations) (empty? buttons) (empty? annotated) (empty? physical) (empty? html-annotated)))
      :claim-affordance)))
 
+(defn- require-projection-surface!
+  "Check the original displayed values against this read, including duplicate
+   physical field spellings. No query or deployment callback is resampled."
+  [body target-id {:keys [row]} check!]
+  (let [elements (rendered-surface/rendered-elements body)
+        expected {"status" (some-> (:status row) name)
+                  "helper" (or (:helper row) "unassigned")}]
+    (doseq [[field value] expected]
+      (let [matches (filterv #(some #{field}
+                                    (rendered-surface/identity-values % "data-field")) elements)
+            element (first matches)]
+        (check! (and (= 1 (count matches))
+                     (= [field] (vec (rendered-surface/identity-values element "data-field")))
+                     (= [target-id] (vec (rendered-surface/identity-values
+                                          (peek (:ancestors element)) "id")))
+                     (= [:span {:data-field field} value] (get-in body (:path element))))
+                :reader-projection)))))
+
 (defn- require-fragment-surface!
   "Check each replacement before the canonical HTTP serializer receives it."
   [{reader :claim/reader :as requirements} body observed]
@@ -377,6 +416,7 @@
                                 (some (fn [[k _]] (= "data-gesso-live-fragment" k)) (:attrs %))) elements))
             :page-only-elements)
     (require-claim-affordance! requirements body observed scan check!)
+    (require-projection-surface! body target-id observed check!)
     body))
 
 (defn- require-page-surface!
@@ -439,6 +479,7 @@
                    (every? #(= :body (:tag (peek (:ancestors %)))) actual))
               :scripts))
     (require-claim-affordance! requirements body observed scan check!)
+    (require-projection-surface! body target-id observed check!)
     body))
 
 (defn- shell [prepared may-read? may-claim? csrf-for artifact]
@@ -593,8 +634,11 @@
         _ (require-admitted-candidate! expected report receipt)
         {:keys [assembly publication]} prepared
         checked (induction/check-mapped-initialization! admission initializer)
-        scope (get-in prepared [:original :requirements :claim/reader :scope])
-        resolve-id (fn [ctx _] (when (= (str "scope=" scope) (:query-string ctx)) scope))
+        {:keys [scope fragment]} (get-in prepared [:original :requirements :claim/reader])
+        resolve-id (fn [ctx selected]
+                     (when (and (= fragment selected)
+                                (= (str "scope=" scope) (:query-string ctx)))
+                       scope))
         delegate (shell prepared may-read? may-claim? csrf-for bytes)
         publication-descriptor (manifest/descriptor (:compiled prepared) (:subject-keys publication))
         transport-options {:assembled-operations (cond-> {:authorize-request? authorize-request?}

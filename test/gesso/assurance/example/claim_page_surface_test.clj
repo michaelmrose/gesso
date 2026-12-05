@@ -1,10 +1,13 @@
 (ns gesso.assurance.example.claim-page-surface-test
   (:require [clojure.edn :as edn]
             [gesso.live.core :as live]
+            [gesso.live.outbox.read-frontier :as frontier]
             [clojure.test :refer [deftest is]]
             [clojure.walk :as walk]
             [gesso.assurance.example.claim-boot :as boot]
-            [gesso.live.application-preflight.fixture :as fixture])
+            [gesso.live.application-preflight.fixture :as fixture]
+            [xtdb.api :as xt]
+            [xtdb.node :as xtn])
   (:import [java.nio.charset StandardCharsets]))
 
 (defn- edit-id [body id f]
@@ -198,6 +201,15 @@
               (is (not (re-find #"id=\"claim-request\"" (:body response))))
               (is (= (and (= :page surface) (= :helper (:reader ctx)))
                      (boolean (re-find #"id=\"claim-recover\"" (:body response)))))))
+          (doseq [mutate [(fn [node] (assoc-in node [2 2] "claimed"))
+                          (fn [node] (assoc-in node [3 2] "helper-2"))
+                          (fn [node] (assoc node 2 nil))
+                          (fn [node] (conj node ["span" {"data-field" "status"} "open"]))
+                          (fn [node] (assoc-in node [3 1 "data-field"] "helper"))]]
+            (with-redefs-fn {#'boot/render-fragment (fn [& args] (mutate (apply render args)))}
+              #(let [error (fixture/error-data (fn [] (read! surface helper)))]
+                 (is (= ::boot/invalid-boot (:error/type error)) surface)
+                 (is (= :reader-projection (:requirement error)) surface))))
           (doseq [mutate mutations]
             (with-redefs-fn {#'boot/render-fragment (fn [& args]
                                                     (edit-id (apply render args) "claim-request" mutate))}
@@ -213,3 +225,68 @@
           (with-redefs-fn {#'boot/render-fragment (fn [& args] (conj (apply render args) extra))}
             #(is (= :page-only-elements
                     (:requirement (fixture/error-data (fn [] (read! :fragment helper))))))))))))
+
+
+(deftest selected-reader-query-is-bound-to-scope-and-exact-projection
+  (let [calls (atom [])
+        provider (fn [& _] (throw (AssertionError. "Unexpected effect")))
+        inputs {:executor provider :principal-fn provider :may-read? (constantly true)
+                :may-claim? (constantly false) :csrf-for provider}
+        compiled (:compiled (boot/prepare-backbone! inputs))
+        read! #(live/query-fragment compiled {} :request-list %)
+        basis {:tx-id 43 :system-time "2026-09-08T00:00:01Z"}
+        result (atom {:basis basis :rows [{:status :open}]})]
+    (with-redefs [frontier/q-with-basis! (fn [ctx query]
+                                         (swap! calls conj [ctx query])
+                                         @result)]
+      (doseq [id [nil "l2" :l1 ""]]
+        (is (nil? (live/fragment-dom-id compiled :request-list id)))
+        (is (= :gesso.live/not-authorized (:error/type (fixture/error-data #(read! id))))))
+      (is (empty? @calls))
+      (is (= "request-list-l1" (live/fragment-dom-id compiled :request-list "l1")))
+      (is (= {:status :open} (:row (read! "l1"))))
+      (is (= ["primary-r1" "l1" "r1" "l1"] (subvec (second (first @calls)) 1)))
+      (is (= basis (:basis (read! "l1"))))
+      (reset! result {:basis basis :rows [{:status :claimed :helper "helper-1"}]})
+      (is (= {:status :claimed :helper "helper-1"} (:row (read! "l1"))))
+      (doseq [bad [{:basis basis :rows []}
+                   {:basis basis :rows [{:status :open} {:status :open}]}
+                   {:basis nil :rows [{:status :open}]}
+                   {:basis basis :rows [{:status :open :helper "helper-1"}]}
+                   {:basis basis :rows [{:status :claimed}]}
+                   {:basis basis :rows [{:status :claimed :helper "foreign"}]}
+                   {:basis basis :rows [{:status :cancelled}]}]]
+        (reset! result bad)
+        (is (= :reader-projection-mismatch
+               (:reason (fixture/error-data #(read! "l1")))))))))
+
+
+(deftest physical-reader-selects-only-original-scoped-assignment
+  ;; Isolated provider with deliberately inconsistent states; this is not a
+  ;; managed host or evidence that its writer policy admits those mutations.
+  (with-open [node (xtn/start-node {})]
+    (let [request {:xt/id "r1" :status :open :request/location-id "l1"}
+          assignment {:xt/id "primary-r1" :request-id "r1"
+                      :helper "helper-1" :request/location-id "l1"}
+          decoy (assoc assignment :xt/id "other-r1" :helper "helper-2")
+          read! #(#'boot/projection! {:xtdb/connectable node})
+          put! (fn [table row] (xt/execute-tx node [[:put-docs table row]]))
+          refused? #(= :reader-projection-mismatch (:reason (fixture/error-data read!)))]
+      (put! :requests request)
+      (put! :request_assignments decoy)
+      (let [before (read!)]
+        (is (= {:status :open} (:row before)))
+        (is (some? (:basis before))))
+      (put! :requests (assoc request :status :claimed))
+      (is (refused?) "A decoy assignment cannot supply a claimed helper")
+      (put! :request_assignments assignment)
+      (is (= {:status :claimed :helper "helper-1"} (:row (read!))))
+      (put! :request_assignments (assoc assignment :request/location-id "l2"))
+      (is (refused?) "A foreign location cannot supply a claimed helper")
+      (put! :request_assignments (assoc assignment :request-id "r2"))
+      (is (refused?) "A foreign request cannot supply a claimed helper")
+      (put! :request_assignments assignment)
+      (put! :requests (assoc request :status :claimed :request/location-id "l2"))
+      (is (refused?) "A request outside the selected scope cannot be rendered")
+      (put! :requests (assoc request :status :claimed))
+      (is (= {:status :claimed :helper "helper-1"} (:row (read!)))))))

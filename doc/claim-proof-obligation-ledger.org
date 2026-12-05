@@ -27220,3 +27220,38 @@ without allowing substitution of the original check.
   premises and 39 general CLM-R2 conditions remain open. Continue the original
   source correspondence at the authorized acquisition and reader boundaries,
   including effective scope resolution and read/render input consumption.
+
+* v3452 — bind the selected Claim scope, projection and rendered values
+
+- The original reader now selects only the declared request, mapped
+  assignment identity and declared location at the pinned read frontier.
+  Refuse missing, ambiguous or inconsistent selected projections rather
+  than render an arbitrary first row or an unassigned claimed request.
+  The selected query and target function reject foreign scope inputs;
+  the physical HTTP scope resolver also checks the original fragment name.
+  Retain the target function's identity in the original reader witnesses.
+- Check both the full page and replacement Hiccup against the exact
+  observed status and helper, their direct target ancestry and unique
+  rendered field attributes. Retain the existing affordance, authority,
+  progression and handoff checks without resampling the read.
+- Preparation tests substitute a target function that matches the selected
+  DOM ID but is not the original function. Query controls reject foreign
+  scope before provider access and malformed or inconsistent observations;
+  rendering controls substitute values, omit a field, or duplicate a field
+  or its attribute on both surfaces.
+- An isolated actual XTDB node demonstrates that a decoy assignment, foreign
+  assignment location or request link cannot supply the claimed helper,
+  and a request in another location cannot supply the selected projection.
+  The valid original assignment remains renderable. These deliberately
+  inconsistent rows are not evidence of managed writer admission. The
+  adjacent installed Claim HTTP/SSE scope and advisory regression passes.
+- Java 25.0.2 dev-test: preparation, reader routes and page/fragment
+  regressions nine tests, 414 assertions; actual XTDB and installed reader
+  two tests, 210 assertions. Both exit 0, zero failures/errors (11 tests,
+  624 assertions). No new browser artifact build, native, formal or full
+  Ygg qualification. No claim of arbitrary SQL or rendering equivalence,
+  universal source correspondence, production release or duty discharge.
+  The 22 O packets, ten Q packets, eight original source duties, five
+  writer premises and 39 general CLM-R2 conditions remain open. Continue
+  the selected acquisition correspondence at the fresh authorization
+  handoff and progression-bound read boundary.
