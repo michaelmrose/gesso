@@ -26080,3 +26080,28 @@ Bubblewrap/ZFS and managed acceptance not qualified. All 22 O packets,
 CLM-R2 conditions remain open. Release admission remains refused.
 Next bind custody records to individual dispatches and the run identity
 at the producer, rather than infer a per-job join from matched counts.
+
+* v3416 — reconcile retained subprocess dispatch bindings
+
+Consume Shard v3415 3c46d5726cb74aa8aa2e9af560e82572f5046691 execution
+sidecars without weakening the v3414 phase-pair assessment. Join exact
+pin IDs to original job-start and wrapper-session claim files, manifest
+job identity and timeout, worker phase and receipt time envelope. Require
+one-to-one coverage of nonblocked subprocess receipts, stable snapshots,
+the original canonical basket path and matching recorded native wrapper
+boot identity. Missing, altered or additional bindings remain incomplete.
+A match describes retained records, not authenticated execution custody,
+confinement, descendant termination or release authority. Persistent JVM
+per-job dispatch correspondence and relocated baskets remain unsupported.
+
+Java 25 ordinary JVM lane: focused 5 tests / 203 assertions; adjacent
+managed-worker var 1 / 25 assertions, both exit 0, no failures/errors.
+Initial positive fixture omitted the declared runtime; corrected and
+rerun without weakening the check. Actual Shard v3415 binding producer
+with a real nested PID namespace and fixture claim/receipt/log records:
+12 consumer assertions passed; non-ZFS evidence remained incomplete.
+Full Bubblewrap/ZFS, managed acceptance and production qualification
+remain unqualified. All 22 O packets, 10 Q packets, eight source duties,
+five writer premises and 39 general CLM-R2 conditions remain open.
+Next establish per-job persistent JVM dispatch-to-session correspondence
+at the Shard producer before extending the consumer to that lane.

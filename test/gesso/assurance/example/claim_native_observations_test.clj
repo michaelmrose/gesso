@@ -9,10 +9,12 @@
 (defn- time-at [n] (format "2026-12-01T00:00:%02dZ" n))
 (defn- uuid [n] (format "00000000-0000-0000-0000-%012x" n))
 
+(def ^:private inventory (apply str (repeat 64 "a")))
+
 (defn- fixture [dir]
   (let [clone {:mountpoint "/recorded/1" :dataset "pool/clone" :guid "123" :mounted? true}
-        manifest {:inventory-sha256 "inventory" :runtimes {:jvm {}}
-                  :jobs [{:id "job" :timeout-ms 1000}]}
+        manifest {:inventory-sha256 inventory :runtimes {:jvm {}}
+                  :jobs [{:id "job" :runtime :jvm :timeout-ms 1000}]}
         receipt {:id "job" :worker-id (uuid 1) :runtime :jvm :status :passed
                  :started-at (time-at 5) :completed-at (time-at 6)}
         workspace (fn [t] {:status :observed :observed-at (time-at t)
@@ -27,7 +29,7 @@
                         t #(time-at (+ offset %))
                         log (if (zero? phase) "worker-1.log" "worker-1-phase-1.log")
                         launch {:format :shard/worker-observation :version 1 :scope :worker-wrapper
-                                :event :launch :run-directory (.getName dir) :inventory-sha256 "inventory"
+                                :event :launch :run-directory (.getName dir) :inventory-sha256 inventory
                                 :clone-index 1 :phase phase :runtime :jvm :clone clone :log log
                                 :launch-id (uuid (+ 20 phase)) :pid 301
                                 :launch-requested-at (t 1) :launch-observed-at (t 2)}
@@ -296,4 +298,97 @@
       (.delete (path 0 :exit))
       (is (= :incomplete (status)))
       (is (= :terminal-records-matched (:status (observe))))
+      (finally (doseq [f (reverse (file-seq dir))] (.delete f))))))
+
+(deftest dispatch-bound-namespace-pairs-require-original-job-evidence
+  (let [dir (.toFile (Files/createTempDirectory "dispatch-custody-" (make-array FileAttribute 0)))
+        {:keys [restore! observe path]} (fixture dir)
+        phase-dir #(io/file dir (str "worker-1-phase-" % "-custody"))
+        sidecar-dir #(io/file dir (str "worker-1-phase-" % "-custody-bindings"))
+        id (uuid 400)
+        pin {:format :shard/namespace-custody :version 1 :event :pin :id id
+             :owner-pid 301 :watcher-pid 302 :init-pid 303 :init-start-ticks "1234"
+             :namespace "pid:[4026532191]"}
+        claim (io/file dir "claims" "job")
+        start-file (io/file claim "start.edn") session-file (io/file claim "session.edn")
+        start {:format :shard/job-start :version 1 :inventory-sha256 inventory
+               :id "job" :runtime :jvm :worker-id (uuid 1) :started-at (time-at 5) :timeout-ms 1000}
+        session {:format :shard/job-session :version 1 :pid 304}
+        binding-file (io/file (sidecar-dir 0) (str id "-binding.edn"))
+        binding {:format :shard/namespace-execution-binding :version 1
+                 :run-directory (.getCanonicalPath dir) :clone-index 1 :phase 0
+                 :pin pin :wrapper-pid 304 :boot-id (uuid 100) :bound-at "2026-12-01T00:00:05.500Z"
+                 :execution {:kind :subprocess :run-directory (.getCanonicalPath dir) :runtime :jvm
+                             :inventory-sha256 inventory :worker-id (uuid 1) :dispatch start}}
+        report #(:namespace-execution-observations (observe)) status #(:status (report))
+        restore-binding! #(spit binding-file (pr-str binding))]
+    (try
+      (restore!)
+      (doseq [phase [0 1]] (.mkdir (phase-dir phase)) (.mkdir (sidecar-dir phase)))
+      (spit (io/file (phase-dir 0) (str id "-pin.edn")) (pr-str pin))
+      (spit (io/file (phase-dir 0) (str id "-retired.edn")) (pr-str (assoc pin :event :retired)))
+      (is (= :phase-pairs-matched (get-in (observe) [:namespace-observations :status])))
+      (is (= :incomplete (status)))
+      (.mkdirs claim)
+      (spit start-file (pr-str start)) (spit session-file (pr-str session))
+      (restore-binding!)
+      (is (= :dispatch-records-matched (status)))
+      (is (= :records-matched (:job-namespace-correspondence (report))))
+      (is (= ["job"] (mapv :job-id (mapcat :dispatches (:phases (report))))))
+      (is (= :none (:authority (report))))
+      (is (= :not-performed (:qualification (report))))
+      (is (every? #(= :not-observed (get (report) %))
+                  [:historical-worker-custody :confinement :descendant-termination]))
+      (doseq [bad [(assoc binding :run-directory "/other")
+                   (assoc binding :clone-index 2) (assoc binding :phase 1)
+                   (assoc binding :pin (assoc pin :owner-pid 999))
+                   (assoc binding :wrapper-pid 302) (assoc binding :wrapper-pid 999)
+                   (assoc binding :boot-id (uuid 101)) (assoc binding :boot-id "bad")
+                   (assoc binding :bound-at (time-at 4)) (assoc binding :bound-at (time-at 7))
+                   (assoc binding :bound-at "invalid") (assoc binding :authority :release)
+                   (assoc binding :execution 7)
+                   (assoc-in binding [:execution :kind] :persistent-jvm)
+                   (assoc-in binding [:execution :dispatch :id] "other")
+                   (assoc-in binding [:execution :dispatch :timeout-ms] 1)
+                   (assoc-in binding [:execution :dispatch :started-at] (time-at 4))
+                   (assoc-in binding [:execution :worker-id] (uuid 2))
+                   (assoc-in binding [:execution :runtime] :other)
+                   (assoc-in binding [:execution :inventory-sha256] (apply str (repeat 64 "b")))
+                   (assoc-in binding [:execution :run-directory] "/other")]]
+        (spit binding-file (pr-str bad))
+        (is (= :incomplete (status)) (pr-str bad)))
+      (restore-binding!)
+      ;; A coherent-looking changed dispatch still must match the receipt and manifest.
+      (let [changed (assoc start :timeout-ms 2)]
+        (spit start-file (pr-str changed))
+        (spit binding-file (pr-str (assoc-in binding [:execution :dispatch] changed)))
+        (is (= :incomplete (status))))
+      (spit start-file (pr-str start)) (restore-binding!)
+      (spit session-file (pr-str (assoc session :pid 999)))
+      (is (= :incomplete (status)))
+      (spit session-file (pr-str session))
+      (spit binding-file (str (pr-str binding) " {}")) (is (= :incomplete (status)))
+      (restore-binding!)
+      (let [extra (io/file (sidecar-dir 1) (.getName binding-file))]
+        (spit extra (pr-str binding)) (is (= :incomplete (status))) (.delete extra))
+      (.delete (sidecar-dir 1)) (is (= :incomplete (status))) (.mkdir (sidecar-dir 1))
+      (.delete binding-file)
+      (Files/createSymbolicLink (.toPath binding-file) (.toPath start-file) (make-array FileAttribute 0))
+      (is (= :incomplete (status)))
+      (.delete binding-file) (restore-binding!)
+      (.delete session-file)
+      (Files/createSymbolicLink (.toPath session-file) (.toPath start-file) (make-array FileAttribute 0))
+      (is (= :incomplete (status)))
+      (.delete session-file) (spit session-file (pr-str session))
+      (let [snapshot-var (requiring-resolve 'gesso.assurance.example.claim-namespace-observations/execution-snapshot)
+            snapshot @snapshot-var calls (atom 0)]
+        (with-redefs-fn {snapshot-var (fn [d receipts]
+                                        (when (= 2 (swap! calls inc)) (spit session-file "\n" :append true))
+                                        (snapshot d receipts))}
+          #(is (= :records-changed (status)))))
+      (spit session-file (pr-str session))
+      (is (= :dispatch-records-matched (status)))
+      (.delete (path 0 :native-launch-observation))
+      (is (= :incomplete (status)))
+      (is (= :phase-pairs-matched (get-in (observe) [:namespace-observations :status])))
       (finally (doseq [f (reverse (file-seq dir))] (.delete f))))))

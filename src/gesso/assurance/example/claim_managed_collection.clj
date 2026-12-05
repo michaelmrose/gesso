@@ -212,9 +212,11 @@
         native-observations (supervisor/native-snapshot dir)
         zfs-observations (supervisor/zfs-snapshot dir)
         custody-observations (custody/snapshot dir)
+        execution-observations (custody/execution-snapshot dir receipts)
         records (mapv #(worker-record source %) logs)
         by-id (into {} (map (juxt :id identity)) (:jobs manifest))
         jobs (mapv #(correlate-receipt records by-id %) receipts)
+        execution-stable? (= execution-observations (custody/execution-snapshot dir receipts))
         custody-stable? (= custody-observations (custody/snapshot dir))
         zfs-stable? (= zfs-observations (supervisor/zfs-snapshot dir))
         native-stable? (= native-observations (supervisor/native-snapshot dir))
@@ -228,11 +230,15 @@
         wrapper (supervisor/assess source manifest dir records observations
                                    status (and stable? observations-stable?))
         native-report (supervisor/assess-native records observations native-observations
-                                               wrapper (and stable? observations-stable? native-stable?))]
+                                               wrapper (and stable? observations-stable? native-stable?))
+        namespace-report (custody/assess manifest receipts records custody-observations
+                                         wrapper (and stable? observations-stable? custody-stable?))]
     {:scope :retained-worker-records-only :status status
      :supervisor-observations wrapper
-     :namespace-observations (custody/assess manifest receipts records custody-observations
-                                             wrapper (and stable? observations-stable? custody-stable?))
+     :namespace-observations namespace-report
+     :namespace-execution-observations
+     (custody/assess-executions dir manifest receipts execution-observations namespace-report wrapper native-report
+                               (and stable? observations-stable? custody-stable? native-stable? execution-stable?))
      :native-observations native-report
      :zfs-observations (supervisor/assess-zfs records observations native-observations zfs-observations
                                             native-report (and stable? observations-stable? native-stable? zfs-stable?))
