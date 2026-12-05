@@ -26648,3 +26648,41 @@ requalification, one externally blocked. Full current Ygg qualification
 remains outstanding. All 22 O packets, 10 Q packets, eight original
 source duties, five writer premises and 39 general CLM-R2 conditions
 remain open. No proof discharge or release authority.
+
+* v3436 — retain original Claim deployment execution callbacks
+
+Resume independent O work after the historical Ygg failure triage.
+Native and browser qualification are still pending; the production
+independent qualifier remains closed. Review the original Claim
+deployment source duty at the selected preparation boundary. The
+installed-effect inventory already checks principal and executor
+identity; unlike Reservation, Claim preparation did not recheck these
+original deployment callbacks against its actual backbone.
+Construct two valid generic backbones with a substituted principal
+or executor. On the published v3435 executable source, the initial
+selected preparation accepts the substitution and final preparation
+reaches rendering rather than reporting a callback mismatch. New
+regression before correction: one test / 19 assertions, 13 failures,
+zero errors, exit 1. Retain the original functions at initial
+preparation and recheck them on the final selected backbone before
+rendering. Require actual functions and identity, not equivalent
+results, a supplied report or an inferred callback inventory. Preserve
+generic authoring and the existing installed-owner effect checks.
+Strengthen the final regression with the no-render diagnostic path.
+Corrected namespace: one test / 25 assertions, zero failures or
+errors, exit 0. Adjacent original-applications shared authoring and
+original-command inventory test vars: two tests / 43 assertions,
+zero failures or errors, exit 0. An earlier adjacent command failed
+during reader analysis due to an escaped quote; corrected direct
+test-vars invocation is the observed adjacent result. Java 25.0.2,
+complete dev-test classpath. All 3347 non-ledger tracked baseline
+entries matched the reconstructed v3435 manifest; local documentation
+was at v3433, so append to the exact published v3435 ledger instead.
+The regression uses recorded fixture artifact bytes and source
+assembly, not a fresh browser build or actual installed deployment.
+Callback identity does not establish authentication, reader callback
+semantics, physical transaction correspondence or writer exclusion.
+All 22 O packets, 10 Q packets, eight original source duties, five
+writer premises and 39 general CLM-R2 conditions remain open.
+No release authority. Next: inspect the original Claim reader callback
+bindings and the corresponding final preparation consumer.

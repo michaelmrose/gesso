@@ -130,6 +130,23 @@
       (check! (and (= :outerHTML (:swap fragment-desc))
                    (= target-id (live/fragment-dom-id compiled fragment scope))) :reader-target))))
 
+(defn- require-deployment-execution!
+  "Retain the deployment's exact principal and executor at selected Claim
+   preparation. Identity is not proof of authentication or execution semantics."
+  [{:keys [backbone]} {:keys [principal-fn executor]}]
+  (let [server (get-in backbone [:execution-assembly :server])
+        check! (fn [ok requirement]
+                 (when-not ok
+                   (throw (ex-info "Prepared Claim differs from deployment callbacks."
+                                   {:error/type ::invalid-boot
+                                    :reason :deployment-callback-mismatch
+                                    :requirement requirement}))))]
+    (check! (and (fn? principal-fn)
+                 (identical? principal-fn (:principal-fn server))) :principal)
+    (check! (and (fn? executor)
+                 (identical? executor (get-in server [:operations :request/claim :execute!])))
+            :executor)))
+
 (declare require-fragment-surface!)
 
 (defn prepare-backbone!
@@ -161,6 +178,7 @@
                                    :swap :outerHTML}}})})
         report (require-original-assembly! source (:execution-assembly backbone))]
     (require-original-reader-routes! (:claim/reader r) prepared pub)
+    (require-deployment-execution! prepared {:principal-fn principal-fn :executor executor})
     (assoc prepared :source source :original original :publication pub
            :requirements-report report
            :required-sampled-affordances (:required-sampled-affordances original))))
@@ -176,7 +194,9 @@
     (authoring/require-source-application! requirements/application-id
       (authoring/original-route-inventory requirements/application-id {operation route} reader)
       {operation roles} {operation command} required-sampled-affordances
-      #(require-original-reader-routes! reader % (publication-profile source))
+      (fn [candidate]
+        (require-original-reader-routes! reader candidate (publication-profile source))
+        (require-deployment-execution! candidate options))
       prepared options)))
 
 (defn prepare!
