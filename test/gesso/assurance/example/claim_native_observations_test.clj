@@ -1,0 +1,144 @@
+(ns gesso.assurance.example.claim-native-observations-test
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is testing]]
+            [gesso.assurance.example.claim-managed-collection :as managed]
+            [gesso.assurance.example.claim-worker-observations :as supervisor])
+  (:import [java.nio.file Files]
+           [java.nio.file.attribute FileAttribute]))
+
+(defn- time-at [n] (format "2026-12-01T00:00:%02dZ" n))
+(defn- uuid [n] (format "00000000-0000-0000-0000-%012x" n))
+
+(defn- fixture [dir]
+  (let [clone {:mountpoint "/recorded/1" :dataset "pool/clone" :guid "123" :mounted? true}
+        manifest {:inventory-sha256 "inventory" :runtimes {:jvm {}}
+                  :jobs [{:id "job" :timeout-ms 1000}]}
+        receipt {:id "job" :worker-id (uuid 1) :runtime :jvm :status :passed
+                 :started-at (time-at 5) :completed-at (time-at 6)}
+        workspace (fn [t] {:status :observed :observed-at (time-at t)
+                           :path (:mountpoint clone) :identity {:device 4 :inode 8}
+                           :mount-namespace "mnt:[123]"
+                           :exact-mounts [{:mount-id "21" :device "0:4" :root "/"
+                                           :mountpoint (:mountpoint clone) :filesystem "zfs"
+                                           :source (:dataset clone)}]})
+        path (fn [phase event] (io/file dir (str "worker-1-phase-" phase "-" (name event) ".edn")))
+        records (fn [phase]
+                  (let [offset (* phase 12)
+                        t #(time-at (+ offset %))
+                        log (if (zero? phase) "worker-1.log" "worker-1-phase-1.log")
+                        launch {:format :shard/worker-observation :version 1 :scope :worker-wrapper
+                                :event :launch :run-directory (.getName dir) :inventory-sha256 "inventory"
+                                :clone-index 1 :phase phase :runtime :jvm :clone clone :log log
+                                :launch-id (uuid (+ 20 phase)) :pid 301
+                                :launch-requested-at (t 1) :launch-observed-at (t 2)}
+                        exit (assoc launch :event :exit :exit-code 0 :exit-observed-at (t 9))
+                        envelope #(assoc (dissoc % :log) :format :shard/native-wrapper-observation
+                                         :scope :wrapper-boundary-samples)
+                        sample {:before (workspace offset) :after (workspace (+ offset 4))
+                                :process {:status :observed :observed-at (t 3) :pid 301
+                                          :boot-id (uuid 100) :start-ticks (+ 1000 phase)
+                                          :mount-namespace "mnt:[123]" :cwd (:mountpoint clone)
+                                          :cwd-identity {:device 4 :inode 8}}
+                                :workspace-correspondence :matched :cwd-correspondence :matched
+                                :zfs-guid :not-observed :confinement :not-observed}]
+                    (spit (io/file dir log)
+                          (str "SHARD WORKER " (uuid (inc phase)) " runtime :jvm jobs 1\n"
+                               "SHARD WORKER LOOP START " (uuid (inc phase)) " " (t 4) "\n"
+                               (when (zero? phase) (str "SHARD JOB START job " (t 5) " timeout-ms 1000\nSHARD JOB job passed\n"))
+                               "SHARD WORKER LOOP END " (uuid (inc phase)) " " (t 8) "\n"))
+                    {:launch launch :exit exit
+                     :native-launch-observation (assoc (envelope launch) :event :native-launch-observation :sample sample)
+                     :native-retirement-observation (assoc (envelope exit) :event :native-retirement-observation
+                                                           :sample {:workspace (workspace (+ offset 10))
+                                                                    :workspace-correspondence :matched
+                                                                    :zfs-guid :not-observed :descendant-termination :not-observed})}))
+        phases (mapv records [0 1])
+        restore! (fn [] (doseq [[phase rows] (map-indexed vector phases) [event record] rows]
+                          (spit (path phase event) (pr-str record))))
+        observe #(managed/observe-worker-records! {:clones [clone]} manifest [receipt] dir)]
+    {:path path :phases phases :restore! restore! :observe observe}))
+
+(deftest retained-native-boundaries-are-recomputed-not-trusted
+  (let [dir (.toFile (Files/createTempDirectory "native-records-" (make-array FileAttribute 0)))
+        {:keys [path phases restore! observe]} (fixture dir)
+        l :native-launch-observation r :native-retirement-observation
+        original (get-in phases [0 l]) retired (get-in phases [0 r])
+        report #(:native-observations (observe)) status #(:status (report))]
+    (try
+      (restore!)
+      (is (= :wrapper-records-matched (get-in (observe) [:supervisor-observations :status])))
+      (is (= :boundary-records-matched (status)))
+      (is (= 4 (:record-count (report))))
+      (is (= 2 (count (:phases (report)))))
+      (is (= :none (:authority (report))))
+      (is (= :not-performed (:qualification (report))))
+      (is (every? #(= :not-observed (get (report) %))
+                  [:historical-worker-custody :zfs-guid :confinement :descendant-termination]))
+      (doseq [[label changed]
+              [[:wrong-pid (assoc original :pid 999)]
+               [:wrong-launch (assoc original :launch-id (uuid 99))]
+               [:wrong-inventory (assoc original :inventory-sha256 "wrong")]
+               [:wrong-phase (assoc original :phase 1)]
+               [:unexpected-authority (assoc original :authority :release)]
+               [:process-pid (assoc-in original [:sample :process :pid] 999)]
+               [:cwd (assoc-in original [:sample :process :cwd] "/wrong")]
+               [:cwd-identity (assoc-in original [:sample :process :cwd-identity :inode] 99)]
+               [:mount-namespace (assoc-in original [:sample :process :mount-namespace] "mnt:[9]")]
+               [:invalid-boot (assoc-in original [:sample :process :boot-id] "bad")]
+               [:invalid-start (assoc-in original [:sample :process :start-ticks] 0)]
+               [:before-after (assoc-in original [:sample :after :identity :inode] 99)]
+               [:late-before (assoc-in original [:sample :before :observed-at] (time-at 3))]
+               [:early-child (assoc-in original [:sample :process :observed-at] (time-at 0))]
+               [:unavailable (assoc-in original [:sample :process] {:status :unavailable})]
+               [:false-qualification (assoc-in original [:sample :confinement] :proved)]
+               [:malformed-process (assoc-in original [:sample :process] "not a map")]
+               [:malformed-workspace (assoc-in original [:sample :before] 7)]
+               [:malformed-mount (assoc-in original [:sample :after :exact-mounts] [7])]
+               [:malformed-sample (assoc original :sample 7)]
+               [:malformed-seq (assoc original :sample (list :before))]]]
+        (testing (name label)
+          (spit (path 0 l) (pr-str changed))
+          (is (= :incomplete (status)))
+          (restore!)))
+      (doseq [changed [(assoc retired :exit-code 7)
+                       (assoc-in retired [:sample :workspace :observed-at] (time-at 8))
+                       (assoc-in retired [:sample :workspace :identity :inode] 9)
+                       (assoc-in retired [:sample :descendant-termination] :proved)]]
+        (spit (path 0 r) (pr-str changed))
+        (is (= :incomplete (status)))
+        (restore!))
+      (doseq [mounts [[] [(assoc (first (get-in original [:sample :after :exact-mounts])) :source "foreign")]]]
+        (spit (path 0 l) (pr-str (-> original (assoc-in [:sample :before :exact-mounts] mounts)
+                                            (assoc-in [:sample :after :exact-mounts] mounts))))
+        (spit (path 0 r) (pr-str (assoc-in retired [:sample :workspace :exact-mounts] mounts)))
+        (is (= :incomplete (status)))
+        (is (= :assigned-mount-unmatched (:observation (some #(when (zero? (:phase %)) %) (:phases (report))))))
+        (restore!))
+      ;; Wrapper PID reuse is permitted; reuse of the full process identity is not.
+      (spit (path 1 l) (pr-str (assoc-in (get-in phases [1 l]) [:sample :process :start-ticks] 1000)))
+      (is (= :incomplete (status)))
+      (restore!)
+      (spit (path 0 r) (pr-str (assoc-in retired [:sample :workspace :observed-at] (time-at 13))))
+      (is (= :incomplete (status)))
+      (restore!)
+      (.delete (path 1 r))
+      (is (= :incomplete (status)))
+      (is (= :wrapper-records-matched (get-in (observe) [:supervisor-observations :status])))
+      (restore!)
+      (let [extra (path 9 l)]
+        (spit extra (pr-str original))
+        (is (= :incomplete (status)))
+        (.delete extra))
+      (.delete (path 0 l))
+      (Files/createSymbolicLink (.toPath (path 0 l)) (.toPath (path 1 l)) (make-array FileAttribute 0))
+      (is (= :incomplete (status)))
+      (.delete (path 0 l)) (restore!)
+      (let [snapshot supervisor/native-snapshot calls (atom 0)]
+        (with-redefs [supervisor/native-snapshot (fn [d]
+                                                 (when (= 2 (swap! calls inc))
+                                                   (spit (path 0 r) "\n" :append true))
+                                                 (snapshot d))]
+          (is (= :records-changed (status)))))
+      (restore!)
+      (is (= :boundary-records-matched (status)))
+      (finally (doseq [f (reverse (file-seq dir))] (.delete f))))))

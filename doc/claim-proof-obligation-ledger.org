@@ -26000,3 +26000,29 @@ source duties, five writer premises and 39 general CLM-R2 conditions
 remain open. Next bind native process and workspace observations at
 actual launch/retirement; establish confinement and descendant cleanup
 rather than promoting retained wrapper records to custody proof.
+
+* v3400 — correlate native wrapper boundary samples
+
+Consume Shard v3399 c435adafdc9e25d1dc0272328cf574e27f6a55ff without
+changing the v3397 wrapper record contract. Join native launch and
+retirement envelopes to the already matched wrapper phases. Recompute
+workspace path/device/inode/mount namespace and exact mount entry
+correspondence, child PID/boot/start identity and cwd, observation
+ordering, and workspace continuity across recorded handoffs. Require a
+recorded exact ZFS mount of the assigned dataset; this does not check
+the dataset GUID. Keep missing, contradictory and changed observations
+incomplete and separate from the original terminal and wrapper joins.
+No native custody, continuous confinement, descendant termination or
+production release authority follows from retained matching records.
+
+Java 25.0.2 ordinary JVM lane: native and existing supervisor tests
+2 tests / 98 assertions, adjacent retained-worker-records var 1 test /
+25 assertions; zero failures/errors, exit 0. Synthetic ZFS records and
+actual temporary files. Separate producer/consumer experiment using
+Shard v3399 Babashka and a real child process: six assertions, exit 0;
+fixture logs/receipts, actual non-ZFS directory correctly unmatched.
+Native ZFS/Bubblewrap and full suite not run. All 22 O packets, 10 Q
+packets, eight source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Next establish independently observed
+native dataset GUID and confinement/descendant cleanup at the actual
+managed execution boundary, not another retrospective authority claim.

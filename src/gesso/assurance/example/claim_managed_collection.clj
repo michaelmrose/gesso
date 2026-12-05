@@ -208,19 +208,24 @@
   [source manifest receipts dir]
   (let [logs (worker-logs dir)
         observations (supervisor/snapshot dir)
+        native-observations (supervisor/native-snapshot dir)
         records (mapv #(worker-record source %) logs)
         by-id (into {} (map (juxt :id identity)) (:jobs manifest))
         jobs (mapv #(correlate-receipt records by-id %) receipts)
+        native-stable? (= native-observations (supervisor/native-snapshot dir))
         observations-stable? (= observations (supervisor/snapshot dir))
         stable? (= logs (worker-logs dir))
         status (cond (not stable?) :records-changed
                      (and (seq jobs) (every? :valid? records)
                           (recorded-phase-order? records)
                           (every? #(= :record-matched (:observation %)) jobs)) :terminal-records-matched
-                     :else :incomplete)]
+                     :else :incomplete)
+        wrapper (supervisor/assess source manifest dir records observations
+                                   status (and stable? observations-stable?))]
     {:scope :retained-worker-records-only :status status
-     :supervisor-observations (supervisor/assess source manifest dir records observations
-                                                status (and stable? observations-stable?))
+     :supervisor-observations wrapper
+     :native-observations (supervisor/assess-native records observations native-observations
+                                                    wrapper (and stable? observations-stable? native-stable?))
      :jobs jobs :record-count (count records)
      :historical-worker-custody :not-observed :worker-termination :not-observed
      :qualification :not-performed :authority :none}))

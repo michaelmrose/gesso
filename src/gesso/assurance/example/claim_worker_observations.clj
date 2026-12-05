@@ -9,14 +9,20 @@
 
 (def ^:private observation-name #"worker-.*-(?:launch|exit)\.edn")
 
-(defn snapshot [dir]
+(defn- snapshot-matching [dir pattern]
   (into (sorted-map)
         (for [f (.listFiles (io/file dir))
-              :when (re-matches observation-name (.getName f))]
+              :when (re-matches pattern (.getName f))]
           [(.getName f)
            (when (Files/isRegularFile (.toPath f)
                                      (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
              (try (slurp f) (catch java.io.IOException _ nil)))])))
+
+(defn snapshot [dir]
+  (snapshot-matching dir observation-name))
+
+(defn native-snapshot [dir]
+  (snapshot-matching dir #"worker-.*-native-.*\.edn"))
 
 (defn- read-record [body]
   (when (string? body)
@@ -119,4 +125,116 @@
     {:scope :retained-supervisor-wrapper-records-only :status status
      :phases phases :record-count (count observations)
      :historical-worker-custody :not-observed :descendant-termination :not-observed
+     :qualification :not-performed :authority :none}))
+
+;; Shard v3399 adds separate records without changing the v3397 envelope.
+(def ^:private native-events [:native-launch-observation :native-retirement-observation])
+(def ^:private boundary-keys
+  [:clone-index :phase :runtime :clone :run-directory :inventory-sha256
+   :launch-id :pid :launch-requested-at :launch-observed-at :exit-code :exit-observed-at])
+
+(defn- native-envelope? [record wrapper event]
+  (= (dissoc record :sample)
+     (merge (select-keys wrapper boundary-keys)
+            {:format :shard/native-wrapper-observation :version 1
+             :event event :scope :wrapper-boundary-samples})))
+
+(defn- identity? [x]
+  (and (map? x) (= #{:device :inode} (set (keys x)))
+       (integer? (:device x)) (integer? (:inode x)) (not (zero? (:inode x)))))
+
+(defn- mount-namespace? [x]
+  (and (string? x) (boolean (re-matches #"mnt:\[\d+\]" x))))
+
+(defn- mount-entry? [path entry]
+  (and (map? entry) (= #{:mount-id :device :root :mountpoint :filesystem :source} (set (keys entry)))
+       (every? string? (vals entry)) (= path (:mountpoint entry))
+       (re-matches #"\d+" (:mount-id entry)) (re-matches #"\d+:\d+" (:device entry))))
+
+(defn- workspace? [path x]
+  (and (map? x) (= #{:status :observed-at :path :identity :mount-namespace :exact-mounts} (set (keys x)))
+       (= :observed (:status x)) (= path (:path x)) (identity? (:identity x))
+       (mount-namespace? (:mount-namespace x)) (vector? (:exact-mounts x))
+       (every? #(mount-entry? path %) (:exact-mounts x))))
+
+(defn- workspace-key [x]
+  (select-keys x [:path :identity :mount-namespace :exact-mounts]))
+
+(defn- assigned-mount [clone workspace]
+  (let [mounts (:exact-mounts workspace)]
+    (cond (empty? mounts) :not-observed
+          (and (= 1 (count mounts)) (= "zfs" (:filesystem (first mounts)))
+               (= (:dataset clone) (:source (first mounts))) (= "/" (:root (first mounts)))) :record-matched
+          :else :mismatch)))
+
+(defn- native-phase [wrappers native record]
+  (let [launch (read-record (get wrappers (filename record :launch)))
+        exit (read-record (get wrappers (filename record :exit)))
+        [l r] (map #(read-record (get native (filename record %))) native-events)
+        sample (:sample l)
+        before (:before sample) after (:after sample) process (:process sample)
+        retired (:sample r) workspace (:workspace retired)
+        clone (:clone record) path (:mountpoint clone)
+        process-id (when (map? process) (select-keys process [:boot-id :pid :start-ticks]))
+        times [(:observed-at before) (:launch-requested-at launch) (:launch-observed-at launch)
+               (:observed-at process) (:observed-at after) (:exit-observed-at exit) (:observed-at workspace)]
+        matches? (and (map? sample) (map? retired) (map? process)
+                      (every? #(workspace? path %) [before after workspace])
+                      (= (workspace-key before) (workspace-key after) (workspace-key workspace))
+                      (= #{:before :after :process :workspace-correspondence :cwd-correspondence
+                           :zfs-guid :confinement} (set (keys sample)))
+                      (= #{:workspace :workspace-correspondence :zfs-guid :descendant-termination}
+                         (set (keys retired)))
+                      (= :matched (:workspace-correspondence sample) (:cwd-correspondence sample)
+                         (:workspace-correspondence retired))
+                      (= :not-observed (:zfs-guid sample) (:confinement sample)
+                         (:zfs-guid retired) (:descendant-termination retired))
+                      (= #{:status :observed-at :pid :boot-id :start-ticks :mount-namespace :cwd :cwd-identity}
+                         (set (keys process)))
+                      (= :observed (:status process)) (= (:pid launch) (:pid process))
+                      (uuid-string? (:boot-id process)) (integer? (:start-ticks process)) (pos? (:start-ticks process))
+                      (= path (:cwd process)) (= (:identity after) (:cwd-identity process))
+                      (= (:mount-namespace after) (:mount-namespace process))
+                      (every? (fn [[a b]] (ordered? a b)) (partition 2 1 times)))
+        mount (when matches? (assigned-mount clone after))]
+    (merge (select-keys record [:clone-index :phase :worker-id :file])
+           {:observation (cond (or (nil? l) (nil? r)) :missing-or-unreadable
+                               (not (and (native-envelope? l launch (first native-events))
+                                         (native-envelope? r exit (second native-events)))) :envelope-mismatch
+                               (not matches?) :sample-mismatch-or-unavailable
+                               (not= :record-matched mount) :assigned-mount-unmatched
+                               :else :boundary-record-matched)
+            :assigned-mount mount}
+           (when matches?
+             {:process-identity process-id :workspace (workspace-key after)
+              :before-at (first times) :retired-at (last times)}))))
+
+(defn- native-handoffs? [phases]
+  (and (= (count phases) (count (distinct (map :process-identity phases))))
+       (= 1 (count (distinct (map #(get-in % [:process-identity :boot-id]) phases))))
+       (= 1 (count (distinct (map #(get-in % [:workspace :mount-namespace]) phases))))
+       (every? (fn [group]
+                 (and (apply = (map :workspace group))
+                      (every? (fn [[a b]] (ordered? (:retired-at a) (:before-at b)))
+                              (partition 2 1 (sort-by :phase group)))))
+               (vals (group-by :clone-index phases)))))
+
+(defn assess-native
+  "Correlate native boundary records with the already checked wrapper join.
+   Recompute sample correspondence, never infer historical custody or GUID
+   qualification from retained descriptions, even when every field matches."
+  [records wrappers observations wrapper stable?]
+  (let [expected (set (mapcat #(map (partial filename %) native-events) records))
+        phases (if (= :wrapper-records-matched (:status wrapper))
+                 (mapv #(native-phase wrappers observations %) records) [])
+        status (cond (not stable?) :records-changed
+                     (not= :wrapper-records-matched (:status wrapper)) :incomplete
+                     (not= expected (set (keys observations))) :incomplete
+                     (not (every? #(= :boundary-record-matched (:observation %)) phases)) :incomplete
+                     (not (native-handoffs? phases)) :incomplete
+                     :else :boundary-records-matched)]
+    {:scope :retained-native-wrapper-boundary-records-only :status status
+     :phases phases :record-count (count observations)
+     :historical-worker-custody :not-observed :zfs-guid :not-observed
+     :confinement :not-observed :descendant-termination :not-observed
      :qualification :not-performed :authority :none}))
