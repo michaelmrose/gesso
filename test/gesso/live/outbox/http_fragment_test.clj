@@ -680,8 +680,13 @@
 
 (deftest selected-fragment-response-rejects-inline-script-test
   (let [rendered (atom [:section "ordinary"])
+        default-responses (atom 0)
         fallback (atom 0)]
-    (with-redefs [fixture/generic-render (fn [_] @rendered)]
+    (with-redefs [fixture/generic-render (fn [_] @rendered)
+                  ;; Managed transport must not invoke the compiled default.
+                  fixture/html-response (fn [_]
+                                          (swap! default-responses inc)
+                                          {:status 200 :body "unchecked"})]
       (with-assembly
         (fn [assembly]
           (let [handler (fragment/wrap-handler assembly
@@ -693,6 +698,7 @@
             (is (= :gesso.live.outbox.managed-html/invalid-content
                    (try (handler request) nil
                         (catch clojure.lang.ExceptionInfo e (:error/type (ex-data e))))))
+            (is (zero? @default-responses))
             (is (zero? @fallback))))))))
 
 (deftest selected-fragment-response-rejects-secondary-mutation-test

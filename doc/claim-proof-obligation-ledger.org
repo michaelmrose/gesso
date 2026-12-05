@@ -26727,3 +26727,35 @@ All 22 O packets, 10 Q packets, eight original source duties, five
 writer premises and 39 general CLM-R2 conditions remain open.
 Next: inspect the exact selected Claim response and final installed
 reader consumption for remaining original source-duty gaps.
+
+* v3438 — retain the original Claim default response serializer
+
+Extend the selected reader source check from v3437 to the compiled
+default response callback. A valid generic sibling with a substituted
+serializer passes the previous initial selected preparation and reaches
+sampled rendering at final preparation. Reproduce on v3437: two tests /
+69 assertions, seven failures, zero errors, exit 1. Require identity with
+the original gesso.http/html-response before rendering, at both existing
+reader-check consumers. Preserve the generic authoring path.
+The generic fragment-response API consumes the compiled default; the
+managed installed fragment HTTP wrapper independently supplies
+managed-html/html-response and refuses unchecked content. This is a
+source correspondence gap, not an observed managed HTTP disclosure.
+Review installed effect binding: exact compiled acquisition and
+realization identities plus transport options are already required.
+Do not add a duplicate installed guard or weaken the checked transport.
+Corrected deployment-binding tests: two tests / 69 assertions, zero
+failures or errors, exit 0. Strengthen the adjacent inline-script
+regression with a substituted default serializer and verify it is
+never invoked. Adjacent handoff, inline-script and secondary mutation
+regressions: three tests / 33 assertions, zero failures or errors,
+exit 0. Java 25.0.2, complete dev-test lane. Reconstructed baseline
+manifest: all 3348 non-ledger tracked entries matched; local ledger
+remains at v3433, so append to the exact published v3437 ledger.
+No new physical provider, browser or native qualification run.
+No proof discharge or release authority. All 22 O packets, 10 Q packets,
+eight original source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Next: review original source duties
+against the current installed owner and identify the earliest
+remaining actionable acceptance gap; avoid repeating already enforced
+callback checks.

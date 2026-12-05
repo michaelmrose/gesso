@@ -69,7 +69,8 @@
        (doseq [[path requirement]
                [[[:scopes :request-list :authorized?] :reader-authorization]
                 [[:fragments :request-list :query] :reader-query]
-                [[:fragments :request-list :render] :reader-render]]]
+                [[:fragments :request-list :render] :reader-render]
+                [[:response] :reader-response]]]
          (let [candidate (prepare (update @supplied :live-declaration
                                           (fn [declare-live]
                                             #(assoc-in (declare-live %) path foreign))))]

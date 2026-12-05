@@ -193,7 +193,11 @@
     (require-deployment-callback!
      (and (matches? :render render) (= source (:source binding))
           (= requirements (:requirements binding))
-          (= assembled-caps capabilities (:capabilities binding))) :reader-render)))
+          (= assembled-caps capabilities (:capabilities binding))) :reader-render)
+    ;; The generic fragment response path uses the compiled default.
+    ;; The managed HTTP transport independently supplies its checked serializer.
+    (require-deployment-callback!
+     (identical? http/html-response (:response compiled)) :reader-response)))
 
 (defn prepare-backbone!
   "Prepare Claim's public construction with its own mapped policy."
