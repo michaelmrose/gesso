@@ -11,6 +11,7 @@
             [gesso.assurance.operational-acceptance-jobs :as supplement]
             [gesso.assurance.operational-inventory :as operational]
             [gesso.assurance.operational-review :as review]
+            [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.subject :as subject]))
 
 (defn- inputs [] [(profile/describe!) (strict/jobs) (operational/describe!) (supplement/describe!)])
@@ -168,3 +169,42 @@
                  (update required :retained-substitution dissoc :storage)
                  (assoc-in required [:retained-substitution :log :provider-starts] 1)]]
       (is (not (supplement/report-matches? required bad))))))
+
+(deftest original-capability-job-relevance-is-independently-reviewed
+  (let [[p j o s] (inputs)
+        required (:capability-inventory s)
+        job :operational-job/claim-orders
+        error-data (fn [f] (try (f) nil (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+    (is (= :reviewed-floor-matched (:status (review/review! p j o s))))
+    ;; Keep every scheduled job, control and original capability intact.
+    (doseq [[id row] required]
+      (let [jobs (:jobs row)
+            changed (if (seq jobs) (disj jobs (first (sort jobs))) #{job})
+            report (review/review! p j o (assoc-in s [:capability-inventory id :jobs] changed))]
+        (is (= :blocked (:status report)) (str id))
+        (is (false? (:crosswalk-current? report)) (str id))
+        (is (= #{id} (get-in report [:differences :capability-jobs :mismatched])) (str id))
+        (is (= (:required-supplement-jobs (review/review! p j o s))
+               (:required-supplement-jobs report)))))
+    ;; Rebuild the actual producer's fingerprint, without changing its job inventory.
+    (let [links @#'supplement/capability-links
+          forged (assoc-in (assoc-in links [:operational/envelope :jobs] #{job})
+                          [:operational/envelope :selected] "Unrelated claim-order observation.")
+          binding {:run-fingerprint "fixture"}
+          origin "fixture-origin"
+          observation {:job-id job :binding binding}
+          candidate {:binding binding
+                     :execution-summary {:combined-selected {:required-supplement-jobs #{job}}}}
+          markers {"operational-job-claim-orders" [observation]}
+          offered {[:packet 60] {:origin origin :observation observation}}
+          assess #(requirements/assess-submission! candidate origin markers offered)]
+      (is (= :unrelated-job (get-in (assess) [:observation-dispositions [:packet 60]])))
+      (with-redefs-fn {#'supplement/capability-links forged}
+        (fn []
+          (is (not= (:fingerprint s) (:fingerprint (supplement/describe!))))
+          (doseq [consume [#(selection/freeze! request) assess]]
+            (let [error (error-data consume)]
+              (is (= ::review/inventory-drift (:error/type error)))
+              (is (= #{:operational/envelope}
+                     (get-in error [:report :differences :capability-jobs :mismatched])))))))
+      (is (= :unrelated-job (get-in (assess) [:observation-dispositions [:packet 60]]))))))

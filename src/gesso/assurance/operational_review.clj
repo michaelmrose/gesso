@@ -54,6 +54,27 @@
    :operational-job/portable-rules [:node "gesso.assurance.operational-portable-rule-job" :main #{:portable :build-inputs}]
    :operational-job/claim-browser [:chromium "gesso.assurance.operational-claim-browser-job" :main #{:browser :pending-reload :unresolved-reload :reservation-browser :build-inputs}]})
 
+;; Evidence relevance is itself part of the independent floor. Do not derive
+;; these edges from the offered capability inventory, or a coordinated change
+;; could classify an unrelated observation as current evidence for a packet.
+(def ^:private capability-jobs
+  {:operational/rules #{:operational-job/portable-rules}
+   :operational/construction #{:operational-job/claim-orders :operational-job/reservation-installed}
+   :operational/authority #{:operational-job/claim-orders :operational-job/claim-acquisition
+                            :operational-job/reservation-installed :operational-job/writer-isolation-lifecycle}
+   :operational/commit-recovery #{:operational-job/claim-orders :operational-job/claim-recovery}
+   :operational/browser #{:operational-job/claim-browser}
+   :operational/live #{:operational-job/claim-acquisition :operational-job/reservation-installed}
+   :operational/host #{:operational-job/claim-orders :operational-job/reservation-installed
+                       :operational-job/writer-isolation-lifecycle}
+   :operational/acceptance #{:operational-job/claim-orders :operational-job/claim-acquisition
+                             :operational-job/reservation-installed :operational-job/writer-isolation-lifecycle
+                             :operational-job/claim-recovery :operational-job/claim-browser}
+   :operational/release #{}
+   :operational/execution #{}
+   :operational/envelope #{}
+   :operational/build #{:operational-job/claim-browser :operational-job/portable-rules}})
+
 ;; Independently reviewed nested floor for v3271's required Reservation job.
 ;; The outer :lifecycle role alone cannot distinguish a reduced declaration.
 ;; Preserve the original negative controls and the diagnostic-only limits.
@@ -155,6 +176,8 @@
                                (fn [_ [packets boundary _] row]
                                  (and (= packets (:packets row)) (= boundary (:boundary row))
                                       (every? #(and (string? %) (seq %)) ((juxt :positive :negative :limit) row)))))
+               :capability-jobs (difference capability-jobs (:capability-inventory supplemental)
+                                   (fn [_ expected row] (= expected (:jobs row))))
                :controls (difference (zipmap controls (repeat true)) (:controls profile)
                            (fn [id _ row]
                              (if-let [boundary (negative-boundaries id)]
@@ -177,7 +200,8 @@
                                     (= (supplement-command id expected)
                                        (if (= :main (nth expected 2)) (:command row)
                                          (get row :command (supplement-command id expected)))))))}
-        crosswalk-current? (and (= (set (keys capabilities)) (set (keys (:capability-inventory supplemental))))
+        crosswalk-current? (and (every? empty? (vals (:capability-jobs diffs)))
+                                (= (set (keys capabilities)) (set (keys (:capability-inventory supplemental))))
                                 (every? (fn [[id row]]
                                           (and (= (get-in operational [:capabilities id]) (:original row))
                                                (set? (:remaining row)) (seq (:remaining row))))
@@ -189,6 +213,7 @@
      :differences diffs :crosswalk-current? (boolean crosswalk-current?)
      :duplicate-strict-jobs? (not= (count strict) (count strict-by-id))
      :required-capabilities (set (keys capabilities)) :required-controls controls
+     :required-capability-jobs capability-jobs
      :required-strict-jobs (set (keys strict-routes)) :required-supplement-jobs (set (keys supplement-routes))
      :unqualified-capabilities (set (keys capabilities)) :authority :none :qualification :not-performed}))
 

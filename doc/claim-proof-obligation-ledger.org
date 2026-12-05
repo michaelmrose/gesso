@@ -28188,3 +28188,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   owner, Chromium, formal or full Ygg qualification. Production issuer
   remains fail-closed. The 22 O packets, ten Q packets, eight source duties,
   five writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3480 — independently review original capability evidence relevance
+
+- The original review validated capability descriptions and scheduled jobs
+  separately but did not compare their relevance edges. A changed producer
+  could recompute its own fingerprint, attach Claim order observations to
+  packet 60 (operating envelope), and pass both selection and the evidence
+  precheck with every required job and control still present.
+- Independently retain the exact reviewed capability-to-job crosswalk for
+  all twelve capabilities, including the three with no selected job support.
+  Report mismatched edges and derive packet relevance from the reviewed floor,
+  not the offered description. Preserve the original eighteen-job selection.
+- Java 25.0.2 dev-test: baseline new regression 1 test/44 assertions,
+  28 failures, zero errors, exit 1. Corrected 1 test/44 assertions and
+  adjacent four tests/344 assertions, zero failures/errors, both exit 0.
+  Final focused rerun adds crosswalk summary controls (56 assertions),
+  zero failures/errors, exit 0.
+- Synthetic observation and actual selection/precheck consumers, not
+  independent evidence authentication or native release qualification.
+  No duty discharged; 22 O packets, ten Q packets, eight source duties,
+  five writer premises and 39 general CLM-R2 conditions remain open.

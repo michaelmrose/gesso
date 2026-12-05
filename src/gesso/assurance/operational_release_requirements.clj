@@ -75,7 +75,7 @@
                       (for [[capability [ids boundary owner]] review/capabilities
                             id ids]
                         [id {:capability capability :boundary boundary :source owner
-                             :selected-observation-jobs (get-in supplement [:capability-inventory capability :jobs])
+                             :selected-observation-jobs (get-in reviewed [:required-capability-jobs capability])
                              :original (get-in original [:capabilities capability])}]))
         duties (:unresolved-source-duties sources)
         writer-premises (into {} (map (fn [[id proposition dependencies]]
