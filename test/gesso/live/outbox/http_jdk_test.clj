@@ -5,7 +5,7 @@
             [manifold.stream :as stream])
   (:import [com.sun.net.httpserver Headers HttpExchange]
            [java.io ByteArrayOutputStream]
-           [java.net URI]
+           [java.net URI Socket SocketException]
            [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
            [java.nio.charset StandardCharsets]))
 
@@ -215,6 +215,9 @@
                               [{:port 65536} :invalid-port]
                               [{:threads 0} :invalid-threads]
                               [{:threads 65} :invalid-threads]
+                              [{:queue-capacity 0} :invalid-queue-capacity]
+                              [{:queue-capacity 1025} :invalid-queue-capacity]
+                              [{:queue-capacity 1.5} :invalid-queue-capacity]
                               [{:drain-timeout-ms -1} :invalid-drain-timeout]
                               [{:host ""} :invalid-host]
                               [{:extra true} :invalid-options]]]
@@ -492,3 +495,83 @@
           (stream/close! producer)
           ((:stop! adapter) 2000)
           (.close client))))))
+
+(defn- raw-request! [port path]
+  (let [socket (Socket. "127.0.0.1" (int port))]
+    (try
+      (.setSoTimeout socket 5000)
+      (let [out (.getOutputStream socket)]
+        (.write out (.getBytes (str "GET " path " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                               StandardCharsets/US_ASCII))
+        (.flush out))
+      socket
+      (catch Throwable e (.close socket) (throw e)))))
+
+(defn- rejected-socket? [^Socket socket]
+  (try (= -1 (.read (.getInputStream socket)))
+       (catch SocketException _ true)))
+
+(deftest physical-jdk-executor-queue-bounded-and-cleared-test
+  (let [entered (promise) release (promise)
+        entered-again (promise) release-again (promise)
+        observed (atom []) sockets (atom [])
+        adapter (jdk/start!
+                 (fn [{:keys [uri]}]
+                   (swap! observed conj uri)
+                   (when-let [[started gate] ({"/held" [entered release]
+                                               "/held-again" [entered-again release-again]} uri)]
+                     (deliver started true)
+                     (when-not (true? (deref gate 10000 false))
+                       (throw (ex-info "Held handler deadline" {:uri uri}))))
+                   {:status 200 :headers {} :body uri})
+                 {:threads 1 :queue-capacity 2 :drain-timeout-ms 0})
+        send! (fn [path] (let [socket (raw-request! (:port adapter) path)]
+                           (swap! sockets conj socket) socket))
+        stats (:executor-stats adapter)
+        queue-is? (fn [n] (eventual #(= n (:queue-size (stats)))))
+        served? (fn [^Socket socket path]
+                  (let [response (String. (.readAllBytes (.getInputStream socket)) StandardCharsets/UTF_8)]
+                    (and (.startsWith response "HTTP/1.1 200") (.endsWith response path))))]
+    (try
+      (let [held (send! "/held")]
+        (is (true? (deref entered 3000 false)))
+        (let [q1 (send! "/queued-1")
+              _ (is (queue-is? 1))
+              q2 (send! "/queued-2")]
+          (is (queue-is? 2))
+          (doseq [n (range 4)]
+            (with-open [overflow (send! (str "/overflow-" n))]
+              (is (rejected-socket? overflow))
+              (is (= (inc n) (:rejected-count (stats))))
+              (is (= 2 (:queue-size (stats))))
+              (is (= 1 ((:active-count adapter))))
+              (is (= ["/held"] @observed))))
+          (deliver release true)
+          (is (served? held "/held"))
+          (is (served? q1 "/queued-1"))
+          (is (served? q2 "/queued-2"))
+          (is (queue-is? 0))
+          (is (served? (send! "/fresh") "/fresh"))))
+      (let [held (send! "/held-again")]
+        (is (true? (deref entered-again 3000 false)))
+        (let [q1 (send! "/discard-1")
+              _ (is (queue-is? 1))
+              q2 (send! "/discard-2")]
+          (is (queue-is? 2))
+          (is (= {:outcome :timed-out} ((:stop! adapter) 0)))
+          (is (= 0 (:queue-size (stats))))
+          (is (= 1 ((:active-count adapter))))
+          (is (not ((:drained? adapter))))
+          (is (rejected-socket? q1))
+          (is (rejected-socket? q2))
+          (is (rejected-socket? held))
+          (deliver release-again true)
+          (is (= {:outcome :drained} ((:stop! adapter) 3000)))
+          (is (eventual #(:terminated? (stats))))
+          (is (= {:queue-size 0 :queue-capacity 2 :threads 1
+                  :rejected-count 4 :terminated? true} (stats)))
+          (is (= ["/held" "/queued-1" "/queued-2" "/fresh" "/held-again"] @observed))))
+      (finally
+        (deliver release true) (deliver release-again true)
+        (doseq [socket @sockets] (.close ^Socket socket))
+        ((:stop! adapter) 3000)))))

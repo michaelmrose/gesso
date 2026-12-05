@@ -18,7 +18,8 @@
            [java.net InetSocketAddress]
            [java.nio.charset StandardCharsets]
            [java.util Locale]
-           [java.util.concurrent Executors ThreadFactory]))
+           [java.util.concurrent ArrayBlockingQueue RejectedExecutionException
+            RejectedExecutionHandler ThreadFactory ThreadPoolExecutor TimeUnit]))
 
 (defn- reject! [reason]
   (throw (ex-info "Invalid physical JDK HTTP listener."
@@ -134,7 +135,10 @@
   "Start the explicitly selected blocking HTTP adapter around `ring-handler`.
 
    Options: :host (default 127.0.0.1), :port (0..65535, default 0),
-   :threads (1..64, default 8), :drain-timeout-ms (0..120000, default 5000).
+   :threads (1..64, default 8), :queue-capacity (1..1024, default 64),
+   :drain-timeout-ms (0..120000, default 5000). Overload rejects before
+   Ring admission; the selected JDK closes the connection, not a 503.
+   This bounds queued exchanges, not all TCP connections.
    Requests must use uppercase ASCII method names (letters, digits or
    hyphens, beginning with a letter), an unescaped normalized origin-form path and one
    value per physical header name (comma-separated field values remain
@@ -144,18 +148,19 @@
 
    All callbacks are synchronous from the caller's perspective. Return
    :base-url, :port, :stop! (optional timeout), :stop-listener! (zero-arg
-   shutdown-plan callback), :drained?, :active-count, :status. No Biff or
+   shutdown-plan callback), :drained?, :active-count, :status, :executor-stats. No Biff or
    XTDB module is automatically started or stopped. The owning host must
    call the managed shutdown coordinator to retire route, listener and
    providers in that order."
   [ring-handler options]
   (when-not (fn? ring-handler) (reject! :invalid-handler))
   (when-not (and (map? options)
-                 (every? #{:host :port :threads :drain-timeout-ms} (keys options)))
+                 (every? #{:host :port :threads :queue-capacity :drain-timeout-ms} (keys options)))
     (reject! :invalid-options))
   (let [host (get options :host "127.0.0.1")
         port (get options :port 0)
         threads (get options :threads 8)
+        capacity (get options :queue-capacity 64)
         timeout (get options :drain-timeout-ms 5000)]
     (when-not (and (string? host) (not (str/blank? host)))
       (reject! :invalid-host))
@@ -163,6 +168,8 @@
       (reject! :invalid-port))
     (when-not (and (integer? threads) (<= 1 threads 64))
       (reject! :invalid-threads))
+    (when-not (and (integer? capacity) (<= 1 capacity 1024))
+      (reject! :invalid-queue-capacity))
     (when-not (and (integer? timeout) (<= 0 timeout 120000))
       (reject! :invalid-drain-timeout))
     (let [^HttpServer server (HttpServer/create (InetSocketAddress. ^String host (int port)) 0)
@@ -170,7 +177,16 @@
                     (newThread [_ runnable]
                       (doto (Thread. ^Runnable runnable "gesso-jdk-http")
                         (.setDaemon true))))
-          executor (Executors/newFixedThreadPool (int threads) factory)
+          queue (ArrayBlockingQueue. (int capacity))
+          rejections (atom 0)
+          executor (ThreadPoolExecutor.
+                    (int threads) (int threads) 0 TimeUnit/MILLISECONDS queue factory
+                    (reify RejectedExecutionHandler
+                      (rejectedExecution [_ _ _]
+                        (swap! rejections inc)
+                        ;; Rejection lets the JDK dispatcher close its socket.
+                        ;; Never execute overflow on the dispatcher thread.
+                        (throw (RejectedExecutionException. "Gesso HTTP executor unavailable")))))
           stopping? (atom false)
           owner (listener/prepare!
                  {:dispatch! (fn [^HttpExchange exchange]
@@ -190,6 +206,9 @@
                                   (reset! stopping? true)
                                   (.stop server 0)
                                   (.shutdown executor)
+                                  ;; Server stop closed the queued sockets.
+                                  ;; Drop unadmitted work, not active owners.
+                                  (.clear queue)
                                   {:outcome :stopped})})]
       (try
         (.setExecutor server executor)
@@ -206,6 +225,11 @@
            :stop-listener! (fn [] ((:stop! owner) timeout))
            :drained? (:drained? owner)
            :active-count (:active-count owner)
+           :executor-stats (fn [] {:queue-size (.size queue)
+                                   :queue-capacity capacity
+                                   :threads threads
+                                   :rejected-count @rejections
+                                   :terminated? (.isTerminated executor)})
            :handler-matches? (fn [expected] (identical? ring-handler expected))
            :status (:status owner)})
         (catch Throwable error

@@ -26285,3 +26285,31 @@ All 22 O packets, 10 Q packets, eight original source duties, five writer
 premises and 39 general CLM-R2 conditions remain open. No production
 release authority. Next inspect the supported operating-bound obligation
 (v3424), exercising real resource pressure and cleanup.
+
+* v3424 — bound the physical reference HTTP executor queue
+
+The JDK reference listener's fixed pool previously queued exchanges
+without a bound. Replace it with a fixed ThreadPoolExecutor and an
+ArrayBlockingQueue. Explicit capacity 1..1024, default 64. Refuse
+executor overflow before Ring entry, using the selected JDK's socket
+closure on rejection rather than caller-runs or an invented HTTP 503.
+After physical server stop discard queued unadmitted exchanges without
+interrupting admitted owners. Expose executor queue and retirement stats.
+Preserve authorization and route capacity checks for admitted requests.
+
+Predeclare and run the nine v3386 workloads plus physical saturation:
+one thread, two queued exchanges, four rejected sockets, successful
+queue drain and readmission, renewed saturation and shutdown while an
+active handler remains held. Require zero queued tasks and no additional
+Ring entry after stop; release the active owner and observe termination.
+Java 25: ten vars / 285 assertions, 39.91 s and 1153780 KiB RSS;
+adjacent JDK adapter namespace 15 tests / 181 assertions, 25.21 s and
+856040 KiB RSS. Both exit 0 with zero failures/errors, below predeclared
+180 s and 3 GiB per-process bounds. Repeated new test counted in both.
+See doc/operating-envelope-v3424.md for workload and reproduction.
+This changes the supported reference queue envelope, not a bound on
+all TCP connections, request sizes, sustained production throughput or
+Aleph. Full native, browser and managed acceptance remain outstanding.
+All 22 O packets, 10 Q packets, eight original source duties, five writer
+premises and 39 general CLM-R2 conditions remain open. No release authority.
+Next inspect stale evidence after source/dependency rebuild (v3425).
