@@ -159,9 +159,11 @@
     (check! (= server prepared-server) :server-product)
     (check! (= live-app compiled) :reader-product)
     (check! (identical? principal-fn (:principal-fn server)) :principal)
-    (check! (every? (fn [[op execute]]
-                     (identical? execute (get-in server [:operations op :execute!])))
-                   executors) :executor)
+    (check! (and (map? executors)
+                 (= (set (keys executors)) (set (keys (:operations server))))
+                 (every? (fn [[op execute]]
+                           (identical? execute (get-in server [:operations op :execute!])))
+                         executors)) :executor)
     (check! (and (not (true? (:public? scope)))
                  (= fragment (:scope reader))
                  (identical? authorized? (:authorized? scope))) :reader-authorization)
@@ -246,5 +248,7 @@
                                        :plans (:plans (derive-command! op))
                                        :published-change-topics #{(:publication-topic surface)}}])) (keys routes))
              required-sampled-affordances
-             #(require-reader-requirements! (get-in % [:backbone :acquisition-assembly]))
+             (fn [candidate]
+               (require-reader-requirements! (get-in candidate [:backbone :acquisition-assembly]))
+               (require-deployment-callbacks! candidate inputs))
              prepared inputs))))

@@ -26372,3 +26372,37 @@ browser execution. Full four-variant gate and native qualification not
 rerun. No release authority. All 22 O packets, 10 Q packets, eight source
 duties, five writer premises and 39 general CLM-R2 conditions stay open.
 Next examine an outstanding original source duty (v3427).
+
+* v3427 — retain Reservation deployment callbacks at final preparation
+
+The original Reservation deployment callback checker ran during backbone
+preparation but was absent from the final public prepare! boundary. Build
+seven valid generic substituted backbones, preserving original routes,
+roles, plans, publication graph and reader target while substituting the
+principal resolver, either executor, reader authorization, private scope
+policy, query or render. Inject the products at the final preparation seam.
+All seven pass unsampled selected preparation on the v3426 baseline;
+with samples, each reaches the render callback before generic refusal.
+Baseline Java 25: one test, 16 passes, 29 failures, no errors, exit 1.
+
+Invoke the existing deployment callback checker after original reader
+checks and before final authored rendering, preserving diagnostic order.
+Require the supplied executor map to cover the exact server operation
+inventory, preventing vacuous identity checks. Test absent and incomplete
+executor inputs, all seven substitutions in both paths, generic acceptance
+and restored original preparation. No callback execution in these probes.
+Java 25 ordinary dev-test lane: reservation-assembly-test and
+shared-authoring-test, 18 tests / 407 assertions, no failures/errors,
+exit 0. Positive compiled Reservation installation in outbox-browser
+lane: 1 test / 296 assertions, exit 0, no failures/errors. Reused the
+v3426 compiled artifact, with receipt correspondence checked before and
+after installed HTTP/XTDB exercise. Browser declaration unchanged.
+
+This closes the specific final-preparation omission, not the complete
+original deployment duty. Callback identity does not establish arbitrary
+callback semantics, independent deployment custody or physical execution
+for every possible route. No actual browser or native managed run, no
+production release authority. All 22 O packets, 10 Q packets, eight
+original source duties, five writer premises and 39 general CLM-R2
+conditions remain open. Next inspect the mandatory suite (v3428) and
+repair a concrete failing original case on its declared lane if available.

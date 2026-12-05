@@ -179,3 +179,51 @@
       (is (= {:gesso-proving-reservation [{:scope :reservation-slot :id-key :id}]} (:graph compiled)))
       (is (identical? reservation/target-id (get-in compiled [:fragments :reservation-slot :id-fn]))))
     (is (empty? @calls))))
+
+(deftest final-preparation-retains-original-deployment-callbacks
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [calls (atom []) renders (atom 0)
+           input (inputs calls)
+           original-prepare authoring/prepare-backbone!
+           supplied (atom nil)
+           original (with-redefs [authoring/prepare-backbone!
+                                   (fn [opts] (reset! supplied opts) (original-prepare opts))]
+                      (reservation/prepare-backbone! input))
+           artifact (fixture/child-path dir "reservation.js")
+           foreign (fn [& _] (swap! calls conj :foreign) true)
+           live-change (fn [f] #(update % :live-declaration (fn [declare] (comp f declare))))
+           cases [[#(assoc % :principal-fn foreign) :principal]
+                  [#(assoc-in % [:operation-options :slot/reserve :execute!] foreign) :executor]
+                  [#(assoc-in % [:operation-options :slot/release :execute!] foreign) :executor]
+                  [(live-change #(assoc-in % [:scopes :reservation-slot :authorized?] foreign)) :reader-authorization]
+                  [(live-change #(assoc-in % [:scopes :reservation-slot :public?] true)) :reader-authorization]
+                  [(live-change #(assoc-in % [:fragments :reservation-slot :query] foreign)) :reader-query]
+                  [(live-change #(assoc-in % [:fragments :reservation-slot :render] foreign)) :reader-render]]
+           options (assoc input :artifact-path artifact)]
+       (fixture/record-artifact! (:backbone original) artifact)
+       (doseq [[alter requirement] cases]
+         (let [candidate (original-prepare (alter @supplied))]
+           (is (joined/operation-acquisition-assembly? (:backbone candidate)) requirement)
+           (is (application/application-assembly?
+                (authoring/require-authored-application! reservation/application-id candidate options)) requirement)
+           (let [error (with-redefs [reservation/prepare-backbone! (constantly candidate)]
+                         (fixture/error-data #(reservation/prepare! options)))]
+             (is (= ::reservation/deployment-callback-mismatch (:error/type error)) requirement)
+             (is (= requirement (:requirement error))))
+           ;; Reject before calling the application's render-surfaces function.
+           (let [error (with-redefs [reservation/prepare-backbone! (constantly candidate)]
+                         (fixture/error-data #(reservation/prepare!
+                                               (assoc options :render-surfaces
+                                                      (fn [_] (swap! renders inc) {})))))]
+             (is (= ::reservation/deployment-callback-mismatch (:error/type error)) requirement)
+             (is (= requirement (:requirement error))))))
+       (doseq [alter [(fn [opts] (dissoc opts :executors))
+                      #(update % :executors dissoc :slot/release)]]
+         (let [error (with-redefs [reservation/prepare-backbone! (constantly original)]
+                       (fixture/error-data #(reservation/prepare! (alter options))))]
+           (is (= ::reservation/deployment-callback-mismatch (:error/type error)))
+           (is (= :executor (:requirement error)))))
+       (is (zero? @renders))
+       (is (application/application-assembly? (:assembly (reservation/prepare! options))))
+       (is (empty? @calls))))))
