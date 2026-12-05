@@ -27982,3 +27982,37 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   duties, five writer premises, 39 general CLM-R2 conditions remain open.
   The 45 required evidence slots retain their original denominator; none
   is promoted to qualified by this reconciliation. No C01 transfer.
+
+* v3471 — close the selected reader construction inventory
+
+- Original supported-public-constructors and rendered-surfaces duties:
+  the generic acquisition assembly deliberately derives its obligations
+  from the invalidation graph, not every declared scope and fragment.
+  The selected Claim and Reservation readers checked their original route,
+  scope, graph and target but admitted additional non-invalidated readers.
+  Construct a valid generic additional public scope and initial-only
+  fragment without altering the original routes. The public fragment
+  response function actually returns the additional projection; no extra
+  installed HTTP route or protected data disclosure is claimed.
+- At both original selected reader consumers require the exact singleton
+  scope, fragment and acquisition realization inventory. Preserve the
+  generic authoring and route comparator semantics. The selected checks
+  run in backbone and final application preparation, and Reservation's
+  shared reader check remains the installed pre-traffic consumer.
+- New cross-application regression admits the generic products, verifies
+  route correspondence and the public response, rejects the selected extra
+  scope and fragment before rendering samples, exercises the shared
+  Reservation reader check, and accepts the original selected applications.
+  On v3470, 6 tests/173 assertions produce 22 failures, zero errors, exit 1.
+  All failures occur in the new regression. Corrected source: the same 6
+  tests/173 assertions pass. Adjacent Claim reader routes, deployment
+  bindings and Reservation assembly namespaces: 12 tests/355 assertions.
+  Both corrected Java 25.0.2 dev-test invocations exit 0; total 18 tests,
+  528 assertions, zero failures/errors.
+- Recorded fixture browser bytes only. No fresh physical owner or browser,
+  native, formal, full Ygg or release qualification in this revision.
+  This closes a selected inventory mismatch, not the independent exhaustive
+  public-constructor census. The 22 O packets, ten Q packets, eight original
+  source duties, five writer premises and 39 general CLM-R2 conditions
+  remain open. Continue at the next original rule-use or constructor
+  consumer with a demonstrable omission; preserve legitimate generic use.

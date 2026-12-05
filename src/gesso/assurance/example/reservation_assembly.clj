@@ -186,6 +186,12 @@
                                    {:error/type ::reader-requirement-mismatch
                                     :requirement requirement}))))]
     (check! (acquisition/acquisition-assembly? reads) :acquisition-assembly)
+    ;; Route coverage alone omits scopes and initial-only fragments outside
+    ;; the invalidation graph. The original selected reader is the entire
+    ;; supported inventory here, not merely a required subset.
+    (check! (= #{fragment} (set (keys (:scopes compiled)))
+               (set (keys (:fragments compiled)))
+               (set (keys (:realizations reads)))) :reader-inventory)
     (check! (= (acquisition/fragment-route {:fragment fragment :path fragment-route})
                (:fragment-route realization)) :fragment-route)
     (check! (= (acquisition/stream-route {:fragment fragment :path stream-route})

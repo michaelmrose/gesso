@@ -8,7 +8,11 @@
             [gesso.assurance.example.original-rule-requirements :as original-rules]
             [gesso.assurance.proof.operation-set :as operation-set]
             [gesso.assurance.example.single-node-proving :as pilot]
-            [gesso.live.application-preflight.fixture :as fixture]))
+            [gesso.live.application-preflight.fixture :as fixture]
+            [gesso.live.application-authoring :as authoring]
+            [gesso.live.application-preflight :as application]
+            [gesso.live.operation-acquisition-preflight :as joined]
+            [gesso.live.core :as live]))
 
 (def claim-id :example/two-helper-claim)
 (def reservation-id :example/reservation)
@@ -223,3 +227,65 @@
         (is (= #{id} (:mismatched reduced)))
         (is (= :incomplete-or-mismatched (:status absent) (:status reduced)))
         (is (= :none (:authority absent) (:authority reduced)))))))
+
+(deftest selected-reader-inventory-excludes-undeclared-public-fragments
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [calls (atom 0)
+           prepare authoring/prepare-backbone!]
+       (doseq [{:keys [app prepare-var finish input error-type]}
+               [{:app claim-id :prepare-var #'claim/prepare-backbone!
+                 :finish claim/prepare!
+                 :input {:executor (fn [_] (swap! calls inc))
+                         :principal-fn (constantly fixture/trusted-principal)
+                         :may-read? (constantly false) :may-claim? (constantly false)
+                         :csrf-for (constantly "token")}
+                 :error-type ::claim/invalid-boot}
+                {:app reservation-id :prepare-var #'reservation/prepare-backbone!
+                 :finish reservation/prepare!
+                 :input (reservation-inputs #{:slot/reserve :slot/release} calls)
+                 :error-type ::reservation/reader-requirement-mismatch}]]
+         (let [supplied (atom nil)
+               original (with-redefs [authoring/prepare-backbone!
+                                      (fn [opts] (reset! supplied opts) (prepare opts))]
+                          (prepare-var input))
+               artifact (fixture/child-path dir (str (name app) ".js"))
+               options (assoc input :artifact-path artifact)
+               add-scope #(assoc-in % [:scopes :extra-reader]
+                                    {:topic :fixture/extra-reader :id-key :id :public? true})
+               add-fragment #(assoc-in (add-scope %) [:fragments :extra-reader]
+                                       {:scope :extra-reader :query (fn [_ id] {:id id})
+                                        :render (fn [_] [:section "extra public projection"])})]
+           (fixture/record-artifact! (:backbone original) artifact)
+           (doseq [[alter public-fragment?] [[add-scope false] [add-fragment true]]]
+             (let [mutate #(update % :live-declaration (fn [declare] (comp alter declare)))
+                   generic (prepare (mutate @supplied))
+                   candidate (merge original generic)
+                   samples (atom 0)]
+               ;; Valid generic initial-only reader, outside the graph-derived
+               ;; route coverage, rather than a malformed product.
+               (is (joined/operation-acquisition-assembly? (:backbone generic)))
+               (is (= :description-matched
+                      (:status (inventory/compare-prepared-routes! app (:backbone generic)))))
+               (is (application/application-assembly?
+                    (authoring/require-authored-application! app generic options)))
+               (when public-fragment?
+                 (let [response (live/render-fragment-response (:compiled generic) {} :extra-reader "s1")]
+                   (is (= 200 (:status response)))
+                   (is (.contains (:body response) "extra public projection"))))
+               (doseq [error [(with-redefs [authoring/prepare-backbone! (comp prepare mutate)]
+                                (fixture/error-data #(prepare-var input)))
+                              (with-redefs-fn {prepare-var (constantly candidate)}
+                                #(fixture/error-data
+                                  (fn [] (finish (assoc options :render-surfaces
+                                                       (fn [_] (swap! samples inc) {}))))))]]
+                 (is (= error-type (:error/type error)))
+                 (is (= :reader-inventory (:requirement error))))
+               (is (zero? @samples))
+               (when (= app reservation-id)
+                 (is (= :reader-inventory
+                        (:requirement (fixture/error-data
+                                       #(reservation/require-reader-requirements!
+                                         (get-in generic [:backbone :acquisition-assembly])))))))))
+           (is (application/application-assembly? (:assembly (finish options))))))
+       (is (zero? @calls))))))
