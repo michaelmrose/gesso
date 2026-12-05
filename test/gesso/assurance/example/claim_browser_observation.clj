@@ -823,7 +823,18 @@
       facts)))
 
 (defn- refresh-reader! [^Page reader {:keys [requests responses local-before] :as observations} emit!]
-  (let [advisory
+  (let [initial (chromium/evaluate reader "() => document.querySelector('[data-gesso-live-fragment]').getAttribute('data-gesso-live-initial-progression')")
+        retained #(chromium/evaluate reader "() => sessionStorage.getItem('gesso.example.claim.minimum-read.v1')")
+        steps (atom [])
+        observe-exchange! (fn [f]
+                            (let [before (retained)
+                                  result (f)
+                                  ^Response response (peek @responses)]
+                              (swap! steps conj {:request (.headerValue (.request response) progression-http/request-header-name)
+                                                 :response (.headerValue response progression-http/response-header-name)
+                                                 :before before :after (retained)})
+                              result))
+        advisory
         (stage! :reader-advisory
           (fn []
             (chromium/wait-for-js! reader "() => window.claimMatrix.notices.length > 0")
@@ -851,11 +862,11 @@
               {:notices notices :before (reader-snapshot reader) :requests-before (count @requests)
                :responses-before (count @responses) :advisory-preserved? preserved?
                :local-after-advisory local-after})))
-        refused (stage! :reader-wrong-target-refused #(refuse-wrong-target! reader observations))
+        refused (stage! :reader-wrong-target-refused #(observe-exchange! (fn [] (refuse-wrong-target! reader observations))))
         adopted
         (stage! :reader-refresh-adopted
           (fn []
-            (let [swap (refresh-with-continuity! reader observations 2 false)
+            (let [swap (observe-exchange! #(refresh-with-continuity! reader observations 2 false))
                   ^Response response (second @responses)
                   header (.headerValue (.request response) progression-http/request-header-name)
                   carried (progression-http/decode-request-progression header)]
@@ -868,21 +879,29 @@
         (stage! :reader-second-refresh-adopted
           (fn []
             (let [notice (observe-second-notice! reader observations emit!)
-                  swap (refresh-with-continuity! reader observations 3 false)
+                  swap (observe-exchange! #(refresh-with-continuity! reader observations 3 false))
                   ^Response response (nth @responses 2)
                   header (.headerValue (.request response) progression-http/request-header-name)]
               (is (progression/covers? (progression-http/decode-request-progression header)
                                        (progression/wire->requirement (:emitted notice))))
               [(assoc notice :header header) swap])))
-        obsolete (stage! :reader-obsolete-target-refused #(refuse-obsolete-target! reader observations))
-        current (stage! :reader-current-refresh-adopted #(acquire-current-target! reader observations))]
+        obsolete (stage! :reader-obsolete-target-refused #(observe-exchange! (fn [] (refuse-obsolete-target! reader observations))))
+        current (stage! :reader-current-refresh-adopted
+                   (fn []
+                     (let [result (observe-exchange! #(acquire-current-target! reader observations))]
+                       (is (matrix-observation/reader-progression-matches?
+                            "request-list-l1" {:header (:header adopted) :wrong-target refused
+                                               :continuity {:second-notice second-notice}
+                                               :progression-trace {:initial initial :steps @steps}}))
+                       result)))]
     (when *reader-observation*
       (reset! *reader-observation*
               (merge (dissoc advisory :local-after-advisory) (dissoc adopted :first-swap)
                      {:wrong-target refused
                       :continuity {:before-competition local-before :after-advisory (:local-after-advisory advisory)
                                    :second-notice second-notice :swaps [(:first-swap adopted) second-swap]}
-                      :obsolete-acquisition {:refused obsolete :current current}})))))
+                      :obsolete-acquisition {:refused obsolete :current current}
+                      :progression-trace {:initial initial :steps @steps}})))))
 
 (defn matrix! [base artifact-path expected-action {:keys [subscription-count await-worker-ack! emit-continuity-notice!]}]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))

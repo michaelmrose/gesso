@@ -131,6 +131,38 @@
                         ["helper-1" "helper-2"] commands))
           posts)))
 
+(defn reader-progression-matches?
+  "Compare the five selected physical exchanges with their actual request and
+   response carriers and tab-local retention. The independent DOM observations
+   still decide whether each replacement was admitted or refused."
+  [target {:keys [header wrong-target continuity progression-trace]}]
+  (try
+    (let [{:keys [initial steps]} progression-trace
+          floor (progression-http/decode-initial-document target initial)
+          outcomes [:refused :adopted :adopted :refused :adopted]]
+      (and (= #{:initial :steps} (set (keys progression-trace)))
+           (vector? steps) (= 5 (count steps))
+           (= (:header wrong-target) (:request (nth steps 0)))
+           (= header (:request (nth steps 1)))
+           (= (get-in continuity [:second-notice :header]) (:request (nth steps 2)))
+           (loop [previous nil remaining steps dispositions outcomes]
+             (if-let [{:keys [request response before after] :as step} (first remaining)]
+               (let [minimum (progression-http/decode-request-progression request)
+                     witness (progression-http/decode-response-witness response)
+                     retained (progression-http/decode-request-progression after)
+                     prior (progression-http/decode-request-progression before)]
+                 (and (= #{:request :response :before :after} (set (keys step)))
+                      (= previous prior)
+                      (some? minimum)
+                      (progression/covers? minimum (or previous floor))
+                      (progression-http/response-witness-matches? witness target minimum)
+                      (= retained (if (= :adopted (first dispositions))
+                                    (progression/requirement (:basis witness))
+                                    prior))
+                      (recur retained (next remaining) (next dispositions))))
+               (empty? dispositions)))))
+    (catch Exception _ false)))
+
 (defn matches? [binding facts]
   (try
     (let [{:keys [startup matrix race reader]} facts
@@ -147,7 +179,7 @@
            (command/browser-race-matches? binding race)
            (= #{:notices :header :requests-before :responses-before :advisory-preserved? :requests-after :responses-after
                 :method :status :before :after :stable-root? :stable-refresh? :replaced-target? :wrong-target :continuity
-                :obsolete-acquisition} (set (keys reader)))
+                :obsolete-acquisition :progression-trace} (set (keys reader)))
            (= {:target target :status "open" :helper "unassigned"} (:before reader))
            (= {:target target :status "claimed" :helper "helper-1" :claim-control-count 0} (:after reader))
            (= 0 (:requests-before reader) (:responses-before reader))
@@ -156,6 +188,7 @@
            (refusal-matches? target reader carried)
            (continuity-matches? target (:continuity reader))
            (obsolete-acquisition-matches? target reader)
+           (reader-progression-matches? target reader)
            (= "GET" (:method reader)) (= 200 (:status reader))
            (every? true? (map reader [:stable-root? :stable-refresh? :replaced-target?]))
            (vector? notices) (seq notices)

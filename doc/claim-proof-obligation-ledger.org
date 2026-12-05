@@ -27671,3 +27671,33 @@ without allowing substitution of the original check.
   actual selected first-acquisition acceptance trace where available, and
   identify the remaining acceptance blockers rather than extend optional
   progression infrastructure without an original requirement.
+
+* v3464 — require reader progression in physical acceptance evidence
+
+- Extend the existing selected Claim Chromium matrix rather than another
+  runtime mechanism. Capture the initial document carrier, actual network
+  request minimum and response witness, and sessionStorage before and after
+  each of its five reader exchanges. The first wrong-target refusal and
+  later obsolete-target refusal must leave retained progression unchanged;
+  three successful replacements must retain their witnessed basis. Require
+  the first acquisitions to cover the document floor and later acquisitions
+  to cover the prior retained basis. The existing DOM, continuity, notice,
+  authorization and race observations remain mandatory.
+- Recheck the complete trace in the original matrix comparator and require
+  reader progression in the Operational browser report. Synthetic positive
+  and adverse fixtures exercise missing, substituted and stale carriers,
+  missing exchanges, uncorrelated headers and invalid retention. These
+  controls are not physical browser observations.
+- OpenJDK 25.0.2, browser-build classpath: the entire Claim browser observer
+  test namespace passed, 14 tests/307 assertions, zero failures/errors,
+  exit 0. Includes the existing installed HTTP/XTDB fixtures and report
+  controls. An initial wrapper timed out; the completed rerun has recorded
+  exit status. No runtime or artifact changes in this revision.
+- Actual Chromium loopback readiness probe exited 1 with explicit
+  :managed-navigation-block (ERR_BLOCKED_BY_ADMINISTRATOR). No browser
+  policies changed. The new physical trace is therefore not yet observed.
+  No new native, formal, full Ygg or release qualification. The 22 O
+  packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open. Run the selected
+  browser acceptance job in a permitted environment; meanwhile move to the
+  earliest independent remaining Operational qualification requirement.

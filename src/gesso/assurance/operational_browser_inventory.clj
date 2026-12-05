@@ -22,7 +22,7 @@
    :selected-reader-continuity :observed :successive-refresh :observed
    :second-scoped-notice :observed
    :obsolete-target-effect :refused :retained-obsolete-response :observed
-   :current-acquisition :observed
+   :current-acquisition :observed :reader-progression :observed
    :pending-command :unobserved :reload-recovery :unobserved
    :full-continuity :not-established
    :observer-premise :trusted-local-build-and-browser

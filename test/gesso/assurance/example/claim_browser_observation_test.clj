@@ -148,6 +148,52 @@
                  (assoc facts :status 503)]]
       (is (not (matrix/held-response-matches? bad))))))
 
+(defn- selected-progression-fixture [target req second-req]
+  (let [floor (progression/requirement :basis/page)
+        first-min (progression/compose floor req)
+        first-adopted (progression/requirement :basis/first)
+        second-min (progression/compose first-adopted second-req)
+        second-adopted (progression/requirement :basis/second)
+        encode progression-http/encode-request-progression
+        step (fn [minimum basis before after]
+               {:request (encode minimum)
+                :response (progression-http/encode-response-witness
+                           {:version 1 :fragment-id target :minimum minimum :basis basis
+                            :advances (mapv #(progression/advance % basis)
+                                           (disj (progression/required-bases minimum) basis))})
+                :before (encode before) :after (encode after)})]
+    {:initial (progression-http/encode-initial-document target :basis/page)
+     :steps [(step first-min :basis/first nil nil)
+             (step first-min :basis/first nil first-adopted)
+             (step second-min :basis/second first-adopted second-adopted)
+             (step second-adopted :basis/third second-adopted second-adopted)
+             (step second-adopted :basis/third second-adopted (progression/requirement :basis/third))]}))
+
+(deftest selected-reader-progression-requires-network-and-retention-correspondence
+  (let [target "request-list-l1"
+        trace (selected-progression-fixture target (progression/requirement :notice) (progression/requirement :next))
+        reader {:progression-trace trace
+                :wrong-target {:header (get-in trace [:steps 0 :request])}
+                :header (get-in trace [:steps 1 :request])
+                :continuity {:second-notice {:header (get-in trace [:steps 2 :request])}}}
+        accepts? #(matrix/reader-progression-matches? target %)]
+    (is (accepts? reader))
+    (is (= :observed (:reader-progression (operational/required-report))))
+    (doseq [bad [(dissoc reader :progression-trace)
+                 (assoc-in reader [:progression-trace :initial] nil)
+                 (assoc-in reader [:progression-trace :initial] (progression-http/encode-initial-document target :unrelated))
+                 (update-in reader [:progression-trace :steps] pop)
+                 (assoc-in reader [:progression-trace :steps 0 :after] (get-in trace [:steps 1 :after]))
+                 (assoc-in reader [:progression-trace :steps 1 :response] nil)
+                 (assoc-in reader [:progression-trace :steps 1 :after] nil)
+                 (assoc-in reader [:progression-trace :steps 2 :before] nil)
+                 (assoc-in reader [:progression-trace :steps 3 :after] (get-in trace [:steps 4 :after]))
+                 (assoc-in reader [:progression-trace :steps 4 :request] (get-in trace [:steps 1 :request]))
+                 (assoc-in reader [:progression-trace :steps 4 :response] (get-in trace [:steps 1 :response]))
+                 (assoc reader :header nil)
+                 (assoc-in reader [:continuity :second-notice :header] nil)]]
+      (is (not (accepts? bad))))))
+
 (deftest matrix-collector-requires-correlated-complete-paired-facts
   ;; Only the HTTP race and installed artifact evidence are real here.
   ;; Browser stages, reader facts and Shard receipts are synthetic controls
@@ -205,6 +251,11 @@
                                      :swap {:target "request-list-l1" :response-target "request-list-l2"
                                             :should-swap false :prevented true}
                                      :preserved? true :counts [1 1 1]})}
+            trace (selected-progression-fixture "request-list-l1" req second-req)
+            reader (-> reader
+                       (assoc :progression-trace trace :header (get-in trace [:steps 1 :request]))
+                       (assoc-in [:wrong-target :header] (get-in trace [:steps 0 :request]))
+                       (assoc-in [:continuity :second-notice :header] (get-in trace [:steps 2 :request])))
             body (get-in reader [:wrong-target :source-body])
             canonical {:target "request-list-l1" :status "claimed" :helper "helper-1"}
             reader (assoc reader :obsolete-acquisition
@@ -293,6 +344,8 @@
                    #(assoc-in % [:reader :notices] [])
                    #(assoc-in % [:reader :notices 0 :invalidation :id] "l2")
                    #(assoc-in % [:reader :header] nil)
+                   #(update % :reader dissoc :progression-trace)
+                   #(assoc-in % [:reader :progression-trace :steps 1 :after] nil)
                    #(assoc-in % [:reader :requests-before] 1)
                    #(assoc-in % [:reader :responses-before] 1)
                    #(assoc-in % [:reader :advisory-preserved?] false)
