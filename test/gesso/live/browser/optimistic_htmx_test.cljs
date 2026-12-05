@@ -9,6 +9,7 @@
   (:require
    [cljs.test :refer-macros [async deftest is testing]]
    [gesso.choreo.identity :as identity]
+   [gesso.assurance.example.claim-settlement :as claim-settlement]
    [gesso.live.browser.adapter :as adapter]
    [gesso.live.browser.choreo :as browser-choreo]
    [gesso.live.browser.core :as core]
@@ -880,3 +881,79 @@
     (checkpoint/record-handoff! storage slot other)
     (is (nil? (checkpoint/record-recovery-settlement! storage slot original attempt settled)))
     (is (= other (checkpoint/read-command storage slot)))))
+
+(deftest wire-decoders-require-single-edn-envelope
+  (let [command (protocol/command (merge (select-keys base-action [:operation :arguments :observed-basis])
+                                          {:command-id command-id :execution-id execution-id}))]
+    (doseq [[encode decode value] [[bridge/encode-command-edn bridge/decode-command-edn command]
+                                  [bridge/encode-settlement-edn bridge/decode-settlement-edn (settlement :confirmed)]]]
+      (let [wire (encode value)]
+        (is (= value (decode wire)))
+        (is (= value (decode (str wire "  \n"))))
+        (doseq [suffix [" nil" " {}" " :extra"]]
+          (is (= :invalid-edn-envelope (error-kind #(decode (str wire suffix))))))))))
+
+(deftest application-settlement-refusal-precedes-adoption-and-checkpoint
+  (async done
+    (let [storage (checkpoint-storage) slot "selected-claim"
+          settlement* (atom nil)
+          calls (atom [])
+          action (assoc base-action :arguments claim-settlement/arguments)
+          fixture (runtime-fixture {:action action :settlement-value settlement*
+                                    :checkpoint-options
+                                    {:accept-settlement? (fn [c s]
+                                                           (swap! calls conj [c s])
+                                                           (claim-settlement/accepts? c s))
+                                     :record-handoff! #(checkpoint/record-handoff! storage slot %)
+                                     :record-settlement! #(checkpoint/record-settlement! storage slot %1 %2)}})
+          x (:xhr (xhr))]
+      (config-request! fixture)
+      (before-request! fixture x)
+      (let [c (checkpoint/read-command storage slot)
+            sent ((:wait-for! (:bus fixture)) transport-success?)]
+        (before-send! fixture x)
+        (.then sent (fn [_]
+                      ;; A generic valid success is not sufficient for Claim.
+                      (let [bad (assoc (settlement :confirmed) :outcome :request/claimed)]
+                        (reset! settlement* bad)
+                        (after-request! fixture x true)
+                        (is (= [[c bad]] @calls))
+                        (is (= c (checkpoint/read-command storage slot)))
+                        (is (= :provisional (:status (adapter/optimistic-scope
+                                                     (shell/state (core/shell-runtime (:core fixture))) execution-id))))
+                        (is (= :settlement-response (:phase (last @(:errors fixture)))))
+                        (is (empty? @(:refreshes fixture))))
+                      (done)))))))
+
+(deftest application-settlement-acceptance-adopts-and-retires-checkpoint
+  (async done
+    (let [storage (checkpoint-storage) slot "selected-claim-positive"
+          settlement* (atom nil)
+          fixture (runtime-fixture {:action (assoc base-action :arguments claim-settlement/arguments)
+                                    :settlement-value settlement*
+                                    :checkpoint-options
+                                    {:accept-settlement? claim-settlement/accepts?
+                                     :record-handoff! #(checkpoint/record-handoff! storage slot %)
+                                     :record-settlement! #(checkpoint/record-settlement! storage slot %1 %2)}})
+          x (:xhr (xhr))]
+      (config-request! fixture)
+      (before-request! fixture x)
+      (let [sent ((:wait-for! (:bus fixture)) transport-success?)]
+        (before-send! fixture x)
+        (.then sent (fn [_]
+                      (reset! settlement*
+                              (assoc (settlement :confirmed)
+                                     :outcome :request/claimed
+                                     :authoritative
+                                     (protocol/authoritative
+                                      {:presence :present :projection {:status :claimed :helper "helper-1"}
+                                       :basis {:gesso.live.consistency.xtdb/type :gesso.live.consistency.xtdb/basis
+                                               :gesso.live.consistency.xtdb/version 1 :database "xtdb"
+                                               :tx-id "9223372036854775807" :snapshot-token "opaque-token"}})))
+                      (after-request! fixture x true)
+                      (is (nil? (checkpoint/read-command storage slot)))
+                      (is (nil? (adapter/optimistic-scope
+                                 (shell/state (core/shell-runtime (:core fixture))) execution-id)))
+                      (is (= :await-authority (:reason (last @(:refreshes fixture)))))
+                      (is (empty? @(:errors fixture)))
+                      (done)))))))

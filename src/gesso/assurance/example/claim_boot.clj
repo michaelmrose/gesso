@@ -6,6 +6,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [gesso.assurance.example.claim-model :as model]
+            [gesso.assurance.example.claim-settlement :as settlement-contract]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.claim-choreo :as choreo]
             [gesso.assurance.example.claim-view :as view]
@@ -65,15 +66,11 @@
   (let [scope (get-in requirements/surface-declaration [:reader :scope])
         request-id (get-in requirements/surface-declaration [:control :arguments :request-id])
         assignment-id (nth (:assignment/helper model/target-map) 2)
-        helpers (get-in requirements/surface-declaration [:access :helpers])
         {:keys [basis rows]} (frontier/q-with-basis! ctx
                               ["SELECT r.status, a.helper FROM requests r LEFT JOIN request_assignments a ON r._id = a.request_id AND a._id = ? AND a.\"request$location_id\" = ? WHERE r._id = ? AND r.\"request$location_id\" = ?"
                                assignment-id scope request-id scope])
-        {:keys [status helper] :as row} (first rows)]
-    (when-not (and (some? basis) (= 1 (count rows)) (map? row)
-                   (every? #{:status :helper} (keys row))
-                   (or (and (= :open status) (nil? helper))
-                       (and (= :claimed status) (contains? helpers helper))))
+        row (first rows)]
+    (when-not (and (some? basis) (= 1 (count rows)) (settlement-contract/projection? row))
       (throw (ex-info "Selected Claim reader projection is incomplete or inconsistent."
                       {:error/type ::invalid-boot :reason :reader-projection-mismatch})))
     {:basis basis :row row}))

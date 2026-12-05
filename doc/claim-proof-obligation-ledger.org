@@ -27436,3 +27436,43 @@ without allowing substitution of the original check.
   premises and 39 general CLM-R2 conditions remain open. Continue at the
   settlement wire and authoritative browser consumption boundaries; review
   the large legacy Claim boot and publication files before further growth.
+
+* v3458 — preserve selected settlement wire and browser adoption
+
+- Preserve the actual runtime settlement version when producing the inert
+  HTML marker; encoding cannot silently upgrade incompatible or missing
+  versions. Browser command and settlement EDN decoders consume exactly one
+  value. The HTMX bridge validates custom extraction as well as default
+  extraction, checks both physical correlation identities and optionally
+  requires an application settlement predicate before semantic adoption or
+  checkpoint retirement. Refusal remains diagnostic and leaves uncertainty
+  to the established recovery policy; it cannot manufacture an outcome.
+- The selected Claim response contract is portable across JVM and CLJS.
+  Share the declared helper, operation and argument identities and reader
+  projection validation. Require selected outcome/disposition, exact
+  correlation, present authoritative observation with selected fields and
+  a structurally portable default-database XTDB basis in ordinary settlement
+  and explicit recovery. Retain the separate recovery-only disposition
+  restriction. The basis check is structural, not token authenticity or
+  historical ordering; the server still owns the physical basis checks.
+- JVM protocol, UI, projection and binding regressions: 74 tests/924
+  assertions. Compiled CLJS Node bridge, portable protocol and Claim
+  contract: 43 tests/363 assertions. Installed HTTP/XTDB principal and
+  original requirements/construction: 9 tests/348 assertions. All three
+  exit 0 (126 tests, 1635 assertions, zero failures/errors). Negative
+  controls preserve the unresolved checkpoint and provisional scope;
+  positive adoption retires the checkpoint and requests authority refresh.
+  Corrected initial CLJS classpath selection and a test delimiter error.
+- Fresh selected application advanced build succeeds through the owned
+  artifact/receipt path. Actual Chromium submit observation attempted;
+  localhost navigation refused by ERR_BLOCKED_BY_ADMINISTRATOR (one test,
+  131 passing assertions before one error, exit 1). This is a blocked
+  physical observer, not a successful browser qualification. Do not alter
+  or bypass the environment policy. Build output is not committed.
+- No fresh full Ygg, native or formal qualification. No proof of arbitrary
+  callback behavior, DOM adoption, delivery completeness or release
+  authority. The 22 O packets, ten Q packets, eight original source duties,
+  five writer premises and 39 general CLM-R2 conditions remain open.
+  Continue original source correspondence at the authoritative refresh and
+  browser progression/adoption boundary; retain the blocked physical
+  browser qualification as an explicit obligation.

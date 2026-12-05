@@ -2,7 +2,8 @@
   "Selected Claim requirement inventory, independent of prepared actions.
    Model declarations supply mapped targets, alternatives and publications;
    the application owns its public surface. Diagnostic only."
-  (:require [gesso.assurance.example.original-rule-requirements :as original-rules]
+  (:require [gesso.assurance.example.claim-settlement :as settlement]
+            [gesso.assurance.example.original-rule-requirements :as original-rules]
             [gesso.assurance.subject :as subject]
             [gesso.assurance.transition :as transition]
             [gesso.live.optimistic.execution-preflight :as execution]))
@@ -10,9 +11,9 @@
 (def application-id :example/two-helper-claim)
 
 (def surface-declaration
-  {:operation :request/claim
+  {:operation settlement/operation
    :roles {:browser-role :browser :authority-role :authority}
-   :access {:helpers #{"helper-1" "helper-2"} :reader :fixture/reader}
+   :access {:helpers settlement/helpers :reader :fixture/reader}
    :reader {:fragment :request-list :topic :example/request-list :scope "l1" :target-id "request-list-l1"
             :page "/claim-observer" :fragment-route "/fragments/request-list"
             :stream-route "/streams/request-list"
@@ -26,8 +27,8 @@
                                      {:src "/claim-assets/runtime.js" :defer true}]}
             :acquisition-policies {:claim-capable :automatic :read-only :explicit-refresh}}
    :route {:method :post :path "/operations/request/claim" :transport :htmx}
-   :control {:id "claim-request" :operation :request/claim
-             :arguments {:request-id "r1"} :target-id "request-list-l1"}})
+   :control {:id "claim-request" :operation settlement/operation
+             :arguments settlement/arguments :target-id "request-list-l1"}})
 
 ;; Selected claim-capable board sample, not an inventory of all reader states.
 (def ^:private required-sampled-affordances #{[:board :request/claim]})

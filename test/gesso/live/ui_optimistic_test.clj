@@ -1078,3 +1078,9 @@
                       "data-gesso-optimistic-template"
                       "data-gesso-optimistic-transition"]]
       (is (not (.contains text obsolete))))))
+
+(deftest settlement-marker-does-not-upgrade-protocol-version
+  (is (= :unsupported-version
+         (error-kind #(ui/optimistic-settlement-marker (assoc settlement :protocol-version "4")))))
+  (is (= :invalid-protocol-version
+         (error-kind #(ui/optimistic-settlement-marker (dissoc settlement :protocol-version))))))

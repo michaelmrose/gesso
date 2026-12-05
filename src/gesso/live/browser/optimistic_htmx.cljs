@@ -55,6 +55,7 @@
    reread authority, and invoke the public model operation."
   (:require
    [cljs.reader :as reader]
+   [cljs.tools.reader.reader-types :as reader-types]
    [clojure.set :as set]
    [clojure.string :as str]
    [gesso.choreo.identity :as identity]
@@ -117,6 +118,7 @@
     :encode-command
     :plan-for
     :settlement-from-event
+    :accept-settlement?
     :command-id-fn
     :execution-id-fn
     :record-handoff!
@@ -246,6 +248,16 @@
   (pr-str
    (protocol/command->wire command)))
 
+(defn- read-single-edn! [encoded]
+  (let [input (reader-types/string-push-back-reader encoded)
+        eof (js-obj)
+        value (reader/read {:eof eof} input)]
+    (when-not (and (not (identical? value eof))
+                   (identical? eof (reader/read {:eof eof} input)))
+      (throw (bridge-error :invalid-edn-envelope
+                           "Expected exactly one EDN value." {})))
+    value))
+
 (defn decode-command-edn
   "Decode one EDN request parameter into a validated runtime command.
 
@@ -254,7 +266,7 @@
   [encoded]
   (require-nonblank-string! "Encoded optimistic command" encoded)
   (protocol/wire->command
-   (reader/read-string encoded)))
+   (read-single-edn! encoded)))
 
 (defn encode-settlement-edn
   "Encode one trusted settlement as EDN suitable for an inert HTML marker."
@@ -267,7 +279,7 @@
   [encoded]
   (require-nonblank-string! "Encoded optimistic settlement" encoded)
   (protocol/wire->settlement
-   (reader/read-string encoded)))
+   (read-single-edn! encoded)))
 
 ;; =============================================================================
 ;; Browser event / host helpers
@@ -1001,6 +1013,17 @@
     (when-let [settlement
                ((:settlement-from-event runtime)
                 runtime event record)]
+      ;; Custom extraction must not bypass the protocol-version and shape
+      ;; checks performed by the default wire decoder.
+      (protocol/settlement->wire settlement)
+      (when-not (and (= (record-command-id record) (:command-id settlement))
+                     (= (record-execution-id record) (:execution-id settlement)))
+        (throw (bridge-error :settlement-correlation-mismatch
+                             "Response settlement does not match the physical request." {})))
+      (when-let [accept? (:accept-settlement? runtime)]
+        (when-not (true? (accept? (:command record) settlement))
+          (throw (bridge-error :settlement-not-admitted
+                               "Response settlement violates the application contract." {}))))
       (when-let [execution-ref @(:execution-ref record)]
         (optimistic/settle!
          (:optimistic runtime)
@@ -1111,6 +1134,11 @@
        (fn [bridge event physical-record] settlement-or-nil). Default parses
        data-gesso-live-optimistic-settlement markers from xhr.responseText.
 
+     :accept-settlement?
+       Optional application predicate of the exact command and decoded settlement.
+       Must return true before semantic adoption or checkpoint retirement.
+       It cannot replace the settlement or grant server authority.
+
      :command-id-fn / :execution-id-fn
        Zero-arity typed Choreo identity constructors. Defaults use random UUIDs.
 
@@ -1153,6 +1181,7 @@
          _ (require-callable! "Optimistic HTMX :command-id-fn" command-id-fn)
          _ (require-callable! "Optimistic HTMX :execution-id-fn" execution-id-fn)
          _ (require-optional-callable! "Optimistic HTMX :on-error" on-error)
+         _ (require-optional-callable! "Optimistic HTMX :accept-settlement?" (:accept-settlement? options))
          _ (require-optional-callable! "Optimistic HTMX :record-handoff!" (:record-handoff! options))
          _ (require-optional-callable! "Optimistic HTMX :record-settlement!" (:record-settlement! options))
          choreo-runtime (optimistic/choreo-runtime optimistic-runtime)
@@ -1171,6 +1200,7 @@
           :encode-command encode-command
           :plan-for plan-for
           :settlement-from-event nil
+          :accept-settlement? (:accept-settlement? options)
           :command-id-fn command-id-fn
           :execution-id-fn execution-id-fn
           :on-error on-error

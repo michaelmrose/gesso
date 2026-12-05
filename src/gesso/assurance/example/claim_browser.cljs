@@ -1,6 +1,7 @@
 (ns gesso.assurance.example.claim-browser
   "Physical realization of the selected Claim browser plan."
-  (:require [gesso.live.browser.recovery-checkpoint :as checkpoint]
+  (:require [gesso.assurance.example.claim-settlement :as settlement-contract]
+            [gesso.live.browser.recovery-checkpoint :as checkpoint]
             [gesso.live.browser.optimistic-htmx :as bridge]
             [gesso.live.browser.runtime :as runtime]))
 
@@ -52,7 +53,8 @@
                               (when (= 200 (.-status response)) (.text response))))
                      (.then (fn [text]
                               (when-let [settlement (when (string? text) (decode-recovery-response! text))]
-                                (when (and (qualifying-recovery? settlement)
+                                (when (and (settlement-contract/accepts? attempt settlement)
+                                           (qualifying-recovery? settlement)
                                            (checkpoint/record-recovery-settlement! js/sessionStorage recovery-slot
                                                                                    original attempt settlement))
                                   (notice! false)
@@ -69,18 +71,15 @@
     (restore-notice!)
     (when (exists? js/document) (attach-recovery!))
     {:optimistic-htmx-options
-     {:record-handoff! (fn [command]
+     {:accept-settlement? settlement-contract/accepts?
+      :record-handoff! (fn [command]
                          (checkpoint/record-handoff! js/sessionStorage recovery-slot command)
                          (notice! true)
                          nil)
       :record-settlement! (fn [command settlement]
                             ;; Generic protocol failures and authorization
                             ;; refusals are not evidence of a durable outcome.
-                            (when (and (case (:resolution settlement)
-                                         (:confirmed :reconciled :already-incorporated)
-                                         (= :request/claimed (:outcome settlement))
-                                         :rejected (= :request/not-claimable (:outcome settlement))
-                                         false)
+                            (when (and (settlement-contract/accepts? command settlement)
                                        (checkpoint/record-settlement! js/sessionStorage recovery-slot command settlement))
                               (notice! false)))}
      :optimistic-options

@@ -734,15 +734,11 @@
    been constructed by the trusted optimistic server boundary. The browser
    bridge matches command-id and execution-id before delivery."
   [settlement]
-  (let [settlement'
-        (optimistic.protocol/settlement
-         (dissoc settlement
-                 optimistic.protocol/protocol-version-key))]
-    [:template
-     {optimistic-settlement-attr
-      (encode-portable-edn
-       "gesso.live UI optimistic settlement"
-       (optimistic.protocol/settlement->wire settlement'))}]))
+  [:template
+   {optimistic-settlement-attr
+    (encode-portable-edn
+     "gesso.live UI optimistic settlement"
+     (optimistic.protocol/settlement->wire settlement))}])
 
 ;; -----------------------------------------------------------------------------
 ;; Fragment descriptor

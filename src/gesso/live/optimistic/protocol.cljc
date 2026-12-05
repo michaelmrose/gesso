@@ -815,6 +815,9 @@
 (defn settlement->wire
   "Validate and encode one trusted settlement for transport."
   [settlement-envelope]
+  ;; Encoding is not protocol negotiation. Never relabel a stale runtime
+  ;; settlement as the current wire version.
+  (require-version! settlement-envelope)
   (let [settlement'
         (settlement
          (dissoc settlement-envelope protocol-version-key))]
