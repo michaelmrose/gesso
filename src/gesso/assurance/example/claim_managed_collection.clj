@@ -209,9 +209,11 @@
   (let [logs (worker-logs dir)
         observations (supervisor/snapshot dir)
         native-observations (supervisor/native-snapshot dir)
+        zfs-observations (supervisor/zfs-snapshot dir)
         records (mapv #(worker-record source %) logs)
         by-id (into {} (map (juxt :id identity)) (:jobs manifest))
         jobs (mapv #(correlate-receipt records by-id %) receipts)
+        zfs-stable? (= zfs-observations (supervisor/zfs-snapshot dir))
         native-stable? (= native-observations (supervisor/native-snapshot dir))
         observations-stable? (= observations (supervisor/snapshot dir))
         stable? (= logs (worker-logs dir))
@@ -221,11 +223,14 @@
                           (every? #(= :record-matched (:observation %)) jobs)) :terminal-records-matched
                      :else :incomplete)
         wrapper (supervisor/assess source manifest dir records observations
-                                   status (and stable? observations-stable?))]
+                                   status (and stable? observations-stable?))
+        native-report (supervisor/assess-native records observations native-observations
+                                               wrapper (and stable? observations-stable? native-stable?))]
     {:scope :retained-worker-records-only :status status
      :supervisor-observations wrapper
-     :native-observations (supervisor/assess-native records observations native-observations
-                                                    wrapper (and stable? observations-stable? native-stable?))
+     :native-observations native-report
+     :zfs-observations (supervisor/assess-zfs records observations native-observations zfs-observations
+                                            native-report (and stable? observations-stable? native-stable? zfs-stable?))
      :jobs jobs :record-count (count records)
      :historical-worker-custody :not-observed :worker-termination :not-observed
      :qualification :not-performed :authority :none}))

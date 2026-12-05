@@ -26026,3 +26026,30 @@ packets, eight source duties, five writer premises and 39 general
 CLM-R2 conditions remain open. Next establish independently observed
 native dataset GUID and confinement/descendant cleanup at the actual
 managed execution boundary, not another retrospective authority claim.
+
+* v3402 — correlate assigned ZFS GUID boundary samples
+
+Consume Shard v3401 107bd3cdb25c692082a9d9f02753087a87db7810. Require
+exact launch and retirement envelopes and all three GUID samples for
+every indexed wrapper phase. Recompute unsigned GUID and assigned
+mount correspondence against the original clone descriptor and exact
+native workspace anchors, including bracketing device/inode, namespace
+and mount identity, sample order and serial clone handoffs. Refuse
+reused dataset/GUID assignments across clone indices, incomplete,
+substituted, linked and changing records. Preserve the separate native
+and wrapper assessments. Matching retained GUID records never establish
+authenticated native queries, continuous confinement or release authority.
+
+Java 25.0.2 ordinary JVM lane: focused 3 tests / 134 assertions and
+adjacent retained-worker-records var 1 test / 25 assertions, zero
+failures/errors, exit 0. An initial unscoped var invocation discovered
+Recife tests outside this lane; corrected using direct test-vars.
+Actual Shard v3401 producer and real non-ZFS child with fixture receipts:
+six assertions, exit 0, dataset observations correctly incomplete.
+Positive GUID correspondence uses synthetic retained records. Native
+ZFS/Bubblewrap, full suite and independent execution custody not qualified.
+All 22 O packets, 10 Q packets, eight source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. Next inspect and exercise
+the actual managed subprocess isolation and descendant teardown boundary;
+retain host-only qualification as blocked, rather than promote matching
+retrospective records into a production issuer.

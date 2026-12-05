@@ -238,3 +238,95 @@
      :historical-worker-custody :not-observed :zfs-guid :not-observed
      :confinement :not-observed :descendant-termination :not-observed
      :qualification :not-performed :authority :none}))
+
+;; Shard v3401 retains read-only ZFS GUID queries separately from native
+;; workspace samples. A matching record is not an authenticated query.
+(def ^:private zfs-events [:zfs-launch-observation :zfs-retirement-observation])
+
+(defn zfs-snapshot [dir]
+  (snapshot-matching dir #"worker-.*-zfs-.*\.edn"))
+
+(defn- guid? [x]
+  (and (string? x) (boolean (re-matches #"[1-9][0-9]{0,19}" x))
+       (try (do (Long/parseUnsignedLong x) true)
+            (catch NumberFormatException _ false))))
+
+(defn- zfs-envelope? [record wrapper event]
+  (= (dissoc record :sample)
+     (merge (select-keys wrapper boundary-keys)
+            {:format :shard/zfs-wrapper-observation :version 1
+             :event event :scope :dataset-boundary-samples})))
+
+(defn- zfs-sample? [clone anchor sample]
+  (let [{:keys [dataset guid mountpoint]} clone
+        before (:before sample) after (:after sample)]
+    (and (map? sample)
+         (= #{:status :reason :dataset :expected-guid :observed-guid :before :after :observed-at}
+            (set (keys sample)))
+         (= :matched (:status sample)) (= :assigned-guid-matched (:reason sample))
+         (string? dataset) (boolean (re-matches #"[A-Za-z0-9][A-Za-z0-9_.:-]*(/[A-Za-z0-9][A-Za-z0-9_.:-]*)*" dataset))
+         (= dataset (:dataset sample)) (guid? guid)
+         (= guid (:expected-guid sample) (:observed-guid sample))
+         (= anchor before)
+         (workspace? mountpoint before) (workspace? mountpoint after)
+         (= (workspace-key before) (workspace-key after))
+         (= :record-matched (assigned-mount clone before) (assigned-mount clone after))
+         (ordered? (:observed-at before) (:observed-at after))
+         (ordered? (:observed-at after) (:observed-at sample)))))
+
+(defn- zfs-phase [wrappers native observations record]
+  (let [launch (read-record (get wrappers (filename record :launch)))
+        exit (read-record (get wrappers (filename record :exit)))
+        [nl nr] (map #(read-record (get native (filename record %))) native-events)
+        [l r] (map #(read-record (get observations (filename record %))) zfs-events)
+        clone (:clone record)
+        before (get-in l [:sample :before]) after (get-in l [:sample :after])
+        retirement (get-in r [:sample :retirement])
+        matched? (and (map? (:sample l)) (map? (:sample r))
+                      (= #{:before :after} (set (keys (:sample l))))
+                      (= #{:retirement} (set (keys (:sample r))))
+                      (zfs-sample? clone (get-in nl [:sample :before]) before)
+                      (zfs-sample? clone (get-in nl [:sample :after]) after)
+                      (zfs-sample? clone (get-in nr [:sample :workspace]) retirement)
+                      (ordered? (:observed-at before) (:launch-requested-at launch))
+                      (ordered? (:observed-at after) (:exit-observed-at exit)))]
+    (merge (select-keys record [:clone-index :phase :worker-id :file])
+           {:observation (cond (or (nil? l) (nil? r)) :missing-or-unreadable
+                               (not (and (zfs-envelope? l launch (first zfs-events))
+                                         (zfs-envelope? r exit (second zfs-events)))) :envelope-mismatch
+                               (not matched?) :sample-mismatch-or-unavailable
+                               :else :dataset-record-matched)}
+           (when matched?
+             {:dataset (:dataset clone) :guid (:guid clone)
+              :before-at (get-in before [:before :observed-at])
+              :retired-at (:observed-at retirement)}))))
+
+(defn- zfs-handoffs? [phases]
+  (let [groups (vals (group-by :clone-index phases))
+        assignments (map first groups)]
+    (and (= (count assignments) (count (distinct (map :guid assignments)))
+            (count (distinct (map :dataset assignments))))
+         (every? (fn [group]
+                   (and (apply = (map #(select-keys % [:dataset :guid]) group))
+                        (every? (fn [[a b]] (ordered? (:retired-at a) (:before-at b)))
+                                (partition 2 1 (sort-by :phase group)))))
+                 groups))))
+
+(defn assess-zfs
+  "Recompute GUID correspondence from the retained v3401 records. No
+   matching record authenticates the query or establishes native custody."
+  [records wrappers native observations native-report stable?]
+  (let [expected (set (mapcat #(map (partial filename %) zfs-events) records))
+        phases (if (= :boundary-records-matched (:status native-report))
+                 (mapv #(zfs-phase wrappers native observations %) records) [])
+        status (cond (not stable?) :records-changed
+                     (not= :boundary-records-matched (:status native-report)) :incomplete
+                     (not= expected (set (keys observations))) :incomplete
+                     (not (every? #(= :dataset-record-matched (:observation %)) phases)) :incomplete
+                     (not (zfs-handoffs? phases)) :incomplete
+                     :else :dataset-records-matched)]
+    {:scope :retained-zfs-dataset-boundary-records-only :status status
+     :phases phases :record-count (count observations)
+     :historical-worker-custody :not-observed :zfs-guid :not-observed
+     :confinement :not-observed :descendant-termination :not-observed
+     :qualification :not-performed :authority :none}))

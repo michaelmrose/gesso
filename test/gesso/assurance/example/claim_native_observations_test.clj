@@ -142,3 +142,84 @@
       (restore!)
       (is (= :boundary-records-matched (status)))
       (finally (doseq [f (reverse (file-seq dir))] (.delete f))))))
+
+(deftest retained-zfs-boundaries-require-all-three-anchored-guid-samples
+  (let [dir (.toFile (Files/createTempDirectory "zfs-records-" (make-array FileAttribute 0)))
+        {:keys [path phases restore! observe]} (fixture dir)
+        l :zfs-launch-observation r :zfs-retirement-observation
+        sample (fn [anchor] {:status :matched :reason :assigned-guid-matched
+                             :dataset "pool/clone" :expected-guid "123" :observed-guid "123"
+                             :before anchor :after anchor :observed-at (:observed-at anchor)})
+        records (mapv (fn [phase]
+                        (let [nl (:native-launch-observation phase)
+                              nr (:native-retirement-observation phase)]
+                          {l (assoc nl :format :shard/zfs-wrapper-observation :scope :dataset-boundary-samples
+                                    :event l :sample {:before (sample (get-in nl [:sample :before]))
+                                                      :after (sample (get-in nl [:sample :after]))})
+                           r (assoc nr :format :shard/zfs-wrapper-observation :scope :dataset-boundary-samples
+                                    :event r :sample {:retirement (sample (get-in nr [:sample :workspace]))})})) phases)
+        restore-zfs! #(doseq [[phase rows] (map-indexed vector records) [event record] rows]
+                        (spit (path phase event) (pr-str record)))
+        report #(:zfs-observations (observe)) status #(:status (report))
+        original (get-in records [0 l]) retired (get-in records [0 r])]
+    (try
+      (restore!)
+      (is (= :boundary-records-matched (get-in (observe) [:native-observations :status])))
+      (is (= :incomplete (status)))
+      (restore-zfs!)
+      (is (= :dataset-records-matched (status)))
+      (is (= 4 (:record-count (report))))
+      (is (= ["123" "123"] (mapv :guid (:phases (report)))))
+      (is (= :none (:authority (report))))
+      (is (= :not-performed (:qualification (report))))
+      (is (every? #(= :not-observed (get (report) %))
+                  [:historical-worker-custody :zfs-guid :confinement :descendant-termination]))
+      (doseq [changed [(assoc original :pid 999)
+                       (assoc original :launch-id (uuid 99))
+                       (assoc original :authority :release)
+                       (assoc original :sample 7)
+                       (update original :sample dissoc :before)
+                       (assoc-in original [:sample :after :observed-guid] "124")
+                       (assoc-in original [:sample :before :observed-guid] "0123")
+                       (assoc-in original [:sample :before :expected-guid] "18446744073709551616")
+                       (assoc-in original [:sample :before :dataset] "pool/foreign")
+                       (assoc-in original [:sample :before :status] :unavailable)
+                       (assoc-in original [:sample :before :reason] :guid-unobserved)
+                       (assoc-in original [:sample :before :before :observed-at] (time-at 1))
+                       (assoc-in original [:sample :after :after :identity :inode] 9)
+                       (assoc-in original [:sample :after :after :exact-mounts 0 :source] "pool/foreign")
+                       (assoc-in original [:sample :after :after] 5)
+                       (assoc-in original [:sample :before :observed-at] (time-at 2))
+                       (assoc-in original [:sample :after :observed-at] (time-at 10))
+                       (assoc-in original [:sample :after :observed-at] (time-at 0))]]
+        (spit (path 0 l) (pr-str changed))
+        (is (= :incomplete (status)))
+        (restore-zfs!))
+      (doseq [changed [(assoc retired :exit-code 7)
+                       (assoc-in retired [:sample :retirement :observed-guid] "456")
+                       (assoc-in retired [:sample :retirement :observed-at] (time-at 13))
+                       (assoc-in retired [:sample :retirement :after :observed-at] (time-at 9))]]
+        (spit (path 0 r) (pr-str changed))
+        (is (= :incomplete (status)))
+        (restore-zfs!))
+      (.delete (path 1 r))
+      (is (= :incomplete (status)))
+      (is (= :boundary-records-matched (get-in (observe) [:native-observations :status])))
+      (restore-zfs!)
+      (let [extra (path 9 l)]
+        (spit extra (pr-str original))
+        (is (= :incomplete (status)))
+        (.delete extra))
+      (.delete (path 0 l))
+      (Files/createSymbolicLink (.toPath (path 0 l)) (.toPath (path 1 l)) (make-array FileAttribute 0))
+      (is (= :incomplete (status)))
+      (.delete (path 0 l)) (restore-zfs!)
+      (let [snapshot supervisor/zfs-snapshot calls (atom 0)]
+        (with-redefs [supervisor/zfs-snapshot (fn [d]
+                                              (when (= 2 (swap! calls inc))
+                                                (spit (path 0 r) "\n" :append true))
+                                              (snapshot d))]
+          (is (= :records-changed (status)))))
+      (restore-zfs!)
+      (is (= :dataset-records-matched (status)))
+      (finally (doseq [f (reverse (file-seq dir))] (.delete f))))))
