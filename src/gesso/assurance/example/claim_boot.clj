@@ -23,6 +23,7 @@
             [gesso.live.browser.build :as build]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.core :as live]
+            [gesso.live.model :as live-model]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.lifecycle :as lifecycle]
@@ -195,6 +196,8 @@
       (check! (and (= fragment (:scope fragment-desc))
                    (= topic (:topic scope-desc))
                    (= :request/location-id (:id-key scope-desc))
+                   ;; Scope labels participate in the durable publication manifest.
+                   (= (live-model/default-label fragment) (:label scope-desc))
                    (not (true? (:public? scope-desc)))) :reader-scope)
       (check! (= (into {} (map (fn [[event field]]
                                 [event [{:scope fragment :id-key field}]])) subject-keys)
