@@ -290,3 +290,44 @@
       (is (refused?) "A request outside the selected scope cannot be rendered")
       (put! :requests (assoc request :status :claimed))
       (is (= {:status :claimed :helper "helper-1"} (:row (read!)))))))
+
+(deftest physical-page-rechecks-current-authority-without-changing-render-basis
+  (with-open [node (xtn/start-node {})]
+    (let [gate (atom [])
+          reads (atom [])
+          intervene? (atom true)
+          inputs {:executor (fn [& _] (throw (AssertionError. "Unexpected command")))
+                  :principal-fn (constantly fixture/trusted-principal)
+                  :may-read? (fn [ctx]
+                               (let [row (first (live/q ctx ["SELECT allowed FROM reader_access WHERE _id = ?" "reader"]))]
+                                 (swap! gate conj [row (live/progression ctx) (:gesso.live/selected-read-clock ctx)])
+                                 (when (compare-and-set! intervene? true false)
+                                   (xt/execute-tx node [[:put-docs :reader_access {:xt/id "reader" :allowed false}]]))
+                                 (true? (:allowed row))))
+                  :may-claim? (constantly false)
+                  :csrf-for (fn [_] (throw (AssertionError. "Unexpected credential")))}
+          prepared (boot/prepare-backbone! inputs)
+          shell (#'boot/shell prepared (:may-read? inputs) (:may-claim? inputs)
+                             (:csrf-for inputs) (.getBytes "runtime" StandardCharsets/UTF_8))
+          request {:request-method :get :uri "/claim-observer" :xtdb/node node :xtdb/connectable node}
+          original frontier/q-with-basis!]
+      (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :status :open :request/location-id "l1"}]
+                          [:put-docs :reader_access {:xt/id "reader" :allowed true}]])
+      (with-redefs [frontier/q-with-basis! (fn [ctx query]
+                                           (let [result (original ctx query)]
+                                             (swap! reads conj [result (live/progression ctx) (:gesso.live/selected-read-clock ctx)])
+                                             result))]
+        (let [response (shell request)]
+          (is (= 403 (:status response)))
+          (is (= "Denied" (:body response)))
+          (is (= "no-store" (get-in response [:headers "cache-control"])))
+          (is (= 2 (count @gate)))
+          (is (= [{:allowed true} {:allowed false}] (mapv first @gate)))
+          (is (= 1 (count @reads)))
+          (is (= (subvec (first @gate) 1) (subvec (first @reads) 1)))
+          (is (= [{:status :open}] (get-in @reads [0 0 :rows]))))
+        (is (= 403 (:status (shell request))))
+        (is (= 1 (count @reads)))
+        (xt/execute-tx node [[:put-docs :reader_access {:xt/id "reader" :allowed true}]])
+        (is (= 200 (:status (shell request))))
+        (is (= 2 (count @reads)))))))

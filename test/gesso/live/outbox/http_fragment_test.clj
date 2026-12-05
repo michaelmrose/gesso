@@ -507,7 +507,9 @@
                                                         [[:put-docs :requests {:xt/id id :allowed false :status :revoked}]]))
                                      (true? (:allowed row))))
                   fixture/generic-query (fn [ctx id]
-                                          (let [row (read-row ctx id)]
+                                          (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT allowed, status FROM requests WHERE _id = ?" id])
+                                                row (first rows)]
+                                            (is (= basis (xtdb/strongest-required-basis (live/progression ctx))))
                                             (swap! queries conj [row (live/progression ctx)
                                                                  (:biff.xtdb/snapshot-token ctx)])
                                             {:fragment/id id :status (:status row)}))

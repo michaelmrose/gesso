@@ -35,9 +35,32 @@
         (.interrupt (Thread/currentThread))
         (throw e)))))
 
+(defn bind-selected-context
+  "Select one completed system-time frontier and valid-time clock before
+   authorization. Reinvoke on the original request at disclosure handoff."
+  [ctx]
+  (if (xtdb/node-from ctx)
+    (when-let [bound (xtdb/bind-request-frontier ctx nil {:require-completed? true})]
+      (xtdb/bind-selected-read-clock bound))
+    ctx))
+
+(defn- selected-projection! [ctx query]
+  (let [node (xtdb/node-from ctx)
+        required (xtdb/strongest-required-basis (xtdb/progression-from ctx))]
+    (when-not (and node required
+                   (= xtdb/default-database-name (xtdb/basis-database required))
+                   (identical? node (xtdb/read-connectable-from ctx))
+                   (= (xtdb/basis-snapshot-token required) (:biff.xtdb/snapshot-token ctx)))
+      (throw (ex-info "Projection does not retain the selected read frontier."
+                      {:error/type ::invalid-projection-read
+                       :reason :selected-frontier-mismatch})))
+    {:basis required :rows (xtdb/q-consistent-from ctx query)}))
+
 (defn q-with-basis!
   "Read a trusted projection query at one explicit completed transaction basis.
-   First await the submitted frontier on the selected local node, then obtain
+   When a selected read clock is present, consume the already admitted
+   authorization frontier and clock without recapturing either. Otherwise
+   first await the submitted frontier on the selected local node, then obtain
    a completed basis from that same node. Pin the actual query to that basis,
    retaining the await token. Returns {:basis ... :rows ...}; never invents
    a basis for an empty node. This is a single-query system-time observation,
@@ -45,21 +68,23 @@
   [ctx query]
   (let [node (xtdb/connectable-from ctx)]
     (try
-      (let [opts (query-options! node)
-            ready (xtdb/q-from node ["SELECT 1 AS ready"] opts)]
-        (when-not (= [{:ready 1}] ready)
-          (throw (ex-info "Cannot establish projection readiness."
-                          {:error/type ::invalid-projection-read
-                           :reason :invalid-readiness-observation})))
-        (let [completed (xtdb/latest-completed-basis node)]
-          (when-not completed
-            (throw (ex-info "No completed transaction basis for projection."
+      (if (and (map? ctx) (contains? ctx :gesso.live/selected-read-clock))
+        (selected-projection! ctx query)
+        (let [opts (query-options! node)
+              ready (xtdb/q-from node ["SELECT 1 AS ready"] opts)]
+          (when-not (= [{:ready 1}] ready)
+            (throw (ex-info "Cannot establish projection readiness."
                             {:error/type ::invalid-projection-read
-                             :reason :missing-completed-basis})))
-          {:basis completed
-           :rows (xtdb/q-from node query
-                              (assoc opts :snapshot-token
-                                     (xtdb/basis-snapshot-token completed)))}))
+                             :reason :invalid-readiness-observation})))
+          (let [completed (xtdb/latest-completed-basis node)]
+            (when-not completed
+              (throw (ex-info "No completed transaction basis for projection."
+                              {:error/type ::invalid-projection-read
+                               :reason :missing-completed-basis})))
+            {:basis completed
+             :rows (xtdb/q-from node query
+                                (assoc opts :snapshot-token
+                                       (xtdb/basis-snapshot-token completed)))})))
       (catch InterruptedException e
         (.interrupt (Thread/currentThread))
         (throw e)))))

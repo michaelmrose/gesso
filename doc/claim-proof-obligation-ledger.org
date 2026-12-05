@@ -27255,3 +27255,40 @@ without allowing substitution of the original check.
   writer premises and 39 general CLM-R2 conditions remain open. Continue
   the selected acquisition correspondence at the fresh authorization
   handoff and progression-bound read boundary.
+
+* v3453 — consume the admitted reader frontier and reauthorize disclosure
+
+- Selected projection reads formerly captured a second submitted-log frontier,
+  after the selected route had already authorized against a completed basis.
+  Consume the admitted default-database basis, provider and valid-time clock
+  through the existing consistency-aware query instead. Refuse mismatched
+  provider or snapshot and missing progression. Preserve the independent
+  submitted-frontier path for recovery and other unbound observations.
+- Share selected context preparation between the existing fragment/SSE route
+  and the original Claim page. The page now binds before its first policy
+  call, renders from that context, and rebinds from the original request for
+  its final disclosure decision. Neither reauthorization nor serialization
+  resamples the presentation role or credential. Update the reviewed route
+  source digest; command authority functions have not changed.
+- Actual XTDB controls commit between admission and projection and observe
+  the original row without recapturing a basis, reject altered selected
+  inputs, and observe the later row on a fresh binding. The physical
+  database-backed page gate revokes access between policy and rendering;
+  the initial projection retains its basis/clock, the response is denied,
+  and a later restored grant succeeds. The existing HTTP fragment/SSE
+  revocation regression now exercises the selected projection helper itself.
+- Java 25 dev-test: frontier and page namespaces nine tests, 273 assertions;
+  isolated physical HTTP revocation one test, 18 assertions. Both exit 0,
+  zero failures or errors. An initial observer arity error was corrected;
+  an accidental zero-test selection is not counted. The adjacent installed
+  Claim test printed one test, 222 passing assertions and zero failures or
+  errors, but the enclosing tool timed out and no exit status was captured;
+  repeated combined/isolated invocations did not yield a verified exit.
+- This is selected reader correspondence, not atomic authority through
+  browser adoption, universal query equivalence or arbitrary trusted policy
+  correctness. No fresh browser, native, formal, full Ygg or independent
+  attribution qualification. No release authority or original-duty discharge.
+  The 22 O packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open. Continue the reader
+  and command handoff correspondence and resolve the adjacent execution
+  uncertainty before crediting its qualification.

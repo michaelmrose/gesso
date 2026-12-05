@@ -494,27 +494,29 @@
           (and (= :get (:request-method ctx)) (contains? assets uri))
           {:status 200 :headers {"content-type" "text/javascript; charset=utf-8" "cache-control" "no-store"} :body (get assets uri)}
           (and (= :get (:request-method ctx)) (= page uri))
-          (if (true? (may-read? ctx))
-            (let [observed (assoc (read-view! ctx may-claim? csrf-for true) :id target-id)
-                  node (render-fragment source capabilities observed)
-                  acquisition-policy (get acquisition-policies
-                                          (if (:claim-capable? observed) :claim-capable :read-only))
-                  panel (live/model-fragment-panel compiled fragment scope
-                          {:fragment-url (str fragment-route "?scope=" scope)
-                           :stream-url (str stream-route "?scope=" scope)
-                           :event "live-update"
-                           :client-continuity view/reader-continuity
-                           :acquisition-policy acquisition-policy})]
-              (let [recovery-csrf (:csrf observed)
+          (let [request (live/bind-request-progression ctx)
+                denied {:status 403 :headers {"cache-control" "no-store"} :body "Denied"}
+                selected (frontier/bind-selected-context request)]
+            (if (and selected (true? (may-read? selected)))
+              (let [observed (assoc (read-view! selected may-claim? csrf-for true) :id target-id)
+                    node (render-fragment source capabilities observed)
+                    acquisition-policy (get acquisition-policies
+                                            (if (:claim-capable? observed) :claim-capable :read-only))
+                    panel (live/model-fragment-panel compiled fragment scope
+                            {:fragment-url (str fragment-route "?scope=" scope)
+                             :stream-url (str stream-route "?scope=" scope)
+                             :event "live-update"
+                             :client-continuity view/reader-continuity
+                             :acquisition-policy acquisition-policy})
+                    recovery-csrf (:csrf observed)
                     body (page-node panel node recovery-csrf)
-                    response (http/html-response (require-page-surface! (get-in prepared [:original :requirements]) body observed acquisition-policy))]
-                ;; Rendering does not extend the original read permission.
-                ;; Recheck the deployment's current reader gate at handoff,
-                ;; without resampling the presentation role or credential.
-                (if (true? (may-read? ctx))
+                    response (http/html-response (require-page-surface! (get-in prepared [:original :requirements]) body observed acquisition-policy))
+                    ;; Rebind from the original request, not the initial snapshot.
+                    current (frontier/bind-selected-context request)]
+                (if (and current (true? (may-read? current)))
                   (assoc-in response [:headers "cache-control"] "no-store")
-                  {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})))
-            {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})
+                  denied))
+              denied))
           :else {:status 404 :headers {"content-type" "text/plain"} :body "Not found"})))))
 
 (defn- require-static-assets!

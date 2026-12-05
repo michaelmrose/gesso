@@ -3,7 +3,7 @@
    general Ring router or URL coercion system."
   (:require [clojure.string :as str]
             [gesso.live.application-preflight.affordance :as affordance]
-            [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.progression.http :as progression-http]))
 
 (defn- segments [path]
@@ -97,10 +97,7 @@
                      (-> request
                          (dissoc :params :query-params :form-params :route-params :path-params)
                          (assoc :path-params captures)))]
-        (if (xtdb/node-from context)
-          (when-let [bound (xtdb/bind-request-frontier context nil {:require-completed? true})]
-            (xtdb/bind-selected-read-clock bound))
-          context))
+        (frontier/bind-selected-context context))
       (catch clojure.lang.ExceptionInfo e
         (if (= :gesso.live.progression.http/error (:error/type (ex-data e)))
           nil
