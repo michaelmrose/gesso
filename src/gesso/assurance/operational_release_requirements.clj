@@ -165,6 +165,10 @@
                                          :premise-acceptance :not-performed
                                          :qualification :open}]))]
     {:requirements floor :binding (:binding candidate) :origin origin
+     ;; Preserve the exact unverified inputs for the independent qualifier.
+     ;; Equal dispositions do not imply equal evidence subjects. The issuer's
+     ;; assessment equality checks must also detect a substituted reference.
+     :submitted-evidence submitted
      ;; The candidate owner re-collects managed attempts before returning.
      ;; Preserve that distinction without authenticating the stored records
      ;; or treating an unobserved workspace as independently qualified.

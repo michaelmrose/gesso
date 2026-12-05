@@ -28122,3 +28122,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   ten Q packets, eight source duties, five writer premises and 39 general
   CLM-R2 conditions remain open. Actual managed qualification still needs
   an eligible host and current native evidence.
+
+* v3477 — retain exact Operational qualification submissions
+
+- Independent release qualification: the precheck retained dispositions but
+  discarded actual submitted evidence references and observation records.
+  Different reference strings with the same dispositions produced equal
+  assessments. A test-only issuer therefore reached the acquisition callback
+  after a reference substitution, rather than refusing a changed candidate.
+- Preserve the exact validated submission in the existing assessment, so
+  independent qualification receives its actual inputs and the existing
+  currentness checks reject a changed reference before acquisition. No
+  reference is resolved, authenticated or promoted to qualified evidence.
+- Java 25.0.2 dev-test: baseline new regression 1 test/13 assertions, seven
+  failures, zero errors, exit 1. Corrected three selected release-admission
+  vars 3 tests/33 assertions, zero failures/errors, exit 0. Includes actual
+  public production refusal and workspace-custody controls.
+- Test-only qualification and intercepted installation callback, not actual
+  production authority or a physical installation. Native, Chromium, formal
+  and full Ygg qualification not performed. The 22 O packets, ten Q packets,
+  eight source duties, five writer premises and 39 general CLM-R2 conditions
+  remain open.

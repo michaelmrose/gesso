@@ -86,6 +86,48 @@
     (is (zero? @calls))
     (is (= :none (:release-authority assessment)))))
 
+(deftest retain-exact-submitted-evidence-for-independent-qualification
+  ;; Distinct references can have exactly the same selected disposition.
+  (let [candidate {:binding {:run-fingerprint "fixture-run"}
+                   :candidate {:status :selected-checks-passed-only}
+                   :blockers {:profile :operational-release-qualification-required}}
+        origin "fixture-origin"
+        marker {:job-id :operational-job/claim-orders :binding (:binding candidate)}
+        candidate (assoc-in candidate [:execution-summary :combined-selected]
+                            {:required-supplement-jobs #{(:job-id marker)}})
+        markers {"operational-job-claim-orders" [marker]}
+        packet [:packet 60]
+        selected [:packet 11]
+        offered (assoc (submitted) selected {:origin origin :observation marker})
+        refs (atom offered)
+        current! #(requirements/assess-submission! candidate origin markers @refs)
+        original (current!)
+        qualified (atom [])
+        qualify! (fn [assessment]
+                   (swap! qualified conj (:submitted-evidence assessment))
+                   (fixture-qualification assessment))
+        acquired (atom 0)
+        handle (#'admission/issue! scope current! qualify! {})]
+    (is (= offered (:submitted-evidence original)))
+    (is (= :current-selected-observation
+           (get-in original [:observation-dispositions selected])))
+    (is (= :reference-only (get-in original [:observation-dispositions packet])))
+    (is (= [offered] @qualified))
+    (is (= :none (:release-authority original)))
+    (is (= original (current!)))
+    (swap! refs assoc packet "substituted-reference")
+    (let [changed (current!)]
+      (is (= @refs (:submitted-evidence changed)))
+      (is (= (:observation-dispositions original) (:observation-dispositions changed)))
+      (is (not= original changed)))
+    (with-redefs [boot/install-private! (fn [& _]
+                                        (swap! acquired inc)
+                                        (throw (ex-info "Unexpected acquisition" {:reason :unexpected-acquisition})))]
+      (is (= :candidate-changed (:reason (refusal #(#'admission/consume! scope handle)))))
+      (is (zero? @acquired))
+      (is (= [offered] @qualified))
+      (is (= :unissued-admission (:reason (refusal #(#'admission/consume! scope handle))))))))
+
 (defn- check-fixture-admission! [options]
   (let [candidate (boot/prepare-candidate! options)
         floor (requirements/describe!)
