@@ -50,6 +50,7 @@
             [gesso.live.outbox.claim-race-fixture :refer [mapping]]
             [gesso.live.outbox.claim-semantic-fixture :as claim]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.host-probe :as host-probe]
             [gesso.live.outbox.history-coverage :as history-coverage]
             [gesso.live.outbox.initialization :as initialization]
             [gesso.live.core :as live]
@@ -824,10 +825,8 @@
                                   prepared))
                               host/start!
                               (fn [assembly handler config & startup-checks]
-                                (let [check! (:pre-traffic-check! config)]
-                                  (apply start assembly handler
-                                         (assoc config :source-id actual :pre-traffic-check!
-                                                (fn [system]
+                                (host-probe/start-observed! start assembly handler (assoc config :source-id actual) startup-checks
+                                                (fn [system check!]
                                                   (reset! observed system)
                                                   (swap! checks inc)
                                                   (is (host/installed-binding-matches? system assembly handler))
@@ -894,7 +893,7 @@
                                                             (is (= :initialization-root-mismatch
                                                                    (try (check! system) nil
                                                                         (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))))))
-                                                  (check! system))) startup-checks)))]
+                                                  (check! system))))]
                   (try (boot/start! options)
                        (catch clojure.lang.ExceptionInfo error
                          (if wrong-source? error (throw error)))))]
@@ -1623,10 +1622,8 @@
                        :gesso_live_outbox :gesso_initializations :gesso_publication_manifests} (map second) (:initializer options))
         result (with-redefs [host/start!
                              (fn [assembly delegate config & startup-checks]
-                               (let [check! (:pre-traffic-check! config)]
-                                 (apply start assembly delegate
-                                        (assoc config :pre-traffic-check!
-                                               (fn [system]
+                               (host-probe/start-observed! start assembly delegate config startup-checks
+                                               (fn [system check!]
                                                  (is (true? (check! system)))
                                                  (let [node (:xtdb/connectable system)
                                                        token (live-xtdb/current-submission-policy-token node)
@@ -1648,7 +1645,7 @@
                                                                                    (-> (HttpRequest/newBuilder (URI/create (str (:base-url listener) "/claim-observer")))
                                                                                        (.timeout (Duration/ofSeconds 5)) .build)
                                                                                    (HttpResponse$BodyHandlers/ofString))))))
-                                                   (throw failure)))) startup-checks)))]
+                                                   (throw failure)))))]
                  (try (boot/start! options)
                       (catch clojure.lang.ExceptionInfo error error)))]
     (when (map? result) (boot/stop! result))

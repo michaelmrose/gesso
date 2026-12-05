@@ -26883,3 +26883,27 @@ source duties, five writer premises and 39 general CLM-R2 conditions
 remain open. Next: bind the selected pre-traffic verifier itself at
 its enforcing boundary, retaining legitimate diagnostic observation
 without allowing substitution of the original check.
+
+* v3442 — Bind the selected Claim startup verifier
+
+- Removed the special exclusion for the pre-traffic verifier from selected
+  Claim startup configuration admission and installed-owner comparison.
+  Compare the original verifier identity, including on private installation,
+  before acquisition. Retain the generic trusted host entry contract.
+- Moved diagnostic observation to test-only instrumentation of the actual
+  invocation boundary. Nested observers preserve the original invocation
+  chain and only observe the selected verifier. The standalone generic-host
+  custody probes remain distinct from the final selected Claim installation.
+- The adversarial regression on v3441 recorded 17 assertion failures.
+  Corrected focused run: 12 tests, 577 assertions, zero failures/errors.
+  Corrected adjacent run: 6 tests, 1374 assertions, zero failures/errors.
+  Both exited zero under OpenJDK 25.0.2 using the supplied dependency lanes.
+  The initial corrected run exposed a nested test-observer composition defect;
+  its results are not credited. The subsequent runs used the fixed fixture.
+- Identity correspondence here does not prove callback bodies, opaque
+  dependencies, or exclusion of arbitrary trusted code replacement. No new
+  native, browser, or full-suite qualification, source-duty discharge, or
+  release authority is claimed. The existing outstanding registers remain.
+- Continue the original configuration source-duty sequence: inspect the
+  remaining selected startup inputs and enforcing boundaries rather than
+  infer completeness from the explicit function-valued callback inventory.

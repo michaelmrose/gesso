@@ -687,6 +687,9 @@
 
 (def ^:private private-activation-owners (java.util.WeakHashMap.))
 
+(defn- invoke-pre-traffic-check! [check! system]
+  (check! system))
+
 (defn- start-owned!
   "Acquire a concrete canonical Gesso/Biff host with the exact module order.
 
@@ -936,7 +939,7 @@
           (when-let [trust (:storage-trust config)]
             (register-storage-trust! system trust-token stop-lock trust-active trust))
           (when-let [check! (:pre-traffic-check! config)]
-            (when-not (true? (check! system))
+            (when-not (true? (invoke-pre-traffic-check! check! system))
               (reject! :pre-traffic-check-not-accepted {})))
           ;; Only this owner can open the shared admission fence. The
           ;; pre-traffic callback's literal true is not a transferable token.

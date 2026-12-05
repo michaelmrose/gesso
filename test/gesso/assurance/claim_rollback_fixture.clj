@@ -14,6 +14,7 @@
             [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.host-probe :as host-probe]
             [gesso.live.outbox.history-coverage :as audit]
             [gesso.live.outbox.http-operation :as transport]
             [gesso.live.outbox.lifecycle :as lifecycle]
@@ -180,10 +181,8 @@
     (try
       (let [err (with-redefs [host/start!
                               (fn [assembly delegate config & startup-checks]
-                                (let [qualify! (:pre-traffic-check! config)]
-                                  (apply start assembly delegate
-                                         (assoc config :pre-traffic-check!
-                                                (fn [system]
+                                (host-probe/start-observed! start assembly delegate config startup-checks
+                                                (fn [system qualify!]
                                                   (let [node (:xtdb/connectable system)
                                                         worker (get system managed/handle-key)]
                                                     (reset! captured {:system system
@@ -202,7 +201,7 @@
                                                         (is (= (:http-port options) (get-in system [host/listener-key :port])))
                                                         (is (= 503 (.statusCode response)))))
                                                     ;; Refuse after actual installation inspection.
-                                                    false))) startup-checks)))]
+                                                    false))))]
                   (fixture/error-data #(reset! started (boot/start! (assoc-in options [:worker-options :worker-id] "failed-installed-candidate")))))
             {:keys [system adapter]} @captured]
         (is (= :pre-traffic-check-not-accepted (:reason err)))
@@ -326,10 +325,8 @@
                     (Thread/sleep 20) (recur)))))
           restored (with-redefs [host/start!
                                  (fn [assembly delegate config & startup-checks]
-                                   (let [qualify! (:pre-traffic-check! config)]
-                                     (apply start assembly delegate
-                                            (assoc config :pre-traffic-check!
-                                                   (fn [system]
+                                   (host-probe/start-observed! start assembly delegate config startup-checks
+                                                   (fn [system qualify!]
                                                      (let [new-node (:xtdb/connectable system)
                                                            token (xtdb/current-submission-policy-token new-node)]
                                                        (is (true? (qualify! system)))
@@ -348,7 +345,7 @@
                                                          (is (= original-cut history))
                                                          (reset! retained history))
                                                        (swap! checks inc)
-                                                       true))) startup-checks)))]
+                                                       true))))]
                      (boot/start! (cond-> (assoc-in options [:worker-options :worker-id] "rollback-restored")
                                     late (assoc-in [:worker-options :lease-millis] 60000))))
           new-node (get-in restored [:system :xtdb/connectable])

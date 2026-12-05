@@ -83,13 +83,13 @@
 (defn compare-claim-startup-config!
   "Compare the actual raw host input before acquisition to the original
    selected Claim deployment. No publication-generated rules exist yet.
-   The trusted pre-traffic checker is outside this comparison; private
-   activation is not. Never call the observed functions."
+   Include the exact selected pre-traffic and private activation callbacks.
+   Never call the observed functions."
   [expected-config actual-config]
   (when-not (map? expected-config)
     (throw (ex-info "Expected original deployment configuration."
                     {:error/type ::invalid-callback-config})))
-  (let [excluded #{[:pre-traffic-check!]}
+  (let [excluded #{}
         profile-matched? (and (map? actual-config)
                               (= (:assembled-publication expected-config)
                                  (:assembled-publication actual-config)))
@@ -130,11 +130,10 @@
 
 (defn compare-claim-config-callbacks!
   "Compare Claim's deployment configuration during its pre-traffic check.
-   The invoking checker itself is outside this observation, not qualified.
-   The independent private activation callback remains in scope. This does
-   not establish that startup callbacks were never invoked before checking."
+   Include the original invoking checker and private activation callback.
+   This is identity correspondence, not a proof of callback behavior."
   [system assembly delegate expected-config]
-  (let [excluded #{[:pre-traffic-check!]}]
+  (let [excluded #{}]
     (assoc (compare-config-callbacks* system assembly delegate expected-config excluded)
            :scope :selected-claim-deployment-callbacks
            :excluded-paths excluded)))

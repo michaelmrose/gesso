@@ -614,7 +614,7 @@
                                    :mapped-writer-policy mapped-policy :assembled-publication publication})
                             activation-check! (assoc :private-activation-check! activation-check!))
         observed (atom nil)
-        inspect-installation! (fn [system]
+        inspect-installation! (fn [system verifier]
                               (let [node (:xtdb/connectable system) token (:gesso.live.outbox.host/mapped-policy-token system)]
                                 (require! (host/installed-binding-matches? system assembly delegate) :handler-installation-mismatch)
                                 (require! (and (some? token)
@@ -631,7 +631,8 @@
                                                                                 initializer checked publication-descriptor)
                                       inventory (installation/require-claim! system assembly delegate admission)
                                       effects (installation/require-effect-bindings! system assembly delegate effect-bindings)
-                                      callbacks (installation/require-claim-config-callbacks! system assembly delegate deployment-config)]
+                                      callbacks (installation/require-claim-config-callbacks! system assembly delegate
+                                                                                          (assoc deployment-config :pre-traffic-check! verifier))]
                                 ;; Check only the original static GET routes on the exact
                                 ;; delegate, without providers. Public HTTP is still closed.
                                 (let [assets (require-static-assets! delegate
@@ -650,8 +651,8 @@
                                                           {:binding binding
                                                            :authentication :trusted-deployment-resolver
                                                            :qualification :not-established}))}))))
-        check-installation! (fn [system]
-                              (reset! observed (inspect-installation! system))
+        check-installation! (fn check-installation! [system]
+                              (reset! observed (inspect-installation! system check-installation!))
                               (when inspect!
                                 (let [active? (atom true)
                                       lock (Object.)
@@ -669,7 +670,7 @@
                                                              {:id id :candidate-report report :browser-receipt receipt
                                                               :worker-ref (str (lifecycle/lifecycle-reference (get system managed/handle-key)))
                                                               :source-fingerprint (get-in prepared [:original :source-fingerprint])
-                                                              :installation (inspect-installation! system)
+                                                              :installation (inspect-installation! system check-installation!)
                                                               :fence {:ring-status ring-status :worker-status (:status worker)
                                                                       :cycles (:cycles worker)}})))]
                                   (try (inspect! observe-current!)
@@ -677,7 +678,7 @@
                               true)
         config (assoc deployment-config :pre-traffic-check! check-installation!)
         check-startup! (fn [actual-config]
-                         (installation/require-claim-startup-config! deployment-config actual-config)
+                         (installation/require-claim-startup-config! config actual-config)
                          true)
         system (if private?
                  (host/install-private! assembly delegate config check-startup!)
@@ -688,7 +689,7 @@
                     :activation (if private? :not-performed :checked-before-request-admission)
                     :writer :matched-current-owned-generation :initializer :matched-durable-marker
                     :authority :none :certificate :not-issued})}
-      inspect! (assoc :inspect-current-installation! #(inspect-installation! system)))))
+      inspect! (assoc :inspect-current-installation! #(inspect-installation! system check-installation!)))))
 
 (defn start!
   "Start the selected Biff-owned Claim host using trusted deployment inputs."

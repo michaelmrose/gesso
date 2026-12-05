@@ -82,7 +82,7 @@
 
 (defn require-claim-config-callbacks!
   "Require original explicit deployment callbacks on the current Claim owner.
-   The running pre-traffic checker is outside this scoped observation."
+   The original selected pre-traffic checker is included in this observation."
   [system assembly delegate expected-config]
   (let [report (ingress/compare-claim-config-callbacks! system assembly delegate expected-config)]
     (when-not (= :matched (:status report))

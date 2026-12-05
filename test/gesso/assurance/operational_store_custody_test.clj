@@ -56,7 +56,8 @@
                   (fn [assembly handler config & startup-checks]
                     (if (not= "assembled-recovery" (:source-id config))
                       (apply start! assembly handler config startup-checks)
-                      (let [start! (fn [a h c] (apply start! a h c startup-checks))
+                      (let [;; Standalone custody probes deliberately use generic host startup.
+                            ;; The final selected owner retains the original Claim check.
                             root (.getParent (Path/of (get-in config [:xtdb-config :log 1 :path]) (make-array String 0)))
                             a (attrs root) uid (let [v (get a "uid")] (if (zero? v) 65533 v))
                             gid (let [v (get a "gid")] (if (zero? v) 65533 v))
@@ -125,7 +126,7 @@
                                                               true)))]
                             (is (= [:local-custody-network-namespace-mismatch] (vec (reasons error)))))
                           (finally (reset! network-accepted? true)))
-                        (let [owner (start! assembly handler config)
+                        (let [owner (apply start! assembly handler config startup-checks)
                               r (host/read-local-store-binding! owner)]
                           (reset! current owner)
                           (is (= (:initialization binding) (:initialization r)))

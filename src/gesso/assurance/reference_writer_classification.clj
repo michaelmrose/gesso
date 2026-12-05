@@ -33,7 +33,8 @@
    ;; This is same-registry exclusion, not external writer exclusion.
    ;; v3441 checks selected raw config before acquisition, separately from
    ;; the installed comparison; no new writer policy branch.
-   "gesso/live/outbox/host.clj" "31bad7bc708455a912edbe2b747f3faf486d9516d921c85fdd27605a041166f9"
+   ;; v3442 binds the original selected verifier; no new writer branch.
+   "gesso/live/outbox/host.clj" "61453b9e3a6469fae494edb60a365ee36c00b1c5d80033a4c6136266c01d938d"
    "gesso/live/outbox/local_store_owner.clj" "fb2b60af3fb1fabe79e763a86bb0963f5470fffd939b5c7311d3b1311cb95515"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
    "gesso/live/outbox/lifecycle.clj" "7986506b9b8a9dd8749c4437c796982028c9b7ff34569a61def4e7cd67fe1542"

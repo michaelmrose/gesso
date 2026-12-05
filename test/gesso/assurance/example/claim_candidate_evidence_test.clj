@@ -7,6 +7,7 @@
             [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.example.claim-managed-collection-test :as managed-fixture]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.host-probe :as host-probe]
             [gesso.live.outbox.biff :as managed-worker]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.assurance.example.claim-completion-observation :as completion]
@@ -172,10 +173,8 @@
                                                (cond-> (apply original-assess args)
                                                  @entered? (assoc :status :blocked)))
                              host/install-private! (fn [assembly delegate config & startup-checks]
-                                           (let [check! (:pre-traffic-check! config)]
-                                             (apply original-start assembly delegate
-                                               (assoc config :pre-traffic-check!
-                                                 (fn [system]
+                                           (host-probe/start-observed! original-start assembly delegate config startup-checks
+                                                 (fn [system check!]
                                                    (reset! captured system)
                                                    (reset! entered? true)
                                                    (with-open [client (HttpClient/newHttpClient)]
@@ -183,7 +182,7 @@
                                                            request (-> (HttpRequest/newBuilder (URI/create (str base "/claim-assets/runtime.js")))
                                                                        (.timeout (Duration/ofSeconds 5)) .GET .build)]
                                                        (is (= 503 (.statusCode (.send client request (HttpResponse$BodyHandlers/ofString)))))))
-                                                   (check! system))) startup-checks)))]
+                                                   (check! system))))]
                   (fixture/error-data #(release-evidence/assess-activation! root r positive options)))
         worker (get @captured managed-worker/handle-key)]
     (is (= :release-probe-pre-traffic-refused (:reason refusal)))

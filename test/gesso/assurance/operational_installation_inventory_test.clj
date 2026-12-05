@@ -5,6 +5,7 @@
             [gesso.assurance.operational-writer-ingress :as ingress]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.host-probe :as host-probe]
             [xtdb.node :as xtn]))
 
 (deftest actual-claim-owner-inventory-and-omission
@@ -12,8 +13,7 @@
     (with-redefs [host/start!
                   (fn [assembly delegate config & startup-checks]
                     (let [admission (get-in config [:mapped-writer-policy :admission])
-                          observe (fn [system] (inventory/observe-claim! system assembly delegate admission))
-                          check! (:pre-traffic-check! config)]
+                          observe (fn [system] (inventory/observe-claim! system assembly delegate admission))]
                       (when (nil? @omitted)
                         ;; An actual host with no fragment wrapper, not a modified report.
                         ;; Use the ordinary host path on a separate volatile store:
@@ -31,9 +31,8 @@
                           (when (map? result) (host/stop! result))
                           (is (= ::inventory/incomplete-installation (:error/type (ex-data result))))
                           (reset! omitted (:report (ex-data result)))))
-                      (apply start assembly delegate
-                             (assoc config :pre-traffic-check!
-                                    (fn [system]
+                      (host-probe/start-observed! start assembly delegate config startup-checks
+                                    (fn [system check!]
                                       (let [report (observe system)]
                                         (reset! sampled {:system system :assembly assembly :delegate delegate :admission admission})
                                         (is (= :selected-installation-matched (:status report)))
@@ -58,16 +57,16 @@
                                           (is (= :none (:authority writers))))
                                         (let [strict (ingress/compare-config-callbacks! system assembly delegate config)
                                               scoped (inventory/require-claim-config-callbacks! system assembly delegate config)]
-                                          (is (= :incomplete-or-mismatched (:status strict)))
-                                          (is (= #{[:pre-traffic-check!]} (:mismatched strict)))
+                                          (is (= :matched (:status strict)))
+                                          (is (empty? (:mismatched strict)))
                                           (is (= :matched (:status scoped)))
-                                          (is (= #{[:pre-traffic-check!]} (:excluded-paths scoped)))
-                                          (is (not (contains? (:observed scoped) [:pre-traffic-check!])))
+                                          (is (empty? (:excluded-paths scoped)))
+                                          (is (contains? (:observed scoped) [:pre-traffic-check!]))
                                           (is (= :not-established (:callback-body-exclusion scoped))))
                                         (is (= :unobserved (:host (observe (with-meta system {:copy true})))))
                                         (is (= :unobserved (:writer-generation
                                                            (inventory/observe-claim! system assembly delegate (constantly nil))))))
-                                      (check! system))) startup-checks)))]
+                                      (check! system)))))]
       (fixture/check-source-owned-claim-startup-with-recorded-artifact!))
     (is (= :matched (:host @omitted)))
     (is (= :current-mapped (:writer-generation @omitted)))
@@ -125,7 +124,7 @@
     (is (= #{[:rules-context :foreign-callback]} (get-in error [:report :unexpected])))
     (is (= :not-acquired (get-in error [:report :owner])))
     (is (= :pre-acquisition (get-in error [:report :phase])))
-    (is (= #{[:pre-traffic-check!]} (get-in error [:report :excluded-paths])))
+    (is (empty? (get-in error [:report :excluded-paths])))
     (is (= :not-established (get-in error [:report :callback-body-exclusion])))
     (is (zero? @calls))))
 
@@ -171,10 +170,14 @@
         foreign (fn [& _] (swap! calls inc))
         expected {:assembled-publication {:subject-keys {:topic :id}}
                   :rules-context {:nested [original]}
-                  :private-activation-check! original}
+                  :private-activation-check! original
+                  :pre-traffic-check! original}
         compare! #(ingress/compare-claim-startup-config! expected %)]
     (is (= :matched (:status (compare! expected))))
-    (is (= :matched (:status (compare! (assoc expected :pre-traffic-check! foreign)))))
+    (is (= #{[:pre-traffic-check!]}
+           (:mismatched (compare! (assoc expected :pre-traffic-check! foreign)))))
+    (is (= #{[:pre-traffic-check!]}
+           (:missing (compare! (dissoc expected :pre-traffic-check!)))))
     (is (= #{[:rules-context :nested 0]}
            (:missing (compare! (assoc-in expected [:rules-context :nested] [])))))
     (is (= #{[:private-activation-check!]}
@@ -190,3 +193,39 @@
     (is (= :pre-acquisition-check-not-accepted
            (try (start nil nil {} check!) nil
                 (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))))
+
+(deftest selected-claim-binds-original-pre-traffic-verifier
+  (with-redefs-fn
+    {#'fixture/check-source-owned-boot!
+     (fn [options & _]
+       (doseq [[entry host-var] [[boot/start! #'host/start!]
+                                [boot/install-private! #'host/install-private!]]
+               mutation [:replace :remove]]
+         (let [start @host-var
+               start-node xtn/start-node
+               acquired (atom 0)
+               calls (atom 0)
+               error (with-redefs-fn
+                       {host-var (fn [assembly delegate config & startup-checks]
+                                   (apply start assembly delegate
+                                          (case mutation
+                                            :replace (assoc config :pre-traffic-check!
+                                                            (fn [_] (swap! calls inc) true))
+                                            :remove (dissoc config :pre-traffic-check!))
+                                          startup-checks))
+                        #'xtn/start-node (fn [& args]
+                                           (swap! acquired inc)
+                                           (apply start-node args))}
+                       (fn []
+                         (try
+                           (let [running (entry options)]
+                             (boot/stop! running)
+                             nil)
+                           (catch clojure.lang.ExceptionInfo e (ex-data e)))))]
+           (is (= ::inventory/config-callback-mismatch (:error/type error)))
+           (is (= :pre-acquisition (get-in error [:report :phase])))
+           (is (= #{[:pre-traffic-check!]}
+                  (get-in error [:report (if (= mutation :replace) :mismatched :missing)])))
+           (is (zero? @acquired))
+           (is (zero? @calls)))))}
+    fixture/check-source-owned-claim-startup-with-recorded-artifact!))
