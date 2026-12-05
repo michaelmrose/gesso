@@ -3,6 +3,8 @@
    tab-local transport memory only; never a settlement or authority."
   (:require [gesso.choreo.identity :as identity]
             [gesso.live.optimistic.protocol :as protocol]
+            [gesso.live.progression :as progression]
+            [gesso.live.progression.http :as http]
             [gesso.live.browser.optimistic-htmx :as bridge]))
 
 (defn read-command [storage slot]
@@ -46,3 +48,26 @@
              (= (:execution-id attempt) (:execution-id settlement)))
     (.removeItem storage slot)
     true))
+
+(defn read-minimum [storage slot]
+  (http/decode-request-progression (.getItem storage slot)))
+
+(defn retain-minimum!
+  "Persist untrusted read debt before forgetting command identity. A failed
+   read or write must propagate; absence is not inferred from storage errors."
+  [storage slot requirement]
+  (let [minimum (progression/compose (read-minimum storage slot)
+                                     (progression/require-requirement! requirement))]
+    (.setItem storage slot (http/encode-request-progression minimum))
+    minimum))
+
+(defn retain-adopted-basis!
+  "Compact only requirements covered by the admitted response minimum.
+   A concurrent newer requirement survives. Retain the installed basis as a
+   lower bound for the next runtime, not as proof of its initial DOM."
+  [storage slot minimum basis]
+  (let [covered (progression/required-bases minimum)
+        remaining (remove covered (progression/required-bases (read-minimum storage slot)))
+        retained (progression/requirement-from-bases (conj (set remaining) basis))]
+    (.setItem storage slot (http/encode-request-progression retained))
+    retained))

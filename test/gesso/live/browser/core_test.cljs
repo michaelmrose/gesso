@@ -23,6 +23,7 @@
    [gesso.live.browser.adapter :as adapter]
    [gesso.live.browser.continuity :as continuity]
    [gesso.live.browser.core :as core]
+   [gesso.live.browser.recovery-checkpoint :as checkpoint]
    [gesso.live.browser.shell :as shell]
    [gesso.live.progression :as progression]
    [gesso.live.progression.http :as progression.http]))
@@ -3062,7 +3063,10 @@
 
 (deftest selected-response-witness-gates-swap-and-debt-discharge-test
   (doseq [scenario [:missing :wrong-scope :wrong-minimum :changed-body :no-xhr :no-replacement :adopted]]
-    (let [{:keys [runtime root]} (runtime-fixture "panel" {:response-progression? true})
+    (let [retained (atom [])
+          {:keys [runtime root]} (runtime-fixture "panel" {:response-progression? true
+                                                            :read-retained-minimum (constantly nil)
+                                                            :record-adopted-minimum! #(swap! retained conj [%1 %2 %3])})
           minimum (progression/requirement :basis-a)
           witness {:version 1 :fragment-id "panel" :basis :basis-b :minimum minimum
                    :advances [(progression/advance :basis-a :basis-b)]}
@@ -3093,6 +3097,7 @@
         (is (false? (get-in (core/state runtime) [:fragments "panel" :inflight :adopted?])))
         (core/on-after-swap! runtime (:event (make-event "htmx:afterSwap" {:elt root :target original :xhr xhr})))
         (is (= (= :adopted scenario) (get-in (core/state runtime) [:fragments "panel" :inflight :adopted?])))
+        (is (= (if (= :adopted scenario) [["panel" minimum :basis-b]] []) @retained))
         (after-request! runtime root xhr true)
         (is (= (if (= :adopted scenario) #{} #{minimum})
                (get-in (core/state runtime) [:fragments "panel" :queued-requirements])))
@@ -3103,3 +3108,101 @@
             (core/on-config-request! runtime (:event (make-event "htmx:configRequest" {:elt root :extra-detail {:headers headers}})))
             (is (= (progression/requirement :basis-b)
                    (progression.http/decode-request-progression (aget headers progression.http/request-header-name))))))))))
+
+(deftest retained-minimum-restores-through-original-acquisition-policy
+  (doseq [policy ["automatic" "explicit-refresh"]]
+    (let [root (make-element {:fragment-id "panel"
+                              :attrs {"hx-trigger" core/refresh-event-name
+                                      "hx-swap" "outerHTML"
+                                      core/acquisition-policy-attribute policy}})
+          document (make-document [root])
+          htmx (make-htmx)
+          minimum (progression/requirement :old)
+          runtime (core/create {:document (:document document) :htmx (:htmx htmx)
+                                :response-progression? true
+                                :read-retained-minimum (fn [id] (when (= id "panel") minimum))
+                                :record-adopted-minimum! (fn [& _] (throw (js/Error. "not adopted")))})]
+      (core/start! runtime)
+      (is (nil? (adapter/authoritative-frontier (core/state runtime) "panel")))
+      (if (= policy "automatic")
+        (do (is (= 1 (count @(:calls htmx))))
+            (is (= #{minimum} (:requirements (core/pending-refresh runtime root)))))
+        (do (is (empty? @(:calls htmx)))
+            (is (= #{minimum} (get-in (core/state runtime) [:fragments "panel" :queued-requirements])))))
+      (core/stop! runtime))))
+
+(deftest retained-minimum-storage-refusal-fails-start-closed
+  (let [root (make-managed-root "panel")
+        document (make-document [root])
+        htmx (make-htmx)
+        runtime (core/create {:document (:document document) :htmx (:htmx htmx)
+                              :response-progression? true
+                              :read-retained-minimum (fn [_] (throw (js/Error. "storage refused")))
+                              :record-adopted-minimum! (fn [& _] nil)})]
+    (is (some? (thrown #(core/start! runtime))))
+    (is (false? @(:started? runtime)))
+    (is (empty? @(:calls htmx)))
+    (is (empty? @(:listeners runtime)))))
+
+(deftest fresh-core-restores-retained-minimum-after-abandoned-read
+  (let [values (atom {})
+        storage #js {:getItem #(get @values %) :setItem #(swap! values assoc %1 %2)}
+        slot "test-minimum"
+        a (progression/requirement :a)
+        b (progression/requirement :b)
+        new-runtime (fn []
+                      (let [root (make-managed-root "panel")
+                            document (make-document [root])
+                            htmx (make-htmx)
+                            runtime (core/create
+                                     {:document (:document document) :htmx (:htmx htmx)
+                                      :response-progression? true
+                                      :read-retained-minimum (fn [_] (checkpoint/read-minimum storage slot))
+                                      :record-adopted-minimum! (fn [_ minimum basis]
+                                                                 (checkpoint/retain-adopted-basis! storage slot minimum basis))})]
+                        (core/start! runtime)
+                        [runtime root htmx]))]
+    (checkpoint/retain-minimum! storage slot a)
+    (let [[first-runtime first-root] (new-runtime)]
+      (is (= #{a} (:requirements (core/pending-refresh first-runtime first-root))))
+      (core/stop! first-runtime))
+    (is (= a (checkpoint/read-minimum storage slot)))
+    (let [[successor root htmx] (new-runtime)
+          xhr (:xhr (make-xhr 200))
+          original (.-testPrimaryTarget root)
+          witness {:version 1 :fragment-id "panel" :basis :c :minimum a
+                   :advances [(progression/advance :a :c)]}]
+      (is (= #{a} (:requirements (core/pending-refresh successor root))))
+      (is (nil? (adapter/authoritative-frontier (core/state successor) "panel")))
+      (aset xhr "getResponseHeader" (fn [_] (progression.http/encode-response-witness witness)))
+      (aset xhr "responseText" "<div id=\"panel\"></div>")
+      (let [trigger #js {:type core/refresh-event-name :target root
+                         :detail (:detail (first @(:calls htmx)))}
+            headers #js {}
+            config (make-event "htmx:configRequest" {:elt root :extra-detail {:triggeringEvent trigger :headers headers}})
+            detail {:elt root :xhr xhr :extra-detail {:requestConfig #js {:triggeringEvent trigger}}}
+            before (make-event "htmx:beforeRequest" detail)]
+        (core/on-config-request! successor (:event config))
+        (is (not @(:prevented? config)))
+        (is (= a (progression.http/decode-request-progression (aget headers progression.http/request-header-name))))
+        (core/on-before-request! successor (:event before))
+        (is (not @(:prevented? before)))
+        (is (some? (core/active-request successor root)))
+        (core/on-before-send! successor (:event (make-event "htmx:beforeSend" detail))))
+      ;; A later correlated settlement can retain debt during this request.
+      (checkpoint/retain-minimum! storage slot b)
+      (is (false? @(:prevented? (before-swap! successor root xhr))))
+      (let [replacement (.-testPrimaryTarget (make-root "panel"))]
+        (aset original "parentElement" nil)
+        (aset replacement "parentElement" root)
+        (aset root "children" #js [replacement])
+        (aset root "testPrimaryTarget" replacement))
+      (core/on-after-swap! successor (:event (make-event "htmx:afterSwap" {:elt root :target original :xhr xhr})))
+      (is (= (progression/requirement-from-bases [:b :c]) (checkpoint/read-minimum storage slot)))
+      (after-request! successor root xhr true)
+      (core/stop! successor))
+    (let [[third-runtime root] (new-runtime)]
+      (is (= #{(progression/requirement-from-bases [:b :c])}
+             (:requirements (core/pending-refresh third-runtime root))))
+      (is (nil? (adapter/authoritative-frontier (core/state third-runtime) "panel")))
+      (core/stop! third-runtime))))

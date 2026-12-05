@@ -27559,3 +27559,42 @@ without allowing substitution of the original check.
   conditions remain open. Continue the selected acquisition acceptance path,
   including preservation of unresolved minimum-read debt across runtime loss
   and actual browser qualification where available.
+
+* v3461 — preserve selected Claim read debt across runtime loss
+
+- Retain the exact correlated settlement minimum in a separate tab-local
+  progression slot before notifying Live and retiring the original command
+  checkpoint. Recheck the original command and recovery-attempt identity
+  before retaining that minimum. A denied write leaves the command intact;
+  a corrupt stored requirement cannot be interpreted as absence. This is
+  untrusted transport memory, not durable authority or another state machine.
+- Selected Core restores retained minima through the existing acquisition
+  owner and policy after listener installation. Automatic roots request a
+  refresh; explicit roots receive advisory debt without synthetic user
+  intent. The correlated request minimum also includes the retained value.
+  Both storage callbacks require strict response progression.
+- Only an actually admitted, correlated after-swap transition records the
+  installed basis for subsequent runtimes. Compact precisely the bases in
+  the bound request minimum; requirements retained during that request
+  survive. The installed basis becomes a future read requirement, not an
+  assertion that a fresh document has already installed that basis.
+- Compiled Node controls exercise ordinary and explicit recovery, denied
+  storage writes, corrupt data, option-backed restoration, both acquisition
+  policies, missing adoption and exact grant/header correlation. Three
+  successive Core instances share simulated storage: abandon the first
+  read, adopt the second while retaining a new requirement, and restore both
+  uncovered debt and the installed basis in the third. The test fixture was
+  corrected to carry the actual managed trigger grant and original target.
+- OpenJDK 25.0.2, compiled CLJS Node: 125 tests/1677 assertions. Fresh
+  advanced Claim artifact build exits 0; installed Claim reader regression
+  with that artifact: 1 test/232 assertions. Final runs all exit 0 (126
+  tests, 1909 assertions, zero failures/errors). The earlier fixture-only
+  failures are not final candidate results.
+- This retains selected settlement and adoption minima within surviving
+  sessionStorage; it does not qualify arbitrary storage loss, new tabs,
+  every SSE requirement, initial document freshness or physical browser
+  behavior. No new Chromium, native, formal, full Ygg or release
+  qualification. The 22 O packets, ten Q packets, eight original source
+  duties, five writer premises and 39 general CLM-R2 conditions remain open.
+  Continue the selected initial acquisition and physical browser acceptance
+  boundary without treating a restored requirement as installed authority.

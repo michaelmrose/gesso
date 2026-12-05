@@ -151,6 +151,8 @@
     :request-id-fn
     :authoritative-from-event
     :response-progression?
+    :read-retained-minimum
+    :record-adopted-minimum!
     :handlers
     :continuity-options
     :continuity-capture!
@@ -901,6 +903,14 @@
                       (not (boolean? (:response-progression? options))))
              (throw (core-error :invalid-response-progression-option
                                 "Response progression selection must be boolean." {})))
+         _ (doseq [key [:read-retained-minimum :record-adopted-minimum!]]
+             (require-optional-callable! (str key) (get options key)))
+         _ (when (and (some #(contains? options %) [:read-retained-minimum :record-adopted-minimum!])
+                      (not (and (true? (:response-progression? options))
+                                (:read-retained-minimum options)
+                                (:record-adopted-minimum! options))))
+             (throw (core-error :invalid-retained-minimum-options
+                                "Retained progression requires both callbacks and strict response progression." {})))
          request-id-fn (or (:request-id-fn options)
                            default-request-id)
          authoritative-from-event
@@ -943,6 +953,8 @@
           :request-id-fn request-id-fn
           :authoritative-from-event authoritative-from-event
           :response-progression? (true? (:response-progression? options))
+          :read-retained-minimum (:read-retained-minimum options)
+          :record-adopted-minimum! (:record-adopted-minimum! options)
           :continuity continuity-runtime
           :acquisition-owners (atom {})
           :retired-acquisition-roots (js/WeakSet.)
@@ -1322,6 +1334,8 @@
                     (get-in (state runtime) [:authoritative (:fragment-id record) :basis]))]
     (progression/compose
      (compose-refresh-requirements (:requirements record))
+     (when-let [read! (:read-retained-minimum runtime)]
+       (read! (:fragment-id record)))
      (when installed (progression/requirement installed)))))
 
 (defn- request-headers-from-event
@@ -1829,10 +1843,18 @@
                             "outerHTML" (not (identical? replacement (:primary-target record)))
                             "innerHTML" (identical? replacement (:primary-target record))
                             false)))))
-      (shell/dispatch!
-       (:shell runtime)
-       (normalized-request-event :htmx/after-swap record)
-       (physical-context runtime event root record (atom :observed)))))
+      (let [id (:fragment-id record)
+            was-adopted? (get-in (state runtime) [:fragments id :inflight :adopted?])]
+        (shell/dispatch!
+         (:shell runtime)
+         (normalized-request-event :htmx/after-swap record)
+         (physical-context runtime event root record (atom :observed)))
+        (when-let [retain! (:record-adopted-minimum! runtime)]
+          (let [inflight (get-in (state runtime) [:fragments id :inflight])]
+            (when (and (not was-adopted?) (:adopted? inflight)
+                       (= (:request-id record) (:request-id inflight)))
+              (when-let [basis (get-in (state runtime) [:authoritative id :basis])]
+                (retain! id (:response-minimum record) basis))))))))
   true)
 
 (defn- finish-active-request!
@@ -2023,6 +2045,16 @@
                 (swap! (:window-listeners runtime)
                        conj
                        registration))))
+
+          ;; Recover read debt via the normal acquisition policy, not a new
+          ;; authorization path. Explicit-refresh roots receive advisory debt.
+          (when-let [read! (:read-retained-minimum runtime)]
+            (doseq [root (managed-fragment-roots runtime)
+                    :let [id (fragment-id-from-root root)]
+                    :when (unique-current-root? runtime root)
+                    :let [minimum (read! id)]
+                    :when minimum]
+              (notify-fragment! runtime id minimum)))
 
           (catch :default error
             ;; Partial physical acquisition must never survive a failed start.

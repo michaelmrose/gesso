@@ -997,7 +997,9 @@
         (is (= c (checkpoint/read-command storage slot)))
         (is (true? (run! result)))
         (is (= [[:runtime "request-list-l1" (progression/requirement basis) c]] @notifications))
-        (is (nil? (checkpoint/read-command storage slot))))
+        (is (nil? (checkpoint/read-command storage slot)))
+        (is (= (progression/requirement basis)
+               (checkpoint/read-minimum storage claim-browser/minimum-slot))))
       (checkpoint/record-handoff! storage slot c)
       (reset! notifications [])
       (let [refresh (get-in claim-browser/realization-options [:optimistic-options :refresh-authority])]
@@ -1009,3 +1011,43 @@
       (with-redefs [runtime/notify-fragment! (fn [& _] (throw (js/Error. "refresh refused")))]
         (is (some? (thrown #(claim-browser/complete-settlement! :runtime storage c (response c :confirmed :request/claimed)))))
         (is (= c (checkpoint/read-command storage slot)))))))
+
+(deftest retained-minimum-survives-command-retirement-and-compacts-only-covered-debt
+  (let [storage (checkpoint-storage)
+        slot claim-browser/minimum-slot
+        a (progression/requirement :a)
+        b (progression/requirement :b)]
+    (is (nil? (checkpoint/read-minimum storage slot)))
+    (is (= a (checkpoint/retain-minimum! storage slot a)))
+    (is (= (progression/compose a b) (checkpoint/retain-minimum! storage slot b)))
+    (is (= (progression/requirement-from-bases [:b :c])
+           (checkpoint/retain-adopted-basis! storage slot a :c)))
+    (is (= (progression/requirement :d)
+           (checkpoint/retain-adopted-basis! storage slot (checkpoint/read-minimum storage slot) :d)))
+    (is (= (progression/requirement :d) (checkpoint/read-minimum storage slot)))
+    (.setItem storage slot "broken")
+    (is (some? (thrown #(checkpoint/retain-minimum! storage slot a))))
+    (is (some? (thrown #(checkpoint/retain-adopted-basis! storage slot a :c))))
+    (is (= "broken" (.getItem storage slot)))))
+
+(deftest selected-settlement-storage-failure-does-not-retire-command
+  (let [storage (checkpoint-storage)
+        slot claim-browser/recovery-slot
+        c (protocol/command {:operation claim-settlement/operation :arguments claim-settlement/arguments
+                             :command-id command-id :execution-id execution-id})
+        basis {:gesso.live.consistency.xtdb/type :gesso.live.consistency.xtdb/basis
+               :gesso.live.consistency.xtdb/version 1 :database "xtdb"
+               :tx-id "42" :snapshot-token "opaque-token"}
+        settlement (protocol/settlement {:command-id (:command-id c) :execution-id (:execution-id c)
+                                          :resolution :confirmed :outcome :request/claimed
+                                          :authoritative (protocol/authoritative
+                                                          {:presence :present :basis basis
+                                                           :projection {:status :claimed :helper "helper-2"}})})
+        writes (atom 0)]
+    (checkpoint/record-handoff! storage slot c)
+    (aset storage "setItem" (fn [& _] (throw (js/Error. "quota"))))
+    (with-redefs [runtime/notify-fragment! (fn [& _] (swap! writes inc))]
+      (is (some? (thrown #(claim-browser/complete-settlement! :runtime storage c settlement))))
+      (is (zero? @writes))
+      (is (= c (checkpoint/read-command storage slot)))
+      (is (nil? (checkpoint/read-minimum storage claim-browser/minimum-slot))))))

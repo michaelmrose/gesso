@@ -6,6 +6,8 @@
             [gesso.live.browser.runtime :as runtime]))
 
 (def recovery-slot "gesso.example.claim.unresolved.v1")
+(def minimum-slot "gesso.example.claim.minimum-read.v1")
+(def ^:private fragment-id "request-list-l1")
 
 (defn- notice! [visible?]
   (when (exists? js/document)
@@ -28,15 +30,17 @@
 (defn request-settlement-refresh!
   "Submit the minimum read before forgetting an unresolved checkpoint.
    A missing runtime or noncorrelating settlement cannot discharge it."
-  [active command settlement]
+  [active storage command settlement]
   (when-let [requirement (settlement-contract/refresh-requirement command settlement)]
     (when active
-      (runtime/notify-fragment! active "request-list-l1" requirement)
+      (let [minimum (checkpoint/retain-minimum! storage minimum-slot requirement)]
+        (runtime/notify-fragment! active fragment-id minimum))
       true)))
 
 (defn complete-settlement!
   [active storage command settlement]
-  (when (and (request-settlement-refresh! active command settlement)
+  (when (and (= command (checkpoint/read-command storage recovery-slot))
+             (request-settlement-refresh! active storage command settlement)
              (checkpoint/record-settlement! storage recovery-slot command settlement))
     (notice! false)
     true))
@@ -44,7 +48,10 @@
 (defn complete-recovery!
   [active storage original attempt settlement]
   (when (and (qualifying-recovery? settlement)
-             (request-settlement-refresh! active attempt settlement)
+             (= original (checkpoint/read-command storage recovery-slot))
+             (= (dissoc original :execution-id) (dissoc attempt :execution-id))
+             (not= (:execution-id original) (:execution-id attempt))
+             (request-settlement-refresh! active storage attempt settlement)
              (checkpoint/record-recovery-settlement! storage recovery-slot original attempt settlement))
     (notice! false)
     true))
@@ -90,7 +97,13 @@
   (do
     (restore-notice!)
     (when (exists? js/document) (attach-recovery!))
-    {:core-options {:response-progression? true}
+    {:core-options {:response-progression? true
+                    :read-retained-minimum (fn [id]
+                                             (when (= fragment-id id)
+                                               (checkpoint/read-minimum js/sessionStorage minimum-slot)))
+                    :record-adopted-minimum! (fn [id minimum basis]
+                                               (when (= fragment-id id)
+                                                 (checkpoint/retain-adopted-basis! js/sessionStorage minimum-slot minimum basis)))}
      :optimistic-htmx-options
      {:accept-settlement? settlement-contract/accepts?
       :record-handoff! (fn [command]
