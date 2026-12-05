@@ -683,6 +683,7 @@
         config (assoc deployment-config :pre-traffic-check! check-installation!)
         check-startup! (fn [actual-config]
                          (installation/require-claim-startup-config! config actual-config)
+                         (installation/require-claim-source-id! source-id (:source-id actual-config))
                          (installation/require-claim-provider-config!
                           xtdb-config (:xtdb-config actual-config) :pre-acquisition)
                          true)

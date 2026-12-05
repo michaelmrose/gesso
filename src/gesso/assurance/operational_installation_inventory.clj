@@ -1,6 +1,7 @@
 (ns gesso.assurance.operational-installation-inventory
   "Selected owner-local installation review, not physical dispatch proof."
   (:require [clojure.set :as set]
+            [clojure.string :as str]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.reservation-assembly :as reservation]
@@ -69,6 +70,18 @@
       (throw (ex-info "Selected installed effect bindings differ from their declarations."
                       {:error/type ::effect-binding-mismatch :report report})))
     report))
+
+(defn require-claim-source-id!
+  "Require the original source identifier before acquisition. The installed
+   source, durable manifest and initialization root are checked separately."
+  [expected actual]
+  (when-not (and (string? expected) (not (str/blank? expected)) (= expected actual))
+    (throw (ex-info "Selected Claim source identifier differs from its declaration."
+                    {:error/type ::source-config-mismatch
+                     :report {:scope :selected-claim-source-id :phase :pre-acquisition
+                              :owner :not-acquired :status :incomplete-or-mismatched
+                              :authority :none :certificate :not-issued}})))
+  true)
 
 (defn require-claim-provider-config!
   "Compare the selected raw XTDB configuration with the original deployment

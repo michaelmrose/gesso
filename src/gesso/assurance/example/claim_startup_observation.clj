@@ -43,6 +43,8 @@
                           (mapv (juxt :case :boundary) events))
                        (= fingerprint (:source-fingerprint bad) (:source-fingerprint good) (:source-fingerprint served))
                        (= artifact (:candidate-artifact bad) (:candidate-artifact good))
+                       (= :after-pre-acquisition-check (:fault-injection bad) (:fault-injection refused))
+                       (= :none (:fault-injection good))
                        (= (assoc closed-probe :expected-marker false) (:probe bad))
                        (= (assoc closed-probe :expected-marker true) (:probe good))
                        (= (:expected-source-id bad) (:expected-source-id good) (:actual-source-id good))

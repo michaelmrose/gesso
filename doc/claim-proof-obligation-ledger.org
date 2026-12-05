@@ -26940,3 +26940,45 @@ without allowing substitution of the original check.
 - Continue reviewing the remaining non-callback startup selectors at their
   enforcing boundaries, notably the original source identifier before
   manifest establishment and initialization can write under another source.
+
+* v3444 — bind the selected Claim publication source before acquisition
+
+- On v3443, substituting a valid but foreign source identifier at both the
+  ordinary and private selected host entries caused a late refusal, after
+  node acquisition and durable publication manifest, initialization marker
+  and request writes. Independently reopening each dedicated persistent
+  store reproduced all three unwanted row families. Baseline: one test,
+  12 assertions, 12 failures, zero errors, exit 1.
+- Require the original nonblank source identifier in the raw selected
+  configuration before host acquisition. Retain the independent installed
+  source, initialization and manifest checks. Missing, invalid and foreign
+  identities fail; no new constraint is imposed on the generic host.
+- Preserve the independent installed-owner refusal and cleanup experiment
+  by injecting the wrong source at the trusted test-only acquisition seam
+  AFTER the original pre-acquisition check. Mark the resulting paired
+  observations explicitly; current startup and release observation consumers
+  distinguish them from unmodified valid startup. Older unlabeled paired
+  evidence is not current evidence. Do not confuse this deliberately broken
+  trusted-code path with normal selected admission.
+- Corrected installation inventory, private installation and four-phase
+  release qualification: 13 tests, 480 assertions, zero failures or errors,
+  exit 0. Each raw source substitution acquired zero nodes; independently
+  opened stores had no manifests, initialization markers or requests. The
+  observation consumer rejects missing fault-injection labels. The first
+  exploratory corrected run was interrupted after fixture changes and is
+  not credited. The final run used the updated custody-probe distinction.
+- Adjacent local-store custody and exact admitted installation with retained
+  state: two tests, 191 assertions, zero failures or errors, exit 0. All
+  credited tests used the supplied dev-test lane and OpenJDK 25.0.2. The
+  recorded artifact is not a fresh browser qualification; the custody
+  experiment retains its controlled network-observation fixture.
+- Source identity comparison is not physical custody, effective provider
+  correspondence, callback-body exclusion, or protection against arbitrary
+  replacement of trusted enforcing code. No source-duty discharge, new
+  native/browser/full loaded Ygg qualification or release authority. The
+  22 O packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open.
+- Next review the remaining selected non-callback startup inputs together,
+  including worker policy, Live options and listener selection, at their
+  actual consuming boundaries. Prefer a coherent configuration contract
+  over an indefinite series of isolated field checks.

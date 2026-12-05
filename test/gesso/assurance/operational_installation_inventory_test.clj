@@ -4,6 +4,8 @@
             [gesso.assurance.operational-installation-inventory :as inventory]
             [gesso.assurance.operational-writer-ingress :as ingress]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
+            [gesso.live.application-preflight.fixture :as temp]
+            [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.host-probe :as host-probe]
             [xtdb.node :as xtn]))
@@ -278,3 +280,54 @@
                 :physical-provider-correspondence :not-established
                 :authority :none :certificate :not-issued}
                (:report error)))))))
+
+(deftest selected-claim-refuses-substituted-source-before-durable-writes
+  (with-redefs-fn
+    {#'fixture/check-source-owned-boot!
+     (fn [options & _]
+       (doseq [[entry host-var] [[boot/start! #'host/start!]
+                                [boot/install-private! #'host/install-private!]]]
+         (temp/with-temp-dir
+          (fn [dir]
+            (let [store {:log [:local {:path (temp/child-path dir "log")}]
+                         :storage [:local {:path (temp/child-path dir "storage")}]}
+                  start @host-var
+                  start-node xtn/start-node
+                  acquired (atom 0)
+                  foreign (str (:source-id options) "-substituted")
+                  error (with-redefs-fn
+                          {host-var (fn [assembly delegate config & startup-checks]
+                                      (apply start assembly delegate
+                                             (assoc config :source-id foreign) startup-checks))
+                           #'xtn/start-node (fn [& args]
+                                            (swap! acquired inc)
+                                            (apply start-node args))}
+                          (fn []
+                            (try
+                              (let [running (entry (assoc options :xtdb-config store))]
+                                (boot/stop! running)
+                                nil)
+                              (catch clojure.lang.ExceptionInfo e (ex-data e)))))]
+              (is (= ::inventory/source-config-mismatch
+                     (:error/type error)))
+              (is (= :pre-acquisition (get-in error [:report :phase])))
+              (is (zero? @acquired))
+              ;; Reopen the exact persistent store independently of the host.
+              ;; Neither source may have acquired a manifest or initialization.
+              (with-open [node (start-node store)]
+                (is (empty? (xtdb/q-from node "SELECT * FROM gesso_publication_manifests")))
+                (is (empty? (xtdb/q-from node "SELECT * FROM gesso_initializations")))
+                (is (empty? (xtdb/q-from node "SELECT * FROM requests")))))))))}
+    fixture/check-source-owned-claim-startup-with-recorded-artifact!))
+
+(deftest selected-source-id-comparison-rejects-missing-or-foreign-identities
+  (is (true? (inventory/require-claim-source-id! "declared" "declared")))
+  (doseq [[expected actual] [["declared" "foreign"] ["declared" nil]
+                             [nil nil] ["" ""] ["  " "  "] [1 1]]]
+    (let [error (try (inventory/require-claim-source-id! expected actual) nil
+                     (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+      (is (= ::inventory/source-config-mismatch (:error/type error)))
+      (is (= {:scope :selected-claim-source-id :phase :pre-acquisition
+              :owner :not-acquired :status :incomplete-or-mismatched
+              :authority :none :certificate :not-issued}
+             (:report error))))))

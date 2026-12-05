@@ -54,7 +54,8 @@
                     {:fixture :not-a-network-observation})
                   host/start!
                   (fn [assembly handler config & startup-checks]
-                    (if (not= "assembled-recovery" (:source-id config))
+                    (if (or recovery/*after-pre-acquisition-source-fault*
+                            (not= "assembled-recovery" (:source-id config)))
                       (apply start! assembly handler config startup-checks)
                       (let [;; Standalone custody probes deliberately use generic host startup.
                             ;; The final selected owner retains the original Claim check.

@@ -85,11 +85,13 @@
 (defn- installation-status [source artifact pre install refused]
   (let [r (:report install) root (:initialization-root r)]
     (cond
-      (and (= false (get-in pre [:probe :expected-marker]))
+      (and (= :after-pre-acquisition-check (:fault-injection pre) (:fault-injection refused))
+           (= false (get-in pre [:probe :expected-marker]))
            (= :initializer-not-observed (:reason refused)) (= 503 (:ring-status refused))
            (true? (:listener-drained? refused)) (true? (:live-closed? refused))
            (= :stopped (:worker-status refused))) :failed
-      (and (= (:source-fingerprint source) (:source-fingerprint pre) (:source-fingerprint r))
+      (and (= :none (:fault-injection pre))
+           (= (:source-fingerprint source) (:source-fingerprint pre) (:source-fingerprint r))
            (= artifact (:candidate-artifact pre) (:artifact r))
            (= (:expected-source-id pre) (:actual-source-id pre) (:source-id r) (:source-id root))
            (true? (get-in pre [:probe :expected-marker]))

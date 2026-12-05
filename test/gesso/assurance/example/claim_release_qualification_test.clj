@@ -2,6 +2,9 @@
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-release-qualification :as release]
+            [gesso.assurance.example.claim-startup-observation :as startup]
+            [gesso.assurance.example.claim-model :as model]
+            [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.release.decision :as decision]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.browser.build :as build]
@@ -24,6 +27,16 @@
        (is (= (vec (repeat 4 :checks-passed-only)) (phases report :valid)))
        (is (= [:checks-passed-only :blocked :not-examined :not-examined] (phases report :miswired)))
        (is (= [:blocked :not-examined :not-examined :not-examined] (phases report :broken-artifact)))
+       (let [original (requirements/describe! (model/model-source))
+             receipt (build/verify-generated-artifact!
+                      (entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)
+             events (vec (take 4 (:events obs)))
+             evaluate #(startup/report original receipt (:counts obs) %)]
+         (is (= :passed (:selected-http-startup (evaluate events))))
+         (is (= :after-pre-acquisition-check (:fault-injection (first events))))
+         (doseq [i [0 1 2]]
+           (is (= :failed (:selected-http-startup
+                           (evaluate (update events i dissoc :fault-injection)))))))
        (is (= :stale (get-in report [:cases :broken-artifact :decisions :candidate :rows :release-check/candidate :status])))
        (doseq [case [:valid :miswired :broken-artifact]]
          (is (= 5 (count (get-in report [:cases case :required-gates]))))

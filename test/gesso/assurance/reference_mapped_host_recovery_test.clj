@@ -809,6 +809,29 @@
   {:algorithm :sha-256 :size (alength bytes)
    :digest (.formatHex (HexFormat/of) (.digest (MessageDigest/getInstance "SHA-256") bytes))})
 
+(def ^:dynamic *after-pre-acquisition-source-fault* nil)
+
+(defn- start-with-source-fault!
+  [start assembly handler config startup-checks actual observe!]
+  (if (= (:source-id config) actual)
+    (host-probe/start-observed! start assembly handler config startup-checks observe!)
+    ;; Deliberate trusted-code fault AFTER the raw configuration check. Keep
+    ;; the independent installed-owner refusal and cleanup experiment, without
+    ;; mistaking it for the ordinary selected pre-acquisition boundary.
+    (let [acquire @#'host/start-owned!]
+      (binding [*after-pre-acquisition-source-fault* actual]
+        (with-redefs-fn
+        {#'host/start-owned!
+         (fn [a h selected activate?]
+           (acquire a h
+                    (if (and (identical? a assembly) (identical? h handler)
+                             (identical? (:pre-traffic-check! selected) (:pre-traffic-check! config))
+                             (= (:source-id config) (:source-id selected)))
+                      (assoc selected :source-id actual)
+                      selected)
+                    activate?))}
+          #(host-probe/start-observed! start assembly handler config startup-checks observe!))))))
+
 (defn- start-with-activation-probe! [options wrong-source?]
   (let [start host/start!
         observed (atom nil)
@@ -825,7 +848,7 @@
                                   prepared))
                               host/start!
                               (fn [assembly handler config & startup-checks]
-                                (host-probe/start-observed! start assembly handler (assoc config :source-id actual) startup-checks
+                                (start-with-source-fault! start assembly handler config startup-checks actual
                                                 (fn [system check!]
                                                   (reset! observed system)
                                                   (swap! checks inc)
@@ -901,6 +924,7 @@
     (is (some? @observed))
     (qualification-event! {:case (if wrong-source? :miswired :valid)
                            :boundary :pre-traffic-check :expected-source-id expected :actual-source-id actual
+                           :fault-injection (if wrong-source? :after-pre-acquisition-check :none)
                            :source-fingerprint (:source-fingerprint (requirements/describe! (example-model/model-source)))
                            :candidate-artifact (boot-byte-descriptor (Files/readAllBytes (.toPath (io/file (:artifact-path options)))))
                            :probe @probe})
@@ -919,6 +943,7 @@
             (is closed?)
             (is (= :stopped worker-status))
             (qualification-event! {:case :miswired :boundary :startup-refusal
+                                   :fault-injection :after-pre-acquisition-check
                                    :expected-source-id expected :actual-source-id actual
                                    :source-fingerprint (:source-fingerprint (requirements/describe! (example-model/model-source)))
                                    :candidate-artifact (boot-byte-descriptor (Files/readAllBytes (.toPath (io/file (:artifact-path options)))))
