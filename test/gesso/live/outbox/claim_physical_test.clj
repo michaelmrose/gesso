@@ -20,7 +20,7 @@
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.claim-race-fixture :refer [mapping version command]]
-            [gesso.live.outbox.claim-browser-fixture :as browser]
+            [gesso.live.outbox.claim-http-fixture :as http-fixture]
             [gesso.live.outbox.claim-semantic-fixture :as semantics]
             [gesso.assurance.observed-correspondence :as correspondence]
             [gesso.assurance.xtdb-envelope :as envelope]
@@ -391,13 +391,13 @@
                                 [:span {:data-field "status"} (name (:status row))]
                                 [:span {:data-field "helper"} (or (:helper row) "unassigned")]]]
                       (if claim-view
-                        (browser/with-claim-control node {} capabilities claim-view)
+                        (http-fixture/with-claim-control node {} capabilities claim-view)
                         node)))]
      (fixture/with-surfaced-application
      {:operations {:request/claim operation}
       :route-capabilities (fixture/route-capabilities {:request/claim operation})
       :principal-fn principal-fn
-      :rendered-surfaces {:board [:main (browser/claim-action (fixture/render-context {:request/claim operation})
+      :rendered-surfaces {:board [:main (http-fixture/claim-action (fixture/render-context {:request/claim operation})
                                                  fixture/rendered-basis "fixture-csrf")]}}
      (fn [{:keys [assembly report]}]
        (when-not assembly (throw (ex-info "Fixture assembly failed" {:report report})))
@@ -417,7 +417,7 @@
                (get-in assembly [:operation-acquisition-assembly :execution-assembly :route-assembly :operation-assembly :operation-capabilities]))
        (with-open [client (HttpClient/newHttpClient)]
         (let [delegate (if (= :valid recovery-mode)
-                         (browser/shell-handler
+                         (http-fixture/shell-handler
                           (get-in assembly [:operation-acquisition-assembly :acquisition-assembly :realizations :request-list :live-app])
                           @render-capabilities
                           read-authorized?
@@ -474,16 +474,16 @@
                                              (let [marker (xml/parse (ByteArrayInputStream. (.getBytes ^String (:body response) StandardCharsets/UTF_8)))]
                                                (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))))]
                             (when (and (= :valid recovery-mode) settlement)
-                              (let [sent (browser/decode-claim-post (:posted-body response))
+                              (let [sent (http-fixture/decode-claim-post (:posted-body response))
                                     action (command execution)]
                                 (is (= (identity/command-id id) (:command-id sent)))
-                                (is (browser/matching-exchange? action sent settlement))
-                                (is (not (browser/matching-exchange? action sent (assoc settlement :command-id (identity/command-id "unrelated")))))
-                                (is (not (browser/matching-exchange? action sent (assoc settlement :execution-id (identity/execution-id "unrelated")))))
-                                (is (not (browser/matching-exchange? (assoc action :arguments {:request-id "other"}) sent settlement)))))
+                                (is (http-fixture/matching-exchange? action sent settlement))
+                                (is (not (http-fixture/matching-exchange? action sent (assoc settlement :command-id (identity/command-id "unrelated")))))
+                                (is (not (http-fixture/matching-exchange? action sent (assoc settlement :execution-id (identity/execution-id "unrelated")))))
+                                (is (not (http-fixture/matching-exchange? (assoc action :arguments {:request-id "other"}) sent settlement)))))
                             (cond-> {:status (:status response) :settlement settlement}
                               (and (= :valid recovery-mode) settlement)
-                              (assoc :command (browser/decode-claim-post (:posted-body response))))))
+                              (assoc :command (http-fixture/decode-claim-post (:posted-body response))))))
                         (catch Exception e {:failure (ex-data e)})))]
          (try
            (is (= :observed-interval-checked (get-in (host/history-status started) [:report :status])))
@@ -527,7 +527,7 @@
                (is (= 200 (.statusCode response)))
                (is (str/includes? (.body response) ">open<"))
                (is (str/includes? (.body response) ">unassigned<")))
-             (browser/verify-helper-pages! fragment! headers-for credentials page-basis)
+             (http-fixture/verify-helper-pages! fragment! headers-for credentials page-basis)
              (let [page (fragment! "/claim-observer" (headers-for "reader"))
                    body (.body page)]
                (is (= 403 (.statusCode (fragment! "/claim-observer" {}))))
@@ -579,16 +579,16 @@
                              [(future (read-claim-invalidation (.body list-response)))
                               (future (read-claim-invalidation (.body toolbar-response)))]))
                  _ (when (and *claim-browser-observer?* (= :valid recovery-mode))
-                     (reset! observer (browser/open! base-url
+                     (reset! observer ((requiring-resolve 'gesso.live.outbox.claim-browser-fixture/open!) base-url
                                                     (get credentials "reader")
                                                     #(= 3 (:subscription-count (live-source/stats (get-in started [:gesso.live/system :source])))))))
                  results (if-let [opened @observer]
-                           (browser/compete! opened base-url credentials
+                           ((requiring-resolve 'gesso.live.outbox.claim-browser-fixture/compete!) opened base-url credentials
                                              #(= % (:subscription-count (live-source/stats (get-in started [:gesso.live/system :source])))))
-                           (browser/http-race! invoke))]
+                           (http-fixture/http-race! invoke))]
              (let [winner-index (if (= :confirmed (get-in (first results) [:settlement :resolution])) 0 1)
                    winner (nth results winner-index) loser (nth results (- 1 winner-index))
-                   actors (browser/race-actors (some? @observer) results)
+                   actors (http-fixture/race-actors (some? @observer) results)
                    [session id helper] (nth actors winner-index)
                    [loser-session loser-id loser-helper] (nth actors (- 1 winner-index))
                    valid? (= :valid recovery-mode)]
@@ -683,14 +683,14 @@
                        (is (not (:matches? (semantics/observe! loser-helper :refuse recovered (assoc final :assignment/helper loser-helper)))))
                        (is (not (:matches? (semantics/observe! helper :accept recovered final)))))
                    (is (= recovered final))))
-               (when valid? (browser/verify-no-claim-action! fragment! (headers-for session)))
+               (when valid? (http-fixture/verify-no-claim-action! fragment! (headers-for session)))
                (when-let [opened @observer]
-                 (browser/verify! opened helper)
+                 ((requiring-resolve 'gesso.live.outbox.claim-browser-fixture/verify!) opened helper)
                  (is (some #(and (= "/fragments/request-list" (:uri %))
                                  (= {:status :claimed :helper helper} (:row %))
                                  (some? (:progression %))
                                  (string? (:wire %))) @fragment-reads))
-                 (browser/close! opened)
+                 ((requiring-resolve 'gesso.live.outbox.claim-browser-fixture/close!) opened)
                  (reset! observer nil))
                (when valid?
                  (doseq [[task topic who] (map vector pending [:fixture/request-list :fixture/request-toolbar] ["reader" "a"])]
@@ -1113,7 +1113,7 @@
                    (is (= 403 (:status (request! (headers-for session) id "revoked-replay" true))))
                    (is (= 2 (count @observed)))))))
            (finally
-             (when-let [opened @observer] (browser/close! opened))
+             (when-let [opened @observer] ((requiring-resolve 'gesso.live.outbox.claim-browser-fixture/close!) opened))
              (doseq [input @streams] (.close input))
              (try (when listener ((:close! listener)))
                   (finally (host/stop! started)))

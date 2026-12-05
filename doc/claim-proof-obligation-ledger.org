@@ -26445,3 +26445,34 @@ and rerun the exact selected Claim lane before integrated release decision.
 No complete project, browser, native or production qualification. All 22 O
 packets, 10 Q packets, eight original source duties, five writer premises
 and 39 general CLM-R2 conditions remain open. No release authority.
+
+* v3429 — separate Claim HTTP fixture from Chromium observation
+
+Repair the dependent selected Claim Aleph gate that failed in v3428
+before test execution with ClassNotFoundException com.microsoft.playwright.Browser.
+Move the shared page/control rendering, serialized action verification,
+wire decoding and correlation, HTTP contention and actor attribution to
+claim-http-fixture. Preserve the actual implementations. The physical
+Claim test depends on that fixture and resolves the original Chromium
+observer entry points only within its opt-in branch (including cleanup).
+The Chromium fixture shares the same wire decoder and exchange matcher.
+Do not change the Aleph classpath, add Playwright, relax test assertions,
+nor fall back to HTTP when an explicitly requested observer fails.
+
+Java 25, unchanged archived :aleph-integration lane: exact original
+Claim Aleph main exits 0 in 62.81 s. Framework: 12 tests / 220 assertions;
+physical Claim fixture: 1 / 483; enclosing selected Claim gate: 1 / 33.
+All zero failures/errors; inner fixture counters are reported separately.
+Actual Aleph HTTP/1, XTDB, command contention and SSE/read delivery,
+with the existing collector controls. On :outbox-browser, seven load
+and resolution assertions pass, exit 0 in 9.86 s: loading the HTTP fixture
+alone does not load either browser namespace, all four optional observer
+entry points resolve, and the Chromium support namespace is loaded.
+No fresh Chromium execution, full project suite, native managed run or
+actual production issuer qualification. The v3428 dependent gate failure
+is repaired; this is not integrated valid/adverse production admission.
+All 22 O packets, 10 Q packets, eight original source duties, five writer
+premises and 39 general CLM-R2 conditions remain open. No release authority.
+Next v3430: reconcile the actual release decision, the earliest unresolved
+original requirements and the next actionable handoff without treating
+this roadmap horizon as completion.
