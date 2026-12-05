@@ -11,6 +11,9 @@
             [gesso.assurance.example.claim-view :as view]
             [gesso.assurance.example.claim-completion-observation :as completion]
             [gesso.assurance.operational-installation-inventory :as installation]
+            [gesso.choreo.identity :as identity]
+            [gesso.live.optimistic.protocol :as protocol]
+            [gesso.live.outbox.model-publication :as model-publication]
             [gesso.http :as http]
             [gesso.live.application-preflight :as application]
             [gesso.live.application-preflight.rendered-surface :as rendered-surface]
@@ -67,12 +70,62 @@
                               ["SELECT r.status, a.helper FROM requests r LEFT JOIN request_assignments a ON r._id = a.request_id AND a._id = ? AND a.\"request$location_id\" = ? WHERE r._id = ? AND r.\"request$location_id\" = ?"
                                assignment-id scope request-id scope])
         {:keys [status helper] :as row} (first rows)]
-    (when-not (and (some? basis) (= 1 (count rows))
+    (when-not (and (some? basis) (= 1 (count rows)) (map? row)
+                   (every? #{:status :helper} (keys row))
                    (or (and (= :open status) (nil? helper))
                        (and (= :claimed status) (contains? helpers helper))))
       (throw (ex-info "Selected Claim reader projection is incomplete or inconsistent."
                       {:error/type ::invalid-boot :reason :reader-projection-mismatch})))
     {:basis basis :row row}))
+
+(def ^:private ^WeakHashMap settlement-projectors (WeakHashMap.))
+
+(defn build-settlement-projector!
+  "Build the selected source-owned projector using the same observation as
+   page and fragment reads. An optional trusted observer runs after the read;
+   its return cannot replace the settlement. The adapter owns admission and
+   the final replay disclosure check. No proof of arbitrary observers."
+  ([] (build-settlement-projector! (fn [_ _] nil)))
+  ([observe!]
+   (require! (fn? observe!) :invalid-settlement-observer)
+   (let [{:keys [requirements source-fingerprint]} (requirements/describe! (model/model-source))
+         projector (fn [invocation result]
+                     (let [helper (when (identity/principal? (:principal invocation))
+                                    (identity/raw-value (:principal invocation)))
+                           outcome (:outcome result)
+                           status (:status result)
+                           branch (case (:outcome outcome)
+                                    :request/claimed :accept
+                                    :request/not-claimable :refuse
+                                    nil)
+                           declared (when (and branch (contains? (get-in requirements [:claim/access :helpers]) helper))
+                                      (get-in requirements [:claim/outcomes (model/alternative-id helper branch)]))]
+                       (require! (and (#{:incorporated :replay} status) branch
+                                      (contains? (get-in requirements [:claim/access :helpers]) helper)
+                                      (= (:operation invocation) (:claim/operation requirements))
+                                      (= (:arguments invocation) (:arguments declared))
+                                      (= outcome (:outcome declared))) :settlement-outcome-mismatch)
+                       (let [{:keys [basis row]} (projection! (:ctx invocation))
+                             settlement {:resolution (cond (= :refuse branch) :rejected
+                                                           (= :replay status) :already-incorporated
+                                                           :else :confirmed)
+                                         :outcome (:outcome outcome)
+                                         :authoritative (protocol/authoritative
+                                                          {:presence :present :basis basis :projection row})}]
+                         (observe! invocation result)
+                         settlement)))]
+     (locking settlement-projectors
+       (.put settlement-projectors projector {:reference (WeakReference. projector)
+                                             :source-fingerprint source-fingerprint}))
+     projector)))
+
+(defn- require-settlement-projector! [executor expected-source]
+  (let [projector (model-publication/registered-projector executor)
+        registration (locking settlement-projectors (.get settlement-projectors projector))
+        ^WeakReference witness (:reference registration)]
+    (require! (and projector witness (identical? projector (.get witness))
+                   (= expected-source (:source-fingerprint registration)))
+              :settlement-projector-mismatch)))
 
 (defn- read-view! [ctx may-claim? csrf-for & [page?]]
   (let [{:keys [row] :as projection} (projection! ctx)
@@ -634,6 +687,7 @@
                  (vector? initializer)) :invalid-host-input)
   (let [{:keys [prepared receipt bytes report]} (prepare-candidate! options)
         _ (require-admitted-candidate! expected report receipt)
+        _ (require-settlement-projector! executor (:source-fingerprint report))
         {:keys [assembly publication]} prepared
         checked (induction/check-mapped-initialization! admission initializer)
         {:keys [scope fragment]} (get-in prepared [:original :requirements :claim/reader])

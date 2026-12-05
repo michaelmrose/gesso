@@ -579,3 +579,27 @@
                  result)
                (finally (remove-watch state ::completed-cycles)))))}
         fixture/check-source-owned-claim-startup-with-recorded-artifact!))))
+
+(deftest selected-claim-refuses-foreign-settlement-projectors-before-acquisition
+  (with-redefs-fn
+    {#'fixture/check-source-owned-boot!
+     (fn [options & _]
+       (let [calls (atom 0)
+             original (:executor options)
+             projector (publication/registered-projector original)
+             foreign (publication/build-executor
+                      {:operation :request/claim :submission-mode! (constantly :reconcile)
+                       :construct! (fn [& _] (throw (AssertionError. "Unexpected construction")))
+                       :may-disclose? (constantly true)
+                       :project! (fn [i r] (projector i r))})]
+         (is (fn? projector))
+         (with-redefs [host/start! (fn [& _] (swap! calls inc) (throw (AssertionError. "Unexpected acquisition")))
+                       host/install-private! (fn [& _] (swap! calls inc) (throw (AssertionError. "Unexpected acquisition")))]
+           (doseq [[entry executor] [[boot/start! foreign]
+                                     [boot/install-private! (fn [i] (original i))]]]
+             (let [error (try (entry (assoc options :executor executor)) nil
+                              (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+               (is (= ::boot/invalid-boot (:error/type error)))
+               (is (= :settlement-projector-mismatch (:reason error)))))
+           (is (zero? @calls)))))}
+    fixture/check-source-owned-claim-startup-with-recorded-artifact!))

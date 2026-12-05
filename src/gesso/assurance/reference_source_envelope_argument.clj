@@ -33,7 +33,7 @@
 
 (def ^:private reviewed-sources
   {"gesso/live/optimistic/resolved_operation.clj" "14f95bfa69770e91b8a9c720d2dae3d4f6b97c0c7b8e0331179e185d4d707b81"
-   "gesso/live/outbox/model_publication.clj" "8dd377a1de4e03e5395e2035edd54d4b0dba636614054ec12288a6f4522ff820"
+   "gesso/live/outbox/model_publication.clj" "43dd7efbef7e08c3d557254740cc3303501a6089f7255326adbe1997a6fe5ae6"
    "gesso/assurance/xtdb_envelope.clj" "79a8036aacf78cac7874212c3b2de98947a0122c11d6ff311949f9ad914581df"
    "gesso/assurance/proof/mapped_prestate_lowering.clj" "70ded1919b2373a0226e36429c8f028b77dffc1148c8d5487d58a750f8fd315b"
    "gesso/assurance/reference_mapped_evidence.clj" "9ed58db54fe1ac980cd68c03774f04465e3aa0a2f519fa748489ef1fd4da54df"

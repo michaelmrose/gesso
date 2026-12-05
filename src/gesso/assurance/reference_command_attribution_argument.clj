@@ -15,7 +15,7 @@
    "gesso/live/outbox/http_operation.clj" "ca006dd8d98dc89c95eece2a0874d5b38770fe4aa41f08127d6e4a0a85963e3d"
    "gesso/live/outbox/http_route.clj" "60ba3b739da635767c3518085a1230d64997da869c6cf5f56b586aab16e41eef"
    "gesso/live/optimistic/resolved_operation.clj" "14f95bfa69770e91b8a9c720d2dae3d4f6b97c0c7b8e0331179e185d4d707b81"
-   "gesso/live/outbox/model_publication.clj" "8dd377a1de4e03e5395e2035edd54d4b0dba636614054ec12288a6f4522ff820"
+   "gesso/live/outbox/model_publication.clj" "43dd7efbef7e08c3d557254740cc3303501a6089f7255326adbe1997a6fe5ae6"
    "gesso/assurance/reference_mapped_submission.clj" "789c02cc2d3a47b105c9b19f44fe6510f1904334b11ade47f1f68a6fe79d07b8"
    "gesso/assurance/reference_mapped_observed_recovery.clj" "341356221ceab527ca9a3b5ed2c991232b161b0e0007fe8019309c72e43cda5a"
    "gesso/assurance/reference_command_authority.clj" "a092914c7a339a4b2fe424071c2d51e33858d8e336f7dc728c622a01eee964f5"})

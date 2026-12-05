@@ -5,6 +5,10 @@
             [clojure.test :refer [deftest is]]
             [clojure.walk :as walk]
             [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-model :as model]
+            [gesso.assurance.example.claim-requirements :as requirements]
+            [gesso.choreo.identity :as identity]
+            [gesso.live.outbox.model-publication :as publication]
             [gesso.live.application-preflight.fixture :as fixture]
             [xtdb.api :as xt]
             [xtdb.node :as xtn])
@@ -331,3 +335,57 @@
         (xt/execute-tx node [[:put-docs :reader_access {:xt/id "reader" :allowed true}]])
         (is (= 200 (:status (shell request))))
         (is (= 2 (count @reads)))))))
+
+
+(deftest selected-settlement-projector-shares-reader-and-durable-disposition
+  (with-open [node (xtn/start-node {})]
+    (let [calls (atom [])
+          projector (boot/build-settlement-projector!
+                     (fn [i r] (swap! calls conj [i r]) {:resolution :rejected}))
+          config {:operation :request/claim :submission-mode! (constantly :reconcile)
+                  :construct! (fn [& _] (throw (AssertionError. "Unexpected construction")))
+                  :may-disclose? (constantly true) :project! projector}
+          executor (publication/build-executor config)
+          fingerprint (:source-fingerprint (requirements/describe! (model/model-source)))
+          check! #(#'boot/require-settlement-projector! % fingerprint)
+          invocation {:operation :request/claim :arguments {:request-id "r1"}
+                      :principal (identity/principal "helper-1") :ctx {:xtdb/connectable node}}
+          won {:status :incorporated :outcome {:outcome :request/claimed :helper "helper-1"}}
+          lost {:status :incorporated :outcome {:outcome :request/not-claimable :reason :already-claimed}}
+          loser (assoc invocation :principal (identity/principal "helper-2"))
+          request {:xt/id "r1" :status :claimed :request/location-id "l1"}
+          assignment {:xt/id "primary-r1" :request-id "r1" :helper "helper-1" :request/location-id "l1"}
+          reason (fn [f] (:reason (fixture/error-data f)))]
+      (is (identical? projector (publication/registered-projector executor)))
+      (is (nil? (check! executor)))
+      (doseq [foreign [(fn [i] (executor i))
+                       (publication/build-executor (assoc config :project! (fn [i r] (projector i r))))]]
+        (is (= :settlement-projector-mismatch (reason #(check! foreign)))))
+      (is (= :settlement-projector-mismatch
+             (reason #(#'boot/require-settlement-projector! executor "foreign-source"))))
+      ;; Reject unrelated durable outcome and invocation before touching the node.
+      (doseq [[i r] [[loser won] [(assoc invocation :arguments {:request-id "r2"}) won]
+                     [(assoc invocation :operation :request/cancel) won]
+                     [invocation (assoc won :status :unresolved)]
+                     [invocation (assoc won :outcome {:outcome :unknown})]]]
+        (is (= :settlement-outcome-mismatch (reason #(projector i r)))))
+      (is (empty? @calls))
+      (xt/execute-tx node [[:put-docs :requests request]
+                          [:put-docs :request_assignments (assoc assignment :xt/id "decoy" :helper "helper-2")]])
+      (is (= :reader-projection-mismatch (reason #(projector invocation won))))
+      (is (empty? @calls))
+      (xt/execute-tx node [[:put-docs :request_assignments assignment]])
+      (let [read (#'boot/projection! (:ctx invocation))]
+        (doseq [[i r expected] [[invocation won :confirmed]
+                                [invocation (assoc won :status :replay) :already-incorporated]
+                                [loser lost :rejected]
+                                [loser (assoc lost :status :replay) :rejected]]]
+          (let [settlement (projector i r)]
+            (is (= expected (:resolution settlement)))
+            (is (= (:outcome (:outcome r)) (:outcome settlement)))
+            (is (= (:row read) (get-in settlement [:authoritative :projection])))
+            (is (= (:basis read) (get-in settlement [:authoritative :basis]))))))
+      (is (= 4 (count @calls)))
+      (xt/execute-tx node [[:put-docs :request_assignments (assoc assignment :request/location-id "l2")]])
+      (is (= :reader-projection-mismatch (reason #(projector invocation (assoc won :status :replay)))))
+      (is (= 4 (count @calls))))))

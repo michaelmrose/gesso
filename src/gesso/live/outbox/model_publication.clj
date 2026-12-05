@@ -928,6 +928,13 @@
       (when (and reference (identical? executor (.get ^WeakReference reference)))
         registration))))
 
+(defn registered-projector
+  "Return the exact captured projector of a recognized executor, if live.
+   Local wiring evidence only; this does not establish projection truth."
+  [executor]
+  (when-let [^WeakReference reference (:projector (executor-registration executor))]
+    (.get reference)))
+
 (defn build-executor
   "Construct the ordinary optimistic operation :execute! callback for the
    selected publication profile. Mode selection uses trusted server evidence;
@@ -980,6 +987,7 @@
     (locking registered-executors
       (.put registered-executors executor
             {:reference (WeakReference. executor) :operation operation
+             :projector (WeakReference. project!)
              :mapped-admission mapped-admission}))
     executor))
 

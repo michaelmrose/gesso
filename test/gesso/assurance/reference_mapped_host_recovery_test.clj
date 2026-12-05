@@ -2526,27 +2526,22 @@
                                                                [[:requests after] [:request_assignments (assignment (actor b))]])]
                                                 {:required-post-state-values v :allowed-post-state-values v}))
               :outcome-contract! (fn [_ b] {:expected-outcome (accepted (actor b))})
-              :project! (fn [{:keys [ctx command-id execution-id]} result]
-                          (when (or replay-observer? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery? boot-revocation? boot-unresolved?)
-                            (swap! projection-observations conj {:command-id command-id :execution-id execution-id
-                                                                 :status (:status result) :outcome (:outcome result)}))
-                          (let [{:keys [basis rows]} (frontier/q-with-basis! ctx ["SELECT r.status, a.helper FROM requests r JOIN request_assignments a ON r._id = a.request_id WHERE r._id = ? AND a._id = ?" "r1" "primary-r1"])]
-                            (when (and response-gate (= :incorporated (:status result))
-                                       (= (:outcome response-gate) (:outcome result)))
-                              (deliver (:projected response-gate) true)
-                              (when-not (= true (deref (:release response-gate) 30000 ::timeout))
-                                (throw (ex-info "Committed Claim response barrier timed out." {}))))
-                            (when (and concurrent-gate (= :replay (:status result)))
-                              (deliver (:replay-ready concurrent-gate) true)
-                              (when-not (= true (deref (:replay-release concurrent-gate) 25000 ::timeout))
-                                (throw (ex-info "Concurrent recovery projection timed out" {}))))
-                            (when (and boot-race? (= (accepted race-winner) (:outcome result)))
-                              (deliver winner-projected true))
-                            {:resolution (cond (= refused (:outcome result)) :rejected
-                                               (= :replay (:status result)) :already-incorporated
-                                               :else :confirmed)
-                             :outcome (get-in result [:outcome :outcome])
-                             :authoritative (protocol/authoritative {:presence :present :basis basis :projection (first rows)})}))}
+              :project! (boot/build-settlement-projector!
+                         (fn [{:keys [command-id execution-id]} result]
+                           (when (or replay-observer? response-loss? exact-replay? binding-conflict? revoked-recovery? persistent-recovery? boot-revocation? boot-unresolved?)
+                             (swap! projection-observations conj {:command-id command-id :execution-id execution-id
+                                                                  :status (:status result) :outcome (:outcome result)}))
+                           (when (and response-gate (= :incorporated (:status result))
+                                      (= (:outcome response-gate) (:outcome result)))
+                             (deliver (:projected response-gate) true)
+                             (when-not (= true (deref (:release response-gate) 30000 ::timeout))
+                               (throw (ex-info "Committed Claim response barrier timed out." {}))))
+                           (when (and concurrent-gate (= :replay (:status result)))
+                             (deliver (:replay-ready concurrent-gate) true)
+                             (when-not (= true (deref (:replay-release concurrent-gate) 25000 ::timeout))
+                               (throw (ex-info "Concurrent recovery projection timed out" {}))))
+                           (when (and boot-race? (= (accepted race-winner) (:outcome result)))
+                             (deliver winner-projected true))))}
         construct (fn [invocation]
                     (when boot-artifact
                       (swap! boot-invocations conj (select-keys invocation [:command-id :execution-id :principal :operation :arguments :observed-basis])))
