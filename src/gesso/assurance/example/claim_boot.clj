@@ -34,7 +34,8 @@
            [java.nio.charset StandardCharsets]
            [java.nio.file Files]
            [java.security MessageDigest]
-           [java.util HexFormat]))
+           [java.util HexFormat WeakHashMap]
+           [java.lang.ref WeakReference]))
 
 (defn- require! [ok reason]
   (when-not ok
@@ -130,31 +131,76 @@
       (check! (and (= :outerHTML (:swap fragment-desc))
                    (= target-id (live/fragment-dom-id compiled fragment scope))) :reader-target))))
 
+(defn- require-deployment-callback! [ok requirement]
+  (when-not ok
+    (throw (ex-info "Prepared Claim differs from deployment callbacks."
+                    {:error/type ::invalid-boot :reason :deployment-callback-mismatch
+                     :requirement requirement}))))
+
 (defn- require-deployment-execution!
   "Retain the deployment's exact principal and executor at selected Claim
    preparation. Identity is not proof of authentication or execution semantics."
   [{:keys [backbone]} {:keys [principal-fn executor]}]
-  (let [server (get-in backbone [:execution-assembly :server])
-        check! (fn [ok requirement]
-                 (when-not ok
-                   (throw (ex-info "Prepared Claim differs from deployment callbacks."
-                                   {:error/type ::invalid-boot
-                                    :reason :deployment-callback-mismatch
-                                    :requirement requirement}))))]
-    (check! (and (fn? principal-fn)
-                 (identical? principal-fn (:principal-fn server))) :principal)
-    (check! (and (fn? executor)
-                 (identical? executor (get-in server [:operations :request/claim :execute!])))
-            :executor)))
+  (let [server (get-in backbone [:execution-assembly :server])]
+    (require-deployment-callback! (and (fn? principal-fn)
+                                      (identical? principal-fn (:principal-fn server))) :principal)
+    (require-deployment-callback!
+     (and (fn? executor)
+          (identical? executor (get-in server [:operations :request/claim :execute!]))) :executor)))
 
 (declare require-fragment-surface!)
 
+(def ^:private ^WeakHashMap reader-bindings (WeakHashMap.))
+
+(defn- bound-reader!
+  "Construct the source-owned reader functions together. Retain local identity
+   evidence, not a claim about the behavior of the deployment callbacks."
+  [source requirements caps {:keys [may-read? may-claim? csrf-for]}]
+  (let [{:keys [scope target-id]} (:claim/reader requirements)
+        authorized? (fn [ctx id] (and (= scope id) (true? (may-read? ctx))))
+        query (fn [ctx _] (assoc (read-view! ctx may-claim? csrf-for) :id target-id))
+        render (fn [observed]
+                 (require-fragment-surface! requirements (render-fragment source caps observed) observed))]
+    ;; Weak keys and weak identity witnesses avoid retaining retired readers.
+    ;; Never take binding evidence from candidate metadata or a supplied report.
+    (locking reader-bindings
+      (.put reader-bindings authorized?
+            {:authorization (WeakReference. authorized?)
+             :query (WeakReference. query) :render (WeakReference. render)
+             :may-read? may-read? :may-claim? may-claim? :csrf-for csrf-for
+             :source source :requirements requirements :capabilities caps}))
+    {:authorized? authorized? :query query :render render}))
+
+(defn- require-reader-callbacks!
+  [source requirements {:keys [backbone capabilities]} {:keys [may-read? may-claim? csrf-for]}]
+  (let [fragment (get-in requirements [:claim/reader :fragment])
+        compiled (get-in backbone [:acquisition-assembly :live-app])
+        authorized? (get-in compiled [:scopes fragment :authorized?])
+        {:keys [query render]} (get-in compiled [:fragments fragment])
+        binding (locking reader-bindings (.get reader-bindings authorized?))
+        matches? (fn [role callback]
+                   (when-let [^WeakReference witness (get binding role)]
+                     (identical? callback (.get witness))))
+        assembled-caps (get-in backbone [:execution-assembly :route-assembly
+                                         :operation-assembly :operation-capabilities])]
+    (require-deployment-callback!
+     (and (fn? may-read?) (matches? :authorization authorized?)
+          (identical? may-read? (:may-read? binding))) :reader-authorization)
+    (require-deployment-callback!
+     (and (fn? may-claim?) (fn? csrf-for) (matches? :query query)
+          (identical? may-claim? (:may-claim? binding))
+          (identical? csrf-for (:csrf-for binding))) :reader-query)
+    (require-deployment-callback!
+     (and (matches? :render render) (= source (:source binding))
+          (= requirements (:requirements binding))
+          (= assembled-caps capabilities (:capabilities binding))) :reader-render)))
+
 (defn prepare-backbone!
   "Prepare Claim's public construction with its own mapped policy."
-  [{:keys [executor principal-fn may-read? may-claim? csrf-for]}]
+  [{:keys [executor principal-fn may-read? may-claim? csrf-for] :as inputs}]
   (require! (every? fn? [executor principal-fn may-read? may-claim? csrf-for]) :invalid-preparation-input)
   (let [source (model/model-source) original (requirements/describe! source) r (:requirements original)
-        {:keys [fragment-route stream-route fragment scope target-id topic]} (:claim/reader r)
+        {:keys [fragment-route stream-route fragment target-id topic]} (:claim/reader r)
         op (:claim/operation r) derived (choreo/derive! source)
         pub (publication-profile source)
         {:keys [backbone] :as prepared}
@@ -167,18 +213,16 @@
           :fragment fragment :fragment-route fragment-route :stream-route stream-route
           :live-declaration
           (fn [caps]
-            {:response http/html-response
-             :scopes {fragment {:topic topic :id-key :request/location-id
-                                :authorized? (fn [ctx id] (and (= scope id) (true? (may-read? ctx))))}}
-             :graph (into {} (map (fn [[topic field]] [topic [{:scope fragment :id-key field}]])) (:subject-keys pub))
-             :fragments {fragment {:scope fragment :id-fn (constantly target-id)
-                                   :query (fn [ctx _] (assoc (read-view! ctx may-claim? csrf-for) :id target-id))
-                                   :render (fn [observed]
-                                             (require-fragment-surface! r (render-fragment source caps observed) observed))
-                                   :swap :outerHTML}}})})
+            (let [{:keys [authorized? query render]} (bound-reader! source r caps inputs)]
+              {:response http/html-response
+               :scopes {fragment {:topic topic :id-key :request/location-id :authorized? authorized?}}
+               :graph (into {} (map (fn [[topic field]] [topic [{:scope fragment :id-key field}]])) (:subject-keys pub))
+               :fragments {fragment {:scope fragment :id-fn (constantly target-id)
+                                     :query query :render render :swap :outerHTML}}}))})
         report (require-original-assembly! source (:execution-assembly backbone))]
     (require-original-reader-routes! (:claim/reader r) prepared pub)
-    (require-deployment-execution! prepared {:principal-fn principal-fn :executor executor})
+    (require-deployment-execution! prepared inputs)
+    (require-reader-callbacks! source r prepared inputs)
     (assoc prepared :source source :original original :publication pub
            :requirements-report report
            :required-sampled-affordances (:required-sampled-affordances original))))
@@ -196,7 +240,8 @@
       {operation roles} {operation command} required-sampled-affordances
       (fn [candidate]
         (require-original-reader-routes! reader candidate (publication-profile source))
-        (require-deployment-execution! candidate options))
+        (require-deployment-execution! candidate options)
+        (require-reader-callbacks! source requirements candidate options))
       prepared options)))
 
 (defn prepare!

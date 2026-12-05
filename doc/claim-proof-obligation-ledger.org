@@ -26686,3 +26686,44 @@ All 22 O packets, 10 Q packets, eight original source duties, five
 writer premises and 39 general CLM-R2 conditions remain open.
 No release authority. Next: inspect the original Claim reader callback
 bindings and the corresponding final preparation consumer.
+
+* v3437 — retain original Claim reader callbacks through final preparation
+
+Continue the original source-duty work in the v3331–v3430 plan; the
+numbered horizon is not a deadline. Valid generic backbones with a
+substituted scope authorization, fragment query or fragment render pass
+the old selected Claim boundary. Legitimate Claim backbones prepared
+with different deployment reader policy or credential callbacks also
+pass final preparation. Reproduce before correction: two tests / 61
+assertions, 28 failures, zero errors, exit 1.
+Construct the original reader functions together at the source-owned
+declaration. Retain synchronized weak-key and weak identity evidence
+for the actual three functions, original deployment policy callbacks,
+source, requirements and derived operation capabilities. Recheck at
+initial and final selected preparation, before sampled rendering.
+Do not trust candidate metadata, structural similarity of functions or
+a supplied report. Preserve generic authoring and existing route,
+scope, publication, target, principal and executor checks.
+Corrected deployment-binding namespace: two tests / 61 assertions,
+zero failures or errors, exit 0. Direct adjacent reader routes, reader
+semantics and sampled affordance controls: four tests / 113 assertions,
+zero failures or errors, exit 0. Broader adjacent namespace invocation
+exceeded the local command window without final totals; no pass credit.
+OpenJDK 25.0.2, complete dev-test lane. Reconstructed v3436 executable
+baseline matched 3348 tracked entries. Local ledger remains at v3433;
+append to exact published v3436 ledger. No fresh browser compilation
+or physical provider execution in these preparation regressions.
+This is trusted process-local construction identity, not proof of the
+behavior of callback code, authorization policy or physical reads.
+
+External follow-up: user supplied successful direct test output for
+host restart (three tests / 73 assertions, zero failures/errors) and
+Claim candidate evidence after pulling through v3436 (four tests /
+247 assertions, zero failures/errors). User also reports one isolated
+Ygg job passed, without identifying the namespace; no attribution to
+either specific job. Keep loaded full-suite requalification and actual
+Chromium integration pending. No release authority or packet discharge.
+All 22 O packets, 10 Q packets, eight original source duties, five
+writer premises and 39 general CLM-R2 conditions remain open.
+Next: inspect the exact selected Claim response and final installed
+reader consumption for remaining original source-duty gaps.
