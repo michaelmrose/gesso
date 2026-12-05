@@ -411,6 +411,41 @@ build is still required: a stamp does not authenticate a compiler or prove
 same-version decoder semantics. Retained historical browser execution and
 directional decoder selection remain outstanding.
 
+## Recover the original command after rollback
+
+The retained-command rollback regression captures the exact wire map used
+for the original HTTP request before its committed response is cancelled.
+It retires that owner, refuses a corrupt candidate and a privately installed
+candidate, then reopens the original store and HTTP origin with the original
+artifact. After the restored worker drains the pending intents, it retries
+the delayed original submission and repeats the same and fresh recovery
+attempts. Each response must resolve to the same incorporated outcome with
+its own attempt identity; the protected temporal rows, terminal outbox,
+complete processed replay cut and business invocation count stay unchanged.
+Unsupported versions, incompatible command arguments and unknown recovery
+commands are refused without changing that cut.
+
+Run the focused regression with ordinary fixture bytes:
+
+```bash
+clojure -M:test -v gesso.assurance.reference-mapped-host-claim-command-test/source-owned-claim-rolls-back-failed-candidate-with-retained-command
+```
+
+To also refuse an independently compiled incompatible artifact after the
+original command has committed, use the current and incompatible artifacts
+built as described above:
+
+```bash
+GESSO_CLAIM_GENERATION_ARTIFACT=/tmp/current-claim.js \
+GESSO_CLAIM_INCOMPATIBLE_ARTIFACT=/tmp/incompatible-claim.js \
+  clojure -M:dev:test -v gesso.assurance.reference-mapped-host-claim-command-test/source-owned-claim-rolls-back-failed-candidate-with-retained-command
+```
+
+The incompatible candidate must not acquire a host. The same supported
+server decoder is used before and after rollback; this does not execute a
+historical decoder or a retained browser's JavaScript and does not qualify
+rollback from a successfully activated incompatible release.
+
 ## Check authored Claim Hiccup at preparation
 
 The optional `:render-surfaces` callback is shared with the Reservation

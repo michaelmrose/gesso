@@ -2219,7 +2219,8 @@
                                  (assoc result :unresolved-reload-checked? true)
                                  (finally (when-let [successor @successor*] (boot/stop! successor)))))
                              *source-owned-claim-response-loss*
-                             (let [pending (post! "yes" "helper-1" command true)
+                             (let [original-wire (protocol/command->wire command)
+                                   pending (post-wire! "yes" "helper-1" original-wire true)
                                    [committed rows]
                                    (cancel-held-claim-response!
                                     pending response-gate
@@ -2292,10 +2293,11 @@
                                                                        command (settlement! response) recovery-command retained)))
                                      {:rollback-checked? true})
                                  *source-owned-claim-rollback*
-                                 (do (rollback/exercise! running options recovery-command invocations submission-mode
-                                       (fn [restored-node response retained]
+                                 (do (rollback/exercise! running options original-wire
+                                       recovery-command invocations submission-mode
+                                       (fn [restored-node response retained attempt]
                                          (check-boot-claim-correlation! restored-node prior before action invocations
-                                                                       command (settlement! response) recovery-command retained)))
+                                                                       command (settlement! response) attempt retained)))
                                      {:rollback-checked? true})
                                  :else
                                  (do

@@ -26223,3 +26223,32 @@ All 22 O packets, 10 Q packets, eight original source duties, five
 writer premises and 39 general CLM-R2 conditions remain open. No
 production release authority. Next consider the retained command outcome
 across rollback (v3422), preserving the distinction from same-build replay.
+
+* v3422 — preserve the original command across failed deployment rollback
+
+Retain the exact original wire map before submitting the Claim whose
+committed response is cancelled. Extend the physical rollback regression
+through corrupt candidate refusal, private installation failure, recovery
+of pending durable intents and reactivation at the original HTTP origin.
+After the restored worker drains, submit the original wire normally and
+again as read-only recovery; retry the same recovery attempt twice and
+then use a fresh execution identity. All five settlements correlate to
+the retained command, expected incorporated outcome and respective attempt.
+Require identical repeated settlement bodies for the same attempt and no
+change to protected temporal rows, terminal outbox, complete processed
+replay cut or business invocation count after each probe. Reject unsupported
+wire versions in both modes, a changed binding, an unknown recovery ID
+and unauthorized recovery. The original journal transaction remains unique.
+
+The opt-in compiled lane uses the two advanced v3421 builds. Insert the
+incompatible artifact into the rollback sequence after original commitment;
+require exact wire-version mismatch and zero host acquisitions before the
+failed installed candidate and restored original owner. Java 25: ordinary
+fixture 1 test / 439 assertions; compiled variant 1 / 447; both exit 0,
+zero failures/errors. No production implementation change. The original and
+restored server use the same supported decoder; this is not recovery from
+an activated incompatible historical release or retained browser execution.
+Native qualification and full managed acceptance remain outstanding. All
+22 O packets, 10 Q packets, eight original source duties, five writer
+premises and 39 general CLM-R2 conditions remain open. No production release
+authority. Next consider the late retained effect after rollback (v3423).

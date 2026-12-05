@@ -32,7 +32,9 @@
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
 
 (deftest source-owned-claim-rolls-back-failed-candidate-with-retained-command
-  (binding [recovery/*source-owned-claim-response-loss* true
+  (binding [recovery/*source-owned-claim-artifact* (or recovery/*source-owned-claim-artifact*
+                                                     (System/getenv "GESSO_CLAIM_GENERATION_ARTIFACT"))
+            recovery/*source-owned-claim-response-loss* true
             recovery/*source-owned-claim-rollback* true]
     (recovery/check-source-owned-claim-startup-with-recorded-artifact!)))
 

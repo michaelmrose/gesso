@@ -4,6 +4,7 @@
             [clojure.test :refer [is]]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.reference-source-coverage :as coverage]
+            [gesso.choreo.identity :as identity]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint]
@@ -48,15 +49,21 @@
       (.timeout (Duration/ofSeconds 30))
       (.header "fixture-principal" "helper-1")))
 
-(defn- post! [client base command gate]
-  (.send client (-> (request base "/operations/request/claim")
-                    (.header "fixture-gate" gate)
-                    (.header "x-gesso-proving-csrf" "boot-csrf")
-                    (.header "x-gesso-recovery-only" "true")
-                    (.header "content-type" "application/x-www-form-urlencoded")
-                    (.POST (HttpRequest$BodyPublishers/ofString
-                            (codec/form-encode {transport/command-parameter (pr-str (protocol/command->wire command))})))
-                    .build) (HttpResponse$BodyHandlers/ofString)))
+(defn- post-wire! [client base wire gate recovery?]
+  (let [req (request base "/operations/request/claim")]
+    (when recovery? (.header req "x-gesso-recovery-only" "true"))
+    (.send client (-> req
+                      (.header "fixture-gate" gate)
+                      (.header "x-gesso-proving-csrf" "boot-csrf")
+                      (.header "content-type" "application/x-www-form-urlencoded")
+                      (.POST (HttpRequest$BodyPublishers/ofString
+                              (codec/form-encode {transport/command-parameter (pr-str wire)})))
+                      .build) (HttpResponse$BodyHandlers/ofString))))
+
+(defn- refused! [status response]
+  (is (= status (.statusCode response)))
+  (is (= "Command request not admitted." (.body response)))
+  (is (= "no-store" (.orElse (.firstValue (.headers response) "cache-control") ""))))
 
 (def ^:dynamic *failed-candidate-artifact* nil)
 
@@ -134,9 +141,12 @@
 (defn exercise!
   "Stop a committed host whose response was lost; reject an invalid candidate
    and reopen the original store with the original supported artifact. check!
-   consumes the actual recovery response while the new owner remains live."
-  [running options recovery-command invocations submission-mode check!]
+   consumes each actual recovery response and its correlated attempt while
+   the new owner remains live. Retain the original wire, not just its ID."
+  [running options original-wire recovery-command invocations submission-mode check!]
   (let [old (:system running) node (:xtdb/connectable old)
+        original-command (protocol/wire->command original-wire)
+        recovery-wire (protocol/command->wire recovery-command)
         old-token (xtdb/current-submission-policy-token node)
         old-adapter (xtdb/adapter-connectable! node)
         old-worker (get old managed/handle-key)
@@ -163,6 +173,9 @@
                                                          (.toPath (io/file *failed-candidate-artifact*)))))
                               (:receipt candidate)))
         start host/start!]
+    (is (= (dissoc original-wire :execution-id) (dissoc recovery-wire :execution-id)))
+    (is (not= (:execution-id original-wire) (:execution-id recovery-wire)))
+    (is (= (dissoc original-command :execution-id) (dissoc recovery-command :execution-id)))
     (is (seq (:schema before)))
     (is (seq ids))
     (is (every? #(= :pending (:gesso.live.outbox/status %)) pending))
@@ -187,6 +200,30 @@
            (is (= :generated-artifact-content-mismatch (:error/kind err)))
            (is (zero? @starts))
            (is (= calls @invocations))))))
+    ;; The compiled lane can insert an honestly built incompatible candidate
+    ;; into the rollback sequence after the original command has committed.
+    ;; It must fail before acquiring the retained store, not merely on replay.
+    (when-let [path (System/getenv "GESSO_CLAIM_INCOMPATIBLE_ARTIFACT")]
+      (let [manifest (entrypoint/compile-browser-assembly! (boot/browser-declaration))
+            version "unsupported-predecessor"
+            receipt (with-redefs [protocol/version version]
+                      (build/verify-generated-artifact! manifest path))
+            starts (atom 0)
+            err (with-redefs [host/start! (fn [& _]
+                                           (swap! starts inc)
+                                           (throw (ex-info "Unexpected incompatible provider start" {})))]
+                  (fixture/error-data #(boot/start! (assoc options :artifact-path path))))]
+        (is (= version (get-in receipt [:stamp :optimistic-wire-version])))
+        (is (= (dissoc (get-in running [:browser-receipt :stamp]) :optimistic-wire-version)
+               (dissoc (:stamp receipt) :optimistic-wire-version)))
+        (is (not= (get-in running [:browser-receipt :artifact]) (:artifact receipt)))
+        (is (= :candidate/browser-artifact (:candidate-requirement err)))
+        (is (= :artifact-stamp-correspondence-failed (:error/kind err)))
+        (is (= [{:kind :browser-artifact-field-mismatch :field :optimistic-wire-version
+                 :current protocol/version :generated version}]
+               (mapv #(dissoc % :message) (get-in err [:correspondence :errors]))))
+        (is (zero? @starts))
+        (is (= calls @invocations))))
     (let [{candidate :system candidate-adapter :adapter candidate-token :token}
           (fail-installed-candidate! start candidate-options before tables pending original-cut calls invocations)
           checks (atom 0)
@@ -275,11 +312,45 @@
             (is (Arrays/equals ^bytes bytes ^bytes (.body asset)))
             (is (.contains (.body page) "data-field=\"status\">claimed<"))
             (is (not (.contains (.body page) "id=\"claim-request\""))))
-          (reset! submission-mode :reconcile)
-          (is (= 403 (.statusCode (post! client base recovery-command "no"))))
-          (let [result (post! client base recovery-command "yes")]
-            (is (= 200 (.statusCode result)))
-            (is (= calls @invocations))
-            (is (= before (snapshot new-node tables)))
-            (check! new-node {:status (.statusCode result) :body (.body result)} @retained)))
+          (let [stable-history (coverage/observe-local-processed-retained-replay-inputs! new-node)
+                stable-outbox (outbox new-node)
+                unchanged! (fn []
+                             (is (= calls @invocations))
+                             (is (= before (snapshot new-node tables)))
+                             (is (= stable-outbox (outbox new-node)))
+                             (is (= stable-history (coverage/observe-local-processed-retained-replay-inputs! new-node))))
+                retry! (fn [wire mode recovery?]
+                         (reset! submission-mode mode)
+                         (let [result (post-wire! client base wire "yes" recovery?)]
+                           (is (= 200 (.statusCode result)))
+                           (is (= "none" (.orElse (.firstValue (.headers result) "HX-Reswap") "")))
+                           (unchanged!)
+                           (check! new-node {:status (.statusCode result) :body (.body result)}
+                                   @retained (protocol/wire->command wire))
+                           (.body result)))
+                fresh-wire (protocol/command->wire
+                            (assoc recovery-command :execution-id (identity/execution-id "rollback-second-recovery")))]
+            (is (= :observed (:status stable-history)))
+            (reset! submission-mode :reconcile)
+            (refused! 403 (post-wire! client base recovery-wire "no" true))
+            (unchanged!)
+            ;; An unsupported decoder version must never reinterpret even a
+            ;; known, incorporated command. Check ordinary and read-only paths.
+            (doseq [recovery? [false true] version ["2" "4" "unsupported-predecessor"]]
+              (reset! submission-mode (if recovery? :reconcile :submit))
+              (refused! 400 (post-wire! client base (assoc original-wire :protocol-version version) "yes" recovery?))
+              (unchanged!))
+            (reset! submission-mode :reconcile)
+            (doseq [wire [(assoc recovery-wire :arguments {:request-id "r2"})
+                          (protocol/command->wire (assoc recovery-command :command-id
+                                                        (identity/command-id "rollback-unknown-command")))]]
+              (refused! 403 (post-wire! client base wire "yes" true))
+              (unchanged!))
+            ;; A delayed original submission and repeated recovery of its exact
+            ;; envelope must both resolve to the already incorporated outcome.
+            (let [original-result (retry! original-wire :submit false)]
+              (is (= original-result (retry! original-wire :reconcile true))))
+            (let [first-result (retry! recovery-wire :reconcile true)]
+              (is (= first-result (retry! recovery-wire :reconcile true))))
+            (retry! fresh-wire :reconcile true)))
         (finally (boot/stop! restored))))))
