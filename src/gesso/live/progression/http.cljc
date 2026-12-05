@@ -298,3 +298,17 @@
   (and (some? witness)
        (= fragment-id (:fragment-id (require-response-witness! witness)))
        (= minimum (:minimum witness))))
+
+(def initial-document-attribute "data-gesso-live-initial-progression")
+
+(defn encode-initial-document [fragment-id basis]
+  (encode-response-witness {:version 1 :fragment-id fragment-id :basis basis
+                            :minimum nil :advances []}))
+
+(defn decode-initial-document
+  "A page's observed basis is a request floor, not an adopted replacement."
+  [fragment-id wire]
+  (let [witness (decode-response-witness wire)]
+    (when-not (response-witness-matches? witness fragment-id nil)
+      (throw (transport-error :invalid-initial-document "Missing or mismatched initial document progression." {})))
+    (progression/requirement (:basis witness))))

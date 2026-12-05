@@ -2,6 +2,8 @@
   (:require [clojure.edn :as edn]
             [gesso.live.core :as live]
             [gesso.live.outbox.read-frontier :as frontier]
+            [gesso.live.progression :as progression]
+            [gesso.live.progression.http :as progression-http]
             [clojure.test :refer [deftest is]]
             [clojure.walk :as walk]
             [gesso.assurance.example.claim-boot :as boot]
@@ -47,6 +49,11 @@
                [(fn [body] (edit-reader body #(assoc-in % [1 :data-gesso-live-acquisition-policy] "explicit-refresh"))) :reader-policy]
                [(fn [body] (edit-reader body #(update % 1 dissoc :data-gesso-live-fragment))) :reader-owner]
                [(fn [body] (edit-reader body #(assoc-in % [1 :hx-target] "#foreign"))) :reader-structure]
+               [(fn [body] (edit-reader body #(update % 1 dissoc :data-gesso-live-initial-progression))) :initial-document-progression]
+               [(fn [body] (edit-reader body #(assoc-in % [1 :data-gesso-live-initial-progression] "bad"))) :initial-document-progression]
+               [(fn [body] (edit-reader body #(assoc-in % [1 :data-gesso-live-initial-progression]
+                                                        (progression-http/encode-initial-document target-id :foreign)))) :initial-document-progression]
+               [(fn [body] (edit-reader body #(conj % [:span {:data-gesso-live-initial-progression "duplicate"}]))) :initial-document-progression]
                [(fn [body] (edit-id body notice-id #(conj % [:form {} [:input {:type "text"}]]))) :recovery-notice]
                [(fn [body] (edit-id body notice-id #(conj % ["button" {"id" recovery-id :type "button"}]))) :recovery-control]
                [(fn [body] (edit-id body target-id #(conj % [:span#claim-recovery-status]))) :recovery-notice]
@@ -333,7 +340,11 @@
         (is (= 403 (:status (shell request))))
         (is (= 1 (count @reads)))
         (xt/execute-tx node [[:put-docs :reader_access {:xt/id "reader" :allowed true}]])
-        (is (= 200 (:status (shell request))))
+        (let [response (shell request)
+              [_ wire] (re-find #"data-gesso-live-initial-progression=\"([^\"]+)\"" (:body response))]
+          (is (= 200 (:status response)))
+          (is (= (progression/requirement (get-in @reads [1 0 :basis]))
+                 (progression-http/decode-initial-document "request-list-l1" wire))))
         (is (= 2 (count @reads)))))))
 
 

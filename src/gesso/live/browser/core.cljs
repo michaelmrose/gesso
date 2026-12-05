@@ -151,6 +151,7 @@
     :request-id-fn
     :authoritative-from-event
     :response-progression?
+    :initial-document-minima
     :read-retained-minimum
     :record-adopted-minimum!
     :handlers
@@ -623,6 +624,19 @@
     (when (= 1 (count matches))
       (first matches))))
 
+(defn initial-document-minimum!
+  "Read the selected page's floor from its unique stable managed owner.
+   Never seed AdapterState's installed authority from initial HTML."
+  [document fragment-id]
+  (let [runtime {:document document}
+        root (fragment-root-by-id runtime fragment-id)]
+    (when-not (and root (unique-current-root? runtime root)
+                   (managed-fragment-root? root) (primary-target root))
+      (throw (core-error :invalid-initial-document-owner
+                         "Initial progression requires a unique managed owner and target." {})))
+    (progression.http/decode-initial-document
+     fragment-id (element-attr root progression.http/initial-document-attribute))))
+
 (defn- admitted-extension-declarations?
   "Only the pinned SSE extension is supported by this managed acquisition
    profile. Inspect both spellings without trusting ignore/inheritance to
@@ -903,6 +917,16 @@
                       (not (boolean? (:response-progression? options))))
              (throw (core-error :invalid-response-progression-option
                                 "Response progression selection must be boolean." {})))
+         initial-minima (get options :initial-document-minima {})
+         _ (when-not (and (map? initial-minima)
+                          (every? (fn [[id minimum]]
+                                    (and (string? id) (not (str/blank? id))
+                                         (progression/requirement? minimum)
+                                         (= 1 (count (progression/required-bases minimum)))))
+                                  initial-minima)
+                          (or (empty? initial-minima) (true? (:response-progression? options))))
+             (throw (core-error :invalid-initial-document-minima
+                                "Initial document minima require strict response progression and singleton floors." {})))
          _ (doseq [key [:read-retained-minimum :record-adopted-minimum!]]
              (require-optional-callable! (str key) (get options key)))
          _ (when (and (some #(contains? options %) [:read-retained-minimum :record-adopted-minimum!])
@@ -953,6 +977,7 @@
           :request-id-fn request-id-fn
           :authoritative-from-event authoritative-from-event
           :response-progression? (true? (:response-progression? options))
+          :initial-document-minima initial-minima
           :read-retained-minimum (:read-retained-minimum options)
           :record-adopted-minimum! (:record-adopted-minimum! options)
           :continuity continuity-runtime
@@ -1336,7 +1361,9 @@
      (compose-refresh-requirements (:requirements record))
      (when-let [read! (:read-retained-minimum runtime)]
        (read! (:fragment-id record)))
-     (when installed (progression/requirement installed)))))
+     (if installed
+       (progression/requirement installed)
+       (get (:initial-document-minima runtime) (:fragment-id record))))))
 
 (defn- request-headers-from-event
   [event]

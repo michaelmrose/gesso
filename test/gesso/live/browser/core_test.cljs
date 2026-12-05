@@ -3206,3 +3206,60 @@
              (:requirements (core/pending-refresh third-runtime root))))
       (is (nil? (adapter/authoritative-frontier (core/state third-runtime) "panel")))
       (core/stop! third-runtime))))
+
+(deftest initial-document-floor-requires-the-selected-owner
+  (let [wire (progression.http/encode-initial-document "panel" :page)
+        root (fn [value] (make-element {:fragment-id "panel"
+                                        :attrs {"hx-trigger" core/refresh-event-name
+                                                progression.http/initial-document-attribute value}}))
+        valid (root wire)]
+    (is (= (progression/requirement :page)
+           (core/initial-document-minimum! (:document (make-document [valid])) "panel")))
+    (doseq [roots [[] [(root nil)] [(root "malformed")] [valid (root wire)]
+                   [(root (progression.http/encode-initial-document "foreign" :page))]
+                   [(make-root "panel")]]]
+      (is (some? (thrown #(core/initial-document-minimum! (:document (make-document roots)) "panel")))))
+    (aset valid "children" #js [])
+    (is (some? (thrown #(core/initial-document-minimum! (:document (make-document [valid])) "panel"))))))
+
+(deftest initial-document-floor-is-not-an-installed-frontier
+  (let [floor (progression/requirement :page)
+        retained (progression/requirement :prior)
+        minimum (progression/compose floor retained)
+        {:keys [runtime root]} (runtime-fixture "panel" {:response-progression? true
+                                                         :initial-document-minima {"panel" floor}
+                                                         :read-retained-minimum (constantly retained)
+                                                         :record-adopted-minimum! (fn [& _] nil)})
+        headers #js {}
+        xhr (:xhr (make-xhr 200))
+        original (.-testPrimaryTarget root)
+        witness {:version 1 :fragment-id "panel" :basis :new :minimum minimum
+                 :advances [(progression/advance :page :new) (progression/advance :prior :new)]}]
+    (is (nil? (adapter/authoritative-frontier (core/state runtime) "panel")))
+    (begin-refresh! runtime "panel")
+    (core/on-config-request! runtime (:event (make-event "htmx:configRequest" {:elt root :extra-detail {:headers headers}})))
+    (is (= minimum (progression.http/decode-request-progression (aget headers progression.http/request-header-name))))
+    (aset xhr "getResponseHeader" (fn [_] (progression.http/encode-response-witness witness)))
+    (aset xhr "responseText" "<div id=\"panel\"></div>")
+    (bind-request! runtime root xhr)
+    (is (false? @(:prevented? (before-swap! runtime root xhr))))
+    (is (nil? (adapter/authoritative-frontier (core/state runtime) "panel")))
+    (let [replacement (.-testPrimaryTarget (make-root "panel"))]
+      (aset original "parentElement" nil)
+      (aset replacement "parentElement" root)
+      (aset root "children" #js [replacement])
+      (aset root "testPrimaryTarget" replacement))
+    (core/on-after-swap! runtime (:event (make-event "htmx:afterSwap" {:elt root :target original :xhr xhr})))
+    (is (= {:basis :new} (adapter/authoritative-frontier (core/state runtime) "panel")))
+    (after-request! runtime root xhr true)
+    (begin-refresh! runtime "panel")
+    (let [headers #js {}]
+      (core/on-config-request! runtime (:event (make-event "htmx:configRequest" {:elt root :extra-detail {:headers headers}})))
+      (is (= (progression/requirement-from-bases [:prior :new])
+             (progression.http/decode-request-progression (aget headers progression.http/request-header-name)))))))
+
+(deftest initial-document-minima-are-strict-only
+  (doseq [options [{:initial-document-minima {"panel" (progression/requirement :a)}}
+                   {:response-progression? true :initial-document-minima {"panel" nil}}
+                   {:response-progression? true :initial-document-minima {"panel" (progression/requirement-from-bases [:a :b])}}]]
+    (is (some? (thrown #(core/create options))))))

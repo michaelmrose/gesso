@@ -27598,3 +27598,40 @@ without allowing substitution of the original check.
   duties, five writer premises and 39 general CLM-R2 conditions remain open.
   Continue the selected initial acquisition and physical browser acceptance
   boundary without treating a restored requirement as installed authority.
+
+* v3462 — carry initial document read floor into selected acquisition
+
+- The selected page's original checked projection emits its exact observed
+  basis and fragment identity on the stable managed owner. Before response
+  serialization require exactly one physical carrier, on that owner, matching
+  the original observation. A substituted, missing or duplicate carrier
+  refuses the page. Current disclosure is still independently rechecked.
+- Reuse the progression witness codec for a singleton initial document floor;
+  no requested minimum or advancement claims are admitted in that carrier.
+  Selected Claim bootstrap requires the unique managed owner and primary
+  target, then configures strict Core with that floor. It is a conservative
+  request constraint, not installed AdapterState authority. Compose it with
+  retained settlement and other pending requirements on the first acquisition;
+  after correlated adoption use the installed basis instead. The existing
+  automatic/explicit acquisition policy and server authorization are unchanged.
+- JVM page-surface and portable codec tests reject missing, changed, duplicate
+  and foreign carriers and observe the actual selected XTDB basis. Compiled
+  Node tests exercise owner/target refusal, strict option validation, composed
+  initial and retained requirements, absence of installed authority until
+  adoption, and progression from the installed basis thereafter. The actual
+  installed HTTP regression obtains the page's carrier and issues a refresh
+  with its minimum; the selected response covers that minimum.
+- OpenJDK 25.0.2: 23 JVM tests/378 assertions and compiled Node 129 tests/1701
+  assertions exit 0. Fresh advanced artifact and receipt produced; installed
+  HTTP/XTDB selected test reports 1 test/235 assertions, zero failures/errors.
+  Both build/physical command wrappers lost their final exit-status markers;
+  the receipt and final test counters are observed, not recorded exit codes.
+  Total observed 153 tests/2314 assertions, zero failures/errors.
+- Initial page floor is runtime-local until a qualifying replacement is
+  adopted; no claim that it survives loss of the runtime before adoption.
+  Previously retained settlement/adoption debt remains in sessionStorage.
+  No physical Chromium, native, formal, full Ygg or release qualification;
+  22 O packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open. Next exercise
+  exact configured-request minimum correlation against intervening retained
+  requirements and continue physical browser qualification where available.

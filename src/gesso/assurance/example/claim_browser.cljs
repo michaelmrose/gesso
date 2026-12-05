@@ -2,6 +2,7 @@
   "Physical realization of the selected Claim browser plan."
   (:require [gesso.assurance.example.claim-settlement :as settlement-contract]
             [gesso.live.browser.recovery-checkpoint :as checkpoint]
+            [gesso.live.browser.core :as core]
             [gesso.live.browser.optimistic-htmx :as bridge]
             [gesso.live.browser.runtime :as runtime]))
 
@@ -98,6 +99,9 @@
     (restore-notice!)
     (when (exists? js/document) (attach-recovery!))
     {:core-options {:response-progression? true
+                    :initial-document-minima (if (exists? js/document)
+                                               {fragment-id (core/initial-document-minimum! js/document fragment-id)}
+                                               {})
                     :read-retained-minimum (fn [id]
                                              (when (= fragment-id id)
                                                (checkpoint/read-minimum js/sessionStorage minimum-slot)))

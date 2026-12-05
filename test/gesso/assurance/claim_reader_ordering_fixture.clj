@@ -74,7 +74,17 @@
         root (-> (re-find #"<div\b[^>]*data-gesso-live-fragment=\"request-list-l1\"[^>]*>" html)
                  (str/replace #">$" "/>") parse :attrs)
         path (:hx-get root)
+        initial (progression-http/decode-initial-document id (:data-gesso-live-initial-progression root))
+        initial-response (.send client (.build (.header (request path "reader")
+                                                        progression-http/request-header-name
+                                                        (progression-http/encode-request-progression initial)))
+                                (HttpResponse$BodyHandlers/ofString))
+        initial-witness (progression-http/decode-response-witness
+                         (.orElse (.firstValue (.headers initial-response) progression-http/response-header-name) nil))
         old (start-read! client request (adapter/initial-state) path "older-read" #{})]
+    (is (= 200 (.statusCode initial-response)))
+    (is (progression-http/response-witness-matches? initial-witness id initial))
+    (is (progression/satisfied-by? (:basis initial-witness) initial (:advances initial-witness)))
     (is (= "/fragments/request-list?scope=l1" path))
     (is (= "#request-list-l1" (:hx-target root)))
     (is (str/starts-with? (:hx-swap root) "outerHTML"))

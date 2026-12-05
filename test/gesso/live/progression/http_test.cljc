@@ -416,3 +416,15 @@
                  (assoc witness :minimum (progression/requirement basis-b))
                  (assoc witness :extra true)]]
       (is (some? (error-data #(progression.http/encode-response-witness bad)))))))
+
+(deftest initial-document-is-only-a-single-observed-read-floor
+  (let [wire (progression.http/encode-initial-document "panel" basis-a)]
+    (is (= (progression/requirement basis-a)
+           (progression.http/decode-initial-document "panel" wire)))
+    (doseq [bad [nil "" "malformed" (str wire "%20%7B%7D")
+                 (progression.http/encode-initial-document "other" basis-a)
+                 (progression.http/encode-response-witness
+                  {:version 1 :fragment-id "panel" :basis basis-b
+                   :minimum (progression/requirement basis-a)
+                   :advances [(progression/advance basis-a basis-b)]})]]
+      (is (some? (error-data #(progression.http/decode-initial-document "panel" bad)))))))

@@ -29,6 +29,7 @@
             [gesso.live.outbox.initialization :as initialization]
             [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.read-frontier :as frontier]
+            [gesso.live.progression.http :as progression-http]
             [gesso.live.outbox.writer-policy :as writer-policy]
             [gesso.live.ui :as ui]
             [gesso.model.inductive-plan :as induction])
@@ -503,6 +504,13 @@
       (check! (and (= (str fragment-route "?scope=" scope) (:hx-get attrs))
                    (= (str stream-route "?scope=" scope) (:sse-connect attrs))) :reader-routes)
       (check! (= (name acquisition-policy) (:data-gesso-live-acquisition-policy attrs)) :reader-policy)
+      (let [attribute progression-http/initial-document-attribute
+            expected (progression-http/encode-initial-document target-id (:basis observed))
+            carriers (filterv #(seq (rendered-surface/identity-values % attribute)) physical)]
+        (check! (and (= 1 (count carriers))
+                     (= [target-id] (rendered-surface/identity-values (first carriers) "data-gesso-live-fragment"))
+                     (= [expected] (rendered-surface/identity-values (first carriers) attribute))
+                     (= expected (get attrs (keyword attribute)))) :initial-document-progression))
       ;; Reuse the generic owner, target, listener and Refresh checks. Do not
       ;; propagate scanner diagnostics containing application-rendered values.
       (check! (empty? (:errors scan)) :reader-structure))
@@ -559,7 +567,9 @@
                              :client-continuity view/reader-continuity
                              :acquisition-policy acquisition-policy})
                     recovery-csrf (:csrf observed)
-                    body (page-node panel node recovery-csrf)
+                    body (page-node (assoc-in panel [1 (keyword progression-http/initial-document-attribute)]
+                                              (progression-http/encode-initial-document target-id (:basis observed)))
+                                    node recovery-csrf)
                     response (http/html-response (require-page-surface! (get-in prepared [:original :requirements]) body observed acquisition-policy))
                     ;; Rebind from the original request, not the initial snapshot.
                     current (frontier/bind-selected-context request)]
