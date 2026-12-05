@@ -26313,3 +26313,34 @@ Aleph. Full native, browser and managed acceptance remain outstanding.
 All 22 O packets, 10 Q packets, eight original source duties, five writer
 premises and 39 general CLM-R2 conditions remain open. No release authority.
 Next inspect stale evidence after source/dependency rebuild (v3425).
+
+* v3425 — refuse hidden tracked inputs in run checkout binding
+
+Git status alone can omit tracked source and dependency declaration
+changes under assume-unchanged or skip-worktree index flags. Reject
+those flags at the original revision observation, including unchanged
+flagged inputs, and disable the optional fsmonitor shortcut for status.
+The same observation is used at binding, dispatch, collection and
+candidate revalidation. No new source or execution credential is issued.
+
+Use a real temporary Git checkout with tracked deps.edn and Clojure
+source. Both flags hide actual mutations from ordinary Git status;
+refuse all four path/flag combinations at observation and new binding.
+Restore bytes and flags, then commit changed dependency and source
+declarations separately. Require stale observation and manifest refusal,
+including old markers submitted with a newly correlated inventory.
+Fresh fixture receipts correlate; the independent semantic source
+fingerprint remains equal. That equality does not authorize reuse of
+historical execution receipts. The actual dependency is not re-resolved
+or loaded from the changed declaration in this fixture.
+
+Java 25: two focused vars / 64 assertions, zero failures/errors, exit 0,
+23.84 s. Includes the existing actual worker subprocess regression.
+Initial test selection discovered the unavailable optional Recife lane;
+the broad combined-release/profile-run process was stopped before a
+verdict. A narrower fixture's original manifest used the wrong checkout
+path; corrected and rerun successfully. No full release issuer,
+resolved dependency-byte, arbitrary checkout mutation, browser or native
+qualification. The remaining 22 O packets, 10 Q packets, eight source
+duties, five writer premises and 39 general CLM-R2 conditions stay open.
+No release authority. Next inspect clean downstream authoring (v3426).

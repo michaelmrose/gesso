@@ -58,8 +58,13 @@
   (let [root (.getCanonicalPath (io/file root))
         top (str/trim (command-output! root "git" "rev-parse" "--show-toplevel"))
         head (str/trim (command-output! root "git" "rev-parse" "HEAD"))
-        dirty (command-output! root "git" "status" "--porcelain=v1" "--untracked-files=all"
+        ;; Git status can hide modifications under these index flags.
+        hidden (->> (str/split (command-output! root "git" "ls-files" "-v" "-z") #"\u0000")
+                    (filter #(re-find #"^[a-zS] " %)) vec)
+        dirty (command-output! root "git" "-c" "core.fsmonitor=false" "status" "--porcelain=v1" "--untracked-files=all"
                                "--" "." ":(exclude).ygg" ":(exclude).ygg.lock")]
+    (when (seq hidden)
+      (reject! :unchecked-tracked-inputs {:root root :revision head :entries hidden}))
     (when-not (and (= root (.getCanonicalPath (io/file top)))
                    (re-matches #"[a-f0-9]{40,64}" head) (str/blank? dirty))
       (reject! :unclean-or-foreign-checkout {:root root :revision head}))

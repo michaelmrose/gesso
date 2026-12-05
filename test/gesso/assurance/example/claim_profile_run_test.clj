@@ -836,3 +836,65 @@
                  (is (= 0 (:exit-code result)))
                  (is (= context (try (edn/read-string (slurp context-file))
                                      (catch Exception _ ::invalid-edn)))))))))))))
+
+(deftest checkout-binding-refuses-hidden-inputs-and-stale-rebuilds
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [root (str dir)
+           git! (fn [& args]
+                  (let [{:keys [exit out err]} (apply shell/sh (concat ["git"] args [:dir root]))]
+                    (is (zero? exit) err)
+                    out))
+           inputs {"deps.edn" ["{:deps {org.clojure/clojure {:mvn/version \"1.12.5\"}}}\n"
+                               "{:deps {org.clojure/clojure {:mvn/version \"1.12.4\"}}}\n"]
+                   "src/fixture.clj" ["(ns fixture)\n(def value 1)\n"
+                                      "(ns fixture)\n(def value 2)\n"]}]
+       (git! "init" "-q")
+       (.mkdirs (io/file root "src"))
+       (doseq [[path [original _]] inputs] (spit (io/file root path) original))
+       (git! "add" ".")
+       (git! "-c" "user.name=Fixture" "-c" "user.email=fixture@example.invalid" "commit" "-qm" "Original")
+       (let [plan (selection/freeze! request)
+             old (run/bind-checkout! plan run-id root)
+             binding (:binding old)
+             manifest! (fn [bound]
+                         (let [inv (#'run/expected-inventory bound root)]
+                           (assoc inv :format :shard/jobs :version 1
+                                  :inventory-sha256 (#'run/inventory-sha256 inv))))
+             inventory (manifest! old)
+             receipts (mapv #(receipt inventory % 0) (:jobs inventory))
+             markers (into {} (map (fn [job] [(:id job) [(marker old job 0)]]) (:jobs inventory)))
+             observe! #(#'run/verify-observation! binding root)]
+         (is (= :exits-correlated (:status (run/correlate! old root inventory receipts markers))))
+         (is (= (:revision binding) (:revision (observe!))))
+         (doseq [[path [original changed]] inputs
+                 flag ["assume-unchanged" "skip-worktree"]]
+           (git! "update-index" (str "--" flag) path)
+           (try
+             (is (= :unchecked-tracked-inputs (reason observe!)))
+             (spit (io/file root path) changed)
+             (is (= "" (git! "status" "--porcelain=v1")))
+             (let [error (fixture/error-data observe!)]
+               (is (= :unchecked-tracked-inputs (:reason error)))
+               (is (= [path] (mapv #(subs % 2) (:entries error)))))
+             (is (= :unchecked-tracked-inputs
+                    (reason #(run/bind-checkout! plan run-id root))))
+             (finally
+               (spit (io/file root path) original)
+               (git! "update-index" (str "--no-" flag) path))))
+         (is (= (:revision binding) (:revision (observe!))))
+         (doseq [[path [_ changed]] inputs]
+           (spit (io/file root path) changed)
+           (git! "add" path)
+           (git! "-c" "user.name=Fixture" "-c" "user.email=fixture@example.invalid" "commit" "-qm" (str "Rebuild " path))
+           (is (= :worker-observation-mismatch (reason observe!)))
+           (let [fresh (run/bind-checkout! plan run-id root)
+                 fresh-inventory (manifest! fresh)
+                 fresh-receipts (mapv #(receipt fresh-inventory % 0) (:jobs fresh-inventory))
+                 fresh-markers (into {} (map (fn [job] [(:id job) [(marker fresh job 0)]]) (:jobs fresh-inventory)))]
+             (is (not= (:run-fingerprint binding) (get-in fresh [:binding :run-fingerprint])))
+             (is (= (:source-fingerprint binding) (get-in fresh [:binding :source-fingerprint])))
+             (is (= :wrong-manifest (reason #(run/correlate! fresh root inventory receipts markers))))
+             (is (= :stale-or-invalid-observation
+                    (reason #(run/correlate! fresh root fresh-inventory fresh-receipts markers))))
+             (is (= :exits-correlated (:status (run/correlate! fresh root fresh-inventory fresh-receipts fresh-markers)))))))))))
