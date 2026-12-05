@@ -8,6 +8,7 @@
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.core :as live]
             [gesso.live.outbox.model-publication :as publication]
+            [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.host-probe :as host-probe]
             [xtdb.node :as xtn]))
@@ -462,5 +463,33 @@
              (is (pos? @calls))
              (is (= ::inventory/publication-rule-mismatch (:error/type error)))
              (is (= expected (get-in error [:report :failure])))
+             (is (false? @returned?))))))}
+    fixture/check-source-owned-claim-startup-with-recorded-artifact!))
+
+(deftest selected-claim-refuses-substituted-worker-inputs
+  (with-redefs-fn
+    {#'fixture/check-source-owned-boot!
+     (fn [options & _]
+       (let [start lifecycle/start-managed!]
+         (doseq [[entry field] [[boot/install-private! :live-runtime]
+                                [boot/start! :rules-context]]]
+           (let [calls (atom 0) returned? (atom false)
+                 error (with-redefs [lifecycle/start-managed!
+                                     (fn [node runtime ctx source opts lineage]
+                                       (swap! calls inc)
+                                       (start node
+                                              (if (= field :live-runtime)
+                                                (with-meta runtime {:substituted true}) runtime)
+                                              (if (= field :rules-context)
+                                                (assoc ctx :foreign-context true) ctx)
+                                              source opts lineage))]
+                         (try
+                           (let [running (entry (assoc options :xtdb-config {}))]
+                             (reset! returned? true)
+                             (boot/stop! running) nil)
+                           (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+             (is (= 1 @calls))
+             (is (= ::inventory/worker-binding-mismatch (:error/type error)))
+             (is (= #{field} (get-in error [:report :mismatched])))
              (is (false? @returned?))))))}
     fixture/check-source-owned-claim-startup-with-recorded-artifact!))

@@ -641,7 +641,9 @@
                                                   (assoc deployment-config :pre-traffic-check! verifier)
                                                   (get system host/config-key) :installed-config)
                                       publication-rules (installation/require-claim-publication-rules!
-                                                         system assembly delegate (:compiled prepared) publication)]
+                                                         system assembly delegate (:compiled prepared) publication)
+                                      worker-bindings (installation/require-claim-worker-bindings!
+                                                       system assembly delegate)]
                                 ;; Check only the original static GET routes on the exact
                                 ;; delegate, without providers. Public HTTP is still closed.
                                 (let [assets (require-static-assets! delegate
@@ -654,7 +656,7 @@
                                    :initialization-root initial-root :operational-inventory inventory
                                    :effect-bindings (assoc effects :config-callbacks callbacks
                                                           :provider-config provider-config :deployment-config deployment
-                                                          :publication-rules publication-rules)
+                                                          :publication-rules publication-rules :worker-bindings worker-bindings)
                                    :command-authority (when (contains? options :authority-policy)
                                                         (let [binding (host/read-command-authority-binding! system)]
                                                           (require! (= (:authority-policy options) (:policy binding))

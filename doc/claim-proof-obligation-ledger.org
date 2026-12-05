@@ -27089,3 +27089,35 @@ without allowing substitution of the original check.
 - Next trace the exact effective Live runtime and rules context captured
   by the installed worker, rather than infer worker correspondence from
   the owner map or successful direct expansion probes alone.
+
+* v3448 — observe selected Claim managed worker root bindings
+
+- The v3447 rule probes check the owner's Live runtime, not the runtime
+  captured by the actual scheduled worker. A trusted test-only substitution
+  of an equal but distinct runtime returned a private owner on v3447,
+  producing three failed assertions. The subsequent ordinary-startup
+  context case timed out; do not claim a completed baseline suite.
+- At the selected installed-owner check require an issued managed lifecycle
+  chain and compare the root's captured node, Live runtime and rules context
+  with the exact installed resources. Compare its source and worker identity
+  with the selected configuration. Refuse a mismatch before activation;
+  do not expose the handles or confer any authority. The generic lifecycle
+  and host startup contracts are unchanged.
+- Corrected fault injection: one test, eight assertions, zero failures or
+  errors, exit 0. Copied runtime at private installation and foreign context
+  at ordinary startup both refuse without returning an owner. Valid physical
+  installation: one test, 210 assertions, zero failures or errors, exit 0.
+  Adjacent retained-store custody and exact admitted installation: two tests,
+  200 assertions, zero failures or errors, exit 0. Total four tests and 418
+  assertions using OpenJDK 25.0.2 and the supplied dev-test lane. An earlier
+  combined positive attempt timed out and is not credited.
+- This checks root capture correspondence, not actual per-cycle use,
+  successor input correspondence, scheduler-option consumption, or physical
+  dispatch. Recorded browser artifacts and controlled custody probes are
+  not new native or browser qualification. No full loaded Ygg qualification,
+  release authority or source-duty discharge. The 22 O packets, ten Q
+  packets, eight original source duties, five writer premises and 39 general
+  CLM-R2 conditions remain open.
+- Next examine the actual scheduled cycle input and delivery boundary,
+  including worker options and progression, using real durable Claim work.
+  Distinguish runtime evidence from the remaining independent proof duties.

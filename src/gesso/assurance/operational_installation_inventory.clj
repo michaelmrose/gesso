@@ -13,6 +13,8 @@
             [gesso.live.model :as live-model]
             [gesso.live.progression :as progression]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.biff :as managed]
+            [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.writer-policy :as writer]
             [gesso.model.inductive-plan :as induction]))
 
@@ -146,6 +148,43 @@
     (when-not matched?
       (throw (ex-info "Selected Claim deployment configuration differs from its declaration."
                       {:error/type ::deployment-config-mismatch :report report})))
+    report))
+
+(defn require-claim-worker-bindings!
+  "Observe the original managed lifecycle's captured inputs on the exact
+   installed owner. This is root binding correspondence, not a proof of
+   scheduler execution, successor correctness or physical dispatch."
+  [system assembly delegate]
+  (let [owned? (host/installed-binding-matches? system assembly delegate)
+        config (when owned? (get system host/config-key))
+        handle (when owned? (get system managed/handle-key))
+        lifecycle? (instance? gesso.live.outbox.lifecycle.Lifecycle handle)
+        ^gesso.live.outbox.lifecycle.Lifecycle root (when lifecycle? handle)
+        members (when lifecycle? (lifecycle/managed-lineage-members root))
+        ctx (:rules-context config)
+        matches {:owner owned?
+                 :managed-root (and lifecycle? (seq members))
+                 :node (and lifecycle? (some? (:xtdb/connectable system))
+                            (identical? (:xtdb/connectable system) (.-node root)))
+                 :live-runtime (and lifecycle? (some? (:gesso.live/system system))
+                                    (identical? (:gesso.live/system system) (.-system root)))
+                 :rules-context (and lifecycle? (map? ctx)
+                                     (identical? ctx (get system managed/context-key))
+                                     (identical? ctx (.-ctx root)))
+                 :source (and lifecycle? (string? (:source-id config))
+                              (= (:source-id config) (get system managed/source-id-key)
+                                 (.-expected-source-id root)))
+                 :worker-id (and lifecycle? (string? (get-in config [:worker-options :worker-id]))
+                                 (= (get-in config [:worker-options :worker-id])
+                                    (:worker-id (lifecycle/status root))))}
+        mismatched (into #{} (keep (fn [[field matched?]] (when-not matched? field))) matches)
+        report {:scope :selected-claim-worker-root :phase :installed-config
+                :status (if (empty? mismatched) :matched :incomplete-or-mismatched)
+                :mismatched mismatched :physical-dispatch :not-observed
+                :authority :none :certificate :not-issued}]
+    (when (seq mismatched)
+      (throw (ex-info "Selected Claim worker captured different installation inputs."
+                      {:error/type ::worker-binding-mismatch :report report})))
     report))
 
 (defn- publication-rule-refusal! [failure]

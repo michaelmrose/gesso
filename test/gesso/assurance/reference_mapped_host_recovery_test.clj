@@ -1887,6 +1887,10 @@
         (is (= (* 4 (count (:known-topics rules))) (:positive-probes rules)))
         (is (seq (:known-topics rules)))
         (is (= :not-observed (:physical-dispatch rules))))
+      (is (= {:scope :selected-claim-worker-root :phase :installed-config
+              :status :matched :mismatched #{} :physical-dispatch :not-observed
+              :authority :none :certificate :not-issued}
+             (get-in install [:effect-bindings :worker-bindings])))
       (is (= :selected-mapped-policy (get-in install [:effect-bindings :initializer-scope])))
       (is (= {:executor :matched :principal :matched :reader :matched :dispatch :matched :initializer :matched}
              (get-in install [:effect-bindings :bindings])))
