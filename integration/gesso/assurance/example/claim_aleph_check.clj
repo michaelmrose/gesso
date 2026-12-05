@@ -110,8 +110,9 @@
         (controls/emit! :claim-job/aleph observation/control-id :boundary/live-acquisition :accepted observed)))))
 
 (defn -main [& args]
-  (apply framework/-main args)
-  (let [{:keys [test fail error]} (t/run-tests 'gesso.assurance.example.claim-aleph-check)]
-    (when-not (and (= 1 test) (zero? fail) (zero? error))
-      (throw (ex-info "Claim Aleph qualification failed" {:test test :fail fail :error error}))))
-  (shutdown-agents))
+  (try
+    (apply framework/qualify! args)
+    (let [{:keys [test pass fail error] :as result} (t/run-tests 'gesso.assurance.example.claim-aleph-check)]
+      (when-not (and (= 1 test) (pos? pass) (zero? fail) (zero? error))
+        (throw (ex-info "Claim Aleph qualification failed" result))))
+    (finally (shutdown-agents))))

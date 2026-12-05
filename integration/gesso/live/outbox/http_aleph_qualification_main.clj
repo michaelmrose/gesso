@@ -8,7 +8,10 @@
   ['gesso.live.outbox.http-aleph-integration-test
    'gesso.assurance.example.physical-single-node-aleph-integration-test])
 
-(defn -main [& args]
+(defn qualify!
+  "Run the strict framework tests without shutting down caller-owned executors.
+   A composing qualification may still need futures after this returns."
+  [& args]
   (when (seq args)
     (throw (ex-info "Unexpected Aleph qualification arguments"
                     {:args (vec args)})))
@@ -22,11 +25,17 @@
       (when (< declared minimum)
         (throw (ex-info "Aleph qualification has too few test cases"
                         {:declared declared :namespace namespace-to-run})))
-      (let [{:keys [test fail error] :as result}
+      (let [{:keys [test pass fail error] :as result}
             (t/run-tests namespace-to-run)]
         (when (or (not= declared test)
+                  (not (pos? pass))
                   (pos? fail)
                   (pos? error))
           (throw (ex-info "Real Aleph qualification did not pass"
                           (assoc result :declared declared
                                  :namespace namespace-to-run))))))))
+
+(defn -main [& args]
+  (try
+    (apply qualify! args)
+    (finally (shutdown-agents))))

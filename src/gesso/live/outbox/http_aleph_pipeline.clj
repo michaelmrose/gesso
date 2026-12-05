@@ -58,7 +58,10 @@
    :max-pending-per-channel (1..1024, default 128) bounds registrations.
    An unmatched Aleph-generated response (e.g. rejection/continue) is
    forwarded without inventing a matching Gesso response. Channel inactivity
-   drops capture-side references but increments :orphaned; this does NOT
+   drops capture-side references but increments :orphaned. A completed
+   close future also reconciles those references before stats or registration;
+   late registrations on a closed channel are counted as orphaned, not queued.
+   This does NOT
    retire the independently owned Gesso listener obligation."
   ([] (prepare! {}))
   ([{:keys [max-pending-per-channel] :as options}]
@@ -71,22 +74,34 @@
      (let [guard (Object.)
            state (atom {:channels {} :registered 0 :matched 0
                         :unmatched 0 :orphaned 0})]
-       (letfn [(enqueue! [^Channel channel terminal-bridge]
+       (letfn [(closed? [^Channel channel]
+                 (.isDone (.closeFuture channel)))
+               (drop-channel [s channel]
+                 (let [q (get-in s [:channels channel] empty-queue)]
+                   (-> s
+                       (update :channels dissoc channel)
+                       (update :orphaned + (count q)))))
+               (enqueue! [^Channel channel terminal-bridge]
                  (when-not (instance? Channel channel)
                    (reject! :invalid-channel))
                  (when-not (and (map? terminal-bridge)
                                 (fn? (:watch-final-write! terminal-bridge)))
                    (reject! :invalid-terminal-bridge))
                  (locking guard
-                   (let [q (get-in @state [:channels channel] empty-queue)]
-                     (when (>= (count q) limit)
-                       (reject! :pending-channel-capacity))
-                     (swap! state
-                            (fn [s] (-> s
-                                        (assoc-in [:channels channel]
-                                                  (conj q terminal-bridge))
-                                        (update :registered inc))))))
-                 :registered)
+                   (if (closed? channel)
+                     (do (swap! state #(-> (drop-channel % channel)
+                                           (update :registered inc)
+                                           (update :orphaned inc)))
+                         :orphaned)
+                     (let [q (get-in @state [:channels channel] empty-queue)]
+                       (when (>= (count q) limit)
+                         (reject! :pending-channel-capacity))
+                       (swap! state
+                              (fn [s] (-> s
+                                          (assoc-in [:channels channel]
+                                                    (conj q terminal-bridge))
+                                          (update :registered inc))))
+                       :registered))))
                (observe-final! [^Channel channel ^ChannelPromise promise]
                  (let [bridge
                        (locking guard
@@ -111,11 +126,14 @@
                      ((:watch-final-write! bridge) promise))))
                (channel-gone! [^Channel channel]
                  (locking guard
-                   (let [q (get-in @state [:channels channel] empty-queue)]
-                     (swap! state
-                            (fn [s] (-> s
-                                        (update :channels dissoc channel)
-                                        (update :orphaned + (count q))))))))
+                   (swap! state drop-channel channel)))
+               (snapshot! []
+                 (locking guard
+                   ;; closeFuture can complete before channelInactive runs.
+                   ;; Reconcile actual closed channels, not merely counters.
+                   (swap! state (fn [s]
+                                  (reduce drop-channel s
+                                          (filter closed? (keys (:channels s))))))))
                (instrument [^ChannelPipeline pipeline kind before handler-name]
                  (when-not (.get pipeline ^String before)
                    (reject! :missing-aleph-handler))
@@ -138,7 +156,7 @@
           :http2-stream-pipeline-transform
           (fn [pipeline]
             (instrument pipeline :http2 "handler" "gesso-final-http2"))
-          :stats (fn [] (let [snapshot @state]
+          :stats (fn [] (let [snapshot (snapshot!)]
                           (-> (dissoc snapshot :channels)
                               (assoc :pending
                                      (reduce + 0 (map count

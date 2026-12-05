@@ -26406,3 +26406,42 @@ production release authority. All 22 O packets, 10 Q packets, eight
 original source duties, five writer premises and 39 general CLM-R2
 conditions remain open. Next inspect the mandatory suite (v3428) and
 repair a concrete failing original case on its declared lane if available.
+
+* v3428 — reconcile closed Aleph capture registrations
+
+Run the original strict real-Aleph main on its archived :aleph-integration
+classpath, Java 25. Initial baseline passes 12 tests / 220 assertions but
+retains an idle non-daemon Clojure future executor for about 60 seconds
+after the final result (thread dump and eventual exit 0). Separate reusable
+qualify! from standalone -main shutdown; the composed Claim caller must
+retain its executor until its own tests end. Reject zero passing assertions
+and shut down agents in each CLI's finally, not inside reusable qualification.
+The next physical run (runner changes only) exposes the intermittent original
+abrupt-disconnect failure: closeFuture done, one capture reference pending.
+10 tests / 179 assertions, one failure, zero errors, exit 1.
+
+Reconcile completed channel close futures under the existing capture lock
+when taking stats; drop retained channel queue references and count orphans.
+Do not requeue a registration for a channel whose closeFuture is completed.
+Keep normal inactive cleanup, FIFO, capacity and actual write-promise
+association. No successful write, writer abort, producer quiescence or
+listener retirement is inferred from capture cleanup. A new EmbeddedChannel
+regression suppresses only the inactivity notification, closes the actual
+channel and checks original and late registration, stable orphan counts
+and unresolved owners. Against original pipeline source: one test, nine
+passes, four failures, no errors, exit 1.
+
+Corrected Java 25 dev-test pipeline and opt-in configuration: 11 tests /
+88 assertions, exit 0. Real Aleph standalone gate: 12 / 220, exit 0,
+30.41 s. Reusable framework gate followed by a caller future: 12 / 220,
+exit 0, 30.45 s, caller future observed. All corrected tests zero failures
+or errors. Original physical disconnect assertion unchanged. Dependent
+selected Claim Aleph main on its declared lane fails before tests with
+ClassNotFoundException com.microsoft.playwright.Browser: the shared
+claim-browser-fixture eagerly requires Chromium even for HTTP-only Claim.
+Do not add Playwright to the Aleph lane or claim that dependent gate passed.
+Next separate optional browser observation from HTTP-only fixture support
+and rerun the exact selected Claim lane before integrated release decision.
+No complete project, browser, native or production qualification. All 22 O
+packets, 10 Q packets, eight original source duties, five writer premises
+and 39 general CLM-R2 conditions remain open. No release authority.

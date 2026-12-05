@@ -180,3 +180,34 @@
       (is (= {:outcome :drained} ((:stop! owner) 0)))
       (is (zero? ((:active-count owner))))
       (finally (.finishAndReleaseAll ch)))))
+
+(deftest completed-close-reconciles-before-inactive-and-refuses-late-queueing
+  (let [capture (capture/prepare!)
+        ch (channel :http1 capture)
+        calls (atom 0)
+        original (terminal/prepare! #(swap! calls inc))
+        late (terminal/prepare! #(swap! calls inc))]
+    ;; Model closeFuture completion before the observer receives inactivity.
+    ;; Suppress only this notification, not Netty's actual channel close.
+    (.addFirst (.pipeline ch) "delay-inactive"
+               (proxy [ChannelDuplexHandler] []
+                 (channelInactive [ctx] nil)))
+    (try
+      (is (= :registered ((:register-response! capture) ch original)))
+      ((:producer-ceased! original))
+      (is (= 1 (:pending ((:stats capture)))))
+      (.syncUninterruptibly (.close ch))
+      (is (.isDone (.closeFuture ch)))
+      (is (= {:registered 1 :matched 0 :unmatched 0 :orphaned 1 :pending 0}
+             ((:stats capture))))
+      (is (= :orphaned ((:register-response! capture) ch late)))
+      ((:producer-ceased! late))
+      (is (= {:registered 2 :matched 0 :unmatched 0 :orphaned 2 :pending 0}
+             ((:stats capture))))
+      ;; Repeated observation cannot double-count or retire owners.
+      (is (= 2 (:orphaned ((:stats capture)))))
+      (is (zero? @calls))
+      (doseq [bridge [original late]]
+        (is (= :unregistered (:write-outcome ((:status bridge)))))
+        (is (false? (:terminal? ((:status bridge))))))
+      (finally (.finishAndReleaseAll ch)))))
