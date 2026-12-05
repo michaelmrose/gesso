@@ -26105,3 +26105,32 @@ remain unqualified. All 22 O packets, 10 Q packets, eight source duties,
 five writer premises and 39 general CLM-R2 conditions remain open.
 Next establish per-job persistent JVM dispatch-to-session correspondence
 at the Shard producer before extending the consumer to that lane.
+
+* v3418 — reconcile persistent namespace dispatch records
+
+Consume Shard v3417 b61eab1e3f7f833dfaeb05c6249cb007f56c9f17 dispatch
+sidecars alongside v3415 execution bindings and original custody pairs.
+Require the original phase session, manifest namespace and timeout,
+exact host run request, original job start, receipt time envelope,
+contiguous command sequence and serial receipt intervals. Require exact
+per-phase dispatch inventories, one pin per persistent phase including
+idle phases, distinct session identities and stable snapshots. Support
+mixed persistent/subprocess phases without weakening the subprocess
+join. Legacy v3415 subprocess-only baskets without dispatch directories
+remain supported. Replacement-session histories within a single phase
+remain unsupported by the existing indexed log join. This is retained
+host dispatch correspondence, not authenticated execution or retirement.
+
+Java 25 ordinary JVM lane: focused 6 tests / 238 assertions and adjacent
+managed-worker var 1 / 25 assertions, both exit 0, no failures/errors.
+Actual Shard v3417 custody and dispatch producers with a real nested PID
+namespace, fixture control exchanges and fixture receipts/log markers:
+13 consumer assertions passed, exit 0. Harness initially referenced an
+abort entrypoint absent from the local runtime fragment; corrected to
+its actual internal retirement function. Native Bubblewrap/ZFS, real
+persistent JVM protocol execution and full managed acceptance remain
+unqualified. All 22 O packets, 10 Q packets, eight source duties, five
+writer premises and 39 general CLM-R2 conditions remain open. Production
+release authority remains closed. Next reconcile replacement sessions
+and worker identities within one supervisor phase without losing custody
+or permitting ambiguous dispatch ownership.

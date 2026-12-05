@@ -392,3 +392,127 @@
       (is (= :incomplete (status)))
       (is (= :phase-pairs-matched (get-in (observe) [:namespace-observations :status])))
       (finally (doseq [f (reverse (file-seq dir))] (.delete f))))))
+
+(deftest persistent-dispatches-share-a-session-and-cover-idle-phases
+  (let [dir (.toFile (Files/createTempDirectory "persistent-custody-" (make-array FileAttribute 0)))
+        {:keys [restore! phases]} (fixture dir)
+        jobs (mapv (fn [id] {:id id :runtime :jvm :timeout-ms 1000 :unit {:name (str "fixture." id)}}) ["job" "second"])
+        manifest {:inventory-sha256 inventory :runtimes {:jvm {:execution :persistent-jvm}} :jobs jobs}
+        receipts (mapv (fn [i job] {:id (:id job) :runtime :jvm :worker-id (uuid 1) :status :passed
+                                    :started-at (time-at (+ 5 i)) :completed-at (time-at (+ 6 i))}) [0 1] jobs)
+        phase-dir #(io/file dir (str "worker-1-phase-" %1 "-custody" %2))
+        pin (fn [phase] {:format :shard/namespace-custody :version 1 :event :pin :id (uuid (+ 400 phase))
+                         :owner-pid 301 :watcher-pid (+ 302 (* 3 phase)) :init-pid (+ 303 (* 3 phase))
+                         :init-start-ticks (str (+ 1234 phase)) :namespace (str "pid:[" (+ 1000 phase) "]")})
+        binding (fn [phase] {:format :shard/namespace-execution-binding :version 1
+                             :run-directory (.getCanonicalPath dir) :clone-index 1 :phase phase
+                             :pin (pin phase) :wrapper-pid (+ 304 (* 3 phase)) :boot-id (uuid 100)
+                             :bound-at (time-at (+ 3 (* 12 phase)))
+                             :execution {:kind :persistent-jvm :run-directory (.getCanonicalPath dir)
+                                         :runtime :jvm :inventory-sha256 inventory :worker-id (uuid (inc phase))
+                                         :session {:session-id (format "%032x" (inc phase)) :worker-id (uuid (inc phase))
+                                                   :runtime-fingerprint inventory}}})
+        rows (mapv (fn [i job receipt]
+                     {:format :shard/persistent-namespace-dispatch :version 1 :binding (binding 0)
+                      :dispatch {:format :shard/job-start :version 1 :inventory-sha256 inventory :id (:id job)
+                                 :runtime :jvm :worker-id (uuid 1) :started-at (:started-at receipt) :timeout-ms 1000}
+                      :request (merge (get-in (binding 0) [:execution :session])
+                                      {:version 1 :type :run :seq (inc i) :job-id (:id job)
+                                       :namespace (get-in job [:unit :name]) :timeout-ms 1000})
+                      :recorded-at (:started-at receipt)}) [0 1] jobs receipts)
+        start-file #(io/file dir "claims" % "start.edn")
+        dispatch-file #(io/file (phase-dir 0 "-dispatches") (str % "-dispatch.edn"))
+        binding-file #(io/file (phase-dir % "-bindings") (str (:id (pin %)) "-binding.edn"))
+        observe #(managed/observe-worker-records! {:clones [(get-in phases [0 :launch :clone])]} manifest receipts dir)
+        report #(:namespace-execution-observations (observe)) status #(:status (report))
+        row (second rows) file (dispatch-file "second")]
+    (try
+      (restore!)
+      (spit (io/file dir "worker-1.log")
+            (str "SHARD WORKER " (uuid 1) " runtime :jvm jobs 2\n"
+                 "SHARD WORKER LOOP START " (uuid 1) " " (time-at 4) "\n"
+                 "SHARD JOB START job " (time-at 5) " timeout-ms 1000\nSHARD JOB job passed\n"
+                 "SHARD JOB START second " (time-at 6) " timeout-ms 1000\nSHARD JOB second passed\n"
+                 "SHARD WORKER LOOP END " (uuid 1) " " (time-at 8) "\n"))
+      (doseq [phase [0 1]]
+        (doseq [suffix ["" "-bindings" "-dispatches"]] (.mkdir (phase-dir phase suffix)))
+        (doseq [event [:pin :retired]]
+          (spit (io/file (phase-dir phase "") (str (:id (pin phase)) "-" (name event) ".edn"))
+                (pr-str (assoc (pin phase) :event event))))
+        (spit (binding-file phase) (pr-str (binding phase))))
+      (doseq [r rows :let [id (get-in r [:request :job-id])]]
+        (.mkdirs (.getParentFile (start-file id)))
+        (spit (start-file id) (pr-str (:dispatch r)))
+        (spit (dispatch-file id) (pr-str r)))
+      (is (= :phase-pairs-matched (get-in (observe) [:namespace-observations :status])))
+      (is (= :dispatch-records-matched (status)) (pr-str (report)))
+      (is (= :retained-execution-dispatch-records-only (:scope (report))))
+      (is (= [1 2] (mapv :seq (mapcat :dispatches (:phases (report))))))
+      (is (= ["job" "second"] (mapv :job-id (mapcat :dispatches (:phases (report))))))
+      (is (= 1 (count (distinct (map :pin-id (mapcat :dispatches (:phases (report))))))))
+      (is (= 2 (count (keep :session-id (:phases (report))))))
+      (is (= :none (:authority (report))))
+      (is (= :not-observed (:descendant-termination (report))))
+      (doseq [bad [(assoc-in row [:request :seq] 1) (assoc-in row [:request :seq] 3)
+                   (assoc-in row [:request :namespace] "fixture.job") (assoc-in row [:request :timeout-ms] 1001)
+                   (assoc-in row [:request :session-id] (format "%032x" 2))
+                   (assoc-in row [:request :runtime-fingerprint] "other")
+                   (assoc-in row [:request :worker-id] (uuid 2)) (assoc-in row [:request :job-id] "job")
+                   (assoc row :request 7) (assoc row :binding (binding 1))
+                   (assoc row :recorded-at (time-at 4)) (assoc row :recorded-at (time-at 8))
+                   (assoc-in row [:dispatch :timeout-ms] 1) (assoc row :authority :release)]]
+        (spit file (pr-str bad)) (is (= :incomplete (status)) (pr-str bad)))
+      (spit file (pr-str row))
+      (.delete file) (is (= :incomplete (status)))
+      (Files/createSymbolicLink (.toPath file) (.toPath (dispatch-file "job")) (make-array FileAttribute 0))
+      (is (= :incomplete (status))) (.delete file) (spit file (pr-str row))
+      (spit (start-file "second") (pr-str (assoc (:dispatch row) :timeout-ms 1)))
+      (is (= :incomplete (status))) (spit (start-file "second") (pr-str (:dispatch row)))
+      (let [extra (io/file (phase-dir 1 "-dispatches") "second-dispatch.edn")]
+        (spit extra (pr-str row)) (is (= :incomplete (status))) (.delete extra))
+      (.delete (phase-dir 1 "-dispatches")) (is (= :incomplete (status))) (.mkdir (phase-dir 1 "-dispatches"))
+      (spit (binding-file 1) (pr-str (assoc-in (binding 1) [:execution :session :session-id]
+                                              (get-in (binding 0) [:execution :session :session-id]))))
+      (is (= :incomplete (status))) (spit (binding-file 1) (pr-str (binding 1)))
+      (let [snapshot-var (requiring-resolve 'gesso.assurance.example.claim-namespace-observations/execution-snapshot)
+            snapshot @snapshot-var calls (atom 0)]
+        (with-redefs-fn {snapshot-var (fn [d rs]
+                                        (when (= 2 (swap! calls inc)) (spit file "\n" :append true))
+                                        (snapshot d rs))}
+          #(is (= :records-changed (status)))))
+      (is (= :dispatch-records-matched (status)))
+      ;; Reassign the second phase to an ordinary subprocess runtime.
+      (let [job {:id "browser" :runtime :browser :timeout-ms 1000}
+            receipt {:id "browser" :runtime :browser :worker-id (uuid 2) :status :passed
+                     :started-at (time-at 17) :completed-at (time-at 18)}
+            start {:format :shard/job-start :version 1 :inventory-sha256 inventory
+                   :id "browser" :runtime :browser :worker-id (uuid 2)
+                   :started-at (:started-at receipt) :timeout-ms 1000}
+            b (assoc (binding 1) :bound-at (time-at 17)
+                     :execution {:kind :subprocess :run-directory (.getCanonicalPath dir)
+                                 :runtime :browser :inventory-sha256 inventory :worker-id (uuid 2)
+                                 :dispatch start})
+            mixed-manifest (-> manifest (assoc-in [:runtimes :browser] {:execution :subprocess})
+                               (update :jobs conj job))
+            mixed-report #(:namespace-execution-observations
+                           (managed/observe-worker-records! {:clones [(get-in phases [0 :launch :clone])]}
+                                                            mixed-manifest (conj receipts receipt) dir))]
+        (doseq [[event original] (second phases)]
+          (spit (io/file dir (str "worker-1-phase-1-" (name event) ".edn"))
+                (pr-str (assoc original :runtime :browser))))
+        (spit (io/file dir "worker-1-phase-1.log")
+              (str "SHARD WORKER " (uuid 2) " runtime :browser jobs 1\n"
+                   "SHARD WORKER LOOP START " (uuid 2) " " (time-at 16) "\n"
+                   "SHARD JOB START browser " (time-at 17) " timeout-ms 1000\nSHARD JOB browser passed\n"
+                   "SHARD WORKER LOOP END " (uuid 2) " " (time-at 20) "\n"))
+        (.mkdirs (.getParentFile (start-file "browser")))
+        (spit (start-file "browser") (pr-str start))
+        (spit (io/file dir "claims" "browser" "session.edn")
+              (pr-str {:format :shard/job-session :version 1 :pid (:wrapper-pid b)}))
+        (spit (binding-file 1) (pr-str b))
+        (is (= :dispatch-records-matched (:status (mixed-report))) (pr-str (mixed-report)))
+        (is (= [:persistent-jvm :subprocess] (mapv :execution-kind (:phases (mixed-report)))))
+        (is (= #{"job" "second" "browser"} (set (map :job-id (mapcat :dispatches (:phases (mixed-report)))))))
+        (spit (io/file (phase-dir 1 "-dispatches") "browser-dispatch.edn") (pr-str row))
+        (is (= :incomplete (:status (mixed-report)))))
+      (finally (doseq [f (reverse (file-seq dir))] (.delete f))))))

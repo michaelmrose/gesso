@@ -76,22 +76,25 @@
                                    (= (assoc pin :event :retired)
                                       (record (get entries (str id "-retired.edn"))))))
                             (map vector ids pins)))
-        runtime (some (fn [[k v]] (when (= (str k) (:runtime phase)) v)) (:runtimes manifest))
-        subprocess? (and runtime (= :subprocess (get runtime :execution :subprocess)))
-        matched? (and valid? subprocess? (= (count executed) (count ids)))]
+        runtime (some (fn [[k _]] (when (= (str k) (:runtime phase)) k)) (:runtimes manifest))
+        kind (when runtime (get-in manifest [:runtimes runtime :execution] :subprocess))
+        expected-pairs (case kind :subprocess (count executed) :persistent-jvm 1 nil)
+        matched? (and valid? (some? expected-pairs) (= expected-pairs (count ids)))]
     (merge (select-keys phase [:clone-index :phase :worker-id :file :pid])
-           {:directory directory :expected-pairs (count executed) :record-count (count entries)
+           {:directory directory :runtime runtime :execution-kind kind
+            :expected-pairs expected-pairs :record-count (count entries)
             :observation (cond (not (map? entries)) :missing-or-unsafe-directory
                                (not valid?) :pair-mismatch
-                               (not subprocess?) :unsupported-execution-lane
+                               (nil? expected-pairs) :unsupported-execution-lane
                                (not matched?) :execution-count-mismatch
                                :else :phase-pairs-matched)}
            (when matched? {:pins pins}))))
 
 (defn assess
-  "Require one pair per nonblocked subprocess receipt in each matched
-   wrapper phase. The v1 format lacks job IDs, timestamps and boot IDs;
-   counts cannot identify an individual dispatch or authenticate retirement."
+  "Require one pair per nonblocked subprocess receipt, or one session pair
+   per persistent wrapper phase (including idle). Replacement-session log
+   histories are not yet supported. Pairs alone do not identify dispatches
+   or authenticate retirement."
   [manifest receipts records observations wrapper stable?]
   (let [expected (set (map phase-name records))
         runtimes (into {} (map (juxt :worker-id :runtime)) records)
@@ -126,6 +129,9 @@
         {:bindings (into (sorted-map)
                          (for [f entries :when (re-matches #"worker-.*-custody-bindings" (.getName f))]
                            [(.getName f) (phase-snapshot f)]))
+         :dispatches (into (sorted-map)
+                           (for [f entries :when (re-matches #"worker-.*-custody-dispatches" (.getName f))]
+                             [(.getName f) (phase-snapshot f)]))
          :claims (into (sorted-map)
                        (for [{:keys [id status]} receipts :when (not= :blocked status)]
                          [id (when (and (string? id) (re-matches #"[A-Za-z0-9][A-Za-z0-9._-]{0,127}" id)
@@ -177,50 +183,146 @@
       {:job-id id :pin-id (:id pin) :wrapper-pid pid :boot-id boot :bound-at bound
        :init-identity [boot (:init-pid pin) (:init-start-ticks pin)]})))
 
+(defn- persistent-session [dir manifest phase wrapper native pin body]
+  (let [binding (record body)
+        execution (:execution binding)
+        session (:session execution)
+        digest (:inventory-sha256 manifest)
+        run (.getCanonicalPath (io/file dir))
+        pid (:wrapper-pid binding)
+        boot (:boot-id binding)]
+    (when (and (map? binding) (map? execution) (map? session)
+               (= #{:format :version :run-directory :clone-index :phase :pin :wrapper-pid :boot-id :bound-at :execution}
+                  (set (keys binding)))
+               (= :shard/namespace-execution-binding (:format binding)) (= 1 (:version binding))
+               (= run (:run-directory binding)) (= pin (:pin binding))
+               (= (:clone-index phase) (:clone-index binding)) (= (:phase phase) (:phase binding))
+               (= #{:session-id :worker-id :runtime-fingerprint} (set (keys session)))
+               (= (:worker-id phase) (:worker-id session))
+               (string? (:session-id session)) (re-matches #"[0-9a-f]{32}" (:session-id session))
+               (string? (:runtime-fingerprint session)) (re-matches #"[0-9a-f]{64}" (:runtime-fingerprint session))
+               (string? digest) (re-matches #"[0-9a-f]{64}" digest)
+               (= {:kind :persistent-jvm :run-directory run :runtime (:runtime phase)
+                   :inventory-sha256 digest :worker-id (:worker-id phase) :session session} execution)
+               (pid? pid) (not= pid (:owner-pid pin)) (not= pid (:watcher-pid pin))
+               (string? boot) (re-matches uuid-pattern boot)
+               (= boot (get-in native [:process-identity :boot-id]))
+               (= (:pid wrapper) (get-in native [:process-identity :pid]))
+               (ordered? (:launch-requested-at wrapper) (:bound-at binding))
+               (ordered? (:bound-at binding) (:exit-observed-at wrapper)))
+      binding)))
+
+(defn- persistent-dispatch [manifest receipts claims binding id body]
+  (let [row (record body)
+        receipt (get receipts id)
+        job (some #(when (= id (:id %)) %) (:jobs manifest))
+        request (:request row)
+        session (get-in binding [:execution :session])
+        timeout (:timeout-ms job)
+        start {:format :shard/job-start :version 1 :inventory-sha256 (:inventory-sha256 manifest)
+               :id id :runtime (:runtime receipt) :worker-id (:worker-id receipt)
+               :started-at (:started-at receipt) :timeout-ms timeout}
+        recorded (:recorded-at row)
+        pin (:pin binding)]
+    (when (and (map? row) (map? request) receipt job (not= :blocked (:status receipt))
+               (= #{:format :version :binding :dispatch :request :recorded-at} (set (keys row)))
+               (= :shard/persistent-namespace-dispatch (:format row)) (= 1 (:version row))
+               (= binding (:binding row))
+               (= (:runtime job) (:runtime receipt) (get-in binding [:execution :runtime]))
+               (= (:worker-id receipt) (:worker-id session))
+               (string? id) (re-matches #"[A-Za-z0-9][A-Za-z0-9._-]{0,127}" id)
+               (string? (get-in job [:unit :name]))
+               (integer? timeout) (<= 1 timeout 86400000)
+               (integer? (:seq request)) (pos? (:seq request)) (<= (:seq request) Long/MAX_VALUE)
+               (= (merge session {:version 1 :type :run :seq (:seq request) :job-id id
+                                  :namespace (get-in job [:unit :name]) :timeout-ms timeout}) request)
+               (= start (:dispatch row) (record (first (get claims id))))
+               (ordered? (:bound-at binding) (:started-at receipt))
+               (ordered? (:started-at receipt) recorded)
+               (ordered? recorded (:completed-at receipt)))
+      {:job-id id :pin-id (:id pin) :session-id (:session-id session) :seq (:seq request)
+       :wrapper-pid (:wrapper-pid binding) :boot-id (:boot-id binding) :bound-at (:bound-at binding)
+       :recorded-at recorded :started-at (:started-at receipt) :completed-at (:completed-at receipt)
+       :init-identity [(:boot-id binding) (:init-pid pin) (:init-start-ticks pin)]})))
+
+(defn- persistent-phase [dir manifest receipts claims phase wrapper native entries dispatch-entries expected-jobs]
+  (let [pin (first (:pins phase))
+        binding (persistent-session dir manifest phase wrapper native pin
+                                    (get entries (str (:id pin) "-binding.edn")))
+        matches (when binding
+                  (mapv #(persistent-dispatch manifest receipts claims binding %
+                                              (get dispatch-entries (str % "-dispatch.edn")))
+                        (sort expected-jobs)))]
+    (when (and binding (map? dispatch-entries)
+               (= (set (map #(str % "-dispatch.edn") expected-jobs)) (set (keys dispatch-entries)))
+               (every? some? matches)
+               (every? #(ordered? (:completed-at %) (:exit-observed-at wrapper)) matches)
+               (= (range 1 (inc (count matches))) (sort (map :seq matches)))
+               (every? (fn [[a b]] (ordered? (:completed-at a) (:started-at b)))
+                       (partition 2 1 (sort-by :seq matches))))
+      {:dispatches matches :session-id (get-in binding [:execution :session :session-id])
+       :boot-id (:boot-id binding)})))
+
 (defn assess-executions
-  "Join retained v3415 sidecars to exact original dispatch records and
-   terminal receipts. Requires the original canonical basket path and
-   corroborating native wrapper boot samples; not live custody or proof."
+  "Join retained v3415/v3417 sidecars to original starts and terminal receipts.
+   Persistent requests identify host dispatch intent, not authenticated execution.
+   Requires the original basket path and corroborating native wrapper boot samples."
   [dir manifest receipts snapshots pairs wrapper native stable?]
   (let [by-id (into {} (map (juxt :id identity)) receipts)
         bindings (:bindings snapshots) claims (:claims snapshots)
+        requests (:dispatches snapshots)
         phase-key (juxt :clone-index :phase)
         wrappers (into {} (map (juxt phase-key identity)) (:phases wrapper))
         natives (into {} (map (juxt phase-key identity)) (:phases native))
         expected (set (map #(str (:directory %) "-bindings") (:phases pairs)))
+        expected-requests (set (map #(str (:directory %) "-dispatches") (:phases pairs)))
+        persistent? (some #(= :persistent-jvm (:execution-kind %)) (:phases pairs))
+        ;; Legacy v3415 subprocess baskets had no dispatch directories.
+        requests-required? (or persistent? (seq requests))
         phases (if (= :phase-pairs-matched (:status pairs))
                  (mapv (fn [phase]
                          (let [entries (get bindings (str (:directory phase) "-bindings"))
+                               dispatch-entries (get requests (str (:directory phase) "-dispatches"))
                                pins (:pins phase)
                                filenames (set (map #(str (:id %) "-binding.edn") pins))
-                               matches (mapv #(dispatch-binding dir manifest by-id claims phase
-                                                                (wrappers (phase-key phase)) (natives (phase-key phase)) %
-                                                                (get entries (str (:id %) "-binding.edn"))) pins)
                                expected-jobs (set (for [r receipts :when (and (= (:worker-id phase) (:worker-id r))
                                                                              (not= :blocked (:status r)))] (:id r)))
-                               matched? (and (map? entries) (= filenames (set (keys entries)))
-                                             (every? some? matches)
-                                             (= expected-jobs (set (map :job-id matches)))
-                                             (= (count expected-jobs) (count matches)))]
-                           (merge (select-keys phase [:clone-index :phase :worker-id :directory])
-                                  {:observation (if matched? :dispatch-records-matched :dispatch-record-mismatch)}
-                                  (when matched? {:dispatches matches}))))
+                               w (wrappers (phase-key phase)) n (natives (phase-key phase))
+                               result (when (and (map? entries) (= filenames (set (keys entries))))
+                                        (case (:execution-kind phase)
+                                          :persistent-jvm
+                                          (persistent-phase dir manifest by-id claims phase w n entries dispatch-entries expected-jobs)
+                                          :subprocess
+                                          (let [matches (mapv #(dispatch-binding dir manifest by-id claims phase w n %
+                                                                                (get entries (str (:id %) "-binding.edn"))) pins)]
+                                            (when (and (or (not requests-required?)
+                                                           (and (map? dispatch-entries) (empty? dispatch-entries)))
+                                                       (every? some? matches)
+                                                       (= expected-jobs (set (map :job-id matches)))
+                                                       (= (count expected-jobs) (count matches)))
+                                              {:dispatches matches}))
+                                          nil))]
+                           (merge (select-keys phase [:clone-index :phase :worker-id :directory :execution-kind])
+                                  {:observation (if result :dispatch-records-matched :dispatch-record-mismatch)}
+                                  result)))
                        (:phases pairs)) [])
         dispatches (mapcat :dispatches phases)
+        sessions (keep :session-id phases)
         expected-jobs (set (map :id (remove #(= :blocked (:status %)) receipts)))
         status (cond (not stable?) :records-changed
                      (not= :phase-pairs-matched (:status pairs)) :incomplete
                      (not= :wrapper-records-matched (:status wrapper)) :incomplete
-                     (not (and (map? bindings) (map? claims))) :incomplete
+                     (not (and (map? bindings) (map? claims) (map? requests))) :incomplete
                      (not= expected (set (keys bindings))) :incomplete
+                     (and requests-required? (not= expected-requests (set (keys requests)))) :incomplete
                      (not (every? #(= :dispatch-records-matched (:observation %)) phases)) :incomplete
                      (not= expected-jobs (set (map :job-id dispatches))) :incomplete
                      (not= (count expected-jobs) (count dispatches)) :incomplete
-                     (not= (count dispatches) (count (distinct (map :init-identity dispatches)))) :incomplete
-                     (> (count (distinct (map :boot-id dispatches))) 1) :incomplete
+                     (not= (count sessions) (count (distinct sessions))) :incomplete
+                     (> (count (distinct (concat (map :boot-id dispatches) (keep :boot-id phases)))) 1) :incomplete
                      :else :dispatch-records-matched)]
-    {:scope :retained-subprocess-dispatch-records-only :status status :phases phases
-     :directory-count (count bindings)
+    {:scope (if persistent? :retained-execution-dispatch-records-only :retained-subprocess-dispatch-records-only)
+     :status status :phases phases :directory-count (count bindings)
      :job-namespace-correspondence (if (= :dispatch-records-matched status) :records-matched :not-observed)
      :historical-worker-custody :not-observed :confinement :not-observed
      :descendant-termination :not-observed :qualification :not-performed :authority :none}))
