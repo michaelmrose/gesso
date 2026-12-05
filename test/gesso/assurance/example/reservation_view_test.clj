@@ -144,3 +144,34 @@
       (is (nil? (view/operation-control {} :slot/reserve observed)))
       (is (nil? (view/operation-control {} :slot/release (assoc observed :permitted-operations #{}))))
       (is (= 1 @calls)))))
+
+
+(deftest page-reader-requires-affirmative-authorization-and-rechecks-handoff
+  (doseq [[decision handoff expected events]
+          [[false true 403 [:authorize]]
+           [{:status :denied} true 403 [:authorize]]
+           [true false 403 [:authorize :query :render :authorize]]
+           [true {:status :denied} 403 [:authorize :query :render :authorize]]
+           [true true 200 [:authorize :query :render :authorize]]]]
+    (let [calls (atom [])
+          permission (atom decision)
+          compiled (:compiled
+                    (reservation/prepare-backbone!
+                     (assoc (inputs)
+                            :authorized? (fn [_ _] (swap! calls conj :authorize) @permission)
+                            :query (fn [_ id] (swap! calls conj :query) {:id id})
+                            :render (fn [{:keys [id]}]
+                                      (swap! calls conj :render)
+                                      (reset! permission handoff)
+                                      [:section {:id (reservation/target-id id)} "protected projection"]))))
+          request {:request-method :get :uri view/page-uri}
+          response (view/page-response compiled request "s1")]
+      (is (= expected (:status response)))
+      (is (= events @calls))
+      (is (= "no-store" (get-in response [:headers "cache-control"])))
+      (if (= 200 expected)
+        (is (.contains (:body response) "protected projection"))
+        (is (= "Denied" (:body response))))
+      (reset! calls [])
+      (is (= 403 (:status (view/page-response compiled (assoc request :headers {"gesso-live-progression" "malformed"}) "s1"))))
+      (is (empty? @calls)))))

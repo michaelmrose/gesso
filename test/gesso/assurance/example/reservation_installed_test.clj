@@ -55,31 +55,18 @@
 (def ^:dynamic *browser-artifact* nil)
 (def ^:dynamic *browser-observe!* nil)
 
-(defn- browser-shell [compiled inputs artifact]
+(defn- browser-shell [compiled artifact]
   (let [assets {"/reservation-assets/htmx.js" (slurp (io/resource "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"))
                 "/reservation-assets/sse.js" (slurp (io/resource "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js"))
-                "/reservation-assets/runtime.js" (slurp artifact :encoding "UTF-8")}
-        {:keys [fragment fragment-route stream-route]} reservation/surface]
+                "/reservation-assets/runtime.js" (slurp artifact :encoding "UTF-8")}]
     (fn [ctx]
       (cond
         (and (= :get (:request-method ctx)) (contains? assets (:uri ctx)))
         {:status 200 :headers {"content-type" "text/javascript; charset=utf-8" "cache-control" "no-store"}
          :body (get assets (:uri ctx))}
-        (and (= :get (:request-method ctx)) (= "/reservation-observer" (:uri ctx)))
-        (if ((:authorized? inputs) ctx "s1")
-          (let [node ((:render inputs) ((:query inputs) ctx "s1"))
-                panel (live/model-fragment-panel compiled fragment "s1"
-                        {:fragment-url (str fragment-route "?scope=s1")
-                         :stream-url (str stream-route "?scope=s1") :event "live-update"})]
-            (assoc-in (http/html-response
-                       [:html [:head [:meta {:charset "utf-8"}] [:title "Reservation example"] [:link {:rel "icon" :href "data:,"}]]
-                        [:body (assoc panel 3 node)
-                         [:script {:src "/reservation-assets/htmx.js"}]
-                         [:script {:src "/reservation-assets/sse.js"}]
-                         (ui/live-script {:src "/reservation-assets/runtime.js"})]])
-                      [:headers "cache-control"] "no-store"))
-          {:status 403 :headers {"cache-control" "no-store"} :body "Denied"})
-        :else {:status 404 :body "Not found"}))))
+        (and (= :get (:request-method ctx)) (= view/page-uri (:uri ctx)))
+        (view/page-response compiled ctx "s1")
+        :else {:status 404 :headers {"cache-control" "no-store"} :body "Not found"}))))
 
 (defn- read-slot! [ctx id]
   (let [{:keys [rows basis]} (frontier/q-with-basis! ctx
@@ -534,7 +521,7 @@
               _ (is (some-> (:repair (ex-data rejected)) (.contains "integer operands")))
               _ (is (empty? @calls))
               {:keys [assembly compiled]} (reservation/prepare! (assoc inputs :artifact-path artifact))
-              delegate (browser-shell compiled inputs artifact)
+              delegate (browser-shell compiled artifact)
               install (atom nil) seeds (atom 0)
               resolve-id (fn [ctx _] (case (:query-string ctx) "scope=s1" slot "scope=other" "other" nil))
               transport-options {:assembled-operations
@@ -858,6 +845,24 @@
               (is (.contains (.body writer-page) "hx-post="))
               (is (not (.contains (.body reader-page) "hx-post=")))
               (is (= (slurp artifact :encoding "UTF-8") (.body asset))))
+            ;; The full document is a protected reader too. Revocation during
+            ;; the original rendering must prevent disclosure, not merely
+            ;; deny subsequent fragment requests.
+            (let [late (issue! :actor/reader)]
+              (reset! reader-events [])
+              (reset! revoke-after-render (:session-id late))
+              (let [response (try (send! late "/reservation-observer" nil)
+                                  (finally (reset! revoke-after-render nil)))
+                    [admit query render handoff :as events] @reader-events]
+                (is (= 403 (.statusCode response)))
+                (is (= "Denied" (.body response)))
+                (is (= 4 (count events)))
+                (is (= [:authorize "/reservation-observer" slot :actor/reader true] admit))
+                (is (= [:query "/reservation-observer" slot :actor/reader] (subvec query 0 4)))
+                (is (= :render (first render)))
+                (is (identical? (peek query) (second render)))
+                (is (= [:authorize "/reservation-observer" slot nil false] handoff))))
+            (reset! reader-events [])
             (if *browser-observe!*
               (*browser-observe!*
                {:base base :artifact artifact :writer writer :reader reader

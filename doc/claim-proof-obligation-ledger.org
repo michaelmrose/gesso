@@ -27738,3 +27738,35 @@ without allowing substitution of the original check.
   default-serializer check into a separate qualification subsystem. Review
   the next independent source-to-installed consumer against the original
   release floor, or take the first genuine native result when available.
+
+* v3466 — recheck Reservation initial document disclosure
+
+- The installed Reservation page previously invoked the raw deployment
+  authorization, query and render callbacks independently of the compiled
+  reader. A real HTTP regression revokes the reader's session during its
+  original renderer. The old handler returns 200 with protected HTML and
+  omits the fresh authorization check. The baseline direct ordinary owner
+  exercise records 294 passes, four failures, zero errors, exit 1; all four
+  failures are in the added initial document regression.
+- Move the existing selected page construction into reservation-view. Use
+  the compiled reader, canonical affirmative scope authorization and the
+  existing selected HTTP read context. Authorize and project at the same
+  selected frontier, serialize the unchanged page shell through the normal
+  HTML boundary, then reacquire the context from the original request and
+  reauthorize before returning bytes. Malformed progression refuses before
+  callbacks. The existing installed delegate selects this constructor; the
+  fragment route, assets and browser runtime remain unchanged.
+- OpenJDK 25.0.2 dev-test: reservation-view-test 4 tests/89 assertions,
+  exit 0. Direct exercise-installed! ordinary-owner invocation observes 298
+  passing assertions, zero failures/errors, exit 0 (fixture invocation,
+  not a separately counted clojure.test var). Actual HTTP and XTDB, valid
+  writer/reader pages and revocation during render followed by 403 with
+  no protected document. Controls include truthy denial maps at admission
+  and handoff, malformed progression, and valid affirmative permission.
+- This is the selected initial document disclosure boundary, not proof of
+  atomicity with network delivery or all arbitrary pages. Recorded fixture
+  browser bytes; other owned/reopen/custody variants not rerun. No new
+  Chromium, native, formal, full Ygg or release qualification. The 22 O
+  packets, ten Q packets, eight original source duties, five writer premises
+  and 39 general CLM-R2 conditions remain open. Continue at the first
+  independent outstanding original requirement, avoiding optional hardening.
