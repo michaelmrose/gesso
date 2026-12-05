@@ -26759,3 +26759,40 @@ CLM-R2 conditions remain open. Next: review original source duties
 against the current installed owner and identify the earliest
 remaining actionable acceptance gap; avoid repeating already enforced
 callback checks.
+
+* v3439 — retain original Claim source data at owner-facing preparation
+
+Continue the existing original source-duty work. The closed backbone
+is independently checked, but the accompanying :source, :original
+and :publication fields are separately consumed by page construction,
+candidate reporting and owned startup. Four controls retain the exact
+valid backbone while changing the outcome declarations, reader page,
+source fingerprint or publication subject keys. Generic assembly
+remains valid; the old selected final preparation reaches rendering
+before refusing the deliberately empty sample. Before correction:
+one test / 27 assertions, 13 failures, zero errors, exit 1. The first
+attempt with the test runner -v selector loaded an unrelated Recife
+namespace unavailable on this lane; the direct selected test-vars
+invocation supplies the actual failing regression.
+Require original equality of these three source-owned fields at final
+selected preparation before rendering, and at the candidate original
+source step before recording the original report or examining induction.
+The latter uses freshly derived source and requirements, not the
+intermediate candidate's copies. Retain existing route, role,
+callback, artifact and sampled-affordance checks.
+Corrected deployment-binding namespace: three tests / 120 assertions,
+zero failures or errors, exit 0. Adjacent candidate-report, final
+route and sampled-affordance controls: three tests / 65 assertions,
+zero failures or errors, exit 0. OpenJDK 25.0.2, complete dev-test
+lane. Reconstructed v3438 manifest: all 3348 non-ledger tracked
+entries matched; local historical ledger differs. Append to exact
+published v3438 ledger. Candidate uses recorded fixture artifact,
+not a fresh browser build or installed provider qualification.
+This establishes selected source-data correspondence only, not
+callback semantics or complete writer exclusion. All 22 O packets,
+10 Q packets, eight original source duties, five writer premises and
+39 general CLM-R2 conditions remain open. No release authority.
+Next: inspect the actual selected writer-ingress and installed
+configuration callback boundary; reuse existing Reservation inventory
+rather than introduce a separate inventory. External full loaded
+Ygg and Chromium integration remain pending.

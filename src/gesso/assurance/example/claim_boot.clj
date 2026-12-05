@@ -231,9 +231,21 @@
            :requirements-report report
            :required-sampled-affordances (:required-sampled-affordances original))))
 
+(defn- require-prepared-source!
+  "Check the source-owned data consumed outside the closed backbone: page
+   construction, startup publication and the candidate's original report."
+  [prepared source original]
+  (doseq [[field expected] [[:source source] [:original original]
+                            [:publication (publication-profile source)]]]
+    (when-not (= expected (get prepared field))
+      (throw (ex-info "Prepared Claim source data differs from its original."
+                      {:error/type ::invalid-boot :reason :prepared-source-mismatch
+                       :requirement field}))))
+  prepared)
+
 (defn- require-source-application! [prepared options]
   (let [source (model/model-source)
-        {:keys [requirements required-sampled-affordances]} (requirements/describe! source)
+        {:keys [requirements required-sampled-affordances] :as original} (requirements/describe! source)
         {:claim/keys [operation route reader roles]} requirements
         derived (choreo/derive! source)
         command {:name (get-in derived [:source :direct-options :name])
@@ -245,7 +257,8 @@
       (fn [candidate]
         (require-original-reader-routes! reader candidate (publication-profile source))
         (require-deployment-execution! candidate options)
-        (require-reader-callbacks! source requirements candidate options))
+        (require-reader-callbacks! source requirements candidate options)
+        (require-prepared-source! candidate source original))
       prepared options)))
 
 (defn prepare!
@@ -516,7 +529,9 @@
                       :authority :none :certificate :not-issued})
         prepared (candidate-step! report :candidate/original-source
                    (fn []
-                     (let [{:keys [source original] :as prepared} (prepare-backbone! options)]
+                     (let [source (model/model-source)
+                           original (requirements/describe! source)
+                           prepared (require-prepared-source! (prepare-backbone! options) source original)]
                        (swap! report assoc :source-fingerprint (:source-fingerprint original)
                               :original-requirements (:requirements original))
                        (require! (= (:catalog source) (get-in mapped-source [:inductive-source :catalog])) :mapped-catalog-mismatch)

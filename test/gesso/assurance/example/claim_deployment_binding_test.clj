@@ -100,3 +100,46 @@
        (is (zero? @renders))
        (is (application/application-assembly? (:assembly (claim/prepare! options))))
        (is (empty? @calls))))))
+
+(deftest selected-claim-retains-source-data-consumed-by-owner
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [calls (atom [])
+           renders (atom 0)
+           forbidden (fn [& _] (swap! calls conj :deployment) true)
+           inputs {:executor forbidden :principal-fn forbidden
+                   :may-read? forbidden :may-claim? forbidden :csrf-for forbidden}
+           original (claim/prepare-backbone! inputs)
+           artifact (fixture/child-path dir "claim-source.js")
+           options (assoc inputs :artifact-path artifact)]
+       (fixture/record-artifact! (:backbone original) artifact)
+       (doseq [[path replacement requirement]
+               [[[:source :outcome-declarations] {} :source]
+                [[:original :requirements :claim/reader :page] "/foreign-page" :original]
+                [[:original :source-fingerprint] "foreign-fingerprint" :original]
+                [[:publication :subject-keys] {} :publication]]]
+         (let [candidate (assoc-in original path replacement)]
+           (is (not= original candidate) path)
+           (is (identical? (:backbone original) (:backbone candidate)) path)
+           (is (application/application-assembly?
+                (authoring/require-authored-application! requirements/application-id candidate options)) path)
+           (let [error (with-redefs [claim/prepare-backbone! (constantly candidate)]
+                         (fixture/error-data #(claim/prepare!
+                                               (assoc options :render-surfaces
+                                                      (fn [_] (swap! renders inc) {})))))]
+             (is (= ::claim/invalid-boot (:error/type error)) path)
+             (is (= :prepared-source-mismatch (:reason error)) path)
+             (is (= requirement (:requirement error)) path))
+           ;; Candidate reporting must not consume altered source data, even
+           ;; before the later mapped admission and artifact checks.
+           (let [error (with-redefs [claim/prepare-backbone! (constantly candidate)]
+                         (fixture/error-data #(claim/prepare-candidate! options)))]
+             (is (= ::claim/invalid-boot (:error/type error)) path)
+             (is (= :prepared-source-mismatch (:reason error)) path)
+             (is (= requirement (:requirement error)) path)
+             (is (= :candidate/original-source (:candidate-requirement error)) path)
+             (is (= :not-examined (get-in error [:candidate-report :requirements :candidate/current-induction])) path)
+             (is (not (contains? (:candidate-report error) :source-fingerprint)) path))))
+       (is (zero? @renders))
+       (is (application/application-assembly? (:assembly (claim/prepare! options))))
+       (is (empty? @calls))))))
