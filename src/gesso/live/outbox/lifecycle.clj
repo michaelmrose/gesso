@@ -230,7 +230,7 @@
                (identical? node (:node scope))
                (= source-id (:source-id scope))
                (= worker-id (:worker-id scope)))
-      (dissoc scope :node :cycle-opts :managed-lineage))))
+      (dissoc scope :node :system :ctx :cycle-opts :managed-lineage))))
   ([node source-id worker-id cycle-opts]
    (when (and cycle-opts (identical? cycle-opts (:cycle-opts (.get worker-origin))))
      (current-worker-origin node source-id worker-id))))
@@ -241,10 +241,22 @@
   [lineage node source-id]
   (when (instance? ManagedLineage lineage)
     (let [scope (.get worker-origin)
-          handle @(.-current ^ManagedLineage lineage)]
+          ^Lifecycle handle @(.-current ^ManagedLineage lineage)
+          snapshot (when handle (status handle))
+          expected (when handle (cond-> (select-keys (.-options handle)
+                                                     [:worker-id :lease-millis :max-items])
+                                  (:cursor snapshot) (assoc :after (:cursor snapshot))))]
       (when (and handle (identical? lineage (:managed-lineage scope))
-                 (= (.-lifecycle-ref ^Lifecycle handle) (:lifecycle-ref scope)))
-        (current-worker-origin node source-id (:worker-id (status handle)))))))
+                 (identical? (Thread/currentThread) (.-thread handle))
+                 (identical? node (.-node handle))
+                 (identical? (:system scope) (.-system handle))
+                 (identical? (:ctx scope) (.-ctx handle))
+                 (= expected (:cycle-opts scope))
+                 (:in-cycle? snapshot)
+                 (= (inc (:cycles snapshot)) (:cycle-number scope))
+                 (= source-id (.-expected-source-id handle))
+                 (= (.-lifecycle-ref handle) (:lifecycle-ref scope)))
+        (current-worker-origin node source-id (:worker-id snapshot))))))
 
 (defn managed-lineage-members
   "Snapshot diagnostic identities of the exact managed root and its issued
@@ -264,11 +276,14 @@
                                   :worker-id (:worker-id (status handle))}]
                       (when (and (identical? lineage (.-managed-lineage handle))
                                  (identical? node (.-node handle))
+                                 (identical? (.-system ^Lifecycle root) (.-system handle))
+                                 (identical? (.-ctx ^Lifecycle root) (.-ctx handle))
+                                 (= (:worker-id (.-options handle)) (:worker-id member))
                                  (= source (.-expected-source-id handle))
                                  (not (contains? seen ref)))
                         (let [members (conj members member)]
                           (if-let [child @(.-successor handle)]
-                            (when @(.-restart-claimed handle)
+                            (when (= @(.-restart-claimed handle) (.-options ^Lifecycle child))
                               (walk child (conj seen ref) members))
                             (when (identical? handle @(.-current ^ManagedLineage lineage))
                               members)))))))]
@@ -281,7 +296,7 @@
     (.remove worker-origin)
     (try
       (when (identical? original-process-cycle process!)
-        (.set worker-origin {:node node :source-id source-id :cycle-opts opts
+        (.set worker-origin {:node node :system system :ctx ctx :source-id source-id :cycle-opts opts
                              :worker-id (:worker-id opts)
                              :lifecycle-ref lifecycle-ref :cycle-number cycle-number
                              :managed-lineage managed-lineage
@@ -359,6 +374,16 @@
   [node system ctx expected-source-id opts lineage predecessor]
   (validate! system ctx expected-source-id opts)
   (let [opts (effective-worker-options opts)
+        ;; The predecessor records the exact operator-selected settings before
+        ;; this construction. Refuse substitutions before any thread can run.
+        _ (when (and predecessor
+                     (not (and (identical? lineage (.-managed-lineage ^Lifecycle predecessor))
+                               (identical? node (.-node ^Lifecycle predecessor))
+                               (identical? system (.-system ^Lifecycle predecessor))
+                               (identical? ctx (.-ctx ^Lifecycle predecessor))
+                               (= expected-source-id (.-expected-source-id ^Lifecycle predecessor))
+                               (= opts @(.-restart-claimed ^Lifecycle predecessor)))))
+            (reject! :successor-binding-mismatch {}))
         state (atom {:status :starting
                      :worker-id (:worker-id opts)
                      :source-id expected-source-id
@@ -506,7 +531,7 @@
     (when-let [lineage (.-managed-lineage ^Lifecycle handle)]
       (when-not (identical? handle @(.-current ^ManagedLineage lineage))
         (reject! :managed-lineage-predecessor-mismatch {})))
-    (when-not (compare-and-set! (.-restart-claimed ^Lifecycle handle) false true)
+    (when-not (compare-and-set! (.-restart-claimed ^Lifecycle handle) false (effective-worker-options opts))
       (reject! :already-restarted {}))
     ;; The reservation stays sticky if thread construction/start fails. Such
     ;; a failure is not evidence that no worker escaped to the host.

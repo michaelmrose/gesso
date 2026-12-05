@@ -27152,3 +27152,39 @@ without allowing substitution of the original check.
   the original source duties at the actual consuming boundaries; next
   examine managed successor context and effective scheduling settings
   together with retained progression on recovery.
+
+* v3450 — bind managed successor recovery inputs and progression
+
+- Reserve the exact validated effective successor options before constructing
+  a managed descendant. Refuse changed provider, Live runtime, context,
+  source, lineage or options before its thread starts. Keep the one-shot
+  reservation sticky on construction refusal. Lineage observations now
+  check shared resource identity and each predecessor's reserved options.
+- Managed cycle origin now requires the current reserved worker's actual
+  thread, provider, Live runtime, context, cycle number, effective lease
+  and page options and cursor. The private scope values do not escape in
+  the diagnostic origin. Biff recovery refuses equal-but-distinct context
+  and missing or changed original scheduling options; explicitly requested
+  successor options may legitimately differ from the predecessor's.
+- A fenced construction control substitutes copied context, copied runtime
+  and changed page budget separately. It bypasses physical reconciliation
+  intentionally; none starts a descendant, and a second restart is refused.
+  The actual Biff redelivery test loses an acknowledgment after Live
+  emission, reclaims the expired lease with a managed successor and observes
+  the original runtime/context and selected origin during real expansion.
+  The second subscribed event has an advancing XTDB basis; the physical
+  outbox row is acknowledged and original-owner stop drains the successor.
+- OpenJDK 25.0.2, dev-test lane: focused Biff recovery, construction and
+  reviewed writer classification, seven tests and 232 assertions; adjacent
+  installed Claim scheduled publication, owned reservation lost-lease
+  recovery and acquisition recovery, six tests and 866 assertions. Both
+  runs exit 0 with zero failures or errors (13 tests, 1098 assertions).
+  The earlier syntax-error invocation is not credited. Update reviewed
+  lifecycle and Biff source digests; no new writer branch.
+- These are selected local runtime and recovery observations, not universal
+  translation, independent writer isolation, browser convergence, exact
+  scheduling latency or arbitrary crash recovery. No fresh native, browser,
+  or full Ygg qualification, release authority, certificate or duty discharge.
+  The 22 O packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open. Continue the original
+  source correspondence at the installed publication and consumer boundaries.

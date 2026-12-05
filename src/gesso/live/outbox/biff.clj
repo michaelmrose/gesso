@@ -133,7 +133,8 @@
    mode from a failure report nor retries automatically. A returned successor
    is an owned worker, NOT proof of final delivery or browser adoption.
 
-   Recheck the installed providers, source ID and rules context against the
+   Recheck the installed providers, source ID, exact rules context and
+   effective original scheduling options against the
    ORIGINAL lifecycle handle before any restart. A copied/modified Biff system
    with substituted providers cannot launder its recovery through that handle.
    Lifecycle retirement and restart use the same monitor, so Biff teardown
@@ -155,9 +156,13 @@
       (when-not (= (get system source-id-key)
                    (.-expected-source-id ^gesso.live.outbox.lifecycle.Lifecycle handle))
         (reject! :recovery-source-mismatch {}))
-      (when-not (= (get system context-key)
-                   (.-ctx ^gesso.live.outbox.lifecycle.Lifecycle handle))
-        (reject! :recovery-context-mismatch {})))
+      (when-not (identical? (get system context-key)
+                            (.-ctx ^gesso.live.outbox.lifecycle.Lifecycle handle))
+        (reject! :recovery-context-mismatch {}))
+      (when-not (= (try (lifecycle/effective-worker-options (get system options-key))
+                        (catch clojure.lang.ExceptionInfo _ nil))
+                   (.-options ^gesso.live.outbox.lifecycle.Lifecycle handle))
+        (reject! :recovery-options-mismatch {})))
     (case mode
       :physically-recorded
       (lifecycle/restart-recorded! handle worker-options)

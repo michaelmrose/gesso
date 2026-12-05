@@ -990,3 +990,32 @@
     (is (= opts (lifecycle/effective-worker-options opts))))
   (is (= :invalid-poll-ms
          (invalid-reason #(lifecycle/effective-worker-options {:worker-id "w" :poll-ms 0})))))
+
+
+(deftest managed-successor-construction-refuses-substituted-reserved-inputs
+  ;; Construction seam only: keep the root fenced and bypass reconciliation
+  ;; deliberately. Physical recovery is exercised in the Biff regression.
+  (doseq [field [:context :runtime :options]]
+    (let [lineage (lifecycle/new-managed-lineage (constantly :starting))
+          sys {:source :fixture}
+          ctx {:fixture true}
+          root (lifecycle/start-managed! :node sys ctx source-id {:worker-id "root"} lineage)
+          start @#'lifecycle/start-in-lineage!]
+      (try
+        (with-redefs-fn
+          {#'lifecycle/start-in-lineage!
+           (fn [node system context source opts lineage predecessor]
+             (start node
+                    (if (= field :runtime) (with-meta system {:copied true}) system)
+                    (if (= field :context) (with-meta context {:copied true}) context)
+                    source (if (= field :options) (assoc opts :max-items 7) opts)
+                    lineage predecessor))}
+          #(is (= :successor-binding-mismatch
+                  (invalid-reason (fn [] (#'lifecycle/start-reconciled!
+                                          root {:worker-id "successor"} {} :fixture))))))
+        (is (= 1 (count (lifecycle/managed-lineage-members root))))
+        (is (nil? @(:successor root)))
+        (is (= :already-restarted
+               (invalid-reason #(#'lifecycle/start-reconciled!
+                                  root {:worker-id "other"} {} :fixture))))
+        (finally (is (= :drained (:outcome (lifecycle/retire! root)))))))))

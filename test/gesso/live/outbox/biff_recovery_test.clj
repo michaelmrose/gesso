@@ -3,6 +3,7 @@
   (:require [clojure.test :refer [deftest is]]
             [com.biffweb.core :as biff]
             [gesso.live.core :as live]
+            [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.source :as source]
             [manifold.stream :as stream]
             [gesso.live.outbox :as outbox]
@@ -224,6 +225,19 @@
                                                 {:unexpected :context})
                                          :physically-recorded
                                          {:worker-id "wrong-context"}))))
+                (let [ctx (get started managed/context-key)
+                      copied (with-meta ctx {:fixture :copy})]
+                  (is (= ctx copied))
+                  (is (not (identical? ctx copied)))
+                  (is (= :recovery-context-mismatch
+                         (invalid-reason #(managed/recover-module!
+                                           (assoc started managed/context-key copied)
+                                           :physically-recorded {:worker-id "copied-context"})))))
+                (doseq [options [nil {:worker-id "biff-worker" :poll-ms 21}]]
+                  (is (= :recovery-options-mismatch
+                         (invalid-reason #(managed/recover-module!
+                                           (assoc started managed/options-key options)
+                                           :physically-recorded {:worker-id "wrong-options"})))))
                 (let [{:keys [handle recovery-mode reconciliation]}
                       (managed/recover-module!
                        started :physically-recorded
@@ -259,6 +273,8 @@
   (with-open [node (xtn/start-node {})]
     (let [id (random-uuid)
           target-id "biff-redelivery"
+          lineage (lifecycle/new-managed-lineage)
+          ctx {:fixture :redelivery}
           plan (outbox/prepare!
                 {:intent-ids [id] :source-id source-id
                  :operation :request/claim :purpose :gesso.live/refresh}
@@ -282,7 +298,9 @@
                                                 {:error/type :test/unknown-ack})))]
                   (let [started
                         (biff/start
-                         (config {managed/options-key
+                         (config {managed/managed-lineage-key lineage
+                                  managed/context-key ctx
+                                  managed/options-key
                                   {:worker-id "biff-worker"
                                    :poll-ms 20 :lease-millis 1500}})
                          #'*modules* [:fixture/replay-provider managed/module-id])
@@ -291,28 +309,51 @@
                     started))
                 old (get started managed/handle-key)]
             (try
-              (is (= target-id (:id (deref (stream/take! subscriber)
-                                            4000 ::timeout))))
-              (is (= :leased (:gesso.live.outbox/status
-                              (first (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" id])))))
-              (let [{:keys [handle recovery-mode reconciliation]}
-                    (managed/recover-module!
-                     started :at-least-once-invalidation
-                     {:worker-id "managed-redelivery-successor"
-                      :poll-ms 20 :lease-millis 1500})]
-                (is (= :at-least-once-invalidation recovery-mode))
-                (is (= :same-lease-active (:status reconciliation)))
-                (is (= target-id (:id (deref (stream/take! subscriber)
-                                               8000 ::timeout))))
-                (is (poll-until #(= 1 (:total-dispatch-accepted
-                                       (lifecycle/status handle)))))
-                (is (= 0 (:total-dispatch-accepted
-                          (lifecycle/status old))))
-                (is (= :dispatch-accepted
-                       (:gesso.live.outbox/status
-                        (first (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" id])))))
-                (biff/stop started)
-                (is (= :stopped (:status (lifecycle/status handle)))))
+              (let [first-event (deref (stream/take! subscriber) 4000 ::timeout)
+                    first-basis (xtdb/strongest-required-basis (:progression first-event))]
+                (is (= target-id (:id first-event)))
+                (is (some? first-basis))
+                (is (= :leased (:gesso.live.outbox/status
+                                (first (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" id])))))
+                (let [options {:worker-id "managed-redelivery-successor"
+                               :poll-ms 30 :lease-millis 2500 :max-items 1}
+                      observed (atom [])
+                      expand live/expand
+                      {:keys [handle recovery-mode reconciliation]}
+                      (with-redefs [live/expand
+                                    (fn [system context change]
+                                      (swap! observed conj {:system system :ctx context
+                                                           :origin (lifecycle/current-managed-worker-origin lineage node source-id)})
+                                      (expand system context change))]
+                        (let [result (managed/recover-module! started :at-least-once-invalidation options)]
+                          (is (poll-until #(= 1 (:total-dispatch-accepted
+                                                 (lifecycle/status (:handle result))))))
+                          result))]
+                  (is (= :at-least-once-invalidation recovery-mode))
+                  (is (= :same-lease-active (:status reconciliation)))
+                  (let [second-event (deref (stream/take! subscriber) 8000 ::timeout)
+                        second-basis (xtdb/strongest-required-basis (:progression second-event))]
+                    (is (= target-id (:id second-event)))
+                    (is (some? second-basis))
+                    (is (xtdb/basis-advances? first-basis second-basis)))
+                  (is (= options (:options handle)))
+                  (is (identical? ctx (:ctx handle)))
+                  (is (= 2 (count (lifecycle/managed-lineage-members old))))
+                  (is (= 1 (count @observed)))
+                  (let [{:keys [system ctx origin]} (first @observed)]
+                    (is (identical? live system))
+                    (is (identical? (get started managed/context-key) ctx))
+                    (is (= (lifecycle/lifecycle-reference handle) (:lifecycle-ref origin)))
+                    (is (= (:worker-id options) (:worker-id origin))))
+                  (is (poll-until #(= 1 (:total-dispatch-accepted
+                                         (lifecycle/status handle)))))
+                  (is (= 0 (:total-dispatch-accepted
+                            (lifecycle/status old))))
+                  (is (= :dispatch-accepted
+                         (:gesso.live.outbox/status
+                          (first (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" id])))))
+                  (biff/stop started)
+                  (is (= :stopped (:status (lifecycle/status handle))))))
               (finally (biff/stop started)))))
         (finally
           (stream/close! subscriber)

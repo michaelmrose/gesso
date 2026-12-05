@@ -39,7 +39,7 @@
    "gesso/live/outbox/host.clj" "e9ef5381d1c7be2dee899da7937f9368e46e217631d3ef3f85b1e882ea9f37ae"
    "gesso/live/outbox/local_store_owner.clj" "fb2b60af3fb1fabe79e763a86bb0963f5470fffd939b5c7311d3b1311cb95515"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
-   "gesso/live/outbox/lifecycle.clj" "ebebcd4c78327dd00724008523ff7f5285443bdae8624181cec969a4f8dda156"
+   "gesso/live/outbox/lifecycle.clj" "93390e2548f7a6b1836f61e888b9644bab20ea432f8c58ad75e7f73a7dd36d93"
    ;; The owner-local activation fence and concrete listener now participate
    ;; in the reviewed host boundary. Their digests are not runtime attestation.
    "gesso/live/outbox/activation.clj" "241881860341cb51285bd5650ed7e87b7b7227a489341b7f2bce74847af0ae3b"
@@ -48,7 +48,7 @@
    "gesso/live/outbox/http_jdk.clj" "e046cef1dfcc2dff0b076a6b2a6bca6476443fc22ae9a2f87151ce33b6797453"
    "gesso/live/outbox/http_listener.clj" "a83df61e56eb2b89dc7a5d5af1e4166082dc00786864a82209659e6942e5e750"
    "gesso/live/outbox/worker_capture.clj" "d521ae73e94a40260e566b80224d5d89713d6c765d40a5a3967ee162612d0f66"
-   "gesso/live/outbox/biff.clj" "0a53c933f9c0f8c5cff6e60825cce396d8e49e31a552af5a20a7391d76020e1a"
+   "gesso/live/outbox/biff.clj" "0b55fd108f787a14ad6373fe1aeaaee70902a0912b297bbb676f4153201ad111"
    "gesso/live/consistency/xtdb.clj" "914eca103fbfa1750d746772e80dabe94eca0cec69308647bc9ddf58aedde526"})
 
 (defn- reject! [reason]
