@@ -4,7 +4,8 @@
   (:require [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.string :as str]
-            [gesso.assurance.example.claim-worker-observations :as supervisor])
+            [gesso.assurance.example.claim-worker-observations :as supervisor]
+            [gesso.assurance.example.claim-namespace-observations :as custody])
   (:import [java.time Instant]
            [java.nio.file Files LinkOption]))
 
@@ -210,9 +211,11 @@
         observations (supervisor/snapshot dir)
         native-observations (supervisor/native-snapshot dir)
         zfs-observations (supervisor/zfs-snapshot dir)
+        custody-observations (custody/snapshot dir)
         records (mapv #(worker-record source %) logs)
         by-id (into {} (map (juxt :id identity)) (:jobs manifest))
         jobs (mapv #(correlate-receipt records by-id %) receipts)
+        custody-stable? (= custody-observations (custody/snapshot dir))
         zfs-stable? (= zfs-observations (supervisor/zfs-snapshot dir))
         native-stable? (= native-observations (supervisor/native-snapshot dir))
         observations-stable? (= observations (supervisor/snapshot dir))
@@ -228,6 +231,8 @@
                                                wrapper (and stable? observations-stable? native-stable?))]
     {:scope :retained-worker-records-only :status status
      :supervisor-observations wrapper
+     :namespace-observations (custody/assess manifest receipts records custody-observations
+                                             wrapper (and stable? observations-stable? custody-stable?))
      :native-observations native-report
      :zfs-observations (supervisor/assess-zfs records observations native-observations zfs-observations
                                             native-report (and stable? observations-stable? native-stable? zfs-stable?))

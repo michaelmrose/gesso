@@ -26053,3 +26053,30 @@ and 39 general CLM-R2 conditions remain open. Next inspect and exercise
 the actual managed subprocess isolation and descendant teardown boundary;
 retain host-only qualification as blocked, rather than promote matching
 retrospective records into a production issuer.
+
+* v3414 — reconcile retained namespace phase records
+
+Consume Shard v3413 a49c9e24de1bdd4fcc6d9f18ef1094af5fe5f964 and its
+preceding namespace admission, pidfd retirement and owner-death work
+(v3403–v3412). Snapshot the per-phase custody directories alongside the
+indexed worker logs and wrapper records. Require exact pin/retirement
+pairs, matching wrapper owner PID, valid record identities, unique
+record IDs and init identities, and one pair per nonblocked subprocess
+receipt in each matched phase. Require empty idle-phase inventories;
+reject unexpected, missing, linked, malformed and changing records.
+Keep this assessment separate from native and ZFS correspondence.
+The v1 producer records lack job IDs, boot IDs and timestamps: matched
+counts do not establish individual dispatch correspondence, authenticated
+historical custody, confinement, descendant termination or authority.
+
+Java 25 ordinary JVM lane: focused 4 tests / 163 assertions; adjacent
+managed-worker var 1 / 25 assertions, both exit 0, no failures/errors.
+Initial focused ordering assertion failed; numeric clone/phase ordering
+corrected and rerun. Actual Shard v3413 producer with a real nested PID
+namespace, fixture receipts and worker log markers: eight consumer
+assertions passed; non-ZFS observations remained incomplete. Full
+Bubblewrap/ZFS and managed acceptance not qualified. All 22 O packets,
+10 Q packets, eight source duties, five writer premises and 39 general
+CLM-R2 conditions remain open. Release admission remains refused.
+Next bind custody records to individual dispatches and the run identity
+at the producer, rather than infer a per-job join from matched counts.
