@@ -171,9 +171,9 @@
         refusal (with-redefs [evidence/assess! (fn [& args]
                                                (cond-> (apply original-assess args)
                                                  @entered? (assoc :status :blocked)))
-                             host/install-private! (fn [assembly delegate config]
+                             host/install-private! (fn [assembly delegate config & startup-checks]
                                            (let [check! (:pre-traffic-check! config)]
-                                             (original-start assembly delegate
+                                             (apply original-start assembly delegate
                                                (assoc config :pre-traffic-check!
                                                  (fn [system]
                                                    (reset! captured system)
@@ -183,7 +183,7 @@
                                                            request (-> (HttpRequest/newBuilder (URI/create (str base "/claim-assets/runtime.js")))
                                                                        (.timeout (Duration/ofSeconds 5)) .GET .build)]
                                                        (is (= 503 (.statusCode (.send client request (HttpResponse$BodyHandlers/ofString)))))))
-                                                   (check! system))))))]
+                                                   (check! system))) startup-checks)))]
                   (fixture/error-data #(release-evidence/assess-activation! root r positive options)))
         worker (get @captured managed-worker/handle-key)]
     (is (= :release-probe-pre-traffic-refused (:reason refusal)))

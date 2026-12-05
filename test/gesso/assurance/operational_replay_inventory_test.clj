@@ -98,8 +98,8 @@
                                          helper "yes"))]
                   (reset! samples [(attempt winner winning-helper :submit "accepted")
                                    (attempt loser losing-helper :reconcile "rejected")])))]
-      (with-redefs [host/start! (fn [assembly delegate config]
-                                 (let [system (start assembly delegate config)]
+      (with-redefs [host/start! (fn [assembly delegate config & startup-checks]
+                                 (let [system (apply start assembly delegate config startup-checks)]
                                    (reset! owner [system assembly delegate (get-in config [:mapped-writer-policy :admission])])
                                    system))
                     boot/stop! (fn [running]

@@ -70,6 +70,16 @@
                       {:error/type ::effect-binding-mismatch :report report})))
     report))
 
+(defn require-claim-startup-config!
+  "Require the original callback bindings before any host acquisition.
+   This check has no owner, and grants no release or installation authority."
+  [expected-config actual-config]
+  (let [report (ingress/compare-claim-startup-config! expected-config actual-config)]
+    (when-not (= :matched (:status report))
+      (throw (ex-info "Selected Claim startup callbacks differ from their declarations."
+                      {:error/type ::config-callback-mismatch :report report})))
+    report))
+
 (defn require-claim-config-callbacks!
   "Require original explicit deployment callbacks on the current Claim owner.
    The running pre-traffic checker is outside this scoped observation."

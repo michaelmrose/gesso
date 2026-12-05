@@ -59,9 +59,11 @@
   ;; browser build added since v3359. None adds a submission branch.
   ;; v3440 shares callback comparison with Claim; Reservation still checks
   ;; every explicit configuration callback with no checker exclusion.
+  ;; v3441 extracts the shared identity comparator; raw Claim input does
+  ;; not yet contain generated publication rules. Reservation is unchanged.
   {"gesso/assurance/example/physical_single_node_proving.clj" "0de8cd1b194acbfed6b39d278f824a0c8a23b439165a593d6f4d9267d8707f6b"
    "gesso/assurance/example/reservation_assembly.clj" "02a0eb0be66bd0b4419fbf63d7162a265a0c5a7765c21167906de4364a1bed30"
-   "gesso/assurance/operational_writer_ingress.clj" "7bd98dde82db6f8c82ab3569be27141c861997ad57720befa7864aa2e8b2df9c"
+   "gesso/assurance/operational_writer_ingress.clj" "8e4ccee377ae20c19d3ab3bc166cb65a27fb2d5e2cbded7cd4d3ae9504a14b45"
    "gesso/model/tx.clj" "0270dffdbdbcca2c5dc1d17aaff423a6b139556de994a8d7539eca5dc46fde63"})
 
 (def ^:private original-reviewed classification/checked-reviewed-sources!)

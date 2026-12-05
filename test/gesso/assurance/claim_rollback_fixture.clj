@@ -179,9 +179,9 @@
         started (atom nil)]
     (try
       (let [err (with-redefs [host/start!
-                              (fn [assembly delegate config]
+                              (fn [assembly delegate config & startup-checks]
                                 (let [qualify! (:pre-traffic-check! config)]
-                                  (start assembly delegate
+                                  (apply start assembly delegate
                                          (assoc config :pre-traffic-check!
                                                 (fn [system]
                                                   (let [node (:xtdb/connectable system)
@@ -202,7 +202,7 @@
                                                         (is (= (:http-port options) (get-in system [host/listener-key :port])))
                                                         (is (= 503 (.statusCode response)))))
                                                     ;; Refuse after actual installation inspection.
-                                                    false))))))]
+                                                    false))) startup-checks)))]
                   (fixture/error-data #(reset! started (boot/start! (assoc-in options [:worker-options :worker-id] "failed-installed-candidate")))))
             {:keys [system adapter]} @captured]
         (is (= :pre-traffic-check-not-accepted (:reason err)))
@@ -325,9 +325,9 @@
                       (throw (ex-info "Predecessor lease did not expire" {:deadline deadline})))
                     (Thread/sleep 20) (recur)))))
           restored (with-redefs [host/start!
-                                 (fn [assembly delegate config]
+                                 (fn [assembly delegate config & startup-checks]
                                    (let [qualify! (:pre-traffic-check! config)]
-                                     (start assembly delegate
+                                     (apply start assembly delegate
                                             (assoc config :pre-traffic-check!
                                                    (fn [system]
                                                      (let [new-node (:xtdb/connectable system)
@@ -348,7 +348,7 @@
                                                          (is (= original-cut history))
                                                          (reset! retained history))
                                                        (swap! checks inc)
-                                                       true))))))]
+                                                       true))) startup-checks)))]
                      (boot/start! (cond-> (assoc-in options [:worker-options :worker-id] "rollback-restored")
                                     late (assoc-in [:worker-options :lease-millis] 60000))))
           new-node (get-in restored [:system :xtdb/connectable])

@@ -68,6 +68,40 @@
     (vector? value) (mapcat (fn [i v] (callback-bindings (conj path i) v)) (range) value)
     :else []))
 
+(defn- compare-callback-bindings [expected-config actual-config excluded-paths]
+  (let [required (apply dissoc (into {} (callback-bindings [] expected-config)) excluded-paths)
+        actual (apply dissoc (into {} (callback-bindings [] actual-config)) excluded-paths)
+        r (set (keys required)) a (set (keys actual))]
+    {:required r :observed a
+     :missing (set/difference r a) :unexpected (set/difference a r)
+     :mismatched (into #{} (remove #(identical? (get required %) (get actual %)))
+                       (set/intersection r a))}))
+
+(defn- matched-callbacks? [{:keys [missing unexpected mismatched]}]
+  (and (empty? missing) (empty? unexpected) (empty? mismatched)))
+
+(defn compare-claim-startup-config!
+  "Compare the actual raw host input before acquisition to the original
+   selected Claim deployment. No publication-generated rules exist yet.
+   The trusted pre-traffic checker is outside this comparison; private
+   activation is not. Never call the observed functions."
+  [expected-config actual-config]
+  (when-not (map? expected-config)
+    (throw (ex-info "Expected original deployment configuration."
+                    {:error/type ::invalid-callback-config})))
+  (let [excluded #{[:pre-traffic-check!]}
+        profile-matched? (and (map? actual-config)
+                              (= (:assembled-publication expected-config)
+                                 (:assembled-publication actual-config)))
+        bindings (compare-callback-bindings expected-config actual-config excluded)]
+    (assoc bindings
+           :phase :pre-acquisition :owner :not-acquired
+           :scope :selected-claim-deployment-callbacks :excluded-paths excluded
+           :publication-selection (if profile-matched? :matched :unobserved-or-mismatched)
+           :status (if (and profile-matched? (matched-callbacks? bindings))
+                     :matched :incomplete-or-mismatched)
+           :callback-body-exclusion :not-established :authority :none :certificate :not-issued)))
+
 (defn- compare-config-callbacks* [system assembly delegate expected-config excluded-paths]
   (when-not (map? expected-config)
     (throw (ex-info "Expected original deployment configuration."
@@ -79,20 +113,13 @@
                                  (not (contains? (:live-options expected-config) :rules)))
                           (update config :live-options dissoc :rules)
                           config)
-        required (apply dissoc (into {} (callback-bindings [] expected-config)) excluded-paths)
-        actual (if owned?
-                 (apply dissoc (into {} (callback-bindings [] explicit-config)) excluded-paths) {})
-        r (set (keys required)) a (set (keys actual))
-        missing (set/difference r a)
-        unexpected (set/difference a r)
-        mismatched (into #{} (remove #(identical? (get required %) (get actual %)))
-                         (set/intersection r a))]
-    {:owner (if owned? :current :unobserved)
-     :required r :observed a :missing missing :unexpected unexpected :mismatched mismatched
-     :publication-selection (if (and owned? profile-matched?) :matched :unobserved-or-mismatched)
-     :status (if (and owned? profile-matched? (empty? missing) (empty? unexpected) (empty? mismatched))
-               :matched :incomplete-or-mismatched)
-     :callback-body-exclusion :not-established :authority :none :certificate :not-issued}))
+        bindings (compare-callback-bindings expected-config (when owned? explicit-config) excluded-paths)]
+    (assoc bindings
+           :owner (if owned? :current :unobserved)
+           :publication-selection (if (and owned? profile-matched?) :matched :unobserved-or-mismatched)
+           :status (if (and owned? profile-matched? (matched-callbacks? bindings))
+                     :matched :incomplete-or-mismatched)
+           :callback-body-exclusion :not-established :authority :none :certificate :not-issued)))
 
 (defn compare-config-callbacks!
   "Compare explicit installed configuration callbacks to original trusted

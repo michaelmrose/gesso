@@ -1011,11 +1011,20 @@
                 (throw error))))
           (throw startup-error))))))
 
+(defn- require-pre-acquisition-check! [check! config]
+  (when-not (and (fn? check!) (true? (check! config)))
+    (reject! :pre-acquisition-check-not-accepted {})))
+
 (defn start!
   "Start the canonical host and open its owner-local admission after checks.
-   Ordinary trusted startup, not a qualified production release issuer."
-  [assembly handler config]
-  (start-owned! assembly handler config true))
+   The optional separate trusted check receives the raw configuration before
+   acquisition and must return literal true. Ordinary trusted startup, not
+   a qualified production release issuer."
+  ([assembly handler config]
+   (start-owned! assembly handler config true))
+  ([assembly handler config check!]
+   (require-pre-acquisition-check! check! config)
+   (start-owned! assembly handler config true)))
 
 (defn install-private!
   "Acquire the canonical host and run its installation checks, leaving both
@@ -1023,9 +1032,13 @@
    the returned native system and must stop it, even without activation.
    Initialization may be durable. No activation or release authority is
    issued by this entry; a trusted check is mandatory. An optional
-   :private-activation-check! is captured here and enforced at activation."
-  [assembly handler config]
-  (start-owned! assembly handler config false))
+   :private-activation-check! is captured here and enforced at activation.
+   The optional separate pre-acquisition check has the same contract as start!."
+  ([assembly handler config]
+   (start-owned! assembly handler config false))
+  ([assembly handler config check!]
+   (require-pre-acquisition-check! check! config)
+   (start-owned! assembly handler config false)))
 
 (defn activate-private-for-probe!
   "Trusted diagnostic activation of the exact private owner on a dedicated

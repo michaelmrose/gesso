@@ -676,9 +676,12 @@
                                        (finally (locking lock (reset! active? false))))))
                               true)
         config (assoc deployment-config :pre-traffic-check! check-installation!)
+        check-startup! (fn [actual-config]
+                         (installation/require-claim-startup-config! deployment-config actual-config)
+                         true)
         system (if private?
-                 (host/install-private! assembly delegate config)
-                 (host/start! assembly delegate config))]
+                 (host/install-private! assembly delegate config check-startup!)
+                 (host/start! assembly delegate config check-startup!))]
     (cond-> {:system system :assembly assembly :browser-receipt receipt :candidate-report report
      :installation (merge @observed {:source-fingerprint (get-in prepared [:original :source-fingerprint])
                     :operation-summary (application/operation-summary (:operation-acquisition-assembly assembly))

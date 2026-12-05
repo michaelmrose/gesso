@@ -823,9 +823,9 @@
                                                    :boundary :candidate :report (:report prepared)})
                                   prepared))
                               host/start!
-                              (fn [assembly handler config]
+                              (fn [assembly handler config & startup-checks]
                                 (let [check! (:pre-traffic-check! config)]
-                                  (start assembly handler
+                                  (apply start assembly handler
                                          (assoc config :source-id actual :pre-traffic-check!
                                                 (fn [system]
                                                   (reset! observed system)
@@ -894,7 +894,7 @@
                                                             (is (= :initialization-root-mismatch
                                                                    (try (check! system) nil
                                                                         (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))))))
-                                                  (check! system))))))]
+                                                  (check! system))) startup-checks)))]
                   (try (boot/start! options)
                        (catch clojure.lang.ExceptionInfo error
                          (if wrong-source? error (throw error)))))]
@@ -1622,9 +1622,9 @@
         tables (into #{:gesso_commands :request_assignments :gesso_transition_evidence
                        :gesso_live_outbox :gesso_initializations :gesso_publication_manifests} (map second) (:initializer options))
         result (with-redefs [host/start!
-                             (fn [assembly delegate config]
+                             (fn [assembly delegate config & startup-checks]
                                (let [check! (:pre-traffic-check! config)]
-                                 (start assembly delegate
+                                 (apply start assembly delegate
                                         (assoc config :pre-traffic-check!
                                                (fn [system]
                                                  (is (true? (check! system)))
@@ -1648,7 +1648,7 @@
                                                                                    (-> (HttpRequest/newBuilder (URI/create (str (:base-url listener) "/claim-observer")))
                                                                                        (.timeout (Duration/ofSeconds 5)) .build)
                                                                                    (HttpResponse$BodyHandlers/ofString))))))
-                                                   (throw failure)))))))]
+                                                   (throw failure)))) startup-checks)))]
                  (try (boot/start! options)
                       (catch clojure.lang.ExceptionInfo error error)))]
     (when (map? result) (boot/stop! result))

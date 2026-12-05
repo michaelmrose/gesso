@@ -45,8 +45,8 @@
         observe (fn [[system assembly delegate admission]]
                   (inventory/observe-claim! system assembly delegate admission))]
     (binding [fixture/*source-owned-claim-compete* :http]
-      (with-redefs [host/start! (fn [assembly delegate config]
-                                 (let [system (start assembly delegate config)
+      (with-redefs [host/start! (fn [assembly delegate config & startup-checks]
+                                 (let [system (apply start assembly delegate config startup-checks)
                                        args [system assembly delegate (get-in config [:mapped-writer-policy :admission])]]
                                    (try
                                      (reset! owner args)

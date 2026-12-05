@@ -26839,3 +26839,47 @@ general CLM-R2 conditions remain open. No release authority.
 Next: examine pre-acquisition configuration admission and the earlier
 history callback execution boundary; the present pre-traffic check
 must not be mistaken for a proof of prior callback exclusion.
+
+* v3441 — refuse undeclared Claim callbacks before host acquisition
+
+Continue the original configuration source-duty work. The history
+controller restores and persists its initial chunk during XTDB startup,
+before the existing installed callback comparison. Inject valid history
+options with undeclared load! and save! callbacks into both ordinary and
+private selected Claim startup. On v3440, each acquires XTDB and invokes
+both callbacks before refusing at the installed comparison. Direct
+regression: one test / 12 assertions, eight failures, zero errors,
+exit 1 (an earlier invalid CLI reader escape is not test evidence).
+Extract the shared path/identity comparator; check raw configuration
+and publication selection at the actual host entry, before validation,
+resource acquisition or generated publication rules. Claim supplies the
+trusted check as a separate argument to both host entries; it cannot
+be removed by editing the config map alone. Require literal true.
+Preserve the generic three-argument entry, the installed comparison,
+and its explicit pre-traffic checker exclusion. The private activation
+callback remains in scope. Refuse missing, unexpected and substituted
+explicit functions; do not invoke them or hide raw publication rules.
+Forward the separate check through existing physical test observers;
+retain a deliberately generic omission probe to isolate the installed
+gate. The first wider run exposed a fixture counter shadowed by the
+new rest argument; correct it before the credited run. Update reviewed
+host and Reservation comparator source digests; no writer branch added.
+Corrected installation inventory, private installation and reviewed
+writer boundaries: 11 tests / 556 assertions, zero failures or errors,
+exit 0. Both history injection controls now record zero provider starts
+and zero callback calls. OpenJDK 25.0.2, complete dev-test classpath,
+actual XTDB/JDK HTTP positive paths and recorded fixture artifact.
+Adjacent selected replay, writer inventory, store custody, rollback,
+startup retry and candidate-evidence regressions: six tests / 1374
+assertions, zero failures or errors, exit 0. Store custody remains a
+controlled fixture, not new native confinement qualification.
+All 3336 unchanged tracked entries matched the v3440 baseline before
+appending this ledger; all 13 changed code/test blobs matched tested
+local bytes. Callback bodies, opaque dependencies, invoking checker
+identity and arbitrary trusted host entry substitution remain open.
+No new browser, native or full loaded Ygg run, proof discharge, or
+release authority. All 22 O packets, 10 Q packets, eight original
+source duties, five writer premises and 39 general CLM-R2 conditions
+remain open. Next: bind the selected pre-traffic verifier itself at
+its enforcing boundary, retaining legitimate diagnostic observation
+without allowing substitution of the original check.

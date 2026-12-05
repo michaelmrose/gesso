@@ -53,10 +53,11 @@
                       (throw (ex-info "Fixture network refusal" {:reason :local-custody-network-namespace-mismatch})))
                     {:fixture :not-a-network-observation})
                   host/start!
-                  (fn [assembly handler config]
+                  (fn [assembly handler config & startup-checks]
                     (if (not= "assembled-recovery" (:source-id config))
-                      (start! assembly handler config)
-                      (let [root (.getParent (Path/of (get-in config [:xtdb-config :log 1 :path]) (make-array String 0)))
+                      (apply start! assembly handler config startup-checks)
+                      (let [start! (fn [a h c] (apply start! a h c startup-checks))
+                            root (.getParent (Path/of (get-in config [:xtdb-config :log 1 :path]) (make-array String 0)))
                             a (attrs root) uid (let [v (get a "uid")] (if (zero? v) 65533 v))
                             gid (let [v (get a "gid")] (if (zero? v) 65533 v))
                             ids (provision! root uid gid)

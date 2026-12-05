@@ -1,20 +1,23 @@
 (ns gesso.assurance.operational-installation-inventory-test
   (:require [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.operational-installation-inventory :as inventory]
             [gesso.assurance.operational-writer-ingress :as ingress]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
-            [gesso.live.outbox.host :as host]))
+            [gesso.live.outbox.host :as host]
+            [xtdb.node :as xtn]))
 
 (deftest actual-claim-owner-inventory-and-omission
   (let [start host/start! sampled (atom nil) omitted (atom nil)]
     (with-redefs [host/start!
-                  (fn [assembly delegate config]
+                  (fn [assembly delegate config & startup-checks]
                     (let [admission (get-in config [:mapped-writer-policy :admission])
                           observe (fn [system] (inventory/observe-claim! system assembly delegate admission))
                           check! (:pre-traffic-check! config)]
                       (when (nil? @omitted)
                         ;; An actual host with no fragment wrapper, not a modified report.
-                        ;; Use a separate volatile store; the actual gate must refuse.
+                        ;; Use the ordinary host path on a separate volatile store:
+                        ;; this isolates the installed check from the earlier Claim guard.
                         (let [result (try
                                        (start assembly delegate
                                               (-> config
@@ -28,7 +31,7 @@
                           (when (map? result) (host/stop! result))
                           (is (= ::inventory/incomplete-installation (:error/type (ex-data result))))
                           (reset! omitted (:report (ex-data result)))))
-                      (start assembly delegate
+                      (apply start assembly delegate
                              (assoc config :pre-traffic-check!
                                     (fn [system]
                                       (let [report (observe system)]
@@ -64,7 +67,7 @@
                                         (is (= :unobserved (:host (observe (with-meta system {:copy true})))))
                                         (is (= :unobserved (:writer-generation
                                                            (inventory/observe-claim! system assembly delegate (constantly nil))))))
-                                      (check! system))))))]
+                                      (check! system))) startup-checks)))]
       (fixture/check-source-owned-claim-startup-with-recorded-artifact!))
     (is (= :matched (:host @omitted)))
     (is (= :current-mapped (:writer-generation @omitted)))
@@ -103,24 +106,87 @@
               (var? (ns-resolve n (symbol (name source)))))
             (class? (Class/forName (str source)))) [id source]))))
 
-(deftest selected-claim-refuses-extra-installed-config-callback
+(deftest selected-claim-refuses-extra-startup-config-callback
   (let [start host/start! starts (atom 0) calls (atom 0)
         foreign (fn [] (swap! calls inc))
         error (with-redefs [host/start!
-                            (fn [assembly delegate config]
+                            (fn [assembly delegate config & startup-checks]
                               ;; The fixture first exercises a deliberately wrong
                               ;; source; change only the subsequent valid startup.
-                              (start assembly delegate
+                              (apply start assembly delegate
                                      (cond-> config
                                        (= 2 (swap! starts inc))
-                                       (assoc-in [:rules-context :foreign-callback] foreign))))]
+                                       (assoc-in [:rules-context :foreign-callback] foreign)) startup-checks))]
                 (try (fixture/check-source-owned-claim-startup-with-recorded-artifact!)
                      nil
                      (catch clojure.lang.ExceptionInfo e (ex-data e))))]
     (is (= 2 @starts))
     (is (= ::inventory/config-callback-mismatch (:error/type error)))
     (is (= #{[:rules-context :foreign-callback]} (get-in error [:report :unexpected])))
-    (is (= :current (get-in error [:report :owner])))
+    (is (= :not-acquired (get-in error [:report :owner])))
+    (is (= :pre-acquisition (get-in error [:report :phase])))
     (is (= #{[:pre-traffic-check!]} (get-in error [:report :excluded-paths])))
     (is (= :not-established (get-in error [:report :callback-body-exclusion])))
     (is (zero? @calls))))
+
+(deftest selected-claim-refuses-history-callbacks-before-acquisition
+  (with-redefs-fn
+    {#'fixture/check-source-owned-boot!
+     (fn [options & _]
+       (doseq [[entry host-var] [[boot/start! #'host/start!]
+                                [boot/install-private! #'host/install-private!]]]
+         (let [start @host-var
+               start-node xtn/start-node
+               acquired (atom 0)
+               calls (atom [])
+               history {:key (byte-array 32) :deployment-id "foreign-history"
+                        :max-steps 1 :load! (fn [] (swap! calls conj :load) nil)
+                        :save! (fn [_] (swap! calls conj :save) nil)}
+               error (with-redefs-fn
+                       {host-var (fn [assembly delegate config & startup-checks]
+                                   (apply start assembly delegate
+                                          (assoc config :history-audit history) startup-checks))
+                        #'xtn/start-node (fn [& args]
+                                           (swap! acquired inc)
+                                           (apply start-node args))}
+                       (fn []
+                         (try
+                           (let [running (entry options)]
+                             (boot/stop! running)
+                             nil)
+                           (catch clojure.lang.ExceptionInfo e (ex-data e)))))]
+           (is (= ::inventory/config-callback-mismatch (:error/type error)))
+           (is (= :pre-acquisition (get-in error [:report :phase])))
+           (is (= :not-acquired (get-in error [:report :owner])))
+           (is (= #{[:history-audit :load!] [:history-audit :save!]}
+                  (get-in error [:report :unexpected])))
+           (is (zero? @acquired))
+           (is (empty? @calls)))))}
+    fixture/check-source-owned-claim-startup-with-recorded-artifact!))
+
+
+(deftest startup-config-comparison-does-not-invoke-or-hide-callbacks
+  (let [calls (atom 0)
+        original (fn [& _] (swap! calls inc))
+        foreign (fn [& _] (swap! calls inc))
+        expected {:assembled-publication {:subject-keys {:topic :id}}
+                  :rules-context {:nested [original]}
+                  :private-activation-check! original}
+        compare! #(ingress/compare-claim-startup-config! expected %)]
+    (is (= :matched (:status (compare! expected))))
+    (is (= :matched (:status (compare! (assoc expected :pre-traffic-check! foreign)))))
+    (is (= #{[:rules-context :nested 0]}
+           (:missing (compare! (assoc-in expected [:rules-context :nested] [])))))
+    (is (= #{[:private-activation-check!]}
+           (:mismatched (compare! (assoc expected :private-activation-check! foreign)))))
+    (let [report (compare! (assoc-in expected [:live-options :rules] [foreign]))]
+      (is (= :incomplete-or-mismatched (:status report)))
+      (is (= #{[:live-options :rules 0]} (:unexpected report))))
+    (is (= :incomplete-or-mismatched (:status (compare! (dissoc expected :assembled-publication)))))
+    (is (= :incomplete-or-mismatched (:status (compare! nil))))
+    (is (zero? @calls)))
+  (doseq [start [host/start! host/install-private!]
+          check! [nil (constantly false) (constantly :truthy)]]
+    (is (= :pre-acquisition-check-not-accepted
+           (try (start nil nil {} check!) nil
+                (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))))
