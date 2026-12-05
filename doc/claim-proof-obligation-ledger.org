@@ -28143,3 +28143,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   and full Ygg qualification not performed. The 22 O packets, ten Q packets,
   eight source duties, five writer premises and 39 general CLM-R2 conditions
   remain open.
+
+* v3478 — recheck candidate after independent qualification
+
+- Independent Operational qualification: the issuer compared the assessment
+  before invoking its qualifier, but did not recheck after the qualification
+  returned. A changed evidence reference could produce a stale admission or
+  reach the acquisition callback despite the qualifier matching the earlier
+  assessment. The new regression reproduces both paths.
+- Use one currentness comparison before and after qualification at issue,
+  consumption, post-installation, activation and completion. Keep the exact
+  assessment, existing refusal reasons, single-use registry and cleanup.
+  Update the physical test to introduce drift at actual acquisition rather
+  than relying on the number of assessments.
+- Java 25.0.2 dev-test: baseline 4 tests/37 assertions, three failures, zero
+  errors, exit 1. Corrected same four vars 37 assertions, zero failures/errors,
+  exit 0 on confirmed rerun. Adjacent actual installed-owner retained-state
+  and activation tests: 2 tests/50 assertions, zero failures/errors, exit 0.
+- Test-only qualifier, recorded browser bytes and discrete observations;
+  no atomicity across external changes, no fresh physical completion,
+  Chromium, native, formal or full Ygg qualification. Production issuer
+  remains fail-closed. The 22 O packets, ten Q packets, eight original source
+  duties, five writer premises and 39 general CLM-R2 conditions remain open.

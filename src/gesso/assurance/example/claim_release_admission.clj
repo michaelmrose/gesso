@@ -40,8 +40,16 @@
       (refuse! :qualification-incomplete {:assessment assessment})))
   assessment)
 
+(defn- require-current-qualified! [scope assessment current! qualify! reason]
+  (when-not (= assessment (current!)) (refuse! reason))
+  (require-qualified! scope assessment qualify!)
+  ;; Qualification may involve expensive observations. Its decision applies
+  ;; to the exact assessment, not a successor observed during that work.
+  (when-not (= assessment (current!)) (refuse! reason))
+  assessment)
+
 (defn- issue! [scope current! qualify! options]
-  (let [assessment (require-qualified! scope (current!) qualify!)
+  (let [assessment (require-current-qualified! scope (current!) current! qualify! :candidate-changed)
         handle (CandidateAdmission.)]
     (locking issued
       (.put issued handle {:scope scope :assessment assessment
@@ -70,26 +78,21 @@
                   ;; A failed or successful acquisition requires a new decision.
                   (.remove issued handle)
                   entry))
-        {:keys [assessment current! qualify! options]} entry
-        current (current!)]
-    (when-not (= assessment current) (refuse! :candidate-changed))
-    (require-qualified! scope current qualify!)
+        {:keys [assessment current! qualify! options]} entry]
+    (require-current-qualified! scope assessment current! qualify! :candidate-changed)
     (let [expected (expected-candidate assessment)
           activation-check! (fn []
-                              (let [current (current!)]
-                                (when-not (= assessment current)
-                                  (refuse! :candidate-changed-at-activation))
-                                (require-qualified! scope current qualify!)
-                                true))
+                              (require-current-qualified! scope assessment current! qualify!
+                                                          :candidate-changed-at-activation)
+                              true)
           owner (boot/install-private! options expected activation-check!)]
       (try
-        (let [observed (boot/read-private-installation! owner)
-              after (current!)]
+        (let [observed (boot/read-private-installation! owner)]
           (when-not (and (= (:report expected) (:candidate observed))
                          (= (:receipt expected) (:browser-receipt owner)))
             (refuse! :installed-candidate-mismatch))
-          (when-not (= assessment after) (refuse! :candidate-changed-after-installation))
-          (require-qualified! scope after qualify!)
+          (require-current-qualified! scope assessment current! qualify!
+                                      :candidate-changed-after-installation)
           (locking installed
             (.put installed (:private-installation-token owner)
                   {:scope scope :owner (java.lang.ref.WeakReference. owner)
@@ -119,10 +122,8 @@
 (defn- complete! [scope owner headers]
   (let [{:keys [assessment current! qualify!]} (require-installed! scope owner)
         require-current! (fn []
-                           (let [current (current!)]
-                             (when-not (= assessment current)
-                               (refuse! :candidate-changed-at-completion))
-                             (require-qualified! scope current qualify!)))
+                           (require-current-qualified! scope assessment current! qualify!
+                                                       :candidate-changed-at-completion))
         observe! (fn []
                    (require-current!)
                    (let [observed (boot/read-active-private-installation! owner)]

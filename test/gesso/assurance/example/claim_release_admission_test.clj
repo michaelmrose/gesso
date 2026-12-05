@@ -128,6 +128,30 @@
       (is (= [offered] @qualified))
       (is (= :unissued-admission (:reason (refusal #(#'admission/consume! scope handle))))))))
 
+(deftest refuse-candidate-drift-during-independent-qualification
+  (let [original {:requirements (requirements/describe!)
+                  :candidate-blockers {:profile :operational-release-qualification-required}
+                  :submitted-evidence (submitted)}
+        current (atom original)
+        drift? (atom true)
+        qualify! (fn [assessment]
+                   (when @drift?
+                     (swap! current assoc-in [:submitted-evidence [:packet 60]] "changed"))
+                   (fixture-qualification assessment))
+        issue! #(#'admission/issue! scope (fn [] @current) qualify! {})
+        acquired (atom 0)]
+    (is (= :candidate-changed (:reason (refusal issue!))))
+    (reset! current original)
+    (reset! drift? false)
+    (let [handle (issue!)]
+      (reset! drift? true)
+      (with-redefs [boot/install-private! (fn [& _]
+                                          (swap! acquired inc)
+                                          (throw (ex-info "Unexpected acquisition" {:reason :unexpected-acquisition})))]
+        (is (= :candidate-changed (:reason (refusal #(#'admission/consume! scope handle)))))
+        (is (zero? @acquired))
+        (is (= :unissued-admission (:reason (refusal #(#'admission/consume! scope handle)))))))))
+
 (defn- check-fixture-admission! [options]
   (let [candidate (boot/prepare-candidate! options)
         floor (requirements/describe!)
@@ -206,8 +230,8 @@
         (is (zero? @starts)))
       ;; Change the issuer's observation only after a real owner is installed.
       (let [install! boot/install-private! acquired (atom nil)
-            checks (atom 0)
-            current! (fn [] (if (= 3 (swap! checks inc))
+            checked-installed? (atom false)
+            current! (fn [] (if (and @acquired (compare-and-set! checked-installed? false true))
                              (let [owner @acquired system (:system owner)
                                    worker (get system managed/handle-key)]
                                (with-open [client (java.net.http.HttpClient/newHttpClient)]
