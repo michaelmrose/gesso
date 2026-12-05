@@ -16,6 +16,7 @@
             [gesso.live.outbox.activation :as activation]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.worker-capture :as capture]
             [xtdb.node :as xtn]))
@@ -592,6 +593,14 @@
       (swap! current assoc :missing #{[:packet 60]})
       (is (= :candidate-changed-at-completion (:reason (refusal complete!))))
       (reset! current assessment)
+      (is (= before (retained-rows owner)))
+      ;; The real fragment route can return the correct HTML without a
+      ;; selected read witness. This must not qualify the completion gate.
+      (let [observe frontier/observe-selected-projection]
+        (with-redefs [frontier/observe-selected-projection
+                      (fn [ctx render!] (dissoc (observe ctx render!) :basis))]
+          (is (= :completion-reader-progression-mismatch
+                 (:reason (refusal complete!))))))
       (is (= before (retained-rows owner)))
       (let [result (complete!)
             after (retained-rows owner)]

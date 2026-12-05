@@ -27798,3 +27798,34 @@ without allowing substitution of the original check.
   release qualification. The 22 O packets, ten Q packets, eight original
   source duties, five writer premises and 39 general CLM-R2 conditions
   remain open. Continue with a distinct original Operational requirement.
+
+* v3468 — require reader progression at Claim completion
+
+- The existing independent completion exercise checks the protected rows,
+  command outcome and exact private reader HTML, but did not require the
+  physical reader response to carry an authoritative progression witness.
+  Require one valid selected XTDB response carrier before issuing the
+  command. Carry both that observed initial read basis and the command's
+  settlement basis in the subsequent real fragment request. Require exact
+  target/minimum correlation and independently recompute each provider
+  advancement using the existing XTDB progression implementation. Missing,
+  duplicated, malformed, foreign or regressing evidence cannot qualify
+  this completion observation. Preserve existing durable and HTML checks.
+- In the original private-owner completion fixture, suppress only the
+  selected projection observation (the actual fragment path can still
+  return its normal HTML). Require refusal before the command, unchanged
+  protected rows, then successful completion using the unaltered response
+  path. This exercises the real HTTP/XTDB reader and enforcing completion
+  consumer with the existing test-only candidate qualification scope.
+- OpenJDK 25.0.2 dev-test: focused provider-witness test 1 test/12 assertions,
+  selected independent-completion test 1 test/30 assertions. Both exit 0
+  (2 tests/42 assertions, zero failures/errors). Initial baseline attempt
+  timed out at XTDB startup without final counters; no baseline failure
+  total is claimed. Existing recorded fixture artifact, not a new build.
+- This is a selected completion check, not independent production release
+  authority, actual DOM adoption or authentication of arbitrary evidence.
+  No new Chromium, native, formal, full Ygg or release qualification.
+  The 22 O packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open. Continue with a
+  distinct original Operational blocker, rather than duplicating the
+  existing progression subsystem.

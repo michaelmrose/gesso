@@ -9,6 +9,9 @@
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.choreo.identity :as identity]
             [gesso.live.optimistic.protocol :as protocol]
+            [gesso.live.consistency.xtdb :as xtdb]
+            [gesso.live.progression :as progression]
+            [gesso.live.progression.http :as progression-http]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.http-operation :as transport]
             [gesso.live.outbox.read-frontier :as frontier]
@@ -36,6 +39,28 @@
     (= (reader-observation/expected-fragment target status helper)
        (element body))
     (catch Exception _ false)))
+
+(defn- reader-progression-basis
+  "Require one exact response carrier and recheck its provider-specific
+   advances. Matching HTML alone cannot establish a qualifying read."
+  [target minimum wires]
+  (try
+    (when (= 1 (count wires))
+      (let [witness (progression-http/decode-response-witness (first wires))
+            basis (:basis witness)]
+        (when (and (progression-http/response-witness-matches? witness target minimum)
+                   (xtdb/xtdb-basis? basis)
+                   (= (set (:advances witness))
+                      (into #{} (keep #(xtdb/progression-witness % basis))
+                            (progression/required-bases minimum))))
+          basis)))
+    (catch Exception _ nil)))
+
+(defn- require-reader-progression! [target minimum response]
+  (let [basis (reader-progression-basis
+               target minimum (.allValues (.headers response) progression-http/response-header-name))]
+    (require! (some? basis) :completion-reader-progression-mismatch)
+    basis))
 
 (defn- claimed-rows-match? [before requests assignments]
   (and (= 1 (count before))
@@ -89,6 +114,7 @@
             _ (require! (and (= 200 (.statusCode initial-reader))
                               (reader-fragment-matches? target-id "open" "unassigned" (.body initial-reader)))
                          :completion-reader-precondition-mismatch)
+            initial-basis (require-reader-progression! target-id nil initial-reader)
             prior (coverage/observe-local-processed-retained-replay-inputs! node)
             refused (post! denied (command))
             after-refusal (coverage/observe-local-processed-retained-replay-inputs! node)
@@ -100,7 +126,13 @@
             journal (first (frontier/q-from! node "SELECT * FROM gesso_commands"))
             binding (assoc (select-keys cmd [:command-id :operation :arguments]) :principal (identity/principal "helper-1"))
             projection {:status :claimed :helper "helper-1"}
-            fragment (send! (request fragment-path reader))
+            settlement-basis (get-in settlement [:authoritative :basis])
+            _ (require! (xtdb/xtdb-basis? settlement-basis) :completion-settlement-basis-mismatch)
+            minimum (progression/requirement-from-bases [initial-basis settlement-basis])
+            fragment (send! (.header (request fragment-path reader)
+                                     progression-http/request-header-name
+                                     (progression-http/encode-request-progression minimum)))
+            _ (require-reader-progression! target-id minimum fragment)
             durable (rows node protected)]
         (require! (and (= 200 (.statusCode accepted) (.statusCode fragment))
                        (= (select-keys cmd [:command-id :execution-id]) (select-keys settlement [:command-id :execution-id]))
