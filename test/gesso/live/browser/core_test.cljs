@@ -328,14 +328,17 @@
    (core/notify-fragment! runtime fragment-id requirement)))
 
 (defn- bind-request!
-  [runtime root xhr]
-  (let [{:keys [event]}
-        (make-event
-         "htmx:beforeRequest"
-         {:elt root
-          :target root
-          :xhr xhr})]
-    (core/on-before-request! runtime event)))
+  ([runtime root xhr]
+   (let [config (when (:response-progression? runtime)
+                  (let [fixture (make-event "htmx:configRequest" {:elt root :extra-detail {:headers #js {}}})]
+                    (core/on-config-request! runtime (:event fixture))
+                    (:detail fixture)))]
+     (bind-request! runtime root xhr config)))
+  ([runtime root xhr config]
+   (let [fixture (make-event "htmx:beforeRequest"
+                             {:elt root :target root :xhr xhr
+                              :extra-detail (when config {:requestConfig config})})]
+     (core/on-before-request! runtime (:event fixture)))))
 
 (defn- before-swap!
   [runtime root xhr]
@@ -3180,17 +3183,17 @@
                          :detail (:detail (first @(:calls htmx)))}
             headers #js {}
             config (make-event "htmx:configRequest" {:elt root :extra-detail {:triggeringEvent trigger :headers headers}})
-            detail {:elt root :xhr xhr :extra-detail {:requestConfig #js {:triggeringEvent trigger}}}
+            detail {:elt root :xhr xhr :extra-detail {:requestConfig (:detail config)}}
             before (make-event "htmx:beforeRequest" detail)]
         (core/on-config-request! successor (:event config))
         (is (not @(:prevented? config)))
         (is (= a (progression.http/decode-request-progression (aget headers progression.http/request-header-name))))
+        ;; A newer retained minimum is not part of the already configured wire.
+        (checkpoint/retain-minimum! storage slot b)
         (core/on-before-request! successor (:event before))
         (is (not @(:prevented? before)))
         (is (some? (core/active-request successor root)))
         (core/on-before-send! successor (:event (make-event "htmx:beforeSend" detail))))
-      ;; A later correlated settlement can retain debt during this request.
-      (checkpoint/retain-minimum! storage slot b)
       (is (false? @(:prevented? (before-swap! successor root xhr))))
       (let [replacement (.-testPrimaryTarget (make-root "panel"))]
         (aset original "parentElement" nil)
@@ -3237,11 +3240,12 @@
                  :advances [(progression/advance :page :new) (progression/advance :prior :new)]}]
     (is (nil? (adapter/authoritative-frontier (core/state runtime) "panel")))
     (begin-refresh! runtime "panel")
-    (core/on-config-request! runtime (:event (make-event "htmx:configRequest" {:elt root :extra-detail {:headers headers}})))
-    (is (= minimum (progression.http/decode-request-progression (aget headers progression.http/request-header-name))))
-    (aset xhr "getResponseHeader" (fn [_] (progression.http/encode-response-witness witness)))
-    (aset xhr "responseText" "<div id=\"panel\"></div>")
-    (bind-request! runtime root xhr)
+    (let [config (make-event "htmx:configRequest" {:elt root :extra-detail {:headers headers}})]
+      (core/on-config-request! runtime (:event config))
+      (is (= minimum (progression.http/decode-request-progression (aget headers progression.http/request-header-name))))
+      (aset xhr "getResponseHeader" (fn [_] (progression.http/encode-response-witness witness)))
+      (aset xhr "responseText" "<div id=\"panel\"></div>")
+      (bind-request! runtime root xhr (:detail config)))
     (is (false? @(:prevented? (before-swap! runtime root xhr))))
     (is (nil? (adapter/authoritative-frontier (core/state runtime) "panel")))
     (let [replacement (.-testPrimaryTarget (make-root "panel"))]
@@ -3263,3 +3267,53 @@
                    {:response-progression? true :initial-document-minima {"panel" nil}}
                    {:response-progression? true :initial-document-minima {"panel" (progression/requirement-from-bases [:a :b])}}]]
     (is (some? (thrown #(core/create options))))))
+
+(deftest strict-request-minimum-requires-exact-configured-carrier
+  (doseq [scenario [:missing-config :different-config :replaced-headers
+                    :changed-header :removed-header :duplicate-header :missing-xhr
+                    :valid :valid-without-minimum]]
+    (let [{:keys [runtime root]} (runtime-fixture "panel" {:response-progression? true})
+          minimum (when-not (= :valid-without-minimum scenario) (progression/requirement :a))
+          headers #js {}
+          config (make-event "htmx:configRequest" {:elt root :extra-detail {:headers headers}})
+          xhr (:xhr (make-xhr 200))
+          header progression.http/request-header-name]
+      (if minimum (begin-refresh! runtime "panel" minimum) (begin-refresh! runtime "panel"))
+      (when-not (= :missing-config scenario)
+        (core/on-config-request! runtime (:event config))
+        (is (not @(:prevented? config))))
+      (case scenario
+        :replaced-headers (aset (:detail config) "headers" (js/Object.assign #js {} headers))
+        :changed-header (aset headers header (progression.http/encode-request-progression (progression/requirement :other)))
+        :removed-header (js-delete headers header)
+        :duplicate-header (aset headers "Gesso-Live-Progression" (aget headers header))
+        nil)
+      (let [before (make-event "htmx:beforeRequest"
+                               {:elt root :xhr (when-not (= :missing-xhr scenario) xhr)
+                                :extra-detail {:requestConfig (if (= :different-config scenario)
+                                                                (js/Object.assign #js {} (:detail config))
+                                                                (:detail config))}})
+            allowed? (contains? #{:valid :valid-without-minimum} scenario)]
+        (core/on-before-request! runtime (:event before))
+        (is (= (not allowed?) @(:prevented? before)) (name scenario))
+        (is (= allowed? (some? (core/active-request runtime root))))
+        (is (= (not allowed?) (some? (core/pending-refresh runtime root))))))))
+
+(deftest strict-config-refuses-unowned-header-and-repeated-configuration
+  (doseq [scenario [:canonical :alias :repeat :missing-headers]]
+    (let [{:keys [runtime root]} (runtime-fixture "panel" {:response-progression? true})
+          headers #js {}
+          minimum (progression/requirement :a)
+          config! (fn [headers] (make-event "htmx:configRequest" {:elt root :extra-detail {:headers headers}}))]
+      (begin-refresh! runtime "panel" minimum)
+      (case scenario
+        :canonical (aset headers progression.http/request-header-name "foreign")
+        :alias (aset headers "Gesso-Live-Progression" "foreign")
+        :repeat (core/on-config-request! runtime (:event (config! #js {})))
+        nil)
+      (let [config (config! (when-not (= :missing-headers scenario) headers))]
+        (is (= :invalid-progression-request-configuration
+               (error-kind #(core/on-config-request! runtime (:event config)))))
+        (is @(:prevented? config))
+        (is (some? (core/pending-refresh runtime root)))
+        (is (nil? (core/active-request runtime root)))))))

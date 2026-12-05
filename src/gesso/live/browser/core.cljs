@@ -823,7 +823,8 @@
              pending (cond-> {:fragment-id fragment-id
                               :request-generation (:request-generation effect)
                               :requirements (set (:requirements effect))}
-                       grant (assoc :grant grant))
+                       grant (assoc :grant grant)
+                       (:response-progression? runtime) (assoc :configured-request (atom nil)))
              detail (clj->js {:fragmentId fragment-id
                               :requestGeneration (:request-generation effect)})]
          (if-not (and (current-acquisition-owner? runtime root)
@@ -1370,6 +1371,32 @@
   (some-> (event-detail event)
           (aget "headers")))
 
+(defn- progression-header-keys [headers]
+  (filter #(= progression.http/request-header-name (str/lower-case %))
+          (array-seq (js/Object.keys headers))))
+
+(defn- configure-strict-minimum! [runtime pending event]
+  (let [slot (:configured-request pending)
+        config (event-detail event)
+        headers (request-headers-from-event event)]
+    (when-not (and slot (nil? @slot) config headers
+                   (empty? (progression-header-keys headers)))
+      (throw (core-error :invalid-progression-request-configuration
+                         "Strict progression requires one fresh configuration and an unowned header." {})))
+    (let [minimum (correlated-minimum runtime pending)
+          wire (progression.http/encode-request-progression minimum)]
+      (when wire (aset headers progression.http/request-header-name wire))
+      (reset! slot {:config config :headers headers :wire wire :minimum minimum}))))
+
+(defn- configured-minimum-matches? [pending event]
+  (let [{:keys [config headers wire]} (some-> pending :configured-request deref)]
+    (and config headers (xhr-from-event event)
+         (identical? config (detail-field event "requestConfig"))
+         (identical? headers (aget config "headers"))
+         (= (if wire [progression.http/request-header-name] [])
+            (vec (progression-header-keys headers)))
+         (= wire (aget headers progression.http/request-header-name)))))
+
 (defn- root-issued-request?
   [root event]
   (identical? root (detail-field event "elt")))
@@ -1460,19 +1487,21 @@
 
       pending
       (try
-        (when-some [requirement
-                    (correlated-minimum runtime pending)]
-          (let [headers (request-headers-from-event event)]
-            (when-not headers
-              (throw
-               (core-error
-                :missing-config-request-headers
-                "Managed HTMX configRequest did not expose mutable request headers."
-                {:fragment-id (:fragment-id pending)
-                 :request-generation (:request-generation pending)})))
-            (aset headers
-                  progression.http/request-header-name
-                  (progression.http/encode-request-progression requirement))))
+        (if (:response-progression? runtime)
+          (configure-strict-minimum! runtime pending event)
+          (when-some [requirement
+                      (correlated-minimum runtime pending)]
+            (let [headers (request-headers-from-event event)]
+              (when-not headers
+                (throw
+                 (core-error
+                  :missing-config-request-headers
+                  "Managed HTMX configRequest did not expose mutable request headers."
+                  {:fragment-id (:fragment-id pending)
+                   :request-generation (:request-generation pending)})))
+              (aset headers
+                    progression.http/request-header-name
+                    (progression.http/encode-request-progression requirement)))))
         (catch :default error
           (prevent-event! event)
           (throw error)))))
@@ -1530,6 +1559,10 @@
                   (identical? target (detail-field event "target")))))
       (prevent-event! event)
 
+      (and pending (:response-progression? runtime)
+           (not (configured-minimum-matches? pending event)))
+      (prevent-event! event)
+
       pending
       (let [disposition (atom :undecided)]
         (try
@@ -1543,7 +1576,9 @@
                               :primary-target (primary-target root)
                               :before-send-observed? (atom false)
                               :response-refused? (atom false)
-                              :response-minimum (correlated-minimum runtime pending)
+                              :response-minimum (if (:response-progression? runtime)
+                                                  (:minimum @(:configured-request pending))
+                                                  (correlated-minimum runtime pending))
                               :admitted-replacement (atom nil))
                 physical
                 (physical-context runtime event root record disposition)

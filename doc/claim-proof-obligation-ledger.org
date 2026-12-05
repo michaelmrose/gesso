@@ -27635,3 +27635,39 @@ without allowing substitution of the original check.
   premises and 39 general CLM-R2 conditions remain open. Next exercise
   exact configured-request minimum correlation against intervening retained
   requirements and continue physical browser qualification where available.
+
+* v3463 — bind the exact configured fragment request minimum
+
+- Inspect pinned HTMX 2.0.7: configRequest exposes requestConfig, which
+  HTMX uses to set XHR headers before firing beforeRequest. Capture the
+  strict selected minimum once in the pending refresh's configuration slot;
+  require that same configuration, header object, exact canonical header
+  inventory/value and a physical XHR before binding. Missing, replaced,
+  duplicate or changed carriers refuse binding. Refuse pre-existing
+  progression headers and repeated configurations. Preserve the separate
+  legacy path and existing semantic ownership/grant checks.
+- Do not recompute the minimum from retained storage at beforeRequest.
+  Later requirements remain debt rather than being retrospectively added
+  to a request whose headers have already been configured. The existing
+  response witness and adoption/compaction path uses the captured minimum.
+- Compiled Node controls cover absent/substituted configuration, replaced
+  header object, missing/changed/duplicate header, missing XHR, pre-existing
+  header, repeated configuration and positive requests with/without a
+  minimum. The three-runtime regression now retains newer debt between
+  configRequest and beforeRequest, adopts the older correlated response,
+  and restores the uncovered requirement and installed basis on reload.
+- OpenJDK 25.0.2 compiled Node: 131 tests/1752 assertions, exit 0. Fresh
+  advanced Claim artifact and receipt produced, SHA-256 matched. Installed
+  HTTP/XTDB selected regression with that artifact reports 1 test/235
+  assertions, zero failures/errors. Build and physical command wrappers
+  timed out without final exit-status markers; artifact and final test
+  counters observed, not verified exit codes. Total observed 132 tests,
+  1987 assertions, zero failures/errors.
+- Configuration identity is evidence within the trusted HTMX lifecycle,
+  not direct observation of transmitted bytes or a physical browser trace.
+  No new Chromium, native, formal, full Ygg or release qualification. The
+  22 O packets, ten Q packets, eight original source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open. Next pursue the
+  actual selected first-acquisition acceptance trace where available, and
+  identify the remaining acceptance blockers rather than extend optional
+  progression infrastructure without an original requirement.
