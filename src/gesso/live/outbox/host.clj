@@ -1014,19 +1014,20 @@
                 (throw error))))
           (throw startup-error))))))
 
-(defn- require-pre-acquisition-check! [check! config]
-  (when-not (and (fn? check!) (true? (check! config)))
+(defn- require-pre-acquisition-check! [check! assembly handler config]
+  (when-not (and (fn? check!) (true? (check! assembly handler config)))
     (reject! :pre-acquisition-check-not-accepted {})))
 
 (defn start!
   "Start the canonical host and open its owner-local admission after checks.
-   The optional separate trusted check receives the raw configuration before
-   acquisition and must return literal true. Ordinary trusted startup, not
+   The optional separate trusted check receives the exact assembly, handler
+   and raw configuration before acquisition and must return literal true.
+   Ordinary trusted startup, not
    a qualified production release issuer."
   ([assembly handler config]
    (start-owned! assembly handler config true))
   ([assembly handler config check!]
-   (require-pre-acquisition-check! check! config)
+   (require-pre-acquisition-check! check! assembly handler config)
    (start-owned! assembly handler config true)))
 
 (defn install-private!
@@ -1040,7 +1041,7 @@
   ([assembly handler config]
    (start-owned! assembly handler config false))
   ([assembly handler config check!]
-   (require-pre-acquisition-check! check! config)
+   (require-pre-acquisition-check! check! assembly handler config)
    (start-owned! assembly handler config false)))
 
 (defn activate-private-for-probe!

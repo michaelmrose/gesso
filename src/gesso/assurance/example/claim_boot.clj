@@ -685,7 +685,9 @@
                                        (finally (locking lock (reset! active? false))))))
                               true)
         config (assoc deployment-config :pre-traffic-check! check-installation!)
-        check-startup! (fn [actual-config]
+        check-startup! (fn [actual-assembly actual-delegate actual-config]
+                         (installation/require-claim-acquisition-bindings!
+                          assembly delegate actual-assembly actual-delegate)
                          (installation/require-claim-startup-config! config actual-config)
                          (installation/require-claim-source-id! source-id (:source-id actual-config))
                          (installation/require-claim-provider-config!

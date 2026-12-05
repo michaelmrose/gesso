@@ -71,6 +71,23 @@
                       {:error/type ::effect-binding-mismatch :report report})))
     report))
 
+(defn require-claim-acquisition-bindings!
+  "Compare the exact selected assembly and delegate at the raw host entry.
+   This is identity correspondence, not proof of either implementation."
+  [expected-assembly expected-delegate actual-assembly actual-delegate]
+  (let [mismatched (cond-> #{}
+                     (not (and (some? expected-assembly)
+                               (identical? expected-assembly actual-assembly))) (conj :assembly)
+                     (not (and (fn? expected-delegate)
+                               (identical? expected-delegate actual-delegate))) (conj :delegate))]
+    (when (seq mismatched)
+      (throw (ex-info "Selected Claim acquisition bindings differ from their declaration."
+                      {:error/type ::acquisition-binding-mismatch
+                       :report {:scope :selected-claim-acquisition-bindings :phase :pre-acquisition
+                                :owner :not-acquired :status :incomplete-or-mismatched
+                                :mismatched mismatched :authority :none :certificate :not-issued}})))
+    true))
+
 (defn require-claim-source-id!
   "Require the original source identifier before acquisition. The installed
    source, durable manifest and initialization root are checked separately."

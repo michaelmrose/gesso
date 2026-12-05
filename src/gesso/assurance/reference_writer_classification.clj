@@ -34,7 +34,9 @@
    ;; v3441 checks selected raw config before acquisition, separately from
    ;; the installed comparison; no new writer policy branch.
    ;; v3442 binds the original selected verifier; no new writer branch.
-   "gesso/live/outbox/host.clj" "61453b9e3a6469fae494edb60a365ee36c00b1c5d80033a4c6136266c01d938d"
+   ;; v3446 passes exact assembly and delegate through the pre-acquisition
+   ;; check, without adding any writer policy branch.
+   "gesso/live/outbox/host.clj" "e9ef5381d1c7be2dee899da7937f9368e46e217631d3ef3f85b1e882ea9f37ae"
    "gesso/live/outbox/local_store_owner.clj" "fb2b60af3fb1fabe79e763a86bb0963f5470fffd939b5c7311d3b1311cb95515"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
    "gesso/live/outbox/lifecycle.clj" "7986506b9b8a9dd8749c4437c796982028c9b7ff34569a61def4e7cd67fe1542"

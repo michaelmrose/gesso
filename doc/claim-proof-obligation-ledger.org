@@ -27020,3 +27020,37 @@ without allowing substitution of the original check.
   boundary, not only at the subsequent installed-owner observation. Then
   address actual effective configuration consumption and original source
   duties as distinct from retained map equality.
+* v3446 — bind selected Claim assembly and delegate before acquisition
+
+- The v3445 configuration check did not receive the host assembly or
+  handler. The exploratory ordinary-startup baseline demonstrated late
+  refusal after one node acquisition for an equal but distinct assembly
+  and a delegating wrapper: eight failed assertions before the remaining
+  cases timed out. No completed baseline suite result is claimed.
+- Pass the exact assembly, handler and raw configuration to the separate
+  trusted pre-acquisition check in both host entries. Require original
+  assembly and delegate identity before configuration checks or acquisition;
+  retain the installed-owner check. Generic three-argument host entry is
+  unchanged. The optional four-argument host entry now requires a check
+  accepting three inputs instead of one; the selected Claim caller is
+  migrated. Recheck the reviewed host digest without adding a writer branch.
+- Focused run: three tests, 250 assertions, zero failures/errors, exit 0.
+  All six assembly/delegate substitution cases refuse before any node
+  acquisition or substituted delegate execution; the positive physical
+  Claim installation and exact argument forwarding controls pass.
+  Reviewed writer classification: three tests, 162 assertions, zero
+  failures/errors, exit 0. Adjacent retained-store custody and admitted
+  installation: two tests, 193 assertions, zero failures/errors, exit 0.
+  Total eight tests, 605 assertions, using the supplied dev-test lane and
+  OpenJDK 25.0.2. Recorded artifact and controlled custody observations do
+  not constitute fresh browser or native qualification.
+- Identity correspondence is not proof of callback bodies, effective
+  configuration consumption, generated-rule correctness or protection
+  against arbitrary trusted-code replacement. No new full loaded Ygg
+  qualification, release authority or source-duty discharge. The 22 O
+  packets, ten Q packets, eight original source duties, five writer premises
+  and 39 general CLM-R2 conditions remain open.
+- Next inspect the host-generated publication rule derivation and its
+  effective installed consumption, distinct from original raw configuration
+  correspondence. Keep the actual original source duties and acceptance
+  conditions as the active work list.

@@ -380,3 +380,54 @@
                        (catch clojure.lang.ExceptionInfo e (ex-data e)))]
         (is (= ::inventory/deployment-config-mismatch (:error/type error)))
         (is (contains? (get-in error [:report :different-fields]) field))))))
+
+(deftest selected-claim-refuses-substituted-acquisition-bindings
+  (with-redefs-fn
+    {#'fixture/check-source-owned-boot!
+     (fn [options & _]
+       (doseq [[entry host-var] [[boot/start! #'host/start!]
+                                [boot/install-private! #'host/install-private!]]
+               target [:assembly :delegate :both]]
+         (let [start @host-var start-node xtn/start-node
+               acquired (atom 0) calls (atom 0)
+               error (with-redefs-fn
+                       {host-var (fn [assembly delegate config & startup-checks]
+                                   (let [copied (with-meta assembly {:substituted true})
+                                         wrapper (fn [request]
+                                                   (swap! calls inc)
+                                                   (delegate request))]
+                                     (is (= assembly copied))
+                                     (is (not (identical? assembly copied)))
+                                     (apply start
+                                            (if (#{:assembly :both} target) copied assembly)
+                                            (if (#{:delegate :both} target) wrapper delegate)
+                                            config startup-checks)))
+                        #'xtn/start-node (fn [& args]
+                                          (swap! acquired inc)
+                                          (apply start-node args))}
+                       (fn []
+                         (try
+                           (let [running (entry (assoc options :xtdb-config {}))]
+                             (boot/stop! running) nil)
+                           (catch clojure.lang.ExceptionInfo e (ex-data e)))))]
+           (is (= ::inventory/acquisition-binding-mismatch (:error/type error)) target)
+           (is (= :pre-acquisition (get-in error [:report :phase])) target)
+           (is (= (case target :assembly #{:assembly} :delegate #{:delegate} :both #{:assembly :delegate})
+                  (get-in error [:report :mismatched])) target)
+           (is (zero? @acquired) target)
+           (is (zero? @calls) target))))}
+    fixture/check-source-owned-claim-startup-with-recorded-artifact!))
+
+(deftest pre-acquisition-check-receives-exact-inputs
+  (let [assembly {:assembly :selected}
+        delegate (fn [_] {:status 200})
+        config {:source-id "selected"}]
+    (is (true? (inventory/require-claim-acquisition-bindings! assembly delegate assembly delegate)))
+    (doseq [start [host/start! host/install-private!]]
+      (let [seen (atom nil)
+            error (try (start assembly delegate config
+                              (fn [a d c] (reset! seen [a d c]) false))
+                       nil
+                       (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+        (is (= :pre-acquisition-check-not-accepted (:reason error)))
+        (is (every? true? (map identical? [assembly delegate config] @seen)))))))
