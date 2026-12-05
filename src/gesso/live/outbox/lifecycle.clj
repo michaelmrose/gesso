@@ -31,7 +31,7 @@
 (def ^:private default-poll-ms 250)
 
 (defrecord Lifecycle [state stop-signal done thread node expected-source-id
-                      system ctx restart-claimed successor retired lifecycle-ref managed-lineage])
+                      system ctx restart-claimed successor retired lifecycle-ref managed-lineage options])
 
 (deftype ManagedLineage [current activation-phase]
   Object
@@ -76,6 +76,14 @@
     (when-not (and (integer? poll) (<= 10 poll 60000))
       (reject! :invalid-poll-ms {:poll-ms poll})))
   opts)
+
+(defn effective-worker-options
+  "Validated, default-expanded scheduling settings. The lifecycle retains
+   this exact value and supplies it to the scheduler. No authority is issued."
+  [opts]
+  (validate-worker-options! opts)
+  (merge {:lease-millis default-lease-millis
+          :max-items default-max-items :poll-ms default-poll-ms} opts))
 
 (defn- validate! [system ctx expected-source-id opts]
   (validate-worker-options! opts)
@@ -301,8 +309,8 @@
           (do
             (swap! state assoc :status :running :in-cycle? true :cursor cursor)
             (let [cycle-opts (cond-> {:worker-id (:worker-id opts)
-                                      :lease-millis (get opts :lease-millis default-lease-millis)
-                                      :max-items (get opts :max-items default-max-items)}
+                                      :lease-millis (:lease-millis opts)
+                                      :max-items (:max-items opts)}
                                cursor (assoc :after cursor))
                   result (require-cycle-result!
                           (process-scheduled-cycle! node system ctx expected-source-id cycle-opts
@@ -322,7 +330,7 @@
               ;; running transaction. Resume the same scan only when the
               ;; previous cycle ended at a page budget, never after a failure.
               (.await ^CountDownLatch stop-signal
-                      (long (get opts :poll-ms default-poll-ms))
+                      (long (:poll-ms opts))
                       TimeUnit/MILLISECONDS)
               (recur next-cursor))))))
     (catch Throwable error
@@ -350,7 +358,8 @@
    each one's processing is sequential, but no global singleton is asserted."
   [node system ctx expected-source-id opts lineage predecessor]
   (validate! system ctx expected-source-id opts)
-  (let [state (atom {:status :starting
+  (let [opts (effective-worker-options opts)
+        state (atom {:status :starting
                      :worker-id (:worker-id opts)
                      :source-id expected-source-id
                      :stop-requested? false
@@ -370,7 +379,7 @@
                         (str "gesso-live-outbox-" (:worker-id opts)))
         handle (->Lifecycle state stop-signal done thread
                             node expected-source-id system ctx
-                            (atom false) (atom nil) (atom false) lifecycle-ref lineage)]
+                            (atom false) (atom nil) (atom false) lifecycle-ref lineage opts)]
     ;; Reserve before the first cycle can run; failed startup is sticky.
     (when (and lineage (not (compare-and-set! (.-current ^ManagedLineage lineage) predecessor handle)))
       (reject! :managed-lineage-already-claimed {}))

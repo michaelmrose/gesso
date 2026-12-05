@@ -27121,3 +27121,34 @@ without allowing substitution of the original check.
 - Next examine the actual scheduled cycle input and delivery boundary,
   including worker options and progression, using real durable Claim work.
   Distinguish runtime evidence from the remaining independent proof duties.
+
+* v3449 — bind effective worker options and observe scheduled Claim publication
+
+- Normalize validated scheduling settings once and retain the effective map
+  on the lifecycle whose scheduler consumes it. The selected installed
+  owner now compares effective worker ID, lease duration, page budget and
+  poll interval with the configured and managed options. Refuse substituted
+  settings before activation; the default behavior is unchanged. Update
+  the reviewed lifecycle source digest without adding a writer branch.
+- The existing resource-substitution regression now also refuses changed
+  lease duration, maximum items and poll interval. A real selected Claim
+  HTTP submission with a one-item page budget produces two separate
+  dispatch cycles. Match both observed intent, worker, lease and receipt
+  identities to durable XTDB rows and check that the actual HTTP SSE
+  advisory carries a requirement covering a recorded dispatch progression.
+  No scheduler, cycle, acquisition or delivery implementation is replaced
+  in this positive experiment.
+- Focused Java 25 dev-test execution: four tests, 246 assertions, zero
+  failures or errors, exit 0. Adjacent reviewed writer classification:
+  three tests, 162 assertions, zero failures or errors, exit 0. Combined
+  seven tests and 408 assertions. The physical experiment establishes
+  selected page-budget consumption and dispatch correspondence, not exact
+  lease-clock or polling-timing bounds, universal source translation,
+  subscriber completeness or successor input correspondence.
+- No fresh advanced browser, native or full loaded Ygg qualification;
+  no release authority, certificate or original source-duty discharge.
+  The 22 O packets, ten Q packets, eight original source duties, five
+  writer premises and 39 general CLM-R2 conditions remain open. Continue
+  the original source duties at the actual consuming boundaries; next
+  examine managed successor context and effective scheduling settings
+  together with retained progression on recovery.

@@ -981,3 +981,12 @@
           (is (= :leased (:gesso.live.outbox/status (row node raw-id))))
           (is (= :dispatch-accepted (:gesso.live.outbox/status (row node scheduled-id)))))
         (finally (release) (live/close! sys))))))
+
+
+(deftest effective-worker-options-are-validated-and-default-expanded
+  (is (= {:worker-id "w" :lease-millis 60000 :max-items 32 :poll-ms 250}
+         (lifecycle/effective-worker-options {:worker-id "w"})))
+  (let [opts {:worker-id "w" :lease-millis 12345 :max-items 7 :poll-ms 234}]
+    (is (= opts (lifecycle/effective-worker-options opts))))
+  (is (= :invalid-poll-ms
+         (invalid-reason #(lifecycle/effective-worker-options {:worker-id "w" :poll-ms 0})))))

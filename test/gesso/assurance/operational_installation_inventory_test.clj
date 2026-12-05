@@ -7,6 +7,7 @@
             [gesso.live.application-preflight.fixture :as temp]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.core :as live]
+            [gesso.live.progression :as progression]
             [gesso.live.outbox.model-publication :as publication]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.host :as host]
@@ -472,7 +473,10 @@
      (fn [options & _]
        (let [start lifecycle/start-managed!]
          (doseq [[entry field] [[boot/install-private! :live-runtime]
-                                [boot/start! :rules-context]]]
+                                [boot/start! :rules-context]
+                                [boot/install-private! :lease-millis]
+                                [boot/install-private! :max-items]
+                                [boot/install-private! :poll-ms]]]
            (let [calls (atom 0) returned? (atom false)
                  error (with-redefs [lifecycle/start-managed!
                                      (fn [node runtime ctx source opts lineage]
@@ -482,7 +486,11 @@
                                                 (with-meta runtime {:substituted true}) runtime)
                                               (if (= field :rules-context)
                                                 (assoc ctx :foreign-context true) ctx)
-                                              source opts lineage))]
+                                              source (case field
+                                                       :lease-millis (assoc opts :lease-millis 12345)
+                                                       :max-items (assoc opts :max-items 3)
+                                                       :poll-ms (assoc opts :poll-ms 1234)
+                                                       opts) lineage))]
                          (try
                            (let [running (entry (assoc options :xtdb-config {}))]
                              (reset! returned? true)
@@ -490,6 +498,56 @@
                            (catch clojure.lang.ExceptionInfo e (ex-data e))))]
              (is (= 1 @calls))
              (is (= ::inventory/worker-binding-mismatch (:error/type error)))
-             (is (= #{field} (get-in error [:report :mismatched])))
+             (is (= #{(if (#{:lease-millis :max-items :poll-ms} field) :worker-options field)}
+                    (get-in error [:report :mismatched])))
              (is (false? @returned?))))))}
     fixture/check-source-owned-claim-startup-with-recorded-artifact!))
+
+
+(deftest selected-claim-scheduled-publication-preserves-progression
+  ;; Keep the original scheduler, cycle, acquisition, delivery and provider.
+  ;; Observe completed cycles before later empty polls replace :last-cycle.
+  (let [sample (atom nil)
+        boot! @#'fixture/check-source-owned-boot!
+        advisory! @#'fixture/check-reader-advisory!
+        opts {:worker-id "assembled-recovery" :poll-ms 5000
+              :max-items 1 :lease-millis 45000}]
+    (binding [fixture/*source-owned-claim-advisory* :refresh
+              fixture/*source-owned-claim-acquisition-observer* #(reset! sample %)]
+      (with-redefs-fn
+        {#'fixture/check-source-owned-boot!
+         (fn [options & args] (apply boot! (assoc options :worker-options opts) args))
+         #'fixture/check-reader-advisory!
+         (fn [client request get! reader initial system worker & args]
+           (let [state (:state worker) cycles (atom [])]
+             (add-watch state ::completed-cycles
+                        (fn [_ _ before after]
+                          (when (and (> (:cycles after) (:cycles before))
+                                     (pos? (get-in after [:last-cycle :dispatch-accepted])))
+                            (swap! cycles conj after))))
+             (try
+               (let [result (apply advisory! client request get! reader initial system worker args)
+                     done (#'fixture/await-worker-state! worker #(>= (:total-dispatch-accepted %) 2))
+                     rows (xtdb/q-from (:xtdb/connectable system) "SELECT * FROM gesso_live_outbox")
+                     observed @cycles
+                     items (mapv #(-> % :last-cycle :results first) observed)
+                     by-id (into {} (map (juxt :xt/id identity)) rows)
+                     wire (get-in @sample [:stream :payload :progression])
+                     requirement (progression/wire->requirement wire)]
+                 (is (= opts (:options worker)))
+                 (is (= 2 (:total-dispatch-accepted done) (count rows) (count items)))
+                 (is (every? #(= 1 (get-in % [:last-cycle :processed])) observed))
+                 (is (= (set (keys by-id)) (set (map :intent-id items))))
+                 (is (apply < (map :cycles observed)))
+                 (is (some #(progression/covers? requirement (:progression %)) items))
+                 (doseq [item items
+                         :let [row (get by-id (:intent-id item))]]
+                   (is (= :dispatch-accepted (:gesso.live.outbox/status row)))
+                   (is (= (:worker-id opts) (:worker-id item) (:gesso.live.outbox/lease-owner row)))
+                   (is (= (:lease-id item) (:gesso.live.outbox/lease-id row)))
+                   (is (= (:receipt-id item) (:gesso.live.outbox/dispatch-receipt-id row)))
+                   (is (= :gesso.live/synchronous-source (:gesso.live.outbox/dispatch-adapter row)))
+                   (is (some? (:progression item))))
+                 result)
+               (finally (remove-watch state ::completed-cycles)))))}
+        fixture/check-source-owned-claim-startup-with-recorded-artifact!))))

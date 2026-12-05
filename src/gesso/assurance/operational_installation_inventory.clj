@@ -162,6 +162,8 @@
         ^gesso.live.outbox.lifecycle.Lifecycle root (when lifecycle? handle)
         members (when lifecycle? (lifecycle/managed-lineage-members root))
         ctx (:rules-context config)
+        expected-opts (when (and owned? (map? (:worker-options config)))
+                        (lifecycle/effective-worker-options (:worker-options config)))
         matches {:owner owned?
                  :managed-root (and lifecycle? (seq members))
                  :node (and lifecycle? (some? (:xtdb/connectable system))
@@ -176,7 +178,12 @@
                                  (.-expected-source-id root)))
                  :worker-id (and lifecycle? (string? (get-in config [:worker-options :worker-id]))
                                  (= (get-in config [:worker-options :worker-id])
-                                    (:worker-id (lifecycle/status root))))}
+                                    (:worker-id (lifecycle/status root))
+                                    (:worker-id (.-options root))))
+                 :worker-options (and lifecycle? expected-opts
+                                      (= expected-opts (.-options root))
+                                      (= expected-opts (lifecycle/effective-worker-options
+                                                        (get system managed/options-key))))}
         mismatched (into #{} (keep (fn [[field matched?]] (when-not matched? field))) matches)
         report {:scope :selected-claim-worker-root :phase :installed-config
                 :status (if (empty? mismatched) :matched :incomplete-or-mismatched)
