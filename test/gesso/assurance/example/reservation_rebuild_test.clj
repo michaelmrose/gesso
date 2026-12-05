@@ -9,6 +9,7 @@
             [gesso.assurance.example.single-node-proving :as pilot]
             [gesso.assurance.proof.application-dependency :as dependency]
             [gesso.assurance.proof.operation-interface-provenance :as provenance]
+            [gesso.assurance.proof.operation-set :as operation-set]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.proof.transition :as abstract-transition]
             [gesso.assurance.transition :as construction]
@@ -60,7 +61,22 @@
     (is (some? (view/operation-control (context old) :slot/release observed)))
     (is (= :matched-abstract-transition (:status (check! old empty-reserved))))
     (with-redefs [pilot/reservation-catalog (constantly changed)]
-      (let [fresh (rebuild)
+      ;; The generic source graph may change, but the independently selected
+      ;; Operational application is not automatically re-selected by that edit.
+      (let [expected (get-in original [:operations 1 :construction :subject])
+            actual (get-in changed [:operations 1 :construction :subject])]
+        (doseq [attempt [rebuild
+                         reservation/describe!
+                         #(reservation/derive-command! :slot/release)
+                         #(reservation/require-command! :slot/release (get-in old [:commands :slot/release]))
+                         #(view/operation-control (context old) :slot/release observed)
+                         #(check! old reserved)]]
+          (let [error (fixture/error-data attempt)]
+            (is (= ::original/operation-subject-mismatch (:error/type error)))
+            (is (= reservation/application-id (:application error)))
+            (is (= {:slot/release {:expected expected :actual actual}}
+                   (:mismatched-subjects error))))))
+      (let [fresh (pilot/assemble-abstract-assurance!)
             before (get-in old [:provenance :lineage])
             after (get-in fresh [:provenance :lineage])
             old-nodes (nodes-by-id (:graph old))
@@ -94,22 +110,40 @@
         (is (= :wrong-subject (:reason (fixture/error-data #(admission/require-admitted-subject!
                                                             (:subject-handle (old-nodes release-id))
                                                             (:subject (new-nodes release-id)))))))
-        (is (= :stale-application-source (:reason (fixture/error-data #(check! old reserved)))))
+        (is (= :stale-application-source
+               (:reason (fixture/error-data #(dependency/require-current-application-dependencies!
+                                              (:closure old) changed reused)))))
         (is (= :stale-or-substituted-composition-provenance
                (:reason (fixture/error-data #(provenance/require-current-composition-provenance!
                                               (:provenance old) (:composition fresh) changed reused closure)))))
         (is (= (:provenance fresh) (provenance/require-current-composition-provenance!
                                     (:provenance fresh) (:composition fresh) changed reused closure)))
-        (doseq [op [:slot/reserve :slot/release]]
-          (is (= ::reservation/command-mismatch (:error/type (fixture/error-data #(reservation/require-command! op (get-in old [:commands op]))))))
-          (is (= (get-in fresh [:commands op]) (reservation/require-command! op (get-in fresh [:commands op]))))
-          ;; Generic protocol branches do not encode the business guard.
-          (is (= (get-in old [:commands op :plans]) (get-in fresh [:commands op :plans]))))
-        ;; A permitted subject change preserves the fixed business guard.
-        (is (some? (view/operation-control (context fresh) :slot/release observed)))
-        (is (some? (view/operation-control (context fresh) :slot/release (assoc observed :state reserved))))
-        (is (= :matched-abstract-transition (:status (check! fresh empty-reserved))))
-        (is (= :matched-abstract-transition (:status (check! fresh reserved))))))))
+        ;; Explicitly simulate a different independent selection for the
+        ;; projection checks ONLY. This is not Operational admission of the
+        ;; edited source. The real selection above must reject it unmodified.
+        (with-redefs [original/require-original-rules!
+                      (fn [application catalog]
+                        (when-not (and (= reservation/application-id application)
+                                       (= changed catalog))
+                          (throw (ex-info "Unexpected hypothetical selection." {})))
+                        (operation-set/check-operation-set! catalog))]
+          (let [projected (rebuild)]
+            (is (= :stale-application-source (:reason (fixture/error-data #(check! old reserved)))))
+            (doseq [op [:slot/reserve :slot/release]]
+              (is (= ::reservation/command-mismatch (:error/type (fixture/error-data #(reservation/require-command! op (get-in old [:commands op]))))))
+              (is (= (get-in projected [:commands op]) (reservation/require-command! op (get-in projected [:commands op]))))
+              ;; Generic protocol branches do not encode the business guard.
+              (is (= (get-in old [:commands op :plans]) (get-in projected [:commands op :plans]))))
+            (is (some? (view/operation-control (context projected) :slot/release observed)))
+            (is (some? (view/operation-control (context projected) :slot/release (assoc observed :state reserved))))
+            (is (= :matched-abstract-transition (:status (check! projected empty-reserved))))
+            (is (= :matched-abstract-transition (:status (check! projected reserved))))))
+        ;; Restoration must restore the exact original selected source.
+        (is (= ::original/operation-subject-mismatch
+               (:error/type (fixture/error-data reservation/describe!))))))
+    (is (= (get-in old [:commands :slot/release])
+           (reservation/require-command! :slot/release (get-in old [:commands :slot/release]))))
+    (is (= :matched-abstract-transition (:status (check! old empty-reserved))))))
 
 (deftest changed-business-guard-is-not-the-selected-reservation
   (let [catalog (pilot/reservation-catalog)

@@ -26476,3 +26476,33 @@ premises and 39 general CLM-R2 conditions remain open. No release authority.
 Next v3430: reconcile the actual release decision, the earliest unresolved
 original requirements and the next actionable handoff without treating
 this roadmap horizon as completion.
+
+* v3430 — separate generic rebuild from selected Reservation admission
+
+The archived Ygg failure reproduces on current v3429 source with Java 25
+and the complete :dev:test dependency lane: two tests, 30 assertions,
+zero failures, one error. The added Release interface revision is valid
+for generic abstract rebuilding but violates the independently selected
+Reservation subject floor introduced in v3391. Preserve that floor.
+
+Check original rejection at preparation, description, derivation,
+command validation, view and transition boundaries with exact mismatched
+subject diagnostics. Rebuild the generic abstract graph separately;
+retain only matching transitive dependencies and refuse stale closure,
+provenance and subject handles. Retain the projection and affordance
+regression under an explicit test-only hypothetical selection of the
+exact modified catalog; restore the real selection and check original
+refusal and baseline acceptance. No production source or rule changes.
+
+Corrected focused namespace: two tests / 75 assertions, exit 0.
+Direct adjacent selected-operation-subject regression: one test / 49
+passing assertions, exit 0. Combined adjacent suite exceeded the local
+120-second command window without final totals; not qualified. A bare
+-v test-runner invocation discovered unrelated formal tests; use direct
+clojure.test/test-vars for the ordinary targeted regression instead.
+The tested candidate uses the exact published v3429 parent; the archive's
+additional local browser-timeout commit is deliberately not published
+or overwritten by this repair. Other historical Ygg failures remain to
+be reproduced individually. All 22 O packets, 10 Q packets, eight
+original source duties, five writer premises and 39 general CLM-R2
+conditions remain open. No release authority.
