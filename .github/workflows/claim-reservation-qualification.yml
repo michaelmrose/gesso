@@ -109,6 +109,87 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  browser-supplement:
+    name: Original Operational browser supplement
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      JAVA_TOOL_OPTIONS: >-
+        -Xmx3g
+        -Xss2m
+        --add-opens=java.base/java.nio=ALL-UNNAMED
+        --enable-native-access=ALL-UNNAMED
+        -Dio.netty.tryReflectionSetAccessible=true
+        -Dio.netty.noUnsafe=false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: DeLaGuardo/setup-clojure@13.7.0
+        with:
+          cli: '1.12.0.1530'
+          bb: '1.12.215'
+      - name: Bind the exact checkout and installed browser
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/browser-supplement
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$(git status --porcelain --untracked-files=no)"
+          git rev-parse HEAD > target/browser-supplement/subject.txt
+          java -version 2>&1 | tee target/browser-supplement/java.txt
+          for browser in google-chrome google-chrome-stable chromium chromium-browser; do
+            if command -v "$browser" >/dev/null 2>&1; then
+              resolved="$(command -v "$browser")"
+              printf 'GESSO_CHROMIUM=%s\n' "$resolved" >> "$GITHUB_ENV"
+              "$resolved" --version | tee target/browser-supplement/browser.txt
+              exit 0
+            fi
+          done
+          echo 'No installed Chrome/Chromium; matrix cannot run.' >&2
+          exit 1
+      - name: Execute original Operational browser supplement
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir=target/browser-supplement
+          test ! -e "$dir/observation.edn"
+          # Do not impersonate the native managed-run binding. The original
+          # job compares both fresh builds and all of its browser histories.
+          unset GESSO_ASSURANCE_CONTROL_CONTEXT
+          set +e
+          clojure -M:dev:outbox-browser --report stderr -e '
+            (require (quote [gesso.assurance.operational-claim-browser-job :as job])
+                     (quote [gesso.assurance.wire-edn :as wire]))
+            (let [reports (job/execute!)]
+              (when-not (= #{:browser :pending-reload :unresolved-reload
+                             :reservation-browser :build-inputs :assembly-receipts}
+                           (set (keys reports)))
+                (throw (ex-info "Incomplete browser supplement." {})))
+              (spit "target/browser-supplement/observation.edn"
+                    (wire/encode {:job-id :operational-job/claim-browser
+                                  :hosted-ci {:commit (System/getenv "GITHUB_SHA")
+                                              :run-id (System/getenv "GITHUB_RUN_ID")
+                                              :attempt (System/getenv "GITHUB_RUN_ATTEMPT")}
+                                  :reports reports :authority :none})))
+            (shutdown-agents)' 2>&1 | tee "$dir/supplement.log"
+          statuses=("${PIPESTATUS[@]}")
+          set -e
+          printf '%s\n' "${statuses[0]}" > "$dir/supplement.exit"
+          test "${statuses[0]}" -eq 0
+          test "${statuses[1]}" -eq 0
+          test -s "$dir/observation.edn"
+      - name: Retain hosted supplemental observations and refusal diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-supplement-${{ github.sha }}-${{ github.run_attempt }}
+          path: target/browser-supplement/
+          if-no-files-found: error
+          retention-days: 14
+
   reservation-installed:
     name: Installed Reservation HTTP and XTDB
     runs-on: ubuntu-24.04

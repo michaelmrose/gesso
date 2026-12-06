@@ -28408,3 +28408,40 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   remain open. Native 18-job execution awaits the eligible host. The
   hosted Claim/Reservation observations are available to the independent
   issuer work with their actual subject and applicability constraints.
+
+* v3489 — host the original Operational browser supplement
+
+- Both v3488 official Lean 4.19.0 jobs passed: S0 job 145948240757
+  (artifact 15969403871) audited eight theorems and rejected all seven
+  constructor-removal mutants; S1 job 145948241059 (artifact 15968939861)
+  audited nine theorems, checked both original statements and rejected
+  both type mutants. The checker identified release commit 6caaee842e94.
+  S0 uses no axioms or propext; S1 accepted_derivation_sound uses propext
+  and Quot.sound. No sorryAx. These are scoped machine-checked S0/S1
+  results for the reviewed propositional-v1 source/fixture pair, not
+  implementation refinement or a release certificate.
+- v3488 strict Claim matrix (145948240759, artifact 15969184765) and
+  installed Reservation (145948240498, artifact 15968754594) both passed
+  again: 257 and 2130 assertions respectively, zero failures/errors.
+  The strict matrix does not cover the original supplemental browser
+  requirement for pending reload, unresolved and missing-record recovery,
+  Reservation DOM adoption or both applications' build-input reports.
+- Add an independent hosted job invoking the existing
+  operational-claim-browser-job/execute! on the exact checkout. Preserve
+  its comparisons and native job unchanged. Retain its complete returned
+  reports, assembly receipts, hosted commit/run/attempt, diagnostic log
+  and process exit. No synthetic native binding or issued authority.
+  Refuse missing report keys, nonzero process, empty or stale evidence.
+- Java 25 browser-build classpath: existing Claim observation, Reservation
+  browser inventory and build-input regression namespaces, 21 tests/410
+  assertions, zero failures/errors, exit 0. Physical HTTP portions and
+  synthetic browser comparator controls retain their original scope.
+  YAML/Bash checks and five mocked shell process cases pass; three real
+  Clojure workflow-expression cases with a controlled observer pass
+  (complete, incomplete, exception). No fresh local Chromium supplement
+  completed. Hosted supplement execution pending at commit construction.
+- No original Operational duty discharged; 22 O packets, ten Q packets,
+  eight source duties, five writer premises and 39 general CLM-R2
+  conditions remain open. The native 18-job run awaits the eligible host.
+  Production qualifier remains unconnected; obtain the full original
+  browser supplement before treating hosted observations as sufficient.
