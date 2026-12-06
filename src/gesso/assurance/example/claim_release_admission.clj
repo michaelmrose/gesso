@@ -1,11 +1,12 @@
 (ns gesso.assurance.example.claim-release-admission
   "Owner of the Operational candidate-to-private-installation decision.
-   Production qualification is not yet implemented. No caller-supplied
+   Production qualification is incomplete. No caller-supplied
    verifier, report or fixture credential can open this entry. Like the
    other in-process issuers, this boundary assumes trusted JVM code."
   (:require [gesso.assurance.example.claim-release-evidence :as evidence]
             [gesso.assurance.example.claim-boot :as boot]
-            [gesso.assurance.example.claim-completion-observation :as completion]))
+            [gesso.assurance.example.claim-completion-observation :as completion]
+            [gesso.assurance.example.claim-managed-custody-qualification :as custody]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -45,7 +46,10 @@
                      operational? (assoc :workspace-custody :independently-qualified))
           qualification (qualify! assessment)]
       (when-not (and (seq required) (= qualification expected))
-        (refuse! :qualification-incomplete {:assessment assessment}))))
+        (refuse! :qualification-incomplete
+                 {:assessment assessment
+                  :qualified-duties (or (:qualified-duties qualification) #{})
+                  :workspace-custody (or (:workspace-custody qualification) :unqualified)}))))
   assessment)
 
 (defn- require-current-qualified! [scope assessment current! qualify! reason]
@@ -166,10 +170,12 @@
   [owner headers]
   (complete! operational-scope owner headers))
 
-(defn- qualify-operational! [_assessment]
-  ;; No independent production qualification mechanism has been connected.
-  ;; In particular, never promote selected observations or fixture receipts.
-  nil)
+(defn- qualify-operational! [assessment]
+  ;; A genuine owner decision can clear this one premise. It cannot turn
+  ;; selected observations into qualified original duties, or permit traffic.
+  (when-let [qualified (custody/qualify! assessment)]
+    {:scope operational-scope :assessment assessment
+     :workspace-custody (:workspace-custody qualified) :qualified-duties #{}}))
 
 (defn admit-operational!
   "Reconstruct the actual candidate and require independent qualification.

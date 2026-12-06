@@ -29052,3 +29052,48 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   native basket remain outstanding. No original packet closed; 22 O,
   10 Q, eight source duties, five writer premises and 39 general CLM-R2
   conditions remain open.
+
+* v3511 — connect independent managed custody decision to admission
+
+- Replace the unconditional production qualifier stub with the first
+  bounded external-owner consumer. The trusted admission launcher may
+  provision JVM properties gesso.operational.custody.public-key (base64
+  X.509 Ed25519 public key) and gesso.operational.custody.decision
+  (absolute EDN decision path, with detached raw 64-byte signature at
+  path.sig). Configuration is captured at namespace load; no candidate
+  input chooses the key or path. The owner must independently observe
+  historical workspace custody, worker confinement and descendant
+  termination before signing; the admission JVM must not hold the key.
+  These are explicit provisioning/owner premises, not proved by signing.
+- The signed single EDN form has format
+  :gesso.assurance/managed-custody-decision-v1, decision :accepted,
+  observations exactly #{:historical-workspace-custody :worker-confinement
+  :descendant-termination}, issued-at and valid-until ISO instants, and
+  subject equal to the current origin, binding, managed-source, exact
+  attempt-input, retained-workspaces and worker-records (see the owner
+  consumer's subject function). Verify the signature over the original
+  bytes before reading the form; require the current mount, terminal,
+  wrapper, native, ZFS, namespace and dispatch record matches. No signature
+  alone authenticates the truth of the observations. Re-read on each
+  qualification; absent, expired, foreign or changed decisions refuse.
+- This is a scoped custody intake contract, not a substitute for packet
+  61, the other 44 original identities, or a qualified release. The
+  production issuer exposes partial custody disposition on refusal but
+  still requires every original duty. No key is provisioned by default.
+  Independent owner implementation/provisioning and actual native
+  observation remain outstanding; no claim of historical custody here.
+- Java 25.0.2: focused production consumer regression, one test, 23
+  assertions, zero failures/errors, exit 0. Real Ed25519 signatures;
+  synthetic collected observations and fixture keys only. Missing key,
+  missing record, altered subject, incomplete records, wrong signer,
+  changed bytes, omitted observation, expired/future decision, and
+  attempted extra duty approval refuse. Even the matching fixture cannot
+  acquire a host. Adjacent invocation interrupted without a result.
+- Hosted v3510 Claim matrix, installed Reservation and Lean passed at
+  inspection; strict outbox and browser supplement still running. Zero
+  original packets closed in 30 revisions, rate undefined. All 22 O,
+  10 Q, eight source duties, five writer premises and 39 general CLM-R2
+  conditions remain open. Next: actual independently observed custody
+  on the native host and first original duty decision; do not treat
+  this intake as that evidence or spend further revisions on signature
+  formats without a concrete defect.
