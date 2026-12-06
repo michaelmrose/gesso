@@ -18,7 +18,8 @@
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-backend-commitment :as backend]
             [gesso.assurance.operational-worker-recovery :as worker]
-            [gesso.assurance.operational-publication :as publication]))
+            [gesso.assurance.operational-publication :as publication]
+            [gesso.assurance.operational-live-acquisition :as acquisition]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -308,6 +309,22 @@
                  (map orders [:helper-1 :helper-2]))
          (publication/complete-report? (:commit-publication acquisition) binding))))
 
+(defn- original-live-acquisition-matched? [assessment]
+  (let [binding (:binding assessment)
+        candidate (:candidate-evidence assessment)
+        attempt (:collected-attempt candidate)
+        ids [:operational-job/claim-acquisition :operational-job/reservation-installed]
+        [claim reservation] (mapv #(current-job-reports assessment %) ids)
+        required (:jobs (jobs/describe!))]
+    (and (= (:profile candidate) (:gate-report attempt))
+         (acquisition/aleph-gate-matched? binding (:profile candidate)
+                                        (get-in candidate [:execution-summary :combined-selected]))
+         (every? (fn [[id report]]
+                   (let [floor (get-in required [id :reports])]
+                     (and (seq floor) (jobs/report-matches? floor report))))
+                 (map vector ids [claim reservation]))
+         (acquisition/complete-report? (:live-acquisition claim) binding))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -343,7 +360,10 @@
                                  (conj [:packet 27])
                                  (and custody? (contains? required [:packet 26])
                                       (original-publication-matched? assessment))
-                                 (conj [:packet 26]))}
+                                 (conj [:packet 26])
+                                 (and custody? (contains? required [:packet 28])
+                                      (original-live-acquisition-matched? assessment))
+                                 (conj [:packet 28]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

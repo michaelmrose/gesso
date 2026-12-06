@@ -4,6 +4,7 @@
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.operational-publication :as publication]
+            [gesso.assurance.operational-live-acquisition :as acquisition]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
             [gesso.assurance.example.claim-reader-observation :as reader]
@@ -98,10 +99,16 @@
           (let [binding (:binding (observation/current-context))
                 report {:scope :reviewed-commit-publication-v1
                         :run-fingerprint (:run-fingerprint binding)
-                        :tests (reader-job/observe-selected-tests! publication/required-tests)}]
+                        :tests (reader-job/observe-selected-tests! publication/required-tests)}
+                live-report {:scope :reviewed-live-acquisition-v1
+                             :run-fingerprint (:run-fingerprint binding)
+                             :tests (reader-job/observe-selected-tests! acquisition/required-tests)}]
             (when-not (publication/complete-report? report binding)
               (throw (ex-info "Incomplete commit publication observations." {})))
-            (observation/emit! id (assoc (get offered id) :commit-publication report))))
+            (when-not (acquisition/complete-report? live-report binding)
+              (throw (ex-info "Incomplete Live acquisition observations." {})))
+            (observation/emit! id (assoc (get offered id) :commit-publication report
+                                        :live-acquisition live-report))))
         (is (= #{id} (:matched-jobs reviewed)))
         (is (= #{:operational-job/claim-orders :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser :operational-job/claim-recovery :operational-job/writer-isolation-lifecycle} (:missing-jobs reviewed)))
         (is (= :not-performed (:qualification reviewed)))

@@ -29764,3 +29764,32 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   its actual Claim-order integration remains unqualified. Synthetic
   issuer inputs; native basket not rerun. All 45 original duties and
   39 general CLM-R2 conditions remain open on native evidence.
+
+* v3536 — qualify authorized Live acquisition and retirement
+
+- Packet 28 joins the current selected Claim acquisition (including
+  acknowledged reconnect, revoked reader refusal and interrupted
+  publication) and Reservation lifecycle contracts. Require the same
+  reconstructed profile and correlated original Aleph job/control:
+  its strict main executes the real framework transport suite before
+  the installed Claim delivery control. Do not reinterpret arbitrary
+  gate maps as authenticated evidence or repeat the Aleph job.
+- The managed acquisition job observes four original selected tests:
+  bounded indexed/broadcast source retirement, authorized physical HTTP
+  capacity recovery, disconnected source cleanup preserving the route,
+  and stalled physical reader retirement and explicit socket abort.
+  Require the exact successful test identities on the current bound run
+  and independent workspace custody. Packet 29 actual multi-client DOM
+  adoption and packet 60 operating envelope remain independent.
+- Java 25.0.2: focused issuer one test, 26 assertions, exit 0. The
+  combined physical invocation timed out without a complete report;
+  separate selected observers passed one source test/40 assertions,
+  two HTTP tests/46 assertions and one physical slow-reader test/24
+  assertions, all exit 0 and zero failures/errors. The physical run
+  observed 120 samples, 12 healthy frames and one write timeout;
+  route/source/listener maxima two, pending/queue zero. Before explicit
+  socket abort the cut was route 1, source 1, listener 2. The modified
+  acquisition namespace loaded, exit 0. Positive issuer inputs are
+  synthetic. Full installed acquisition, real Aleph and native basket
+  not rerun at this revision. All 45 original duties and 39 general
+  CLM-R2 conditions remain open on native evidence.
