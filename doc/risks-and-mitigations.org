@@ -1,0 +1,307 @@
+#+title: Gesso Engineering Risks and Mitigations
+#+subtitle: Analysis fidelity, complexity ceiling, undecidability walls, and practical verification boundaries
+#+date: 2026-12-05
+#+filetags: :risk:assurance:governance:tcb:architecture:
+#+startup: overview
+
+* Status and provenance
+
+This is a non-normative engineering risk register and mitigation guide.
+It does not amend canonical Gessoplan R5.1 (=b7ca448=), alter the
+=v3068= profile scope amendment, change any Profile O/C/F requirement
+denominator, discharge any open obligation, or issue release authority.
+
+All codebase metrics below were measured directly on branch
+=typed-clojure= at =v3471= (=101cb713=, 2026-12-05):
+
+| Metric | Measured value at =v3471= |
+| --- | ---: |
+| Production source (=src/=) | 569 files / 205,051 LOC |
+| Formal source (=formal/=) | 1 file / 769 LOC |
+| Tests and integration (=test/= + =integration/=) | 748 files / 343,905 LOC |
+| Scripts (=script/=) | 17 files / 5,932 LOC |
+| Documentation (=doc/=) | 52 files / 40,671 LOC (obligation ledger: 28,018 LOC) |
+| =gesso.assurance.*= share of =src/= | 328 files / 86,346 LOC (42.1%) |
+| =claim-release-admission= transitive internal closure | 307 namespaces / 128,213 LOC |
+| =gesso.live.outbox.host= transitive internal closure | 236 namespaces / 111,835 LOC |
+| =gesso.live.application-authoring= transitive internal closure | 93 namespaces / 73,493 LOC |
+| In-process defensive ceremony in =src/= | 1,293 =identical?= checks, 135 =WeakHashMap= registries |
+| Non-authoritative literals (=:authority :none= / =:release-authority :none=) | 517 occurrences |
+| Files deleted across =v2544=–=v3471= (912 commits) | 0 |
+
+* Executive summary of the four core risk factors
+
+| # | Risk factor | Severity at =v3471= | Core failure mode |
+| --- | --- | --- | --- |
+| 1 | Shallow / doc-trusting analysis | HIGH | Reviewers (human or AI) read docstrings, ledgers, and inventories of /intended/ behavior and miss real runtime, serialization, or exception-path defects. |
+| 2 | Complexity ceiling | CRITICAL (crossed) | Assurance scaffolding (86.3k LOC) and transitive admission closures (128.2k LOC) exceed human working memory, reliable AI audit slices, and CI wall-clock budgets. |
+| 3 | Formally impossible / undecidable goals | LOW in R5.1 O; HIGH if scope drifts | Obligations quietly cross Rice's theorem, single-JVM hostile-code confinement, Gödelian self-certification, undecidable arithmetic/quantification (=P03=–=P06=), or FLP/CAP. |
+| 4 | Possible in principle, unreasonable in practice ("proving Chrome works") | VERY HIGH (active trap) | Hundreds of commits go toward formalizing moving external engines (XTDB beta internals, Chromium/HTMX/Closure/JDK, OS TOCTOU, universal =S2=–=S4= across 13 families) instead of pinning them as tested TCB premises. |
+
+* Risk 1: Shallow or doc-trusting analysis
+
+** Problem statement
+
+When a repository accumulates large amounts of careful prose, explicit
+obligation ledgers, and defensive inventories, both human engineers and
+AI reviewers are systematically biased toward reading /what the code is
+supposed to do/ rather than verifying /what the code actually executes/.
+
+** Empirical evidence in Gesso
+
+- *Real defects survived clean inventories:* Between =v3294= and
+  =v3471=, adversarial execution tests uncovered nine real
+  =*print-length*= / =*print-level*= / ordering digest bugs
+  (=v3294=–=v3305=), a committed Reservation type-substitution bug
+  (=v3323=), a dropped Claim control on fragment replacement (=v3331=),
+  an unbounded JDK HTTP thread-pool queue (=v3424=), and unintended
+  extra non-invalidated reader scopes (=v3471=). None of these were
+  caught by reading ledgers or inventories.
+- *Spot-check defects hidden behind clean docstrings:* Narrow code
+  inspections also surfaced concrete edge cases:
+  - =src/gesso/assurance/example/claim_boot.clj= (=probe-active!=):
+    a =stop!= failure in =finally= can mask an earlier probe exception,
+    unlike =install-private!= which preserves primary failures via
+    =.addSuppressed=.
+  - =src/gesso/assurance/operational_acceptance_jobs.clj= (=review!=):
+    the 1-arity path passes a =nil= binding and skips run-binding
+    checks; =matches?= permits extra map keys.
+  - =src/gesso/assurance/proof/literal_partition.clj=: =dec'= / =inc'=
+    promote to =BigInt= at =Long/MIN_VALUE= and =Long/MAX_VALUE=,
+    potentially diverging from 64-bit / portable JavaScript integer
+    bounds.
+  - =src/gesso/assurance/xtdb_source_log.clj=: resource ceilings are
+    charged /after/ Arrow record acquisition, and =decode-value!=
+    rejects =nil= values (including present-but-nil =:xt/valid-from= or
+    =:xt/valid-to=).
+  - =script/gesso_test.clj=: =GESSO_SHARD_PREFLIGHT_COMMIT= verifies
+    =git rev-parse HEAD= without verifying a clean working tree, and
+    JVM/Node parity runs under =:optimizations :none=.
+- *Ceremony creates an illusion of enforcement:* 1,293 =identical?=
+  checks and 135 =WeakHashMap= registries read like cryptographic
+  capability enforcement, even though inside a single JVM they defend
+  only against accidental misuse and test =with-redefs=, never against
+  raw provider calls, reflection, or reload (as documented in
+  =doc/claim-writer-ingress-audit.org=).
+
+** Mitigations
+
+1. *Run doc-blind adversarial audits on small slices:* Periodically
+   audit 3–5 concrete runtime files (<4,000 LOC total) with /no/
+   ledgers, inventories, or checkpoint summaries supplied, asking
+   strictly for concrete inputs, concurrency interleavings, or
+   exception paths that break a stated invariant.
+2. *Mandate negative-witness / anti-inertness tests:* Every enforcing
+   boundary must carry at least one test that deliberately breaks the
+   enforcement check and verifies that the gate fails rather than
+   passing vacuously.
+3. *Never treat prose or AI review as qualification:* Use human and AI
+   reviews strictly for architecture navigation and defect discovery,
+   never as evidence of soundness or gate closure.
+
+* Risk 2: Complexity ceiling
+
+** Problem statement
+
+Assurance depends on a /small, auditable Trusted Computing Base (TCB)/.
+If the verification scaffolding and dependency closure grow larger than
+the system being assured, comprehension degrades, subtle cross-module
+bugs hide in indirection, refactoring becomes high-friction, and test
+execution slows past CI ceilings.
+
+** Empirical evidence in Gesso
+
+*** Subsystem footprint (=src/= at =v3471=)
+
+| Subsystem | Files | LOC | Share of =src/= |
+| --- | ---: | ---: | ---: |
+| =gesso.live= | 113 | 65,966 | 32.2% |
+| =gesso.assurance.proof= | 163 | 48,768 | 23.8% |
+| =gesso.choreo= | 16 | 22,857 | 11.1% |
+| =gesso.model= | 42 | 16,276 | 7.9% |
+| =gesso.assurance.reference_*= | 66 | 15,236 | 7.4% |
+| =gesso.assurance.example= | 48 | 10,708 | 5.2% |
+| =gesso.components= | 57 | 10,461 | 5.1% |
+| =gesso.assurance.(core + operational + release)= | 51 | 11,632 | 5.7% |
+| Other (=validation=, top-level, =build=) | 13 | 3,147 | 1.5% |
+
+*** Largest single-file monoliths and closures
+
+- Single files up to 4,295 LOC (=src/gesso/choreo/proof.cljc=), 3,247
+  LOC (=src/gesso/live/consistency/xtdb.clj=), 3,119 LOC
+  (=src/gesso/choreo/machine.cljc=), and 2,548 LOC
+  (=src/gesso/live/browser/adapter.cljc=).
+- Transitive internal namespace closures reach 307 namespaces / 128,213
+  LOC for =claim-release-admission=, 290 namespaces / 124,650 LOC for
+  =operational-release-requirements=, and 236 namespaces / 111,835 LOC
+  for =gesso.live.outbox.host=.
+- Append-only growth: zero files were deleted across the 912 commits
+  from =v2544= through =v3471=, while =doc/claim-proof-obligation-ledger.org=
+  reached 28,018 lines.
+- Runtime symptom already observed: at =v3434=,
+  =claim-candidate-evidence-test= required ~5 minutes locally and timed
+  out at 900 seconds under 6-worker Ygg load, with 33% of sampled CPU
+  frames (625 / 1,885) spent inside repeated subject encoding.
+
+** Mitigations
+
+1. *Carve out an explicit, small Kernel TCB (<15,000 LOC):* Draw a hard
+   one-way dependency boundary separating the small auditable kernel
+   (rule syntax/type/evaluator, Lean S0/S1 kernel, Choreo machine,
+   XTDB adapter fence, activation/custody core) from =operational_*=,
+   =reference_*=, =example/*=, CLI, and inventory layers.
+2. *Schedule pruning and consolidation passes:* Delete superseded
+   diagnostic wrappers, redundant crosswalks, and unnecessary load-time
+   =identical?= var-pinning guards once real enforcing gates supersede
+   them. Treat net-negative LOC refactoring commits as healthy progress.
+3. *Decompose >2,000 LOC monoliths and rotate the ledger:* Split the
+   largest runtime/proof files along clear phase boundaries and archive
+   =doc/claim-proof-obligation-ledger.org= per revision tranche (for
+   example =ledger-v2000-v3000.org=) with a short live status header.
+4. *Optimize repeated canonicalization on hot assurance paths:* Memoize
+   or bound immutable subject/inventory encoding where profiling (as in
+   =v3434=) shows repeated derivation dominating wall time.
+
+* Risk 3: Formally impossible or undecidable goals
+
+** Problem statement
+
+Some properties sound natural as prose requirements but are
+mathematically undecidable or impossible. Leaving such an obligation
+open without scoping it into an explicit TCB premise guarantees that a
+profile can never legitimately close.
+
+** Specific mathematical walls touching Gesso
+
+| Impossibility wall | Where it appears in Gesso | Why general discharge is impossible | Required mitigation / boundary |
+| --- | --- | --- | --- |
+| Rice's theorem / Halting problem | Arbitrary Clojure callbacks (=:opaque=, =:principal-fn=, =:executor=, =:render-surfaces=) | Every nontrivial semantic property (termination, purity, absence of raw DB writes, authorization correctness) of Turing-complete code is undecidable. | Keep =:opaque= contract-bounded; never attempt static proof over arbitrary Clojure callbacks. |
+| Single-JVM hostile-code confinement | =:in-process-writer-exclusion= inside one JVM with arbitrary libraries | The JVM cannot enforce hostile-code capability confinement (=SecurityManager= deprecated/removed); reflection, =Unsafe=, JDBC, and classloaders bypass =WeakHashMap= and =identical?= pins. | Enforce isolation at the OS process / container boundary (UID + netns + =0700= store + pinned classpath) and declare trusted in-process code as an explicit TCB premise. |
+| Gödelian self-certification | A JVM proving its own clean launch, unmodified binaries, or continuous exclusion (=local_custody.clj=, load-time var pins) | A compromised runtime can forge any self-check; root trust must anchor outside the checked subject. | Keep self-checks as fail-fast defense-in-depth guards only; anchor root trust in external host/CI/launcher attestation. |
+| Undecidable arithmetic and unbounded quantifiers | =v3068= portfolio families =P03=–=P06= if nonlinear arithmetic (rates/multiplication) or unbounded set/aggregate quantification enters an /automatic/ prover | Nonlinear integer arithmetic (Hilbert's 10th problem) and FOL + arithmetic over unbounded domains are undecidable. | Restrict any automatic push-button checker to decidable fragments (finite domains, linear/Presburger arithmetic, guarded/stratified ops); route richer invariants to interactive per-operation Lean proofs. |
+| FLP impossibility and CAP | Stage 18 multi-node and optional sharding | Deterministic nonblocking consensus / cross-shard atomic commit under asynchronous partitions and crash failures is impossible. | Preserve single-authority as the permanent default (as in =doc/gesso-multi-node-and-sharding-exploration.org=); in multi-node topologies, assume partial synchrony, leases, and per-authority consistency bounds. |
+
+* Risk 4: Possible in principle, unreasonably hard in practice ("proving Chrome works")
+
+** Problem statement
+
+The most dangerous trap for a rigorously engineered project is not
+mathematical impossibility, but /practical disproportion/: attempting to
+formally verify huge, moving external systems whose proof cost is
+measured in decades (CompCert / seL4 scale) rather than commits.
+
+Because Gesso refuses to fake closure, encountering an external
+dependency without declaring it a bounded TCB premise causes infinite
+local elaboration around an uncloseable obligation.
+
+** Four active "proving Chrome works" cliffs in Gesso
+
+1. *Proving XTDB =2.2.0-beta1= storage and SQL internals from Arrow bytes:*
+   - Roughly 240 commits (=v2544=–=v2785=) decoded internal XTDB Arrow
+     source logs (=src/gesso/assurance/xtdb_source_log.clj=,
+     =reference_arrow_*=, =provider_refinement.clj=) while cataloging
+     11 open XTDB ACID/temporal/snapshot assumptions.
+   - XTDB is a large, moving beta database engine; proving its SQL
+     engine, Arrow encoder, and log coordinator is a multi-decade
+     project that breaks across provider upgrades.
+   - *Mitigation:* Pin XTDB's versioned ACID/SQL contract as an
+     explicit, empirically stress-tested TCB premise (differential,
+     restart, and adversarial SQL tests), not a theorem derived from
+     internal Arrow classes.
+2. *End-to-end physical proof through Closure =:advanced=, V8, Chromium, HTMX, Netty, and JDK 25 (=S4= / browser adoption):*
+   - Verifying the full toolchain from ClojureScript through Closure
+     =:advanced= JS, V8, Chromium DOM, HTMX swaps, EventSource,
+     Aleph/Netty, and JDK 25 JIT exceeds CompCert by an order of
+     magnitude.
+   - *Mitigation:* Mechanically prove only the small, pure core
+     (=S0=, =S1=, and scoped abstract =S3= on the transition IR);
+     verify browser, =:advanced= bundle, HTMX, and Aleph behavior
+     empirically via real Chromium CI suites and differential JVM/Node
+     parity tests.
+3. *Proving continuous Linux kernel / FD / TOCTOU isolation in Clojure:*
+   - =src/gesso/live/outbox/local_custody.clj= and
+     =script/exec_mapped_host.py= already enforce dedicated UID/GID,
+     zero capabilities, =NoNewPrivs=1=, private loopback-only netns,
+     =0700= =(st_dev, st_ino)= store directories, Unix-socket HTTP
+     ingress, and pre/post-exec FD hygiene.
+   - Chasing remaining check-to-exec TOCTOU intervals or kernel syscall
+     semantics in Clojure/Python approaches formal OS verification.
+   - *Mitigation:* Freeze the existing Linux custody harness as
+     Profile O's accepted single-node deployment contract and stop
+     adding deeper =/proc= edge cases.
+4. *Universal =S2= over hand-written Clojure plus =S0=–=S4= transfer across all 13 =v3068= portfolio families (=P01=–=P13=):*
+   - =formal/PropositionalV1.lean= (769 LOC, 14 commits, zero =sorry=)
+     is the exact sweet spot of formal verification — yet it has never
+     been executed by =lean 4.19.0= locally or in CI.
+   - Proving universal =S2=–=S4= across 13 rich business domains
+     (=P01=–=P13=) down to live Clojure/XTDB execution is a multi-year
+     formal-methods research program.
+   - *Mitigation:* Run pinned Lean =4.19.0= in CI immediately to
+     machine-check =S0= and =S1=; keep Lean proofs centered on a small,
+     stable core calculus (or extract/generate a tiny canonical checker
+     from one spec); verify =P01=–=P13= pragmatically via typed IR,
+     Recife/Ansatz/SMT, and differential testing.
+
+* Four-tier feasibility guardrail matrix
+
+Use this table to decide whether a requirement should be formally
+proved, empirically tested and closed, converted to a version-pinned TCB
+premise, or rejected as out of bounds:
+
+| Tier | Category | Concrete Gesso examples | Governance rule |
+| --- | --- | --- | --- |
+| Tier 1 | Decidable, small-TCB formal verification (sweet spot) | Lean =S0= and =S1= (=formal/PropositionalV1.lean=); typed rule syntax/checker; abstract guarded-replacement and frame preservation (abstract =S3=); finite-state Choreo machine and Recife/Ansatz models. | *Prove mechanically.* High ROI, stable across runtime upgrades, tiny TCB (<5,000 LOC). |
+| Tier 2 | Hard but realistic software assurance (engineering frontier) | Shared =application_authoring= preflight; JVM/Node differential parity; real Chromium/HTMX/Aleph CI matrices; bounded JDK executor queues; Linux UID/netns/=0700= custody; Claim/Reservation/HumanHelp vertical slices; enforcing =qualify-operational!=. | *Build, test adversarially, and close.* This closes Profile O and Canonical Profile C. |
+| Tier 3 | Possible in theory, unreasonable in practice ("proving Chrome works") | Proving XTDB =2.2.0-beta1= ACID/Arrow internals; proving Chromium/V8/HTMX/Closure/JDK/Linux; proving continuous OS isolation without TOCTOU; full =S2=–=S4= physical transfer across all 13 =P01=–=P13= families. | *Do not prove.* Convert to explicit, version-pinned, empirically tested TCB premises. |
+| Tier 4 | Formally impossible / undecidable | Static verification of arbitrary Clojure =:opaque= callbacks; hostile-code isolation inside one JVM; self-certifying root trust; universal automatic prover for nonlinear arithmetic + unbounded quantifiers; partition-tolerant nonblocking cross-shard consensus. | *Hard architectural stop.* Never carry an open obligation whose closure requires crossing Tier 4. |
+
+* Operational mitigations to unblock Profile O and prevent drift
+
+1. *Unblock CI immediately (=.github/workflows/=):* Add two small
+   workflow lanes so local environment restrictions stop stalling
+   progress:
+   - Pinned official Lean =4.19.0= executing =s0-qualification/qualify!=
+     and =s1-qualification/qualify!= against
+     =formal/PropositionalV1.lean=.
+   - Fresh Claim artifact build + Chromium observation matrix and
+     Reservation installed checks (eliminating the local
+     =ERR_BLOCKED_BY_ADMINISTRATOR= blind spot).
+2. *Connect an enforcing Profile O issuer (=qualify-operational!=):*
+   =src/gesso/assurance/example/claim_release_admission.clj= currently
+   hardcodes =qualify-operational!= to return =nil=. Implement it
+   against (a) a genuine collected 18-job native Ygg/Shard basket and
+   Chromium matrix, and (b) an explicitly declared, startup-checked,
+   bounded single-node Linux custody deployment contract so Profile O
+   packets can legitimately transition from =:open= to =:closed=.
+3. *Freeze descriptive elaboration until Profile O closes:* Stop
+   spending revisions adding new local selected-floor omissions or
+   inventory wrappers while the four exit gates (native 18-job basket,
+   real Chromium run, CI Lean/Chromium workflows, enforcing
+   =qualify-operational!=) remain open.
+4. *Track closure throughput, not just commit count:* Record two numbers
+   at the top of every checkpoint: (a) obligations/packets closed in
+   the tranche, and (b) commits spent per closed obligation. Zero
+   closures across a tranche should trigger an automatic blocker review
+   and TCB-boundary decision rather than another local elaboration wave.
+5. *Sequence Canonical Profile C before expanding =P01=–=P13=:* Close
+   Profile O first, then decide explicitly whether genuine HumanHelp
+   Claim (Canonical Profile C) should ship before embarking on the
+   13-family =v3068= portfolio.
+
+* Pre-tranche checklist (five questions before adding code)
+
+Before opening a new revision tranche or adding a new assurance
+namespace, answer five concrete questions:
+
+1. *Tier check:* Is the target property in Tier 1–2 (provable/testable
+   within a small TCB), or is it drifting into Tier 3–4 (requiring an
+   explicit version-pinned TCB premise instead)?
+2. *Exit-gate check:* Does this work directly advance an open release
+   exit gate, or is it elaborating diagnostics around an already-known
+   blocker?
+3. *TCB delta check:* Does this change shrink, preserve, or bloat the
+   transitive namespace closure of the enforcing admission path?
+4. *Deletion check:* What older diagnostic wrapper, duplicate inventory,
+   or dead path can be simplified or deleted alongside this change?
+5. *Adversarial check:* What concrete negative witness or mutation will
+   fail if the new check is broken or inert?
