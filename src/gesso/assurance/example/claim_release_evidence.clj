@@ -6,7 +6,9 @@
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.release.decision :as decision]
             [gesso.assurance.operational-review :as review]
-            [gesso.assurance.operational-release-requirements :as requirements]))
+            [gesso.assurance.operational-release-requirements :as requirements]
+            [gesso.assurance.example.claim-requirements :as claim-requirements]
+            [gesso.assurance.example.claim-model :as model]))
 
 ;; Fixed selected scope, independent of observed results. The candidate gate
 ;; consumes the full original profile inventory, not a smaller replacement.
@@ -217,3 +219,56 @@
         current (candidate/assess! origin bound attempt options)]
     (requirements/assess-submission! current origin
                                      (get-in attempt [:attempt-input :operational-markers]) submitted)))
+
+(defn original-candidate-floor-matched?
+  "Check the original release denominator and freshly reconstructed precheck.
+   Later phases describe future subjects, not observations of this candidate."
+  [assessment]
+  (try
+    (let [{:keys [binding origin submitted-evidence candidate-evidence]} assessment
+          report (:candidate candidate-evidence)
+          receipt (get-in binding [:artifact-binding :receipt])
+          original (claim-requirements/describe! (model/model-source))
+          requested (intent binding nil)
+          gates (:gates requested)
+          expected (requirements/assess-submission!
+                    candidate-evidence origin
+                    (get-in candidate-evidence [:collected-attempt :attempt-input :operational-markers])
+                    submitted-evidence)]
+      (and (= assessment expected)
+           (= 45 (count (get-in assessment [:requirements :required-evidence])))
+           (= 32 (count (get-in assessment [:requirements :packets])))
+           (= 8 (count (get-in assessment [:requirements :source-duties])))
+           (= 5 (count (get-in assessment [:requirements :writer-premises])))
+           (= (:operational-inventory-fingerprint binding)
+              (get-in assessment [:requirements :operational-inventory-fingerprint]))
+           (= (:operational-source-fingerprint binding)
+              (get-in assessment [:requirements :source-inventory-fingerprint])
+              (get-in candidate-evidence [:source-inventory-evidence :fingerprint]))
+           (= :description-matched (get-in candidate-evidence [:source-inventory-evidence :status]))
+           (every? #(= #{} (get-in candidate-evidence [:source-inventory-evidence %]))
+                   [:missing :unexpected :mismatched])
+           (= #{} (:missing assessment) (:unexpected assessment))
+           (empty? (get-in assessment [:blockers :evidence-subject-mismatches]))
+           (= :managed-recollected (get-in assessment [:collection-evidence :status]))
+           (= {:profile :operational-release-qualification-required :workspace :not-observed}
+              (:candidate-blockers assessment))
+           (= decision/phases [:candidate :installation :activation :completion])
+           (= (set decision/phases) (set (keys gates)) (set (keys (:subjects requested))))
+           (= 4 (count (set (vals (:subjects requested)))))
+           (= 5 (count (mapcat val gates)))
+           (= (review/require-release! specifications)
+              (get-in assessment [:requirements :selected-phase-gates]))
+           (= :selected-checks-passed-only (:status report))
+           (= (zipmap [:candidate/original-source :candidate/current-induction
+                       :candidate/browser-artifact :candidate/application-assembly] (repeat :checked))
+              (:requirements report))
+           (= (:application-id binding) (:application-id report) claim-requirements/application-id)
+           (= (:source-fingerprint binding) (:source-fingerprint report) (:source-fingerprint original))
+           (= (:requirements original) (:original-requirements report))
+           (= (:artifact receipt) (:artifact report)) (= (:stamp receipt) (:browser-stamp report))
+           (some? (:artifact receipt)) (some? (:stamp receipt))
+           (= :none (:authority report) (:release-authority assessment) (:release-authority candidate-evidence))
+           (= :not-issued (:certificate report) (:certificate assessment) (:certificate candidate-evidence)
+              (:candidate-admission assessment) (:candidate-admission candidate-evidence))))
+    (catch Exception _ false)))
