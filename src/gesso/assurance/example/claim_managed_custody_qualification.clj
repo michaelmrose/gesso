@@ -61,6 +61,21 @@
   (try (f)
        (catch Exception _ (require! false reason))))
 
+(def ^:private decision-format :gesso.assurance/managed-custody-decision-v1)
+(def ^:private required-observations
+  #{:historical-workspace-custody :worker-confinement :descendant-termination})
+
+(defn review-request!
+  "Describe exactly what the independent execution owner must review.
+   This unsigned request is not a decision, proof of custody or authority."
+  [assessment]
+  (require! (eligible? assessment) :ineligible-assessment)
+  {:decision-format decision-format
+   :subject (subject assessment)
+   :required-observations required-observations
+   :status :independent-review-required
+   :authority :none})
+
 (defn- verify-decision [assessment {:keys [key decision]}]
   (require! (eligible? assessment) :ineligible-assessment)
   (require! (some? key) :public-key-not-provisioned)
@@ -82,11 +97,10 @@
               :signature-mismatch)
     (let [{:keys [issued-at valid-until] :as record}
           (checked :invalid-decision-record #(read-one payload))]
-      (require! (and record (= record {:format :gesso.assurance/managed-custody-decision-v1
+      (require! (and record (= record {:format decision-format
                                        :subject (:subject record)
                                        :decision :accepted
-                                       :observations #{:historical-workspace-custody :worker-confinement
-                                                       :descendant-termination}
+                                       :observations required-observations
                                        :issued-at issued-at :valid-until valid-until}))
                 :invalid-decision-record)
       (require! (= (:subject record) (subject assessment)) :subject-mismatch)

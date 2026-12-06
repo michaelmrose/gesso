@@ -18,7 +18,7 @@
                   (merge {:error/type ::admission-refused :reason reason}
                          data))))
 
-(defn- require-qualified! [scope assessment qualify!]
+(defn- require-eligible-candidate! [scope assessment]
   (let [operational? (= operational-scope scope)
         collection (:collection-evidence assessment)
         managed? (= :managed-recollected (:status collection))
@@ -39,19 +39,24 @@
     ;; Managed recollection must not claim its own workspace qualification.
     ;; A test-only or standalone path cannot substitute a cleared blocker.
     (when (and operational? (not custody-pending?))
-      (refuse! :candidate-incomplete {:assessment assessment}))
-    (let [required (get-in assessment [:requirements :required-evidence])
-          expected (cond-> {:scope scope :assessment assessment
-                            :qualified-duties required}
-                     operational? (assoc :workspace-custody :independently-qualified))
-          qualification (qualify! assessment)]
-      (when-not (and (seq required) (= qualification expected))
-        (refuse! :qualification-incomplete
-                 (cond-> {:assessment assessment
-                          :qualified-duties (or (:qualified-duties qualification) #{})
-                          :workspace-custody (or (:workspace-custody qualification) :unqualified)}
-                   (:custody-refusal qualification)
-                   (assoc :custody-refusal (:custody-refusal qualification)))))))
+      (refuse! :candidate-incomplete {:assessment assessment})))
+  assessment)
+
+(defn- require-qualified! [scope assessment qualify!]
+  (require-eligible-candidate! scope assessment)
+  (let [operational? (= operational-scope scope)
+        required (get-in assessment [:requirements :required-evidence])
+        expected (cond-> {:scope scope :assessment assessment
+                          :qualified-duties required}
+                   operational? (assoc :workspace-custody :independently-qualified))
+        qualification (qualify! assessment)]
+    (when-not (and (seq required) (= qualification expected))
+      (refuse! :qualification-incomplete
+               (cond-> {:assessment assessment
+                        :qualified-duties (or (:qualified-duties qualification) #{})
+                        :workspace-custody (or (:workspace-custody qualification) :unqualified)}
+                 (:custody-refusal qualification)
+                 (assoc :custody-refusal (:custody-refusal qualification))))))
   assessment)
 
 (defn- require-current-qualified! [scope assessment current! qualify! reason]
@@ -179,6 +184,18 @@
     (cond-> {:scope operational-scope :assessment assessment
              :workspace-custody (:workspace-custody decision) :qualified-duties #{}}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
+
+(defn request-managed-custody-review!
+  "Recollect the current candidate through the original admission precheck
+   and obtain the unsigned subject for independent managed-execution review.
+   Neither this request nor a matching signature alone qualifies any duty."
+  [root bound attempt options submitted]
+  (let [current! #(evidence/assess-operational-admission! root bound attempt options submitted)
+        assessment (current!)]
+    (require-eligible-candidate! operational-scope assessment)
+    (let [request (custody/review-request! assessment)]
+      (when-not (= assessment (current!)) (refuse! :candidate-changed))
+      request)))
 
 (defn admit-operational!
   "Reconstruct the actual candidate and require independent qualification.

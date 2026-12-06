@@ -56,6 +56,7 @@
         config (key-config pair path)
         current (atom assessment)
         acquisitions (atom 0)
+        request #(admission/request-managed-custody-review! nil nil nil {} {})
         admit #(admission/admit-operational! nil nil nil {} {})]
     (try
       (with-redefs-fn {#'custody/provisioned config
@@ -65,7 +66,17 @@
           (is (= {:workspace-custody :unqualified :custody-refusal :decision-unreadable}
                  (custody/qualify! assessment)))
           (is (= :decision-unreadable (:custody-refusal (refusal admit))))
-          (write-decision! pair path record)
+          (let [review (request)]
+            (is (= {:decision-format (:format record)
+                    :subject (:subject record)
+                    :required-observations (:observations record)
+                    :status :independent-review-required :authority :none} review))
+            (is (not (contains? review :decision)))
+            (is (= :decision-unreadable (:custody-refusal (refusal admit))))
+            ;; Only the test owner creates the accepted decision after review.
+            (write-decision! pair path
+                             (assoc record :subject (:subject review)
+                                    :observations (:required-observations review))))
           (is (= :independently-qualified (:workspace-custody (custody/qualify! assessment))))
           (let [error (refusal admit)]
             (is (= :qualification-incomplete (:reason error)))
@@ -87,6 +98,22 @@
               (is (= reason (:custody-refusal error)))
               (is (= #{} (:qualified-duties error)))))
           (reset! current assessment)
+          (doseq [changed [(assoc assessment :missing #{[:packet 61]})
+                           (assoc assessment :unexpected #{[:packet 999]})
+                           (assoc-in assessment [:blockers :evidence-subject-mismatches]
+                                     {[:packet 61] :wrong-candidate-binding})
+                           (assoc-in assessment [:collection-evidence :boundary :workspace] :rechecked)]]
+            (reset! current changed)
+            (is (= :candidate-incomplete (:reason (refusal request)))))
+          (reset! current (assoc-in assessment [:worker-records :status] :incomplete))
+          (is (thrown? clojure.lang.ExceptionInfo (request)))
+          (reset! current assessment)
+          (let [calls (atom 0)]
+            (with-redefs [evidence/assess-operational-admission!
+                          (fn [& _] (if (= 1 (swap! calls inc)) assessment
+                                        (assoc assessment :origin "/successor")))]
+              (is (= :candidate-changed (:reason (refusal request))))
+              (is (= 2 @calls))))
           (doseq [[changed reason]
                   [[(assoc record :valid-until (str (.minusSeconds now 1))) :decision-expired]
                    [(assoc record :issued-at (str (.plusSeconds now 60))) :decision-not-yet-valid]

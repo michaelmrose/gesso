@@ -468,6 +468,58 @@ managed path remain subsequent work. The prepared inventory and manifest
 comparison are tested locally with synthetic supervisor manifests; no
 managed enumeration or execution is claimed.
 
+## Native managed custody review (Operational)
+
+Use Ygg/Shard v3525 (`bef67923a592925d6af15ee8314eb65950c1b429`)
+or a verified compatible successor. From the exact clean Gesso checkout,
+with the current bound 18-job Operational run and the supported native
+ZFS/sandbox environment:
+
+```sh
+shard run --workers 6 --assurance-run /absolute/path/to/run.edn
+bb assurance:collect /absolute/path/to/run.edn /absolute/path/to/stopped-basket
+```
+
+The managed inventory uses its declared 30-minute per-job hard deadline.
+Keep the stopped basket, receipts, source and mounted worker clones. Do
+not run `ygg clean` until independent inspection and qualification are
+finished. Retention after worker retirement is not itself custody evidence.
+
+In the trusted application launcher, use the same root, bound run,
+collected attempt, live candidate options and original duty submissions
+that will be supplied to `admit-operational!`:
+
+```clojure
+(require '[gesso.assurance.example.claim-release-admission :as release])
+(release/request-managed-custody-review! root bound attempt options submitted)
+```
+
+These arguments are the actual current inputs, not example data or a
+serialized substitute for the live admission handle. The request uses the
+original admission precheck and rechecks the current assessment before
+returning. It contains `:decision-format`, `:subject` and
+`:required-observations`, but deliberately no accepted decision. Keep it
+outside Git and restrict access to the execution owner. The owner must
+independently establish historical workspace custody, worker confinement
+and descendant termination for that subject, not merely sign the request.
+
+If those observations are established, the independent owner may create
+an EDN record with `:format` equal to the requested decision format, the
+exact `:subject`, `:decision :accepted`, `:observations` equal to the
+required observation set, and ISO-8601 `:issued-at` and `:valid-until`
+instants. Sign the exact file bytes with the independently held Ed25519
+key and place the raw 64-byte signature in the adjacent `.sig` file.
+Before the custody namespace loads, the trusted launcher provisions
+`gesso.operational.custody.public-key` (Base64 X.509 public-key bytes) and
+`gesso.operational.custody.decision` (absolute path to the record) as JVM
+system properties. Never give the application the owner's private key.
+
+This signature clears only the scoped workspace custody premise. A
+matching request or signature cannot close packet 61, qualify the other
+original duties or start public traffic. Independent native execution,
+interruption/retry and the remaining qualification evidence are still
+required. Do not use this request to attest evidence not observed.
+
 ## Explain a missing Claim operation
 
 For a narrow diagnostic, select `#{:claim-job/requirements}` in the request

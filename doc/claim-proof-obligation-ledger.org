@@ -29514,3 +29514,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   900-second qualification. No original packet closed; 22 O, 10 Q,
   eight source duties, five writer premises and 39 general CLM-R2
   conditions remain open.
+
+* v3526 — expose the independent native custody review request
+
+- v3525 in Ygg retains stopped managed clones, which the existing
+  production custody issuer requires for independent review. The native
+  owner previously had no supported request API for its exact signed
+  subject. Expose request-managed-custody-review! on release admission:
+  recollect through the original candidate precheck, require the existing
+  custody eligibility, and recheck the assessment before returning the
+  unsigned request. Share the decision format and observation set with
+  the existing verifier; do not create another key or signing mechanism.
+- The request has no accepted decision or authority. Document the actual
+  managed invocation, 30-minute declared job deadline, retained workspace
+  boundary, owner review and existing launcher provisioning. Do not infer
+  the original packet 61 interruption/retry or whole-suite packet 59 from
+  the selected basket or a custody signature.
+- Java 25.0.2 dev-test: real-signature fixture regression 68 assertions;
+  four selected adjacent admission tests 62 assertions; zero failures or
+  errors, both selected invocations exit 0. Verify exact unsigned request,
+  absent decision, incomplete/mismatched evidence, worker refusal, drift
+  during review preparation and still-blocked admission after signing.
+  Initial broad runner selection loaded an unrelated Recife namespace;
+  corrected to explicit test-vars. No formal or full suite pass claimed.
+- Native host unavailable here; fixture recollection and owner evidence
+  are synthetic. No original duty qualified; 22 O, 10 Q, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions remain
+  open. This is the existing custody handoff, not the unified full issuer.
