@@ -16,7 +16,8 @@
             [gesso.assurance.operational-recovery-inventory :as recovery]
             [gesso.assurance.operational-browser-inventory :as browser]
             [gesso.assurance.operational-build-inputs :as inputs]
-            [gesso.assurance.operational-backend-commitment :as backend]))
+            [gesso.assurance.operational-backend-commitment :as backend]
+            [gesso.assurance.operational-worker-recovery :as worker]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -281,6 +282,16 @@
                    (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
                 (backend/complete-report? (:backend-commitment recovered) binding))))))
 
+(defn- original-worker-recovery-matched? [assessment]
+  (let [binding (:binding assessment)
+        recovered (current-job-reports assessment recovery/job-id)
+        required (get-in (jobs/describe!) [:jobs recovery/job-id :reports])]
+    (and recovered (seq required)
+         (jobs/report-matches? required recovered)
+         (= :matched-local-store-observations
+            (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
+         (worker/complete-report? (:worker-recovery recovered) binding))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -310,7 +321,10 @@
                                  (conj [:packet 12])
                                  (and custody? (contains? required [:packet 17])
                                       (original-backend-commitment-matched? assessment))
-                                 (conj [:packet 17]))}
+                                 (conj [:packet 17])
+                                 (and custody? (contains? required [:packet 27])
+                                      (original-worker-recovery-matched? assessment))
+                                 (conj [:packet 27]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

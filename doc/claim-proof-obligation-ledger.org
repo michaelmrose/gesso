@@ -29716,3 +29716,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Synthetic issuer fixture; physical Claim histories and complete managed
   basket not rerun. No native duty closed; all 45 original duties and
   39 general CLM-R2 conditions remain open on native evidence.
+
+* v3534 — qualify original outbox worker recovery
+
+- Packet 27 requires the current managed recovery and concurrent-recovery
+  contracts and matching local store observations, plus eight reviewed
+  original test identities. The managed recovery job executes the physical
+  lease reclaim and stale discovery races, stale and concurrent ack
+  refusal, receipt reconciliation after a lost response, interrupted
+  worker redelivery and three-JVM concrete-host crash/reclaim/reopen.
+  Require each successful nonempty observation on the same run and
+  independent custody. Keep packets 12, 17 and 60 separate. At-least-once
+  invalidation is not exactly-once browser delivery or arbitrary crash
+  consistency.
+- OpenJDK 25.0.2: focused issuer tests (including adjacent recovery
+  qualification), two tests, 51 assertions; actual selected in-process
+  worker observer, seven tests, 82 assertions; concrete cold-host observer,
+  one test, 66 assertions. All three completed executions had zero
+  failures/errors and exit 0. Cold phases took 42.629, 44.732 and 33.631
+  seconds, respectively. The first combined validation invocation timed
+  out before reporting counters. Positive issuer fixtures are synthetic;
+  full managed recovery job and native basket not rerun. Adding the cold
+  observer to the existing job requires native duration measurement.
+  All 45 original duties remain open on native evidence; 39 general
+  CLM-R2 conditions remain open.
