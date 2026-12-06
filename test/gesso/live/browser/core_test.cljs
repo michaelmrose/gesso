@@ -1607,6 +1607,48 @@
                 (is (nil? (core/active-request runtime root)))
                 (is (= 2 (count @(:calls htmx))))))))))))
 
+(deftest command-handoff-fences-only-the-overlapping-managed-read-test
+  (let [root (make-managed-root "panel")
+        doc (make-document [root])
+        htmx (make-htmx)
+        runtime (core/create {:document (:document doc) :htmx (:htmx htmx)})
+        a (progression/requirement :basis/a)
+        b (progression/requirement :basis/b)
+        bind! (fn []
+                (let [target (.-testPrimaryTarget root)
+                      trigger #js {:type core/refresh-event-name :target root
+                                   :detail (:detail (last @(:calls htmx)))}
+                      xhr (:xhr (make-xhr 200))
+                      detail {:elt root :target target :xhr xhr
+                              :extra-detail {:requestConfig #js {:elt root :triggeringEvent trigger}}}
+                      before (make-event "htmx:beforeRequest" detail)]
+                  (aset xhr "getAllResponseHeaders" (constantly "Content-Type: text/html"))
+                  (core/on-before-request! runtime (:event before))
+                  (is (not @(:prevented? before)))
+                  (core/on-before-send! runtime (:event (make-event "htmx:beforeSend" detail)))
+                  xhr))
+        load! (fn [xhr]
+                (let [load (make-event "htmx:beforeOnLoad"
+                                       {:elt root :target (.-testPrimaryTarget root) :xhr xhr})]
+                  (core/on-before-on-load! runtime (:event load))
+                  @(:prevented? load)))]
+    (begin-refresh! runtime "panel" a)
+    (let [xhr-a (bind!)]
+      (core/fence-command-read! runtime "other-panel")
+      (is (false? (load! xhr-a)))
+      (core/fence-command-read! runtime "panel")
+      (is (true? (load! xhr-a)))
+      (is @(:prevented? (before-swap! runtime root xhr-a)))
+      (begin-refresh! runtime "panel" b)
+      (after-request! runtime root xhr-a true)
+      (is (= #{a b} (:requirements (core/pending-refresh runtime root))))
+      (let [xhr-b (bind!)]
+        (is (false? (load! xhr-b)))
+        (is (not @(:prevented? (before-swap! runtime root xhr-b))))
+        (after-swap! runtime root xhr-b)
+        (after-request! runtime root xhr-b true)
+        (is (nil? (core/active-request runtime root)))))))
+
 (deftest managed-before-request-consumes-pending-and-binds-exact-physical-request-test
   (let [{:keys [runtime root]}
         (runtime-fixture "fragment-1")

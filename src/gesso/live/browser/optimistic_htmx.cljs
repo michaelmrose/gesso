@@ -911,6 +911,9 @@
     (when record
       (if-let [transport @(:transport record)]
         (when (compare-and-set! (:handed-off? record) false true)
+          ;; A pre-command GET can return its old authoritative projection
+          ;; while this command is pending or even after it settles.
+          (core/fence-command-read! (:core runtime) (:target-id record))
           ((:resolve! transport)
            :htmx-before-send))
         (do

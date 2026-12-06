@@ -28878,3 +28878,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   and independent qualification remain required. No original packet closed.
   All 22 O packets, ten Q packets, eight source duties, five writer
   premises and 39 general CLM-R2 conditions remain open.
+
+* v3504 — separate managed acquisition and command synchronization
+
+- The pinned HTMX 2.0.7 stable-root drop lock could discard a Claim
+  POST before configRequest. Keep the command lock on the stable root;
+  put managed GET locking on its stable invalidation listener with
+  queue last to preserve terminal-callback successors. Disinherit that
+  relative selector from descendants. The bridge fences the exact
+  overlapping managed response at command handoff; reads begun with
+  unresolved optimism are refused at the same existing response
+  boundary. Unadopted progression remains debt.
+- The physical Claim held-command observer now withholds a real open
+  GET across a normal click, requires one POST before releasing the
+  read, refuses its response before adoption, then preserves the
+  original pending/server-cut/settlement/reload checks.
+- Java 25: 151 UI tests, 643 assertions; Java 25 CLJS compilation and
+  Node core/bridge tests: 117 tests, 1687 assertions. Both exit 0,
+  zero failures/errors. Full observer JVM invocation timed out;
+  Chromium localhost/file navigation refused by administrator.
+  Actual hosted browser overlap and full supplemental results remain
+  unobserved. No original packet closed; 22 O, 10 Q, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions open.

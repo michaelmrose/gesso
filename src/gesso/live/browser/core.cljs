@@ -737,6 +737,25 @@
                   (:request-id record)))
       record)))
 
+(defn fence-command-read!
+  "Refuse a correlated managed GET already in flight at command handoff.
+   Its terminal callback still retires the read and retains unadopted debt.
+   A later read owns a different record and is not fenced by this call."
+  [runtime target-id]
+  (let [runtime (require-core! runtime)]
+    (when-let [root (fragment-root-by-id runtime target-id)]
+      (when-let [record (weak-get (:active-requests runtime) root)]
+        (when (and (:grant record) (current-acquisition-owner? runtime root))
+          (reset! (:response-refused? record) true)))))
+  nil)
+
+(defn- unsettled-optimistic-target?
+  [runtime target-id]
+  (let [s (state runtime)
+        execution-id (get-in s [:targets target-id :execution-id])]
+    (contains? #{:awaiting-provisional :provisional}
+               (get-in s [:optimistic execution-id :status]))))
+
 (defn- register-active-request!
   [runtime root record]
   (weak-set! (:active-requests runtime) root record)
@@ -1575,7 +1594,11 @@
                               :xhr (xhr-from-event event)
                               :primary-target (primary-target root)
                               :before-send-observed? (atom false)
-                              :response-refused? (atom false)
+                              ;; A read begun during unresolved optimism is
+                              ;; not a safe replacement, even if it arrives
+                              ;; after the command has settled.
+                              :response-refused? (atom (boolean (and (:grant pending)
+                                                                     (unsettled-optimistic-target? runtime (:fragment-id pending)))))
                               :response-minimum (if (:response-progression? runtime)
                                                   (:minimum @(:configured-request pending))
                                                   (correlated-minimum runtime pending))

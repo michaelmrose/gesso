@@ -914,6 +914,25 @@
 ;; Fragment markup
 ;; -----------------------------------------------------------------------------
 
+(defn- managed-read-sync-attrs
+  "Use the stable advisory listener as the GET lock, not the POST lock.
+   Do not inherit this relative selector into descendant request owners."
+  [attrs]
+  (let [attr-name (comp str/lower-case name)
+        sync-names #{"hx-sync" "data-hx-sync"}
+        disinherit-names #{"hx-disinherit" "data-hx-disinherit"}
+        disinherit (->> attrs
+                        (keep (fn [[k v]] (when (disinherit-names (attr-name k)) v)))
+                        (mapcat #(str/split (str %) #"\s+"))
+                        (remove str/blank?)
+                        (cons "hx-sync")
+                        distinct)]
+    (assoc (into {} (remove (fn [[k _]]
+                             (or (sync-names (attr-name k))
+                                 (disinherit-names (attr-name k))))) attrs)
+           :hx-sync "find [data-gesso-live-invalidation]:queue last"
+           :hx-disinherit (if (some #{"*"} disinherit) "*" (str/join " " disinherit)))))
+
 (defn fragment-root-attrs
   "Build attrs for the stable outer adapter-managed live-fragment wrapper.
 
@@ -930,7 +949,7 @@
 
    Caller :attrs / :root-attrs remain useful for ordinary decoration and
    permitted SSE extension declarations, but cannot replace the managed connection, logical
-   fragment identity, or hx-get/hx-trigger/hx-target/hx-swap ownership."
+   fragment identity, or managed request/synchronization ownership."
   [fragment]
   (let [{:keys [stream-url
                 src
@@ -941,28 +960,29 @@
                 id
                 attrs
                 root-attrs]} (ensure-fragment fragment)]
-    (htmx/merge-attrs
-     ;; Compose raw caller attrs first, then restore framework-owned SSE
-     ;; connection identity. The descriptor has already checked the supported
-     ;; extension declarations.
-     (htmx/merge-sse-attrs
-      (dissoc attrs "data-gesso-live-acquisition-policy")
-      (dissoc root-attrs "data-gesso-live-acquisition-policy")
-      {:sse-connect stream-url})
-     (when include
-       {:hx-include include})
-     (when client-continuity
-       (continuity/client-continuity-attrs
-        {:fragment-id id
-         :client-continuity client-continuity}))
-     {:data-gesso-live-fragment id
-      :data-gesso-live-acquisition-policy (name (normalize-acquisition-policy acquisition-policy))}
-     ;; Request ownership comes last so raw attrs cannot recreate an alternate
-     ;; trigger, target, swap, or source around the adapter.
-     (htmx/managed-fragment-refresh-attrs
-      {:src src
-       :target id
-       :swap (if (or (keyword? swap) (symbol? swap)) (name swap) swap)}))))
+    (managed-read-sync-attrs
+     (htmx/merge-attrs
+      ;; Compose raw caller attrs first, then restore framework-owned SSE
+      ;; connection identity. The descriptor has already checked the supported
+      ;; extension declarations.
+      (htmx/merge-sse-attrs
+       (dissoc attrs "data-gesso-live-acquisition-policy")
+       (dissoc root-attrs "data-gesso-live-acquisition-policy")
+       {:sse-connect stream-url})
+      (when include
+        {:hx-include include})
+      (when client-continuity
+        (continuity/client-continuity-attrs
+         {:fragment-id id
+          :client-continuity client-continuity}))
+      {:data-gesso-live-fragment id
+       :data-gesso-live-acquisition-policy (name (normalize-acquisition-policy acquisition-policy))}
+      ;; Request ownership comes last so raw attrs cannot recreate an alternate
+      ;; trigger, target, swap, or source around the adapter.
+      (htmx/managed-fragment-refresh-attrs
+       {:src src
+        :target id
+        :swap (if (or (keyword? swap) (symbol? swap)) (name swap) swap)})))))
 
 (defn fragment-invalidation-listener-attrs
   "Build attrs for the stable, non-swapping SSE invalidation listener.

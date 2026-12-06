@@ -532,7 +532,22 @@
     (is (= "#request-list" (:hx-target attrs)))
     (is (= ui/default-fragment-swap (:hx-swap attrs)))
     (is (= "gesso:live-refresh" (:hx-trigger attrs)))
+    (is (= "find [data-gesso-live-invalidation]:queue last" (:hx-sync attrs)))
+    (is (= "hx-sync" (:hx-disinherit attrs)))
     (is (not (contains? attrs :_)))))
+
+(deftest managed-fragment-read-lock-is-not-a-descendant-or-command-lock-test
+  (let [attrs (ui/fragment-root-attrs
+               (assoc fragment-spec :root-attrs
+                      {"hx-sync" "this:abort" :data-hx-sync "this:drop"
+                       :data-hx-disinherit "hx-select" :hx-disinherit "hx-target"}))]
+    (is (= "find [data-gesso-live-invalidation]:queue last" (:hx-sync attrs)))
+    (is (= #{"hx-sync" "hx-select" "hx-target"}
+           (set (clojure.string/split (:hx-disinherit attrs) #" "))))
+    (is (not-any? #(contains? attrs %) ["hx-sync" :data-hx-sync :data-hx-disinherit]))
+    (is (= "*" (:hx-disinherit (ui/fragment-root-attrs
+                                (assoc fragment-spec :attrs {:hx-disinherit "*"})))))
+    (is (= "closest [data-gesso-live-fragment]:drop" ui/default-post-sync))))
 
 (deftest fragment-root-owns-include-test
   (is (= "#board-state"

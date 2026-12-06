@@ -258,7 +258,51 @@
       (prn {:claim-reload-stream-shutdown {:errors errors :request-failures failures}}))
     true))
 
-(defn- pending-claim! [^Page page base expected-action check-held! release! before-reload!]
+(defn- with-held-claim-read!
+  "Hold one genuine pre-command HTTP response at the browser boundary. The
+   ordinary Claim click must enter the bridge before this GET is delivered."
+  [^Page page base act!]
+  (let [url (str base "/fragments/request-list?scope=l1")
+        held (atom nil)
+        handler (reify Consumer
+                  (accept [_ route]
+                    (if @held
+                      (.resume ^Route route)
+                      (reset! held {:route route :response (.fetch ^Route route)}))))]
+    (chromium/evaluate page "() => {
+      const root = document.querySelector('[data-gesso-live-fragment]');
+      const o = window.claimOverlap = {xhr:null, loads:0, refused:false, swaps:0, terminal:0};
+      document.addEventListener('htmx:beforeRequest', e => {
+        if (!o.xhr && e.detail?.elt === root) o.xhr = e.detail.xhr;
+      });
+      window.addEventListener('htmx:beforeOnLoad', e => {
+        if (e.detail?.xhr === o.xhr) { o.loads++; o.refused = e.defaultPrevented; }
+      });
+      window.addEventListener('htmx:afterSwap', e => { if (e.detail?.xhr === o.xhr) o.swaps++; });
+      window.addEventListener('htmx:afterRequest', e => { if (e.detail?.xhr === o.xhr) o.terminal++; });
+    }")
+    (.route page url handler)
+    (try
+      ;; An advisory lifecycle wakeup goes through the actual Live adapter.
+      (chromium/evaluate page "() => window.dispatchEvent(new Event('online'))")
+      (.waitForCondition page (reify BooleanSupplier (getAsBoolean [_] (some? @held))))
+      (let [^APIResponse response (:response @held)]
+        (is (= 200 (.status response)))
+        (is (str/includes? (.text response) ">open</span>"))
+        (is (true? (chromium/evaluate page "() => !!window.claimOverlap.xhr && window.claimOverlap.terminal === 0")))
+        (act! (fn []
+                (.fulfill ^Route (:route @held) (doto (Route$FulfillOptions.) (.setResponse response)))
+                (chromium/wait-for-js! page "() => window.claimOverlap.terminal === 1")
+                (let [facts (json/read-str
+                             (chromium/evaluate page "() => { const o = window.claimOverlap; return JSON.stringify({loads:o.loads,refused:o.refused,swaps:o.swaps,terminal:o.terminal}); }")
+                             :key-fn keyword)]
+                  (is (= {:loads 1 :refused true :swaps 0 :terminal 1} facts))
+                  (prn {:claim-get-post-overlap facts})))))
+      (finally
+        (.unroute page url handler)
+        (when-let [^APIResponse response (:response @held)] (.dispose response))))))
+
+(defn- pending-claim! [^Page page base expected-action check-held! release! before-reload! deliver-read!]
   (let [{:keys [posts responses] :as capture} (capture-race! page base)
         observed *pending-reload-observation*
         requests posts assets (atom [])
@@ -278,7 +322,12 @@
       (.click (.locator page "#claim-request"))
       (vreset! phase :provisional-visible)
       (chromium/wait-for-js! page pending-js)
+      (.waitForCondition page (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @posts)))))
+      (is (= 1 (count @posts)))
       (is (empty? @responses))
+      (vreset! phase :overlapping-read-delivery)
+      (deliver-read!)
+      (is (true? (chromium/evaluate page pending-js)))
       ;; The server independently observes the unchanged physical state
       ;; while the actual browser execution is visibly provisional.
       (vreset! phase :server-held)
@@ -452,8 +501,11 @@
     (try
       (binding [*require-initial-claim-read* true]
         (observe-page! harness base bytes expected-action "helper-1" true
-                       #(pending-claim! % base expected-action check-held! release!
-                                        (fn [] (arm-reload-stream! reload)))
+                       (fn [page]
+                         (with-held-claim-read! page base
+                           (fn [deliver-read!]
+                             (pending-claim! page base expected-action check-held! release!
+                                             (fn [] (arm-reload-stream! reload)) deliver-read!))))
                        (when reload (partial check-pending-reload-clean! base reload))
                        (when reload (partial prepare-reload-stream! reload))))
       (finally (release!) (chromium/stop! harness)))))
