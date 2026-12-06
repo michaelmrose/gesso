@@ -43,13 +43,20 @@
 
 (defn- capture-race! [^Page page base]
   (let [posts (atom [])
-        responses (capture-claim! page base)]
+        failures (atom [])
+        responses (capture-claim! page base)
+        claim? (fn [^Request request]
+                 (and (= (str base "/operations/request/claim") (.url request))
+                      (= "POST" (.method request))))]
     (.onRequest page (reify Consumer
                        (accept [_ request]
-                         (when (and (= (str base "/operations/request/claim") (.url ^Request request))
-                                    (= "POST" (.method ^Request request)))
+                         (when (claim? request)
                            (swap! posts conj request)))))
-    {:posts posts :responses responses}))
+    (.onRequestFailed page (reify Consumer
+                             (accept [_ request]
+                               (when (claim? request)
+                                 (swap! failures conj (.failure ^Request request))))))
+    {:posts posts :responses responses :failures failures}))
 
 (defn- command-identity [command]
   (select-keys command [:command-id :execution-id :operation :arguments]))
@@ -145,6 +152,21 @@
 (def ^:dynamic *matrix-observations* nil)
 (def ^:dynamic *reader-observation* nil)
 
+(defn- diagnostic-cut [f]
+  (try (f)
+       (catch Exception e {:unavailable (.getName (class e)) :message (.getMessage e)})))
+
+(defn- retain-race-failure! [phase captures server-observation]
+  ;; Take the network cut before any further Playwright calls pump events.
+  ;; Counts are observations, not proof that an unobserved request never ran.
+  (when *matrix-observations*
+    (let [network (into {} (for [[helper {:keys [posts responses failures]}] captures]
+                            [helper {:posts (count @posts) :responses (count @responses)
+                                     :request-failures @failures}]))]
+      (swap! *matrix-observations* assoc :race-failure
+             {:phase phase :network network
+              :server-invocations (diagnostic-cut server-observation)}))))
+
 (defn- stage! [id f]
   (if-not *matrix-observations*
     (f)
@@ -226,6 +248,15 @@
         (let [result (when act! (act! page))]
           (is (true? ((or check-clean! chromium/assert-clean!) context)))
           result))
+      (catch Exception cause
+        ;; The nested helper contexts are still owned here. Capture their
+        ;; runtime/network errors even though the success-only clean check
+        ;; was never reached. Do not overwrite the first race failure.
+        (when (and *matrix-observations* (:race-failure @*matrix-observations*) eligible?)
+          (swap! *matrix-observations* assoc-in [:race-failure :helper-contexts principal]
+                 (diagnostic-cut #(select-keys (chromium/diagnostics context)
+                                               [:console :web-errors :request-failures :page-crashes]))))
+        (throw cause))
       (finally (chromium/close-context! context)))))
 
 (defn observe! [base artifact-path expected-action]
@@ -903,7 +934,7 @@
                       :obsolete-acquisition {:refused obsolete :current current}
                       :progression-trace {:initial initial :steps @steps}})))))
 
-(defn matrix! [base artifact-path expected-action {:keys [subscription-count await-worker-ack! emit-continuity-notice!]}]
+(defn matrix! [base artifact-path expected-action {:keys [subscription-count await-worker-ack! emit-continuity-notice! race-invocations]}]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
         harness (stage! :chromium-launch #(chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]}))]
     (try
@@ -920,12 +951,22 @@
                                 (reify BooleanSupplier (getAsBoolean [_] (= 3 (subscription-count)))))))
                     (let [results (stage! :competing-settlements
                                     (fn []
-                                      (.click (.locator b "#claim-request"))
-                                      (.click (.locator a "#claim-request"))
-                                      (let [results [(finish-claim! a (:responses ra) expected-action :confirmed)
-                                                     (finish-claim! b (:responses rb) expected-action :rejected)]]
-                                        (check-race-posts! [ra rb] results)
-                                        results)))]
+                                      (let [phase (volatile! [:click "helper-2"])]
+                                        (try
+                                          (.click (.locator b "#claim-request"))
+                                          (vreset! phase [:click "helper-1"])
+                                          (.click (.locator a "#claim-request"))
+                                          (vreset! phase [:settlement "helper-1"])
+                                          (let [winner (finish-claim! a (:responses ra) expected-action :confirmed)
+                                                _ (vreset! phase [:settlement "helper-2"])
+                                                loser (finish-claim! b (:responses rb) expected-action :rejected)
+                                                results [winner loser]]
+                                            (vreset! phase :race-post-correspondence)
+                                            (check-race-posts! [ra rb] results)
+                                            results)
+                                          (catch Exception cause
+                                            (retain-race-failure! @phase {"helper-1" ra "helper-2" rb} race-invocations)
+                                            (throw cause))))))]
                       (stage! :worker-acknowledgment
                         (fn [] (is (pos? (:total-dispatch-accepted (await-worker-ack!))))))
                       (refresh-reader! reader reader-observations emit-continuity-notice!)
@@ -941,10 +982,10 @@
 
 (defn matrix-report
   "Diagnostic for the selected three-session history, not application admission."
-  [{:keys [completed first-missing-observation page-failure]} counts]
+  [{:keys [completed first-missing-observation page-failure race-failure]} counts]
   (let [prefix-count (count (take-while true? (map = matrix-boundaries completed)))
         next-boundary (get matrix-boundaries prefix-count)
-        passed? (and (= matrix-boundaries completed) (nil? first-missing-observation) (nil? page-failure)
+        passed? (and (= matrix-boundaries completed) (nil? first-missing-observation) (nil? page-failure) (nil? race-failure)
                      (pos? (:test counts 0)) (pos? (:pass counts 0))
                      (zero? (+ (:fail counts 0) (:error counts 0))))]
     (cond-> {:completed completed :counts counts
@@ -953,7 +994,8 @@
      (when-not passed? (or next-boundary first-missing-observation
                            :installed-host-or-cleanup))
      :authority :none :certificate :not-issued}
-      page-failure (assoc :page-failure page-failure))))
+      page-failure (assoc :page-failure page-failure)
+      race-failure (assoc :race-failure race-failure))))
 
 (defn run-observation!
   "Run an installed Chromium observation without terminating the owning JVM.

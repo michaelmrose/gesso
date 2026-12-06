@@ -81,6 +81,28 @@
       (is (= :three-subscriptions (:first-missing-observation r)))
       (is (empty? (:completed @events))))))
 
+(deftest failed-race-retains-helper-specific-network-and-server-cut
+  (let [events (atom {:completed (subvec boundaries 0 5)
+                      :first-missing-observation :competing-settlements})
+        captures {"helper-1" {:posts (atom []) :responses (atom []) :failures (atom [])}
+                  "helper-2" {:posts (atom [:request]) :responses (atom []) :failures (atom ["net::ERR_ABORTED"])}}
+        retain @#'observation/retain-race-failure!]
+    (binding [observation/*matrix-observations* events]
+      (retain [:settlement "helper-1"] captures (constantly ["helper-2"])))
+    (let [r (observation/matrix-report @events (assoc passing-counts :error 1))]
+      (is (= :incomplete (:status r)))
+      (is (= :competing-settlements (:first-missing-observation r)))
+      (is (= {:phase [:settlement "helper-1"]
+              :network {"helper-1" {:posts 0 :responses 0 :request-failures []}
+                        "helper-2" {:posts 1 :responses 0 :request-failures ["net::ERR_ABORTED"]}}
+              :server-invocations ["helper-2"]} (:race-failure r))))
+    (binding [observation/*matrix-observations* events]
+      (retain [:click "helper-2"] captures #(throw (ex-info "diagnostic unavailable" {}))))
+    (is (= "diagnostic unavailable" (get-in @events [:race-failure :server-invocations :message])))
+    (is (= :incomplete (:status (observation/matrix-report
+                                (assoc @events :completed boundaries :first-missing-observation nil)
+                                passing-counts))))))
+
 (deftest second-notice-requires-fresh-scoped-delivery-and-carried-requirement
   (let [src (source/create)
         scope {:topic :example/request-list :id "l1"}

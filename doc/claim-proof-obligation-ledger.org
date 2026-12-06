@@ -28285,3 +28285,31 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native basket and release authority remain outstanding. No original
   duty discharged; 22 O packets, ten Q packets, eight source duties, five
   writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3485 — retain the failed competing-Claim boundary
+
+- v3483 hosted installed Reservation passed one test, 2130 assertions,
+  zero failures/errors, exit 0 (job 145940080286). Keep this scoped HTTP/
+  XTDB result separate from Chromium and current-subject qualification.
+- At the failed v3483 matrix boundary, the existing successful-race post
+  checks and context clean checks were unreachable. Capture each helper's
+  observed POST/response counts and failed requests, exact click/settlement
+  phase and server constructor principal sequence before teardown. Retain
+  owning helper context diagnostics on the failure path. Diagnostic failure
+  is explicitly unavailable, not evidence of no request. Preserve the
+  original positive race, deadlines, settlement and reader criteria;
+  the added failure cut cannot turn an incomplete matrix into a pass.
+- Java 25 dev-test, four selected observer/report regression vars, 51
+  assertions, zero failures/errors, exit 0. The new cut controls are
+  synthetic. A wider paired collector run reached actual XTDB startup
+  but exceeded the local execution limit; no completed result. No fresh
+  physical Chromium result at commit construction; the cause of the
+  original race timeout remains unidentified.
+- v3484 official Lean jobs 145941417985 and 145941418185 both installed
+  and identified 4.19.0 but refused qualification, exit 1. Logs did not
+  retain exception data from the temporary Clojure error report. No S0/S1
+  theorem qualification claimed. Preserve the next independent proof
+  investigation and retain structured refusal details on its next run.
+- No original duty discharged; 22 O packets, ten Q packets, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions remain open.
+  Native 18-job execution still awaits the supported host.

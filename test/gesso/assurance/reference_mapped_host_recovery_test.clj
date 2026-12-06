@@ -2086,6 +2086,7 @@
                                     [@a @b])))
                               (*source-owned-claim-compete* base (:artifact-path options) action
                                 (cond-> {:subscription-count #(-> system :gesso.live/system :source live-source/stats :subscription-count)
+                                         :race-invocations #(mapv (comp identity/raw-value :principal) @invocations)
                                          :await-worker-ack! #(await-worker-state! worker (fn [s] (pos? (:total-dispatch-accepted s))))
                                          ;; A selected repeat notification, not a new business write.
                                          :emit-continuity-notice!
