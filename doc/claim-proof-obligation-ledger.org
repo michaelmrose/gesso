@@ -29348,3 +29348,53 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   running; the fresh Claim matrix passed. No original packet closed;
   22 O, 10 Q, eight source duties, five writer premises and 39 general
   CLM-R2 conditions remain open.
+
+* v3521 — attribute remaining candidate assessment costs
+
+- Exact v3520 staged tree f6f8d017995d5b1c3f6367058f307058a7a34b7c,
+  Java 25.0.2, archived dev-test lane, four CPU quota, 4 GiB cgroup,
+  -Xmx2300m -Xss2m. Run the actual claim-candidate-evidence-test via
+  cognitect.test-runner with -XX:StartFlightRecording=settings=profile
+  and dump the recording during the test (jcmd PID JFR.dump filename=...).
+  The 42-second capture contains 2572 execution samples, 2569 on main.
+  In its last 10.73 seconds, 415 of 872 main-thread samples include
+  subject frames, 291 obligation derivation and 280 Claim boot frames.
+  These are overlapping inclusive stack counts, not exclusive CPU time;
+  152 GC events report 1.21 seconds total pauses across the capture.
+  A thread dump also shows active release reassessment/checkout binding.
+  The bounded run did not complete; no new namespace pass or deadlock
+  finding. Previous isolated pass at v3434 does not qualify v3520.
+- Separately time the original functions with local with-redefs-fn
+  wrappers (apply original args, accumulate count and elapsed nanoTime
+  in finally, print cumulative totals after each candidate/assess!).
+  Exercise the original current-candidate-and-selected-profile-remain-
+  diagnostic test var via clojure.test/test-vars; wrap candidate/assess!,
+  boot/prepare-candidate!, run/bind-checkout!, run/evaluate-collected-attempt!,
+  source/compare-source! and release/assess! without changing their returns.
+  The bounded invocation reached 12 timed candidate calls, 25.019 s
+  total, individual 1.871–2.485 s. Exclude the first snapshot (which also
+  includes setup calls) by subtracting it from the twelfth. Across the
+  remaining 11 calls, total 22.534 s, measured nonoverlapping boundaries:
+  preparation 11 calls / 12.509 s (55.5%); attempt reconstruction 11 /
+  6.404 s (28.4%); checkout binding 22 / 2.830 s (12.6%); original source
+  comparison 22 / 0.784 s (3.5%). These are instrumented local elapsed
+  times, not loaded Ygg timing; no complete test summary or successful
+  process exit. The 900-second deadline is not qualified by this sample.
+- Prioritize the preparation path and then reconstruction; instrument
+  its original-source, current-induction, artifact and assembly steps
+  before choosing a further change. Claim boot describes original source
+  in prepare-candidate!, prepare-backbone!, require-source-application!,
+  browser declaration and comparison paths. Investigate exact-lifetime
+  reuse only where independent current observations are not required.
+  Retain both checkout/source freshness cuts and original release phase
+  rechecks. No speculative cache, deadline increase, test omission or
+  production change. Require equal output and drift refusals before
+  claiming improvement, then run the complete namespace under load.
+- Exact v3519 hosted supplement passed all four Claim stages (845
+  assertions, zero failures/errors) and Reservation DOM adoption; the
+  missing-record GET was classified at the old-document reload cut.
+  Exact v3520 pinned official Lean workflow passed; Ansatz also passed.
+  These are hosted observations, not current independent native custody
+  or admission authority. No original packet closed; 22 O, 10 Q, eight
+  source duties, five writer premises and 39 general CLM-R2 conditions
+  remain open.
