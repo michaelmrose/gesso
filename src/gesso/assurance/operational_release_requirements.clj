@@ -105,6 +105,11 @@
     (let [{:keys [observation] :as row} submitted
           job (:job-id observation)
           [kind id] requirement
+          ;; The original Reservation lifecycle explicitly observes its
+          ;; bootstrap writer and retained versions. This is relevant source
+          ;; evidence, not complete initializer coverage or deployment custody.
+          initializer? (and (= [:source-duty :reservation-initializer] requirement)
+                            (= :operational-job/reservation-installed job))
           relevant (get-in floor [:packets id :selected-observation-jobs])
           combined (get-in candidate [:execution-summary :combined-selected])]
       (cond
@@ -118,10 +123,16 @@
                  (not (contains? (:supplement-job-blockers combined) job)))
           :historical-writer-fixture-not-deployment-evidence
           :unmatched-job)
-        (not (and (= :packet kind) (contains? relevant job))) :unrelated-job
+        (not (or initializer? (and (= :packet kind) (contains? relevant job)))) :unrelated-job
         (not= [observation] (get markers (str (namespace job) "-" (name job)))) :not-current-observation
         (or (not (contains? (:required-supplement-jobs combined) job))
-            (contains? (:supplement-job-blockers combined) job)) :unmatched-job
+            (contains? (:supplement-job-blockers combined) job)
+            ;; Reuse the owning lifecycle contract, not just its job label
+            ;; or a summary that says the job matched.
+            (and initializer?
+                 (not (supplemental/report-matches?
+                       (get-in (supplemental/describe!) [:jobs job :reports])
+                       (:reports observation))))) :unmatched-job
         :else :current-selected-observation))))
 
 (defn- submission-row? [row]

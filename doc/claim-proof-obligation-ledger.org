@@ -28770,3 +28770,33 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   No original packet closed: 22 O packets, ten Q packets, eight source
   duties, five writer premises and 39 general CLM-R2 conditions remain open.
   Native custody, GET/POST overlap and production qualification remain open.
+
+* v3500 — join selected Reservation initializer observation at admission
+
+- Selected source duty :reservation-initializer. The existing installed
+  Reservation lifecycle contract explicitly requires bootstrap among the
+  observed writers and matched retained versions. Yet the submission
+  precheck classified every source-duty observation as unrelated, blocking
+  even that exact selected record from reaching the independent qualifier.
+  The new fixture regression reproduced ten failed assertions on v3499.
+- Permit only the Reservation installed-job record for this duty, checking
+  the exact origin, current candidate binding, unique collected marker and
+  successful selected disposition, and reusing the owning lifecycle report
+  contract. A missing bootstrap, incomplete report, failed job, duplicate
+  marker, foreign origin or binding, and unrelated duty remain refusals.
+  Keep the original duty open: relevant historical fixture evidence is not
+  independent initializer qualification or deployment custody. Other source
+  duties and all 45 required evidence identities remain unchanged.
+- OpenJDK 25.0.2 JVM lane: four focused admission tests, 65 assertions,
+  zero failures/errors, exit 0. Controlled selected reports and managed
+  assessments exercise the actual production issuer with its real refusing
+  qualifier; no acquisition occurs. The wider reconstructed-candidate
+  test attempt timed out without a verdict; its test extension is excluded.
+  No native managed record or independent historical custody was obtained.
+- Exact v3499 hosted run 47618096413: strict Claim job 145982760184
+  and installed Reservation job 145982759993 passed. Official Lean run
+  47618096444 passed. Supplement job 145982760142 in progress at review.
+  All 22 O packets, ten Q packets, eight source duties, five writer premises
+  and 39 general CLM-R2 conditions remain open. Production qualification
+  still refuses. No original packet closed; obtain independent evidence
+  rather than declaring a matched selected report to be a release verdict.

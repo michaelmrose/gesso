@@ -9,6 +9,8 @@
             [gesso.assurance.example.claim-completion-observation :as completion]
             [gesso.assurance.example.claim-private-installation-test :as private]
             [gesso.assurance.operational-release-requirements :as requirements]
+            [gesso.assurance.operational-acceptance-jobs :as acceptance]
+            [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.writer-isolation-requirements :as writer]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.assurance.reference-source-coverage :as coverage]
@@ -118,6 +120,68 @@
                        :release-scope/operational assessment
                        (constantly (assoc all-duties :workspace-custody :independently-qualified)))))
     (is (= :none (:release-authority assessment)))))
+
+(deftest original-reservation-initializer-observation-reaches-independent-qualification
+  ;; Use the actual selected lifecycle report contract and the production
+  ;; admission consumer. The collected marker and managed source are fixture
+  ;; inputs, not independent historical custody or a release verdict.
+  (let [job :operational-job/reservation-installed
+        shard "operational-job-reservation-installed"
+        duty [:source-duty :reservation-initializer]
+        origin "fixture-origin"
+        binding {:run-fingerprint "fixture-run" :operational-job-fingerprint "fixture-jobs"}
+        reports (get-in (acceptance/describe!) [:jobs job :reports])
+        marker (observation/observation {:binding binding :job-id job} job reports)
+        candidate {:binding binding :supervisor {:managed-source {:format :shard/source}}
+                   :collection-boundary {:workspace :not-observed}
+                   :blockers {:profile :operational-release-qualification-required
+                              :workspace :not-observed}
+                   :execution-summary {:combined-selected {:required-supplement-jobs #{job}
+                                                           :supplement-job-blockers {}}}}
+        row {:origin origin :observation marker}
+        offered (assoc (submitted) duty row)
+        assess (fn [c markers refs] (requirements/assess-submission! c origin markers refs))
+        current (atom (assess candidate {shard [marker]} offered))
+        original @current
+        seen (atom []) starts (atom 0)
+        qualify @#'admission/qualify-operational!]
+    (is (= #{job} (:matched-jobs (acceptance/review! {job reports}))))
+    (is (= :current-selected-observation (get-in original [:observation-dispositions duty])))
+    (is (= :open (get-in original [:source-duty-dispositions :reservation-initializer :qualification])))
+    (is (= :none (:release-authority original)))
+    (is (nil? (get-in original [:blockers :evidence-subject-mismatches])))
+    (with-redefs-fn {#'evidence/assess-operational-admission! (fn [& _] @current)
+                     #'admission/qualify-operational! (fn [a] (swap! seen conj a) (qualify a))
+                     #'boot/install-private! (fn [& _] (swap! starts inc) (throw (AssertionError. "unexpected acquisition")))}
+      (fn []
+        (is (= :qualification-incomplete
+               (:reason (refusal #(admission/admit-operational! nil nil nil {} offered)))))
+        (is (= [original] @seen))
+        (let [foreign (assoc-in row [:observation :binding :run-fingerprint] "foreign")
+              missing-initializer (update-in marker [:reports :lifecycle :writer :observed-writers]
+                                             disj :initializer/bootstrap)
+              incomplete (update marker :reports dissoc :lifecycle)
+              wrong-job (assoc marker :job-id :operational-job/claim-orders)]
+          (doseq [[c markers refs edge reason]
+                  [[candidate {shard [marker]} (assoc offered duty foreign) duty :wrong-candidate-binding]
+                   [candidate {shard [marker]} (assoc offered duty (assoc row :origin "foreign")) duty :wrong-origin]
+                   [candidate {} offered duty :not-current-observation]
+                   [candidate {shard [marker marker]} offered duty :not-current-observation]
+                   [(assoc-in candidate [:execution-summary :combined-selected :supplement-job-blockers job] :failed)
+                    {shard [marker]} offered duty :unmatched-job]
+                   [candidate {shard [missing-initializer]}
+                    (assoc offered duty (assoc row :observation missing-initializer)) duty :unmatched-job]
+                   [candidate {shard [incomplete]}
+                    (assoc offered duty (assoc row :observation incomplete)) duty :unmatched-job]
+                   [candidate {shard [marker]} (assoc offered duty (assoc row :observation wrong-job)) duty :unrelated-job]
+                   [candidate {shard [marker]} (assoc offered [:source-duty :claim-deployment] row)
+                    [:source-duty :claim-deployment] :unrelated-job]]]
+            (reset! current (assess c markers refs))
+            (is (= reason (get-in @current [:blockers :evidence-subject-mismatches edge])))
+            (is (= :candidate-incomplete
+                   (:reason (refusal #(admission/admit-operational! nil nil nil {} refs)))))))
+        (is (= [original] @seen))
+        (is (zero? @starts))))))
 
 (deftest retain-exact-submitted-evidence-for-independent-qualification
   ;; Distinct references can have exactly the same selected disposition.
