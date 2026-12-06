@@ -28521,3 +28521,37 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   another inventory wrapper once the decisive physical defect permits.
   All 22 O packets, ten Q packets, eight source duties, five writer
   premises and 39 general CLM-R2 conditions remain open.
+
+* v3492 — distinguish settled Claim reload stream shutdown
+
+- Exact v3491 hosted run 47613271766: strict Claim matrix job
+  145967582026 and installed Reservation job 145967582193 passed.
+  Original browser supplement job 145967582148 advanced past the held
+  Claim visibility cut to its final clean-browser assertion (176
+  assertions, one error). It reported one HTMX console Event and one
+  GET EventSource net::ERR_ABORTED on the Claim stream. Official Lean
+  qualification passed on v3491 (run 47613271698). The raw diagnostic
+  pair suggests intentional old-document shutdown; it does not by itself
+  identify that document or establish a clean successor stream.
+- Preserve all pending, server-held, settlement, reload, and artifact
+  assertions. Require a clean pre-reload browser and no prior network
+  failures. Observe exact old EventSource request objects and accept
+  only their single expected abort after arming navigation. If HTMX logs
+  an Event, additionally require the armed old document's structured
+  sseError from its actual root/source, with matching URL and ordered
+  console marker. A marker is observational and never suppresses the
+  error. A new-document abort, unpaired Event, other error or duplicate
+  diagnostic remains a refusal. Scope this to settled pending-reload;
+  no production runtime changes, no global relaxation of diagnostics.
+- Java 25 browser-build lane: four selected observer tests, 33 assertions,
+  zero failures/errors, exit 0. Node 22 controlled execution of the exact
+  injected script: seven marker checks passed. Local Chromium timed out
+  even on a simple document; these controls do not establish the actual
+  browser event ordering. Await the next hosted supplement. The ordinary
+  overlapping acquisition/Claim POST conflict identified in v3491 remains
+  a separate open production issue; this revision does not repair it.
+- No original packet closed. All 22 O packets, ten Q packets, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions remain
+  open. Native 18-job execution and an independent verdict at the production
+  qualifier remain outstanding. Continue at the first observed enforcing
+  boundary; do not treat an intentional reload diagnosis as release authority.

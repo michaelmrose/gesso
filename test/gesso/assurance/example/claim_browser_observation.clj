@@ -183,7 +183,82 @@
               :original-failure (ex-data cause)}
              cause)))
 
-(defn- pending-claim! [^Page page base expected-action check-held! release!]
+(def ^:private reload-stream-script
+  "(() => {
+     window.claimReloadArmed = false;
+     document.addEventListener('htmx:sseError', e => {
+       const root = document.querySelector('[data-gesso-live-fragment=\"request-list-l1\"]');
+       const d = e.detail, source = d?.source;
+       if (window.claimReloadArmed && root && e.target === root && source &&
+           d.error?.type === 'error' && d.error.target === source &&
+           source.url === new URL(root.getAttribute('sse-connect'), document.baseURI).href)
+         console.info('GESSO-CLAIM-RELOAD-STREAM ' + source.url);
+     });
+   })();")
+
+(defn pending-reload-diagnostics-match?
+  "Accept only a clean reload or the old document's paired stream shutdown.
+   Neither an arbitrary HTMX Event nor a failed new-document stream is enough."
+  [base errors console failures]
+  (let [url (str base "/streams/request-list?scope=l1")
+        marker (str "GESSO-CLAIM-RELOAD-STREAM " url)
+        old-abort {:old? true :method "GET" :url url :resource-type "eventsource"
+                   :failure "net::ERR_ABORTED"}
+        marker? #(and (= "info" (:type %)) (= marker (:text %))
+                      (= (str base "/claim-observer") (:page-url %)))
+        event? #(and (= "error" (:type %)) (= "Event" (:text %))
+                     (= (str base "/claim-observer") (:page-url %))
+                     (string? (:location %))
+                     (str/starts-with? (:location %) (str base "/claim-assets/htmx.js:")))
+        markers (filter marker? console)]
+    (or (and (empty? errors) (empty? markers)
+             (or (empty? failures) (= [old-abort] failures)))
+        (and (= [old-abort] failures)
+             (= 1 (count errors)) (= :console-error (:kind (first errors)))
+             (event? (first errors))
+             (= 1 (count markers))
+             (let [relevant (filter #(or (event? %) (marker? %)) console)]
+               (and (= 2 (count relevant)) (event? (first relevant))
+                    (marker? (second relevant))))))))
+
+(defn- prepare-reload-stream! [state context ^Page page]
+  (swap! state assoc :context context :page page)
+  (.addInitScript page reload-stream-script)
+  (.onRequest page (reify Consumer
+                     (accept [_ request]
+                       (when (and (not (:armed? @state))
+                                  (= "eventsource" (.resourceType ^Request request)))
+                         (swap! state update :old-requests conj request)))))
+  (.onRequestFailed page
+    (reify Consumer
+      (accept [_ request]
+        (swap! state update :failures conj
+               {:old? (boolean (and (:armed? @state)
+                                     (some #(identical? request %) (:old-requests @state))))
+                :method (.method ^Request request) :url (.url ^Request request)
+                :resource-type (.resourceType ^Request request) :failure (.failure ^Request request)})))))
+
+(defn- arm-reload-stream! [state]
+  (let [{:keys [context page failures]} @state]
+    (chromium/assert-clean! context)
+    (when (seq failures)
+      (throw (ex-info "Unexpected request failure before Claim reload." {:failures failures})))
+    (chromium/evaluate page "() => { window.claimReloadArmed = true; }")
+    (swap! state assoc :armed? true)))
+
+(defn- check-pending-reload-clean! [base state context]
+  (let [errors (chromium/browser-errors context)
+        console (:console (chromium/diagnostics context))
+        failures (:failures @state)]
+    (when-not (and (:armed? @state)
+                   (pending-reload-diagnostics-match? base errors console failures))
+      (throw (ex-info "Unexpected diagnostics in settled Claim reload."
+                      {:errors errors :console console :request-failures failures})))
+    (when (or (seq errors) (seq failures))
+      (prn {:claim-reload-stream-shutdown {:errors errors :request-failures failures}}))
+    true))
+
+(defn- pending-claim! [^Page page base expected-action check-held! release! before-reload!]
   (let [{:keys [posts responses] :as capture} (capture-race! page base)
         observed *pending-reload-observation*
         requests posts assets (atom [])
@@ -223,6 +298,7 @@
       (when observed
         (let [settled (pending-snapshot page)
               stable? (chromium/evaluate page "() => !!window.claimPendingRoot && window.claimPendingRoot === document.querySelector('[data-gesso-live-fragment]')")
+              _ (before-reload!)
               navigation (.reload page)]
           (chromium/wait-for-js! page "() => !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'claimed' && window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length === 0")
           (let [facts {:before before :held @held :settled settled :stable-shell? stable?
@@ -292,7 +368,7 @@
           (record! :exception)
           (throw cause))))))
 
-(defn- observe-page! [harness base bytes expected-action principal eligible? & [act! check-clean!]]
+(defn- observe-page! [harness base bytes expected-action principal eligible? & [act! check-clean! prepare!]]
   (let [context (chromium/new-context! harness)
         responses (atom [])]
     (try
@@ -301,6 +377,7 @@
       (.setExtraHTTPHeaders ^BrowserContext (:context context)
                             {"fixture-principal" principal "fixture-gate" "yes"})
       (let [page (chromium/new-page! context)]
+        (when prepare! (prepare! context page))
         (when (and eligible? *require-initial-claim-read*)
           (.addInitScript ^Page page initial-claim-read-script))
         (.onResponse ^Page page
@@ -370,11 +447,15 @@
 
 (defn pending! [base artifact-path expected-action check-held! release!]
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
-        harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})]
+        harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})
+        reload (when *pending-reload-observation* (atom {:old-requests [] :failures []}))]
     (try
       (binding [*require-initial-claim-read* true]
         (observe-page! harness base bytes expected-action "helper-1" true
-                       #(pending-claim! % base expected-action check-held! release!)))
+                       #(pending-claim! % base expected-action check-held! release!
+                                        (fn [] (arm-reload-stream! reload)))
+                       (when reload (partial check-pending-reload-clean! base reload))
+                       (when reload (partial prepare-reload-stream! reload))))
       (finally (release!) (chromium/stop! harness)))))
 
 (defn- request-command [^Request request]

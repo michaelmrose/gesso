@@ -620,6 +620,36 @@
         (is (thrown? clojure.lang.ExceptionInfo (compare! committed committed)))))))
 
 
+(deftest settled-reload-diagnostics-require-old-stream-and-structured-error
+  (let [base "http://fixture" page (str base "/claim-observer")
+        url (str base "/streams/request-list?scope=l1")
+        event {:type "error" :text "Event" :page-url page
+               :location (str base "/claim-assets/htmx.js:0:27519")}
+        marker {:type "info" :text (str "GESSO-CLAIM-RELOAD-STREAM " url) :page-url page}
+        error (assoc event :kind :console-error)
+        failure {:old? true :method "GET" :url url :resource-type "eventsource"
+                 :failure "net::ERR_ABORTED"}
+        matches? #(observation/pending-reload-diagnostics-match? base %1 %2 %3)]
+    (is (matches? [] [] []))
+    (is (matches? [] [] [failure]))
+    (is (matches? [error] [event marker] [failure]))
+    (doseq [[errors console failures]
+            [[[error] [event] [failure]]
+             [[error] [event marker] []]
+             [[error] [marker event] [failure]]
+             [[error] [event marker marker] [failure]]
+             [[error error] [event event marker] [failure]]
+             [[error] [event marker] [(assoc failure :old? false)]]
+             [[error] [event marker] [(assoc failure :url (str base "/foreign"))]]
+             [[error] [event marker] [(assoc failure :failure "net::ERR_FAILED")]]
+             [[error] [event marker] [failure failure]]
+             [[error] [event (assoc marker :page-url "http://foreign")] [failure]]
+             [[(assoc error :kind :web-error)] [event marker] [failure]]
+             [[(assoc error :location "http://foreign/htmx.js:0:27519")] [event marker] [failure]]
+             [[] [marker] [failure]]
+             [[] [] [(assoc failure :old? false)]]]]
+      (is (not (matches? errors console failures))))))
+
 (deftest deliberate-missing-reload-diagnostics-are-narrow
   (let [base "http://fixture" url (str base "/operations/request/claim")
         failure {:url url :method "POST" :failure "net::ERR_ABORTED"}
