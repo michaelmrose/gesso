@@ -189,3 +189,16 @@
                       {:error/type ::invalid-unresolved-observation})))
     (assoc (unresolved-required-report) :artifact (:artifact built)
            :counts (mapv #(get-in % [:facts :startup :counts]) [committed missing]))))
+
+(defn compare-compatible!
+  "Validate the same retained recovery history for a verified distinct successor.
+   The caller observes exact successor asset bytes, not a historical decoder."
+  [from to observed]
+  (let [binding (assoc (requirements/describe! (model/model-source)) :artifact-binding {:receipt from})]
+    (when-not (and (build/receipt? from) (build/receipt? to)
+                   (= (:stamp from) (:stamp to)) (not= (:artifact from) (:artifact to))
+                   (unresolved-matches? binding from false observed))
+      (throw (ex-info "Selected compatible generation recovery did not match." {})))
+    {:from (:artifact from) :to (:artifact to)
+     :counts (get-in observed [:facts :startup :counts])
+     :resolution :already-incorporated :retained-cut :matched}))

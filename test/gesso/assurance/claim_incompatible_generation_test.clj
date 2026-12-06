@@ -66,7 +66,7 @@
   (fixture/with-temp-dir
    (fn [dir]
      (let [manifest (entrypoint/compile-browser-assembly! (boot/browser-declaration))
-           external (System/getenv "GESSO_CLAIM_INCOMPATIBLE_ARTIFACT")
+           external (or generation/*incompatible-artifact* (System/getenv "GESSO_CLAIM_INCOMPATIBLE_ARTIFACT"))
            path (or external (fixture/child-path dir "incompatible.js"))
            current (:artifact-path options)
            version "unsupported-predecessor"

@@ -593,6 +593,19 @@
             compare! #(operational/compare-unresolved! receipt receipt %1 %2)
             report (compare! committed missing)]
         (is (= (operational/unresolved-required-report) (dissoc report :artifact :counts)))
+        ;; Synthetic successor descriptor: test the directional comparator,
+        ;; not actual browser generation qualification.
+        (let [successor (update-in receipt [:artifact :digest]
+                                   #(if (= % (apply str (repeat 64 "a")))
+                                      (apply str (repeat 64 "b")) (apply str (repeat 64 "a"))))
+              compare-generation! #(operational/compare-compatible! receipt successor %)]
+          (is (= {:from (:artifact receipt) :to (:artifact successor)
+                  :counts (get-in committed [:facts :startup :counts])
+                  :resolution :already-incorporated :retained-cut :matched}
+                 (compare-generation! committed)))
+          (is (thrown? clojure.lang.ExceptionInfo (operational/compare-compatible! receipt receipt committed)))
+          (is (thrown? clojure.lang.ExceptionInfo (compare-generation! missing)))
+          (is (thrown? clojure.lang.ExceptionInfo (compare-generation! (assoc-in committed [:facts :recovery :reload :asset-matches?] false)))))
         (doseq [bad [(assoc missing :passed? false)
                      (assoc-in missing [:facts :recovery :reload :checkpoint] nil)
                      (assoc-in missing [:facts :recovery :final :notice?] false)

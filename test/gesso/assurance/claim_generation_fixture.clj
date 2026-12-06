@@ -72,6 +72,7 @@
           :else (do (Thread/sleep 10) (recur)))))))
 
 (def ^:dynamic *successor-artifact* nil)
+(def ^:dynamic *incompatible-artifact* nil)
 
 (defn- artifact-bytes [path]
   (Files/readAllBytes (.toPath (io/file path))))

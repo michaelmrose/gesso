@@ -37,7 +37,8 @@
             [gesso.assurance.operational-envelope :as envelope]
             [gesso.assurance.operational-release-decisions :as release-decisions]
             [gesso.assurance.operational-release-applicability :as applicability]
-            [gesso.assurance.operational-release-lifecycle :as release-lifecycle]))
+            [gesso.assurance.operational-release-lifecycle :as release-lifecycle]
+            [gesso.assurance.operational-generation :as generation]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -685,7 +686,12 @@
                                  (and custody? (contains? required [:packet 37])
                                       @managed-execution
                                       (original-release-lifecycle-matched? assessment))
-                                 (conj [:packet 37]))}
+                                 (conj [:packet 37])
+                                 (and custody? (contains? required [:packet 38]) @managed-execution
+                                      (original-browser-effects-matched? assessment)
+                                      (let [browsed (current-job-reports assessment browser/job-id)]
+                                        (generation/matches? (:binding assessment) browsed (:generation-compatibility browsed))))
+                                 (conj [:packet 38]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

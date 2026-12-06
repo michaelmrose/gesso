@@ -30307,3 +30307,38 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   native basket remain unobserved on this revision. All 45 original
   duties and 39 general CLM-R2 conditions remain open pending applicable
   native evidence and actual production phase completion.
+
+* v3557 — qualify directional selected generation compatibility
+
+- Packet 38 requires the existing current browser/artifact join, complete
+  managed execution and independent custody. Extend the existing managed
+  application browser job with distinct independently compiled compatible
+  Claim artifacts, exact common source/classpath and decoder cuts, and
+  actual retained-tab response-loss recovery in both artifact directions.
+  Verify the successor's own served bytes, original command identity,
+  distinct execution, already-incorporated settlement and unchanged
+  protected histories through the original unresolved-recovery comparator.
+  Also build a third advanced artifact in a separate JVM with only the
+  protocol version changed in a temporary one-file classpath overlay.
+  Verify the observed overlay inputs, distinct compiler identity and
+  incompatible receipt. Require the original pre-host artifact refusal,
+  stale request-gate and unsupported-wire refusal and fresh successor
+  action against the selected pair. No extra managed job or mutation of
+  the managed checkout. These are bounded same-source compatible and
+  controlled incompatible builds, not independently evolved historical
+  releases or a general decoder migration proof.
+- Java 25.0.2: two original physical compatible-generation tests, 449
+  assertions; original incompatible fixture test, 122 assertions; retained
+  HTTP/comparator test, 32 assertions; final focused issuer test, 202
+  assertions; actual compiled incompatible-artifact physical test, 123
+  assertions. All exit 0, zero failures/errors (six tests, 928 assertions).
+  Separate actual advanced incompatible compilation and readback exit 0,
+  624031 bytes, wire version unsupported-predecessor, matching input
+  snapshot; compiled JS contains the changed version. Positive assembled
+  issuer fixtures and comparator browser snapshots synthetic. Physical
+  compatible tests use ordinary recorded artifacts; actual paired
+  compatible Chromium transitions in both directions, the full managed
+  application browser job and native basket were not rerun. Extra compiler
+  and browser stages require native duration/resource measurement. All 45
+  original duties and 39 general CLM-R2 conditions remain open pending
+  applicable native evidence and actual production phase completion.

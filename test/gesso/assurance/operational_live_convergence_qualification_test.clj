@@ -21,7 +21,9 @@
             [gesso.assurance.operational-request-authority :as authority]
             [gesso.assurance.operational-installed-adoption :as adoption]
             [gesso.assurance.operational-application-inventory :as inventory]
-            [gesso.assurance.operational-envelope :as envelope]))
+            [gesso.assurance.operational-envelope :as envelope]
+            [gesso.assurance.operational-generation :as generation]
+            [gesso.assurance.example.claim-profile-run :as run]))
 
 (deftest packet-29-requires-current-physical-recovery-and-browser-adoption
   ;; Synthetic recollection; the real report comparators and issuer run.
@@ -94,6 +96,65 @@
                   ;; probes rather than recompiling assemblies on every row.
                   inputs/application-stamps (constantly (inputs/application-stamps))]
       (is (= #{[:packet 29]} (qualify assessment)))
+      (let [browsed (offered browser)
+            a (get-in browsed [:assembly-receipts :claim])
+            b (assoc-in a [:artifact :digest] (apply str (repeat 64 "e")))
+            counts {:test 1 :pass 20 :fail 0 :error 0}
+            direction (fn [from to] {:from (:artifact from) :to (:artifact to) :counts counts
+                                     :resolution :already-incorporated :retained-cut :matched})
+            snapshot (get-in browsed [:build-inputs :snapshot])
+            c (-> a (assoc-in [:artifact :digest] (apply str (repeat 64 "f")))
+                  (assoc-in [:stamp :optimistic-wire-version] generation/incompatible-version))
+            report {:scope :reviewed-same-source-generations-v1 :run-fingerprint (:run-fingerprint binding)
+                    :old {:build-id (random-uuid) :pid 100 :receipt a}
+                    :new {:build-id (random-uuid) :pid 101 :receipt b}
+                    :snapshot {:inputs (:source snapshot) :java (get-in snapshot [:toolchain :java-version])
+                               :clojure (get-in snapshot [:toolchain :clojure])
+                               :decoder {:version (get-in a [:stamp :optimistic-wire-version])
+                                         :protocol {:size 1 :sha256 (apply str (repeat 64 "a"))}
+                                         :transport {:size 1 :sha256 (apply str (repeat 64 "b"))}}}
+                    :forward (direction a b) :reverse (direction b a)
+                    :incompatible-build {:build-id (random-uuid) :pid 102 :receipt c
+                                         :snapshot {:inputs (update (:source snapshot) :classpath
+                                                                    #(into [[[:external "/fixture/overlay"] [:directory {:files 1 :sha256 (apply str (repeat 64 "c"))}]]] %))
+                                                    :java (get-in snapshot [:toolchain :java-version])
+                                                    :clojure (get-in snapshot [:toolchain :clojure])
+                                                    :decoder {:version generation/incompatible-version
+                                                              :protocol {:size 2 :sha256 (apply str (repeat 64 "d"))}
+                                                              :transport {:size 1 :sha256 (apply str (repeat 64 "b"))}}}}
+                    :incompatible {:scope :controlled-incompatible-wire-and-request-gate :from (:artifact a) :to (:artifact b)
+                                   :rejected-artifact (:artifact c) :counts counts}}
+            path (conj (reports browser) :generation-compatibility)
+            all (-> assessment (assoc-in path report)
+                    (assoc-in [:requirements :required-evidence] #{[:packet 23] [:packet 38]}))]
+        (is (generation/matches? binding browsed report))
+        (with-redefs [run/managed-execution-matched? (constantly true)]
+          (is (= #{[:packet 23] [:packet 38]} (qualify all)))
+          (doseq [bad [(update-in all (reports browser) dissoc :generation-compatibility)
+                       (assoc-in all (conj path :run-fingerprint) "foreign")
+                       (assoc-in all (into path [:new :pid]) 100)
+                       (assoc-in all (into path [:new :build-id]) (get-in report [:old :build-id]))
+                       (assoc-in all (into path [:new :receipt]) a)
+                       (assoc-in all (into path [:new :receipt :stamp :optimistic-wire-version]) "2")
+                       (assoc-in all (into path [:snapshot :inputs]) {})
+                       (assoc-in all (into path [:snapshot :decoder :version]) "2")
+                       (update-in all (into path [:snapshot :decoder]) dissoc :transport)
+                       (assoc-in all (into path [:forward :to]) (:artifact a))
+                       (assoc-in all (conj path :reverse) (:forward report))
+                       (assoc-in all (into path [:reverse :retained-cut]) :changed)
+                       (assoc-in all (into path [:forward :resolution]) :committed)
+                       (update-in all path dissoc :incompatible-build)
+                       (assoc-in all (into path [:incompatible-build :pid]) 101)
+                       (assoc-in all (into path [:incompatible-build :receipt]) a)
+                       (assoc-in all (into path [:incompatible-build :snapshot :decoder :protocol]) (get-in report [:snapshot :decoder :protocol]))
+                       (assoc-in all (into path [:incompatible-build :snapshot :inputs :classpath 0 1 1 :files]) 2)
+                       (assoc-in all (into path [:incompatible :rejected-artifact]) (:artifact b))
+                       (assoc-in all (into path [:incompatible :counts :fail]) 1)
+                       (assoc-in all (into path [:incompatible :scope]) :historical-decoder)]]
+            (is (= #{[:packet 23]} (qualify bad))))
+          (is (= #{} (qualify (assoc-in all (marker framework) [])))))
+        (with-redefs [run/managed-execution-matched? (constantly false)]
+          (is (= #{[:packet 23]} (qualify all)))))
       ;; The original shell permission duty consumes the browser evidence
       ;; independently of Live recovery and the other browser duties.
       (let [both (assoc-in assessment [:requirements :required-evidence]

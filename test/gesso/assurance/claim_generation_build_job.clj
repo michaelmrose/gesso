@@ -21,14 +21,14 @@
 (defn- require! [condition reason]
   (when-not condition (throw (ex-info "Claim generation build pair refused." {:reason reason}))))
 
-(defn- snapshot! []
+(defn snapshot! []
   {:inputs (inputs/source-inputs! (System/getProperty "user.dir")
              (str/split (System/getProperty "java.class.path")
                         (re-pattern (Pattern/quote File/pathSeparator))))
-   :java (System/getProperty "java.runtime.version")
+   :java (str (Runtime/version))
    :clojure (clojure-version)
    :decoder {:version protocol/version
-             :protocol (inputs/file-identity! "src/gesso/live/optimistic/protocol.cljc")
+             :protocol (inputs/file-identity! (io/file (io/resource "gesso/live/optimistic/protocol.cljc")))
              :transport (inputs/file-identity! "src/gesso/live/outbox/http_operation.clj")}})
 
 (defn- report-file [path] (io/file (str path ".generation.edn")))
@@ -46,7 +46,7 @@
       (prn :generation-built (select-keys report [:build-id :pid :path :receipt]))
       report)))
 
-(defn- verified! [path snapshot]
+(defn verified! [path snapshot]
   (let [report (edn/read-string (slurp (report-file path)))
         receipt (build/verify-generated-artifact!
                  (entrypoint/compile-browser-assembly! (boot/browser-declaration)) path)]
@@ -56,7 +56,7 @@
     (require! (and (uuid? (:build-id report)) (pos-int? (:pid report))) :invalid-build-identity)
     report))
 
-(defn- verified-pair! [old-path new-path snapshot]
+(defn verified-pair! [old-path new-path snapshot]
   (let [old (verified! old-path snapshot)
         new (verified! new-path snapshot)]
     (require! (and (not= (:path old) (:path new))
@@ -129,7 +129,8 @@
           :old (select-keys old [:build-id :pid :receipt])
           :new (select-keys new [:build-id :pid :receipt])
           :decoder (:decoder snapshot) :assertions @counts
-          :browser :not-observed :authority :none})))
+          :browser :not-observed :authority :none})
+    @counts))
 
 (defn exercise-rollback! [old-path new-path]
   (let [snapshot (snapshot!)
