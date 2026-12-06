@@ -26,7 +26,8 @@
             [gesso.assurance.operational-submission :as submission]
             [gesso.assurance.operational-atomic-frame :as atomic-frame]
             [gesso.assurance.operational-request-authority :as authority]
-            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]))
+            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
+            [gesso.assurance.operational-provider-profile :as providers]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -435,17 +436,40 @@
                  (map vector ids [orders acquisition reservation]))
          (authority/complete-report? (:request-authority acquisition) (:binding assessment)))))
 
-(defn- original-host-lifecycle-matched? [assessment]
-  ;; The installed lifecycle and retained Reservation observations are
-  ;; necessary alongside the selected original startup/cleanup regressions.
+(defn- original-host-reports-matched? [assessment]
+  ;; Shared original installed lifecycle and Reservation report floor.
   (let [ids [:operational-job/writer-isolation-lifecycle :operational-job/reservation-installed]
         [lifecycle reservation] (mapv #(current-job-reports assessment %) ids)
         required (:jobs (jobs/describe!))]
-    (and (every? (fn [[id report]]
-                   (let [floor (get-in required [id :reports])]
-                     (and (seq floor) (jobs/report-matches? floor report))))
-                 (map vector ids [lifecycle reservation]))
-         (host-lifecycle/complete-report? (:host-lifecycle lifecycle) (:binding assessment)))))
+    (every? (fn [[id report]]
+              (let [floor (get-in required [id :reports])]
+                (and (seq floor) (jobs/report-matches? floor report))))
+            (map vector ids [lifecycle reservation]))))
+
+(defn- original-host-lifecycle-matched? [assessment]
+  (and (original-host-reports-matched? assessment)
+       (host-lifecycle/complete-report?
+        (:host-lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
+        (:binding assessment))))
+
+(defn- original-provider-profile-matched? [assessment]
+  (let [binding (:binding assessment)
+        candidate (:candidate-evidence assessment)
+        profile (:profile candidate)
+        combined (get-in candidate [:execution-summary :combined-selected])
+        lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle)
+        node (current-job-reports assessment portable/job-id)
+        browsed (current-job-reports assessment browser/job-id)]
+    (and (original-host-reports-matched? assessment)
+         (providers/complete-host-report? binding (:provider-profile lifecycle))
+         (= profile (get-in candidate [:collected-attempt :gate-report]))
+         (acquisition/aleph-gate-matched? binding profile combined)
+         (providers/matches? binding :aleph
+                             (get-in profile [:gates :claim-control/aleph-delivery :observation :facts :provider-profile]))
+         (inputs/matches-report? binding :node node)
+         (providers/compiler-matches? binding node)
+         (original-browser-effects-matched? assessment)
+         (providers/compiler-matches? binding browsed))))
 
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
@@ -512,7 +536,10 @@
                                  (conj [:packet 10])
                                  (and custody? (contains? required [:packet 9])
                                       (original-host-lifecycle-matched? assessment))
-                                 (conj [:packet 9]))}
+                                 (conj [:packet 9])
+                                 (and custody? (contains? required [:packet 8])
+                                      (original-provider-profile-matched? assessment))
+                                 (conj [:packet 8]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

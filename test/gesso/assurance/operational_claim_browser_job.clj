@@ -7,6 +7,7 @@
             [gesso.assurance.example.reservation-browser-observation :as reservation-browser]
             [gesso.assurance.operational-browser-inventory :as contract]
             [gesso.assurance.operational-build-inputs :as inputs]
+            [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.operational-browser-settlement :as settlement]
             [gesso.assurance.operational-browser-adapter :as adapter]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
@@ -47,6 +48,8 @@
     (try
       (let [observe-inputs! #(inputs/observe! :browser (chromium/chromium-executable))
             before (observe-inputs!)
+            provider-binding (or (:binding (observation/current-context)) {:run-fingerprint "standalone"})
+            compiler-provider (providers/observe! provider-binding :compiler)
             require-inputs! #(inputs/require-current! before (observe-inputs!))
             built (stage! :claim-build #(boot/build-browser! path))
             _ (require-inputs!)
@@ -76,7 +79,9 @@
                      :reservation-browser (:report reservation) :build-inputs input-report
                      :assembly-receipts {:claim built :reservation (:built reservation)}}
                       adapter-reports)]
-        (observation/emit! contract/job-id reports)
+        (when-not (= compiler-provider (providers/observe! provider-binding :compiler))
+          (throw (ex-info "Compiler provider changed." {})))
+        (observation/emit! contract/job-id (assoc reports :compiler-provider compiler-provider))
         reports)
       (finally
         (doseq [file (reverse (file-seq dir))] (io/delete-file file))))))

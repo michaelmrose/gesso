@@ -13,6 +13,7 @@
             [gesso.assurance.operational-source-inventory :as source]
             [gesso.assurance.operational-inventory :as inventory]
             [gesso.assurance.operational-build-inputs :as inputs]
+            [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.operational-job-observation :as observation])
   (:import [java.nio.file Files]
            [java.util.concurrent TimeUnit]))
@@ -63,6 +64,7 @@
         role-tests (observe-role-tests!)
         role-observations (role-corpus/observations)
         binding (or (:binding (observation/current-context)) {:run-fingerprint "standalone"})
+        compiler-provider (providers/observe! binding :compiler)
         operation-cases (operations/portable-cases)
         serialized (pr-str (into (corpus/shared-corpus-results) (operations/results operation-cases)))
         target (io/file "target")
@@ -96,7 +98,10 @@
               input-report (assoc (inputs/report! before (observe-inputs!) artifacts (output-identities))
                              :run-fingerprint (get-in (observation/current-context) [:binding :run-fingerprint]))]
           (println "Portable rule job matched" (:case-count report) "cases;" (:node-summary report))
-          (observation/emit! contract/job-id {:portable report :build-inputs input-report})
+          (when-not (= compiler-provider (providers/observe! binding :compiler))
+            (throw (ex-info "Compiler provider changed." {})))
+          (observation/emit! contract/job-id {:portable report :build-inputs input-report
+                                             :compiler-provider compiler-provider})
           (assoc report :build-inputs input-report)))
       (finally
         (doseq [file (reverse (file-seq (io/file dir)))] (io/delete-file file true))))))

@@ -14,6 +14,7 @@
             [gesso.assurance.operational-submission :as submission]
             [gesso.assurance.operational-atomic-frame :as atomic-frame]
             [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
+            [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
             [gesso.assurance.reference-xtdb-provider-contract :as provider-contract]
@@ -694,7 +695,9 @@
                             :tests (reader-job/observe-selected-tests! atomic-frame/required-tests)}
               lifecycle-report {:scope :reviewed-host-lifecycle-v1
                                 :run-fingerprint (:run-fingerprint binding)
-                                :tests (reader-job/observe-selected-tests! host-lifecycle/required-tests)}]
+                                :tests (reader-job/observe-selected-tests! host-lifecycle/required-tests)}
+              origins (providers/observe! binding :host)
+              provider-report {:origins origins :tests (reader-job/observe-selected-tests! providers/required-tests)}]
           (when-not (submission/complete-report? report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
           (when-not (atomic-frame/complete-report? frame-report binding)
@@ -702,7 +705,11 @@
           (when-not (host-lifecycle/complete-report? lifecycle-report binding)
             (throw (ex-info "Incomplete host lifecycle observations." {})))
           (job-observation/emit! id {:lifecycle @lifecycle-observed :immutable-submission report
-                                     :atomic-frame frame-report :host-lifecycle lifecycle-report}))))))
+                                     :atomic-frame frame-report :host-lifecycle lifecycle-report
+                                     :provider-profile (if (and (= origins (providers/observe! binding :host))
+                                                                (providers/complete-host-report? binding provider-report))
+                                                         provider-report
+                                                         (throw (ex-info "Incomplete provider profile." {})))}))))))
 
 
 (deftest arbitrary-registered-policy-cannot-supply-mapped-activation

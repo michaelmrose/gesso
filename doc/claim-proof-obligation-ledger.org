@@ -29998,3 +29998,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   lifecycle, Reservation and native basket not rerun. Expanded native
   job duration remains to be measured. All 45 original duties and 39
   general CLM-R2 conditions remain open on native evidence.
+
+* v3546 — qualify selected provider profiles and host constraints
+
+- Packet 08 requires the actual local reviewed Biff core/FX/graph/XTDB,
+  XTDB API/core/AWS, Ring core and test Jetty adapter resource origins
+  and JAR digests in the managed lifecycle job, with seven original
+  provider/deployment substitution and physical startup regressions.
+  Reuse the original XTDB class-origin check. Require the Aleph lane's
+  separate artifact observation attached to the correlated delivery
+  control, and both compiler lanes' separate CLJS origin observations
+  joined to the actual hashed classpath snapshots. Preserve the installed
+  lifecycle/Reservation and physical browser report floors, Java 25 and
+  Clojure 1.12.5, original successful jobs and independent custody.
+  No extra managed job; packet 09 remains separate. The selected byte
+  pins are reviewed from the supplied local dependency bundle; they are
+  not upstream signed provenance, complete transitive dependency closure,
+  generated class attestation, runtime integrity or provider refinement.
+- Java 25.0.2: seven original regressions, 122 assertions, and two
+  focused issuer tests, 136 assertions; both exit 0, zero failures/errors.
+  Actual origin checks passed on the supplied JVM, Aleph, portable and
+  browser-build lanes, and a shadowed CLJS resource refused with
+  :ambiguous-resource. Modified managed namespaces loaded. No complete
+  managed lifecycle, Aleph delivery, compiler execution, Chromium or
+  native basket rerun at this revision. Positive issuer inputs synthetic.
+  All 45 original duties and 39 general CLM-R2 conditions remain open
+  on native evidence.

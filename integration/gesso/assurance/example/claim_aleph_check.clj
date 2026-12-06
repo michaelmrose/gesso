@@ -7,6 +7,7 @@
             [gesso.assurance.example.claim-aleph-observation :as observation]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.example.claim-profile-report :as report]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.example.claim-profile-selection :as selection]
@@ -90,7 +91,9 @@
       (is (thrown? clojure.lang.ExceptionInfo (evaluate bad 0))))))
 
 (deftest installed-claim-aleph-delivery
-  (let [facts (atom []) retired (atom nil)
+  (let [binding (:binding (controls/current-context))
+        provider-report (when (:operational-job-fingerprint binding) (providers/observe! binding :aleph))
+        facts (atom []) retired (atom nil)
         counts (ref t/*initial-report-counters*)]
     (binding [claim/*claim-test-listener* #(listener! % retired)
               claim/*claim-delivery-observer* #(swap! facts conj %)
@@ -107,7 +110,10 @@
       (is matched? (pr-str observed))
       (when (and fixture-passed? (= 1 (count @facts)) matched?)
         (verify-collector! observed)
-        (controls/emit! :claim-job/aleph observation/control-id :boundary/live-acquisition :accepted observed)))))
+        (when (and provider-report (not= provider-report (providers/observe! binding :aleph)))
+          (throw (ex-info "Aleph provider changed." {})))
+        (controls/emit! :claim-job/aleph observation/control-id :boundary/live-acquisition :accepted
+                        (cond-> observed provider-report (assoc :provider-profile provider-report)))))))
 
 (defn -main [& args]
   (try

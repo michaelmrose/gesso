@@ -13,6 +13,8 @@
             [gesso.assurance.operational-portable-rules :as portable]
             [gesso.assurance.operational-portable-rule-job :as portable-job]
             [gesso.assurance.operational-rule-readers :as readers]
+            [gesso.assurance.operational-provider-profile :as providers]
+            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
             [gesso.assurance.operational-execution-plan-test :as fixtures]))
 
 (deftest packet-29-requires-current-physical-recovery-and-browser-adoption
@@ -193,6 +195,69 @@
           (is (= #{[:packet 5] [:packet 23]} (qualify bad))))
         (is (= #{[:packet 5]} (qualify (assoc-in all (marker framework) []))))
         (is (= #{[:packet 23]} (qualify (assoc-in all (marker id) []))))
+        (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+          (is (= #{} (qualify all)))))
+      (let [lifecycle :operational-job/writer-isolation-lifecycle
+            node portable/job-id
+            host-report {:origins (providers/expected-report binding :host)
+                         :tests (zipmap providers/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+            compiler (providers/expected-report binding :compiler)
+            add-compiler (fn [report]
+                           (let [snapshot (update-in (get-in report [:build-inputs :snapshot]) [:source :classpath]
+                                                     conj [[:external "/fixture/cljs.jar"]
+                                                           [:file {:size 1 :sha256 (get-in compiler [:artifacts :cljs 2])}]])
+                                 artifacts (get-in report [:build-inputs :artifacts])]
+                             (assoc report :compiler-provider compiler
+                                    :build-inputs (assoc (inputs/report! snapshot snapshot artifacts artifacts)
+                                                         :run-fingerprint (:run-fingerprint binding)))))
+            lifecycle-offered (assoc (get-in original [:jobs lifecycle :reports])
+                                     :provider-profile host-report)
+            node-offered (add-compiler (#'fixtures/synthetic-reports {:binding binding} node))
+            aleph-path [:gates control :observation :facts :provider-profile]
+            current-profile (assoc-in profile aleph-path (providers/expected-report binding :aleph))
+            with-jobs (reduce (fn [a [id report]]
+                                (-> a (assoc-in (marker id) [{:binding binding :job-id id :reports report}])
+                                    (assoc-in (receipt id) {:correlation :correlated-exit :receipt-status :passed :observation-report :matched})
+                                    (update-in (conj combined :required-supplement-jobs) conj id)))
+                              assessment [[lifecycle lifecycle-offered] [node node-offered]])
+            all (-> with-jobs (update-in (reports browser) add-compiler)
+                    (assoc-in [:candidate-evidence :profile] current-profile)
+                    (assoc-in [:candidate-evidence :collected-attempt :gate-report] current-profile)
+                    (assoc-in [:requirements :required-evidence] #{[:packet 8] [:packet 9] [:packet 23]}))
+            change-aleph (fn [f] (-> all (update-in (into [:candidate-evidence :profile] aleph-path) f)
+                                    (update-in (into [:candidate-evidence :collected-attempt :gate-report] aleph-path) f)))
+            path (conj (reports lifecycle) :provider-profile)
+            test-id (first (sort providers/required-test-ids))]
+        (is (= 7 (count providers/required-test-ids)))
+        (is (providers/complete-host-report? binding host-report))
+        (is (= #{[:packet 8] [:packet 23]} (qualify all)))
+        (is (= #{[:packet 8] [:packet 9] [:packet 23]}
+               (qualify (assoc-in all (conj (reports lifecycle) :host-lifecycle)
+                                 (tests :reviewed-host-lifecycle-v1 host-lifecycle/required-test-ids)))))
+        (doseq [bad [(update-in all (reports lifecycle) dissoc :provider-profile)
+                     (assoc-in all (into path [:origins :java-feature]) 26)
+                     (assoc-in all (into path [:origins :artifacts :biff-core 0]) "foreign")
+                     (assoc-in all (into path [:origins :artifacts :xtdb-core 2]) "foreign")
+                     (update-in all (conj path :tests) dissoc test-id)
+                     (assoc-in all (into path [:tests test-id :error]) 1)
+                     (change-aleph (constantly nil))
+                     (change-aleph #(assoc-in % [:artifacts :aleph 2] "foreign"))
+                     (change-aleph #(assoc % :run-fingerprint "foreign"))
+                     (update-in all (reports browser) dissoc :compiler-provider)
+                     (update-in all (reports node) dissoc :compiler-provider)
+                     (assoc-in all (into (reports node) [:compiler-provider :run-fingerprint]) "foreign")
+                     (assoc-in all (marker node) [])
+                     (assoc-in all (marker lifecycle) [])]]
+          (is (= #{[:packet 23]} (qualify bad))))
+        (let [report (get-in all (reports node))
+              snapshot (get-in report [:build-inputs :snapshot])
+              artifacts (get-in report [:build-inputs :artifacts])
+              replace-classpath (fn [f] (let [changed (update-in snapshot [:source :classpath] f)]
+                                         (assoc report :build-inputs
+                                                (assoc (inputs/report! changed changed artifacts artifacts)
+                                                       :run-fingerprint (:run-fingerprint binding)))))]
+          (doseq [bad [(replace-classpath pop) (replace-classpath #(conj % (peek %)))]]
+            (is (= #{[:packet 23]} (qualify (assoc-in all (reports node) bad))))))
         (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
           (is (= #{} (qualify all)))))
       (doseq [id ids]
