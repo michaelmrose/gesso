@@ -44,6 +44,22 @@
     (when-not (= :passed (:strict-status summary))
       :strict-execution-blocked)))
 
+(defn- reconstruct-attempt! [root bound attempt]
+  (let [{:keys [manifest managed-source] :as input} (:attempt-input attempt)
+        reconstructed
+        (if (= 2 (:version manifest))
+          (do
+            ;; Validate the offered locator before opening any basket. The
+            ;; collector itself rechecks the actual source, report, receipts,
+            ;; markers and origin, and evaluates those observations afresh.
+            (managed/verify-source! (:binding bound) root manifest managed-source)
+            (let [collected (run/collect! bound root (managed/basket-path root managed-source))]
+              (require! (= input (:attempt-input collected)) :managed-basket-changed)
+              collected))
+          (run/evaluate-collected-attempt! bound root input))]
+    (require! (= reconstructed attempt) :altered-collected-attempt)
+    reconstructed))
+
 (defn assess!
   "Reconstruct one trusted collected attempt and freshly prepare the
    candidate against its bound origin. Do not combine retry histories or
@@ -64,13 +80,8 @@
                           (= (.getCanonicalFile artifact-file)
                              (.getCanonicalFile (io/file (:artifact-path options)))))
                       :candidate-artifact-path-mismatch)
-          reconstructed (run/evaluate-collected-attempt! bound root (:attempt-input attempt))
-          _ (require! (= reconstructed attempt) :altered-collected-attempt)
+          reconstructed (reconstruct-attempt! root bound attempt)
           managed-source (:managed-source reconstructed)
-          _ (when managed-source
-              (require! (= reconstructed
-                           (run/collect! bound root (managed/basket-path root managed-source)))
-                        :managed-basket-changed))
           retained-workspaces (when managed-source
                                 (run/observe-managed-workspaces! binding managed-source))
           worker-records (when managed-source

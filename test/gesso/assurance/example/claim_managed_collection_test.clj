@@ -4,6 +4,8 @@
             [clojure.java.shell :as shell]
             [clojure.string :as str]
             [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-candidate-evidence :as candidate]
+            [gesso.assurance.subject :as semantic-subject]
             [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.example.claim-profile-managed-inventory-test :as inventory]
             [gesso.assurance.example.claim-profile-run-test :as fixture]
@@ -146,6 +148,59 @@
                 (:reason (temp/error-data #(run/collect! r root (str basket))))))
          (spit source-file (pr-str (assoc source :ygg-run-id "20261201-000000-00000002")))
          (is (thrown? clojure.lang.ExceptionInfo (run/collect! r root (str basket)))))))))
+
+(deftest candidate-recollects-managed-attempt-once
+  (temp/with-temp-dir
+   (fn [dir]
+     (let [root (#'inventory/checkout! dir)
+           r (run/bind-checkout! (selection/freeze! (assoc fixture/request :selected-job-ids #{requirements}))
+                                 (id 1) root)
+           input (managed-input root r 1 (:attempt-input (#'retry-fixture/attempt r {requirements 0} true)))
+           source (:managed-source input)
+           basket (io/file (managed/basket-path root source))
+           source-file (io/file basket "source.edn")
+           shell! shell/sh
+           evaluate! run/evaluate-collected-attempt!
+           describe semantic-subject/describe-subject
+           calls (atom 0)
+           encodings (atom 0)]
+       (.mkdirs (io/file basket "results"))
+       (.mkdirs (io/file basket "logs"))
+       (spit (io/file basket "jobs.edn") (pr-str (:manifest input)))
+       (spit source-file (pr-str source))
+       (doseq [{:keys [id log] :as row} (:receipts input)]
+         (spit (io/file basket "results" (str id ".edn")) (pr-str row))
+         (spit (io/file basket log)
+               (apply str (concat (map #(str "GESSO-ASSURANCE-EXECUTION " (pr-str %) "\n")
+                                       (get-in input [:exit-markers id]))
+                                  (map #(str controls/marker-prefix (pr-str %) "\n")
+                                       (get-in input [:control-markers id]))))))
+       (with-redefs [shell/sh (fn [& args]
+                                (if (= ["shard" "report"] (vec (take 2 args)))
+                                  {:exit 0 :out (pr-str (:supervisor-report input)) :err ""}
+                                  (apply shell! args)))]
+         (let [collected (run/collect! r root (str basket))
+               reconstruct! (fn [attempt] (#'candidate/reconstruct-attempt! root r attempt))
+               elapsed (System/nanoTime)
+               reconstructed (with-redefs [run/evaluate-collected-attempt! (fn [& args]
+                                                                            (swap! calls inc)
+                                                                            (apply evaluate! args))
+                                           semantic-subject/describe-subject (fn [x]
+                                                                               (swap! encodings inc)
+                                                                               (describe x))]
+                               (reconstruct! collected))]
+           (prn {:candidate-reconstruction-ms (quot (- (System/nanoTime) elapsed) 1000000)
+                 :evaluations @calls :subject-encodings @encodings})
+           (is (= collected reconstructed))
+           (is (= :passed (get-in reconstructed [:gate-report :gates :claim-control/original-assembly :status])))
+           (is (= 1 @calls))
+           (is (= :altered-collected-attempt
+                  (:reason (temp/error-data #(reconstruct! (assoc collected :status :invented))))))
+           (is (= :wrong-managed-source
+                  (:reason (temp/error-data #(reconstruct! (assoc-in collected [:attempt-input :managed-source :ygg-run-id] "../../foreign"))))))
+           (spit source-file (pr-str (update-in source [:preflight :duration-ms] inc)))
+           (is (= :managed-basket-changed
+                  (:reason (temp/error-data #(reconstruct! collected)))))))))))
 
 (deftest retained-workspace-observation-is-not-historical-custody
   (temp/with-temp-dir

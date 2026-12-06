@@ -28954,3 +28954,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   inspection. Full overlap/reload and native qualification remain open.
   No original packet closed; 22 O, 10 Q, eight source duties, five writer
   premises and 39 general CLM-R2 conditions remain open.
+
+* v3507 — reconstruct managed candidate observations once
+
+- Managed assessment previously evaluated the supplied collected attempt
+  and then evaluated the same records again during mandatory disk
+  recollection. Validate the offered managed source before opening the
+  basket, recollect through the original collector, and require equality
+  of both the raw attempt input and the entire reconstructed attempt.
+  Standalone reconstruction, current checkout/artifact/source checks,
+  retained workspace and worker observations remain unchanged. No cached
+  verdict or replacement for independent qualification is introduced.
+- Focused Java 25 regression with a real temporary Git checkout, actual
+  construction/refusal observations and on-disk synthetic supervisor
+  basket: baseline 2 counted tests, 13 passes, one expected call-count
+  failure; candidate 2 counted tests, 14 assertions, zero failures/errors,
+  exit 0. Altered verdict, unsafe locator and changed source still refuse.
+  Instrumented reconstruction calls 2 -> 1; subject encodings 8838 ->
+  5444 (38.4% fewer). Single separate-JVM measurements 1196 -> 809 ms
+  are descriptive only, not a full candidate or loaded deadline benchmark.
+- Hosted v3506 Claim matrix, installed Reservation, Lean and Aleph passed;
+  strict outbox and original browser supplement still running at inspection.
+  Full candidate timeout, physical overlap/reload and native qualification
+  remain open. No original packet closed; 22 O, 10 Q, eight source duties,
+  five writer premises and 39 general CLM-R2 conditions remain open.
