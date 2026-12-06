@@ -511,117 +511,127 @@
         notice-js "() => document.getElementById('claim-recovery-status')?.hidden === false"
         status (if missing? "open" "claimed")]
     (try
-      (observe-page! harness base bytes expected-action "helper-1" true
-        (fn [^Page page]
-          (let [posts (atom []) responses (capture-claim! page base) assets (atom [])
-                intercepted (atom nil) url (str base "/operations/request/claim")
-                stored #(some-> (chromium/evaluate page storage-js) edn/read-string protocol/wire->command)
-                snapshot #(assoc (pending-snapshot page) :checkpoint (some-> (stored) protocol/command->wire)
-                                 :notice? (chromium/evaluate page notice-js) :posts (count @posts) :responses (count @responses))]
-            (when missing?
-              (.route page url (reify Consumer (accept [_ route] (reset! intercepted route)))))
-            (.onRequest page (reify Consumer
-                               (accept [_ request]
-                                 (when (and (= url (.url ^Request request)) (= "POST" (.method ^Request request)))
-                                   (swap! posts conj request)))))
-            (.onResponse page (reify Consumer
-                                (accept [_ response]
-                                  (when (= (str base "/claim-assets/runtime.js") (.url ^Response response))
-                                    (swap! assets conj response)))))
-            (is (nil? (stored)))
-            (is (false? (chromium/evaluate page notice-js)))
-            (chromium/evaluate page "() => { window.claimOriginalDocument = document; }")
-            (.click (.locator page "#claim-request"))
-            (.waitForCondition page (reify BooleanSupplier (getAsBoolean [_] (boolean (and (seq @posts) (or (not missing?) @intercepted))))))
-            (chromium/wait-for-js! page "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'pending'")
-            (let [command (request-command (first @posts))
-                  server-before (check-cut! command)
-                  held (snapshot)]
-              (is (= (select-keys expected-action [:operation :arguments :observed-basis])
-                     (select-keys command [:operation :arguments :observed-basis])))
-              (is (= command (stored)))
-              (is (= "pending" (:status held)))
-              (is (= 1 (:active held) (:posts held)))
-              (is (= 0 (:responses held)))
-              (is (:notice? held))
+      (binding [*require-initial-claim-read* true]
+        (observe-page! harness base bytes expected-action "helper-1" true
+          (fn [^Page page]
+            (let [{:keys [posts responses] :as capture} (capture-race! page base)
+                  assets (atom [])
+                  intercepted (atom nil) url (str base "/operations/request/claim")
+                  stored #(some-> (chromium/evaluate page storage-js) edn/read-string protocol/wire->command)
+                  snapshot #(assoc (pending-snapshot page) :checkpoint (some-> (stored) protocol/command->wire)
+                                   :notice? (chromium/evaluate page notice-js) :posts (count @posts) :responses (count @responses))]
               (when missing?
-                (is (= command (request-command (.request ^Route @intercepted))))
-                (.abort ^Route @intercepted "aborted")
-                (.unroute page url))
-              ;; Leave the old document while the response is held, preserving
-              ;; this tab's same-origin session storage without injecting a checkpoint.
-              ;; Only then release the server barrier and replace the physical owner.
-              (when restart!
-                (.navigate page "about:blank")
-                (is (= "about:blank" (.url page)))
-                (is (zero? (count @responses)))
-                (release!)
-                (restart!))
-              (let [navigation (if restart! (.navigate page (str base "/claim-observer")) (.reload page))
-                    _ (chromium/wait-for-js! page (str "() => !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === '" status "'"))
-                    reload (assoc (snapshot) :http-status (.status ^Response navigation)
-                                  :fresh-document? (chromium/evaluate page "() => typeof window.claimOriginalDocument === 'undefined'")
-                                  :asset-statuses (mapv #(.status ^Response %) @assets)
-                                  :asset-matches? (reload-asset-matches?
-                                                    successor-bytes
-                                                    (mapv #(.status ^Response %) @assets)
-                                                    (mapv #(.body ^Response %) @assets)))]
-                (is (= 200 (:http-status reload)))
-                (is (:fresh-document? reload))
-                (is (= status (:status reload)))
-                (is (= 0 (:active reload) (:responses reload)))
-                (is (= 1 (:posts reload)))
+                (.route page url (reify Consumer (accept [_ route] (reset! intercepted route)))))
+              (.onResponse page (reify Consumer
+                                  (accept [_ response]
+                                    (when (= (str base "/claim-assets/runtime.js") (.url ^Response response))
+                                      (swap! assets conj response)))))
+              (is (nil? (stored)))
+              (is (false? (chromium/evaluate page notice-js)))
+              (chromium/evaluate page "() => { window.claimOriginalDocument = document; }")
+              (let [phase (volatile! :unresolved-trace-install)]
+                (try
+                  (chromium/evaluate page pending-trace-script)
+                  (vreset! phase :unresolved-click)
+                  (.click (.locator page "#claim-request"))
+                  (vreset! phase :unresolved-post)
+                  (.waitForCondition page (reify BooleanSupplier (getAsBoolean [_] (boolean (and (seq @posts) (or (not missing?) @intercepted))))))
+                  (vreset! phase :unresolved-provisional)
+                  (chromium/wait-for-js! page "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'pending'")
+                  (catch Exception cause
+                    (let [intercepted? (some? @intercepted)]
+                      (throw (pending-failure @phase capture
+                                              #(assoc (chromium/evaluate page "() => window.claimPendingTrace()")
+                                                      :route-intercepted? intercepted?)
+                                              cause))))))
+              (let [command (request-command (first @posts))
+                    server-before (check-cut! command)
+                    held (snapshot)]
+                (is (= (select-keys expected-action [:operation :arguments :observed-basis])
+                       (select-keys command [:operation :arguments :observed-basis])))
                 (is (= command (stored)))
-                (is (.isVisible (.locator page "#claim-recovery-status")))
-                (is (:asset-matches? reload))
+                (is (= "pending" (:status held)))
+                (is (= 1 (:active held) (:posts held)))
+                (is (= 0 (:responses held)))
+                (is (:notice? held))
+                (when missing?
+                  (is (= command (request-command (.request ^Route @intercepted))))
+                  (.abort ^Route @intercepted "aborted")
+                  (.unroute page url))
+                ;; Leave the old document while the response is held, preserving
+                ;; this tab's same-origin session storage without injecting a checkpoint.
+                ;; Only then release the server barrier and replace the physical owner.
                 (when restart!
-                  (is (= (str base "/claim-observer") (.url page)))
-                  (is (= [200] (:asset-statuses reload)))
-                  (is (= "helper-1" (:helper reload)))
-                  (is (zero? (:controls reload))))
-                (release!)
-                (recover-mode!)
-                (let [button (.locator page "#claim-recover")]
-                  (is (.isVisible button))
-                  (.click button)
-                  (.waitForCondition page (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @responses)))))
-                  (chromium/wait-for-js! page "() => document.getElementById('claim-recover')?.disabled === false")
-                  (when-not missing?
-                    (chromium/wait-for-js! page "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1') === null && document.getElementById('claim-recovery-status')?.hidden === true"))
-                  (let [^Response response (first @responses)
-                        attempt (request-command (.request response))
-                        settled (when-not missing?
-                                  (let [marker (xml/parse (ByteArrayInputStream. (.getBytes (.text response) StandardCharsets/UTF_8)))]
-                                    (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))))
-                        final (snapshot)
-                        recovery-response {:status (.status response) :recovery-only (get (.headers (.request response)) "x-gesso-recovery-only")
-                                           :body (when missing? (.text response)) :cache-control (when missing? (get (.headers response) "cache-control"))}]
-                    (is (= (if missing? 403 200) (:status recovery-response)))
-                    (is (= attempt (request-command (second @posts))))
-                    (is (= "true" (:recovery-only recovery-response)))
-                    (is (= "no-store" (get (.headers response) "cache-control")))
+                  (.navigate page "about:blank")
+                  (is (= "about:blank" (.url page)))
+                  (is (zero? (count @responses)))
+                  (release!)
+                  (restart!))
+                (let [navigation (if restart! (.navigate page (str base "/claim-observer")) (.reload page))
+                      _ (chromium/wait-for-js! page (str "() => !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === '" status "'"))
+                      reload (assoc (snapshot) :http-status (.status ^Response navigation)
+                                    :fresh-document? (chromium/evaluate page "() => typeof window.claimOriginalDocument === 'undefined'")
+                                    :asset-statuses (mapv #(.status ^Response %) @assets)
+                                    :asset-matches? (reload-asset-matches?
+                                                      successor-bytes
+                                                      (mapv #(.status ^Response %) @assets)
+                                                      (mapv #(.body ^Response %) @assets)))]
+                  (is (= 200 (:http-status reload)))
+                  (is (:fresh-document? reload))
+                  (is (= status (:status reload)))
+                  (is (= 0 (:active reload) (:responses reload)))
+                  (is (= 1 (:posts reload)))
+                  (is (= command (stored)))
+                  (is (.isVisible (.locator page "#claim-recovery-status")))
+                  (is (:asset-matches? reload))
+                  (when restart!
+                    (is (= (str base "/claim-observer") (.url page)))
+                    (is (= [200] (:asset-statuses reload)))
+                    (is (= "helper-1" (:helper reload)))
+                    (is (zero? (:controls reload))))
+                  (release!)
+                  (recover-mode!)
+                  (let [button (.locator page "#claim-recover")]
+                    (is (.isVisible button))
+                    (.click button)
+                    (.waitForCondition page (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @responses)))))
+                    (chromium/wait-for-js! page "() => document.getElementById('claim-recover')?.disabled === false")
                     (when-not missing?
-                      (is (= "none" (get (.headers response) "hx-reswap")))
-                      (is (= (:command-id attempt) (:command-id settled)))
-                      (is (= (:execution-id attempt) (:execution-id settled))))
-                    (is (= (dissoc command :execution-id) (dissoc attempt :execution-id)))
-                    (is (not= (:execution-id command) (:execution-id attempt)))
-                    (is (= 2 (:posts final)))
-                    (is (= 1 (:responses final)))
-                    (is (= (when missing? command) (stored)))
-                    (is (= missing? (:notice? final)))
-                    (when restart!
-                      (is (= :already-incorporated (:resolution settled)))
-                      (is (= "claimed" (:status final)))
-                      (is (= "helper-1" (:helper final)))
-                      (is (= 0 (:active final) (:controls final))))
-                    (when missing?
-                      (is (= "Command request not admitted." (:body recovery-response)))
-                      (is (= "no-store" (:cache-control recovery-response))))
-                    {:command command :recovery-command attempt :settlement settled
-                     :held held :reload reload :final final :recovery-response recovery-response
-                     :server-before server-before}))))))
-        (when missing? (partial check-missing-reload-diagnostics! base)))
+                      (chromium/wait-for-js! page "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1') === null && document.getElementById('claim-recovery-status')?.hidden === true"))
+                    (let [^Response response (first @responses)
+                          attempt (request-command (.request response))
+                          settled (when-not missing?
+                                    (let [marker (xml/parse (ByteArrayInputStream. (.getBytes (.text response) StandardCharsets/UTF_8)))]
+                                      (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))))
+                          final (snapshot)
+                          recovery-response {:status (.status response) :recovery-only (get (.headers (.request response)) "x-gesso-recovery-only")
+                                             :body (when missing? (.text response)) :cache-control (when missing? (get (.headers response) "cache-control"))}]
+                      (is (= (if missing? 403 200) (:status recovery-response)))
+                      (is (= attempt (request-command (second @posts))))
+                      (is (= "true" (:recovery-only recovery-response)))
+                      (is (= "no-store" (get (.headers response) "cache-control")))
+                      (when-not missing?
+                        (is (= "none" (get (.headers response) "hx-reswap")))
+                        (is (= (:command-id attempt) (:command-id settled)))
+                        (is (= (:execution-id attempt) (:execution-id settled))))
+                      (is (= (dissoc command :execution-id) (dissoc attempt :execution-id)))
+                      (is (not= (:execution-id command) (:execution-id attempt)))
+                      (is (= 2 (:posts final)))
+                      (is (= 1 (:responses final)))
+                      (is (= (when missing? command) (stored)))
+                      (is (= missing? (:notice? final)))
+                      (when restart!
+                        (is (= :already-incorporated (:resolution settled)))
+                        (is (= "claimed" (:status final)))
+                        (is (= "helper-1" (:helper final)))
+                        (is (= 0 (:active final) (:controls final))))
+                      (when missing?
+                        (is (= "Command request not admitted." (:body recovery-response)))
+                        (is (= "no-store" (:cache-control recovery-response))))
+                      {:command command :recovery-command attempt :settlement settled
+                       :held held :reload reload :final final :recovery-response recovery-response
+                       :server-before server-before}))))))
+          (when missing? (partial check-missing-reload-diagnostics! base))))
       (finally (release!) (chromium/stop! harness)))))
 
 (defn compete! [base artifact-path expected-action & [_host-observer]]

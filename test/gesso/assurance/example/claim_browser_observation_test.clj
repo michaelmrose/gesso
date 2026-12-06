@@ -116,8 +116,13 @@
                                            (nth args 4) (nth args 5)]))}
         (fn []
           (observation/pending! "base" (.getPath file) {} (constantly {}) (constantly nil))
+          (observation/unresolved-reload! false "base" (.getPath file) {} identity (constantly nil) (constantly nil))
+          (observation/unresolved-reload! true "base" (.getPath file) {} identity (constantly nil) (constantly nil))
+          (observation/unresolved-reload! false "base" (.getPath file) {} identity (constantly nil) (constantly nil) (constantly nil))
           (observation/submit! "base" (.getPath file) {})))
-      (is (= [[true "helper-1" true] [false "helper-1" true]] @seen))
+      (is (= [[true "helper-1" true] [true "helper-1" true]
+              [true "helper-1" true] [true "helper-1" true]
+              [false "helper-1" true]] @seen))
       (is (false? observation/*require-initial-claim-read*))
       (with-redefs [chromium/wait-for-js! (fn [page expression] [page expression])]
         (is (= [:page "() => window.claimInitialReadReady?.() === true"]

@@ -28641,3 +28641,33 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Native 18-job evidence and independent production qualification remain
   outstanding. This repairs the ordering at the consumer, not the truth
   of any submitted premise or the historical workspace obligation.
+
+* v3496 — isolate and observe unresolved Claim acquisition
+
+- Exact v3495 hosted run 47615261113: strict Claim job 145973838246
+  and installed Reservation job 145973838042 passed. Supplement job
+  145973838223 passed the 257-assertion matrix and 176-assertion settled
+  reload, then repeated the two unresolved-reload timeouts at line 535
+  (152 and 143 assertions, one error each). Official Lean run 47615261190
+  passed. The repeated timeout is at POST acquisition, not proof that a
+  checkpoint or recovery command was incorrect.
+- The unresolved observer lacked the initial-read completion and target
+  settlement prerequisite already used by the held settled experiment.
+  Apply that exact prerequisite to committed-response loss, pre-delivery
+  loss and compatible-generation recovery. Reuse actual Claim network
+  capture and the bounded pending browser trace to retain the failed phase,
+  POST/response counts, request failures and route-interception state
+  before release. Preserve the single physical click, route interception,
+  checkpoint, server cut, reload and recovery assertions. No retries or
+  change to production synchronization; the acquisition/POST overlap
+  issue remains separately open and must not be inferred resolved.
+- Java 25 browser-build lane: four selected observer tests, 33 assertions,
+  zero failures/errors, exit 0. The existing scoped-readiness regression
+  now covers all three unresolved invocation modes and unchanged ordinary
+  submit. The trace and diagnostic refusal regressions passed. These are
+  controlled observer tests, not physical Chromium recovery evidence.
+  Hosted execution must establish the new acquisition boundary.
+- No original packet closed. All 22 O packets, ten Q packets, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions remain open.
+  Native 18-job execution and independent production qualification remain
+  outstanding. Preserve v3495's independent custody decision boundary.
