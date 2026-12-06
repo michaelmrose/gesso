@@ -30047,3 +30047,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Claim orders, Reservation and native basket not rerun. Native job
   duration remains to be measured. All 45 original duties and 39 general
   CLM-R2 conditions remain open on native evidence.
+
+* v3548 — qualify independent selected application and ingress inventory
+
+- Packet 30 retains the reviewed v3547 source denominator of 56 entries,
+  including ten abstract operation alternatives, seven command/fragment/
+  stream routes, all source owners and all open source duties. Separately
+  retain the reviewed 16-entry protected ingress inventory, including
+  unmediated and external writer duties. Recompute the complete reviewed
+  fingerprints rather than trusting a supplied identifier or cardinality.
+  Reject coordinated omissions, substitutions and locator type changes.
+- Require the current semantic inventory, original construction and
+  installed adoption evidence together with the new lifecycle report
+  and four original protected ingress/classification/Reservation source
+  regressions. Reuse existing managed jobs; require independently
+  qualified custody. This is the bounded selected application inventory,
+  not an exhaustive framework constructor census or continuous exclusion.
+  All eight independent source duties and five writer premises remain
+  separate.
+- Java 25.0.2: original source inventory observer eight tests, 241
+  assertions; protected ingress observer four tests, 101 assertions;
+  focused inventory/construction issuer suite three tests, 74 assertions.
+  All three executions exit 0, zero failures/errors. Actual reviewed
+  source and ingress fingerprints matched. Modified lifecycle namespace
+  loaded; positive collected issuer fixtures synthetic. Full managed
+  lifecycle, portable and installed application jobs and native basket
+  not rerun. All 45 original duties and 39 general CLM-R2 conditions
+  remain open on native evidence.

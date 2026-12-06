@@ -1,0 +1,109 @@
+(ns gesso.assurance.operational-application-inventory-qualification-test
+  (:require [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-release-admission :as admission]
+            [gesso.assurance.example.claim-managed-custody-qualification :as custody]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-application-inventory :as inventory]
+            [gesso.assurance.operational-source-inventory :as source]
+            [gesso.assurance.operational-writer-ingress :as ingress]
+            [gesso.assurance.operational-portable-rules :as portable]
+            [gesso.assurance.operational-rule-readers :as readers]
+            [gesso.assurance.operational-semantic-inventory :as semantics]
+            [gesso.assurance.operational-construction :as construction]
+            [gesso.assurance.operational-request-authority :as authority]
+            [gesso.assurance.operational-installed-adoption :as adoption]))
+
+(deftest original-denominator-refuses-coordinated-source-and-ingress-drift
+  (let [description (source/describe!)
+        entries (ingress/reviewed-entry-points)
+        binding {:run-fingerprint "source-review" :operational-source-fingerprint inventory/source-fingerprint}]
+    (is (inventory/original-source? description))
+    (is (inventory/original-ingress? entries))
+    (is (= 56 (count (:entries description))))
+    (is (= 16 (count entries)))
+    (is (= inventory/source-fingerprint (:source-fingerprint (inventory/observe! binding))))
+    (doseq [bad [(update description :entries dissoc (first (keys (:entries description))))
+                 (assoc-in description [:entries [:example/reservation :command-route :slot/release]] "/foreign")
+                 (assoc-in description [:source-owners (first (keys (:entries description)))] "foreign")
+                 (update description :unresolved-source-duties dissoc :claim-writers)]]
+      (is (not (inventory/original-source? bad)))
+      (with-redefs [source/describe! (constantly bad)]
+        (is (thrown? clojure.lang.ExceptionInfo (inventory/observe! binding)))))
+    (doseq [bad [(dissoc entries :raw-provider)
+                 (assoc-in entries [:raw-provider :duty] :mediate)
+                 (assoc-in entries [:adapter :sources] ['gesso.model.tx/transact!])
+                 (update-in entries [:adapter :sources] #(mapv str %))]]
+      (is (not (inventory/original-ingress? bad)))
+      (with-redefs [ingress/reviewed-entry-points (constantly bad)]
+        (is (thrown? clojure.lang.ExceptionInfo (inventory/observe! binding)))))
+    (is (thrown? clojure.lang.ExceptionInfo (inventory/observe! (assoc binding :operational-source-fingerprint "foreign"))))))
+
+(deftest packet-30-requires-original-source-and-protected-installed-inventory
+  ;; Synthetic collected observations exercise the actual production issuer.
+  (let [source-id inventory/source-fingerprint
+        binding {:run-fingerprint "inventory-run" :operational-source-fingerprint source-id
+                 :operational-inventory-fingerprint "framework"}
+        orders :operational-job/claim-orders
+        acquisition :operational-job/claim-acquisition
+        reservation :operational-job/reservation-installed
+        lifecycle :operational-job/writer-isolation-lifecycle
+        node portable/job-id
+        ids #{orders acquisition reservation lifecycle node}
+        original (jobs/describe!)
+        success {:test 1 :pass 1 :fail 0 :error 0}
+        rows #(zipmap % (repeat success))
+        scoped (fn [scope ids] {:scope scope :run-fingerprint (:run-fingerprint binding) :tests (rows ids)})
+        inv-report (assoc (inventory/observe! binding) :tests (rows inventory/required-test-ids))
+        portable-report (assoc portable/required-report :jvm-summary success :node-summary success
+                               :reader-regressions {:scope :reviewed-rule-reader-regressions-v1 :tests (rows readers/required-test-ids)}
+                               :semantic-inventory {:scope :reviewed-semantic-inventory-v1 :source-fingerprint source-id
+                                                    :inventory-fingerprint "framework" :tests (rows semantics/required-test-ids)})
+        offered (-> (into {} (for [id ids] [id (get-in original [:jobs id :reports])]))
+                    (assoc-in [node :portable] portable-report)
+                    (assoc-in [orders :construction] {:scope :reviewed-public-operation-construction-v1
+                                                     :source-fingerprint source-id :tests (rows construction/required-test-ids)})
+                    (assoc-in [acquisition :request-authority] (scoped :reviewed-request-authority-v1 authority/required-test-ids))
+                    (assoc-in [acquisition :installed-adoption] (scoped :reviewed-installed-adoption-v1 adoption/required-test-ids))
+                    (assoc-in [lifecycle :application-inventory] inv-report))
+        marker (fn [id] [:candidate-evidence :collected-attempt :attempt-input :operational-markers
+                         (str (namespace id) "-" (name id))])
+        reports (fn [id] (into (marker id) [0 :reports]))
+        receipt (fn [id] [:candidate-evidence :collected-attempt :operational-exits :jobs id])
+        assessment (reduce (fn [a id]
+                             (-> a (assoc-in (marker id) [{:binding binding :job-id id :reports (offered id)}])
+                                 (assoc-in (receipt id) {:correlation :correlated-exit :receipt-status :passed
+                                                        :observation-report :matched})))
+                           {:binding binding :requirements {:required-evidence #{[:packet 30] [:source-duty :claim-writers]}
+                                                            :source-inventory-fingerprint source-id
+                                                            :operational-inventory-fingerprint "framework"}
+                            :candidate-evidence {:binding binding :collected-attempt {:binding binding}
+                                                 :source-inventory-evidence {:status :description-matched :fingerprint source-id
+                                                                             :missing #{} :unexpected #{} :mismatched #{}}
+                                                 :execution-summary {:combined-selected {:status :selected-checks-passed-only
+                                                                                        :required-supplement-jobs ids
+                                                                                        :supplement-job-blockers {}}}}} ids)
+        qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)
+        path (conj (reports lifecycle) :application-inventory)
+        test-id (first (sort inventory/required-test-ids))]
+    (is (= 4 (count inventory/required-test-ids)))
+    (is (inventory/complete-report? inv-report binding))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
+                  jobs/describe! (constantly original)]
+      (is (= #{[:packet 30]} (qualify assessment)))
+      (doseq [id ids]
+        (is (= #{} (qualify (assoc-in assessment (marker id) []))))
+        (is (= #{} (qualify (assoc-in assessment (conj (receipt id) :receipt-status) :failed)))))
+      (doseq [bad [(assoc-in assessment (conj path :scope) :foreign)
+                   (assoc-in assessment (conj path :run-fingerprint) "foreign")
+                   (assoc-in assessment (conj path :source-fingerprint) "foreign")
+                   (assoc-in assessment (conj path :ingress-fingerprint) "foreign")
+                   (update-in assessment (conj path :tests) dissoc test-id)
+                   (assoc-in assessment (into path [:tests test-id :fail]) 1)
+                   (update-in assessment (into (reports node) [:portable]) dissoc :semantic-inventory)
+                   (update-in assessment (reports orders) dissoc :construction)
+                   (update-in assessment (reports acquisition) dissoc :installed-adoption)
+                   (assoc-in assessment [:candidate-evidence :source-inventory-evidence :missing] #{:route})
+                   (assoc-in assessment [:requirements :required-evidence] #{[:source-duty :claim-writers]})]]
+        (is (= #{} (qualify bad)))))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+      (is (= #{} (qualify assessment))))))

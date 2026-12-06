@@ -28,7 +28,8 @@
             [gesso.assurance.operational-request-authority :as authority]
             [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
             [gesso.assurance.operational-provider-profile :as providers]
-            [gesso.assurance.operational-installed-adoption :as adoption]))
+            [gesso.assurance.operational-installed-adoption :as adoption]
+            [gesso.assurance.operational-application-inventory :as app-inventory]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -481,6 +482,17 @@
         (:installed-adoption (current-job-reports assessment :operational-job/claim-acquisition))
         (:binding assessment))))
 
+(defn- original-application-inventory-matched? [assessment report]
+  ;; The independently reviewed selected denominator must agree with the
+  ;; current construction, installed adoption and protected ingress floor.
+  ;; This does not discharge the eight separate source-enumeration duties.
+  (and (original-inventory-matched? assessment report)
+       (original-construction-matched? assessment)
+       (original-installed-adoption-matched? assessment)
+       (app-inventory/complete-report?
+        (:application-inventory (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
+        (:binding assessment))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -552,7 +564,10 @@
                                  (conj [:packet 8])
                                  (and custody? (contains? required [:packet 31])
                                       (original-installed-adoption-matched? assessment))
-                                 (conj [:packet 31]))}
+                                 (conj [:packet 31])
+                                 (and report (contains? required [:packet 30])
+                                      (original-application-inventory-matched? assessment report))
+                                 (conj [:packet 30]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

@@ -15,6 +15,7 @@
             [gesso.assurance.operational-atomic-frame :as atomic-frame]
             [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
             [gesso.assurance.operational-provider-profile :as providers]
+            [gesso.assurance.operational-application-inventory :as app-inventory]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
             [gesso.assurance.reference-xtdb-provider-contract :as provider-contract]
@@ -697,14 +698,20 @@
                                 :run-fingerprint (:run-fingerprint binding)
                                 :tests (reader-job/observe-selected-tests! host-lifecycle/required-tests)}
               origins (providers/observe! binding :host)
-              provider-report {:origins origins :tests (reader-job/observe-selected-tests! providers/required-tests)}]
+              provider-report {:origins origins :tests (reader-job/observe-selected-tests! providers/required-tests)}
+              inventory-before (app-inventory/observe! binding)
+              inventory-report (assoc inventory-before :tests (reader-job/observe-selected-tests! app-inventory/required-tests))]
           (when-not (submission/complete-report? report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
           (when-not (atomic-frame/complete-report? frame-report binding)
             (throw (ex-info "Incomplete atomic frame observations." {})))
           (when-not (host-lifecycle/complete-report? lifecycle-report binding)
             (throw (ex-info "Incomplete host lifecycle observations." {})))
-          (job-observation/emit! id {:lifecycle @lifecycle-observed :immutable-submission report
+          (when-not (and (= inventory-before (app-inventory/observe! binding))
+                         (app-inventory/complete-report? inventory-report binding))
+            (throw (ex-info "Incomplete original application inventory observations." {})))
+          (job-observation/emit! id {:lifecycle @lifecycle-observed
+                                     :application-inventory inventory-report :immutable-submission report
                                      :atomic-frame frame-report :host-lifecycle lifecycle-report
                                      :provider-profile (if (and (= origins (providers/observe! binding :host))
                                                                 (providers/complete-host-report? binding provider-report))
