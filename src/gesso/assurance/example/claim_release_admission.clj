@@ -15,7 +15,8 @@
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-recovery-inventory :as recovery]
             [gesso.assurance.operational-browser-inventory :as browser]
-            [gesso.assurance.operational-build-inputs :as inputs]))
+            [gesso.assurance.operational-build-inputs :as inputs]
+            [gesso.assurance.operational-backend-commitment :as backend]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -265,6 +266,21 @@
                    (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
                 (inputs/matches-report? binding :browser browsed))))))
 
+(defn- original-backend-commitment-matched? [assessment]
+  (let [binding (:binding assessment)
+        order-id :operational-job/claim-orders
+        orders (current-job-reports assessment order-id)
+        recovered (current-job-reports assessment recovery/job-id)]
+    (and orders recovered
+         (let [required (:jobs (jobs/describe!))]
+           (and (every? (fn [[id offered]]
+                          (let [floor (get-in required [id :reports])]
+                            (and (seq floor) (jobs/report-matches? floor offered))))
+                        [[order-id orders] [recovery/job-id recovered]])
+                (= :matched-local-store-observations
+                   (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
+                (backend/complete-report? (:backend-commitment recovered) binding))))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -291,7 +307,10 @@
                                  (conj [:packet 19])
                                  (and custody? (contains? required [:packet 12])
                                       (original-command-recovery-matched? assessment))
-                                 (conj [:packet 12]))}
+                                 (conj [:packet 12])
+                                 (and custody? (contains? required [:packet 17])
+                                      (original-backend-commitment-matched? assessment))
+                                 (conj [:packet 17]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

@@ -5,6 +5,7 @@
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-recovery-inventory :as recovery]
+            [gesso.assurance.operational-backend-commitment :as backend]
             [gesso.assurance.operational-execution-plan-test :as fixtures]))
 
 (deftest packet-12-requires-current-recovery-and-browser-settlement
@@ -34,6 +35,11 @@
                                                                                         :required-supplement-jobs ids
                                                                                         :supplement-job-blockers {}}}}}
                            ids)
+        backend-path (conj (report-path recovered) :backend-commitment)
+        backend-report {:scope :reviewed-mapped-backend-commitment-v1
+                        :run-fingerprint "fixture-run"
+                        :tests (zipmap backend/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+        both (assoc-in assessment backend-path backend-report)
         qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)]
     (is (inputs/matches-report? binding :browser (reports browser)))
     (is (= :matched-local-store-observations
@@ -41,6 +47,15 @@
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
                   jobs/describe! (constantly original)]
       (is (= #{[:packet 12]} (qualify assessment)))
+      (is (= #{[:packet 12] [:packet 17]} (qualify both)))
+      (is (= #{[:packet 17]} (qualify (assoc-in both (marker-path browser) []))))
+      (doseq [bad [(assoc-in both (conj backend-path :run-fingerprint) "foreign")
+                   (assoc-in both (conj backend-path :tests) {})
+                   (assoc-in both (into backend-path [:tests (first backend/required-test-ids) :fail]) 1)
+                   (assoc-in both (into backend-path [:tests (first backend/required-test-ids) :pass]) 0)]]
+        (is (= #{[:packet 12]} (qualify bad))))
+      (is (= #{} (qualify (assoc-in both (marker-path recovered) []))))
+      (is (= #{} (qualify (assoc-in both (into (report-path orders) [:helper-2 :writer :aborted-alternatives]) #{}))))
       (doseq [id ids]
         (is (= #{} (qualify (assoc-in assessment (marker-path id) []))))
         (is (= #{} (qualify (assoc-in assessment (into (marker-path id) [0 :binding]) {:run-fingerprint "other"}))))
@@ -57,4 +72,5 @@
                    (assoc-in assessment [:requirements :required-evidence] #{[:packet 17] [:packet 27]})]]
         (is (= #{} (qualify bad)))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
-      (is (= #{} (qualify assessment))))))
+      (is (= #{} (qualify assessment)))
+      (is (= #{} (qualify both))))))

@@ -29691,3 +29691,28 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   exercises the actual origin and build comparators, not native custody
   or physical recovery. No physical or Chromium rerun. All 45 original
   duties remain open on native evidence, as do 39 general CLM-R2 conditions.
+
+* v3533 — qualify backend commitment and failed readback
+
+- Packet 17 joins the current complementary Claim order and retained
+  recovery reports, their original contracts and run-bound store origins.
+  Require the original mapped-publication executor regression as an exact
+  selected test identity in the managed recovery job: actual XTDB abort,
+  commit-basis and historical readback, failed postcommit correspondence,
+  lost receipt and recovery without duplicate incorporation. Keep the
+  separate browser and worker duties independent. The selected observer
+  does not relax the existing complete-namespace test inventories.
+- The original mapped regression exposed an obsolete projection stub:
+  after v3456, returning only the executor result lacks the required
+  settlement basis. Supply the actual completed XTDB basis in the fixture
+  while preserving the production settlement check and all original
+  assertions. This is bounded backend evidence, not browser projection
+  or universal provider refinement.
+- Java 25.0.2: three focused tests, 51 assertions, zero failures/errors;
+  actual selected mapped regression initially errored with
+  :mapped-settlement-basis-mismatch after 26 assertions. After fixture
+  correction, one test, 125 passing assertions, zero failures/errors,
+  matching report. Tool deadline prevented capturing process exit statuses.
+  Synthetic issuer fixture; physical Claim histories and complete managed
+  basket not rerun. No native duty closed; all 45 original duties and
+  39 general CLM-R2 conditions remain open on native evidence.

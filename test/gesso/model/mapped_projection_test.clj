@@ -462,6 +462,13 @@
                                  :outcome {:result :accepted} :now "t1"})
                   :project! (fn [& _] (throw (ex-info "Unexpected browser projection" {})))}
             exec (publication/build-executor opts)
+            ;; This fixture inspects the executor result before wire projection.
+            ;; Supply the actual completed provider basis required by the
+            ;; settlement boundary, not a fabricated or absent coordinate.
+            project-result (fn [invocation result _]
+                             (assoc result :authoritative
+                                    {:basis (live-xtdb/latest-completed-basis
+                                             (live-xtdb/connectable-from (:ctx invocation)))}))
             claimed (atom [])
             seen-envelopes (atom [])
             policy (fn [envelope]
@@ -492,7 +499,7 @@
         (is (= :unregistered-mapped-admission
                (reason #(publication/build-executor (assoc opts :mapped-admission (fn [& _] true))))))
         (xt/execute-tx node [[:put-docs :requests before]])
-        (with-redefs [adapter/project-resolution! (fn [_ result _] result)]
+        (with-redefs [adapter/project-resolution! project-result]
           (is (= :missing-preparation (reason #(exec (call "missing")))))
           (is (empty-writes?))
           (reset! mode :wrong-input)
@@ -646,7 +653,7 @@
                               (if (and (:snapshot-token opts) (= ["SELECT * FROM requests"] query))
                                 (assoc-in result [0 :item-count] 99) result)))]
               (is (= :historical-mapped-poststate-mismatch (reason #(exec (call "mismatch"))))))
-            (with-redefs [adapter/project-resolution! (fn [_ result _] result)]
+            (with-redefs [adapter/project-resolution! project-result]
               (is (= :replay (:status (exec (call "mismatch"))))))
             (let [witness (first (xt/q node ["SELECT * FROM gesso_transition_evidence WHERE _id = ?" "mismatch"]))
                   prior-constructs @constructs
@@ -691,7 +698,7 @@
                                        (fn [ctx ops & [opts]]
                                          (execute ctx ops opts)
                                          (throw (ex-info "Lost receipt" {})))
-                                       adapter/project-resolution! (fn [_ result _] result)]
+                                       adapter/project-resolution! project-result]
                            (exec (call "recover")))]
               (is (= :replay (:status result)))
               (is (= :checked-historical-projection (get-in result [:mapped-readback :physical-correspondence])))

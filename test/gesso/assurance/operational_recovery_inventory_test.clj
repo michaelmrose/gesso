@@ -5,6 +5,8 @@
             [gesso.live.outbox.discovery :as discovery]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-job-observation :as observation]
+            [gesso.assurance.operational-backend-commitment :as backend]
+            [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]))
 
 (defn- local-store-observer [run-binding]
@@ -128,4 +130,11 @@
       (is (= :not-performed (:qualification report)))
       (when (and (= (inventory/required-report) report)
                  (= (inventory/required-origin run-binding @opened) origin))
-        (observation/emit! inventory/job-id (get offered inventory/job-id))))))
+        (when (= inventory/job-id (:job-id (observation/current-context)))
+          (let [backend-report {:scope :reviewed-mapped-backend-commitment-v1
+                                :run-fingerprint (:run-fingerprint run-binding)
+                                :tests (reader-job/observe-selected-tests! backend/required-tests)}]
+            (when-not (backend/complete-report? backend-report run-binding)
+              (throw (ex-info "Incomplete mapped backend commitment observation." {})))
+            (observation/emit! inventory/job-id
+                               (assoc (get offered inventory/job-id) :backend-commitment backend-report))))))))
