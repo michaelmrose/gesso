@@ -29218,3 +29218,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   duty decisions remain open. No original packet closed; 22 O, 10 Q,
   eight source duties, five writer premises and 39 general CLM-R2
   conditions remain open.
+
+* v3516 — observe completed missing-record recovery fetch body
+
+- The v3513 hosted timeout occurs in Playwright Response.text/body for
+  the missing-record 403. The production client intentionally does not
+  consume a non-200 body. This explains the differing observation path,
+  not the underlying Playwright hang. Observe the original recovery
+  fetch through a browser-side clone, returning the original promise
+  unchanged. Wait using the bounded page predicate, then require exactly
+  one completed observation matching network URL, form body, status and
+  cache-control. Reject errors, duplicates, mismatches and absent body.
+  Preserve the exact refusal text assertion and all recovery/state checks.
+- Java 25.0.2: one focused test, 30 assertions, and three adjacent
+  observer tests, 50 assertions, zero failures/errors, both exits 0.
+  Node 22.16.0 native Fetch against a delayed loopback HTTP 403 verified
+  the exact promise, completed cloned body, unconsumed original body,
+  actual request identity and exclusion of unrelated requests. Local
+  Chromium 144 navigation to the loopback fixture was refused with
+  ERR_BLOCKED_BY_ADMINISTRATOR; no physical browser pass claimed.
+- Test observation only; no production code or release criteria changed.
+  Fresh hosted supplement and Reservation adoption remain outstanding.
+  No original packet closed; 22 O, 10 Q, eight source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open.

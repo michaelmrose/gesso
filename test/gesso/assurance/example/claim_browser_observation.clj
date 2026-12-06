@@ -9,6 +9,7 @@
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.assurance.claim-generation-fixture :as generation]
             [gesso.assurance.example.claim-browser-matrix-observation :as matrix-observation]
+            [gesso.assurance.example.claim-recovery-fetch-observation :as recovery-fetch]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-boot :as boot]
@@ -671,6 +672,7 @@
                   (release!)
                   (recover-mode!)
                   (let [button (.locator page "#claim-recover")]
+                    (when missing? (recovery-fetch/install! page))
                     (is (.isVisible button))
                     (.click button)
                     (.waitForCondition page (reify BooleanSupplier (getAsBoolean [_] (boolean (seq @responses)))))
@@ -684,7 +686,10 @@
                                       (protocol/wire->settlement (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))))
                           final (snapshot)
                           recovery-response {:status (.status response) :recovery-only (get (.headers (.request response)) "x-gesso-recovery-only")
-                                             :body (when missing? (.text response)) :cache-control (when missing? (get (.headers response) "cache-control"))}]
+                                             :body (when missing?
+                                                     (recovery-fetch/body! page (.url response) (.postData (.request response))
+                                                                           (.status response) (get (.headers response) "cache-control")))
+                                             :cache-control (when missing? (get (.headers response) "cache-control"))}]
                       (is (= (if missing? 403 200) (:status recovery-response)))
                       (is (= attempt (request-command (second @posts))))
                       (is (= "true" (:recovery-only recovery-response)))
