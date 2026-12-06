@@ -8,6 +8,10 @@
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-release-build :as release]
+            [gesso.assurance.operational-release-applicability :as applicability]
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.live.outbox.claim-semantic-fixture :as claim]
+            [gesso.model.inductive-plan :as induction]
             [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.operational-portable-rules :as portable]
             [gesso.assurance.operational-execution-plan-test :as fixtures]
@@ -98,6 +102,37 @@
         (is (release/matches? binding report node-report browsed))
         (is (not= (:artifact receipt) (get-in browsed [:assembly-receipts :claim :artifact])))
         (is (= #{[:packet 62]} (qualify assessment)))
+        (let [tree (second (second (first (filter #(= [:checkout "src"] (first %)) (get-in r [:source :classpath])))))
+              cut {:scope :reviewed-issuer-source-v1 :revision revision :run-fingerprint (:run-fingerprint binding)
+                   :source-tree tree :resources (zipmap applicability/issuer-resources (repeat jar))}
+              proof {:catalog-fingerprint (str "sha256:" (apply str (repeat 64 "a")))
+                     :induction-fingerprint (str "sha256:" (apply str (repeat 64 "b")))
+                     :original-open-obligations {:claim/accept #{:open}}
+                     :open-obligations nil :open-premises nil
+                     :transaction-authority :none :runtime-induction-gating :not-established}
+              lifecycle :operational-job/writer-isolation-lifecycle
+              path (conj (reports lifecycle) :release-applicability)
+              applicability-report {:scope :reviewed-release-applicability-v1 :source cut :conditional-induction proof
+                                    :tests (zipmap applicability/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+              all (-> assessment (assoc-in path applicability-report)
+                      (assoc-in [:candidate-evidence :issuer-source] cut)
+                      (assoc-in [:candidate-evidence :candidate :conditional-induction] proof)
+                      (assoc-in [:requirements :required-evidence] #{[:packet 62] [:packet 36]}))]
+          (with-redefs [run/managed-execution-matched? (constantly true)]
+            (is (= 9 (count applicability/required-test-ids)))
+            (is (= #{[:packet 62] [:packet 36]} (qualify all)))
+            (doseq [bad [(update-in all [:candidate-evidence] dissoc :issuer-source)
+                         (assoc-in all [:candidate-evidence :issuer-source :revision] "foreign")
+                         (assoc-in all (into path [:source :run-fingerprint]) "foreign")
+                         (update-in all (into path [:source :resources]) dissoc (first applicability/issuer-resources))
+                         (assoc-in all (into path [:source :source-tree :sha256]) "foreign")
+                         (update-in all (conj path :tests) dissoc (first applicability/required-test-ids))
+                         (assoc-in all (into path [:conditional-induction :induction-fingerprint]) "foreign")
+                         (assoc-in all [:candidate-evidence :candidate :conditional-induction :original-open-obligations] {})
+                         (assoc-in all [:candidate-evidence :candidate :conditional-induction :transaction-authority] :granted)]]
+              (is (= #{[:packet 62]} (qualify bad))))
+            (with-redefs [run/managed-execution-matched? (constantly false)]
+              (is (= #{[:packet 62]} (qualify all))))))
         (doseq [bad [(mutate-node #(update-in % [:source :classpath] pop))
                      (mutate-node #(update-in % [:source :classpath] conj cp-entry))
                      (mutate-node #(update-in % [:source :classpath] (comp vec reverse)))
@@ -159,3 +194,25 @@
            (spit file (wire/encode report))
            (spit (io/file dir "src" "example.cljs") "(ns substituted)\n")
            (is (nil? (read!)))))))))
+
+(deftest actual-issuer-resource-cut-and-live-conditional-proof
+  (let [root (System/getProperty "user.dir")
+        binding {:revision (apply str (repeat 40 "a")) :run-fingerprint "issuer-cut"}
+        cut (applicability/observe! root binding)
+        mapped (claim/physical-mapped-admission-source (claim/bound-inductive-source!))
+        admitted (induction/build-inductive-mapped-admission! mapped)
+        proof (applicability/proof-cut (induction/require-current-mapped-admission! admitted mapped))
+        candidate {:issuer-source cut :candidate {:conditional-induction proof}
+                   :release-build {:snapshot {:source (inputs/source-inputs! root ["src"])}}}
+        report {:scope :reviewed-release-applicability-v1 :source cut :conditional-induction proof
+                :tests (zipmap applicability/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}]
+    (is (= 16 (count (:resources cut))))
+    (is (= cut (applicability/observe! root binding)))
+    (is (applicability/matches? binding candidate report))
+    (is (= proof (applicability/proof-cut (induction/require-current-mapped-admission! admitted mapped))))
+    (fixture/with-temp-dir
+     (fn [dir]
+       (.mkdirs (io/file dir "src"))
+       (is (nil? (applicability/candidate-observation dir binding)))))
+    (is (thrown? clojure.lang.ExceptionInfo
+                 (induction/require-current-mapped-admission! admitted (dissoc mapped :target-map))))))

@@ -35,7 +35,8 @@
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.operational-envelope :as envelope]
-            [gesso.assurance.operational-release-decisions :as release-decisions]))
+            [gesso.assurance.operational-release-decisions :as release-decisions]
+            [gesso.assurance.operational-release-applicability :as applicability]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -651,7 +652,14 @@
                                       (release-decisions/complete-report?
                                        (:binding assessment)
                                        (:release-decisions (current-job-reports assessment :operational-job/writer-isolation-lifecycle))))
-                                 (conj [:packet 35]))}
+                                 (conj [:packet 35])
+                                 (and custody? (contains? required [:packet 36])
+                                      @managed-execution
+                                      (original-release-build-matched? assessment)
+                                      (applicability/matches?
+                                       (:binding assessment) (:candidate-evidence assessment)
+                                       (:release-applicability (current-job-reports assessment :operational-job/writer-isolation-lifecycle))))
+                                 (conj [:packet 36]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

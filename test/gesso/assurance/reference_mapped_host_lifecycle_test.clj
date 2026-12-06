@@ -17,6 +17,8 @@
             [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.operational-application-inventory :as app-inventory]
             [gesso.assurance.operational-release-decisions :as release-decisions]
+            [gesso.assurance.operational-release-applicability :as applicability]
+            [gesso.assurance.operational-rule-readers :as rule-readers]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
             [gesso.assurance.reference-xtdb-provider-contract :as provider-contract]
@@ -704,7 +706,14 @@
               inventory-report (assoc inventory-before :tests (reader-job/observe-selected-tests! app-inventory/required-tests))
               release-report {:scope :reviewed-release-decisions-v1
                               :run-fingerprint (:run-fingerprint binding)
-                              :tests (reader-job/observe-selected-tests! release-decisions/required-tests)}]
+                              :tests (reader-job/observe-selected-tests! release-decisions/required-tests)}
+              issuer-cut (applicability/observe! (System/getProperty "user.dir") binding)
+              mapped (claim/physical-mapped-admission-source (claim/bound-inductive-source!))
+              admission (induction/build-inductive-mapped-admission! mapped)
+              proof (applicability/proof-cut (induction/require-current-mapped-admission! admission mapped))
+              applicability-report {:scope :reviewed-release-applicability-v1 :source issuer-cut
+                                    :conditional-induction proof
+                                    :tests (reader-job/observe-selected-tests! applicability/required-tests)}]
           (when-not (submission/complete-report? report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
           (when-not (atomic-frame/complete-report? frame-report binding)
@@ -716,7 +725,12 @@
             (throw (ex-info "Incomplete original application inventory observations." {})))
           (when-not (release-decisions/complete-report? binding release-report)
             (throw (ex-info "Incomplete original release decision observations." {})))
+          (when-not (and (= issuer-cut (applicability/observe! (System/getProperty "user.dir") binding))
+                         (= proof (applicability/proof-cut (induction/require-current-mapped-admission! admission mapped)))
+                         (rule-readers/complete-tests? applicability/required-test-ids (:tests applicability-report)))
+            (throw (ex-info "Incomplete release applicability observations." {})))
           (job-observation/emit! id {:lifecycle @lifecycle-observed
+                                     :release-applicability applicability-report
                                      :release-decisions release-report
                                      :application-inventory inventory-report :immutable-submission report
                                      :atomic-frame frame-report :host-lifecycle lifecycle-report

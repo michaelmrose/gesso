@@ -7,7 +7,8 @@
             [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.operational-source-inventory :as source]
-            [gesso.assurance.operational-release-build :as release-build]))
+            [gesso.assurance.operational-release-build :as release-build]
+            [gesso.assurance.operational-release-applicability :as applicability]))
 
 (defn- require! [ok reason]
   (when-not ok
@@ -81,6 +82,8 @@
                           (= (.getCanonicalFile artifact-file)
                              (.getCanonicalFile (io/file (:artifact-path options)))))
                       :candidate-artifact-path-mismatch)
+          issuer-before (when (get-in plan [:selection :operational-supplement])
+                          (applicability/candidate-observation root binding))
           reconstructed (reconstruct-attempt! root bound attempt)
           managed-source (:managed-source reconstructed)
           retained-workspaces (when managed-source
@@ -128,4 +131,6 @@
        :qualification :not-performed :release-evaluation :not-performed
        :release-authority :none :runtime-effect-permission :none
        :candidate-admission :not-issued :certificate :not-issued}
-        release-inputs (assoc :release-build release-inputs)))))
+        release-inputs (assoc :release-build release-inputs)
+        (and issuer-before (= issuer-before (applicability/candidate-observation root binding)))
+        (assoc :issuer-source issuer-before)))))

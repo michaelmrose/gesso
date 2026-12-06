@@ -30248,3 +30248,34 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   lifecycle and native basket not rerun; expanded job duration unmeasured.
   All 45 original duties and 39 general CLM-R2 conditions remain open
   pending applicable native evidence.
+
+* v3555 — qualify release source and conditional proof applicability
+
+- Packet 36 joins the complete managed execution and exact release-build
+  floors with a fresh candidate source cut and independently observed
+  managed lifecycle source cut. Hash the complete src tree and require
+  unique checkout file origins and byte identities for sixteen selected
+  issuer, model and proof-checker resources. Match the release snapshot's
+  src descriptor and exact bound revision/run. Reconstruct live mapped
+  induction from the original Claim fixture in the existing lifecycle
+  job, recheck it after the nine selected original proof/source
+  regressions, and require the same conditional result as the candidate's
+  fresh live check. Keep original open obligations, no transaction authority
+  and no established runtime induction gating. Missing origin evidence
+  remains diagnostic and cannot qualify. No additional managed job, no
+  cached report as an admission handle or weakened freshness check.
+- Java 25.0.2: eight original proof/freshness tests, 183 assertions;
+  original Reservation rebuild test, 49 assertions; three focused
+  release-build/applicability tests, 55 assertions. All final processes
+  exit 0, zero failures/errors. The first observer selected a comparison
+  test with nested test-var counters; replaced it with the original
+  host-snapshot freshness regression to preserve exact one-var counters.
+  Fixed initial focused fixture delimiter. Actual source resource cuts
+  and live mapped proof checked locally, including foreign checkout
+  refusal. Positive assembled issuer input and its managed-execution
+  seam synthetic. Modified lifecycle namespace loaded; full managed
+  lifecycle, final release build and native basket not rerun.
+- Selected resource origins and source bytes are not executing-bytecode
+  attestation or complete noncompiler dependency provenance. Conditional
+  proof identities do not discharge the 39 general CLM-R2 conditions.
+  All 45 original duties remain open pending applicable native evidence.
