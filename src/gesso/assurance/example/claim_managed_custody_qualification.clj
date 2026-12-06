@@ -3,7 +3,10 @@
    managed-execution owner. The owner and its key custody are trusted
    deployment premises, not facts established by an Ed25519 signature."
   (:require [clojure.edn :as edn]
-            [clojure.java.io :as io])
+            [clojure.java.io :as io]
+            [clojure.set :as set]
+            [gesso.assurance.example.claim-managed-collection :as managed]
+            [gesso.assurance.example.claim-profile-run :as run])
   (:import [java.io PushbackReader StringReader]
            [java.nio.charset StandardCharsets]
            [java.security KeyFactory Signature]
@@ -62,6 +65,7 @@
        (catch Exception _ (require! false reason))))
 
 (def ^:private decision-format :gesso.assurance/managed-custody-decision-v1)
+(def ^:private retry-decision-format :gesso.assurance/managed-custody-decision-v2)
 (def ^:private required-observations
   #{:historical-workspace-custody :worker-confinement :descendant-termination})
 
@@ -75,6 +79,69 @@
    :required-observations required-observations
    :status :independent-review-required
    :authority :none})
+
+(def ^:private retry-observations
+  #{:predecessor-worker-confinement :predecessor-descendant-termination
+    :predecessor-stopped-before-fresh-full-rerun})
+
+(defn- instant<=? [a b]
+  (and (string? a) (string? b)
+       (not (.isAfter (Instant/parse a) (Instant/parse b)))))
+
+(defn- retry-matched? [assessment retry]
+  ;; Recollect the predecessor on the same original plan and artifact.
+  ;; Never carry any predecessor result into the successful basket.
+  (try
+    (let [{:keys [previous-run-id attempt-input stopped-at observations]} retry
+          {:keys [origin binding]} assessment
+          current (get-in assessment [:candidate-evidence :collected-attempt])
+          current-source (:managed-source current)
+          previous-source (:managed-source attempt-input)
+          plan (get-in current [:run :plan])
+          manifest (:manifest attempt-input)
+          report (:supervisor-report attempt-input)
+          receipts (:receipts attempt-input)]
+      (and (= #{:previous-run-id :attempt-input :stopped-at :observations} (set (keys retry)))
+           (= retry-observations observations)
+           (= (:retained-workspaces assessment) (get-in assessment [:candidate-evidence :retained-workspaces]))
+           (= (:worker-records assessment) (get-in assessment [:candidate-evidence :worker-records]))
+           (string? previous-run-id) (not= previous-run-id (:run-id binding))
+           (= 2 (:version manifest)) (= 18 (count (:jobs manifest)))
+           (#{:fail :incomplete} (:overall report))
+           ;; A merely prepared, never-started basket is not an adverse run.
+           (or (some #(contains? #{:failed :timed-out :aborted :execution-error} (:status %)) receipts)
+               (some #(and (not= :passed (:status %)) (:start-evidence %)) (:jobs report)))
+           (not= (:ygg-run-id previous-source) (:ygg-run-id current-source))
+           (not= (:ygg-snapshot previous-source) (:ygg-snapshot current-source))
+           (empty? (set/intersection (set (map :guid (:clones previous-source)))
+                                     (set (map :guid (:clones current-source)))))
+           (instant<=? (get-in previous-source [:preflight :completed-at]) stopped-at)
+           (every? #(instant<=? (:completed-at %) stopped-at) receipts)
+           (every? #(instant<=? (:started-at %) stopped-at) (keep :start-evidence (:jobs report)))
+           (instant<=? stopped-at (get-in current-source [:preflight :completed-at]))
+           (let [prior (run/bind-run! plan previous-run-id (:revision binding) (:environment binding)
+                                      (get-in binding [:artifact-binding :receipt]))
+                 prior-binding (:binding prior)]
+             (and (= (dissoc binding :run-id :run-fingerprint)
+                     (dissoc prior-binding :run-id :run-fingerprint))
+                  (= previous-source (managed/verify-source! prior-binding origin manifest previous-source))
+                  (let [recollected (run/collect! prior origin (managed/basket-path origin previous-source))]
+                    (and (= prior (:run recollected))
+                         (= previous-source (:managed-source recollected))
+                         (= attempt-input (:attempt-input recollected))
+                         (= (:overall report) (:shard-overall recollected))))))))
+    (catch Exception _ false)))
+
+(defn retry-review-request!
+  "Describe the v2 review of an unsuccessful predecessor and fresh full rerun.
+   The stopped-at instant and observations need independent owner verification."
+  [assessment previous-attempt stopped-at]
+  (let [base (review-request! assessment)
+        retry {:previous-run-id (get-in previous-attempt [:binding :run-id])
+               :attempt-input (:attempt-input previous-attempt)
+               :stopped-at stopped-at :observations retry-observations}]
+    (require! (retry-matched? assessment retry) :retry-evidence-mismatch)
+    (assoc base :decision-format retry-decision-format :retry retry)))
 
 (defn- verify-decision [assessment {:keys [key decision]}]
   (require! (eligible? assessment) :ineligible-assessment)
@@ -97,11 +164,13 @@
               :signature-mismatch)
     (let [{:keys [issued-at valid-until] :as record}
           (checked :invalid-decision-record #(read-one payload))]
-      (require! (and record (= record {:format decision-format
-                                       :subject (:subject record)
-                                       :decision :accepted
-                                       :observations required-observations
-                                       :issued-at issued-at :valid-until valid-until}))
+      (require! (and record (contains? #{decision-format retry-decision-format} (:format record))
+                     (= record (cond-> {:format (:format record)
+                                        :subject (:subject record)
+                                        :decision :accepted
+                                        :observations required-observations
+                                        :issued-at issued-at :valid-until valid-until}
+                                 (= retry-decision-format (:format record)) (assoc :retry (:retry record)))))
                 :invalid-decision-record)
       (require! (= (:subject record) (subject assessment)) :subject-mismatch)
       (require! (and (string? issued-at) (string? valid-until)) :invalid-decision-time)
@@ -110,15 +179,25 @@
             now (Instant/now)]
         (require! (not (.isAfter issued now)) :decision-not-yet-valid)
         (require! (.isAfter expires now) :decision-expired)
-        {:workspace-custody :independently-qualified
-         :trust-premise :independently-provisioned-managed-execution-owner
-         :valid-until valid-until}))))
+        (let [retry? (= retry-decision-format (:format record))]
+          (when retry?
+            (require! (and (retry-matched? assessment (:retry record))
+                           (instant<=? (get-in record [:retry :stopped-at]) issued-at)
+                           (every? #(instant<=? (:completed-at %) issued-at)
+                                   (get-in assessment [:candidate-evidence :collected-attempt :attempt-input :receipts])))
+                      :retry-evidence-mismatch)
+            (require! (.isAfter expires (Instant/now)) :decision-expired))
+          (cond-> {:workspace-custody :independently-qualified
+                   :trust-premise :independently-provisioned-managed-execution-owner
+                   :valid-until valid-until}
+            retry? (assoc :managed-retry :matched)))))))
 
 (defn qualify!
   "Read the owner's current signed decision, independently of caller-provided
    references. A match qualifies only the managed workspace custody premise,
    conditional on the provisioned owner's independent observation and key
-   custody. It cannot discharge packet 61 or any other original duty alone.
+   custody. Version 2 additionally checks the separately retained adverse
+   attempt. Neither decision alone discharges packet 61.
    Refusals contain a bounded reason, never key material or decision contents."
   [assessment]
   (try

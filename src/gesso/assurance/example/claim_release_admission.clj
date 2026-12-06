@@ -547,7 +547,8 @@
   (let [decision (custody/qualify! assessment)
         custody? (= :independently-qualified (:workspace-custody decision))
         report (when custody? (current-portable-report assessment))
-        required (get-in assessment [:requirements :required-evidence])]
+        required (get-in assessment [:requirements :required-evidence])
+        managed-execution (delay (run/managed-execution-matched? assessment))]
     (cond-> {:scope operational-scope :assessment assessment
              :workspace-custody (:workspace-custody decision)
              :qualified-duties (cond-> #{}
@@ -623,8 +624,11 @@
                                       (original-release-build-matched? assessment))
                                  (conj [:packet 62])
                                  (and custody? (contains? required [:packet 59])
-                                      (run/managed-execution-matched? assessment))
-                                 (conj [:packet 59]))}
+                                      @managed-execution)
+                                 (conj [:packet 59])
+                                 (and custody? (contains? required [:packet 61])
+                                      (= :matched (:managed-retry decision)) @managed-execution)
+                                 (conj [:packet 61]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!
@@ -636,6 +640,17 @@
         assessment (current!)]
     (require-eligible-candidate! operational-scope assessment)
     (let [request (custody/review-request! assessment)]
+      (when-not (= assessment (current!)) (refuse! :candidate-changed))
+      request)))
+
+(defn request-managed-retry-custody-review!
+  "Request the unsigned v2 owner review; retain the original stopped adverse
+   basket separately. No retry evidence is imported into the current run."
+  [root bound attempt options submitted previous-attempt stopped-at]
+  (let [current! #(evidence/assess-operational-admission! root bound attempt options submitted)
+        assessment (current!)]
+    (require-eligible-candidate! operational-scope assessment)
+    (let [request (custody/retry-review-request! assessment previous-attempt stopped-at)]
       (when-not (= assessment (current!)) (refuse! :candidate-changed))
       request)))
 

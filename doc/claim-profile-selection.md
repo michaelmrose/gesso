@@ -514,11 +514,39 @@ Before the custody namespace loads, the trusted launcher provisions
 `gesso.operational.custody.decision` (absolute path to the record) as JVM
 system properties. Never give the application the owner's private key.
 
-This signature clears only the scoped workspace custody premise. A
-matching request or signature cannot close packet 61, qualify the other
-original duties or start public traffic. Independent native execution,
-interruption/retry and the remaining qualification evidence are still
-required. Do not use this request to attest evidence not observed.
+The version-1 signature clears only the scoped workspace custody premise.
+Packet 61 additionally requires an actual unsuccessful or interrupted
+18-job managed attempt and a separately successful full rerun on the
+same bound plan, revision, environment and artifact. Stop and independently
+inspect the predecessor workers, retain its original basket and collected
+attempt, and bind a fresh run ID before the full rerun. Its managed basket,
+snapshot and clone GUIDs must be distinct. Do not merge partial results or
+reuse predecessor observations in the successful basket; Operational
+supplement retries by partial selection remain unsupported. Preserve the
+predecessor basket even if its stopped clones must be released to provision
+fresh clones.
+
+For this expanded review, use the successful candidate inputs and the
+predecessor collected attempt, with the independently observed ISO-8601
+instant at which predecessor workers and descendants were stopped:
+
+```clojure
+(release/request-managed-retry-custody-review!
+ root bound attempt options submitted previous-attempt stopped-at)
+```
+
+The unsigned version-2 request additionally contains `:retry`. The owner
+must independently verify the predecessor's confinement and descendant
+termination, and that it stopped before the fresh full rerun. Copy the
+exact `:retry` into the accepted version-2 decision, in addition to the
+same subject, observations and time fields described above. Provision the
+same independently held signing key and decision path. Gesso reconstructs
+the original predecessor binding and recollects its stopped basket, checks
+the signed input and chronology, then requires the complete current
+managed execution floor independently of the predecessor. A v1 decision
+cannot qualify packet 61. A v2 decision alone cannot qualify it either.
+Neither request nor signature grants release authority or starts traffic.
+Do not sign observations that were not independently established.
 
 ## Explain a missing Claim operation
 

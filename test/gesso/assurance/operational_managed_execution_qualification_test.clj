@@ -1,6 +1,9 @@
 (ns gesso.assurance.operational-managed-execution-qualification-test
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
+            [clojure.walk :as walk]
+            [clojure.string :as str]
+            [gesso.assurance.example.claim-managed-custody-qualification-test :as signed]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.example.claim-profile :as profile]
@@ -110,4 +113,71 @@
                       (assoc-in assessment [:requirements :required-evidence] #{[:packet 61]})]]
            (is (= #{} (qualify bad)))))
        (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
-         (is (= #{} (qualify assessment))))))))
+         (is (= #{} (qualify assessment))))
+       ;; Actual signature verification, real prior manifest reconstruction,
+       ;; synthetic retained native records and collector transport only.
+       (let [previous-id "00000000-0000-0000-0000-000000000055"
+             prior (run/bind-run! (:plan r) previous-id (:revision binding) (:environment binding)
+                                  (get-in binding [:artifact-binding :receipt]))
+             pm (#'fixtures/manifest prior)
+             job (first (:jobs pm))
+             raw-prior (#'managed-fixture/managed-input root prior 2
+                         (assoc standalone :receipts [(#'fixtures/receipt pm job 7)]
+                                :exit-markers {(:id job) [(#'fixtures/marker prior job 7)]}
+                                :control-markers {} :operational-markers {}
+                                :supervisor-report {:format :shard/report :version 1 :overall :fail :unpublished []}))
+             prior-input (walk/postwalk #(if (and (string? %) (str/starts-with? % "2026-12-01T"))
+                                          (str/replace % "2026-12-01T" "2026-11-30T") %) raw-prior)
+             previous (run/evaluate-collected-attempt! prior root prior-input)
+             workspaces {:status :current-mounts-matched}
+             workers {:status :terminal-records-matched
+                      :supervisor-observations {:status :wrapper-records-matched}
+                      :native-observations {:status :boundary-records-matched}
+                      :zfs-observations {:status :dataset-records-matched}
+                      :namespace-observations {:status :phase-pairs-matched}
+                      :namespace-execution-observations {:status :dispatch-records-matched}}
+             current (-> assessment (assoc :retained-workspaces workspaces :worker-records workers)
+                         (update :candidate-evidence assoc :retained-workspaces workspaces :worker-records workers))
+             stopped "2026-11-30T00:02:00Z"
+             pair (#'signed/key-pair)
+             file (io/file dir "retry-decision.edn")
+             config (#'signed/key-config pair file)
+             collect (fn [requested origin basket]
+                       (is (= prior requested))
+                       (is (= root origin))
+                       (is (str/ends-with? basket (str "run-" (get-in prior-input [:managed-source :ygg-run-id]))))
+                       previous)]
+         (with-redefs-fn {#'custody/provisioned config #'run/collect! collect}
+           (fn []
+             (let [request (custody/retry-review-request! current previous stopped)
+                   record {:format (:decision-format request) :subject (:subject request)
+                           :decision :accepted :observations (:required-observations request)
+                           :retry (:retry request) :issued-at "2026-12-01T01:00:00Z"
+                           :valid-until (str (.plusSeconds (java.time.Instant/now) 600))}
+                   write! #(#'signed/write-decision! pair file %)]
+               (is (= :gesso.assurance/managed-custody-decision-v2 (:decision-format request)))
+               (is (= :none (:authority request)))
+               (write! record)
+               (is (= #{[:packet 59] [:packet 61]} (qualify current)))
+               (is (= #{[:packet 61]} (qualify (assoc-in current [:requirements :required-evidence] #{[:packet 61]}))))
+               (write! (-> record (assoc :format :gesso.assurance/managed-custody-decision-v1) (dissoc :retry)))
+               (is (= #{[:packet 59]} (qualify current)))
+               (doseq [bad [(update-in record [:retry :observations] disj :predecessor-descendant-termination)
+                            (assoc-in record [:retry :previous-run-id] (:run-id binding))
+                            (assoc-in record [:retry :stopped-at] "2026-12-01T00:01:00Z")
+                            (assoc-in record [:retry :stopped-at] "2026-11-30T00:00:00Z")
+                            (assoc-in record [:retry :attempt-input :supervisor-report :overall] :pass)
+                            (assoc-in record [:retry :attempt-input :receipts 0 :exit-code] 8)
+                            (assoc-in record [:retry :attempt-input :managed-source :ygg-run-id] (get-in input [:managed-source :ygg-run-id]))
+                            (assoc-in record [:retry :attempt-input :managed-source :clones 0 :guid] (get-in input [:managed-source :clones 0 :guid]))
+                            (assoc-in record [:retry :attempt-input :receipts] [])
+                            (assoc-in record [:retry :attempt-input :supervisor-report :jobs] [])
+                            (assoc record :issued-at "2026-11-30T23:59:59Z")]]
+                 (write! bad)
+                 (is (= #{} (qualify current))))
+               (write! record)
+               (with-redefs [run/collect! (fn [& _] (throw (ex-info "Missing basket" {})))]
+                 (is (= #{} (qualify current))))
+               (is (= #{} (qualify (assoc-in current [:candidate-evidence :worker-records :status] :foreign))))
+               (is (= #{} (qualify (assoc-in current (into raw [:receipts 0 :exit-code]) 7))))
+               (is (= #{} (qualify (assoc-in current (conj a :execution-summary :combined-selected :status) :blocked))))))))))))

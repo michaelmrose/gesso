@@ -30158,3 +30158,32 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   native 18-job basket, physical browser or whole general suite rerun.
   All 45 original duties and 39 general CLM-R2 conditions remain open
   pending applicable native evidence.
+
+* v3552 — qualify independent managed custody and adverse rerun
+
+- Packet 61 joins the complete current 18-job execution floor with a
+  version-2 independently signed custody decision. Preserve v1 as the
+  narrower custody premise. Reconstruct the original predecessor plan,
+  revision, environment and artifact with a distinct run identity; require
+  an actually started unsuccessful/interrupted managed attempt, distinct
+  basket, snapshot and clone GUIDs, and an independently observed stop
+  before the fresh full rerun. Recollect the predecessor from its original
+  retained basket and compare exact signed inputs, not an aggregate status.
+  Require predecessor confinement and descendant termination observations
+  from the independently provisioned owner. No partial result reuse or
+  merged Operational retry history. The signed decision must remain valid
+  after recollection. Reuse packet 59's check once per qualification call;
+  no cross-call cache or weakened freshness. Document the public unsigned
+  retry review request and the requirement to retain both baskets. No new
+  managed job. The existing bounded 16 MiB signed decision limit remains.
+- Java 25.0.2: final four focused signature/qualification tests, 173
+  assertions; ten adjacent managed-collection tests, 151 assertions. Both
+  exit 0, zero failures/errors. Actual Ed25519 verification and temporary
+  Git checkout with reconstructed current and failed predecessor manifests;
+  native custody records, terminal facts and collector transport synthetic.
+  Initial focused run before added chronology/GUID checks passed 164
+  assertions. Actual native failed/interrupted attempt and fresh successful
+  rerun, independent owner review, and native basket retention still need
+  execution. Neither a signature nor the retained records alone proves
+  physical confinement. All 45 original duties and 39 general CLM-R2
+  conditions remain open on applicable native evidence.
