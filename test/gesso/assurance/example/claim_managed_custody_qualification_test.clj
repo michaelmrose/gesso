@@ -148,3 +148,40 @@
           (is (= :independently-qualified (:workspace-custody (custody/qualify! assessment))))
           (is (= 0 @acquisitions))))
       (finally (doseq [f (reverse (file-seq dir))] (io/delete-file f))))))
+
+(deftest qualify-only-complete-current-portable-corpus
+  ;; Synthetic recollection/custody isolates the production duty consumer.
+  ;; The adjacent test independently exercises the real Ed25519 verifier.
+  (let [report-var (requiring-resolve 'gesso.assurance.operational-portable-rules/required-report)
+        report (assoc @report-var :jvm-summary {:test 1 :pass 1 :fail 0 :error 0}
+                      :node-summary {:test 1 :pass 1 :fail 0 :error 0})
+        job :operational-job/portable-rules
+        binding {:run-id "fixture"}
+        row {:binding binding :job-id job :reports {:portable report}}
+        marker-path [:candidate-evidence :collected-attempt :attempt-input :operational-markers
+                     "operational-job-portable-rules"]
+        exit-path [:candidate-evidence :collected-attempt :operational-exits :jobs job]
+        assessment (-> {:binding binding
+                        :requirements {:required-evidence #{[:packet 5] [:packet 62]}}
+                        :candidate-evidence {:binding binding :collected-attempt {:binding binding}
+                                             :execution-summary {:combined-selected {:status :selected-checks-passed-only
+                                                                                    :required-supplement-jobs #{job}
+                                                                                    :supplement-job-blockers {}}}}}
+                       (assoc-in marker-path [row])
+                       (assoc-in exit-path {:correlation :correlated-exit :receipt-status :passed
+                                            :observation-report :matched}))
+        qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)]
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})]
+      (is (= #{[:packet 5]} (qualify assessment)))
+      (doseq [changed [(assoc-in assessment marker-path [])
+                       (assoc-in assessment marker-path [row row])
+                       (assoc-in assessment (into marker-path [0 :binding]) {:run-id "other"})
+                       (assoc-in assessment (into marker-path [0 :reports :portable :case-count]) 1026)
+                       (assoc-in assessment (into marker-path [0 :reports :portable :node-summary :error]) 1)
+                       (assoc-in assessment (conj exit-path :receipt-status) :failed)
+                       (assoc-in assessment [:candidate-evidence :execution-summary :combined-selected :supplement-job-blockers job] :failed)
+                       (assoc-in assessment [:candidate-evidence :execution-summary :combined-selected :status] :blocked)
+                       (assoc-in assessment [:requirements :required-evidence] #{[:packet 62]})]]
+        (is (= #{} (qualify changed)))))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+      (is (= #{} (qualify assessment))))))

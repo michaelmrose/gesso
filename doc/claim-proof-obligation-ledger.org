@@ -29541,3 +29541,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   are synthetic. No original duty qualified; 22 O, 10 Q, eight source
   duties, five writer premises and 39 general CLM-R2 conditions remain
   open. This is the existing custody handoff, not the unified full issuer.
+
+* v3527 — qualify the complete portable corpus at the issuer
+
+- Original packet 05 requires the eligible/negative portable JVM/CLJS
+  corpus, not universal language coverage, checker soundness or exact
+  dependency qualification. Freeze the independently reviewed 1,027
+  case identities, including the full integer and Boolean matrices and
+  every existing negative, typed and selected operation case. Require
+  exact identity coverage and agreement, rather than a minimum row count
+  and a subset of identities. A coordinated same-size substitution fails.
+- At the actual Operational qualifier, consume only the current
+  reconstructed, matched and successful portable job of the complete
+  managed selection, with the same run binding and an independently
+  qualified custody decision. Require the exact corpus contract and both
+  successful test summaries. The trusted local process/observer premise
+  remains explicit. Qualify only [:packet 5], not packet 03, packet 62 or
+  another duty by implication. Keep admission closed until all 45 match.
+- Java 25.0.2 dev-test: three focused tests, 158 assertions, zero failures
+  or errors. The positive duty-consumer fixture uses synthetic collection
+  and custody; adjacent tests exercise actual signature verification.
+  The portable lane ran 29 JVM tests, 1,382 assertions, zero failures or
+  errors, but the local execution limit interrupted CLJS compilation;
+  no completed two-host run or native basket is claimed. The v3527
+  corpus report contract requires a fresh collected run; old markers do
+  not qualify. No original packet actually closed on native evidence;
+  22 O, 10 Q, eight source duties, five writer premises and 39 general
+  CLM-R2 conditions remain open.

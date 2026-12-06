@@ -20,6 +20,9 @@
     (is (= 41 (count portable/required-typed-ids)))
     (is (= portable/required-typed-ids (set (map first (corpus/typed-admission-cases)))))
     (is (= (count cases) (:case-count report)))
+    (is (portable/complete-report? report))
+    (is (not (portable/complete-report? (dissoc report :node-summary))))
+    (is (not (portable/complete-report? (assoc-in report [:jvm-summary :fail] 1))))
     (is (= #{portable/job-id} (:matched-jobs (jobs/review! {portable/job-id {:portable report :build-inputs (inputs/required-report :node)}}))))
     (is (= #{portable/job-id} (:mismatched-jobs (jobs/review! {portable/job-id {:portable (assoc report :hosts #{:jvm})}}))))
     (doseq [bad [{:exit 0 :out ""}
@@ -33,7 +36,8 @@
                  (assoc passing :out (str portable/corpus-prefix serialized " :extra\n" portable/summary-prefix (pr-str (assoc summary :host :node))))]]
       (is (thrown? clojure.lang.ExceptionInfo (compare! bad))))
     (is (= portable/required-operation-ids (set (map first (operations/portable-cases)))))
-    (doseq [id (into portable/required-typed-ids portable/required-operation-ids)]
+    (doseq [id (conj (into portable/required-typed-ids portable/required-operation-ids)
+                      "integer/</-101/7" "overbudget" "v1349/safe-literal/minimum")]
       (let [substituted (mapv (fn [[k v]] [(if (= k id) (str "other/" k) k) v]) cases)]
         (is (thrown? clojure.lang.ExceptionInfo (portable/compare! (pr-str substituted) summary compiled (node substituted summary))))))
     (is (thrown? clojure.lang.ExceptionInfo (portable/compare! serialized (assoc summary :error 1) compiled passing)))
