@@ -29975,3 +29975,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   full managed acquisition, Claim orders and native basket not rerun.
   Native duration remains to be measured. All 45 original duties and 39
   general CLM-R2 conditions remain open on native evidence.
+
+* v3545 — qualify host startup, termination and failed compensation
+
+- Packet 09 joins the current installed writer lifecycle and Reservation
+  lifecycle floors with fifteen exact original regressions. Require
+  reverse-order Biff unwind, retryable blocked startup and failed
+  registration compensation, interruption preservation, actual XTDB
+  resource closure, listener startup fencing and rollback, provider
+  retention during physical drain, failed public and private activation
+  cleanup, and shutdown/probe summary race controls. The existing managed
+  writer lifecycle job observes these regressions; no additional job.
+  Require the current bound run and independently qualified custody.
+  Selected lifecycle behavior is not a universal termination theorem,
+  actual deployment isolation, or provider/configuration qualification.
+  Keep packets 08, 14 and 31 and writer premises independent.
+- Java 25.0.2: Biff compensation and shutdown race observer nine tests,
+  85 assertions; physical host and activation observer six tests, 123
+  assertions; focused issuer suite two tests, 46 assertions. All three
+  executions exit 0, zero failures/errors. Modified lifecycle namespace
+  loaded in focused run. Positive issuer inputs synthetic; full managed
+  lifecycle, Reservation and native basket not rerun. Expanded native
+  job duration remains to be measured. All 45 original duties and 39
+  general CLM-R2 conditions remain open on native evidence.

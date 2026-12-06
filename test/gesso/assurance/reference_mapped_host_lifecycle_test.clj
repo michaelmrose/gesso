@@ -13,6 +13,7 @@
             [gesso.assurance.operational-job-observation :as job-observation]
             [gesso.assurance.operational-submission :as submission]
             [gesso.assurance.operational-atomic-frame :as atomic-frame]
+            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
             [gesso.assurance.reference-xtdb-provider-contract :as provider-contract]
@@ -690,13 +691,18 @@
                       :tests (reader-job/observe-selected-tests! submission/required-tests)}
               frame-report {:scope :reviewed-atomic-frame-v1
                             :run-fingerprint (:run-fingerprint binding)
-                            :tests (reader-job/observe-selected-tests! atomic-frame/required-tests)}]
+                            :tests (reader-job/observe-selected-tests! atomic-frame/required-tests)}
+              lifecycle-report {:scope :reviewed-host-lifecycle-v1
+                                :run-fingerprint (:run-fingerprint binding)
+                                :tests (reader-job/observe-selected-tests! host-lifecycle/required-tests)}]
           (when-not (submission/complete-report? report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
           (when-not (atomic-frame/complete-report? frame-report binding)
             (throw (ex-info "Incomplete atomic frame observations." {})))
+          (when-not (host-lifecycle/complete-report? lifecycle-report binding)
+            (throw (ex-info "Incomplete host lifecycle observations." {})))
           (job-observation/emit! id {:lifecycle @lifecycle-observed :immutable-submission report
-                                     :atomic-frame frame-report}))))))
+                                     :atomic-frame frame-report :host-lifecycle lifecycle-report}))))))
 
 
 (deftest arbitrary-registered-policy-cannot-supply-mapped-activation

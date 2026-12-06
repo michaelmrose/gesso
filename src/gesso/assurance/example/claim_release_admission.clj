@@ -25,7 +25,8 @@
             [gesso.assurance.operational-role-execution :as role]
             [gesso.assurance.operational-submission :as submission]
             [gesso.assurance.operational-atomic-frame :as atomic-frame]
-            [gesso.assurance.operational-request-authority :as authority]))
+            [gesso.assurance.operational-request-authority :as authority]
+            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -434,6 +435,18 @@
                  (map vector ids [orders acquisition reservation]))
          (authority/complete-report? (:request-authority acquisition) (:binding assessment)))))
 
+(defn- original-host-lifecycle-matched? [assessment]
+  ;; The installed lifecycle and retained Reservation observations are
+  ;; necessary alongside the selected original startup/cleanup regressions.
+  (let [ids [:operational-job/writer-isolation-lifecycle :operational-job/reservation-installed]
+        [lifecycle reservation] (mapv #(current-job-reports assessment %) ids)
+        required (:jobs (jobs/describe!))]
+    (and (every? (fn [[id report]]
+                   (let [floor (get-in required [id :reports])]
+                     (and (seq floor) (jobs/report-matches? floor report))))
+                 (map vector ids [lifecycle reservation]))
+         (host-lifecycle/complete-report? (:host-lifecycle lifecycle) (:binding assessment)))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -496,7 +509,10 @@
                                  (conj [:packet 15])
                                  (and custody? (contains? required [:packet 10])
                                       (original-request-authority-matched? assessment))
-                                 (conj [:packet 10]))}
+                                 (conj [:packet 10])
+                                 (and custody? (contains? required [:packet 9])
+                                      (original-host-lifecycle-matched? assessment))
+                                 (conj [:packet 9]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!
