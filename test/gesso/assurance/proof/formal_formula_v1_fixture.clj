@@ -50,7 +50,7 @@
         true-ids (keep-indexed (fn [id atom] (when (true? (get valuation atom)) id)) atom-table)
         valuation-term (reduce (fn [rest id] (str "if i = " id " then true else " rest))
                                "false" (reverse true-ids))]
-    (str "example : eval (fun i => " valuation-term ") "
+    (str "example : eval (fun " (if (seq true-ids) "i" "_") " => " valuation-term ") "
          (formula-term indices form) " = " expected " := rfl")))
 
 (def p {:readers #{:result/a} :expression [:> [:read :result/a] [:literal 0]]})
@@ -134,7 +134,13 @@
   (binding [*out* (io/writer out :encoding "UTF-8")]
     (print (slurp "formal/PropositionalV1.lean" :encoding "UTF-8"))
     (println "\nopen Gesso.PropositionalV1\n")
-    (doseq [line (concat (examples) (step-examples))] (println line))
+    ;; The full 127-operand reductions need more elaborator recursion than
+    ;; the default. Keep the finite allowance local to each reduction, not
+    ;; the model, theorem checks or mutation controls.
+    (doseq [line (examples)]
+      (println "set_option maxRecDepth 4096 in")
+      (println line))
+    (doseq [line (step-examples)] (println line))
     (flush)))
 
 ;; Test-only build mutants: remove exactly one explicit S0 constructor case.

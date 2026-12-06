@@ -15,8 +15,8 @@
 ;; Review this identity explicitly when the formal subject or fixture changes.
 (def subject
   {:schema :gesso.formal/propositional-v1-s1
-   :source-sha256 "39270df748c89ab1955d6ba71958a486c54fb4786f5782d28e6ce254c581d3f4"
-   :generated-sha256 "2c3310b66c8b36e607bebac06470efcaa3bb3722a31d8bebd4bb929fee6f22f8"
+   :source-sha256 "edc572a419fa016f70942a441a2664448f21945ccab586bf4e94e78bec234b34"
+   :generated-sha256 "860b06131134e42f57cf80ace84f14e5e4d1669cc9b08c996cf1be6fd58c8a91"
    :imports ["Init"] :lean-version s0/lean-version
    :allowed-axioms s0/allowed-axioms})
 

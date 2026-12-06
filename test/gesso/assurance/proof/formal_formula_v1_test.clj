@@ -103,6 +103,10 @@
         generated (subs document (count source))]
     (is (str/starts-with? document source))
     (is (= 52 (count (re-seq #"(?m)^example : eval " generated))))
+    (is (= 52 (count (re-seq #"(?m)^set_option maxRecDepth 4096 in\nexample : eval " generated))))
+    (is (some #{"example : eval (fun _ => false) Formula.top = true := rfl"}
+              (fixture/examples)))
+    (is (not-any? #(str/includes? % "fun i => false") (fixture/examples)))
     (is (= 10 (count (re-seq #"(?m)^example : Step " generated))))
     (is (= 2 (count (re-seq #"⟨0, by decide⟩" generated))))
     (is (= 2 (count (re-seq #"⟨2, by decide⟩" generated))))))

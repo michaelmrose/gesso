@@ -28371,3 +28371,40 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native run remains waiting for the eligible host. No original duty
   discharged: 22 O packets, ten Q packets, eight source duties, five
   writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3488 — repair the first official Lean baseline failures
+
+- v3487 hosted Claim matrix passed on Chrome 158.0.8127.88: one test,
+  257 assertions, zero failures/errors, exit 0 (job 145946439800).
+  All three sessions, competing settlements, worker acknowledgment and
+  all declared reader progression observations completed. Three required
+  hosted controls matched, with authority none/certificate not issued.
+  Artifact 15969044148 retained, served asset SHA256
+  09c93077f5c57a1774ffdb75caad5aaa7c09cf343d01e88758688854cb78ea7c.
+  This confirms the selected browser identity repair against the prior
+  physical failure, not a native managed-run or production admission.
+  Installed Reservation independently passed one test/2130 assertions,
+  zero failures/errors, exit 0 (job 145946439639).
+- Both v3487 official Lean jobs reached the original baseline and failed
+  (145946439899 S0, 145946439697 S1). Correct the reserved local identifier
+  prefix, unused valuation binders, explicit Fin bounds, disjunction
+  member inference, dependent negative example and step-case indices,
+  and the contradictory-premise reduction. Preserve theorem names,
+  hypotheses, conclusions and all seven constructor-removal controls.
+  The generated corpus retains 52 evaluations and ten step examples;
+  constant valuations bind no unused variable and the finite 4096
+  elaborator recursion allowance is scoped to each reduction example.
+  Warning-as-error and all axiom/type checks remain enabled.
+- Explicitly review and update the source/generated fixture digests.
+  Java 25 dev-test: formal-formula-v1-test, s0-qualification-test and
+  s1-qualification-test, 32 tests/4990 assertions, zero failures/errors,
+  exit 0. This exercises the reference corpus, exact-subject checks and
+  mocked qualification driver controls. Local official Lean download
+  remains blocked by DNS. The proof repairs are candidates pending
+  official Lean compilation, theorem/axiom audit and mutant results;
+  further elaboration failures may remain. No theorem qualification claimed.
+- No original duty discharged. The 22 O packets, ten Q packets, eight
+  source duties, five writer premises and 39 general CLM-R2 conditions
+  remain open. Native 18-job execution awaits the eligible host. The
+  hosted Claim/Reservation observations are available to the independent
+  issuer work with their actual subject and applicability constraints.

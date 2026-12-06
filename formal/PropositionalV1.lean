@@ -114,7 +114,7 @@ theorem atom_not_unconditional (id : Nat) :
 -- independently of the environment or discharge that assumption.
 theorem premise_introduction_sound (Γ : PremiseEnv) (id : Nat)
     (p : Formula) (found : Γ id = some p) : Entails Γ [] p :=
-  fun v satisfied _ => satisfied id p found
+  fun _ satisfied _ => satisfied id p found
 
 -- A missing or differently bound name cannot supply that witness, even
 -- if the same formula occurs at some other name in the environment.
@@ -273,11 +273,11 @@ theorem conjunction_index_at_length_impossible (p q : Formula) (rest : Tail) :
 
 example (Γ : PremiseEnv) (p q : Formula) :
     Entails Γ [.conj p q (.cons p .nil)] p :=
-  conjunction_elimination_sound Γ p q (.cons p .nil) ⟨0, by decide⟩
+  conjunction_elimination_sound Γ p q (.cons p .nil) ⟨0, by change 0 < 3; decide⟩
 
 example (Γ : PremiseEnv) (p q : Formula) :
     Entails Γ [.conj p q (.cons p .nil)] p :=
-  conjunction_elimination_sound Γ p q (.cons p .nil) ⟨2, by decide⟩
+  conjunction_elimination_sound Γ p q (.cons p .nil) ⟨2, by change 2 < 3; decide⟩
 
 -- Modus ponens needs both the implication and its exact antecedent.
 -- No assumption on the structure of either formula is necessary.
@@ -301,8 +301,15 @@ example (Γ : PremiseEnv) (p q : Formula) : Entails Γ [p, .impl p q] q := by
 
 example : ¬ Step (fun _ => none)
     [.atom 0, .impl (.atom 0) (.atom 1)] (.atom 1) := by
+  -- Generalize the dependent indices before eliminating the witness.
+  -- The two original sources and the original goal remain fixed by equality.
+  have impossible (sources : List Formula) (goal : Formula)
+      (step : Step (fun _ => none) sources goal) :
+      sources = [.atom 0, .impl (.atom 0) (.atom 1)] → goal = .atom 1 → False := by
+    intro sourceEq goalEq
+    cases step <;> simp_all [operands]
   intro step
-  cases step
+  exact impossible _ _ step rfl rfl
 
 -- The implication alone can hold when its consequent is false.
 theorem implication_without_antecedent_not_entailed :
@@ -354,8 +361,8 @@ theorem disjunction_introduction_sound (Γ : PremiseEnv)
     (p q : Formula) (rest : Tail) (i : Fin (operands p q rest).length) :
     Entails Γ [(operands p q rest).get i] (.disj p q rest) := by
   intro v _ satisfied
-  exact disjunction_member_at v p q rest _ (List.get_mem _ _)
-    (satisfied _ (by simp))
+  exact disjunction_member_at v p q rest ((operands p q rest).get i)
+    (List.get_mem _ i) (satisfied _ (by simp))
 
 -- A true source unrelated to the operands is insufficient.
 theorem unrelated_source_not_disjunction :
@@ -369,11 +376,11 @@ theorem unrelated_source_not_disjunction :
 
 example (Γ : PremiseEnv) (p q : Formula) :
     Entails Γ [p] (.disj p q (.cons p .nil)) :=
-  disjunction_introduction_sound Γ p q (.cons p .nil) ⟨0, by decide⟩
+  disjunction_introduction_sound Γ p q (.cons p .nil) ⟨0, by change 0 < 3; decide⟩
 
 example (Γ : PremiseEnv) (p q : Formula) :
     Entails Γ [p] (.disj p q (.cons p .nil)) :=
-  disjunction_introduction_sound Γ p q (.cons p .nil) ⟨2, by decide⟩
+  disjunction_introduction_sound Γ p q (.cons p .nil) ⟨2, by change 2 < 3; decide⟩
 
 -- S1 ordered layer. Step identifiers are nominal, not positions or atom
 -- names. Only the already checked prefix is available for source lookup.
@@ -389,10 +396,10 @@ def lookupEarlier : List ProofLine → Nat → Option Formula
 
 -- Preserve source order and multiplicity; a missing reference fails the
 -- entire lookup rather than dropping a source or substituting a formula.
-def resolveEarlier (prefix : List ProofLine) : List Nat → Option (List Formula)
+def resolveEarlier (priorLines : List ProofLine) : List Nat → Option (List Formula)
   | [] => some []
   | id :: ids =>
-    match lookupEarlier prefix id, resolveEarlier prefix ids with
+    match lookupEarlier priorLines id, resolveEarlier priorLines ids with
     | some p, some ps => some (p :: ps)
     | _, _ => none
 
@@ -401,19 +408,19 @@ def resolveEarlier (prefix : List ProofLine) : List Nat → Option (List Formula
 -- references regardless of the numeric order of the identifiers.
 inductive CheckedPrefix (Γ : PremiseEnv) : List ProofLine → Prop where
   | empty : CheckedPrefix Γ []
-  | extend (prefix : List ProofLine) (line : ProofLine) (sources : List Formula)
-      (prior : CheckedPrefix Γ prefix)
-      (fresh : lookupEarlier prefix line.id = none)
-      (resolved : resolveEarlier prefix line.references = some sources)
+  | extend (priorLines : List ProofLine) (line : ProofLine) (sources : List Formula)
+      (prior : CheckedPrefix Γ priorLines)
+      (fresh : lookupEarlier priorLines line.id = none)
+      (resolved : resolveEarlier priorLines line.references = some sources)
       (localStep : Step Γ sources line.conclusion) :
-      CheckedPrefix Γ (prefix ++ [line])
+      CheckedPrefix Γ (priorLines ++ [line])
 
 -- This is only the ordered/local layer of S1 acceptance. The next layer
 -- must retain exact named premise uses and impose reachability and exact
 -- premise coverage; an unused earlier line is not yet excluded here.
 def SelectedDerivation (Γ : PremiseEnv) (lines : List ProofLine)
     (goal : Formula) : Prop :=
-  ∃ prefix line, lines = prefix ++ [line] ∧
+  ∃ priorLines line, lines = priorLines ++ [line] ∧
     CheckedPrefix Γ lines ∧ line.conclusion = goal
 
 -- Nominal identifiers need not increase with the order of execution.
@@ -439,7 +446,7 @@ example : SelectedDerivation (fun _ => none)
 
 example (Γ : PremiseEnv) (goal : Formula) : ¬ SelectedDerivation Γ [] goal := by
   intro accepted
-  obtain ⟨prefix, line, equal, _, _⟩ := accepted
+  obtain ⟨_, _, equal, _, _⟩ := accepted
   have lengths := congrArg List.length equal
   simp at lengths
 
@@ -462,10 +469,10 @@ def lookupTracked : List TrackedLine → Nat → Option TrackedLine
   | entry :: rest, id =>
     if entry.line.id = id then some entry else lookupTracked rest id
 
-def resolveTracked (prefix : List TrackedLine) : List Nat → Option (List TrackedLine)
+def resolveTracked (priorLines : List TrackedLine) : List Nat → Option (List TrackedLine)
   | [] => some []
   | id :: ids =>
-    match lookupTracked prefix id, resolveTracked prefix ids with
+    match lookupTracked priorLines id, resolveTracked priorLines ids with
     | some entry, some entries => some (entry :: entries)
     | _, _ => none
 
@@ -480,15 +487,15 @@ def reachedNames (id : Nat) (sources : List TrackedLine) : List Nat :=
 
 inductive CheckedTrackedPrefix (Γ : PremiseEnv) : List TrackedLine → Prop where
   | empty : CheckedTrackedPrefix Γ []
-  | extend (prefix : List TrackedLine) (entry : TrackedLine) (sources : List TrackedLine)
-      (prior : CheckedTrackedPrefix Γ prefix)
-      (fresh : lookupTracked prefix entry.line.id = none)
-      (resolved : resolveTracked prefix entry.line.references = some sources)
+  | extend (priorLines : List TrackedLine) (entry : TrackedLine) (sources : List TrackedLine)
+      (prior : CheckedTrackedPrefix Γ priorLines)
+      (fresh : lookupTracked priorLines entry.line.id = none)
+      (resolved : resolveTracked priorLines entry.line.references = some sources)
       (localStep : ExactLocalStep Γ entry.direct
         (sources.map (fun source => source.line.conclusion)) entry.line.conclusion)
       (inherited : entry.inherited = inheritedNames entry.direct sources)
       (reached : entry.reached = reachedNames entry.line.id sources) :
-      CheckedTrackedPrefix Γ (prefix ++ [entry])
+      CheckedTrackedPrefix Γ (priorLines ++ [entry])
 
 def ExactPremiseCoverage (Γ : PremiseEnv) (entry : TrackedLine) : Prop :=
   ∀ id, id ∈ entry.inherited ↔ ∃ p, Γ id = some p
@@ -500,7 +507,7 @@ def ExactReachability (lines : List TrackedLine) (entry : TrackedLine) : Prop :=
 -- correspondence is asserted here.
 def AcceptedDerivation (Γ : PremiseEnv) (lines : List TrackedLine)
     (goal : Formula) : Prop :=
-  ∃ prefix entry, lines = prefix ++ [entry] ∧
+  ∃ priorLines entry, lines = priorLines ++ [entry] ∧
     CheckedTrackedPrefix Γ lines ∧ entry.line.conclusion = goal ∧
     ExactPremiseCoverage Γ entry ∧ ExactReachability lines entry
 
@@ -539,12 +546,12 @@ example : ¬ ExactReachability [namedFirst, namedSecond] namedSecond := by
 theorem step_sound (Γ : PremiseEnv) {sources : List Formula} {goal : Formula}
     (step : Step Γ sources goal) : Entails Γ sources goal := by
   cases step with
-  | premise id p found => exact premise_introduction_sound Γ id p found
+  | premise id p found => exact premise_introduction_sound Γ id _ found
   | truthIntroduction => exact truth_introduction_sound Γ
   | implicationReflexivity p => exact implication_reflexivity_sound Γ p
   | conjunctionIntroduction p q rest => exact conjunction_introduction_sound Γ p q rest
   | conjunctionElimination p q rest i => exact conjunction_elimination_sound Γ p q rest i
-  | implicationElimination p q => exact implication_elimination_sound Γ p q
+  | implicationElimination p q => exact implication_elimination_sound Γ p _
   | disjunctionIntroduction p q rest i => exact disjunction_introduction_sound Γ p q rest i
 
 -- S1 prefix extension: truth is conditional only on the names inherited
@@ -555,10 +562,10 @@ def SatisfiesInherited (Γ : PremiseEnv) (v : Valuation) (names : List Nat) : Pr
 def TrackedLineSound (Γ : PremiseEnv) (entry : TrackedLine) : Prop :=
   ∀ v, SatisfiesInherited Γ v entry.inherited → eval v entry.line.conclusion = true
 
-theorem lookupTracked_member (prefix : List TrackedLine) (id : Nat)
-    (entry : TrackedLine) (found : lookupTracked prefix id = some entry) :
-    entry ∈ prefix := by
-  induction prefix with
+theorem lookupTracked_member (priorLines : List TrackedLine) (id : Nat)
+    (entry : TrackedLine) (found : lookupTracked priorLines id = some entry) :
+    entry ∈ priorLines := by
+  induction priorLines with
   | nil => simp [lookupTracked] at found
   | cons first rest ih =>
     by_cases same : first.line.id = id
@@ -569,9 +576,9 @@ theorem lookupTracked_member (prefix : List TrackedLine) (id : Nat)
         simpa [lookupTracked, same] using found
       exact List.mem_cons_of_mem first (ih later)
 
-theorem resolveTracked_members (prefix : List TrackedLine) (ids : List Nat)
-    (sources : List TrackedLine) (resolved : resolveTracked prefix ids = some sources) :
-    ∀ entry ∈ sources, entry ∈ prefix := by
+theorem resolveTracked_members (priorLines : List TrackedLine) (ids : List Nat)
+    (sources : List TrackedLine) (resolved : resolveTracked priorLines ids = some sources) :
+    ∀ entry ∈ sources, entry ∈ priorLines := by
   induction ids generalizing sources with
   | nil =>
     simp [resolveTracked] at resolved
@@ -579,10 +586,10 @@ theorem resolveTracked_members (prefix : List TrackedLine) (ids : List Nat)
     intro entry member
     cases member
   | cons id rest ih =>
-    cases found : lookupTracked prefix id with
+    cases found : lookupTracked priorLines id with
     | none => simp [resolveTracked, found] at resolved
     | some first =>
-      cases later : resolveTracked prefix rest with
+      cases later : resolveTracked priorLines rest with
       | none => simp [resolveTracked, found, later] at resolved
       | some tail =>
         simp [resolveTracked, found, later] at resolved
@@ -591,7 +598,7 @@ theorem resolveTracked_members (prefix : List TrackedLine) (ids : List Nat)
         simp only [List.mem_cons] at member
         rcases member with equal | member
         · subst entry
-          exact lookupTracked_member prefix id first found
+          exact lookupTracked_member priorLines id first found
         · exact ih tail later entry member
 
 -- The predecessor's assumptions are a subset of the new line's union.
@@ -611,10 +618,10 @@ theorem inherited_source_satisfied (Γ : PremiseEnv) (v : Valuation)
 
 -- Induction over the checked prefix will supply priorSound in S1's next
 -- theorem. No truth of a later, unreferenced or unrelated premise is needed.
-theorem prefix_extension_sound (Γ : PremiseEnv) (prefix : List TrackedLine)
+theorem prefix_extension_sound (Γ : PremiseEnv) (priorLines : List TrackedLine)
     (entry : TrackedLine) (sources : List TrackedLine)
-    (priorSound : ∀ source ∈ prefix, TrackedLineSound Γ source)
-    (resolved : resolveTracked prefix entry.line.references = some sources)
+    (priorSound : ∀ source ∈ priorLines, TrackedLineSound Γ source)
+    (resolved : resolveTracked priorLines entry.line.references = some sources)
     (localStep : ExactLocalStep Γ entry.direct
       (sources.map (fun source => source.line.conclusion)) entry.line.conclusion)
     (inherited : entry.inherited = inheritedNames entry.direct sources) :
@@ -625,7 +632,7 @@ theorem prefix_extension_sound (Γ : PremiseEnv) (prefix : List TrackedLine)
     intro p member
     obtain ⟨source, inSources, equal⟩ := List.mem_map.mp member
     rw [← equal]
-    exact priorSound source (resolveTracked_members prefix entry.line.references sources
+    exact priorSound source (resolveTracked_members priorLines entry.line.references sources
       resolved source inSources) v
       (inherited_source_satisfied Γ v entry.direct sources source inSources satisfied)
   cases directEq : entry.direct
@@ -667,20 +674,20 @@ theorem checked_tracked_prefix_sound (Γ : PremiseEnv) (lines : List TrackedLine
   | empty =>
     intro entry member
     cases member
-  | extend prefix entry sources prior fresh resolved localStep inherited reached ih =>
+  | extend priorLines entry sources prior fresh resolved localStep inherited reached ih =>
     intro candidate member
     rcases List.mem_append.mp member with old | added
     · exact ih candidate old
     · have equal : candidate = entry := by simpa using added
       subst candidate
-      exact prefix_extension_sound Γ prefix entry sources ih resolved localStep inherited
+      exact prefix_extension_sound Γ priorLines entry sources ih resolved localStep inherited
 
 -- Acceptance retains exact coverage, even though truth of a checked
 -- line does not need the stronger whole-derivation coverage conditions.
 theorem accepted_derivation_lines_sound (Γ : PremiseEnv) (lines : List TrackedLine)
     (goal : Formula) (accepted : AcceptedDerivation Γ lines goal) :
     ∀ entry ∈ lines, TrackedLineSound Γ entry := by
-  obtain ⟨prefix, final, equal, checked, goalEqual, coverage, reached⟩ := accepted
+  obtain ⟨_, _, _, checked, _, _, _⟩ := accepted
   exact checked_tracked_prefix_sound Γ lines checked
 
 -- A reached identifier has an actual checked line and its inherited
@@ -709,7 +716,7 @@ theorem exact_premise_satisfaction (Γ : PremiseEnv) (entry : TrackedLine)
 theorem accepted_derivation_sound (Γ : PremiseEnv) (lines : List TrackedLine)
     (goal : Formula) (accepted : AcceptedDerivation Γ lines goal) :
     Entails Γ [] goal := by
-  obtain ⟨prefix, final, equal, checked, goalEqual, coverage, reached⟩ := accepted
+  obtain ⟨_, final, equal, checked, goalEqual, coverage, _⟩ := accepted
   have member : final ∈ lines := by rw [equal]; simp
   have sound := checked_tracked_prefix_sound Γ lines checked final member
   intro v declared _
@@ -759,11 +766,12 @@ theorem contradictory_env_no_witness : ¬ HasPremiseWitness contradictoryEnv := 
   obtain ⟨v, satisfied⟩ := witness
   have positive := satisfied 4 (.atom 0) rfl
   have negative := satisfied 5 (.neg (.atom 0)) rfl
+  change v 0 = true at positive
   simp [eval, positive] at negative
 
 -- A contradictory environment entails a goal vacuously; this does not
 -- supply an application witness or discharge either premise.
 example : Entails contradictoryEnv [] (.atom 0) :=
-  fun v satisfied _ => satisfied 4 (.atom 0) rfl
+  fun _ satisfied _ => satisfied 4 (.atom 0) rfl
 
 end Gesso.PropositionalV1
