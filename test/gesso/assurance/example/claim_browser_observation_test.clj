@@ -721,21 +721,102 @@
     (is (= ["matrix" "pending-reload" "unresolved-reload"] @modes))
     (is (= {:phase :unresolved-reload :counts counts} failure))))
 
+(deftest missing-reload-classifies-only-exact-request-identities
+  (let [classify @#'observation/missing-failure-origin
+        post (String. "same") old (String. "same") foreign (String. "same")
+        state {:injected-post post :reload-cut [old]}]
+    (is (= post old foreign))
+    (is (= :injected-post (classify state post)))
+    (is (= :reload-cut (classify state old)))
+    (is (= :unexpected (classify state foreign)))
+    (is (= :unexpected (classify (dissoc state :reload-cut) old)))))
+
+(deftest missing-reload-captures-active-identities-at-navigation-cut
+  (let [base "http://fixture" callbacks (atom {})
+        state (atom {:active [] :failures []})
+        page (java.lang.reflect.Proxy/newProxyInstance
+              (.getClassLoader com.microsoft.playwright.Page)
+              (into-array Class [com.microsoft.playwright.Page])
+              (reify java.lang.reflect.InvocationHandler
+                (invoke [_ _ method args]
+                  (let [name (.getName method)]
+                    (when (contains? #{"onRequest" "onRequestFinished" "onRequestFailed"} name)
+                      (swap! callbacks assoc name (aget ^objects args 0)))
+                    nil))))
+        request (fn [method path resource]
+                  (reify com.microsoft.playwright.Request
+                    (method [_] method)
+                    (url [_] (str base path))
+                    (resourceType [_] resource)
+                    (failure [_] "net::ERR_ABORTED")))
+        post (request "POST" "/operations/request/claim" "xhr")
+        fragment #(request "GET" "/fragments/request-list?scope=l1" "xhr")
+        finished (fragment) old (fragment) new (fragment)
+        event! (fn [name req] (.accept ^java.util.function.Consumer (get @callbacks name) req))
+        prepare! @#'observation/prepare-missing-reload!
+        arm! @#'observation/arm-missing-reload!
+        check! @#'observation/check-missing-reload-diagnostics!]
+    (prepare! state nil page)
+    (doseq [r [finished old post]] (event! "onRequest" r))
+    (event! "onRequestFinished" finished)
+    (swap! state assoc :injected-post post)
+    (event! "onRequestFailed" post)
+    (with-redefs [chromium/evaluate (fn [p script]
+                                     (is (identical? page p))
+                                     (is (re-find #"claimReloadArmed = true" script)))]
+      (arm! state page))
+    (is (= 1 (count (:reload-cut @state))))
+    (is (identical? old (first (:reload-cut @state))))
+    (event! "onRequest" new)
+    (event! "onRequestFailed" old)
+    (is (= [:injected-post :reload-cut] (mapv :origin (:failures @state))))
+    (let [diagnostics (fn [_] {:console [] :request-failures (mapv #(dissoc % :origin) (:failures @state))})]
+      (with-redefs [chromium/browser-errors (constantly []) chromium/diagnostics diagnostics]
+        (is (true? (check! base state nil)))
+        (with-redefs [chromium/diagnostics (constantly {:console [] :request-failures []})]
+          (is (thrown? clojure.lang.ExceptionInfo (check! base state nil))))
+        (event! "onRequestFailed" new)
+        (is (= :unexpected (:origin (last (:failures @state)))))
+        (is (thrown? clojure.lang.ExceptionInfo (check! base state nil)))))))
+
 (deftest deliberate-missing-reload-diagnostics-are-narrow
   (let [base "http://fixture" url (str base "/operations/request/claim")
-        failure {:url url :method "POST" :failure "net::ERR_ABORTED"}
-        resource {:kind :console-error :type "error" :location url
+        page (str base "/claim-observer") stream-url (str base "/streams/request-list?scope=l1")
+        failure {:origin :injected-post :url url :method "POST" :resource-type "xhr" :failure "net::ERR_ABORTED"}
+        fragment {:origin :reload-cut :url (str base "/fragments/request-list?scope=l1")
+                  :method "GET" :resource-type "xhr" :failure "net::ERR_ABORTED"}
+        stream (assoc fragment :url stream-url :resource-type "eventsource")
+        resource {:kind :console-error :type "error" :page-url page :location (str url ":0:0")
                   :text "Failed to load resource: the server responded with a status of 403 (Forbidden)"}
-        send {:kind :console-error :type "error" :location (str base "/claim-assets/htmx.js:1") :text "htmx:sendError"}
-        matches? #(observation/missing-reload-diagnostics-match? base %1 %2)]
-    (is (matches? [] [failure]))
-    (is (matches? [resource send] [failure]))
-    (is (not (matches? [] [])))
-    (is (not (matches? [] [(assoc failure :failure "net::ERR_BLOCKED_BY_ADMINISTRATOR")])))
-    (is (not (matches? [] [failure failure])))
-    (is (not (matches? [(assoc resource :location (str base "/foreign"))] [failure])))
-    (is (not (matches? [(assoc send :kind :web-error)] [failure])))
-    (is (not (matches? [resource resource] [failure])))))
+        send {:kind :console-error :type "error" :page-url page :location (str base "/claim-assets/htmx.js:1") :text "htmx:sendError"}
+        abort (assoc send :text "htmx:sendAbort")
+        event (assoc send :text "Event")
+        marker {:type "info" :page-url page :text (str "GESSO-CLAIM-RELOAD-STREAM " stream-url)}
+        matches? #(observation/missing-reload-diagnostics-match? base %1 %2 %3)]
+    (is (matches? [] [] [failure]))
+    (is (matches? [resource send] [] [failure]))
+    (is (matches? [resource abort] [] [failure fragment]))
+    (is (matches? [resource abort event] [event marker] [failure stream fragment]))
+    (is (matches? [] [] [failure stream]))
+    (doseq [[errors console failures]
+            [[[] [] []]
+             [[] [] [(assoc failure :failure "net::ERR_BLOCKED_BY_ADMINISTRATOR")]]
+             [[] [] [failure failure]]
+             [[] [] [(assoc failure :origin :unexpected)]]
+             [[] [] [(assoc failure :resource-type "fetch")]]
+             [[] [] [failure (assoc fragment :origin :unexpected)]]
+             [[] [] [failure (assoc fragment :url (str base "/foreign"))]]
+             [[] [] [failure (assoc fragment :failure "net::ERR_FAILED")]]
+             [[] [] [failure fragment fragment]]
+             [[] [] [failure (assoc stream :origin :unexpected)]]
+             [[event] [event] [failure stream]]
+             [[event] [event marker] [failure]]
+             [[(assoc resource :location (str base "/foreign"))] [] [failure]]
+             [[(assoc send :kind :web-error)] [] [failure]]
+             [[(assoc send :page-url "http://foreign")] [] [failure]]
+             [[resource resource] [] [failure]]
+             [[send abort] [] [failure]]]]
+      (is (not (matches? errors console failures))))))
 
 (deftest matrix-page-failure-distinguishes-navigation-initialization-and-assertions
   (let [phase! @#'observation/page-phase!

@@ -29296,3 +29296,31 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   failed its clean-diagnostics check on an additional aborted fragment GET
   during shutdown (187 assertions, one error). Inspect that distinct
   lifecycle counterexample next; Reservation DOM adoption still unobserved.
+
+* v3519 — correlate missing-record reload cancellations
+
+- v3518 hosted supplement passed the matrix (258), pending reload (182)
+  and committed reload (218 assertions); missing-record recovery again
+  returned with 187 assertions, one diagnostic error. Its failure inventory
+  included the injected POST, aborted fragment GET and old stream candidate.
+  Prior matcher filtered failures by Claim URL, overlooking unrelated failures.
+- Track actual Playwright Request identities from page creation, remove
+  terminal requests, bind the deliberately aborted route's exact POST, and
+  capture the still-active old requests immediately before reload. Require
+  equality with the entire context failure inventory. Allow at most one
+  exact old fragment cancellation and reuse the paired old-stream shutdown
+  contract; reject new-document, foreign, duplicate and other failures.
+  Accept the observed HTMX sendAbort alongside the alternative sendError,
+  with strict source/page and bounded cardinality; retain the original 403,
+  body, checkpoint and authoritative state assertions.
+- Java 25.0.2 dev-test lane: five selected regressions, 68 assertions,
+  zero failures/errors. Callback fixture drives the actual preparation,
+  navigation cut and diagnostic consumer with distinct Request identities;
+  verifies finished requests are excluded and missing context evidence or
+  an aborted new-document GET refuses. Fixture events are synthetic, not
+  physical Chromium traffic. Hosted run must establish whether the observed
+  fragment really was an old-document request; no blanket abort exemption.
+- No production behavior changed or original packet closed. Fresh hosted
+  supplement, Reservation DOM adoption, native qualification and full suite
+  remain outstanding; 22 O, 10 Q, eight source duties, five writer premises
+  and 39 general CLM-R2 conditions remain open.

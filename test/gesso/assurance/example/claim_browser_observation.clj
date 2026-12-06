@@ -535,34 +535,84 @@
 (defn- request-command [^Request request]
   (protocol/wire->command (edn/read-string (get (codec/form-decode (.postData request)) transport/command-parameter))))
 
-(defn missing-reload-diagnostics-match?
-  "Allow only the selected injected transport failure and recovery refusal.
-   Unrelated console errors and unhandled exceptions remain fatal."
-  [base errors failures]
-  (let [url (str base "/operations/request/claim")
-        htmx (str base "/claim-assets/htmx.js")
-        selected (filter #(= url (:url %)) failures)
-        kind (fn [{:keys [kind type text location]}]
-               (when (and (= :console-error kind) (= "error" type) (string? text))
-                 (cond
-                   (and (string? location) (str/includes? location htmx)
-                        (contains? #{"htmx:afterRequest" "htmx:sendError"} text)) text
-                   (and (string? location) (str/includes? location url)
-                        (str/includes? text "Failed to load resource"))
-                   (cond (str/includes? text "ERR_ABORTED") :aborted-resource
-                         (str/includes? text "403") :refused-resource))))]
-    (and (= 1 (count selected))
-         (= "POST" (:method (first selected)))
-         (= "net::ERR_ABORTED" (:failure (first selected)))
-         (every? some? (map kind errors))
-         (every? #(<= % 1) (vals (frequencies (map kind errors)))))))
+(defn- missing-failure-origin [{:keys [injected-post reload-cut]} request]
+  (cond
+    (identical? injected-post request) :injected-post
+    (some #(identical? request %) reload-cut) :reload-cut
+    :else :unexpected))
 
-(defn- check-missing-reload-diagnostics! [base context]
+(defn- prepare-missing-reload! [state _context ^Page page]
+  (.addInitScript page reload-stream-script)
+  (.onRequest page (reify Consumer
+                     (accept [_ request] (swap! state update :active conj request))))
+  (let [remove-request (fn [requests request]
+                         (filterv #(not (identical? request %)) requests))]
+    (.onRequestFinished page
+      (reify Consumer
+        (accept [_ request] (swap! state update :active remove-request request))))
+    (.onRequestFailed page
+      (reify Consumer
+        (accept [_ request]
+          (swap! state (fn [s]
+                         (-> s
+                             (update :active remove-request request)
+                             (update :failures conj
+                                     {:origin (missing-failure-origin s request)
+                                      :method (.method ^Request request) :url (.url ^Request request)
+                                      :resource-type (.resourceType ^Request request)
+                                      :failure (.failure ^Request request)})))))))))
+
+(defn- arm-missing-reload! [state page]
+  (chromium/evaluate page "() => { window.claimReloadArmed = true; }")
+  ;; No subsequent browser call before reload: retain only still-active
+  ;; request identities from the original document at this exact cut.
+  (swap! state #(assoc % :reload-cut (:active %))))
+
+(defn missing-reload-diagnostics-match?
+  "Require the injected POST and permit only exact old-document cancellations.
+   The new document, unrelated failures and unpaired stream errors fail."
+  [base errors console failures]
+  (let [url (str base "/operations/request/claim")
+        page (str base "/claim-observer")
+        post {:origin :injected-post :url url :method "POST" :resource-type "xhr"
+              :failure "net::ERR_ABORTED"}
+        fragment {:origin :reload-cut :url (str base "/fragments/request-list?scope=l1")
+                  :method "GET" :resource-type "xhr" :failure "net::ERR_ABORTED"}
+        stream {:origin :reload-cut :url (str base "/streams/request-list?scope=l1")
+                :method "GET" :resource-type "eventsource" :failure "net::ERR_ABORTED"}
+        kind (fn [{:keys [kind type text location page-url]}]
+               (when (and (= :console-error kind) (= "error" type) (= page page-url)
+                          (string? text) (string? location))
+                 (cond
+                   (and (str/starts-with? location (str base "/claim-assets/htmx.js:"))
+                        (contains? #{"htmx:afterRequest" "htmx:sendError" "htmx:sendAbort"} text))
+                   (if (= "htmx:afterRequest" text) :after-request :send-failure)
+                   (str/starts-with? location (str url ":"))
+                   (case text
+                     "Failed to load resource: net::ERR_ABORTED" :aborted-resource
+                     "Failed to load resource: the server responded with a status of 403 (Forbidden)" :refused-resource
+                     nil))))
+        injected-errors (filter kind errors)
+        shutdown-errors (remove kind errors)]
+    (and (= 1 (count (filter #{post} failures)))
+         (every? #{post fragment stream} failures)
+         (every? #(<= % 1) (vals (frequencies failures)))
+         (every? #(<= % 1) (vals (frequencies (map kind injected-errors))))
+         (pending-reload-diagnostics-match?
+          base shutdown-errors console
+          (mapv #(-> % (dissoc :origin) (assoc :old? true)) (filter #{stream} failures))))))
+
+(defn- check-missing-reload-diagnostics! [base state context]
   (let [errors (chromium/browser-errors context)
-        failures (:request-failures (chromium/diagnostics context))]
-    (when-not (missing-reload-diagnostics-match? base errors failures)
+        {:keys [console request-failures]} (chromium/diagnostics context)
+        failures (:failures @state)]
+    (when-not (and (contains? @state :reload-cut)
+                   (= request-failures (mapv #(dissoc % :origin) failures))
+                   (missing-reload-diagnostics-match? base errors console failures))
       (throw (ex-info "Unexpected diagnostics in pre-delivery-loss recovery."
-                      {:errors errors :request-failures failures})))
+                      {:errors errors :console console :request-failures request-failures
+                       :classified-failures failures})))
+    (prn {:claim-missing-reload-shutdown {:errors errors :request-failures failures}})
     true))
 
 (defn- reload-asset-matches? [expected statuses bodies]
@@ -584,7 +634,8 @@
         storage-js "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1')"
         notice-js "() => document.getElementById('claim-recovery-status')?.hidden === false"
         status (if missing? "open" "claimed")
-        reload-state (when-not missing? (atom {:old-requests [] :failures []}))]
+        reload-state (when-not missing? (atom {:old-requests [] :failures []}))
+        missing-state (when missing? (atom {:active [] :failures []}))]
     (try
       (binding [*require-initial-claim-read* true]
         (observe-page! harness base bytes expected-action "helper-1" true
@@ -631,6 +682,7 @@
                 (is (:notice? held))
                 (when missing?
                   (is (= command (request-command (.request ^Route @intercepted))))
+                  (swap! missing-state assoc :injected-post (.request ^Route @intercepted))
                   (.abort ^Route @intercepted "aborted")
                   (.unroute page url))
                 (when reload-state
@@ -647,6 +699,7 @@
                   (is (zero? (count @responses)))
                   (release!)
                   (restart!))
+                (when missing? (arm-missing-reload! missing-state page))
                 (let [navigation (if restart! (.navigate page (str base "/claim-observer")) (.reload page))
                       _ (chromium/wait-for-js! page (str "() => !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === '" status "'"))
                       reload (assoc (snapshot) :http-status (.status ^Response navigation)
@@ -716,9 +769,10 @@
                        :held held :reload reload :final final :recovery-response recovery-response
                        :server-before server-before}))))))
           (if missing?
-            (partial check-missing-reload-diagnostics! base)
+            (partial check-missing-reload-diagnostics! base missing-state)
             (partial check-committed-reload-clean! base reload-state))
-          (when reload-state (partial prepare-reload-stream! reload-state))))
+          (if missing? (partial prepare-missing-reload! missing-state)
+              (partial prepare-reload-stream! reload-state))))
       (finally (release!) (chromium/stop! harness)))))
 
 (defn compete! [base artifact-path expected-action & [_host-observer]]
