@@ -28231,3 +28231,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   host. Hosted Claim/Reservation and official Lean CI remain outstanding;
   no obligation discharged. The 22 O packets, ten Q packets, eight source
   duties, five writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3483 — host the Claim matrix and installed Reservation checks
+
+- Add a separate Java 25 hosted workflow on typed-clojure, triggered by
+  relevant source, test, resource, build and workflow changes, or manual
+  dispatch. Keep the existing outbox convergence lane unchanged.
+- Build the original Claim declaration on the exact checkout with its
+  adjacent receipt. Run the existing three-session matrix, including the
+  five-exchange progression observer. Retain the artifact, receipt, SHA256
+  inventory, process exits and diagnostic logs. Use a hosted commit/run/
+  attempt context for the three source-owned control records, not a native
+  managed-run binding. Independently run installed Reservation via dev:test.
+- YAML parsing, Bash syntax and eleven controlled shell cases passed:
+  fresh build, compiler failure, missing receipt, stale artifact, matrix
+  success, browser failure, missing observations, changed bytes, Reservation
+  success, process failure and zero tests. These are mocked shell controls,
+  not observations of an installed browser or store.
+- Local Java 25 advanced build reached Closure compilation but exceeded
+  the execution limit; no new complete artifact or exit receipt. The v3482
+  installed Reservation regression remains the previous physical result,
+  not a fresh v3483 run. Hosted jobs have not yet been observed at commit
+  construction. No native basket or release credential. No original duty
+  discharged: 22 O packets, ten Q packets, eight source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open.
