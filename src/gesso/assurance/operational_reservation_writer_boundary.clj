@@ -61,8 +61,11 @@
   ;; every explicit configuration callback with no checker exclusion.
   ;; v3441 extracts the shared identity comparator; raw Claim input does
   ;; not yet contain generated publication rules. Reservation is unchanged.
+  ;; v3482 reviews v3465/v3471/v3473/v3474: exact reader response and
+  ;; inventory, no extra settlement or HTTP status contract. These narrow
+  ;; existing preparation checks; no new submission branch or callback.
   {"gesso/assurance/example/physical_single_node_proving.clj" "0de8cd1b194acbfed6b39d278f824a0c8a23b439165a593d6f4d9267d8707f6b"
-   "gesso/assurance/example/reservation_assembly.clj" "02a0eb0be66bd0b4419fbf63d7162a265a0c5a7765c21167906de4364a1bed30"
+   "gesso/assurance/example/reservation_assembly.clj" "59319ae6a7d55e8aca8a5534bd2fb7f71b02da2e31521679d23c4b0c9b54a07a"
    ;; v3442 binds the original selected verifier; no new writer branch.
    "gesso/assurance/operational_writer_ingress.clj" "5c3d0e1e1ea117fff09b900c969a8faf790277d55591a54ae27ea261eafcb665"
    "gesso/model/tx.clj" "0270dffdbdbcca2c5dc1d17aaff423a6b139556de994a8d7539eca5dc46fde63"})

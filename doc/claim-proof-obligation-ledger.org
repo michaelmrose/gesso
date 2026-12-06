@@ -28209,3 +28209,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   independent evidence authentication or native release qualification.
   No duty discharged; 22 O packets, ten Q packets, eight source duties,
   five writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3482 — requalify the reviewed Reservation writer source
+
+- While preparing the hosted Claim/Reservation lane, the actual installed
+  Reservation regression reached the release-premise boundary and refused
+  the stale digest of reservation_assembly.clj. Baseline: one test, 1027
+  assertions, zero failures, one error; wrapper exit unavailable.
+- Review the exact v3465, v3471, v3473 and v3474 source changes: original
+  reader serializer and inventory, no additional settlement restriction
+  and no response-status contract. These narrow existing preparation
+  checks and introduce no submission branch or new trusted callback.
+- Update only the reviewed Reservation assembly pin. Preserve all literal
+  inventory membership, exact-byte checks and missing/foreign-source
+  refusals. Do not derive the expected digest from the loaded resource.
+- Java 25.0.2 dev-test: installed Reservation, Reservation writer boundary
+  and complete reviewed-source inventory, three tests/2201 assertions,
+  zero failures/errors, exit 0. Actual selected HTTP/XTDB execution and
+  source-binding checks, not native confinement or release authority.
+- Native 18-job run remains waiting for the eligible Shard/Bubblewrap
+  host. Hosted Claim/Reservation and official Lean CI remain outstanding;
+  no obligation discharged. The 22 O packets, ten Q packets, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions remain open.
