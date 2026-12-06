@@ -29881,3 +29881,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   actual Chromium and full native managed basket not rerun. All 45
   original duties and 39 general CLM-R2 conditions remain open on native
   evidence.
+
+* v3541 — qualify portable role-local execution and recovery
+
+- Packet 21 joins the current portable build/runner observation and
+  the existing application/framework Chromium effect evidence. Freeze
+  the exact 166 original role-local test identities across machine,
+  realization, three reference protocols and nominal transition and
+  machine boundaries. Require successful nonempty per-var counters
+  on both JVM and fresh Node/CLJS, not merely equal aggregate counts.
+- Compare the six independently executed portable corpora as EDN: 935
+  cases, with exact original ordered mask, admission, wire and binding
+  category identities. Reject missing, duplicated, foreign, substituted
+  or disagreeing observations. Extend the existing portable job and its
+  fresh compiler output; no additional managed job. Independent custody
+  remains mandatory. This is bounded selected execution correspondence,
+  not universal global-to-role refinement or external premise truth.
+- Java 25.0.2 and Node 22.16.0: actual role observers each ran 166 tests,
+  10,925 assertions, zero failures/errors, exit 0. Fresh CLJS compilation
+  exited 0; final role comparator matched all 935 cases, exit 0. Final
+  focused tests: three tests, 131 assertions, zero failures/errors,
+  exit 0. An initial JVM observer failed to read a delimiter; corrected
+  before the successful run. Local compilation used parallel-build and
+  the direct Node role check used empty operation input, not a complete
+  managed rule-corpus run. Positive issuer fixtures synthetic; physical
+  Chromium and native basket not rerun. All 45 original duties and 39
+  general CLM-R2 conditions remain open on native evidence.

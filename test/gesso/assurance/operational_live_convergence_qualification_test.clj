@@ -9,6 +9,10 @@
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-browser-settlement :as settlement]
             [gesso.assurance.operational-browser-adapter :as adapter]
+            [gesso.assurance.operational-role-execution :as role]
+            [gesso.assurance.operational-portable-rules :as portable]
+            [gesso.assurance.operational-portable-rule-job :as portable-job]
+            [gesso.assurance.operational-rule-readers :as readers]
             [gesso.assurance.operational-execution-plan-test :as fixtures]))
 
 (deftest packet-29-requires-current-physical-recovery-and-browser-adoption
@@ -156,6 +160,39 @@
         (doseq [bad [(assoc-in all (marker framework) [])
                      (assoc-in all (into (reports browser) [:browser :wrong-target]) :unobserved)]]
           (is (= #{} (qualify bad))))
+        (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+          (is (= #{} (qualify all)))))
+      (let [id portable/job-id
+            rows (zipmap (readers/test-ids (portable-job/role-test-inventory))
+                         (repeat {:test 1 :pass 1 :fail 0 :error 0}))
+            report {:scope :reviewed-role-local-execution-v1 :run-fingerprint "convergence-run"
+                    :hosts #{:jvm :node} :corpus-counts role/corpus-counts
+                    :correspondence :equal-portable-observations :jvm-tests rows :node-tests rows}
+            offered (update (#'fixtures/synthetic-reports {:binding binding} id) :portable
+                            assoc :jvm-summary {:test 1 :pass 1 :fail 0 :error 0}
+                                  :node-summary {:test 1 :pass 1 :fail 0 :error 0} :role-execution report)
+            path (into (reports id) [:portable :role-execution])
+            test-id (first (sort (keys rows)))
+            all (-> assessment
+                    (assoc-in (marker id) [{:binding binding :job-id id :reports offered}])
+                    (assoc-in (receipt id) {:correlation :correlated-exit :receipt-status :passed :observation-report :matched})
+                    (update-in (conj combined :required-supplement-jobs) conj id)
+                    (assoc-in [:requirements :required-evidence] #{[:packet 5] [:packet 21] [:packet 23]}))]
+        (is (= 166 (count rows)))
+        (is (role/complete-report? report binding))
+        (is (= #{[:packet 5] [:packet 21] [:packet 23]} (qualify all)))
+        (is (= #{[:packet 21]} (qualify (assoc-in all [:requirements :required-evidence] #{[:packet 21]}))))
+        (doseq [bad [(assoc-in all (conj path :run-fingerprint) "foreign")
+                     (assoc-in all (conj path :hosts) #{:jvm})
+                     (assoc-in all (into path [:corpus-counts :action]) 255)
+                     (assoc-in all (conj path :correspondence) :unmatched)
+                     (update-in all (conj path :node-tests) dissoc test-id)
+                     (update-in all (conj path :jvm-tests) #(assoc (dissoc % test-id) "substitute" (get % test-id)))
+                     (assoc-in all (into path [:node-tests test-id :fail]) 1)
+                     (assoc-in all (into (reports id) [:build-inputs :run-fingerprint]) "foreign")]]
+          (is (= #{[:packet 5] [:packet 23]} (qualify bad))))
+        (is (= #{[:packet 5]} (qualify (assoc-in all (marker framework) []))))
+        (is (= #{[:packet 23]} (qualify (assoc-in all (marker id) []))))
         (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
           (is (= #{} (qualify all)))))
       (doseq [id ids]
