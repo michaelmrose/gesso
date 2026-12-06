@@ -13,6 +13,7 @@
             [gesso.live.core :as live]
             [gesso.live.ui :as ui]
             [gesso.live.optimistic.protocol :as protocol]
+            [gesso.live.progression.http :as progression-http]
             [gesso.live.outbox.http-operation :as transport]
             [ring.util.codec :as codec]
             [gesso.choreo.identity :as identity])
@@ -29,12 +30,16 @@
                   {:may-claim? (some? csrf) :open? open? :basis basis :csrf csrf})]
     (cond-> node control (conj control))))
 
-(defn shell-handler [compiled capabilities authorized? csrf-for initial-state]
+(defn shell-handler
+  "Serve the selected compiled Claim artifact for the browser race. HTTP-only
+   readiness may use the generic runtime, which cannot submit Claim."
+  [compiled capabilities authorized? csrf-for initial-state claim-artifact]
   (let [assets {"/claim-assets/htmx.js" (slurp (io/resource "META-INF/resources/webjars/htmx.org/2.0.7/dist/htmx.min.js"))
                 "/claim-assets/sse.js" (slurp (io/resource "META-INF/resources/webjars/htmx-ext-sse/2.2.4/dist/sse.js"))
-                "/claim-assets/runtime.js" (slurp (or (System/getProperty "gesso.claim.browser.runtime")
-                                                      "resources/public/js/gesso-live.js"))
-                "/claim-assets/bootstrap.js" "gesso.live.browser.runtime.init_BANG_();"}]
+                "/claim-assets/runtime.js" (slurp (or claim-artifact "resources/public/js/gesso-live.js"))}
+        assets (cond-> assets
+                 (nil? claim-artifact)
+                 (assoc "/claim-assets/bootstrap.js" "gesso.live.browser.runtime.init_BANG_();"))]
     (fn [ctx]
       (cond
         (and (= :get (:request-method ctx)) (contains? assets (:uri ctx)))
@@ -49,14 +54,19 @@
                 panel (live/model-fragment-panel compiled :request-list "l1"
                          {:fragment-url "/fragments/request-list?scope=l1"
                           :stream-url "/streams/request-list?scope=l1"
-                          :event "live-update"})]
+                          :event "live-update"})
+                panel (cond-> panel
+                        claim-artifact
+                        (assoc-in [1 (keyword progression-http/initial-document-attribute)]
+                                  (progression-http/encode-initial-document "request-list-l1" basis)))]
             (assoc-in (g/html-response [:html [:head [:meta {:charset "utf-8"}]
                                      [:title "Claim observer"] [:link {:rel "icon" :href "data:,"}]]
                               [:body (assoc panel 3 node)
                                [:script {:src "/claim-assets/htmx.js"}]
                                [:script {:src "/claim-assets/sse.js"}]
                                (ui/live-script {:src "/claim-assets/runtime.js"})
-                               [:script {:src "/claim-assets/bootstrap.js" :defer true}]]])
+                               (when-not claim-artifact
+                                 [:script {:src "/claim-assets/bootstrap.js" :defer true}])]])
                       [:headers "cache-control"] "no-store"))
           {:status 403 :headers {"content-type" "text/plain"} :body "Denied"})
         :else {:status 404 :headers {"content-type" "text/plain"} :body "Not found"}))))

@@ -24,7 +24,7 @@
                       (.setSameSite SameSiteAttribute/STRICT))])
       (let [page (chromium/new-page! context)]
         (chromium/navigate! page (str base "/claim-observer"))
-        (chromium/wait-for-js! page "() => !!window.htmx && !!window.gessoLive && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'open'")
+        (chromium/wait-for-js! page "() => !!window.htmx && !!window.gessoLive && window.gessoLive.diagnostics()['optimistic-htmx']?.['attached?'] === true && document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'open'")
         (.waitForCondition ^Page page (reify BooleanSupplier (getAsBoolean [_] (boolean (subscribed?)))))
         (is (= "unassigned" (chromium/evaluate page "() => document.querySelector('#request-list-l1 [data-field=helper]').textContent")))
         (is (true? (chromium/evaluate page "() => !document.cookie.includes('gesso-proving-session')")))
@@ -74,7 +74,11 @@
 
 (defn- response-result [^Response response action csrf]
   (let [request (.request response)
-        command (http/decode-claim-post (.postData request))
+        body (.postData request)
+        _ (when-not (seq body)
+            (throw (ex-info "Physical Claim POST has no managed command body."
+                            {:status (.status response) :reason :missing-command-body})))
+        command (http/decode-claim-post body)
         marker (xml/parse (ByteArrayInputStream. (.getBytes (.text response) StandardCharsets/UTF_8)))
         settlement (protocol/wire->settlement
                     (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement])))]

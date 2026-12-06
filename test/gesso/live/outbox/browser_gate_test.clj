@@ -4,7 +4,12 @@
    These are JVM unit tests and do NOT count as real Chromium convergence."
   (:require [clojure.test :as t :refer [deftest is]]
             [gesso.live.outbox.browser-gate :as gate]
-            [gesso.live.outbox.claim-physical-test :as claim]))
+            [gesso.live.outbox.claim-physical-test :as claim]
+            [gesso.live.outbox.claim-http-fixture :as http]
+            [gesso.live.application-preflight.fixture :as fixture]
+            [gesso.live.core :as live]
+            [gesso.live.progression.http :as progression-http]
+            [clojure.string :as str]))
 
 (defn- reason [f]
   (try (f) nil
@@ -183,3 +188,23 @@
           (is (= :assertion-failure (:reason data)))
           (is (= missing (:case data)))
           (is (= {:test 0 :pass 0 :fail 0 :error 0} (:results data))))))))
+
+(deftest claim-shell-serves-the-selected-self-initializing-artifact
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [path (fixture/child-path dir "claim-browser.js")
+           bytes "/* selected application artifact */"
+           basis :basis/selected
+           page {:node [:section {:id "request-list-l1"}] :basis basis :open? false}
+           request (fn [uri] {:request-method :get :uri uri})
+           _ (spit path bytes)]
+       (with-redefs [live/model-fragment-panel (fn [& _] [:div {} [:div {}] [:div {}]])
+                     http/with-claim-control (fn [node & _] node)]
+         (let [shell (http/shell-handler nil nil (constantly true) (constantly nil) (constantly page) path)
+               body (:body (shell (request "/claim-observer")))]
+           (is (= bytes (:body (shell (request "/claim-assets/runtime.js")))))
+           (is (= 404 (:status (shell (request "/claim-assets/bootstrap.js")))))
+           (is (str/includes? body "/claim-assets/runtime.js"))
+           (is (not (str/includes? body "/claim-assets/bootstrap.js")))
+           (is (str/includes? body (str progression-http/initial-document-attribute "=\""
+                                        (progression-http/encode-initial-document "request-list-l1" basis) "\"")))))))))

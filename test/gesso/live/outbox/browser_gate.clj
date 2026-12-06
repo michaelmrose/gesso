@@ -9,9 +9,9 @@
    simulated DOM nor the HTTP-only readiness tests can satisfy that gate.
 
    Entry points from the Gesso root:
-     clojure -M:test -m gesso.live.outbox.browser-gate --preflight
-     clojure -M:test -m gesso.live.outbox.browser-gate --readiness
-     clojure -M:test -m gesso.live.outbox.browser-gate
+     clojure -M:outbox-browser -m gesso.live.outbox.browser-gate --preflight
+     clojure -M:outbox-browser -m gesso.live.outbox.browser-gate --readiness
+     clojure -M:dev:outbox-browser -m gesso.live.outbox.browser-gate
 
    The Chromium selected by the existing harness (including an explicit
    GESSO_CHROMIUM override) is always subject to its installed policies; this

@@ -28928,3 +28928,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   remain unqualified. No original packet closed; 22 O, 10 Q, eight
   source duties, five writer premises and 39 general CLM-R2 conditions
   remain open.
+
+* v3506 — run the physical outbox Claim race with its application artifact
+
+- Hosted v3504 outbox run 47623662781 passed the HTTP readiness selection
+  (13 tests, 1763 assertions) but failed the Chromium Claim race with an
+  empty POST body (96 passing assertions, one error). Its fixture loaded
+  the generic Live runtime and invoked the zero-option initializer, which
+  does not install the application optimistic HTMX bridge. This source
+  defect explains a possible unmodelled POST; causality remains subject to
+  the fresh physical run.
+- Strict browser mode now builds the original Claim declaration through
+  the existing owned advanced-build path inside the fixture's temporary
+  directory. Serve those bytes with the actual page's initial progression
+  floor and no separate generic initializer. Require an attached bridge
+  before clicking; an empty POST remains a failure with an explicit reason.
+  HTTP readiness does not invoke the application compiler. The strict
+  Babashka entry uses :dev:outbox-browser; original race and journal
+  assertions remain intact.
+- Java 25.0.2: 10 gate tests, 61 assertions, zero failures/errors, exit 0.
+  Actual advanced Claim build and receipt verification also exit 0:
+  623787 bytes, SHA-256 997d81a6919e702a139361b526ca76597f1bb61cfc3f72d2323d051ac4757ce6.
+  No local physical Chromium result. Hosted v3504/v3505 Claim matrix and
+  installed Reservation passed; browser supplements still in progress at
+  inspection. Full overlap/reload and native qualification remain open.
+  No original packet closed; 22 O, 10 Q, eight source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open.

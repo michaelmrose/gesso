@@ -399,7 +399,7 @@
       :principal-fn principal-fn
       :rendered-surfaces {:board [:main (http-fixture/claim-action (fixture/render-context {:request/claim operation})
                                                  fixture/rendered-basis "fixture-csrf")]}}
-     (fn [{:keys [assembly report]}]
+     (fn [{:keys [assembly report dir]}]
        (when-not assembly (throw (ex-info "Fixture assembly failed" {:report report})))
        (let [reason (fn [candidate]
                       (try (publication/require-host-wiring! assembly candidate) nil
@@ -416,7 +416,11 @@
        (reset! render-capabilities
                (get-in assembly [:operation-acquisition-assembly :execution-assembly :route-assembly :operation-assembly :operation-capabilities]))
        (with-open [client (HttpClient/newHttpClient)]
-        (let [delegate (if (= :valid recovery-mode)
+        (let [claim-artifact (when (and *claim-browser-observer?* (= :valid recovery-mode))
+                               (let [path (fixture/child-path dir "claim-browser.js")]
+                                 ((requiring-resolve 'gesso.assurance.example.claim-boot/build-browser!) path)
+                                 path))
+              delegate (if (= :valid recovery-mode)
                          (http-fixture/shell-handler
                           (get-in assembly [:operation-acquisition-assembly :acquisition-assembly :realizations :request-list :live-app])
                           @render-capabilities
@@ -426,7 +430,8 @@
                                           row (first rows)]
                                       (reset! page-basis basis)
                                       {:node (fixture/generic-render {:fragment/id "request-list-l1" :row row})
-                                       :basis basis :open? (= :open (:status row))})))
+                                       :basis basis :open? (= :open (:status row))}))
+                          claim-artifact)
                          (fn [_] (g/html-response [:div "fallback"])))
               started (host/start! assembly delegate config)
              listener (when *claim-test-listener*
