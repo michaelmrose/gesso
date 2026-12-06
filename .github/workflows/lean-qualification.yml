@@ -62,6 +62,8 @@ jobs:
           printf '%s\n' "$url" > "$dir/release-url.txt"
           curl --fail --location --retry 3 --output "$archive" "$url"
           sha256sum "$archive" > "$dir/release.sha256"
+          # Pin the archive bytes observed by the successful S0/S1 lanes.
+          printf '%s  %s\n' '6fe3ce97a58f44e2b3567d455b994eacec5bfe9ae7774f2a573444480ba813fe' "$archive" | sha256sum --check --strict
           tar --zstd -xf "$archive" -C "$RUNNER_TEMP"
           lean="$RUNNER_TEMP/lean-4.19.0-linux/bin/lean"
           test -x "$lean"

@@ -29324,3 +29324,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   supplement, Reservation DOM adoption, native qualification and full suite
   remain outstanding; 22 O, 10 Q, eight source duties, five writer premises
   and 39 general CLM-R2 conditions remain open.
+
+* v3520 — pin official Lean release bytes before extraction
+
+- The successful v3519 official Lean S0 and S1 jobs (run 47660043054,
+  artifacts 15992256231 and 15992475451) both retained the exact subject,
+  release URL, Lean 4.19.0 version and exit zero. Both artifact ZIP hashes
+  matched the GitHub artifact metadata. Both release.sha256 files record
+  6fe3ce97a58f44e2b3567d455b994eacec5bfe9ae7774f2a573444480ba813fe
+  for lean-4.19.0-linux.tar.zst. Independent public project documentation
+  corroborates that pin; direct upstream API access was unavailable here.
+- Require that literal SHA-256 before extraction in both existing Lean
+  workflow lanes, retaining the observed digest even on mismatch. No
+  change to the Lean source, theorem/axiom policy or qualification runners.
+- Local checks: parse the actual workflow YAML, bash -n on the install
+  step, verify both artifact ZIPs and retained metadata; execute the actual
+  checksum gate against a wrong and a missing archive (both refuse before
+  extraction), and a fixture-digest positive control (reaches extraction
+  sentinel). Actual archive download and new official Lean runs not
+  executed locally. This pins previously qualified bytes, not a new proof
+  of upstream provenance or an independent release signature.
+- At publication preparation the v3519 browser supplement was still
+  running; the fresh Claim matrix passed. No original packet closed;
+  22 O, 10 Q, eight source duties, five writer premises and 39 general
+  CLM-R2 conditions remain open.
