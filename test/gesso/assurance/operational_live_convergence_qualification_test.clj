@@ -15,12 +15,18 @@
             [gesso.assurance.operational-rule-readers :as readers]
             [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
-            [gesso.assurance.operational-execution-plan-test :as fixtures]))
+            [gesso.assurance.operational-execution-plan-test :as fixtures]
+            [gesso.assurance.operational-publication-qualification-test :as publication-fixtures]
+            [gesso.assurance.operational-construction :as construction]
+            [gesso.assurance.operational-request-authority :as authority]
+            [gesso.assurance.operational-installed-adoption :as adoption]
+            [gesso.assurance.operational-application-inventory :as inventory]))
 
 (deftest packet-29-requires-current-physical-recovery-and-browser-adoption
   ;; Synthetic recollection; the real report comparators and issuer run.
   (let [binding {:run-fingerprint "convergence-run"
                  :operational-job-fingerprint "inventory"
+                 :operational-source-fingerprint inventory/source-fingerprint
                  :artifact-binding {:receipt {:artifact {:algorithm :sha-256 :size 1
                                                          :digest (apply str (repeat 64 "d"))}}}}
         claim :operational-job/claim-acquisition
@@ -258,6 +264,60 @@
                                                        :run-fingerprint (:run-fingerprint binding)))))]
           (doseq [bad [(replace-classpath pop) (replace-classpath #(conj % (peek %)))]]
             (is (= #{[:packet 23]} (qualify (assoc-in all (reports node) bad))))))
+        (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+          (is (= #{} (qualify all)))))
+      (let [orders :operational-job/claim-orders
+            lifecycle :operational-job/writer-isolation-lifecycle
+            source-id (:operational-source-fingerprint binding)
+            order-report (-> (get-in original [:jobs orders :reports])
+                             (update :helper-1 #'publication-fixtures/audited-order)
+                             (update :helper-2 #'publication-fixtures/audited-order)
+                             (assoc :construction {:scope :reviewed-public-operation-construction-v1
+                                                   :source-fingerprint source-id
+                                                   :tests (zipmap construction/required-test-ids
+                                                                  (repeat {:test 1 :pass 1 :fail 0 :error 0}))}))
+            all (-> (reduce (fn [a [id report]]
+                              (-> a (assoc-in (marker id) [{:binding binding :job-id id :reports report}])
+                                  (assoc-in (receipt id) {:correlation :correlated-exit :receipt-status :passed
+                                                         :observation-report :matched})
+                                  (update-in (conj combined :required-supplement-jobs) conj id)))
+                            assessment [[orders order-report] [lifecycle (get-in original [:jobs lifecycle :reports])]])
+                    (assoc-in (conj (reports claim) :request-authority)
+                              (tests :reviewed-request-authority-v1 authority/required-test-ids))
+                    (assoc-in (conj (reports claim) :installed-adoption)
+                              (tests :reviewed-installed-adoption-v1 adoption/required-test-ids))
+                    (assoc-in [:requirements :source-inventory-fingerprint] source-id)
+                    (assoc-in [:candidate-evidence :source-inventory-evidence]
+                              {:status :description-matched :fingerprint source-id
+                               :missing #{} :unexpected #{} :mismatched #{}})
+                    (assoc-in [:requirements :required-evidence] #{[:packet 34] [:packet 35]}))]
+        (is (= #{[:packet 34]} (qualify all)))
+        (doseq [id (conj ids orders lifecycle)]
+          (is (= #{} (qualify (assoc-in all (marker id) []))))
+          (is (= #{} (qualify (assoc-in all (conj (receipt id) :receipt-status) :failed)))))
+        (doseq [bad [(assoc-in all (marker framework) [])
+                     (assoc-in all (into execution [:receipt :exit-code]) 1)
+                     (update-in all (reports orders) dissoc :construction)
+                     (update-in all (reports claim) dissoc :installed-adoption)
+                     (update-in all (reports claim) dissoc :request-authority)
+                     (assoc-in all (into (reports orders) [:helper-1 :publication-history :steps 0 :recorded-envelope]) :unmatched)
+                     (update-in all (reports claim) dissoc :commit-publication)
+                     (update-in all (reports claim) dissoc :live-acquisition)
+                     (update-in all (reports recovery) dissoc :worker-recovery)
+                     (assoc-in all (into (reports recovery) [:recovery :origin :run-fingerprint]) "foreign")
+                     (assoc-in all (into (reports browser) [:reservation-browser :reader-write]) :accepted)
+                     (assoc-in all (into (reports browser) [:reservation-browser :reader-adoption]) :unobserved)
+                     (assoc-in all (into (reports browser) [:reservation-browser :originating-intents]) :unmatched)
+                     (assoc-in all (into (reports browser) [:reservation-browser :artifact :digest]) "foreign")
+                     (update-in all (reports browser) dissoc :pending-reload)
+                     (update-in all (reports browser) dissoc :unresolved-reload)
+                     (assoc-in all (into (reports browser) [:browser :wrong-target]) :accepted)
+                     (assoc-in all [:candidate-evidence :source-inventory-evidence :missing] #{:route})
+                     (assoc-in all [:requirements :required-evidence] #{[:packet 35]})]]
+          (is (= #{} (qualify bad))))
+        (is (= #{[:packet 23]} (qualify (-> all
+                                          (assoc-in [:requirements :required-evidence] #{[:packet 23] [:packet 34]})
+                                          (update-in (reports orders) dissoc :construction)))))
         (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
           (is (= #{} (qualify all)))))
       (doseq [id ids]

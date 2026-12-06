@@ -493,6 +493,16 @@
         (:application-inventory (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
         (:binding assessment))))
 
+(defn- original-installed-acceptance-matched? [assessment]
+  ;; Both original applications must use the shared authoring boundary and
+  ;; installed routes, retain originating publication, and exhibit the
+  ;; positive and adverse browser histories with current artifacts and
+  ;; recovery. These are bounded samples, not arbitrary application proof.
+  (and (original-construction-matched? assessment)
+       (original-installed-adoption-matched? assessment)
+       (original-publication-matched? assessment)
+       (original-live-convergence-matched? assessment)))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -567,7 +577,10 @@
                                  (conj [:packet 31])
                                  (and report (contains? required [:packet 30])
                                       (original-application-inventory-matched? assessment report))
-                                 (conj [:packet 30]))}
+                                 (conj [:packet 30])
+                                 (and custody? (contains? required [:packet 34])
+                                      (original-installed-acceptance-matched? assessment))
+                                 (conj [:packet 34]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!
