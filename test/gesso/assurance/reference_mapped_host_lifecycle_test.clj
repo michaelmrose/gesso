@@ -12,6 +12,7 @@
             [gesso.assurance.reference-writer-isolation :as isolation]
             [gesso.assurance.operational-job-observation :as job-observation]
             [gesso.assurance.operational-submission :as submission]
+            [gesso.assurance.operational-atomic-frame :as atomic-frame]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
             [gesso.assurance.reference-xtdb-provider-contract :as provider-contract]
@@ -686,10 +687,16 @@
         (let [binding (:binding context)
               report {:scope :reviewed-immutable-submission-v1
                       :run-fingerprint (:run-fingerprint binding)
-                      :tests (reader-job/observe-selected-tests! submission/required-tests)}]
+                      :tests (reader-job/observe-selected-tests! submission/required-tests)}
+              frame-report {:scope :reviewed-atomic-frame-v1
+                            :run-fingerprint (:run-fingerprint binding)
+                            :tests (reader-job/observe-selected-tests! atomic-frame/required-tests)}]
           (when-not (submission/complete-report? report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
-          (job-observation/emit! id {:lifecycle @lifecycle-observed :immutable-submission report}))))))
+          (when-not (atomic-frame/complete-report? frame-report binding)
+            (throw (ex-info "Incomplete atomic frame observations." {})))
+          (job-observation/emit! id {:lifecycle @lifecycle-observed :immutable-submission report
+                                     :atomic-frame frame-report}))))))
 
 
 (deftest arbitrary-registered-policy-cannot-supply-mapped-activation

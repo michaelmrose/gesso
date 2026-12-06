@@ -23,7 +23,8 @@
             [gesso.assurance.operational-browser-settlement :as settlement]
             [gesso.assurance.operational-browser-adapter :as adapter]
             [gesso.assurance.operational-role-execution :as role]
-            [gesso.assurance.operational-submission :as submission]))
+            [gesso.assurance.operational-submission :as submission]
+            [gesso.assurance.operational-atomic-frame :as atomic-frame]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -408,6 +409,16 @@
                  (map orders [:helper-1 :helper-2]))
          (submission/complete-report? (:immutable-submission lifecycle) (:binding assessment)))))
 
+(defn- original-atomic-frame-matched? [assessment]
+  ;; The selected guarded images require the original installed writer
+  ;; contracts and the physical multi-document executor, not just a plan.
+  ;; Actual deployment writer exclusion remains a separate premise.
+  (and (original-submission-matched? assessment)
+       (original-backend-commitment-matched? assessment)
+       (atomic-frame/complete-report?
+        (:atomic-frame (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
+        (:binding assessment))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -464,7 +475,10 @@
                                  (conj [:packet 21])
                                  (and custody? (contains? required [:packet 14])
                                       (original-submission-matched? assessment))
-                                 (conj [:packet 14]))}
+                                 (conj [:packet 14])
+                                 (and custody? (contains? required [:packet 15])
+                                      (original-atomic-frame-matched? assessment))
+                                 (conj [:packet 15]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!
