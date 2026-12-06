@@ -1,6 +1,7 @@
 (ns gesso.assurance.example.claim-browser
   "Physical realization of the selected Claim browser plan."
   (:require [gesso.assurance.example.claim-settlement :as settlement-contract]
+            [gesso.choreo.identity :as identity]
             [gesso.live.browser.recovery-checkpoint :as checkpoint]
             [gesso.live.browser.core :as core]
             [gesso.live.browser.optimistic-htmx :as bridge]
@@ -109,7 +110,11 @@
                                                (when (= fragment-id id)
                                                  (checkpoint/retain-adopted-basis! js/sessionStorage minimum-slot minimum basis)))}
      :optimistic-htmx-options
-     {:accept-settlement? settlement-contract/accepts?
+     {;; This selected mapped transaction profile admits string command row
+      ;; identities. Allocate fresh UUID text before the handoff, rather than
+      ;; coercing a submitted or retained identity at the server boundary.
+      :command-id-fn (fn [] (identity/command-id (str (random-uuid))))
+      :accept-settlement? settlement-contract/accepts?
       :record-handoff! (fn [command]
                          (checkpoint/record-handoff! js/sessionStorage recovery-slot command)
                          (notice! true)

@@ -28339,3 +28339,35 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - No original duty discharged. The 22 O packets, ten Q packets, eight
   source duties, five writer premises and 39 general CLM-R2 conditions
   remain open. Native 18-job execution awaits the eligible host.
+
+* v3487 — align new Claim browser command identities with the mapped profile
+
+- The existing physical competing-HTTP test passed under Java 25 with
+  183 assertions and exit 0. A local diagnostic repeat using raw UUID
+  command/execution identities (matching the generic browser defaults)
+  failed with 132 passing assertions, one error and exit 1. The outer
+  physical dispatch caught :invalid-transaction-identity at [:footprint]
+  from inductive-plan/inspect-transaction!. The mapped selected profile
+  requires string command row IDs; a valid generic nominal identity is
+  not sufficient at that narrower boundary. This reproduces a concrete
+  candidate cause of the hosted empty response without Chromium.
+- Configure the existing selected Claim browser realization to allocate
+  fresh UUID text within a nominal command identity before handoff. Do not
+  change generic defaults, execution identities, wire decoding, transaction
+  enforcement or historical recovery identities. Raw UUID support across
+  the mapped profile is not established. No conversion of a received or
+  retained command is performed.
+- Java 25 actual installed HTTP/XTDB race with the new representation:
+  one test, 160 assertions, zero failures/errors, exit 0. Node CLJS
+  optimistic-htmx-test: 27 tests, 189 assertions, zero failures/errors,
+  exit 0, including allocation, wire roundtrip and unchanged recovery
+  identity controls. The HTTP test uses its opaque recorded JVM artifact,
+  not the fresh browser build. The hosted matrix must still requalify the
+  physical browser behavior; original deadlines and checks remain intact.
+- v3486 official S0 job 145944210681 retained actual Lean 4.19.0 baseline
+  compiler errors (including reserved identifier prefix, unresolved Fin
+  bounds and dependent elimination). S1 job 145944210415 was blocked by
+  Maven Central HTTP 429 during classpath resolution. No theorem qualified.
+- Native run remains waiting for the eligible host. No original duty
+  discharged: 22 O packets, ten Q packets, eight source duties, five
+  writer premises and 39 general CLM-R2 conditions remain open.

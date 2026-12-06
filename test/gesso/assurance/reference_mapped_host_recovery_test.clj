@@ -959,6 +959,7 @@
 (def ^:dynamic *source-owned-claim-browser-observer* nil)
 (def ^:dynamic *source-owned-claim-browser-submit* nil)
 (def ^:dynamic *source-owned-claim-compete* nil)
+(def ^:dynamic *source-owned-claim-http-identities* nil)
 
 (defn- race-helpers []
   (if (= :http-reversed *source-owned-claim-compete*)
@@ -1935,10 +1936,11 @@
               attrs (-> (re-find #"<button\b[^>]*id=\"claim-request\"[^>]*>.*?</button>" body)
                         (.getBytes StandardCharsets/UTF_8) ByteArrayInputStream. xml/parse :attrs)
               action (edn/read-string (:data-gesso-live-optimistic attrs))
-              command (protocol/command (assoc (select-keys action [:operation :arguments :observed-basis])
-                                         :command-id (if *source-owned-claim-missing-reload*
+              command (protocol/command (merge (select-keys action [:operation :arguments :observed-basis])
+                                         {:command-id (if *source-owned-claim-missing-reload*
                                                        (identity/command-id "boot-missing-command") (:command-id winner))
-                                         :execution-id (identity/execution-id "boot-claim")))
+                                          :execution-id (identity/execution-id "boot-claim")}
+                                         (:winner *source-owned-claim-http-identities*)))
               post-wire! (fn [gate principal wire & [async? recovery-only? options]]
                       (let [csrf (get options :csrf "boot-csrf")
                             req (.build (cond-> (-> (request (:hx-post attrs) principal)
@@ -2036,9 +2038,10 @@
                                     other-action (-> (re-find #"<button\b[^>]*id=\"claim-request\"[^>]*>.*?</button>" (.body other))
                                                      (.getBytes StandardCharsets/UTF_8) ByteArrayInputStream. xml/parse :attrs
                                                      :data-gesso-live-optimistic edn/read-string)
-                                    other-command (protocol/command (assoc (select-keys other-action [:operation :arguments :observed-basis])
-                                                                      :command-id (identity/command-id "boot-competitor")
-                                                                      :execution-id (identity/execution-id "boot-competitor-execution")))
+                                    other-command (protocol/command (merge (select-keys other-action [:operation :arguments :observed-basis])
+                                                                      {:command-id (identity/command-id "boot-competitor")
+                                                                       :execution-id (identity/execution-id "boot-competitor-execution")}
+                                                                      (:loser *source-owned-claim-http-identities*)))
                                     _ (is (= 200 (.statusCode other)))
                                     _ (is (= action other-action))
                                     a (future (submit-http! winning-helper command))]

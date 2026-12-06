@@ -962,6 +962,26 @@
                       (done)))))))
 
 
+(deftest selected-claim-allocates-fresh-string-command-identities
+  (let [allocate (get-in claim-browser/realization-options [:optimistic-htmx-options :command-id-fn])
+        ids (repeatedly 8 allocate)
+        raw (map identity/raw-value ids)
+        command (protocol/command {:operation claim-settlement/operation
+                                   :arguments claim-settlement/arguments
+                                   :command-id (first ids)
+                                   :execution-id (identity/execution-id (random-uuid))})
+        recovered (checkpoint/recovery-command command)
+        old (assoc command :command-id (identity/command-id (random-uuid)))]
+    (is (every? identity/command-id? ids))
+    (is (every? string? raw))
+    (is (every? #(re-matches #"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}" %) raw))
+    (is (= 8 (count (set ids))))
+    (is (= command (bridge/decode-command-edn (bridge/encode-command-edn command))))
+    (is (= (:command-id command) (:command-id recovered)))
+    (is (not= (:execution-id command) (:execution-id recovered)))
+    ;; Recovery never silently turns an existing UUID into its string spelling.
+    (is (= (:command-id old) (:command-id (checkpoint/recovery-command old))))))
+
 (deftest selected-settlement-and-recovery-retain-minimum-before-checkpoint-retirement
   (let [storage (checkpoint-storage) slot claim-browser/recovery-slot
         c (protocol/command {:operation claim-settlement/operation :arguments claim-settlement/arguments
