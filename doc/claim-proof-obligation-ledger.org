@@ -28555,3 +28555,32 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   open. Native 18-job execution and an independent verdict at the production
   qualifier remain outstanding. Continue at the first observed enforcing
   boundary; do not treat an intentional reload diagnosis as release authority.
+
+* v3493 — bound hosted qualification dependency preparation
+
+- Exact v3492 hosted supplement job 145969798856 (run 47613982166)
+  failed before executing Clojure or Chromium observations. Maven Central
+  returned HTTP 429 resolving the pinned Clojure 1.12.5 POM. Official
+  Lean run 47613982180 passed. This is a dependency-acquisition failure,
+  not a new Claim counterexample or evidence of a successful reload.
+  A request to rerun the supplement while its parent workflow was active
+  was refused by GitHub; do not turn this into a product verdict.
+- Prepare the exact existing alias lanes before compilation or test
+  execution. The shared CI script retries only preparation when the
+  observed Maven Central transfer error is HTTP 429, at most four
+  attempts with 15/30/60 second delays. Keep each attempt's exit and log
+  in the existing evidence directory. Other errors and log failures are
+  fatal. No compiler, browser, assertion, or release decision is retried
+  or weakened; no dependency versions or repository URLs change.
+- Local verification: five Python tests of the actual shell script with
+  controlled CLI, sleep and log-failure fixtures passed, including
+  eventual success, exhaustion, non-429 failure and wrong lane. Workflow
+  YAML parsed and all six run blocks passed Bash syntax checks. No real
+  Maven fetch or hosted browser execution was performed for this change;
+  the next hosted run must establish preparation and actual qualification.
+- No production code changed and no original packet closed. All 22 O
+  packets, ten Q packets, eight source duties, five writer premises and
+  39 general CLM-R2 conditions remain open. The independent production
+  qualifier and native 18-job run remain outstanding. Do not spend more
+  revisions on CI scaffolding absent a new concrete failure; proceed at
+  the first actual product or issuer counterexample.
