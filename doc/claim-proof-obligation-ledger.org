@@ -29127,3 +29127,31 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   adoption, native 18-job evidence and original duty decisions remain
   required. No original packet closed; 22 O, 10 Q, eight source duties,
   five writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3513 — bound hosted browser supplement execution and retain the blocked stage
+
+- The v3504 browser supplement emitted its committed response-loss
+  counterexample, then entered the separate missing-record history and
+  was cancelled at the 60-minute job limit without a JVM stack dump.
+  Subsequent supplements remained running at inspection. The v3512
+  committed-reload repair and fail-fast behavior are not yet physically
+  qualified. Do not infer the cause of the missing-record hang from the
+  earlier cancellation.
+- Bound the hosted supplemental observation command at 15 minutes,
+  followed by a 30-second kill grace. QUIT requests a HotSpot thread
+  dump; the existing pipeline captures its nonzero process exit and
+  uploads the diagnostic artifact. Emit flushed started/returned stage
+  markers around the two build paths and all four Claim histories. A
+  returned observer is not a passed observer. Native job commands,
+  original observation assertions and qualification contracts unchanged.
+- Java 25.0.2: focused diagnostic, stage and job-order regression
+  selection, five tests, 44 assertions, zero failures/errors, exit 0.
+  A real deliberately sleeping JVM under the same GNU timeout policy
+  with shortened deadlines yielded exit 137, tee exit 0, and a full
+  thread dump containing its blocked main thread. Ordinary command exits
+  0 and 7 were preserved. YAML structural comparison confirms only the
+  hosted supplemental execution shell changed. No browser pass claimed.
+- Fresh hosted supplement and native 18-job evidence remain required.
+  The hosted deadline is an engineering choice, not an amended native
+  envelope. No original packet closed; 22 O, 10 Q, eight source duties,
+  five writer premises and 39 general CLM-R2 conditions remain open.

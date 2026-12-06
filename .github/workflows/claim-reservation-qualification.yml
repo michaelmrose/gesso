@@ -185,7 +185,11 @@ jobs:
           # job compares both fresh builds and all of its browser histories.
           unset GESSO_ASSURANCE_CONTROL_CONTEXT
           set +e
-          clojure -M:dev:outbox-browser --report stderr -e '
+          # Bound the hosted observation process independently of the job.
+          # HotSpot dumps stacks on QUIT; KILL then retires the process group.
+          # A deadline is a failed run, never a replacement observation.
+          timeout --signal=QUIT --kill-after=30s 15m \
+            clojure -M:dev:outbox-browser --report stderr -e '
             (require (quote [gesso.assurance.operational-claim-browser-job :as job])
                      (quote [gesso.assurance.wire-edn :as wire]))
             (let [reports (job/execute!)]

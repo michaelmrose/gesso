@@ -13,6 +13,16 @@
             [gesso.live.browser.entrypoint :as entrypoint])
   (:import [java.nio.file Files]))
 
+(defn- stage! [id f]
+  ;; A returned observer is not necessarily a passing observation. Retain
+  ;; the last entered boundary even if an external call never returns.
+  (prn {:operational-browser-stage id :event :started})
+  (flush)
+  (let [result (f)]
+    (prn {:operational-browser-stage id :event :returned})
+    (flush)
+    result))
+
 (defn execute! []
   (let [dir (.toFile (Files/createTempDirectory "gesso-operational-browser-"
                                                 (make-array java.nio.file.attribute.FileAttribute 0)))
@@ -23,23 +33,23 @@
       (let [observe-inputs! #(inputs/observe! :browser (chromium/chromium-executable))
             before (observe-inputs!)
             require-inputs! #(inputs/require-current! before (observe-inputs!))
-            built (boot/build-browser! path)
+            built (stage! :claim-build #(boot/build-browser! path))
             _ (require-inputs!)
             _ (when-not (= built (verify!))
                 (throw (ex-info "Fresh Claim artifact changed before browser execution." {})))
-            observed (browser/run-observation! path "matrix")
+            observed (stage! :matrix #(browser/run-observation! path "matrix"))
             _ (prn (:report observed))
             report (contract/compare! built (verify!) observed)
-            pending (browser/run-observation! path "pending-reload")
+            pending (stage! :pending-reload #(browser/run-observation! path "pending-reload"))
             held (contract/compare-pending! built (verify!) pending)
-            committed (browser/run-observation! path "unresolved-reload")
+            committed (stage! :unresolved-reload #(browser/run-observation! path "unresolved-reload"))
             _ (when-not (true? (:passed? committed))
                 (throw (ex-info "Committed response-loss browser observation failed."
                                 {:phase :unresolved-reload
                                  :counts (get-in committed [:facts :startup :counts])})))
-            missing (browser/run-observation! path "missing-reload")
+            missing (stage! :missing-reload #(browser/run-observation! path "missing-reload"))
             unresolved (contract/compare-unresolved! built (verify!) committed missing)
-            reservation (reservation-browser/build-and-execute! require-inputs!)
+            reservation (stage! :reservation-browser #(reservation-browser/build-and-execute! require-inputs!))
             input-report (assoc (inputs/report! before (observe-inputs!)
                                   {:claim (:artifact built) :reservation (get-in reservation [:built :artifact])}
                                   {:claim (:artifact (verify!)) :reservation (get-in reservation [:verified :artifact])})

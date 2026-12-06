@@ -686,6 +686,19 @@
              [[] [] [post stream (assoc post :old? false)]]]]
       (is (not (matches? errors console failures))))))
 
+(deftest supplement-stage-retains-entered-boundary-without-claiming-success
+  (let [stage! @#'browser-job/stage!
+        result (atom nil)
+        lines (with-out-str
+                (reset! result (stage! :missing-reload (constantly {:passed? false})))
+                (try (stage! :reservation-browser #(throw (ex-info "blocked" {})))
+                     (catch clojure.lang.ExceptionInfo _)))]
+    (is (= {:passed? false} @result))
+    (is (= [{:operational-browser-stage :missing-reload :event :started}
+            {:operational-browser-stage :missing-reload :event :returned}
+            {:operational-browser-stage :reservation-browser :event :started}]
+           (mapv clojure.edn/read-string (clojure.string/split-lines lines))))))
+
 (deftest supplement-stops-at-failed-committed-reload
   ;; Exercise the actual job order without substituting for a browser result.
   (let [modes (atom [])
