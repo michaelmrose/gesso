@@ -830,6 +830,15 @@
     "() => { const n = document.getElementById('claim-local-note'); n.focus({preventScroll:true}); n.setSelectionRange(1, 5, 'forward'); document.getElementById('claim-local-scroll').scrollTop = 48; }"))
   (local-snapshot reader))
 
+(def ^:private reader-settled-script
+  "() => {
+    const f = window.claimMatrix, current = document.getElementById('request-list-l1');
+    const owners = f.requestOwners.slice(f.ownerStart);
+    return owners.length === 1 && !!owners[0].xhr && owners[0].owner === f.root &&
+      owners[0].target === f.previous && current !== f.previous &&
+      f.settlements.some(s => s.xhr === owners[0].xhr && s.target === current);
+  }")
+
 (defn- observe-reader! [^Page reader base]
   (let [requests (atom []) responses (atom [])
         fragment-url (str base "/fragments/request-list?scope=l1")]
@@ -846,11 +855,16 @@
       const target = document.getElementById('request-list-l1');
       const refresh = document.querySelector('button[data-gesso-live-refresh]');
       const invalidation = root.querySelector('[data-gesso-live-invalidation=request-list-l1]');
-      window.claimMatrix = {root, target, refresh, invalidation, initialHTML: target.outerHTML, notices: [], captures: [], restores: [], requestOwners: []};
+      window.claimMatrix = {root, target, refresh, invalidation, initialHTML: target.outerHTML, notices: [], captures: [], restores: [], requestOwners: [], settlements: []};
       document.addEventListener('htmx:beforeRequest', e => {
         const f = window.claimMatrix;
         if (e.detail?.elt === f.root || e.detail?.target?.id === 'request-list-l1')
-          f.requestOwners.push({owner:e.detail.elt, target:e.detail.target});
+          f.requestOwners.push({owner:e.detail.elt, target:e.detail.target, xhr:e.detail.xhr});
+      });
+      document.addEventListener('htmx:afterSettle', e => {
+        const f = window.claimMatrix;
+        if (e.detail?.xhr && e.target.id === 'request-list-l1')
+          f.settlements.push({xhr:e.detail.xhr, target:e.target});
       });
       for (const [event, list] of [['captured', 'captures'], ['restored', 'restores']]) {
         root.addEventListener('gesso:live-continuity:' + event, e => {
@@ -947,6 +961,10 @@
         (.resume ^Route @held)
         (.waitForCondition reader (reify BooleanSupplier (getAsBoolean [_] (= expected-count (count @responses)))))
         (chromium/wait-for-js! reader "() => window.claimMatrix.restores.length > window.claimMatrix.restoreStart")
+        ;; Continuity restoration at afterSwap precedes HTMX's settle tasks.
+        ;; Wait for this exact XHR and adopted node, not a prior settle event,
+        ;; before treating its markup as stable for the next acquisition.
+        (chromium/wait-for-js! reader reader-settled-script)
         (let [^Response response (nth @responses (dec expected-count))
               physical (json/read-str
                         (chromium/evaluate reader "() => {
@@ -1036,15 +1054,25 @@
           for (const el of old.querySelectorAll('[id]')) el.id = 'obsolete-' + el.id;
           old.after(replacement);
           o.replacement = replacement;
-          o.replacedBeforeResponse = replacement !== old && old.isConnected &&
-            replacement.parentElement === f.root && replacement.outerHTML === o.originalHTML;
+          o.replacementFacts = {'distinct-node?':replacement !== old,
+            'original-connected?':old.isConnected,
+            'replacement-current?':replacement === document.getElementById('request-list-l1'),
+            'stable-parent?':replacement.parentElement === f.root,
+            'unchanged-baseline-html?':replacement.outerHTML === o.originalHTML,
+            'xhr-not-delivered?':!!o.xhr && o.xhr.status === 0 &&
+              o.swaps.length === 0 && o.afterSwaps === 0 && o.terminal === 0};
+          o.replacedBeforeResponse = Object.values(o.replacementFacts).every(v => v === true);
           o.oldHTML = old.outerHTML; o.newHTML = replacement.outerHTML;
         }")
         ;; Edit the replacement while the obsolete response is still held.
         ;; DOM attributes alone cannot establish preserved live input values,
         ;; focus, selection range or scroll position.
         (let [local-before (prepare-local-state! reader true)
-              before-delivery (browser-cut)]
+              before-delivery (browser-cut)
+              replacement-facts (json/read-str
+                                 (chromium/evaluate reader "() => JSON.stringify(window.claimMatrix.obsolete.replacementFacts)")
+                                 :key-fn keyword)]
+          (is (every? true? (vals replacement-facts)) (pr-str replacement-facts))
           (.fulfill ^Route (:route @held) (doto (Route$FulfillOptions.) (.setResponse upstream)))
           (chromium/wait-for-js! reader "() => window.claimMatrix.obsolete.terminal === 1")
           (let [^Response response (nth @responses 3)

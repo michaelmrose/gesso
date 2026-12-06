@@ -29263,3 +29263,36 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Claim/Reservation was in progress. No native, browser or full suite run
   performed here. No original packet closed; 22 O, 10 Q, eight source duties,
   five writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3518 — await exact HTMX settlement before obsolete-target observation
+
+- v3516 hosted Operational supplement stopped at
+  :reader-obsolete-target-refused; its replacement-before-response flag
+  alone was false. The previous observer awaited continuity restoration
+  at afterSwap, not the later HTMX settle tasks that change outerHTML.
+  Await afterSettle for the exact requesting XHR and adopted target after
+  each successful reader refresh. Keep the original baseline HTML equality,
+  actual held-response cuts and byte equality, local state and refusal
+  assertions. Report separate replacement predicates and require the
+  original node to remain connected, the replacement to be current, and
+  the bound XHR to have no delivery or terminal lifecycle effects.
+- Java 25.0.2 dev-test lane: four selected observer regressions, 64
+  assertions, zero failures/errors. An isolated real Chromium DOM fixture
+  using the pinned HTMX 2.0.7 swap with delayed settlement reproduced
+  changed outerHTML; the exact source observer rejected a foreign XHR,
+  old target, duplicate request owner, stale baseline and already-delivered
+  XHR, and accepted the settled baseline. Fixture XHR identities are
+  synthetic; no production HTTP or XTDB qualification is claimed. The
+  hosted log did not isolate the failed conjunct; the identified timing
+  mechanism is plausible, not established as the unique hosted cause.
+- No production behavior, evidence schema or release criteria changed.
+  Fresh hosted Operational supplement (including missing-record recovery
+  and Reservation DOM adoption) remains required. No original packet closed;
+  22 O, 10 Q, eight source duties, five writer premises and 39 general
+  CLM-R2 conditions remain open.
+- During v3518, the hosted v3517 supplement completed the matrix (257),
+  pending reload (182) and committed unresolved reload (218 assertions),
+  all green. Missing-record recovery returned rather than hanging, but
+  failed its clean-diagnostics check on an additional aborted fragment GET
+  during shutdown (187 assertions, one error). Inspect that distinct
+  lifecycle counterexample next; Reservation DOM adoption still unobserved.
