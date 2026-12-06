@@ -29241,3 +29241,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Fresh hosted supplement and Reservation adoption remain outstanding.
   No original packet closed; 22 O, 10 Q, eight source duties, five writer
   premises and 39 general CLM-R2 conditions remain open.
+
+* v3517 — report managed custody refusal reasons
+
+- Replace silent nil refusals with a bounded :custody-refusal reason
+  propagated through the original Operational admission consumer. Distinguish
+  ineligible evidence, missing/invalid provisioning, unreadable/oversized
+  decision, unreadable/invalid signature, signature mismatch, malformed
+  record/time, foreign subject, future issuance and expiry. Unexpected
+  verification exceptions also refuse. Do not expose key material, raw
+  decision bytes or exception messages in the new diagnostic.
+- Preserve the exact signed subject and observation set, trust premise and
+  bounded reads. The valid decision still qualifies only workspace custody;
+  no original duty is qualified and acquisition remains fenced. No new
+  signing ceremony, credential type or qualification mechanism introduced.
+- Java 25.0.2, archived dev-test lane: one real-signature regression with 58
+  assertions and four selected adjacent admission tests with 57 assertions;
+  both invocations exit 0, zero failures/errors. The owner key and evidence
+  are test fixtures, not independent deployment observations.
+- At the start of this revision, v3516 official Lean CI passed; hosted
+  Claim/Reservation was in progress. No native, browser or full suite run
+  performed here. No original packet closed; 22 O, 10 Q, eight source duties,
+  five writer premises and 39 general CLM-R2 conditions remain open.

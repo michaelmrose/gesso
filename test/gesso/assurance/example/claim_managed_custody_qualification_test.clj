@@ -62,34 +62,62 @@
                        #'evidence/assess-operational-admission! (fn [& _] @current)
                        #'boot/install-private! (fn [& _] (swap! acquisitions inc))}
         (fn []
-          (is (nil? (custody/qualify! assessment)))
+          (is (= {:workspace-custody :unqualified :custody-refusal :decision-unreadable}
+                 (custody/qualify! assessment)))
+          (is (= :decision-unreadable (:custody-refusal (refusal admit))))
           (write-decision! pair path record)
           (is (= :independently-qualified (:workspace-custody (custody/qualify! assessment))))
           (let [error (refusal admit)]
             (is (= :qualification-incomplete (:reason error)))
             (is (= :independently-qualified (:workspace-custody error)))
-            (is (= #{} (:qualified-duties error))))
-          (doseq [changed [(assoc assessment :origin "/another")
-                           (assoc-in assessment [:binding :run-id] "other")
-                           (assoc-in assessment [:candidate-evidence :collected-attempt :attempt-input :receipts 0 :id] "other")
-                           (assoc-in assessment [:retained-workspaces :workspaces 0 :mountpoint] "/other")
-                           (assoc-in assessment [:worker-records :namespace-execution-observations :status] :incomplete)]]
+            (is (= #{} (:qualified-duties error)))
+            (is (not (contains? error :custody-refusal))))
+          (doseq [[changed reason]
+                  [[(assoc assessment :origin "/another") :subject-mismatch]
+                   [(assoc-in assessment [:binding :run-id] "other") :subject-mismatch]
+                   [(assoc-in assessment [:candidate-evidence :collected-attempt :attempt-input :receipts 0 :id] "other") :subject-mismatch]
+                   [(assoc-in assessment [:retained-workspaces :workspaces 0 :mountpoint] "/other") :subject-mismatch]
+                   [(assoc-in assessment [:worker-records :namespace-execution-observations :status] :incomplete) :ineligible-assessment]]]
             (reset! current changed)
-            (is (nil? (custody/qualify! changed)))
-            (is (= :unqualified (:workspace-custody (refusal admit)))))
+            (is (= {:workspace-custody :unqualified :custody-refusal reason}
+                   (custody/qualify! changed)))
+            (let [error (refusal admit)]
+              (is (= :qualification-incomplete (:reason error)))
+              (is (= :unqualified (:workspace-custody error)))
+              (is (= reason (:custody-refusal error)))
+              (is (= #{} (:qualified-duties error)))))
           (reset! current assessment)
-          (doseq [changed [(assoc record :valid-until (str (.minusSeconds now 1)))
-                           (assoc record :issued-at (str (.plusSeconds now 60)))
-                           (update record :observations disj :descendant-termination)
-                           (assoc record :qualified-duties #{[:packet 61] [:packet 62]})]]
+          (doseq [[changed reason]
+                  [[(assoc record :valid-until (str (.minusSeconds now 1))) :decision-expired]
+                   [(assoc record :issued-at (str (.plusSeconds now 60))) :decision-not-yet-valid]
+                   [(assoc record :issued-at "not-an-instant") :invalid-decision-time]
+                   [(assoc record :valid-until nil) :invalid-decision-time]
+                   [(update record :observations disj :descendant-termination) :invalid-decision-record]
+                   [(assoc record :qualified-duties #{[:packet 61] [:packet 62]}) :invalid-decision-record]]]
             (write-decision! pair path changed)
-            (is (nil? (custody/qualify! assessment))))
+            (is (= {:workspace-custody :unqualified :custody-refusal reason}
+                   (custody/qualify! assessment)))
+            (is (= reason (:custody-refusal (refusal admit)))))
           (write-decision! foreign path record)
-          (is (nil? (custody/qualify! assessment)))
+          (is (= :signature-mismatch (:custody-refusal (custody/qualify! assessment))))
           (write-decision! pair path record)
           (spit path "\n" :append true)
-          (is (nil? (custody/qualify! assessment)))
+          (is (= :signature-mismatch (:custody-refusal (custody/qualify! assessment))))
           (write-decision! pair path record)
-          (with-redefs-fn {#'custody/provisioned {}} #(is (nil? (custody/qualify! assessment))))
+          (io/delete-file (str path ".sig"))
+          (is (= :signature-unreadable (:custody-refusal (refusal admit))))
+          (spit (str path ".sig") "short")
+          (is (= :invalid-signature-length (:custody-refusal (refusal admit))))
+          (write-decision! pair path record)
+          (doseq [[provision reason]
+                  [[{} :public-key-not-provisioned]
+                   [(dissoc config :decision) :decision-not-provisioned]
+                   [(assoc config :key "invalid-base64!") :invalid-public-key]
+                   [(assoc config :decision "relative.edn") :invalid-decision-path]]]
+            (with-redefs-fn {#'custody/provisioned provision}
+              #(do (is (= {:workspace-custody :unqualified :custody-refusal reason}
+                          (custody/qualify! assessment)))
+                   (is (= reason (:custody-refusal (refusal admit)))))))
+          (is (= :independently-qualified (:workspace-custody (custody/qualify! assessment))))
           (is (= 0 @acquisitions))))
       (finally (doseq [f (reverse (file-seq dir))] (io/delete-file f))))))

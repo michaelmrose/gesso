@@ -47,9 +47,11 @@
           qualification (qualify! assessment)]
       (when-not (and (seq required) (= qualification expected))
         (refuse! :qualification-incomplete
-                 {:assessment assessment
-                  :qualified-duties (or (:qualified-duties qualification) #{})
-                  :workspace-custody (or (:workspace-custody qualification) :unqualified)}))))
+                 (cond-> {:assessment assessment
+                          :qualified-duties (or (:qualified-duties qualification) #{})
+                          :workspace-custody (or (:workspace-custody qualification) :unqualified)}
+                   (:custody-refusal qualification)
+                   (assoc :custody-refusal (:custody-refusal qualification)))))))
   assessment)
 
 (defn- require-current-qualified! [scope assessment current! qualify! reason]
@@ -173,9 +175,10 @@
 (defn- qualify-operational! [assessment]
   ;; A genuine owner decision can clear this one premise. It cannot turn
   ;; selected observations into qualified original duties, or permit traffic.
-  (when-let [qualified (custody/qualify! assessment)]
-    {:scope operational-scope :assessment assessment
-     :workspace-custody (:workspace-custody qualified) :qualified-duties #{}}))
+  (let [decision (custody/qualify! assessment)]
+    (cond-> {:scope operational-scope :assessment assessment
+             :workspace-custody (:workspace-custody decision) :qualified-duties #{}}
+      (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn admit-operational!
   "Reconstruct the actual candidate and require independent qualification.
