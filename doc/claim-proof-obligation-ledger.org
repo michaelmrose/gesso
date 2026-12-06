@@ -29155,3 +29155,28 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   The hosted deadline is an engineering choice, not an amended native
   envelope. No original packet closed; 22 O, 10 Q, eight source duties,
   five writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3514 — observe bounded physical Aleph HTTP/1 admission and readmission
+
+- Repeat a selected reference-envelope pressure case at the actual Aleph
+  0.9.11 HTTP/1 adapter boundary. Existing qualification harness, explicit
+  two in-flight provider-using exchanges, two held stream producers with
+  buffer capacity two, four overflow HTTP requests and a fifth after the
+  first final write but before producer quiescence. Require exact 503
+  refusals before Ring dispatch, two actual healthy-peer SSE frames,
+  readmission after independent producer cessation, matched final writes,
+  zero pending capture records and successful listener drain. Fixed request
+  deadline five seconds, connect three seconds, frame read three seconds,
+  stream put two seconds, eventual polling 200 x 20 ms, drain two seconds.
+- Java 25.0.2, exact archived :aleph-integration classpath, 1800 MiB heap,
+  120-second process deadline. New pressure case plus existing final-write
+  and separate-producer-quiescence cases: three tests, 48 assertions,
+  zero failures/errors, exit 0; wall 21.03 s, peak RSS 590776 KiB.
+  No production code or original test assertion changed. This is a finite
+  qualification-harness listener observation, not a bound on TCP sockets,
+  Netty queues, total connection resources, TLS/proxy or production SLA.
+  The complete operating envelope, native custody and independent packet
+  60 decision remain open. The hosted v3513 supplement was still running
+  at inspection; no new browser result inferred. No original packet closed;
+  22 O, 10 Q, eight source duties, five writer premises and 39 general
+  CLM-R2 conditions remain open.

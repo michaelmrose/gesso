@@ -39,7 +39,8 @@
    For streams, the test independently controls :producer-ceased! once its
    application work has actually ended. No other application may reuse this
    rule without proving its own producer and continuation lifecycle."
-  [ring-handler]
+  ([ring-handler] (real-http1-server! ring-handler 16))
+  ([ring-handler max-in-flight]
   (let [capture (capture/prepare!)
         responses (atom [])
         aleph-server (atom nil)
@@ -64,7 +65,7 @@
                       ;; no provider-using continuation after Ring returns.
                       ((:producer-ceased! bridge)))
                     response))
-                :max-in-flight 16
+                :max-in-flight max-in-flight
                 :on-rejected! (constantly {:status 503 :headers {} :body "draining"})
                 :stop-accept! (fn []
                                 (.close ^Closeable @aleph-server)
@@ -85,7 +86,7 @@
        :stop! (fn [] ((:stop! guard) 2000))}
       (catch Throwable error
         (when-let [server @aleph-server] (.close ^Closeable server))
-        (throw error)))))
+        (throw error))))))
 
 (defn- get-request [url]
   (.build (HttpRequest/newBuilder (URI/create url))))
@@ -152,6 +153,85 @@
         (stream/close! source)
         ;; Deliberately retain source debt if qualification fails; calling
         ;; stop! does not invent missing producer quiescence evidence.
+        ((:stop! server))))))
+
+(deftest real-aleph-http1-bounded-in-flight-readmission-test
+  ;; Two held physical stream responses, four overflow requests, another
+  ;; refusal after final write but before producer quiescence, then readmission.
+  ;; This limits admitted exchanges, not sockets or Aleph's executor queue.
+  (let [streams {"/one" (stream/stream 2) "/two" (stream/stream 2)}
+        calls (atom [])
+        server (real-http1-server!
+                (fn [req]
+                  (swap! calls conj (:uri req))
+                  (if-let [body (get streams (:uri req))]
+                    {:status 200 :headers {"content-type" "text/event-stream"} :body body}
+                    {:status 200 :headers {} :body "admitted"}))
+                2)
+        guard (:guard server)
+        client (-> (HttpClient/newBuilder)
+                   (.connectTimeout (java.time.Duration/ofSeconds 3)) .build)
+        inputs (atom [])
+        request! (fn [path handler]
+                   (.send client
+                          (-> (HttpRequest/newBuilder (URI/create (str (:url server) path)))
+                              (.timeout (java.time.Duration/ofSeconds 5)) .build)
+                          handler))
+        finite! (fn [path] (request! path (HttpResponse$BodyHandlers/ofString)))
+        bridge! (fn [body]
+                  (:bridge (some #(when (identical? body (get-in % [:response :body])) %)
+                                 @(:responses server))))
+        send-frame! (fn [path input frame]
+                      (let [bytes (.getBytes frame StandardCharsets/UTF_8)]
+                        (is (true? (deref (stream/put! (get streams path) frame) 2000 false)))
+                        (let [task (future (String. (.readNBytes ^java.io.InputStream input (alength bytes))
+                                                    StandardCharsets/UTF_8))]
+                          (try (is (= frame (deref task 3000 ::timeout)))
+                               (finally (future-cancel task))))))
+        finish-write! (fn [path]
+                        (stream/close! (get streams path))
+                        (let [bridge (bridge! (get streams path))]
+                          (is (eventually #(= :succeeded (:write-outcome ((:status bridge))))))
+                          bridge))]
+    (try
+      (doseq [path ["/one" "/two"]]
+        (let [response (request! path (HttpResponse$BodyHandlers/ofInputStream))]
+          (swap! inputs conj (.body response))
+          (is (= 200 (.statusCode response)))))
+      (is (= 2 ((:active-count guard))))
+      (doseq [n (range 4)]
+        (let [response (finite! (str "/overflow-" n))]
+          (is (= 503 (.statusCode response)))
+          (is (= "draining" (.body response)))))
+      (is (= 4 ((:capacity-rejection-count guard))))
+      (is (= ["/one" "/two"] @calls))
+      (send-frame! "/two" (second @inputs) "event: live-update\ndata: healthy\n\n")
+      (let [bridge (finish-write! "/one")]
+        (is (= 2 ((:active-count guard))) "Final write alone does not release provider ownership")
+        (is (= 503 (.statusCode (finite! "/still-full"))))
+        (is (= 5 ((:capacity-rejection-count guard))))
+        (is (= ["/one" "/two"] @calls))
+        ((:producer-ceased! bridge)))
+      (is (eventually #(= 1 ((:active-count guard)))))
+      (let [response (finite! "/readmitted")]
+        (is (= 200 (.statusCode response)))
+        (is (= "admitted" (.body response))))
+      (is (eventually #(= 1 ((:active-count guard)))))
+      (send-frame! "/two" (second @inputs) "event: live-update\ndata: readmitted\n\n")
+      ((:producer-ceased! (finish-write! "/two")))
+      (is (eventually #(zero? ((:active-count guard)))))
+      (is (= ["/one" "/two" "/readmitted"] @calls))
+      (is (= 3 (:matched ((:stats (:capture server))))))
+      (is (zero? (:pending ((:stats (:capture server))))))
+      (is (= {:outcome :drained} ((:stop! server))))
+      (is ((:drained? guard)))
+      (finally
+        (doseq [body (vals streams)]
+          (stream/close! body)
+          (when-let [bridge (bridge! body)]
+            ;; The test is the sole producer and has stopped its work.
+            ((:producer-ceased! bridge))))
+        (doseq [input @inputs] (.close ^java.io.InputStream input))
         ((:stop! server))))))
 
 (defn- read-raw-http1-response!
