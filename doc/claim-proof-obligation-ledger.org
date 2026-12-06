@@ -29001,3 +29001,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   browser supplement still require fresh results. No original packet
   closed; 22 O, 10 Q, eight source duties, five writer premises and
   39 general CLM-R2 conditions remain open.
+
+* v3509 — derive the current checkout binding once
+
+- The native basket and complete browser supplement remain unqualified;
+  no selected observation is promoted to independent release authority.
+  The checkout binder previously rederived its loaded plan and browser
+  manifest after it had already validated the plan and the exact artifact
+  receipt and bytes. Share private binding construction between the two
+  validated entrypoints. Direct descriptor binding still derives and
+  validates the original plan and stamp; checkout binding still checks
+  the plan before interpreting the artifact path, the clean Git checkout,
+  the current artifact correspondence and the run identity. Subsequent
+  observations recheck from scratch. No cross-observation cache.
+- Java 25.0.2 physical temporary Git checkout and on-disk receipt fixture:
+  baseline one test, nine passes and two expected call-count failures;
+  candidate one test, eleven assertions, zero failures/errors, exit 0.
+  Full plan derivations 2 -> 1 and browser manifest derivations 2 -> 1
+  within a single checkout binding. Exact bound result unchanged; altered
+  plan, invalid stamp and changed artifact bytes refuse; a replacement
+  receipt changes the next binding. Fixture bytes are not a browser build.
+  The earlier larger test invocation timed out. No full candidate timing
+  or independent qualification result is claimed.
+- No original packet closed; 22 O, 10 Q, eight source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open.

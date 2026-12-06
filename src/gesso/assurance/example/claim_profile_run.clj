@@ -101,16 +101,11 @@
     (:fingerprint (subject/describe-subject
                    {:kind :application :id (:application-id binding) :interface interface}))))
 
-(defn bind-run!
-  "Reconstruct a run from a trusted receipt descriptor; bind-checkout!
-   observes the actual files before dispatch. This is not build attestation."
-  ([plan run-id revision env] (bind-run! plan run-id revision env nil))
-  ([plan run-id revision env receipt]
-  (selection/require-current! plan)
-  (when-not (if (artifact-required? plan)
-              (and (build/receipt? receipt) (= (:stamp receipt) (artifact/stamp (browser-manifest))))
-              (nil? receipt))
-    (reject! :invalid-or-missing-artifact-binding))
+(defn- bind-verified-run!
+  ;; Internal construction only: callers validate the original plan and
+  ;; receipt before reaching this point. No validation result escapes the
+  ;; current observation or substitutes for the next checkout recheck.
+  [plan run-id revision env receipt]
   (when-not (and (string? run-id) (re-matches #"[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}" run-id)
                  (string? revision) (re-matches #"[a-f0-9]{40,64}" revision)
                  (valid-environment? env))
@@ -129,14 +124,29 @@
                          (get-in plan [:selection :operational-supplement :original :fingerprint])))
         digest (binding-fingerprint binding)]
     {:format :gesso.assurance/run :version 1 :plan plan
-     :binding (assoc binding :run-fingerprint digest)})))
+     :binding (assoc binding :run-fingerprint digest)}))
+
+(defn bind-run!
+  "Reconstruct a run from a trusted receipt descriptor; bind-checkout!
+   observes the actual files before dispatch. This is not build attestation."
+  ([plan run-id revision env] (bind-run! plan run-id revision env nil))
+  ([plan run-id revision env receipt]
+   (selection/require-current! plan)
+   (when-not (if (artifact-required? plan)
+               (and (build/receipt? receipt) (= (:stamp receipt) (artifact/stamp (browser-manifest))))
+               (nil? receipt))
+     (reject! :invalid-or-missing-artifact-binding))
+   (bind-verified-run! plan run-id revision env receipt)))
 
 (defn bind-checkout! [plan run-id root]
+  ;; Validate the plan before interpreting the checkout-relative path.
+  ;; observe-artifact! verifies the original manifest, receipt and bytes;
+  ;; do not rederive the same loaded declarations in bind-run! afterwards.
   (selection/require-current! plan)
   (let [revision (revision! root)
         receipt (when (artifact-required? plan)
                   (:receipt (observe-artifact! root (get-in plan [:request :artifact-path]))))]
-    (bind-run! plan run-id revision (environment) receipt)))
+    (bind-verified-run! plan run-id revision (environment) receipt)))
 
 (defn- require-run! [{:keys [plan binding] :as run}]
   (when-not (= run (bind-run! plan (:run-id binding) (:revision binding) (:environment binding)
