@@ -6,6 +6,8 @@
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.operational-construction :as construction]
             [gesso.assurance.operational-choreo :as choreo]
+            [gesso.assurance.operational-publication :as publication]
+            [gesso.live.outbox.history-coverage :as history]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.operational-source-inventory :as source]
             [gesso.assurance.operational-writer-inventory :as writer]
@@ -89,7 +91,8 @@
 
 
 (defn- observe-order! [mode winning-helper losing-helper]
-  (let [start host/start! stop boot/stop! owner (atom nil) report (atom nil) samples (atom nil)]
+  (let [start host/start! stop boot/stop! owner (atom nil) report (atom nil) audit (atom nil) samples (atom nil)
+        managed? (= :operational-job/claim-orders (:job-id (observation/current-context)))]
     (binding [fixture/*source-owned-claim-compete* mode
               fixture/*source-owned-claim-replay-observer*
               (fn [{:keys [commands submission-mode] :as ctx}]
@@ -109,10 +112,14 @@
                     boot/stop! (fn [running]
                                  (try
                                    (when (identical? (:system running) (first @owner))
-                                     (reset! report (apply writer/observe-claim! @owner)))
+                                     (reset! report (apply writer/observe-claim! @owner))
+                                     (when managed?
+                                       (reset! audit (history/audit! (:xtdb/connectable (first @owner))
+                                                                    (nth @owner 3) 32))))
                                    (finally (stop running))))]
         (fixture/check-source-owned-claim-startup-with-recorded-artifact!)))
-    {:writer @report :replay (inventory/compare-replays! @samples)}))
+    (cond-> {:writer @report :replay (inventory/compare-replays! @samples)}
+      managed? (assoc :publication-history (publication/history-report @audit)))))
 
 (deftest complementary-installed-orders
   (let [first-order (observe-order! :http "helper-1" "helper-2")
@@ -140,6 +147,9 @@
       ;; Only the managed lane needs to repeat the original authoring
       ;; regressions; ordinary test discovery already schedules them.
       (when (= id (:job-id (observation/current-context)))
+        (when-not (every? #(publication/claim-history-matched? (:writer %) (:publication-history %))
+                          [first-order second-order])
+          (throw (ex-info "Incomplete originating Claim publication history." {})))
         (let [original (:fingerprint (source/describe!))
               construction-report {:scope :reviewed-public-operation-construction-v1
                                    :source-fingerprint original

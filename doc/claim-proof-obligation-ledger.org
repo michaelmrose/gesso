@@ -29740,3 +29740,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   observer to the existing job requires native duration measurement.
   All 45 original duties remain open on native evidence; 39 general
   CLM-R2 conditions remain open.
+
+* v3535 — qualify commit-bound publication and authorized invalidation
+
+- Packet 26 joins the existing current Claim orders, Claim acquisition
+  and Reservation lifecycle report contracts. Require each selected Claim
+  writer transaction to match the existing retained-history auditor's
+  declared publication expectation at the originating transaction ID;
+  committed refusals have empty declared publication, and aborted writers
+  must stutter. The original Reservation writer checks already join each
+  operation to its atomic intent at the originating system cut; acquisition
+  requires every original operation and the authorized reader routes.
+- The managed Claim orders job emits a portable projection of its audit
+  steps, excluding JVM time objects; the managed acquisition job observes
+  the original atomic model/outbox rollback and bounded async overflow
+  regressions. Missing, stale or mismatched observations and unqualified
+  custody refuse packet 26. Keep packets 28 and 29 separate; no new job.
+- Java 25.0.2: final focused suite two tests, 30 assertions, exit 0;
+  selected physical observer two tests, 52 assertions, exit 0, matching
+  report. Zero failures/errors in both. Two installed-order attempts and
+  combined namespace validation exceeded local execution limits before
+  completed summaries. The new audit is restricted to managed execution;
+  its actual Claim-order integration remains unqualified. Synthetic
+  issuer inputs; native basket not rerun. All 45 original duties and
+  39 general CLM-R2 conditions remain open on native evidence.

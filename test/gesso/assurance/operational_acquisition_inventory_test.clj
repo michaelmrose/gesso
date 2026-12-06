@@ -3,6 +3,8 @@
             [gesso.assurance.operational-acquisition-inventory :as inventory]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-job-observation :as observation]
+            [gesso.assurance.operational-publication :as publication]
+            [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
             [gesso.assurance.example.claim-reader-observation :as reader]
             [gesso.live.browser.adapter :as adapter]
@@ -91,8 +93,15 @@
                      (assoc-in @reconnect [:reconnect :fragment :denied-reads] [{}])
                      (assoc-in @reconnect [:reconnect :fragment :replacement :attrs :id] "foreign")]]
           (is (thrown? clojure.lang.ExceptionInfo (inventory/compare-reconnect! bad))))
-        (when (= #{id} (:matched-jobs reviewed))
-          (observation/emit! id (get offered id)))
+        (when (and (= #{id} (:matched-jobs reviewed))
+                   (= id (:job-id (observation/current-context))))
+          (let [binding (:binding (observation/current-context))
+                report {:scope :reviewed-commit-publication-v1
+                        :run-fingerprint (:run-fingerprint binding)
+                        :tests (reader-job/observe-selected-tests! publication/required-tests)}]
+            (when-not (publication/complete-report? report binding)
+              (throw (ex-info "Incomplete commit publication observations." {})))
+            (observation/emit! id (assoc (get offered id) :commit-publication report))))
         (is (= #{id} (:matched-jobs reviewed)))
         (is (= #{:operational-job/claim-orders :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser :operational-job/claim-recovery :operational-job/writer-isolation-lifecycle} (:missing-jobs reviewed)))
         (is (= :not-performed (:qualification reviewed)))
