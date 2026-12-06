@@ -292,9 +292,11 @@
   "Prepare Claim's public construction with its own mapped policy."
   [{:keys [executor principal-fn may-read? may-claim? csrf-for] :as inputs}]
   (require! (every? fn? [executor principal-fn may-read? may-claim? csrf-for]) :invalid-preparation-input)
-  (let [source (model/model-source) original (requirements/describe! source) r (:requirements original)
+  (let [source (model/model-source)
+        {:keys [original] derived :construction} (choreo/describe-and-derive! source)
+        r (:requirements original)
         {:keys [fragment-route stream-route fragment topic]} (:claim/reader r)
-        op (:claim/operation r) derived (choreo/derive! source)
+        op (:claim/operation r)
         pub (publication-profile source)
         {:keys [backbone] :as prepared}
         (authoring/prepare-backbone!
@@ -334,9 +336,9 @@
 
 (defn- require-source-application! [prepared options]
   (let [source (model/model-source)
-        {:keys [requirements required-sampled-affordances] :as original} (requirements/describe! source)
+        {:keys [original] derived :construction} (choreo/describe-and-derive! source)
+        {:keys [requirements required-sampled-affordances]} original
         {:claim/keys [operation route reader roles]} requirements
-        derived (choreo/derive! source)
         command {:name (get-in derived [:source :direct-options :name])
                  :plans (:command-plans derived)
                  :published-change-topics (:claim/publication-topics requirements)}]

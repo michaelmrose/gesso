@@ -29398,3 +29398,37 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   or admission authority. No original packet closed; 22 O, 10 Q, eight
   source duties, five writer premises and 39 general CLM-R2 conditions
   remain open.
+
+* v3522 — share one original description within a choreography derivation
+
+- Profile the actual claim-candidate-test with the v3521 timing-wrapper
+  method, now wrapping boot/prepare-candidate!, boot/prepare-backbone!,
+  boot/require-source-application!, boot/candidate-step! (per requirement),
+  requirements/describe!, choreo/derive! and choreo/require-construction!.
+  Java 25.0.2 dev-test, -Xmx2300m -Xss2m, identical selected test before
+  and after. Baseline six candidate calls total 5.328 s; original-source
+  2.102 s, current-induction 2.735 s, browser artifact 0.048 s, application
+  assembly 0.442 s. The current mapped-induction check is the largest
+  measured stage; its freshness semantics remain unchanged.
+- Both prepare-backbone! and require-source-application! previously
+  described the same local model twice, once directly and once in derive!.
+  Derive both products from one source-owned description at each call,
+  accepting only the original model, not an externally supplied report.
+  Keep separate model reads, browser declaration and comparison, mapped
+  admission, artifact and final source/application checks. No cross-call
+  cache, new authority, or skipped release recheck.
+- Same test before/after: 46 -> 37 original descriptions (nine fewer,
+  19.6%); inclusive description time 0.854 -> 0.705 s; six candidate
+  calls 5.328 -> 5.059 s. Single instrumented runs, not a reliable loaded
+  throughput estimate. The 900-second native deadline remains unqualified.
+- Both candidate runs passed one test / 25 assertions each. Candidate
+  adjacent choreography, requirements and deployment-binding suites: 12
+  tests / 298 assertions, zero failures/errors, exit 0. An independent
+  local comparison loaded the exact prior choreography source under an
+  isolated namespace and confirmed equal construction, original
+  description and product keys. New regression verifies one description
+  per derivation, fresh subsequent checks and changed-source refusal.
+- No browser, native or full suite executed; no original duty closed.
+  22 O, 10 Q, eight source duties, five writer premises and 39 general
+  CLM-R2 conditions remain open. Next, profile the current-induction
+  substeps without weakening current handle or source checks.

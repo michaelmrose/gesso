@@ -88,3 +88,25 @@
                   (:blockers report)))
         (is (= (:source-fingerprint (requirements/describe! source)) (:source-fingerprint report)))
         (is (= ::claim/incomplete-construction (:error/type (rejected source candidate))))))))
+
+(deftest paired-description-and-construction-reuse-only-one-source-check
+  (let [source (model/model-source)
+        describe requirements/describe!
+        expected-description (describe source)
+        expected-construction (claim/derive! source)
+        calls (atom [])]
+    (with-redefs [requirements/describe! (fn [model]
+                                          (swap! calls conj model)
+                                          (describe model))]
+      (is (= {:original expected-description :construction expected-construction}
+             (claim/describe-and-derive! source)))
+      (is (= [source] @calls))
+      (is (= expected-construction (claim/derive! source)))
+      (is (= [source source] @calls))
+      (let [changed (assoc source :outcome-declarations {})]
+        (is (= ::requirements/invalid-source
+               (try (claim/describe-and-derive! changed) nil
+                    (catch clojure.lang.ExceptionInfo e (:error/type (ex-data e))))))
+        (is (= [source source changed] @calls)))
+      (is (= expected-construction (claim/derive! source)))
+      (is (= [source source (assoc source :outcome-declarations {}) source] @calls)))))

@@ -9,9 +9,8 @@
 (defn- operation-name [operation suffix]
   (keyword (namespace operation) (str (name operation) suffix)))
 
-(defn- original [model]
-  (let [{:keys [source-fingerprint] r :requirements} (requirements/describe! model)
-        op (:claim/operation r)
+(defn- original [{:keys [source-fingerprint] r :requirements}]
+  (let [op (:claim/operation r)
         roles (:claim/roles r)
         reader (:claim/reader r)
         outcomes (group-by (comp :outcome :outcome val) (:claim/outcomes r))
@@ -43,18 +42,27 @@
                                        :plan :supersession
                                        :effect :presentation-only}}}))
 
+(defn describe-and-derive!
+  "Describe the original model once and construct its canonical role plans.
+   Both products come from the same checked source, never a supplied report
+   or prepared registry. Reuse is confined to this derivation."
+  [model]
+  (let [description (requirements/describe! model)
+        {:keys [direct-options reread-options] :as source} (original description)
+        command (optimistic/verified-command direct-options)
+        reread (optimistic/verified-supersession reread-options)]
+    {:original description
+     :construction {:source source
+                    :command (:choreography command)
+                    :command-plans (project/project-all command)
+                    :supersession (:choreography reread)
+                    :supersession-plan (project/project reread (:browser-role reread-options))}}))
+
 (defn derive!
   "Construct canonical role plans from the original model and surface.
    No prepared operation registry, test helper or installed handler is read."
   [model]
-  (let [{:keys [direct-options reread-options] :as source} (original model)
-        command (optimistic/verified-command direct-options)
-        reread (optimistic/verified-supersession reread-options)]
-    {:source source
-     :command (:choreography command)
-     :command-plans (project/project-all command)
-     :supersession (:choreography reread)
-     :supersession-plan (project/project reread (:browser-role reread-options))}))
+  (:construction (describe-and-derive! model)))
 
 (defn- disposition [expected actual]
   (cond (nil? actual) :missing (= expected actual) :matched-construction :else :mismatch))
