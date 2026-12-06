@@ -29568,3 +29568,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   not qualify. No original packet actually closed on native evidence;
   22 O, 10 Q, eight source duties, five writer premises and 39 general
   CLM-R2 conditions remain open.
+
+* v3528 — consume the original rule-reader regressions
+
+- Packet 03 retains the original rule-reader, absence/nil/false and
+  ordered-evaluation requirements. Freeze the reviewed 74 JVM test var
+  identities across syntax, types, evaluation, use-site and original
+  Claim/Reservation consumer regressions. Execute the actual vars in
+  the existing managed portable job, rejecting inventory drift and
+  requiring nonempty successful counters for each original identity.
+- Emit the reader report only with the fresh matching portable corpus
+  and build observation. At the existing production issuer, use the
+  same reconstructed run, correlated terminal success and independent
+  custody as packet 05, plus the complete reader report for packet 03.
+  Neither a portable result alone nor a same-size substituted reader
+  suite qualifies 03. This is a bounded Operational regression floor,
+  not universal semantics or source-duty/CLM-R2 qualification.
+- Java 25.0.2: five focused tests, 183 assertions, zero failures/errors;
+  real reader runner subset 66 tests, 1,919 assertions, zero failures or
+  errors. The 16 typed tests also ran inside the focused observer test
+  (separate counters). The initial complete reader run exceeded the
+  local execution limit; eight original consumer tests and the full
+  two-host managed job are not locally qualified. Positive issuer
+  fixtures are synthetic. No native packet closed; 22 O, 10 Q, eight
+  source duties, five writer premises and 39 CLM-R2 conditions remain.

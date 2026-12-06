@@ -170,9 +170,20 @@
                        (assoc-in marker-path [row])
                        (assoc-in exit-path {:correlation :correlated-exit :receipt-status :passed
                                             :observation-report :matched}))
-        qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)]
+        qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)
+        ids @(requiring-resolve 'gesso.assurance.operational-rule-readers/required-test-ids)
+        readers {:scope :reviewed-rule-reader-regressions-v1
+                 :tests (zipmap ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+        reader-path (into marker-path [0 :reports :portable :reader-regressions])
+        both (-> assessment (update-in [:requirements :required-evidence] conj [:packet 3])
+                 (assoc-in reader-path readers))]
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})]
       (is (= #{[:packet 5]} (qualify assessment)))
+      (is (= #{[:packet 3] [:packet 5]} (qualify both)))
+      (is (= #{[:packet 5]} (qualify (update-in both reader-path dissoc :tests))))
+      (is (= #{[:packet 5]} (qualify (update-in both (conj reader-path :tests) dissoc (first ids)))))
+      (is (= #{} (qualify (assoc-in both (into marker-path [0 :binding]) {:run-id "other"}))))
+      (is (= #{[:packet 3]} (qualify (assoc-in both [:requirements :required-evidence] #{[:packet 3]}))))
       (doseq [changed [(assoc-in assessment marker-path [])
                        (assoc-in assessment marker-path [row row])
                        (assoc-in assessment (into marker-path [0 :binding]) {:run-id "other"})
@@ -184,4 +195,5 @@
                        (assoc-in assessment [:requirements :required-evidence] #{[:packet 62]})]]
         (is (= #{} (qualify changed)))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
-      (is (= #{} (qualify assessment))))))
+      (is (= #{} (qualify assessment)))
+      (is (= #{} (qualify both))))))

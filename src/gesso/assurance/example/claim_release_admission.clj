@@ -7,7 +7,8 @@
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-completion-observation :as completion]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
-            [gesso.assurance.operational-portable-rules :as portable]))
+            [gesso.assurance.operational-portable-rules :as portable]
+            [gesso.assurance.operational-rule-readers :as readers]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -178,9 +179,7 @@
   [owner headers]
   (complete! operational-scope owner headers))
 
-(defn- qualify-portable-corpus? [assessment]
-  ;; Packet 05 is the finite eligible/negative portable corpus, not general
-  ;; language coverage (03), checker soundness or dependency qualification (62).
+(defn- current-portable-report [assessment]
   ;; The candidate owner already reconstructed and rechecked the exact run.
   (let [candidate (:candidate-evidence assessment)
         attempt (:collected-attempt candidate)
@@ -189,27 +188,32 @@
                                  "operational-job-portable-rules"])
         row (first markers)
         combined (get-in candidate [:execution-summary :combined-selected])]
-    (and (contains? (get-in assessment [:requirements :required-evidence]) [:packet 5])
-         (= :selected-checks-passed-only (:status combined))
-         (= (:binding assessment) (:binding candidate) (:binding attempt) (:binding row))
-         (= 1 (count markers))
-         (= job (:job-id row))
-         (contains? (:required-supplement-jobs combined) job)
-         (not (contains? (:supplement-job-blockers combined) job))
-         (= {:correlation :correlated-exit :receipt-status :passed :observation-report :matched}
-            (get-in attempt [:operational-exits :jobs job]))
-         (portable/complete-report? (get-in row [:reports :portable])))))
+    (when (and (= :selected-checks-passed-only (:status combined))
+           (= (:binding assessment) (:binding candidate) (:binding attempt) (:binding row))
+           (= 1 (count markers))
+           (= job (:job-id row))
+           (contains? (:required-supplement-jobs combined) job)
+           (not (contains? (:supplement-job-blockers combined) job))
+           (= {:correlation :correlated-exit :receipt-status :passed :observation-report :matched}
+              (get-in attempt [:operational-exits :jobs job]))
+           (portable/complete-report? (get-in row [:reports :portable])))
+      (get-in row [:reports :portable]))))
 
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
   (let [decision (custody/qualify! assessment)
-        custody? (= :independently-qualified (:workspace-custody decision))]
+        custody? (= :independently-qualified (:workspace-custody decision))
+        report (when custody? (current-portable-report assessment))
+        required (get-in assessment [:requirements :required-evidence])]
     (cond-> {:scope operational-scope :assessment assessment
              :workspace-custody (:workspace-custody decision)
              :qualified-duties (cond-> #{}
-                                 (and custody? (qualify-portable-corpus? assessment))
-                                 (conj [:packet 5]))}
+                                 (and report (contains? required [:packet 5]))
+                                 (conj [:packet 5])
+                                 (and report (contains? required [:packet 3])
+                                      (readers/complete-report? (:reader-regressions report)))
+                                 (conj [:packet 3]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!
