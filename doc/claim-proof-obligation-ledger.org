@@ -28845,3 +28845,36 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   <bound-run> <stopped-basket> commands. Until a real verdict is available,
   do not issue or consume a production handle or advance to C. No further
   inventory-only elaboration earns a closure.
+
+* v3502 — check the current selected Reservation slot at acquisition
+
+- The retained bootstrap check previously verified the original guarded
+  seed envelope and only the current slot identity. Five corrupt current
+  rows were accepted on exact v3501 (ten failed assertions). A valid
+  historical bootstrap does not establish that the current physical
+  document satisfies the original construction.
+- At selected-submission-policy! acquisition, require the full current
+  slot under the existing submitted-frontier bracket. Compare the exact
+  original seed shape and preserved fields, nonnegative integral revision,
+  integral claim count, alternating Reserve/Release state and deterministic
+  update clock. Retain the original historical envelope and manifest checks.
+  Refuse before policy registration or transaction submission. This is a
+  necessary current-state check, not a replay proof of all historical writes.
+  The reviewed writer source digest changes only for this read-side guard;
+  no writer branch or generic application restriction is added.
+- OpenJDK 25.0.2 JVM lane: three focused actual XTDB tests, 100 assertions;
+  then both complete reservation-submission-policy-test and
+  operational-reservation-writer-boundary-test namespaces, six tests,
+  236 assertions, zero failures/errors. Genuine Reserve and Release
+  successors pass before foreign mutations. Seven invalid current-row
+  variants refuse with unchanged frontier and retained rows, no observed
+  transaction API calls and no registered policy. Embedded test nodes,
+  not a persistent native release or a complete historical custody check.
+- Exact v3501 hosted run 47619676715: strict Claim job 145987680517
+  passed; installed Reservation job 145987680737 exhausted Maven Central
+  HTTP 429 preparation before tests, and supplement 145987680659 was still
+  in progress at review. Official Lean run 47619676738 passed.
+  Production admission is still refused; actual native managed evidence
+  and independent qualification remain required. No original packet closed.
+  All 22 O packets, ten Q packets, eight source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open.

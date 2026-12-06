@@ -441,6 +441,23 @@
   [["ASSERT ? = (SELECT COUNT(*) FROM gesso_v1494_reservation_slots WHERE _id = ?)" 0 slot-id]
    [:put-docs table (original-initial-document slot-id)]])
 
+(defn- retained-slot-matches? [slot-id row]
+  ;; The selected physical operations alternate Reserve and Release from the
+  ;; original seed, increment its revision, and preserve its other fields.
+  ;; This necessary current-state check does not prove the retained history
+  ;; consists only of those admitted operations.
+  (let [seed (original-initial-document slot-id)
+        revision (:revision row)]
+    (and (integer? revision) (<= 0 revision)
+         (integer? (:claims row))
+         (= row (if (zero? revision)
+                  seed
+                  (let [reserved? (odd? revision)]
+                    (assoc seed :revision revision
+                           :status (if reserved? "reserved" "available")
+                           :claims (if reserved? 1 0)
+                           :updated-at (str "v1494-revision-" revision))))))))
+
 (defn- require-retained-bootstrap! [node slot-id descriptor]
   ;; Acquisition of a dedicated selected store precedes policy registration
   ;; and manifest establishment. Await the retained log, including pending
@@ -448,14 +465,15 @@
   (let [opts (frontier/query-options! node)
         q #(xtdb/q node % opts)
         history (q "SELECT DISTINCT _id, _system_from FROM gesso_v1494_reservation_slots FOR VALID_TIME ALL FOR SYSTEM_TIME ALL")
-        current (q "SELECT _id FROM gesso_v1494_reservation_slots")]
+        current (q "SELECT * FROM gesso_v1494_reservation_slots")]
     (if (empty? history)
       (when-not (and (empty? current)
                      (empty? (q ["SELECT _id FROM gesso_live_outbox WHERE gesso$live$outbox$source_id = ?" outbox-source-id])))
         (reject! :reservation-retained-root-mismatch))
       (let [stamp (:xt/system-from (first (sort-by :xt/system-from history)))]
         (when-not (and (= #{slot-id} (set (map :xt/id history)))
-                       (= [{:xt/id slot-id}] current)
+                       (= 1 (count current))
+                       (retained-slot-matches? slot-id (first current))
                        (instance? ZonedDateTime stamp))
           (reject! :reservation-retained-root-mismatch))
         (let [time (.toInstant ^ZonedDateTime stamp)

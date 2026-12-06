@@ -251,3 +251,43 @@
         (is (= before (frontier node)))
         (is (= cut (retained-cut node)))
         (is (nil? (xtdb/current-submission-policy-token node)))))))
+
+(deftest retained-bootstrap-must-have-valid-current-slot
+  (with-open [node (xtn/start-node {})]
+    (let [slot "selected-slot"
+          descriptor (reservation/publication-descriptor)
+          infrastructure {:source-id physical/outbox-source-id
+                          :managed-lineage (lifecycle/new-managed-lineage)
+                          :descriptor descriptor}
+          seed (physical/initial-document slot)
+          ctx {:biff.xtdb/node node :xtdb/connectable node}
+          prepare! #(physical/selected-submission-policy! node slot infrastructure)]
+      (manifest/require-compatible! node physical/outbox-source-id descriptor)
+      (is (= :committed (:commit/status (physical/initialize-slot! ctx slot))))
+      (is (= seed (row node slot)))
+      (is (fn? (prepare!)))
+      ;; Valid non-seed successors produced by the original operations still
+      ;; pass the acquisition check. Observe these before any foreign writes.
+      (is (= :committed (:commit/status (physical/execute-slot! ctx slot :slot/reserve :direct))))
+      (is (= ["reserved" 1 1] ((juxt :status :claims :revision) (row node slot))))
+      (is (fn? (prepare!)))
+      (is (= :committed (:commit/status (physical/execute-slot! ctx slot :slot/release :direct))))
+      (is (= ["available" 0 2] ((juxt :status :claims :revision) (row node slot))))
+      (is (fn? (prepare!)))
+      (doseq [bad [(assoc seed :status "reserved" :claims 0)
+                   (assoc seed :revision -1)
+                   (assoc seed :created-at "foreign")
+                   (assoc seed :audit-tag "changed")
+                   (assoc seed :unexpected "foreign")
+                   (assoc seed :status "reserved" :claims 1)
+                   (assoc seed :revision 2 :updated-at "foreign")]]
+        (xtdb/execute-tx! node [[:put-docs physical/table bad]])
+        (let [before (frontier node)
+              cut (retained-cut node)
+              capture (xtdb/capture-tx-api-calls! prepare!)]
+          (is (= :threw (:outcome capture)) (pr-str bad))
+          (is (= :reservation-retained-root-mismatch (:reason (ex-data (:error capture)))))
+          (is (empty? (:events capture)))
+          (is (= before (frontier node)))
+          (is (= cut (retained-cut node)))
+          (is (nil? (xtdb/current-submission-policy-token node))))))))

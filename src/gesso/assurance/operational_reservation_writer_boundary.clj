@@ -64,7 +64,9 @@
   ;; v3482 reviews v3465/v3471/v3473/v3474: exact reader response and
   ;; inventory, no extra settlement or HTTP status contract. These narrow
   ;; existing preparation checks; no new submission branch or callback.
-  {"gesso/assurance/example/physical_single_node_proving.clj" "0de8cd1b194acbfed6b39d278f824a0c8a23b439165a593d6f4d9267d8707f6b"
+  ;; v3502 checks the complete current selected slot at retained acquisition;
+  ;; only a read-side predicate changes, without a new submission branch.
+  {"gesso/assurance/example/physical_single_node_proving.clj" "a7f08c99a7a402a10c92a617d340a47480aa7354fe6b8baf66b1ae9c5814c256"
    "gesso/assurance/example/reservation_assembly.clj" "59319ae6a7d55e8aca8a5534bd2fb7f71b02da2e31521679d23c4b0c9b54a07a"
    ;; v3442 binds the original selected verifier; no new writer branch.
    "gesso/assurance/operational_writer_ingress.clj" "5c3d0e1e1ea117fff09b900c969a8faf790277d55591a54ae27ea261eafcb665"
