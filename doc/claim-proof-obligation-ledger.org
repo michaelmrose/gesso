@@ -29097,3 +29097,33 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   on the native host and first original duty decision; do not treat
   this intake as that evidence or spend further revisions on signature
   formats without a concrete defect.
+
+* v3512 — correlate deliberate committed-response-loss reload shutdown
+
+- Hosted v3510 outbox run 47627979731 completed successfully: actual
+  HTTP readiness 13 tests / 1767 assertions, strict physical Chromium
+  five tests / 1375 assertions (1242 for Claim contention), no failures
+  or errors. This is a scoped execution witness, not a native basket or
+  release decision. The v3504 original browser supplement run
+  47623662749 recorded matrix 257 assertions and settled reload 182
+  assertions, both green; overlap facts were loads 1, refused true,
+  swaps 0, terminal 1. Its committed unresolved reload had one error
+  after the deliberate old POST and SSE stream aborted: uncorrelated
+  HTMX Event. The job then continued into missing-record observation and
+  was cancelled at its deadline. The full supplement did not qualify.
+- Arm the existing old-stream shutdown observer only after the physical
+  committed cut, while the original POST remains held. Track that exact
+  request object, and require exactly its old-document abort. Only the
+  previously checked paired old-stream diagnostic may accompany it.
+  Recovery POST failures, new-document stream failures and unrelated
+  errors are refused. Preserve all recovery identity, journal, protected
+  row, artifact, settlement and visible-state assertions. Stop the
+  supplement at a failed committed reload instead of continuing to
+  the separate missing-record history.
+- Java 25.0.2 focused reload diagnostic and actual job-order selection:
+  four tests, 42 assertions, zero failures/errors, exit 0. The job-order
+  test uses fixture observers; no local Chromium execution claimed.
+  Fresh hosted committed and missing-record histories, Reservation DOM
+  adoption, native 18-job evidence and original duty decisions remain
+  required. No original packet closed; 22 O, 10 Q, eight source duties,
+  five writer premises and 39 general CLM-R2 conditions remain open.

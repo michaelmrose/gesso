@@ -33,6 +33,10 @@
             pending (browser/run-observation! path "pending-reload")
             held (contract/compare-pending! built (verify!) pending)
             committed (browser/run-observation! path "unresolved-reload")
+            _ (when-not (true? (:passed? committed))
+                (throw (ex-info "Committed response-loss browser observation failed."
+                                {:phase :unresolved-reload
+                                 :counts (get-in committed [:facts :startup :counts])})))
             missing (browser/run-observation! path "missing-reload")
             unresolved (contract/compare-unresolved! built (verify!) committed missing)
             reservation (reservation-browser/build-and-execute! require-inputs!)

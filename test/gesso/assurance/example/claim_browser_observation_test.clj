@@ -4,6 +4,7 @@
             [gesso.assurance.example.claim-browser-matrix-observation :as matrix]
             [gesso.assurance.example.claim-reader-observation :as reader-observation]
             [gesso.assurance.operational-browser-inventory :as operational]
+            [gesso.assurance.operational-claim-browser-job :as browser-job]
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-reservation-browser-inventory :as reservation-browser]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
@@ -654,6 +655,58 @@
              [[] [marker] [failure]]
              [[] [] [(assoc failure :old? false)]]]]
       (is (not (matches? errors console failures))))))
+
+(deftest committed-reload-requires-exact-old-post-and-paired-stream
+  (let [base "http://fixture" page (str base "/claim-observer")
+        url (str base "/streams/request-list?scope=l1")
+        event {:type "error" :text "Event" :page-url page
+               :location (str base "/claim-assets/htmx.js:0:27519")}
+        marker {:type "info" :text (str "GESSO-CLAIM-RELOAD-STREAM " url) :page-url page}
+        error (assoc event :kind :console-error)
+        stream {:old? true :method "GET" :url url :resource-type "eventsource"
+                :failure "net::ERR_ABORTED"}
+        post {:old? true :method "POST" :url (str base "/operations/request/claim")
+              :resource-type "xhr" :failure "net::ERR_ABORTED"}
+        matches? #(observation/committed-reload-diagnostics-match? base %1 %2 %3)]
+    (is (matches? [] [] [post]))
+    (is (matches? [] [] [stream post]))
+    (is (matches? [error] [event marker] [post stream]))
+    (doseq [[errors console failures]
+            [[[] [] []]
+             [[] [] [stream]]
+             [[] [] [post post]]
+             [[] [] [(assoc post :old? false)]]
+             [[] [] [(assoc post :url (str base "/other"))]]
+             [[] [] [(assoc post :failure "net::ERR_FAILED")]]
+             [[] [] [(assoc post :resource-type "fetch")]]
+             [[error] [event] [post stream]]
+             [[error] [event marker] [post (assoc stream :old? false)]]
+             [[error] [event marker] [post]]
+             [[(assoc error :kind :web-error)] [event marker] [post stream]]
+             [[] [] [post stream (assoc post :old? false)]]]]
+      (is (not (matches? errors console failures))))))
+
+(deftest supplement-stops-at-failed-committed-reload
+  ;; Exercise the actual job order without substituting for a browser result.
+  (let [modes (atom [])
+        counts {:test 1 :pass 217 :fail 0 :error 1}
+        failure (with-redefs [inputs/observe! (fn [& _] :inputs)
+                              inputs/require-current! (fn [& _] nil)
+                              chromium/chromium-executable (constantly "fixture")
+                              boot/build-browser! (constantly :receipt)
+                              entrypoint/compile-browser-assembly! (constantly :manifest)
+                              build/verify-generated-artifact! (constantly :receipt)
+                              operational/compare! (constantly :matrix)
+                              operational/compare-pending! (constantly :pending)
+                              observation/run-observation! (fn [_ mode]
+                                                             (swap! modes conj mode)
+                                                             (if (= "unresolved-reload" mode)
+                                                               {:passed? false :facts {:startup {:counts counts}}}
+                                                               {:passed? true}))]
+                  (try (browser-job/execute!) nil
+                       (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+    (is (= ["matrix" "pending-reload" "unresolved-reload"] @modes))
+    (is (= {:phase :unresolved-reload :counts counts} failure))))
 
 (deftest deliberate-missing-reload-diagnostics-are-narrow
   (let [base "http://fixture" url (str base "/operations/request/claim")

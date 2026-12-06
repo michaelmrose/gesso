@@ -258,6 +258,27 @@
       (prn {:claim-reload-stream-shutdown {:errors errors :request-failures failures}}))
     true))
 
+(defn committed-reload-diagnostics-match?
+  "Require the exact abandoned old-document POST. Any other failure must
+   satisfy the existing paired old-stream shutdown contract."
+  [base errors console failures]
+  (let [post {:old? true :method "POST" :url (str base "/operations/request/claim")
+              :resource-type "xhr" :failure "net::ERR_ABORTED"}]
+    (and (= 1 (count (filter #{post} failures)))
+         (pending-reload-diagnostics-match? base errors console
+                                           (vec (remove #{post} failures))))))
+
+(defn- check-committed-reload-clean! [base state context]
+  (let [errors (chromium/browser-errors context)
+        console (:console (chromium/diagnostics context))
+        failures (:failures @state)]
+    (when-not (and (:armed? @state)
+                   (committed-reload-diagnostics-match? base errors console failures))
+      (throw (ex-info "Unexpected diagnostics in committed Claim response-loss reload."
+                      {:errors errors :console console :request-failures failures})))
+    (prn {:claim-committed-reload-shutdown {:errors errors :request-failures failures}})
+    true))
+
 (defn- with-held-claim-read!
   "Hold one genuine pre-command HTTP response at the browser boundary. The
    ordinary Claim click must enter the bridge before this GET is delivered."
@@ -561,7 +582,8 @@
         harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})
         storage-js "() => sessionStorage.getItem('gesso.example.claim.unresolved.v1')"
         notice-js "() => document.getElementById('claim-recovery-status')?.hidden === false"
-        status (if missing? "open" "claimed")]
+        status (if missing? "open" "claimed")
+        reload-state (when-not missing? (atom {:old-requests [] :failures []}))]
     (try
       (binding [*require-initial-claim-read* true]
         (observe-page! harness base bytes expected-action "helper-1" true
@@ -610,6 +632,11 @@
                   (is (= command (request-command (.request ^Route @intercepted))))
                   (.abort ^Route @intercepted "aborted")
                   (.unroute page url))
+                (when reload-state
+                  ;; Only the original, still-held command request belongs to
+                  ;; this deliberate abandonment, never a recovery POST.
+                  (swap! reload-state update :old-requests conj (first @posts))
+                  (arm-reload-stream! reload-state))
                 ;; Leave the old document while the response is held, preserving
                 ;; this tab's same-origin session storage without injecting a checkpoint.
                 ;; Only then release the server barrier and replace the physical owner.
@@ -683,7 +710,10 @@
                       {:command command :recovery-command attempt :settlement settled
                        :held held :reload reload :final final :recovery-response recovery-response
                        :server-before server-before}))))))
-          (when missing? (partial check-missing-reload-diagnostics! base))))
+          (if missing?
+            (partial check-missing-reload-diagnostics! base)
+            (partial check-committed-reload-clean! base reload-state))
+          (when reload-state (partial prepare-reload-stream! reload-state))))
       (finally (release!) (chromium/stop! harness)))))
 
 (defn compete! [base artifact-path expected-action & [_host-observer]]
