@@ -11,6 +11,8 @@
             [gesso.assurance.reference-installed-writer-classification :as installed]
             [gesso.assurance.reference-writer-isolation :as isolation]
             [gesso.assurance.operational-job-observation :as job-observation]
+            [gesso.assurance.operational-submission :as submission]
+            [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
             [gesso.assurance.reference-xtdb-provider-contract :as provider-contract]
             [gesso.assurance.reference-xtdb-provider-trust :as provider-trust]
@@ -678,7 +680,16 @@
                   (Files/deleteIfExists extra)
                   (host/stop! started)))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))
-    (job-observation/emit! :operational-job/writer-isolation-lifecycle {:lifecycle @lifecycle-observed})))
+    (let [id :operational-job/writer-isolation-lifecycle
+          context (job-observation/current-context)]
+      (when (= id (:job-id context))
+        (let [binding (:binding context)
+              report {:scope :reviewed-immutable-submission-v1
+                      :run-fingerprint (:run-fingerprint binding)
+                      :tests (reader-job/observe-selected-tests! submission/required-tests)}]
+          (when-not (submission/complete-report? report binding)
+            (throw (ex-info "Incomplete immutable submission observations." {})))
+          (job-observation/emit! id {:lifecycle @lifecycle-observed :immutable-submission report}))))))
 
 
 (deftest arbitrary-registered-policy-cannot-supply-mapped-activation

@@ -29907,3 +29907,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   managed rule-corpus run. Positive issuer fixtures synthetic; physical
   Chromium and native basket not rerun. All 45 original duties and 39
   general CLM-R2 conditions remain open on native evidence.
+
+* v3542 — qualify original immutable one-shot submission
+
+- Packet 14 joins both current complementary Claim writer orders and
+  their original retained-envelope audit, the installed Reservation
+  writer/owned-boundary contract and installed writer lifecycle report.
+  Require the six independently selected regressions for reviewed
+  source-relative envelopes, source and vector substitution refusal,
+  policy-mediated collector submission, actual Reservation frame refusal
+  and retired Claim submission refusal after successor handoff. Require
+  nonempty successful per-var observations on the same run and independent
+  custody. Reuse the existing lifecycle job; no additional managed job.
+  Preserve separate packet 15, backend commitment (17), writer premises
+  and source coverage duties. Selected ingress observations do not prove
+  continuous exclusion, universal refinement or arbitrary provider safety.
+- Java 25.0.2: selected observer five tests, 204 assertions, exit 0;
+  retained Claim retirement observer one test, 210 assertions, exit 0;
+  focused issuer/publication suite three tests, 54 assertions, exit 0.
+  All completed executions had zero failures/errors. The modified lifecycle
+  namespace loaded; the full managed lifecycle job and Claim-order audit
+  integration were not rerun. Positive issuer inputs synthetic. Native
+  duration of the expanded lifecycle job remains to be measured. All 45
+  original duties and 39 general CLM-R2 conditions remain open on native
+  evidence.

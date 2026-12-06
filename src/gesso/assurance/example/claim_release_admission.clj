@@ -22,7 +22,8 @@
             [gesso.assurance.operational-live-acquisition :as acquisition]
             [gesso.assurance.operational-browser-settlement :as settlement]
             [gesso.assurance.operational-browser-adapter :as adapter]
-            [gesso.assurance.operational-role-execution :as role]))
+            [gesso.assurance.operational-role-execution :as role]
+            [gesso.assurance.operational-submission :as submission]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -391,6 +392,22 @@
        (inputs/matches-report? (:binding assessment) :node (current-job-reports assessment portable/job-id))
        (original-browser-effects-matched? assessment)))
 
+(defn- original-submission-matched? [assessment]
+  ;; Source-relative retained envelopes, selected Reservation writers and
+  ;; the current installed ingress/retirement controls are distinct evidence.
+  (let [ids [:operational-job/claim-orders :operational-job/reservation-installed
+             :operational-job/writer-isolation-lifecycle]
+        [orders reservation lifecycle] (mapv #(current-job-reports assessment %) ids)
+        required (:jobs (jobs/describe!))]
+    (and (every? (fn [[id report]]
+                   (let [floor (get-in required [id :reports])]
+                     (and (seq floor) (jobs/report-matches? floor report))))
+                 (map vector ids [orders reservation lifecycle]))
+         (every? (fn [order]
+                   (publication/claim-history-matched? (:writer order) (:publication-history order)))
+                 (map orders [:helper-1 :helper-2]))
+         (submission/complete-report? (:immutable-submission lifecycle) (:binding assessment)))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -444,7 +461,10 @@
                                  (conj [:packet 22])
                                  (and report (contains? required [:packet 21])
                                       (original-role-execution-matched? assessment report))
-                                 (conj [:packet 21]))}
+                                 (conj [:packet 21])
+                                 (and custody? (contains? required [:packet 14])
+                                      (original-submission-matched? assessment))
+                                 (conj [:packet 14]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

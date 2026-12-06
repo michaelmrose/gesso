@@ -2,6 +2,7 @@
   (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-publication :as publication]
+            [gesso.assurance.operational-submission :as submission]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.operational-acceptance-jobs :as jobs]))
@@ -96,3 +97,57 @@
     (is (publication/claim-history-matched? writer report))
     (is (not (publication/claim-history-matched? writer
                  (publication/history-report (update-in audit [:steps 0] dissoc :publication-expectation)))))))
+
+(deftest packet-14-requires-current-envelopes-and-installed-ingress
+  (let [binding {:run-fingerprint "submission-run"}
+        orders :operational-job/claim-orders
+        reservation :operational-job/reservation-installed
+        lifecycle :operational-job/writer-isolation-lifecycle
+        ids #{orders reservation lifecycle}
+        original (jobs/describe!)
+        report {:scope :reviewed-immutable-submission-v1 :run-fingerprint "submission-run"
+                :tests (zipmap submission/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+        offered (-> (into {} (for [id ids] [id (get-in original [:jobs id :reports])]))
+                    (update-in [orders :helper-1] audited-order)
+                    (update-in [orders :helper-2] audited-order)
+                    (assoc-in [lifecycle :immutable-submission] report))
+        marker (fn [id] [:candidate-evidence :collected-attempt :attempt-input :operational-markers
+                         (str (namespace id) "-" (name id))])
+        reports (fn [id] (into (marker id) [0 :reports]))
+        receipt (fn [id] [:candidate-evidence :collected-attempt :operational-exits :jobs id])
+        assessment (reduce (fn [a id]
+                             (-> a
+                                 (assoc-in (marker id) [{:binding binding :job-id id :reports (offered id)}])
+                                 (assoc-in (receipt id) {:correlation :correlated-exit :receipt-status :passed
+                                                        :observation-report :matched})))
+                           {:binding binding :requirements {:required-evidence #{[:packet 14] [:packet 15] [:packet 17] [:packet 26]}}
+                            :candidate-evidence {:binding binding :collected-attempt {:binding binding}
+                                                 :execution-summary {:combined-selected {:status :selected-checks-passed-only
+                                                                                        :required-supplement-jobs ids
+                                                                                        :supplement-job-blockers {}}}}} ids)
+        qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)
+        path (conj (reports lifecycle) :immutable-submission)
+        test-id (first (sort submission/required-test-ids))]
+    (is (= 6 (count submission/required-test-ids)))
+    (is (submission/complete-report? report binding))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
+                  jobs/describe! (constantly original)]
+      (is (= #{[:packet 14]} (qualify assessment)))
+      (doseq [id ids]
+        (is (= #{} (qualify (assoc-in assessment (marker id) []))))
+        (is (= #{} (qualify (assoc-in assessment (conj (receipt id) :receipt-status) :failed))))
+        (is (= #{} (qualify (assoc-in assessment (into (marker id) [0 :binding]) {:run-fingerprint "foreign"})))))
+      (doseq [bad [(assoc-in assessment (conj path :run-fingerprint) "foreign")
+                   (update-in assessment (conj path :tests) dissoc test-id)
+                   (update-in assessment (conj path :tests) #(assoc (dissoc % test-id) "substitute" (get % test-id)))
+                   (assoc-in assessment (into path [:tests test-id :pass]) 0)
+                   (assoc-in assessment (into path [:tests test-id :fail]) 1)
+                   (assoc-in assessment (into path [:tests test-id :error]) 1)
+                   (assoc-in assessment (into (reports orders) [:helper-1 :publication-history :steps 0 :recorded-envelope]) :unmatched)
+                   (assoc-in assessment (into (reports orders) [:helper-2 :writer :aborted-alternatives]) #{})
+                   (assoc-in assessment (into (reports reservation) [:lifecycle :owned :provider-api-calls]) 1)
+                   (assoc-in assessment (into (reports lifecycle) [:lifecycle :retained-retired]) :accepted)
+                   (assoc-in assessment [:requirements :required-evidence] #{[:packet 15]})]]
+        (is (= #{} (qualify bad)))))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+      (is (= #{} (qualify assessment))))))
