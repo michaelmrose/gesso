@@ -28706,3 +28706,37 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   39 general CLM-R2 conditions remain open. The production qualifier
   still refuses. Obtain the independent supported-host native evidence;
   do not promote the controlled mount samples to a release decision.
+
+* v3498 — refuse non-actuatable original Claim surfaces
+
+- Selected original :rendered-surfaces duty at its existing consumers
+  require-page-surface! and require-fragment-surface!, through their shared
+  require-claim-affordance! check. The original eligible open Claim must
+  actually offer a normal click control, not just the correct operation
+  annotation and request coordinates. The previous guard accepted disabled,
+  hidden, inert, HTMX-disabled and noncanonical-trigger controls, including
+  disabling ancestors. Thirteen negative variants on both response paths
+  reproduced 52 failed assertions against the exact v3497 source.
+- Check the normalized physical element and ancestry before serialization.
+  Boolean attributes disable by emitted presence, including string false;
+  nil and false Hiccup omission remains accepted. Reject a disabled button,
+  disabled fieldset ancestor, hidden/inert ancestry, hx-disable and its
+  data-hx spelling, noncanonical or duplicate trigger declarations. Permit
+  the implicit or explicit ordinary click on the selected eligible control.
+  Leave read-only and closed views, general Gesso buttons and the production
+  synchronization policy unchanged. No new enforcing namespace dependency;
+  reuse rendered-surface's existing normalized element inventory.
+- OpenJDK 25.0.2 JVM lane: complete claim-page-surface-test and
+  claim-view-test namespaces, nine tests, 386 assertions, zero failures or
+  errors, exit 0. Controlled render mutations exercise both actual response
+  constructors; adjacent tests exercise real XTDB and HTTP. This is not
+  a complete DOM actuation proof, arbitrary CSS/script validation, or a
+  physical GET/POST overlap experiment. The original rendered-surface
+  duty is not fully qualified by these scoped refusals.
+- Exact v3497 hosted run 47617014113: strict Claim job 145979335496
+  and installed Reservation job 145979335244 passed; official Lean run
+  47617014159 passed. Supplement job 145979335431 still in progress at
+  review. Native ZFS/18-job custody and production qualification remain
+  outstanding. No original packet closed; 22 O packets, ten Q packets,
+  eight source duties, five writer premises and 39 general CLM-R2
+  conditions remain open. Preserve the independent qualifier boundary.

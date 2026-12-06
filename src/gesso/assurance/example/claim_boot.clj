@@ -396,6 +396,27 @@
 (defn- html-tag? [tag element]
   (= tag (str/lower-case (:tag element))))
 
+(defn- claim-click-surface? [element]
+  ;; The selected open Claim is a normal click control. An annotation and
+  ;; request coordinate do not establish that a user can activate it.
+  ;; Inspect normalized physical spellings, including data-hx aliases and
+  ;; boolean attributes whose string value does not remove their presence.
+  ;; This fixed surface has no disabled-fieldset/legend exception or custom
+  ;; triggers. Do not impose these constraints on generic Gesso buttons.
+  (let [ancestry (conj (:ancestors element) element)
+        present? (fn [node attribute]
+                   (seq (rendered-surface/identity-values node attribute)))
+        triggers (vec (mapcat #(rendered-surface/identity-values element %)
+                              ["hx-trigger" "data-hx-trigger"]))]
+    (and (not (present? element "disabled"))
+         (contains? #{[] ["click"]} triggers)
+         (not-any? (fn [node]
+                     (or (some #(present? node %)
+                               ["hidden" "inert" "hx-disable" "data-hx-disable"])
+                         (and (html-tag? "fieldset" node)
+                              (present? node "disabled"))))
+                   ancestry))))
+
 (defn- require-claim-affordance!
   "Join the original operation to its actual coordinate and per-read binding."
   [{reader :claim/reader control :claim/browser-control route :claim/route}
@@ -420,6 +441,7 @@
        (and (= 1 (count affordances) (count mutations) (count buttons) (count annotated) (count physical) (count html-annotated))
             (= physical html-annotated)
             (html-tag? "button" (first physical))
+            (claim-click-surface? (first physical))
             (= :button (:tag (first buttons)))
             (= "button" (:type attrs))
             (= 1 (count form-ancestors))

@@ -196,6 +196,15 @@
                    #(change-action % :target-id "foreign")
                    #(change-action % :observed-basis {:tx-id 42 :system-time "2026-09-08T00:00:00Z"})
                    #(assoc-in % [1 :hx-swap] "outerHTML")
+                   #(assoc-in % [1 :disabled] true)
+                   #(assoc-in % [1 "DISABLED"] "false")
+                   #(assoc-in % [1 :hidden] true)
+                   #(assoc-in % [1 :inert] true)
+                   #(assoc-in % [1 :hx-disable] "")
+                   #(assoc-in % [1 "data-hx-disable"] "")
+                   #(assoc-in % [1 :hx-trigger] "change")
+                   #(assoc-in % [1 "data-hx-trigger"] "click once")
+                   #(assoc % 1 (assoc (second %) :hx-trigger "click" "data-hx-trigger" "click"))
                    #(assoc-in % [1 :hx-headers] "{\"x-gesso-proving-csrf\":\"foreign\"}")]]
     (with-redefs-fn {#'boot/projection! (fn [ctx]
                                         {:row {:status (if (:open? ctx) :open :claimed)}
@@ -221,6 +230,20 @@
               #(let [error (fixture/error-data (fn [] (read! surface helper)))]
                  (is (= ::boot/invalid-boot (:error/type error)) surface)
                  (is (= :reader-projection (:requirement error)) surface))))
+          ;; Physical boolean attributes disable by presence, not their
+          ;; string value. False/nil Hiccup values are not emitted.
+          (with-redefs-fn {#'boot/render-fragment
+                           (fn [& args] (edit-id (apply render args) "claim-request"
+                                                #(update % 1 assoc :disabled false :hidden nil :hx-trigger "click")))}
+            #(is (= 200 (:status (read! surface helper)))))
+          (doseq [mutate [#(assoc-in % [1 :hidden] true)
+                          #(assoc-in % [1 "INERT"] "false")
+                          #(assoc-in % [1 :data-hx-disable] "")
+                          #(update % (dec (count %)) (fn [form] [:fieldset {:disabled true} form]))]]
+            (with-redefs-fn {#'boot/render-fragment (fn [& args] (mutate (apply render args)))}
+              #(let [error (fixture/error-data (fn [] (read! surface helper)))]
+                 (is (= ::boot/invalid-boot (:error/type error)) surface)
+                 (is (= :claim-affordance (:requirement error)) surface))))
           (doseq [mutate mutations]
             (with-redefs-fn {#'boot/render-fragment (fn [& args]
                                                     (edit-id (apply render args) "claim-request" mutate))}
