@@ -366,19 +366,16 @@
                   (fn [ctx id]
                     (let [fragment-id (str (last (str/split (:uri ctx) #"/")) "-" id)
                           list? (= "request-list-l1" fragment-id)
-                          ;; Bind the action's basis to the same read that renders
-                          ;; its eligibility. Preserve the admitted Live frontier.
-                          basis (when list?
-                                  (or (xtdb/strongest-required-basis (live/progression ctx))
-                                      (xtdb/latest-completed-basis ctx)))
-                          _ (when list? (xtdb/require-xtdb-basis! basis))
+                          ;; Observe the exact selected read so canonical HTTP can
+                          ;; issue the progression witness required by Claim.
                           query ["SELECT r.status, a.helper FROM requests r LEFT JOIN request_assignments a ON r._id = a.request_id WHERE r.request$location_id = ? AND r._id = ?" id "r1"]
-                          row (first (if basis
-                                       (live/q ctx query {:snapshot-token (xtdb/basis-snapshot-token basis)})
-                                       (live/q ctx query)))
+                          {:keys [basis rows]} (if list?
+                                                (frontier/q-with-basis! ctx query)
+                                                {:rows (live/q ctx query)})
+                          row (first rows)
                           open? (= :open (:status row))]
                       (swap! fragment-reads conj {:uri (:uri ctx) :id id
-                                                  :progression (live/progression ctx) :row row
+                                                  :progression (live/progression ctx) :basis basis :row row
                                                   :wire (get-in ctx [:headers progression-http/request-header-name])
                                                   :auth ((:acquire-principal! source) ctx)})
                       (cond-> {:fragment/id fragment-id :row row}
@@ -531,7 +528,11 @@
              (let [response (fragment! "/fragments/request-list" (assoc (headers-for "reader") "fragment-id" "l1"))]
                (is (= 200 (.statusCode response)))
                (is (str/includes? (.body response) ">open<"))
-               (is (str/includes? (.body response) ">unassigned<")))
+               (is (str/includes? (.body response) ">unassigned<"))
+               (let [witness (progression-http/decode-response-witness
+                              (.orElse (.firstValue (.headers response) progression-http/response-header-name) nil))]
+                 (is (progression-http/response-witness-matches? witness "request-list-l1" nil))
+                 (is (= (:basis (peek @fragment-reads)) (:basis witness)))))
              (http-fixture/verify-helper-pages! fragment! headers-for credentials page-basis)
              (let [page (fragment! "/claim-observer" (headers-for "reader"))
                    body (.body page)]
@@ -542,11 +543,15 @@
                (is (str/includes? body "hx-get=\"/fragments/request-list?scope=l1\""))
                (is (str/includes? body ">open<"))
                (is (str/includes? body ">unassigned<"))
-               (doseq [path ["/claim-assets/htmx.js" "/claim-assets/sse.js"
-                             "/claim-assets/runtime.js" "/claim-assets/bootstrap.js"]]
+               (doseq [path (cond-> ["/claim-assets/htmx.js" "/claim-assets/sse.js"
+                                     "/claim-assets/runtime.js"]
+                              (nil? claim-artifact) (conj "/claim-assets/bootstrap.js"))]
                  (let [asset (fragment! path {})]
                    (is (= 200 (.statusCode asset)))
-                   (is (not (str/blank? (.body asset))))))))
+                   (is (not (str/blank? (.body asset))))))
+               (when claim-artifact
+                 (is (= 404 (.statusCode (fragment! "/claim-assets/bootstrap.js" {}))))
+                 (is (not (str/includes? body "/claim-assets/bootstrap.js"))))))
            (let [stream-headers (fn [who] (assoc (headers-for who) "fragment-id" "l1"))
                  pending (when (= :valid recovery-mode)
                            (let [path "/streams/request-list"
@@ -728,6 +733,11 @@
                            (is (= {:uri path :id "l1" :row {:status :claimed :helper helper}}
                                   (select-keys read [:uri :id :row])))
                            (is (progression/covers? (:progression read) requirement))
+                           (when (= topic :fixture/request-list)
+                             (let [witness (progression-http/decode-response-witness
+                                            (.orElse (.firstValue (.headers response) progression-http/response-header-name) nil))]
+                               (is (progression-http/response-witness-matches? witness "request-list-l1" requirement))
+                               (is (= (:basis read) (:basis witness)))))
                            (when (and *claim-delivery-observer* (= topic :fixture/request-list))
                              (*claim-delivery-observer*
                               {:physical @physical-facts :stream @list-stream

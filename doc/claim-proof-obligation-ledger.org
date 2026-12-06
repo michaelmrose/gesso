@@ -29025,3 +29025,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   or independent qualification result is claimed.
 - No original packet closed; 22 O, 10 Q, eight source duties, five writer
   premises and 39 general CLM-R2 conditions remain open.
+
+* v3510 — supply observed progression to the physical Claim race
+
+- Hosted v3508 outbox run 47626572004 passed HTTP readiness (13 tests,
+  1763 assertions) and the worker lifecycle selection (26 tests, 330
+  assertions), then failed the strict Claim race (103 passes, one
+  assertion failure, one error). The obsolete bootstrap asset assertion
+  expected HTTP 200 after v3506 removed that asset from the application
+  artifact path. Both browser commands reached settlement, but the DOM
+  remained open and unassigned. The older fixture's list query used
+  live/q with a pinned snapshot rather than the observed projection path;
+  canonical HTTP therefore could not issue the response witness required
+  by the strict application runtime.
+- Use the existing frontier/q-with-basis! on the original list query,
+  rendering the observed rows. The initial and post-invalidation physical
+  HTTP reads must carry the exact observed basis and request minimum.
+  Preserve toolbar query behavior, original contention, authorization,
+  durable journal and DOM convergence assertions. Check the bootstrap
+  asset according to whether the generic or compiled runtime is served.
+- Java 25.0.2, actual installed HTTP and XTDB, valid recovery mode:
+  one counted race test, 487 assertions, zero failures/errors, exit 0.
+  Strict Chromium is not locally qualified; a fresh hosted result must
+  establish whether the missing witness explains the observed timeout.
+  Other recovery modes and full suite not rerun. Browser supplement and
+  native basket remain outstanding. No original packet closed; 22 O,
+  10 Q, eight source duties, five writer premises and 39 general CLM-R2
+  conditions remain open.
