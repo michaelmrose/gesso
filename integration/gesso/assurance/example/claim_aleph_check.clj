@@ -8,6 +8,7 @@
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-controls :as controls]
             [gesso.assurance.operational-provider-profile :as providers]
+            [gesso.assurance.operational-envelope :as envelope]
             [gesso.assurance.example.claim-profile-report :as report]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.example.claim-profile-selection :as selection]
@@ -90,6 +91,8 @@
                  [(assoc row :job-id :claim-job/startup)] [row row]]]
       (is (thrown? clojure.lang.ExceptionInfo (evaluate bad 0))))))
 
+(def ^:dynamic *envelope-tests* nil)
+
 (deftest installed-claim-aleph-delivery
   (let [binding (:binding (controls/current-context))
         provider-report (when (:operational-job-fingerprint binding) (providers/observe! binding :aleph))
@@ -113,12 +116,18 @@
         (when (and provider-report (not= provider-report (providers/observe! binding :aleph)))
           (throw (ex-info "Aleph provider changed." {})))
         (controls/emit! :claim-job/aleph observation/control-id :boundary/live-acquisition :accepted
-                        (cond-> observed provider-report (assoc :provider-profile provider-report)))))))
+                        (cond-> observed
+                          provider-report (assoc :provider-profile provider-report)
+                          (and provider-report *envelope-tests*)
+                          (assoc :operating-envelope {:scope :reviewed-aleph-envelope-v1
+                                                      :run-fingerprint (:run-fingerprint binding)
+                                                      :tests *envelope-tests*})))))))
 
 (defn -main [& args]
   (try
-    (apply framework/qualify! args)
-    (let [{:keys [test pass fail error] :as result} (t/run-tests 'gesso.assurance.example.claim-aleph-check)]
+    (let [tests (apply framework/qualify! args)
+          {:keys [test pass fail error] :as result} (binding [*envelope-tests* tests]
+                                                   (t/run-tests 'gesso.assurance.example.claim-aleph-check))]
       (when-not (and (= 1 test) (pos? pass) (zero? fail) (zero? error))
         (throw (ex-info "Claim Aleph qualification failed" result))))
     (finally (shutdown-agents))))

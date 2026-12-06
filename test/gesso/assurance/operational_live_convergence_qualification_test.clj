@@ -20,7 +20,8 @@
             [gesso.assurance.operational-construction :as construction]
             [gesso.assurance.operational-request-authority :as authority]
             [gesso.assurance.operational-installed-adoption :as adoption]
-            [gesso.assurance.operational-application-inventory :as inventory]))
+            [gesso.assurance.operational-application-inventory :as inventory]
+            [gesso.assurance.operational-envelope :as envelope]))
 
 (deftest packet-29-requires-current-physical-recovery-and-browser-adoption
   ;; Synthetic recollection; the real report comparators and issuer run.
@@ -318,6 +319,53 @@
         (is (= #{[:packet 23]} (qualify (-> all
                                           (assoc-in [:requirements :required-evidence] #{[:packet 23] [:packet 34]})
                                           (update-in (reports orders) dissoc :construction)))))
+        (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+          (is (= #{} (qualify all)))))
+      (let [path (conj (reports claim) :operating-envelope)
+            aleph-path [:gates control :observation :facts]
+            reference {:scope :reviewed-reference-envelope-v1 :run-fingerprint (:run-fingerprint binding)
+                       :limits envelope/limits :elapsed-ms 180000 :peak-rss-kib 3145728 :exit-code 0
+                       :java-feature 25 :os "Linux" :timezone "America/Los_Angeles"
+                       :tests (zipmap envelope/reference-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+            facts {:provider-profile (providers/expected-report binding :aleph)
+                   :operating-envelope (tests :reviewed-aleph-envelope-v1 envelope/aleph-test-ids)}
+            all (-> assessment (assoc-in path reference)
+                    (assoc-in (into [:candidate-evidence :profile] aleph-path) facts)
+                    (assoc-in (into [:candidate-evidence :collected-attempt :gate-report] aleph-path) facts))
+            alter-aleph (fn [f] (-> all
+                                   (update-in (into [:candidate-evidence :profile] aleph-path) f)
+                                   (update-in (into [:candidate-evidence :collected-attempt :gate-report] aleph-path) f)))
+            id (first (sort envelope/reference-test-ids))
+            aid (first (sort envelope/aleph-test-ids))]
+        (is (= 10 (count envelope/reference-test-ids)))
+        (is (= 3 (count envelope/aleph-test-ids)))
+        (is (= #{[:packet 29] [:packet 60]} (qualify all)))
+        (is (= #{[:packet 60]} (qualify (assoc-in all [:requirements :required-evidence] #{[:packet 60]}))))
+        (doseq [bad [(update-in all (reports claim) dissoc :operating-envelope)
+                     (assoc-in all (conj path :scope) :foreign)
+                     (assoc-in all (conj path :run-fingerprint) "foreign")
+                     (assoc-in all (into path [:limits :wall-ms]) 180001)
+                     (assoc-in all (conj path :elapsed-ms) 180001)
+                     (assoc-in all (conj path :elapsed-ms) 0)
+                     (assoc-in all (conj path :peak-rss-kib) 3145729)
+                     (assoc-in all (conj path :peak-rss-kib) 0)
+                     (assoc-in all (conj path :exit-code) 1)
+                     (assoc-in all (conj path :java-feature) 26)
+                     (assoc-in all (conj path :os) "foreign")
+                     (assoc-in all (conj path :timezone) "UTC")
+                     (update-in all (conj path :tests) dissoc id)
+                     (assoc-in all (into path [:tests id :fail]) 1)
+                     (alter-aleph #(dissoc % :provider-profile))
+                     (alter-aleph #(dissoc % :operating-envelope))
+                     (alter-aleph #(assoc-in % [:operating-envelope :run-fingerprint] "foreign"))
+                     (alter-aleph #(update-in % [:operating-envelope :tests] dissoc aid))
+                     (alter-aleph #(assoc-in % [:operating-envelope :tests aid :error] 1))]]
+          (is (= #{[:packet 29]} (qualify bad))))
+        (doseq [bad [(update-in all (reports recovery) dissoc :worker-recovery)
+                     (update-in all (reports claim) dissoc :live-acquisition)
+                     (assoc-in all (marker reservation) [])
+                     (assoc-in all (conj (receipt claim) :receipt-status) :failed)]]
+          (is (= #{} (qualify bad))))
         (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
           (is (= #{} (qualify all)))))
       (doseq [id ids]

@@ -33,7 +33,8 @@
             [gesso.assurance.operational-release-build :as release-build]
             [gesso.assurance.example.claim-profile-jobs :as claim-jobs]
             [gesso.assurance.example.claim-profile :as profile]
-            [gesso.assurance.example.claim-profile-run :as run]))
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.operational-envelope :as envelope]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -541,6 +542,17 @@
          (providers/compiler-matches? binding browsed)
          (release-build/matches? binding (:release-build candidate) node browsed))))
 
+(defn- original-operating-envelope-matched? [assessment]
+  (let [binding (:binding assessment)
+        facts (get-in assessment [:candidate-evidence :profile :gates
+                                  :claim-control/aleph-delivery :observation :facts])]
+    (and (original-live-acquisition-matched? assessment)
+         (original-worker-recovery-matched? assessment)
+         (envelope/reference-matches? binding
+          (:operating-envelope (current-job-reports assessment :operational-job/claim-acquisition)))
+         (providers/matches? binding :aleph (:provider-profile facts))
+         (envelope/aleph-matches? binding (:operating-envelope facts)))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -628,7 +640,10 @@
                                  (conj [:packet 59])
                                  (and custody? (contains? required [:packet 61])
                                       (= :matched (:managed-retry decision)) @managed-execution)
-                                 (conj [:packet 61]))}
+                                 (conj [:packet 61])
+                                 (and custody? (contains? required [:packet 60])
+                                      (original-operating-envelope-matched? assessment))
+                                 (conj [:packet 60]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

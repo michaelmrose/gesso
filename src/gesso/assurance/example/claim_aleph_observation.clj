@@ -5,6 +5,7 @@
             [clojure.set :as set]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.operational-provider-profile :as providers]
+            [gesso.assurance.operational-envelope :as envelope]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.assurance.example.claim-physical-observation :as physical]
             [gesso.live.consistency.xtdb :as xtdb]
@@ -22,9 +23,11 @@
           {:keys [helper command-id]} (:command physical)
           requirement (progression/wire->requirement (:progression event))
           lease-bases (set (map :basis leases))]
-      (and (= #{:physical :stream :event :commit-basis :outbox :leases :read :fragment :transport :installed-handler?} (set (keys (dissoc facts :provider-profile))))
+      (and (= #{:physical :stream :event :commit-basis :outbox :leases :read :fragment :transport :installed-handler?} (set (keys (dissoc facts :provider-profile :operating-envelope))))
            (or (not (contains? facts :provider-profile))
                (providers/matches? binding :aleph (:provider-profile facts)))
+           (or (not (contains? facts :operating-envelope))
+               (envelope/aleph-matches? binding (:operating-envelope facts)))
            (physical/matches? binding physical)
            (true? installed-handler?)
            (= {:adapter :aleph-http1-test-listener

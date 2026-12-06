@@ -30187,3 +30187,37 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   execution. Neither a signature nor the retained records alone proves
   physical confinement. All 45 original duties and 39 general CLM-R2
   conditions remain open on applicable native evidence.
+
+* v3553 — qualify the selected finite operating envelope
+
+- Packet 60 requires a fresh measured ten-var reference workload from
+  v3250/v3386/v3424 in the existing managed acquisition job, with exact
+  positive counters, Linux/Java 25/Pacific timezone, 1800 MiB maximum
+  heap, 180 s subprocess deadline and 3 GiB VmHWM ceiling sampled at
+  workload completion. Preserve the original pressure, authorization,
+  overflow, retirement and cleanup assertions. Reuse the existing
+  current recovery report (including v3387 three-JVM pressure restart)
+  and Live acquisition report; independently observe the three exact
+  v3514 Aleph pressure/final-write/quiescence vars during the existing
+  full framework gate and attach their counters to the original current
+  Claim Aleph control with reviewed provider identity. Require independent
+  custody. No extra managed job; repeated reference vars are measured
+  in the separate bounded process rather than borrowing unmeasured counts.
+- Java 25.0.2: ten reference tests, 285 assertions, elapsed 63811 ms,
+  VmHWM 1298292 KiB; full actual Aleph framework gate 13 tests, 253
+  assertions (includes three selected pressure vars, 48 assertions);
+  focused issuer test 177 assertions. All three final processes exit 0,
+  zero failures/errors. Initial reference process failed reading procfs
+  via slurp; corrected to direct line reading. Initial Aleph observer
+  delimiter corrected. The reference slow-reader case sampled 102 cuts,
+  maximum two routes, consumers and writers, zero pending puts and queue,
+  16 healthy 2097156-byte frames and one handoff timeout.
+- This is finite reference workload qualification, not sustained production
+  throughput, a total connection/descendant memory bound, full lifetime
+  RSS after the final sample, or TLS/proxy/security verification. The
+  historical local 4 CPU/4 GiB environment is not imposed on native workers;
+  retain the fixed workload ceilings rather than infer hardware equivalence.
+  Positive issuer fixture synthetic; full managed acquisition, fresh Claim
+  Aleph delivery, three-JVM restart and native basket not rerun here.
+  All 45 original duties and 39 general CLM-R2 conditions remain open
+  pending applicable native evidence.
