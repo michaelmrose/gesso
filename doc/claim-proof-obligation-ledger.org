@@ -30279,3 +30279,31 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   attestation or complete noncompiler dependency provenance. Conditional
   proof identities do not discharge the 39 general CLM-R2 conditions.
   All 45 original duties remain open pending applicable native evidence.
+
+* v3556 — qualify selected physical release lifecycle and rollback
+
+- Packet 37 joins complete current managed execution and independent
+  custody with the original installed host/Reservation lifecycle floor,
+  both correlated startup controls on the exact candidate receipt, and
+  six original physical installation, activation and rollback regressions.
+  Observe the selected regression identities in the existing writer
+  lifecycle job: retained installation, actual activation requalification,
+  interrupted activation and blocked cleanup, failed candidate rollback
+  with retained command replay, and refusal of late retained worker
+  effects after rollback. Require exact positive per-var counters on the
+  current binding. No additional managed job; no future production
+  installation observation is required during candidate qualification.
+- Java 25.0.2: four installation/activation tests, 166 assertions;
+  two physical retained rollback tests, 927 assertions; one focused
+  issuer test, 42 assertions. All three processes exit 0, zero failures
+  or errors. Physical observers launched before the final issuer wiring;
+  their exercised fixture-scoped admission and retained rollback paths
+  are unchanged. The final focused test checks the new wiring and loads
+  the modified managed lifecycle namespace. Positive issuer and managed
+  execution/custody seams synthetic. Physical tests use actual HTTP,
+  persistent XTDB and worker paths with recorded opaque artifacts and
+  fixture-scoped admission, not the final production release authority.
+  Full managed lifecycle duration, independent compiled rollback and
+  native basket remain unobserved on this revision. All 45 original
+  duties and 39 general CLM-R2 conditions remain open pending applicable
+  native evidence and actual production phase completion.

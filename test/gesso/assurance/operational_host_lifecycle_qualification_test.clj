@@ -3,7 +3,9 @@
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
-            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]))
+            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
+            [gesso.assurance.operational-release-lifecycle :as release-lifecycle]
+            [gesso.assurance.example.claim-profile-run :as run]))
 
 (deftest packet-09-requires-current-lifecycle-and-failed-compensation-observations
   ;; Synthetic collection isolates the actual production consumer.
@@ -55,5 +57,52 @@
                    (assoc-in assessment (into (reports reservation) [:lifecycle :restart :successor :distinct-generation?]) false)
                    (assoc-in assessment [:requirements :required-evidence] #{[:packet 8] [:packet 31]})]]
         (is (= #{} (qualify bad)))))
+    (let [binding (assoc binding :artifact-binding {:receipt {:artifact :fixture}})
+          gates (zipmap [:claim-control/current-installation :claim-control/wrong-initializer]
+                        (repeat {:status :passed :control-status :observed-match
+                                 :observation {:binding binding :facts {:receipt {:artifact :fixture}}}}))
+          profile {:gates gates}
+          release-report {:scope :reviewed-release-lifecycle-v1 :run-fingerprint (:run-fingerprint binding)
+                          :tests (zipmap release-lifecycle/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+          all (-> (reduce (fn [a id] (assoc-in a (into (marker id) [0 :binding]) binding)) assessment ids)
+                  (assoc :binding binding)
+                  (assoc-in [:candidate-evidence :binding] binding)
+                  (assoc-in [:candidate-evidence :collected-attempt :binding] binding)
+                  (assoc-in [:candidate-evidence :profile] profile)
+                  (assoc-in [:candidate-evidence :collected-attempt :gate-report] profile)
+                  (assoc-in (conj (reports lifecycle) :release-lifecycle) release-report)
+                  (assoc-in [:requirements :required-evidence] #{[:packet 9] [:packet 37] [:packet 38]}))
+          path (conj (reports lifecycle) :release-lifecycle)
+          test-id (first (sort release-lifecycle/required-test-ids))
+          change-gate (fn [ks value]
+                        (-> all (assoc-in (into [:candidate-evidence :profile :gates] ks) value)
+                            (assoc-in (into [:candidate-evidence :collected-attempt :gate-report :gates] ks) value)))]
+      (is (= 6 (count release-lifecycle/required-test-ids)))
+      (is (release-lifecycle/complete-report? binding release-report))
+      (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
+                    run/managed-execution-matched? (constantly true)]
+        (is (= #{[:packet 9] [:packet 37]} (qualify all)))
+        (is (= #{[:packet 37]} (qualify (assoc-in all [:requirements :required-evidence] #{[:packet 37]}))))
+        (doseq [bad [(update-in all (reports lifecycle) dissoc :release-lifecycle)
+                     (assoc-in all (conj path :scope) :foreign)
+                     (assoc-in all (conj path :run-fingerprint) "foreign")
+                     (update-in all (conj path :tests) dissoc test-id)
+                     (assoc-in all (into path [:tests test-id :pass]) 0)
+                     (assoc-in all (into path [:tests test-id :fail]) 1)
+                     (assoc-in all (into path [:tests test-id :error]) 1)
+                     (change-gate [:claim-control/current-installation :status] :blocked)
+                     (change-gate [:claim-control/wrong-initializer :control-status] :unobserved)
+                     (change-gate [:claim-control/wrong-initializer :observation :binding] {})
+                     (change-gate [:claim-control/current-installation :observation :facts :receipt] :foreign)
+                     (assoc-in all [:candidate-evidence :profile] {})]]
+          (is (= #{[:packet 9]} (qualify bad))))
+        (doseq [bad [(update-in all (reports lifecycle) dissoc :host-lifecycle)
+                     (assoc-in all (marker reservation) [])
+                     (assoc-in all (conj (receipt lifecycle) :receipt-status) :failed)]]
+          (is (= #{} (qualify bad))))
+        (with-redefs [run/managed-execution-matched? (constantly false)]
+          (is (= #{[:packet 9]} (qualify all)))))
+      (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+        (is (= #{} (qualify all)))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
       (is (= #{} (qualify assessment))))))

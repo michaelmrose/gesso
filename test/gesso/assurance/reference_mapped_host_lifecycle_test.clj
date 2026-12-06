@@ -18,6 +18,7 @@
             [gesso.assurance.operational-application-inventory :as app-inventory]
             [gesso.assurance.operational-release-decisions :as release-decisions]
             [gesso.assurance.operational-release-applicability :as applicability]
+            [gesso.assurance.operational-release-lifecycle :as release-lifecycle]
             [gesso.assurance.operational-rule-readers :as rule-readers]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
@@ -713,7 +714,10 @@
               proof (applicability/proof-cut (induction/require-current-mapped-admission! admission mapped))
               applicability-report {:scope :reviewed-release-applicability-v1 :source issuer-cut
                                     :conditional-induction proof
-                                    :tests (reader-job/observe-selected-tests! applicability/required-tests)}]
+                                    :tests (reader-job/observe-selected-tests! applicability/required-tests)}
+              release-lifecycle-report {:scope :reviewed-release-lifecycle-v1
+                                        :run-fingerprint (:run-fingerprint binding)
+                                        :tests (reader-job/observe-selected-tests! release-lifecycle/required-tests)}]
           (when-not (submission/complete-report? report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
           (when-not (atomic-frame/complete-report? frame-report binding)
@@ -729,7 +733,10 @@
                          (= proof (applicability/proof-cut (induction/require-current-mapped-admission! admission mapped)))
                          (rule-readers/complete-tests? applicability/required-test-ids (:tests applicability-report)))
             (throw (ex-info "Incomplete release applicability observations." {})))
+          (when-not (release-lifecycle/complete-report? binding release-lifecycle-report)
+            (throw (ex-info "Incomplete physical release lifecycle observations." {})))
           (job-observation/emit! id {:lifecycle @lifecycle-observed
+                                     :release-lifecycle release-lifecycle-report
                                      :release-applicability applicability-report
                                      :release-decisions release-report
                                      :application-inventory inventory-report :immutable-submission report

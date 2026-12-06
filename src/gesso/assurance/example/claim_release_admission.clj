@@ -36,7 +36,8 @@
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.operational-envelope :as envelope]
             [gesso.assurance.operational-release-decisions :as release-decisions]
-            [gesso.assurance.operational-release-applicability :as applicability]))
+            [gesso.assurance.operational-release-applicability :as applicability]
+            [gesso.assurance.operational-release-lifecycle :as release-lifecycle]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -555,6 +556,27 @@
          (providers/matches? binding :aleph (:provider-profile facts))
          (envelope/aleph-matches? binding (:operating-envelope facts)))))
 
+(defn- original-release-lifecycle-matched? [assessment]
+  ;; The current startup control supplies the bound artifact; the separate
+  ;; physical regression hosts exercise admission, fencing and rollback.
+  ;; Neither is a claim about a future production installation.
+  (let [binding (:binding assessment)
+        candidate (:candidate-evidence assessment)
+        profile (:profile candidate)
+        gates (mapv #(get-in profile [:gates %])
+                    [:claim-control/current-installation :claim-control/wrong-initializer])
+        facts (mapv #(get-in % [:observation :facts]) gates)
+        receipt (get-in binding [:artifact-binding :receipt])]
+    (and (original-host-lifecycle-matched? assessment)
+         (= profile (get-in candidate [:collected-attempt :gate-report]))
+         (some? receipt)
+         (apply = facts)
+         (= receipt (:receipt (first facts)))
+         (every? #(and (= :passed (:status %)) (= :observed-match (:control-status %))
+                       (= binding (get-in % [:observation :binding]))) gates)
+         (release-lifecycle/complete-report?
+          binding (:release-lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle))))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -659,7 +681,11 @@
                                       (applicability/matches?
                                        (:binding assessment) (:candidate-evidence assessment)
                                        (:release-applicability (current-job-reports assessment :operational-job/writer-isolation-lifecycle))))
-                                 (conj [:packet 36]))}
+                                 (conj [:packet 36])
+                                 (and custody? (contains? required [:packet 37])
+                                      @managed-execution
+                                      (original-release-lifecycle-matched? assessment))
+                                 (conj [:packet 37]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!
