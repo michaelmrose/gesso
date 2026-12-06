@@ -19,7 +19,8 @@
             [gesso.assurance.operational-backend-commitment :as backend]
             [gesso.assurance.operational-worker-recovery :as worker]
             [gesso.assurance.operational-publication :as publication]
-            [gesso.assurance.operational-live-acquisition :as acquisition]))
+            [gesso.assurance.operational-live-acquisition :as acquisition]
+            [gesso.assurance.operational-browser-settlement :as settlement]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -371,6 +372,12 @@
         (:commit-publication (current-job-reports assessment :operational-job/claim-acquisition))
         (:binding assessment))))
 
+(defn- original-browser-settlement-matched? [assessment]
+  (and (original-browser-effects-matched? assessment)
+       (settlement/complete-report?
+        (:optimistic-settlement (current-job-reports assessment browser/job-id))
+        (:binding assessment))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -415,7 +422,10 @@
                                  (conj [:packet 29])
                                  (and custody? (contains? required [:packet 23])
                                       (original-browser-effects-matched? assessment))
-                                 (conj [:packet 23]))}
+                                 (conj [:packet 23])
+                                 (and custody? (contains? required [:packet 24])
+                                      (original-browser-settlement-matched? assessment))
+                                 (conj [:packet 24]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

@@ -7,6 +7,7 @@
             [gesso.assurance.operational-worker-recovery :as worker]
             [gesso.assurance.operational-publication :as publication]
             [gesso.assurance.operational-build-inputs :as inputs]
+            [gesso.assurance.operational-browser-settlement :as settlement]
             [gesso.assurance.operational-execution-plan-test :as fixtures]))
 
 (deftest packet-29-requires-current-physical-recovery-and-browser-adoption
@@ -102,6 +103,30 @@
                      (assoc-in both (into execution [:receipt :exit-code]) 1)
                      (assoc-in both (into (reports browser) [:browser :artifact :digest]) "foreign")
                      (assoc-in both (into (reports browser) [:assembly-receipts :claim :stamp]) {})]]
+          (is (= #{} (qualify bad)))))
+      (let [path (conj (reports browser) :optimistic-settlement)
+            report (tests :reviewed-browser-settlement-v1 settlement/required-test-ids)
+            all (-> assessment (assoc-in path report)
+                    (assoc-in [:requirements :required-evidence] #{[:packet 23] [:packet 24] [:packet 29]}))
+            id (first (sort settlement/required-test-ids))]
+        (is (= 12 (count settlement/required-test-ids)))
+        (is (settlement/complete-report? report binding))
+        (is (= #{[:packet 23] [:packet 24] [:packet 29]} (qualify all)))
+        (is (= #{[:packet 24]} (qualify (assoc-in all [:requirements :required-evidence] #{[:packet 24]}))))
+        (is (= #{[:packet 23] [:packet 24]} (qualify (assoc-in all (marker recovery) []))))
+        (doseq [bad [(assoc-in all (conj path :run-fingerprint) "foreign")
+                     (update-in all (conj path :tests) dissoc id)
+                     (update-in all (conj path :tests) #(assoc (dissoc % id) "substitute" (get % id)))
+                     (assoc-in all (into path [:tests id :pass]) 0)
+                     (assoc-in all (into path [:tests id :fail]) 1)
+                     (assoc-in all (into path [:tests id :error]) 1)]]
+          (is (= #{[:packet 23] [:packet 29]} (qualify bad))))
+        (doseq [bad [(update-in all (reports browser) dissoc :pending-reload)
+                     (update-in all (reports browser) dissoc :unresolved-reload)
+                     (assoc-in all (into (reports browser) [:browser :selected-reader-continuity]) :unobserved)
+                     (assoc-in all (into (reports browser) [:unresolved-reload :original-command]) :unobserved)
+                     (update-in all (into framework-report [:scenarios :ended])
+                                #(vec (remove #{:continuity-restore-failure-is-local-and-later-refresh-recovers-test} %)))]]
           (is (= #{} (qualify bad)))))
       (doseq [id ids]
         (is (= #{} (qualify (assoc-in assessment (marker id) []))))

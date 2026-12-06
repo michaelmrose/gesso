@@ -29835,3 +29835,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   stamp reconstruction is unchanged. Actual Chromium and native basket
   not rerun; issuer inputs synthetic. All 45 original duties and
   39 general CLM-R2 conditions remain open on native evidence.
+
+* v3539 — qualify bounded optimistic settlement and continuity
+
+- Packet 24 requires the current application and framework browser
+  observations, actual compiled/served artifact correspondence and
+  correlated terminal execution used for packet 23. Preserve the
+  original competing settlements, held commands, settled and unresolved
+  reloads, and selected reader focus/selection/scroll/local-state
+  continuity. The managed application browser job additionally observes
+  twelve original adapter regressions for authority, supersession,
+  rollback, timeout, retry and generation-gated continuity. Require the
+  exact successful per-var observations and current run binding, with
+  independently qualified custody. No additional job; do not reinterpret
+  selected continuity as universal DOM or browser refinement.
+- OpenJDK 25.0.2: actual selected adapter observer twelve tests, 98
+  assertions, matching report, exit 0; focused issuer suite two tests,
+  87 assertions, exit 0. Both zero failures/errors. Modified browser job
+  namespace loaded in focused invocation. Synthetic issuer inputs;
+  actual Chromium and full managed execution not rerun. Packet 24 does
+  not require unrelated worker recovery. All 45 original duties and
+  39 general CLM-R2 conditions remain open on native evidence.

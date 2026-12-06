@@ -7,6 +7,8 @@
             [gesso.assurance.example.reservation-browser-observation :as reservation-browser]
             [gesso.assurance.operational-browser-inventory :as contract]
             [gesso.assurance.operational-build-inputs :as inputs]
+            [gesso.assurance.operational-browser-settlement :as settlement]
+            [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.live.browser.chromium :as chromium]
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.live.browser.build :as build]
@@ -50,13 +52,23 @@
             missing (stage! :missing-reload #(browser/run-observation! path "missing-reload"))
             unresolved (contract/compare-unresolved! built (verify!) committed missing)
             reservation (stage! :reservation-browser #(reservation-browser/build-and-execute! require-inputs!))
+            binding (:binding (observation/current-context))
+            settlement-report (when (= contract/job-id (:job-id (observation/current-context)))
+                                (let [report {:scope :reviewed-browser-settlement-v1
+                                              :run-fingerprint (:run-fingerprint binding)
+                                              :tests (stage! :optimistic-settlement
+                                                             #(reader-job/observe-selected-tests! settlement/required-tests))}]
+                                  (when-not (settlement/complete-report? report binding)
+                                    (throw (ex-info "Incomplete browser settlement observations." {})))
+                                  report))
             input-report (assoc (inputs/report! before (observe-inputs!)
                                   {:claim (:artifact built) :reservation (get-in reservation [:built :artifact])}
                                   {:claim (:artifact (verify!)) :reservation (get-in reservation [:verified :artifact])})
                            :run-fingerprint (get-in (observation/current-context) [:binding :run-fingerprint]))
-            reports {:browser report :pending-reload held :unresolved-reload unresolved
+            reports (cond-> {:browser report :pending-reload held :unresolved-reload unresolved
                      :reservation-browser (:report reservation) :build-inputs input-report
-                     :assembly-receipts {:claim built :reservation (:built reservation)}}]
+                     :assembly-receipts {:claim built :reservation (:built reservation)}}
+                      settlement-report (assoc :optimistic-settlement settlement-report))]
         (observation/emit! contract/job-id reports)
         reports)
       (finally
