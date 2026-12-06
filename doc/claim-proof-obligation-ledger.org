@@ -30342,3 +30342,32 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   and browser stages require native duration/resource measurement. All 45
   original duties and 39 general CLM-R2 conditions remain open pending
   applicable native evidence and actual production phase completion.
+
+* v3558 — qualify selected continuation, retirement and completion floor
+
+- Packet 39 joins current physical release lifecycle, paired-generation
+  retained client/asset and incompatible-runtime evidence, and immutable
+  submission with physical held-response retirement. Require twelve exact
+  original continuation/retirement/completion regressions in the existing
+  writer lifecycle job, including capped continuation leases, cross-thread
+  completion, Netty final-write promise settlement, current provider read
+  progression and the independent physical completion check on a dedicated
+  Claim store. Require complete managed execution and independent custody.
+  Reuse original report consumers without adding managed jobs. This is
+  pre-admission readiness for the selected completion machinery, not a
+  completed release. Do not demand future installation observations from
+  the candidate, nor issue production completion authority from a fixture.
+- Java 25.0.2: eleven continuation, final-write and completion control
+  tests, 98 assertions; one physical independent completion test, 32
+  assertions; one focused issuer test, 220 assertions. All three processes
+  exit 0, zero failures/errors. Physical completion exercised actual HTTP,
+  XTDB, current active owner, denied/allowed effects, durable history and
+  retired-owner refusal using fixture-scoped admission and recorded assets.
+  Focused positive assembled evidence and managed execution, custody,
+  lifecycle and submission seams synthetic; actual generation comparator
+  used. Modified managed lifecycle namespace loaded. Full managed lifecycle
+  and paired Chromium/native basket not rerun; expanded duration unmeasured.
+- All 32 original packet evaluator paths are now implemented, subject to
+  their selected scope and native evidence. Eight source duties, five writer
+  premises, genuine end-to-end release and completion remain outstanding.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.

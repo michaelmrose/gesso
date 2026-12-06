@@ -23,6 +23,7 @@
             [gesso.assurance.operational-application-inventory :as inventory]
             [gesso.assurance.operational-envelope :as envelope]
             [gesso.assurance.operational-generation :as generation]
+            [gesso.assurance.operational-release-completion :as release-completion]
             [gesso.assurance.example.claim-profile-run :as run]))
 
 (deftest packet-29-requires-current-physical-recovery-and-browser-adoption
@@ -153,6 +154,45 @@
                        (assoc-in all (into path [:incompatible :scope]) :historical-decoder)]]
             (is (= #{[:packet 23]} (qualify bad))))
           (is (= #{} (qualify (assoc-in all (marker framework) [])))))
+        ;; Reuse the actual generation consumer; isolate the already tested
+        ;; physical lifecycle and submission consumers at their join seams.
+        (let [lifecycle :operational-job/writer-isolation-lifecycle
+              report-path (conj (reports lifecycle) :release-completion)
+              completion-report (tests :reviewed-release-completion-v1 release-completion/required-test-ids)
+              full (-> all
+                       (update-in (conj combined :required-supplement-jobs) conj lifecycle)
+                       (assoc-in (marker lifecycle) [{:binding binding :job-id lifecycle
+                                                      :reports {:release-completion completion-report}}])
+                       (assoc-in (receipt lifecycle) {:correlation :correlated-exit :receipt-status :passed
+                                                      :observation-report :matched})
+                       (assoc-in [:requirements :required-evidence] #{[:packet 38] [:packet 39]}))
+              test-id (first (sort release-completion/required-test-ids))]
+          (is (= 12 (count release-completion/required-test-ids)))
+          (with-redefs-fn {#'run/managed-execution-matched? (constantly true)
+                           #'admission/original-release-lifecycle-matched? (constantly true)
+                           #'admission/original-submission-matched? (constantly true)}
+            (fn []
+              (is (= #{[:packet 38] [:packet 39]} (qualify full)))
+              (is (= #{[:packet 39]} (qualify (assoc-in full [:requirements :required-evidence] #{[:packet 39]}))))
+              (doseq [bad [(update-in full (reports lifecycle) dissoc :release-completion)
+                           (assoc-in full (conj report-path :scope) :foreign)
+                           (assoc-in full (conj report-path :run-fingerprint) "foreign")
+                           (update-in full (conj report-path :tests) dissoc test-id)
+                           (assoc-in full (into report-path [:tests test-id :pass]) 0)
+                           (assoc-in full (into report-path [:tests test-id :fail]) 1)
+                           (assoc-in full (into report-path [:tests test-id :error]) 1)
+                           (assoc-in full (marker lifecycle) [])
+                           (assoc-in full (conj (receipt lifecycle) :receipt-status) :failed)]]
+                (is (= #{[:packet 38]} (qualify bad))))
+              (is (= #{} (qualify (update-in full (reports browser) dissoc :generation-compatibility))))
+              (is (= #{} (qualify (assoc-in full (marker framework) []))))
+              (doseq [v [#'admission/original-release-lifecycle-matched? #'admission/original-submission-matched?]]
+                (with-redefs-fn {v (constantly false)}
+                  #(is (= #{[:packet 38]} (qualify full)))))
+              (with-redefs [run/managed-execution-matched? (constantly false)]
+                (is (= #{} (qualify full))))
+              (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+                (is (= #{} (qualify full)))))))
         (with-redefs [run/managed-execution-matched? (constantly false)]
           (is (= #{[:packet 23]} (qualify all)))))
       ;; The original shell permission duty consumes the browser evidence

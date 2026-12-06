@@ -19,6 +19,7 @@
             [gesso.assurance.operational-release-decisions :as release-decisions]
             [gesso.assurance.operational-release-applicability :as applicability]
             [gesso.assurance.operational-release-lifecycle :as release-lifecycle]
+            [gesso.assurance.operational-release-completion :as release-completion]
             [gesso.assurance.operational-rule-readers :as rule-readers]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
@@ -717,7 +718,10 @@
                                     :tests (reader-job/observe-selected-tests! applicability/required-tests)}
               release-lifecycle-report {:scope :reviewed-release-lifecycle-v1
                                         :run-fingerprint (:run-fingerprint binding)
-                                        :tests (reader-job/observe-selected-tests! release-lifecycle/required-tests)}]
+                                        :tests (reader-job/observe-selected-tests! release-lifecycle/required-tests)}
+              completion-report {:scope :reviewed-release-completion-v1
+                                 :run-fingerprint (:run-fingerprint binding)
+                                 :tests (reader-job/observe-selected-tests! release-completion/required-tests)}]
           (when-not (submission/complete-report? report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
           (when-not (atomic-frame/complete-report? frame-report binding)
@@ -735,7 +739,10 @@
             (throw (ex-info "Incomplete release applicability observations." {})))
           (when-not (release-lifecycle/complete-report? binding release-lifecycle-report)
             (throw (ex-info "Incomplete physical release lifecycle observations." {})))
+          (when-not (release-completion/complete-report? binding completion-report)
+            (throw (ex-info "Incomplete release completion observations." {})))
           (job-observation/emit! id {:lifecycle @lifecycle-observed
+                                     :release-completion completion-report
                                      :release-lifecycle release-lifecycle-report
                                      :release-applicability applicability-report
                                      :release-decisions release-report

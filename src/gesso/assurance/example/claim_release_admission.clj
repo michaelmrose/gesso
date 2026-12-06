@@ -38,7 +38,8 @@
             [gesso.assurance.operational-release-decisions :as release-decisions]
             [gesso.assurance.operational-release-applicability :as applicability]
             [gesso.assurance.operational-release-lifecycle :as release-lifecycle]
-            [gesso.assurance.operational-generation :as generation]))
+            [gesso.assurance.operational-generation :as generation]
+            [gesso.assurance.operational-release-completion :as release-completion]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -578,6 +579,23 @@
          (release-lifecycle/complete-report?
           binding (:release-lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle))))))
 
+(defn- original-generation-matched? [assessment]
+  (and (original-browser-effects-matched? assessment)
+       (let [browsed (current-job-reports assessment browser/job-id)]
+         (generation/matches? (:binding assessment) browsed (:generation-compatibility browsed)))))
+
+(defn- original-release-completion-matched? [assessment]
+  ;; The paired generations include the actual retained asset and client
+  ;; controls; the submission report includes physical held-response
+  ;; retirement. The completion regression uses a separate fixture owner.
+  ;; Actual completion of this candidate remains a later decision.
+  (and (original-release-lifecycle-matched? assessment)
+       (original-generation-matched? assessment)
+       (original-submission-matched? assessment)
+       (release-completion/complete-report?
+        (:binding assessment)
+        (:release-completion (current-job-reports assessment :operational-job/writer-isolation-lifecycle)))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -688,10 +706,11 @@
                                       (original-release-lifecycle-matched? assessment))
                                  (conj [:packet 37])
                                  (and custody? (contains? required [:packet 38]) @managed-execution
-                                      (original-browser-effects-matched? assessment)
-                                      (let [browsed (current-job-reports assessment browser/job-id)]
-                                        (generation/matches? (:binding assessment) browsed (:generation-compatibility browsed))))
-                                 (conj [:packet 38]))}
+                                      (original-generation-matched? assessment))
+                                 (conj [:packet 38])
+                                 (and custody? (contains? required [:packet 39]) @managed-execution
+                                      (original-release-completion-matched? assessment))
+                                 (conj [:packet 39]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!
