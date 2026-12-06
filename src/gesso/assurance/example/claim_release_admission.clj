@@ -325,9 +325,10 @@
                  (map vector ids [claim reservation]))
          (acquisition/complete-report? (:live-acquisition claim) binding))))
 
-(defn- original-live-convergence-matched? [assessment]
-  ;; Packet 29 joins bounded physical recovery and browser adoption; neither
-  ;; a successful HTTP fragment nor a support-job exit implies DOM adoption.
+(defn- original-browser-effects-matched? [assessment]
+  ;; The original Claim matrix checks wrong target and obsolete connected
+  ;; target refusal; the framework scenarios exercise retired generations
+  ;; and real managed-response permissions. Both must be current.
   (let [binding (:binding assessment)
         candidate (:candidate-evidence assessment)
         attempt (:collected-attempt candidate)
@@ -339,10 +340,10 @@
         execution (get-in attempt [:jobs shard-id])
         profile (:profile candidate)
         browsed (current-job-reports assessment browser/job-id)
-        acquired (current-job-reports assessment :operational-job/claim-acquisition)
         floor (get-in (jobs/describe!) [:jobs browser/job-id :reports])]
     (and (= 1 (count rows)) (= framework-id (:job-id row))
          (= binding (:binding row) (:binding profile))
+         (= profile (:gate-report attempt))
          (= :selected-checks-passed-only (:status profile))
          (contains? (:required-claim-jobs combined) framework-id)
          (contains? (:required-job-ids profile) framework-id)
@@ -358,10 +359,17 @@
          (seq floor) (jobs/report-matches? floor browsed)
          (inputs/matches-report? binding :browser browsed)
          (let [join (inputs/browser-join binding browsed (get-in row [:reports :framework-browser]))]
-           (and (= :matched (:status join)) (= join (:browser-join combined))))
-         (original-live-acquisition-matched? assessment)
-         (original-worker-recovery-matched? assessment)
-         (publication/complete-report? (:commit-publication acquired) binding))))
+           (and (= :matched (:status join)) (= join (:browser-join combined)))))))
+
+(defn- original-live-convergence-matched? [assessment]
+  ;; Packet 29 adds physical recovery and authorized acquisition to actual
+  ;; browser adoption. Do not require those unrelated duties for packet 23.
+  (and (original-browser-effects-matched? assessment)
+       (original-live-acquisition-matched? assessment)
+       (original-worker-recovery-matched? assessment)
+       (publication/complete-report?
+        (:commit-publication (current-job-reports assessment :operational-job/claim-acquisition))
+        (:binding assessment))))
 
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
@@ -404,7 +412,10 @@
                                  (conj [:packet 28])
                                  (and custody? (contains? required [:packet 29])
                                       (original-live-convergence-matched? assessment))
-                                 (conj [:packet 29]))}
+                                 (conj [:packet 29])
+                                 (and custody? (contains? required [:packet 23])
+                                      (original-browser-effects-matched? assessment))
+                                 (conj [:packet 23]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

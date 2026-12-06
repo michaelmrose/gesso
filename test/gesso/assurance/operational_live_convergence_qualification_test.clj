@@ -73,8 +73,36 @@
     (is (= :matched (:status join)))
     (is (inputs/matches-report? binding :browser (offered browser)))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
-                  jobs/describe! (constantly original)]
+                  jobs/describe! (constantly original)
+                  ;; The preceding real comparator independently checked the
+                  ;; source stamps. Reuse a fresh computation for mutation
+                  ;; probes rather than recompiling assemblies on every row.
+                  inputs/application-stamps (constantly (inputs/application-stamps))]
       (is (= #{[:packet 29]} (qualify assessment)))
+      ;; The original shell permission duty consumes the browser evidence
+      ;; independently of Live recovery and the other browser duties.
+      (let [both (assoc-in assessment [:requirements :required-evidence]
+                           #{[:packet 23] [:packet 29] [:packet 22] [:packet 24]})
+            shell-only (assoc-in assessment [:requirements :required-evidence] #{[:packet 23]})]
+        (is (= #{[:packet 23] [:packet 29]} (qualify both)))
+        (is (= #{[:packet 23]} (qualify shell-only)))
+        (doseq [id [claim reservation recovery]]
+          (is (= #{[:packet 23]} (qualify (assoc-in both (marker id) [])))))
+        (doseq [bad [(assoc-in both (marker browser) [])
+                     (assoc-in both (marker framework) [])
+                     (assoc-in both (into (reports browser) [:browser :wrong-target]) :unobserved)
+                     (assoc-in both (into (reports browser) [:browser :obsolete-target-effect]) :unobserved)
+                     (update-in both (into (reports browser) [:browser]) dissoc :retained-obsolete-response)
+                     (assoc-in both (into (reports browser) [:browser :current-acquisition]) :unobserved)
+                     (update-in both (into framework-report [:scenarios :ended])
+                                #(vec (remove #{:retired-fragment-aborts-in-flight-request-and-cannot-resurrect-replacement-test} %)))
+                     (update-in both (into framework-report [:scenarios :ended])
+                                #(vec (remove #{:managed-response-refusals-preserve-physical-footprint-and-debt-test} %)))
+                     (assoc-in both [:candidate-evidence :collected-attempt :gate-report :status] :blocked)
+                     (assoc-in both (into execution [:receipt :exit-code]) 1)
+                     (assoc-in both (into (reports browser) [:browser :artifact :digest]) "foreign")
+                     (assoc-in both (into (reports browser) [:assembly-receipts :claim :stamp]) {})]]
+          (is (= #{} (qualify bad)))))
       (doseq [id ids]
         (is (= #{} (qualify (assoc-in assessment (marker id) []))))
         (is (= #{} (qualify (assoc-in assessment (conj (receipt id) :receipt-status) :failed)))))
@@ -95,4 +123,5 @@
                    (update-in assessment (reports recovery) dissoc :worker-recovery)]]
         (is (= #{} (qualify bad)))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
-      (is (= #{} (qualify assessment))))))
+      (is (= #{} (qualify assessment)))
+      (is (= #{} (qualify (assoc-in assessment [:requirements :required-evidence] #{[:packet 23]})))))))
