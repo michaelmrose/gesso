@@ -552,7 +552,19 @@
                      (= expected (get attrs (keyword attribute)))) :initial-document-progression))
       ;; Reuse the generic owner, target, listener and Refresh checks. Do not
       ;; propagate scanner diagnostics containing application-rendered values.
-      (check! (empty? (:errors scan)) :reader-structure))
+      (check! (empty? (:errors scan)) :reader-structure)
+      ;; The generic scanner allows supported innerHTML replacement and
+      ;; arbitrary named events. This original reader serves a complete
+      ;; replacement target and listens to the selected live-update stream.
+      ;; Inspect the actual normalized attributes, not the prepared panel.
+      (let [owner (first (filter #(= [target-id] (vec (rendered-surface/identity-values % "data-gesso-live-fragment"))) physical))
+            listener (first (filter #(= [target-id] (vec (rendered-surface/identity-values % "data-gesso-live-invalidation"))) physical))
+            values (fn [element attribute]
+                     (mapcat #(rendered-surface/identity-values element %)
+                             [attribute (str "data-" attribute)]))]
+        (check! (and (= ["outerHTML"] (values owner "hx-swap"))
+                     (= ["live-update"] (values listener "sse-swap")))
+                :reader-delivery)))
     (check! (and (= 1 (count notices) (count (html-elements-by-id physical (:id recovery-notice))))
                  (matches? recovery-notice (first notices))
                  (= :body (:tag (peek (:ancestors (first notices)))))

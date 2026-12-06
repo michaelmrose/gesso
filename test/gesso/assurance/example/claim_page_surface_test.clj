@@ -27,6 +27,12 @@
                             (= "request-list-l1" (:data-gesso-live-fragment (second node))))
                      (f node) node)) body))
 
+(defn- edit-invalidation [body f]
+  (walk/postwalk (fn [node]
+                   (if (and (vector? node)
+                            (= "request-list-l1" (:data-gesso-live-invalidation (second node))))
+                     (f node) node)) body))
+
 (deftest original-page-surface-is-enforced-before-rendering
   (let [calls (atom 0)
         inputs {:executor (fn [& _] (throw (AssertionError. "Unexpected command")))
@@ -49,6 +55,12 @@
                [(fn [body] (edit-reader body #(assoc-in % [1 :data-gesso-live-acquisition-policy] "explicit-refresh"))) :reader-policy]
                [(fn [body] (edit-reader body #(update % 1 dissoc :data-gesso-live-fragment))) :reader-owner]
                [(fn [body] (edit-reader body #(assoc-in % [1 :hx-target] "#foreign"))) :reader-structure]
+               [(fn [body] (edit-reader body #(assoc-in % [1 :hx-swap] "innerHTML"))) :reader-delivery]
+               [(fn [body] (edit-reader body #(assoc-in % [1 :hx-swap] "none"))) :reader-structure]
+               [(fn [body] (edit-reader body #(assoc-in % [1 "data-hx-swap"] "outerHTML"))) :reader-delivery]
+               [(fn [body] (edit-invalidation body #(assoc-in % [1 :sse-swap] "foreign-event"))) :reader-delivery]
+               [(fn [body] (edit-invalidation body #(assoc-in % [1 :sse-connect] "/streams/foreign"))) :reader-structure]
+               [(fn [body] (edit-invalidation body #(assoc-in % [1 "data-sse-connect"] "/streams/foreign"))) :reader-structure]
                [(fn [body] (edit-reader body #(update % 1 dissoc :data-gesso-live-initial-progression))) :initial-document-progression]
                [(fn [body] (edit-reader body #(assoc-in % [1 :data-gesso-live-initial-progression] "bad"))) :initial-document-progression]
                [(fn [body] (edit-reader body #(assoc-in % [1 :data-gesso-live-initial-progression]

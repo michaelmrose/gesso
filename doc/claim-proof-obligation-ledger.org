@@ -28740,3 +28740,33 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   outstanding. No original packet closed; 22 O packets, ten Q packets,
   eight source duties, five writer premises and 39 general CLM-R2
   conditions remain open. Preserve the independent qualifier boundary.
+
+* v3499 — require selected Claim reader delivery correspondence
+
+- Selected the original :rendered-surfaces duty at require-page-surface!.
+  The generic acquisition scanner deliberately supports innerHTML and
+  arbitrary nonblank SSE event names. The selected Claim reader instead
+  serves a complete outerHTML target and subscribes to live-update.
+  Three controlled page mutations (innerHTML, duplicate hx-swap/data-hx-swap,
+  and foreign event) were accepted on exact v3498. Three further mutations
+  (no swap and independent listener connections in both attribute spellings)
+  were already refused by the generic scanner. The initial six-case run
+  recorded 12 failed assertions, including three diagnostic expectations
+  for already-refused variants; do not count these as new safety defects.
+- At the existing pre-serialization boundary, require the exact emitted
+  outerHTML replacement and live-update event, including alias spellings
+  and duplicate detection. Preserve the generic scanner and the original
+  automatic/explicit-refresh policies; no general UI constraint or
+  production synchronization change. The first implementation attempted
+  to use a private helper and failed compilation; use the public normalized
+  identity-values interface instead.
+- OpenJDK 25.0.2 JVM lane: complete claim-page-surface-test and
+  claim-view-test namespaces, nine tests, 404 assertions, zero failures
+  or errors, exit 0. Actual response construction and adjacent XTDB/HTTP
+  tests; no fresh physical Chromium or independent production verdict.
+- Exact v3498 hosted run 47617577865: strict Claim job 145981114794
+  and installed Reservation job 145981114837 passed. Official Lean run
+  47617577830 passed. Supplement job 145981114800 in progress at review.
+  No original packet closed: 22 O packets, ten Q packets, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions remain open.
+  Native custody, GET/POST overlap and production qualification remain open.
