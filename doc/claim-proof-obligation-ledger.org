@@ -28800,3 +28800,48 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   and 39 general CLM-R2 conditions remain open. Production qualification
   still refuses. No original packet closed; obtain independent evidence
   rather than declaring a matched selected report to be a release verdict.
+
+* v3501 — avoid redundant initial candidate reconstruction
+
+- At the existing production issuer, issue! reconstructed the current
+  assessment twice before entering qualification, even when the first
+  assessment was refused. The actual candidate owner already brackets its
+  reconstruction with checkout/source verification. The new call-order
+  regression on v3500 reproduced three failed assertions. Use the first
+  freshly reconstructed assessment for qualification and require a fresh
+  matching assessment before issuing any handle. Keep the original pre/post
+  comparisons at consumption, installation, activation and completion.
+  No changes to the qualification predicate or original evidence floor.
+- OpenJDK 25.0.2 JVM lane: six focused tests, 77 assertions, zero
+  failures/errors, exit 0. Separately the production-refuses-before-acquisition
+  test completed one test, 14 assertions, zero failures/errors. It reconstructs
+  a current fixture checkout and synthetic stopped basket and exercises the
+  production admission entry, including missing evidence and unmanaged
+  collection refusal. No native managed candidate or release authority is
+  established. The fixture qualification controls preserve changed-subject
+  refusal and fresh consumption; they do not implement independent authority.
+- Exact v3500 hosted run 47619017513: strict Claim job 145985637448 and
+  installed Reservation job 145985637137 passed. Official Lean run
+  47619017554 and Ansatz run 47619017564 passed. Typed Clojure and supplement
+  job 145985637319 remained in progress at inspection. No new complete
+  browser recovery verdict. Native ZFS and isolation tools are unavailable
+  in the local environment; the actual supported-host 18-job candidate
+  and its stopped basket remain required. Do not substitute the fixture.
+- Twenty-revision review v3482–v3501: 0 original packets closed in 20
+  commits, rate undefined (0 O, 0 Q); second ten slots likewise 0 closed.
+  Independent proof results: official Lean 4.19.0 S0/S1 passed; no general
+  CLM-R2 discharge. Runtime evidence: strict Claim and installed Reservation
+  passed on recent exact revisions; settled reload passed on v3494/v3495;
+  unresolved reload and physical acquisition/POST overlap remain open.
+  Repairs: acquisition observations, current mount identity, original
+  rendered controls/reader delivery and initializer evidence relevance.
+  No reusable C-family transfer established. First missing release input:
+  genuine managed 18-job execution (packets 59/61), independent custody
+  and original-duty qualification at qualify-operational!, which still
+  returns nil. All 22 O packets, ten Q packets, eight source duties,
+  five writer premises and 39 general CLM-R2 conditions remain open.
+  WAITING for eligible native host: use the roadmap's original plan/bind,
+  shard run --workers N --assurance-run <bound-run>, and assurance:collect
+  <bound-run> <stopped-basket> commands. Until a real verdict is available,
+  do not issue or consume a production handle or advance to C. No further
+  inventory-only elaboration earns a closure.

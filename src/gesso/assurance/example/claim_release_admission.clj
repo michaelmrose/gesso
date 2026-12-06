@@ -57,7 +57,13 @@
   assessment)
 
 (defn- issue! [scope current! qualify! options]
-  (let [assessment (require-current-qualified! scope (current!) current! qualify! :candidate-changed)
+  ;; The initial observation is itself current. Bracket qualification with
+  ;; that observation and a fresh recheck, rather than reconstructing the
+  ;; same candidate twice before doing any qualification work. Consumption
+  ;; still compares against the earlier issued assessment.
+  (let [assessment (current!)
+        _ (require-qualified! scope assessment qualify!)
+        _ (when-not (= assessment (current!)) (refuse! :candidate-changed))
         handle (CandidateAdmission.)]
     (locking issued
       (.put issued handle {:scope scope :assessment assessment

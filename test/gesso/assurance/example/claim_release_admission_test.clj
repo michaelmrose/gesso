@@ -280,6 +280,38 @@
       (is (zero? @acquired))
       (is (= :unissued-admission (:reason (refusal #(#'admission/consume! scope handle))))))))
 
+(deftest initial-issuance-observes-once-before-qualification
+  (let [original {:requirements {:required-evidence #{[:packet 59]}}
+                  :candidate-blockers {:profile :operational-release-qualification-required}}
+        current (atom original)
+        events (atom [])
+        observe! (fn [] (swap! events conj :observe) @current)
+        issue! (fn [qualify!] (#'admission/issue! scope observe! qualify! {}))
+        qualify! (fn [assessment]
+                   (swap! events conj :qualify)
+                   (fixture-qualification assessment))]
+    (is (= :qualification-incomplete
+           (:reason (refusal #(issue! (fn [_] (swap! events conj :qualify) nil))))))
+    (is (= [:observe :qualify] @events))
+    (reset! events [])
+    (let [handle (issue! qualify!)]
+      (is (some? handle))
+      (is (= [:observe :qualify :observe] @events))
+      ;; Consumption must not reuse the observation from issuance.
+      (reset! events [])
+      (swap! current assoc :origin "changed")
+      (is (= :candidate-changed
+             (:reason (refusal #(#'admission/consume! scope handle)))))
+      (is (= [:observe] @events)))
+    (reset! current original)
+    (reset! events [])
+    (is (= :candidate-changed
+           (:reason (refusal #(issue! (fn [assessment]
+                                        (swap! events conj :qualify)
+                                        (swap! current assoc :origin "changed-during-qualification")
+                                        (fixture-qualification assessment)))))))
+    (is (= [:observe :qualify :observe] @events))))
+
 (deftest refuse-candidate-drift-during-independent-qualification
   (let [original {:requirements (requirements/describe!)
                   :candidate-blockers {:profile :operational-release-qualification-required}
