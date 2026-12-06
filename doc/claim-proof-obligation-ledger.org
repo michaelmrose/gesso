@@ -28584,3 +28584,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   qualifier and native 18-job run remain outstanding. Do not spend more
   revisions on CI scaffolding absent a new concrete failure; proceed at
   the first actual product or issuer counterexample.
+
+* v3494 — preserve hosted qualification artifacts
+
+- Exact v3493 run 47614364658: strict Claim job 145971012784 ran
+  257 assertions and verified the built asset hashes; installed
+  Reservation job 145971013055 passed 2130 assertions with zero failures
+  or errors. Both jobs nevertheless failed artifact upload because v3493
+  retained colons in preparation filenames. Supplement job 145971013003
+  exhausted four dependency attempts before any browser execution and
+  encountered the same artifact upload refusal. No reload verdict follows.
+- Correct the v3493 regression by mapping the three supported aliases to
+  explicit distinct artifact-safe names. Preserve the original CLI aliases,
+  retry limits, diagnostics, and exits. No application or acceptance change.
+- Six controlled preparation tests passed, including a new regression
+  covering all twelve filenames for two attempts across the three lanes.
+  Bash syntax check passed. Actual hosted upload remains unobserved.
+- No original packet closed. All 22 O packets, ten Q packets, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions remain open.
+  Native execution and production qualification remain outstanding. With
+  hosted evidence collection repaired, prioritize an original enforcing
+  boundary rather than expanding retry machinery for remote rate limits.

@@ -8,12 +8,15 @@ fi
 lane=$1
 dir=$2
 case "$lane" in
-  -M:dev:outbox-browser|-M:outbox-browser|-M:dev:test) ;;
+  -M:dev:outbox-browser) lane_id=dev-outbox-browser ;;
+  -M:outbox-browser) lane_id=outbox-browser ;;
+  -M:dev:test) lane_id=dev-test ;;
   *) echo "Unsupported qualification lane: $lane" >&2; exit 2 ;;
 esac
 mkdir -p "$dir"
-# Distinct logs for each lane and attempt, retained with the qualification.
-stem="$dir/prepare-${lane#-M:}"
+# Distinct artifact-safe names for each lane and attempt. GitHub artifact
+# upload rejects colons, even when the runner filesystem permits them.
+stem="$dir/prepare-$lane_id"
 for attempt in 1 2 3 4; do
   log="$stem-$attempt.log"
   test ! -e "$log"

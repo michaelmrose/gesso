@@ -53,16 +53,16 @@ sys.exit(code)
         self.assertEqual(0, rc)
         self.assertEqual([['-P', '-M:dev:outbox-browser']] * 2, calls)
         self.assertEqual(['15'], delays)
-        self.assertEqual('1\n', logs['prepare-dev:outbox-browser-1.exit'])
-        self.assertEqual('0\n', logs['prepare-dev:outbox-browser-2.exit'])
-        self.assertIn(RATE_LIMIT, logs['prepare-dev:outbox-browser-1.log'])
+        self.assertEqual('1\n', logs['prepare-dev-outbox-browser-1.exit'])
+        self.assertEqual('0\n', logs['prepare-dev-outbox-browser-2.exit'])
+        self.assertIn(RATE_LIMIT, logs['prepare-dev-outbox-browser-1.log'])
 
     def test_exhaustion_preserves_failure(self):
         rc, calls, delays, logs = self.run_script([(7, RATE_LIMIT)] * 4)
         self.assertEqual(7, rc)
         self.assertEqual(4, len(calls))
         self.assertEqual(['15', '30', '60'], delays)
-        self.assertEqual('7\n', logs['prepare-dev:outbox-browser-4.exit'])
+        self.assertEqual('7\n', logs['prepare-dev-outbox-browser-4.exit'])
 
     def test_other_failures_are_not_retried(self):
         for message in ('invalid dependency', 'HTTP 429', RATE_LIMIT.replace('429', '404'),
@@ -77,6 +77,21 @@ sys.exit(code)
             self.assertEqual((0, [['-P', lane]], []), (rc, calls, delays))
         rc, calls, delays, _ = self.run_script([], '-M:build')
         self.assertEqual((2, [], []), (rc, calls, delays))
+
+    def test_artifact_names_are_safe_and_distinct_across_lanes(self):
+        seen = set()
+        for lane, lane_id in (('-M:dev:outbox-browser', 'dev-outbox-browser'),
+                              ('-M:outbox-browser', 'outbox-browser'),
+                              ('-M:dev:test', 'dev-test')):
+            rc, calls, delays, logs = self.run_script([(1, RATE_LIMIT), (0, 'ready')], lane)
+            self.assertEqual((0, [['-P', lane]] * 2, ['15']), (rc, calls, delays))
+            self.assertEqual({f'prepare-{lane_id}-{n}.{ext}'
+                              for n in (1, 2) for ext in ('log', 'exit')}, set(logs))
+            for name in logs:
+                self.assertRegex(name, r'^[a-z0-9.-]+$')
+                self.assertNotIn(name, seen)
+                seen.add(name)
+        self.assertEqual(12, len(seen))
 
     def test_logging_failure_is_fatal(self):
         rc, calls, delays, _ = self.run_script([(0, 'ready')], tee_failure=True)
