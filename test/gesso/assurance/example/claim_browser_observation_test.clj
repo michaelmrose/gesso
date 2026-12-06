@@ -103,6 +103,25 @@
                                 (assoc @events :completed boundaries :first-missing-observation nil)
                                 passing-counts))))))
 
+(deftest pending-failure-retains-pre-release-network-cut-and-original-cause
+  (let [capture {:posts (atom [:posted]) :responses (atom []) :failures (atom [])}
+        cause (ex-info "pending predicate failed" {:original true})
+        failure @#'observation/pending-failure
+        browser {:events [{:phase "htmx:beforeSend" :status "pending"}]
+                 :current {:status "open"}}
+        result (failure :provisional-visible capture
+                        #(do (swap! (:responses capture) conj :late-response) browser)
+                        cause)]
+    (is (identical? cause (ex-cause result)))
+    (is (= {:phase :provisional-visible
+            :network {:posts 1 :responses 0 :request-failures []}
+            :browser browser :original-failure {:original true}}
+           (ex-data result)))
+    (let [result (failure :server-held capture #(throw (ex-info "page unavailable" {})) cause)]
+      (is (identical? cause (ex-cause result)))
+      (is (= 1 (get-in (ex-data result) [:network :responses])))
+      (is (= "page unavailable" (get-in (ex-data result) [:browser :message]))))))
+
 (deftest second-notice-requires-fresh-scoped-delivery-and-carried-requirement
   (let [src (source/create)
         scope {:topic :example/request-list :id "l1"}

@@ -97,30 +97,80 @@
   (let [state (chromium/evaluate page "() => { const t = document.getElementById('request-list-l1'); return JSON.stringify({target:t?.id,status:t?.querySelector('[data-field=status]')?.textContent,helper:t?.querySelector('[data-field=helper]')?.textContent,active:window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length,controls:document.querySelectorAll('#claim-request').length}); }")]
     (json/read-str state :key-fn keyword)))
 
+;; This is an observation-only trace of the held boundary.  A successful
+;; matrix says nothing about whether the provisional state was ever visible.
+;; No request parameters, storage contents or authority decisions are read.
+(def ^:private pending-trace-script
+  "() => {
+     const trace = [];
+     const snapshot = (phase, event) => {
+       const t = document.getElementById('request-list-l1');
+       let d;
+       try { d = window.gessoLive?.diagnostics(); }
+       catch (error) { return {phase, unavailable:String(error)}; }
+       return {phase, status:t?.querySelector('[data-field=status]')?.textContent,
+               helper:t?.querySelector('[data-field=helper]')?.textContent,
+               provisional:t?.getAttribute('data-gesso-optimistic-provisional'),
+               active:d?.optimistic?.['active-optimistic-executions']?.length,
+               bridge:d?.['optimistic-htmx']?.['active-executions']?.length,
+               element:event?.detail?.elt?.id ?? event?.target?.id ?? null,
+               prevented:event?.defaultPrevented ?? null};
+     };
+     const record = (phase, event) => {
+       if (trace.length < 64) trace.push(snapshot(phase, event));
+     };
+     for (const event of ['click','htmx:configRequest','htmx:beforeRequest','htmx:beforeSend',
+                          'htmx:afterRequest','htmx:beforeSwap','htmx:afterSwap',
+                          'htmx:beforeCleanupElement','htmx:sendError','htmx:responseError',
+                          'htmx:timeout','gesso:live-invalidated']) {
+       document.addEventListener(event, e => record(event,e));
+     }
+     const root = document.querySelector('[data-gesso-live-fragment]');
+     const observer = new MutationObserver(() => record('fragment-mutation'));
+     if (root) observer.observe(root, {subtree:true, childList:true, characterData:true,
+                                       attributes:true, attributeFilter:['data-gesso-optimistic-provisional']});
+     window.claimPendingTrace = () => ({events:trace.slice(), current:snapshot('sample'),
+                                        capped:trace.length === 64});
+     record('before-click');
+   }")
+
+(defn- pending-failure [phase {:keys [posts responses failures]} browser-cut cause]
+  ;; Take the physical network cut before sampling the page, which can pump
+  ;; additional Playwright events. Never mistake absence for no submission.
+  (let [network {:posts (count @posts) :responses (count @responses)
+                 :request-failures @failures}
+        browser (try (browser-cut)
+                     (catch Exception e {:unavailable (.getName (class e))
+                                         :message (.getMessage e)}))]
+    (ex-info "Claim pending boundary failed before release."
+             {:phase phase :network network :browser browser
+              :original-failure (ex-data cause)}
+             cause)))
+
 (defn- pending-claim! [^Page page base expected-action check-held! release!]
-  (let [responses (capture-claim! page base)
+  (let [{:keys [posts responses] :as capture} (capture-race! page base)
         observed *pending-reload-observation*
-        requests (atom []) assets (atom [])
+        requests posts assets (atom [])
+        phase (volatile! :trace-install)
         before (when observed (pending-snapshot page))
         held (atom nil)
         _ (when observed
             (chromium/evaluate page "() => { window.claimPendingRoot = document.querySelector('[data-gesso-live-fragment]'); }")
-            (.onRequest page (reify Consumer
-                               (accept [_ request]
-                                 (when (and (= (str base "/operations/request/claim") (.url ^Request request))
-                                            (= "POST" (.method ^Request request)))
-                                   (swap! requests conj request)))))
             (.onResponse page (reify Consumer
                                 (accept [_ response]
                                   (when (= (str base "/claim-assets/runtime.js") (.url ^Response response))
                                     (swap! assets conj response))))))
         pending-js "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'pending' && document.querySelector('#request-list-l1 [data-field=helper]')?.textContent === 'unassigned' && window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length === 1"]
     (try
+      (chromium/evaluate page pending-trace-script)
+      (vreset! phase :click)
       (.click (.locator page "#claim-request"))
+      (vreset! phase :provisional-visible)
       (chromium/wait-for-js! page pending-js)
       (is (empty? @responses))
       ;; The server independently observes the unchanged physical state
       ;; while the actual browser execution is visibly provisional.
+      (vreset! phase :server-held)
       (let [server (check-held!)]
         (is (true? (chromium/evaluate page pending-js)))
         (is (empty? @responses))
@@ -128,6 +178,10 @@
           (reset! held {:snapshot (pending-snapshot page) :posts (count @requests)
                         :responses (count @responses) :server server
                         :stable-shell? (chromium/evaluate page "() => !!window.claimPendingRoot && window.claimPendingRoot === document.querySelector('[data-gesso-live-fragment]')")})))
+      (catch Exception cause
+        (throw (pending-failure @phase capture
+                                #(chromium/evaluate page "() => window.claimPendingTrace()")
+                                cause)))
       (finally (release!)))
     (let [result (finish-claim! page responses expected-action :confirmed)]
       (when observed

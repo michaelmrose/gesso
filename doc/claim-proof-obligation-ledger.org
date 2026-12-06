@@ -28445,3 +28445,34 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   conditions remain open. The native 18-job run awaits the eligible host.
   Production qualifier remains unconnected; obtain the full original
   browser supplement before treating hosted observations as sufficient.
+
+* v3490 — retain the physical held-Claim failure cut
+
+- v3489 hosted strict Claim matrix and installed Reservation passed again
+  (jobs 145950118921 and 145950119059). The first original supplemental
+  browser run (145950119149, artifact 15969677937) failed at pending-claim!
+  before the held server cut: the provisional predicate timed out with the
+  visible page still open/unassigned and no captured console, web, network
+  or crash errors. One pending test, 141 assertions including one error,
+  exit 1. No pending/reload, unresolved recovery or Reservation DOM credit
+  from the failed supplement. Do not infer that no POST occurred.
+- Reuse the existing Claim request/response/failure capture, and record a
+  bounded read-only browser event/mutation trace of status, provisional
+  marker, semantic and bridge execution counts, and event cancellation.
+  Retain the first phase and network cut before further browser evaluation
+  or releasing the held command. Preserve the original cause and its data;
+  explicitly record unavailable diagnostics. No request body or checkpoint
+  contents collected. The original acceptance predicate, hold, deadlines,
+  success history and production source remain unchanged.
+- Java 25 browser-build lane, four selected observer/report tests, 52
+  assertions, zero failures/errors, exit 0. Controlled Node execution of
+  the exact injected script checks handoff/DOM transition samples, bounded
+  trace, current sampling and unavailable diagnostics. These are synthetic
+  controls; no fresh local physical Chromium result. Verify 3355 local
+  candidate paths against the reconstructed published baseline (two remote
+  documentation blobs excluded), no mismatches.
+- Cause of the physical pending failure remains unidentified. Await the
+  next hosted supplement and act on the first observed divergence. Native
+  18-job evidence and production qualifier remain outstanding. No original
+  duty discharged: 22 O packets, ten Q packets, eight source duties, five
+  writer premises and 39 general CLM-R2 conditions remain open.
