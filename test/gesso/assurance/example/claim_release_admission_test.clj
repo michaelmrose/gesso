@@ -2,6 +2,7 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-release-admission :as admission]
+            [gesso.assurance.example.claim-release-evidence :as evidence]
             [gesso.assurance.example.claim-combined-release-test :as combined]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.example.claim-boot :as boot]
@@ -61,8 +62,8 @@
            (is (zero? @acquire-count))))))))
 
 (deftest managed-description-does-not-discharge-workspace-custody
-  ;; A synthetic candidate description isolates the precheck; neither a
-  ;; successful re-collection nor an independent custody witness is claimed.
+  ;; Synthetic input exercises the actual production issuer and its refusal.
+  ;; Neither historical custody nor a successful native run is claimed.
   (let [source {:format :shard/source :version 1}
         boundary {:origin :rechecked :workspace :not-observed
                   :worker-termination :trusted-stopped-run-premise}
@@ -73,17 +74,49 @@
                    :blockers {:profile :operational-release-qualification-required
                               :workspace :not-observed}}
         assessment (requirements/assess-submission! candidate "fixture-origin" {} (submitted))
-        calls (atom 0)
-        qualify! (fn [_] (swap! calls inc) nil)]
+        current (atom assessment)
+        seen (atom [])
+        starts (atom 0)
+        original-qualify @#'admission/qualify-operational!
+        admit #(admission/admit-operational! nil nil nil {} (submitted))
+        all-duties {:scope :release-scope/operational :assessment assessment
+                    :qualified-duties (get-in assessment [:requirements :required-evidence])}]
     (is (= {:status :managed-recollected :managed-source source
             :boundary boundary :qualification :not-performed}
            (:collection-evidence assessment)))
     (is (= (:blockers candidate) (:candidate-blockers assessment)))
     (is (= retained (:retained-workspaces assessment)))
-    (is (= :candidate-incomplete
-           (:reason (refusal #(#'admission/require-qualified!
-                              :release-scope/operational assessment qualify!)))))
-    (is (zero? @calls))
+    (with-redefs-fn {#'evidence/assess-operational-admission! (fn [& _] @current)
+                     #'admission/qualify-operational! (fn [a] (swap! seen conj a) (original-qualify a))
+                     #'boot/install-private! (fn [& _] (swap! starts inc) (throw (AssertionError. "unexpected acquisition")))}
+      (fn []
+        ;; The real production qualifier still refuses, but now receives the
+        ;; exact pending custody and worker evidence, rather than deadlocking
+        ;; before that independent check can happen.
+        (is (= :qualification-incomplete (:reason (refusal admit))))
+        (is (= [assessment] @seen))
+        (doseq [broken [(assoc-in assessment [:candidate-blockers :candidate] :blocked)
+                        (update assessment :candidate-blockers dissoc :workspace)
+                        (assoc-in assessment [:collection-evidence :boundary :workspace] :rechecked)
+                        (assoc-in assessment [:collection-evidence :managed-source] nil)
+                        (assoc-in assessment [:collection-evidence :status] :unmanaged-diagnostic)
+                        (assoc assessment :missing #{[:packet 59]})]]
+          (reset! current broken)
+          (is (= :candidate-incomplete (:reason (refusal admit)))))
+        (is (= [assessment] @seen))
+        (is (zero? @starts))))
+    ;; Even a test-only full packet verdict does not clear custody. Only an
+    ;; explicitly independent verdict for this exact assessment can do so.
+    (doseq [qualification [all-duties
+                           (assoc all-duties :workspace-custody :current-mounts-matched)
+                           (assoc all-duties :workspace-custody :independently-qualified
+                                  :assessment (assoc assessment :origin "other-origin"))]]
+      (is (= :qualification-incomplete
+             (:reason (refusal #(#'admission/require-qualified!
+                                  :release-scope/operational assessment (constantly qualification)))))))
+    (is (= assessment (#'admission/require-qualified!
+                       :release-scope/operational assessment
+                       (constantly (assoc all-duties :workspace-custody :independently-qualified)))))
     (is (= :none (:release-authority assessment)))))
 
 (deftest retain-exact-submitted-evidence-for-independent-qualification

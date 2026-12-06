@@ -28605,3 +28605,39 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Native execution and production qualification remain outstanding. With
   hosted evidence collection repaired, prioritize an original enforcing
   boundary rather than expanding retry machinery for remote rate limits.
+
+* v3495 — allow independent qualification to examine managed custody
+
+- Reproduced an unreachable production qualification boundary by inspecting
+  the actual managed collector and admission consumer: the version 2
+  managed input requires collection workspace :not-observed, and candidate
+  assessment retains that blocker. The issuer previously required only the
+  profile blocker before calling its qualifier. A legitimate managed
+  attempt therefore could not reach the independent custody decision.
+- Keep the original blocker and permit only the exact managed assessment
+  with pending workspace custody to reach the production qualifier. Reject
+  additional candidate blockers, missing or mismatched evidence, absent
+  managed source and a purportedly pre-cleared collection workspace. All
+  45 original evidence identities remain mandatory; an independent verdict
+  must additionally explicitly qualify workspace custody for the exact
+  assessment. No change to private fixture scope or candidate recollection.
+  No new production dependencies. Production qualify-operational! still
+  refuses; no independent historical custody observer was qualified here.
+- Java 25 JVM lane: four focused tests, 42 assertions, zero failures/errors,
+  exit 0. Synthetic managed assessment at the actual production entry
+  reaches the original refusing qualifier; absent custody, wrong subject
+  and malformed assessment remain refused. Test-only positive verdict
+  exercises the private decision check, not an actual release. Initial
+  five-test invocation including expensive candidate reconstruction exceeded
+  the available execution window without a result; no credit for that run.
+- Exact v3494 hosted run 47614702952: strict Claim job 145972076633 and
+  installed Reservation job 145972076756 passed, including artifact upload.
+  Supplement job 145972076695 passed the 257-assertion matrix and the
+  176-assertion settled reload, then failed two unresolved-reload runs
+  waiting at claim_browser_observation.clj:535. No full supplement verdict.
+  Investigate actual command acquisition rather than relaxing that predicate.
+- No original packet closed. All 22 O packets, ten Q packets, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions remain open.
+  Native 18-job evidence and independent production qualification remain
+  outstanding. This repairs the ordering at the consumer, not the truth
+  of any submitted premise or the historical workspace obligation.

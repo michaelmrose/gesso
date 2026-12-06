@@ -18,26 +18,34 @@
                          data))))
 
 (defn- require-qualified! [scope assessment qualify!]
-  (when (or (seq (:missing assessment)) (seq (:unexpected assessment))
-            (seq (get-in assessment [:blockers :evidence-subject-mismatches]))
-            (not= {:profile :operational-release-qualification-required}
-                  (:candidate-blockers assessment)))
-    (refuse! :candidate-incomplete {:assessment assessment}))
-  ;; A reconstructed standalone diagnostic is not the original managed
-  ;; execution required for Operational release. This check is necessary,
-  ;; not sufficient: the existing candidate blockers retain the independent
-  ;; workspace obligation, and the issuer must still qualify every duty.
-  (when (and (= operational-scope scope)
-             (not= :managed-recollected (get-in assessment [:collection-evidence :status])))
-    (refuse! :managed-collection-required {:assessment assessment}))
-  ;; Only the issuer's independent qualification mechanism can produce this
-  ;; decision. The precheck itself never qualifies an offered duty.
-  (let [required (get-in assessment [:requirements :required-evidence])
-        qualification (qualify! assessment)]
-    (when-not (and (seq required)
-                   (= qualification {:scope scope :assessment assessment
-                                     :qualified-duties required}))
-      (refuse! :qualification-incomplete {:assessment assessment})))
+  (let [operational? (= operational-scope scope)
+        collection (:collection-evidence assessment)
+        managed? (= :managed-recollected (:status collection))
+        selected {:profile :operational-release-qualification-required}
+        ;; A genuine managed collection deliberately cannot mark its own
+        ;; workspace custody as observed. Only the independent issuer may
+        ;; discharge that blocker, and only in addition to the original floor.
+        custody-pending? (and operational? managed? (:managed-source collection)
+                              (= :not-observed (get-in collection [:boundary :workspace]))
+                              (= (assoc selected :workspace :not-observed)
+                                 (:candidate-blockers assessment)))]
+    (when (or (seq (:missing assessment)) (seq (:unexpected assessment))
+              (seq (get-in assessment [:blockers :evidence-subject-mismatches]))
+              (not (or custody-pending? (= selected (:candidate-blockers assessment)))))
+      (refuse! :candidate-incomplete {:assessment assessment}))
+    (when (and operational? (not managed?))
+      (refuse! :managed-collection-required {:assessment assessment}))
+    ;; Managed recollection must not claim its own workspace qualification.
+    ;; A test-only or standalone path cannot substitute a cleared blocker.
+    (when (and operational? (not custody-pending?))
+      (refuse! :candidate-incomplete {:assessment assessment}))
+    (let [required (get-in assessment [:requirements :required-evidence])
+          expected (cond-> {:scope scope :assessment assessment
+                            :qualified-duties required}
+                     operational? (assoc :workspace-custody :independently-qualified))
+          qualification (qualify! assessment)]
+      (when-not (and (seq required) (= qualification expected))
+        (refuse! :qualification-incomplete {:assessment assessment}))))
   assessment)
 
 (defn- require-current-qualified! [scope assessment current! qualify! reason]
