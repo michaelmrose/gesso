@@ -3,7 +3,8 @@
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
-            [gesso.assurance.operational-request-authority :as authority]))
+            [gesso.assurance.operational-request-authority :as authority]
+            [gesso.assurance.operational-installed-adoption :as adoption]))
 
 (deftest packet-10-requires-current-principal-context-and-route-observations
   ;; Synthetic collected rows exercise the production decision only.
@@ -56,6 +57,42 @@
                    (assoc-in assessment (into (reports acquisition) [:reader :acquisition :observed-denials]) #{})
                    (assoc-in assessment (into (reports reservation) [:lifecycle :acquisition :observed-denials]) #{})
                    (assoc-in assessment [:requirements :required-evidence] #{[:packet 14] [:packet 28]})]]
-        (is (= #{} (qualify bad)))))
+        (is (= #{} (qualify bad))))
+      (let [lifecycle :operational-job/writer-isolation-lifecycle
+            adoption-path (conj (reports acquisition) :installed-adoption)
+            adoption-report {:scope :reviewed-installed-adoption-v1
+                             :run-fingerprint (:run-fingerprint binding)
+                             :tests (zipmap adoption/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+            all (-> assessment
+                    (assoc-in (marker lifecycle) [{:binding binding :job-id lifecycle
+                                                   :reports (get-in original [:jobs lifecycle :reports])}])
+                    (assoc-in (receipt lifecycle) {:correlation :correlated-exit :receipt-status :passed
+                                                   :observation-report :matched})
+                    (update-in [:candidate-evidence :execution-summary :combined-selected :required-supplement-jobs] conj lifecycle)
+                    (assoc-in adoption-path adoption-report)
+                    (assoc-in [:requirements :required-evidence] #{[:packet 10] [:packet 31]}))
+            id (first (sort adoption/required-test-ids))]
+        (is (= 8 (count adoption/required-test-ids)))
+        (is (adoption/complete-report? adoption-report binding))
+        (is (= #{[:packet 10] [:packet 31]} (qualify all)))
+        (is (= #{[:packet 31]} (qualify (assoc-in all [:requirements :required-evidence] #{[:packet 31]}))))
+        (doseq [bad [(update-in all (reports acquisition) dissoc :installed-adoption)
+                     (assoc-in all (conj adoption-path :scope) :foreign)
+                     (assoc-in all (conj adoption-path :run-fingerprint) "foreign")
+                     (update-in all (conj adoption-path :tests) dissoc id)
+                     (update-in all (conj adoption-path :tests) #(assoc (dissoc % id) "substitute" (get % id)))
+                     (assoc-in all (into adoption-path [:tests id :pass]) 0)
+                     (assoc-in all (into adoption-path [:tests id :fail]) 1)
+                     (assoc-in all (into adoption-path [:tests id :error]) 1)
+                     (assoc-in all (marker lifecycle) [])
+                     (assoc-in all (conj (receipt lifecycle) :receipt-status) :failed)
+                     (assoc-in all (into (reports lifecycle) [:lifecycle :retained-retired]) :accepted)]]
+          (is (= #{[:packet 10]} (qualify bad))))
+        (doseq [bad [(update-in all (reports acquisition) dissoc :request-authority)
+                     (assoc-in all (marker reservation) [])
+                     (assoc-in all (into (reports orders) [:helper-2 :replay :observed-dispatch]) #{})]]
+          (is (= #{} (qualify bad))))
+        (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+          (is (= #{} (qualify all))))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
       (is (= #{} (qualify assessment))))))

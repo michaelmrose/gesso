@@ -27,7 +27,8 @@
             [gesso.assurance.operational-atomic-frame :as atomic-frame]
             [gesso.assurance.operational-request-authority :as authority]
             [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
-            [gesso.assurance.operational-provider-profile :as providers]))
+            [gesso.assurance.operational-provider-profile :as providers]
+            [gesso.assurance.operational-installed-adoption :as adoption]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -471,6 +472,15 @@
          (original-browser-effects-matched? assessment)
          (providers/compiler-matches? binding browsed))))
 
+(defn- original-installed-adoption-matched? [assessment]
+  ;; Installed ownership, physical route dispatch and original request
+  ;; callbacks must agree on the selected run. No exhaustive route census.
+  (and (original-host-reports-matched? assessment)
+       (original-request-authority-matched? assessment)
+       (adoption/complete-report?
+        (:installed-adoption (current-job-reports assessment :operational-job/claim-acquisition))
+        (:binding assessment))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -539,7 +549,10 @@
                                  (conj [:packet 9])
                                  (and custody? (contains? required [:packet 8])
                                       (original-provider-profile-matched? assessment))
-                                 (conj [:packet 8]))}
+                                 (conj [:packet 8])
+                                 (and custody? (contains? required [:packet 31])
+                                      (original-installed-adoption-matched? assessment))
+                                 (conj [:packet 31]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

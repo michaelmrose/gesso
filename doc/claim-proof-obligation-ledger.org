@@ -30024,3 +30024,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   native basket rerun at this revision. Positive issuer inputs synthetic.
   All 45 original duties and 39 general CLM-R2 conditions remain open
   on native evidence.
+
+* v3547 — qualify original installed handler and source adoption
+
+- Packet 31 joins the current installed host and Reservation lifecycle
+  reports with original Claim command dispatch and authorized acquisition,
+  including the request principal and callback observations of packet 10.
+  Require eight additional exact original regression identities: actual
+  Claim owner inventory and omitted fragment refusal, source substitution
+  before durable writes, acquisition and settlement callback substitution,
+  actual Biff route dispatch, later handler replacement, source-backed
+  distinct physical targets and wrong-document refusal. Observe them in
+  the existing managed Claim acquisition job on the same bound run and
+  with independently qualified custody. No new job. This bounded selected
+  join is not exhaustive installed route/constructor or writer coverage;
+  packet 30 and the independent source and writer duties remain open.
+- Java 25.0.2: actual Claim installation observer four tests, 270
+  assertions; Biff adoption and source-backed target observer four tests,
+  30 assertions; focused issuer tests two tests, 65 assertions. All three
+  executions exit 0, zero failures/errors. Modified acquisition namespace
+  loaded. Positive issuer inputs synthetic; complete managed acquisition,
+  Claim orders, Reservation and native basket not rerun. Native job
+  duration remains to be measured. All 45 original duties and 39 general
+  CLM-R2 conditions remain open on native evidence.
