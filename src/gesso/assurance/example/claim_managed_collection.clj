@@ -83,6 +83,30 @@
       (if (zero? exit) {:row (str/split-lines out)} {:reason :native-query-failed}))
     (catch java.io.IOException _ {:reason :native-observer-unavailable})))
 
+(defn- mount-context [path]
+  ;; Scope the kernel's reusable mount ID to the observed boot and namespace.
+  ;; The root directory identity is a separate observation from findmnt's row.
+  (try
+    (let [boot (str/trim (slurp "/proc/sys/kernel/random/boot_id"))
+          namespace (str (Files/readSymbolicLink (.toPath (io/file "/proc/self/ns/mnt"))))
+          attrs (Files/readAttributes (.toPath (io/file path)) "unix:dev,ino"
+                                     (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))]
+      (when (and (worker? boot) (re-matches #"mnt:\[[0-9]+\]" namespace)
+                 (integer? (.get attrs "dev")) (integer? (.get attrs "ino"))
+                 (not (zero? (.get attrs "ino"))))
+        {:boot-id boot :mount-namespace namespace
+         :directory {:device (.get attrs "dev") :inode (.get attrs "ino")}}))
+    (catch Exception _ nil)))
+
+(defn- mount-row [dataset rows]
+  ;; Exactly one full-root mount of the assigned dataset, not merely a
+  ;; bind-mounted subtree or a second stacked mount at the same pathname.
+  (when (= 1 (count rows))
+    (when-let [[_ source fs id device root]
+               (re-matches #"(\S+) (\S+) ([1-9][0-9]*) ([0-9]+:[0-9]+) (\S+)" (first rows))]
+      (when (and (= dataset source) (= "zfs" fs) (= "/" root))
+        {:source source :filesystem fs :mount-id id :device device :root root}))))
+
 (defn- observe-mount [snapshot {:keys [dataset mountpoint guid]}]
   (let [path (io/file mountpoint)]
     (cond
@@ -91,35 +115,41 @@
       ;; Never interpret a recorded dataset as a command option.
       (not (re-matches #"[A-Za-z][A-Za-z0-9_./:%-]*" dataset)) :unsafe-dataset-name
       :else
-      (let [zfs (native-row ["zfs" "list" "-H" "-p" "-o" "name,guid,origin,mountpoint,mounted" dataset])
-            mount (native-row ["findmnt" "-n" "-r" "-o" "SOURCE,FSTYPE" "--mountpoint" mountpoint])]
+      (let [before (mount-context path)
+            zfs (native-row ["zfs" "list" "-H" "-p" "-o" "name,guid,origin,mountpoint,mounted" dataset])
+            mount (native-row ["findmnt" "-n" "-r" "-o" "SOURCE,FSTYPE,ID,MAJ:MIN,FSROOT" "--mountpoint" mountpoint])
+            identity (mount-row dataset (:row mount))
+            after (mount-context path)]
         (or (:reason zfs) (:reason mount)
             (when-not (= [(str/join "\t" [dataset guid snapshot mountpoint "yes"])] (:row zfs))
               :dataset-identity-mismatch)
-            (when-not (= [(str dataset " zfs")] (:row mount)) :mount-identity-mismatch)
-            :matched)))))
+            (when-not identity :mount-identity-mismatch)
+            (when-not (and before after) :mount-context-unavailable)
+            (when-not (= before after) :mount-context-changed)
+            (merge identity before))))))
 
 (defn observe-retained-workspaces!
   "Observe the currently retained mounts of an already verified managed
    source, bracketing the actual checkout check with native identity reads.
-   Not historical worker attribution, termination or isolation evidence."
+   Preserve the exact identity for later candidate rechecks. Neither a
+   discrete match nor a reusable kernel mount ID proves continuous custody."
   [source verify-checkout!]
   (let [snapshot (:ygg-snapshot source)
         rows (mapv (fn [clone]
                      (let [before (observe-mount snapshot clone)
-                           result (if (= :matched before)
+                           result (if (map? before)
                                     (try
                                       (verify-checkout! (:mountpoint clone))
-                                      (if (= :matched (observe-mount snapshot clone))
+                                      (if (= before (observe-mount snapshot clone))
                                         :current-checkout-matched :mount-changed-during-check)
                                       (catch clojure.lang.ExceptionInfo _ :checkout-mismatch))
                                     before)]
-                       (assoc clone :observation result))) (:clones source))]
+                       (cond-> (assoc clone :observation result)
+                         (= :current-checkout-matched result) (assoc :mount-identity before)))) (:clones source))]
     {:scope :retained-workspaces-current-only :snapshot snapshot :workspaces rows
      :status (if (and (seq rows) (every? #(= :current-checkout-matched (:observation %)) rows))
                :current-mounts-matched :incomplete)
      :historical-worker-custody :not-observed :qualification :not-performed :authority :none}))
-
 
 ;; Shard start-worker! redirects each indexed clone/phase to this file.
 ;; JVM replacements remain inside the original supervisor phase.

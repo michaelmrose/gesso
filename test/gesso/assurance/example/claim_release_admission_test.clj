@@ -188,6 +188,34 @@
       (is (zero? @acquired))
       (is (= :unissued-admission (:reason (refusal #(#'admission/consume! scope handle))))))))
 
+(deftest refuse-retained-mount-identity-change-before-private-acquisition
+  ;; A fixture-only decision isolates the existing consuming boundary. Two
+  ;; successful current mount samples may still identify different mounts.
+  ;; Neither fixture supplies historical custody or production authority.
+  (let [candidate {:binding {:run-fingerprint "fixture-run"}
+                   :blockers {:profile :operational-release-qualification-required}
+                   :retained-workspaces {:scope :retained-workspaces-current-only
+                                         :status :current-mounts-matched
+                                         :workspaces [{:dataset "pool/clone" :guid "9"
+                                                       :observation :current-checkout-matched
+                                                       :mount-identity {:mount-id "42" :device "0:42"}}]}}
+        current (atom candidate)
+        assess! #(requirements/assess-submission! @current "fixture-origin" {} (submitted))
+        first-assessment (assess!)
+        handle (#'admission/issue! scope assess! fixture-qualification {})
+        acquired (atom 0)]
+    (swap! current assoc-in [:retained-workspaces :workspaces 0 :mount-identity :mount-id] "43")
+    (let [changed (assess!)]
+      (is (= :current-mounts-matched (get-in changed [:retained-workspaces :status])))
+      (is (= (:candidate-blockers first-assessment) (:candidate-blockers changed)))
+      (is (not= first-assessment changed)))
+    (with-redefs [boot/install-private! (fn [& _]
+                                        (swap! acquired inc)
+                                        (throw (AssertionError. "unexpected acquisition")))]
+      (is (= :candidate-changed (:reason (refusal #(#'admission/consume! scope handle)))))
+      (is (zero? @acquired))
+      (is (= :unissued-admission (:reason (refusal #(#'admission/consume! scope handle))))))))
+
 (deftest refuse-candidate-drift-during-independent-qualification
   (let [original {:requirements (requirements/describe!)
                   :candidate-blockers {:profile :operational-release-qualification-required}

@@ -157,6 +157,7 @@
            {:keys [dataset guid mountpoint]} (first (:clones source))
            mode (atom :matched)
            reads (atom 0)
+           mount-id (atom "42")
            shell! shell/sh
            observe #(run/observe-managed-workspaces! (:binding r) source)
            status #(get-in (observe) [:workspaces 0 :observation])]
@@ -174,18 +175,44 @@
                                                                (if (or (= :foreign-guid @mode)
                                                                        (and (= :changed @mode) (> @reads 1))) "foreign" guid)
                                                                "\t" (:ygg-snapshot source) "\t" mountpoint "\tyes\n") :err ""}))
-                                  "findmnt" {:exit 0 :out (str (if (= :foreign-mount @mode) "other" dataset) " zfs\n") :err ""}
+                                  "findmnt" (let [row (str (if (= :foreign-mount @mode) "other" dataset)
+                                                           " zfs " (cond (= :malformed-id @mode) "0"
+                                                                         (and (= :remounted @mode) (> @reads 1)) "43"
+                                                                         :else @mount-id)
+                                                           (if (and (= :changed-device @mode) (> @reads 1)) " 0:99 " " 0:42 ")
+                                                           (if (= :subtree @mode) "/subtree" "/") "\n")]
+                                              (is (= ["findmnt" "-n" "-r" "-o" "SOURCE,FSTYPE,ID,MAJ:MIN,FSROOT"
+                                                      "--mountpoint" mountpoint] (vec args)))
+                                              {:exit 0 :out (if (= :stacked @mode) (str row row) row) :err ""})
                                   (apply shell! args)))]
          (let [result (observe)]
            (is (= :current-mounts-matched (:status result)))
            (is (= :current-checkout-matched (get-in result [:workspaces 0 :observation])))
+           (let [identity (get-in result [:workspaces 0 :mount-identity])]
+             (is (= {:source dataset :filesystem "zfs" :mount-id "42" :device "0:42" :root "/"}
+                    (select-keys identity [:source :filesystem :mount-id :device :root])))
+             (is (re-matches #"mnt:\[[0-9]+\]" (:mount-namespace identity)))
+             (is (integer? (get-in identity [:directory :inode])))
+             ;; A later independently matched sample must retain its changed
+             ;; kernel identity, rather than collapsing to the old assessment.
+             (reset! mount-id "44")
+             (let [successor (observe)]
+               (is (= :current-mounts-matched (:status successor)))
+               (is (= "44" (get-in successor [:workspaces 0 :mount-identity :mount-id])))
+               (is (not= result successor)))
+             (reset! mount-id "42"))
            (is (= :not-observed (:historical-worker-custody result)))
            (is (= :not-performed (:qualification result)))
            (is (= :none (:authority result))))
          (doseq [[m expected] [[:unavailable :native-observer-unavailable]
                               [:foreign-guid :dataset-identity-mismatch]
                               [:foreign-mount :mount-identity-mismatch]
-                              [:changed :mount-changed-during-check]]]
+                              [:malformed-id :mount-identity-mismatch]
+                              [:subtree :mount-identity-mismatch]
+                              [:stacked :mount-identity-mismatch]
+                              [:changed :mount-changed-during-check]
+                              [:remounted :mount-changed-during-check]
+                              [:changed-device :mount-changed-during-check]]]
            (reset! reads 0) (reset! mode m)
            (is (= expected (status))))
          (reset! mode :matched)

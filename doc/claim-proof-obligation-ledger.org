@@ -28671,3 +28671,38 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   duties, five writer premises and 39 general CLM-R2 conditions remain open.
   Native 18-job execution and independent production qualification remain
   outstanding. Preserve v3495's independent custody decision boundary.
+
+* v3497 — retain exact current workspace mount identity
+
+- Exact v3496 hosted run 47615623262: strict Claim job 145974986804
+  exhausted dependency preparation on Maven Central HTTP 429 before
+  browser execution; installed Reservation job 145974987031 passed.
+  Official Lean run 47615623271 passed. Supplement job 145974987010
+  remained in progress at review. No new physical recovery verdict.
+  The proposed simple HTMX :abort read synchronization change is not
+  adopted: the pinned lock branch also drops a successor read while
+  the previous request's terminal callback still owns its lock.
+- The retained-workspace observer previously compared dataset, GUID,
+  origin, mountpoint and filesystem but reduced each matching native
+  sample to :matched. A replacement mount of the same named dataset
+  could therefore be invisible to the checkout bracket and the issuer's
+  subsequent exact-assessment comparison. Require a single assigned
+  full-root ZFS mount and retain its mount ID, major/minor device,
+  boot ID, mount namespace and root directory device/inode. Check the
+  context around the native queries and the complete identity around
+  the checkout verification. Different successful observations must
+  remain different assessments; no new authority or trust grant.
+- Java 25 JVM lane: three focused tests, 66 assertions, zero failures
+  or errors, exit 0. Actual checkout and Linux /proc and directory
+  identity observations with controlled ZFS and findmnt responses.
+  Same GUID with changed mount ID or device, malformed/stacked/subtree
+  mounts and changed checkout refused. At the existing private fixture
+  issuer consumer, a changed retained mount identity prevents acquisition
+  and consumes the stale handle even when both samples individually match.
+  Native ZFS and full managed execution remain unobserved here.
+- A discrete mount ID is reusable; these observations do not prove
+  uninterrupted mount history or historical worker custody. All 22 O
+  packets, ten Q packets, eight source duties, five writer premises and
+  39 general CLM-R2 conditions remain open. The production qualifier
+  still refuses. Obtain the independent supported-host native evidence;
+  do not promote the controlled mount samples to a release decision.
