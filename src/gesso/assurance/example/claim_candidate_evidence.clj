@@ -6,7 +6,8 @@
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.example.claim-profile-run :as run]
-            [gesso.assurance.operational-source-inventory :as source]))
+            [gesso.assurance.operational-source-inventory :as source]
+            [gesso.assurance.operational-release-build :as release-build]))
 
 (defn- require! [ok reason]
   (when-not ok
@@ -99,6 +100,8 @@
                            (= (:artifact receipt) (:artifact report))
                            (= (:stamp receipt) (:browser-stamp report)))
                       :candidate-subject-mismatch)
+          release-inputs (when (get-in bound [:plan :selection :operational-supplement])
+                           (release-build/read-current! root binding))
           profile-blocker (profile-blocker summary)
           blockers (cond-> {}
                      (not= :selected-checks-passed-only (:status report))
@@ -109,7 +112,7 @@
                      (assoc :workspace :not-observed))]
       (verify-current!)
       (require! (= source-evidence (require-original-source! bound)) :original-source-inventory-mismatch)
-      {:format :gesso.assurance/claim-candidate-evidence :version 1
+      (cond-> {:format :gesso.assurance/claim-candidate-evidence :version 1
        :binding binding :candidate report :collection-boundary boundary
        ;; Keep the exact re-evaluated attempt for independent qualification.
        ;; Receipt and observer details are still trusted collected inputs.
@@ -124,4 +127,5 @@
        :status (if (empty? blockers) :selected-checks-passed-only :blocked)
        :qualification :not-performed :release-evaluation :not-performed
        :release-authority :none :runtime-effect-permission :none
-       :candidate-admission :not-issued :certificate :not-issued})))
+       :candidate-admission :not-issued :certificate :not-issued}
+        release-inputs (assoc :release-build release-inputs)))))

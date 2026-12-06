@@ -88,7 +88,7 @@
     {:path (str file) :bytes (file-identity! file)}))
 
 (defn- aliases [lane]
-  (case lane :browser [:dev :outbox-browser] :node [:dev :portable-rule-job]))
+  (case lane :browser [:dev :outbox-browser] :node [:dev :portable-rule-job] :release [:dev]))
 
 (defn observe!
   "Observe the running JVM and its actual classpath. Probe only the selected
@@ -125,7 +125,8 @@
                        (case lane
                          :node {:node (assoc (executable! node-path) :version node-version)}
                          :browser {:browser-launcher (assoc (executable! browser-launcher)
-                                                            :version (command-output! (str browser-launcher) "--version"))}))}))
+                                                            :version (command-output! (str browser-launcher) "--version"))}
+                         :release {}))}))
 
 (defn require-current! [recorded current]
   (when-not (= recorded current)
@@ -162,7 +163,7 @@
 (defn- executable-id? [x]
   (and (string? (:path x)) (not (str/blank? (:path x))) (file-id? (:bytes x))))
 
-(defn- snapshot-valid? [lane {:keys [declared-aliases source toolchain] :as snapshot}]
+(defn snapshot-valid? [lane {:keys [declared-aliases source toolchain] :as snapshot}]
   (let [{:keys [configuration classpath]} source
         external (get toolchain (if (= lane :node) :node :browser-launcher))]
     (and (= lane (:lane snapshot)) (= (aliases lane) declared-aliases)
@@ -172,12 +173,15 @@
          (every? (fn [[[location path] [kind descriptor]]]
                    (and (contains? #{:checkout :external} location) (string? path)
                         (case kind :directory (directory-id? descriptor) :file (file-id? descriptor) false))) classpath)
-         (every? (set (map first classpath)) [[:checkout "src"] [:checkout "test"] [:checkout "resources"]])
+         (every? (set (map first classpath)) (cond-> [[:checkout "src"] [:checkout "resources"]]
+                                             (not= lane :release) (conj [:checkout "test"])))
          (string? (:java-version toolchain)) (str/starts-with? (:java-version toolchain) "25.")
          (every? #(and (string? %) (not (str/blank? %))) (map toolchain [:java-vendor :clojure :clojurescript]))
          (executable-id? (:java toolchain)) (file-id? (:runtime-image toolchain)) (file-id? (:jvm-library toolchain))
          (sha256? (:jvm-arguments-sha256 toolchain))
-         (executable-id? external) (string? (:version external)) (not (str/blank? (:version external))))))
+         (if (= lane :release)
+           (and (not (contains? toolchain :node)) (not (contains? toolchain :browser-launcher)))
+           (and (executable-id? external) (string? (:version external)) (not (str/blank? (:version external))))))))
 
 (defn- browser-artifact? [x]
   (and (= #{:algorithm :digest :size} (set (keys x))) (= :sha-256 (:algorithm x))

@@ -30096,3 +30096,41 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   inputs and browser comparator snapshots synthetic; fresh Chromium and
   the full native managed basket not rerun. All 45 original duties and 39
   general CLM-R2 conditions remain open on native evidence.
+
+* v3550 — qualify selected release build inputs and applicability
+
+- Packet 62 requires a fresh bound Claim release build, actual unchanged
+  input snapshot, exact reviewed ordered dependency basis and matching
+  source/configuration and Java runtime cuts across the release, portable
+  and application browser compiler lanes. The independently reviewed
+  local bundle has 259, 260 and 266 classpath entries respectively,
+  including checkout directories. Require the current candidate receipt
+  and original bound startup/browser matrix receipt, both fresh compiler
+  reports, the original framework browser join, all 18 selected job
+  dispositions and every original control, and independent custody.
+  Generated bootstrap namespaces are intentionally unique; compare
+  source/manifest applicability rather than demand identical independently
+  compiled bytes. No additional managed job or dependency upgrade.
+- Before binding a new native Operational run, use a clean checkout and
+  a new ignored output path: =clojure -M:dev -m
+  gesso.assurance.operational-release-build target/claim.js= (one line).
+  Retain the adjacent =.release-inputs.edn= and original artifact receipt.
+  The candidate re-reads the release record and current source cut; old
+  receipt-only artifacts cannot qualify packet 62. Do not retrofit a
+  sidecar or reuse a build from a different revision. The new pins are
+  reviewed local bytes, not signed upstream provenance or proof of
+  compiler correctness. Other native execution and deployment premises
+  remain separate; full non-compiler alias provenance is not established.
+- Java 25.0.2: seven focused release/build-input tests, 84 assertions,
+  exit 0, zero failures/errors. Initial synthetic fixture omitted the
+  managed inventory binding; corrected it and required all original
+  supplemental reports and control rows. Actual three compiler lane
+  snapshots matched; each exit 0. A fresh advanced build in a clean
+  local intermediate candidate worktree emitted 623787 bytes and its
+  sidecar; independent readback and occupied-output refusal passed,
+  both processes exit 0. Final evaluator/fixture changes tested in the
+  focused suite; the intermediate build is not a release of the final
+  commit. Positive issuer inputs and reduced basis fixtures synthetic.
+  Full native basket, fresh Node/Chromium execution and general suite
+  not rerun. All 45 original duties and 39 general CLM-R2 conditions
+  remain open on native evidence.

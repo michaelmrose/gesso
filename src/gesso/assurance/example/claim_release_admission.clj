@@ -29,7 +29,10 @@
             [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
             [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.operational-installed-adoption :as adoption]
-            [gesso.assurance.operational-application-inventory :as app-inventory]))
+            [gesso.assurance.operational-application-inventory :as app-inventory]
+            [gesso.assurance.operational-release-build :as release-build]
+            [gesso.assurance.example.claim-profile-jobs :as claim-jobs]
+            [gesso.assurance.example.claim-profile :as profile]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -503,6 +506,40 @@
        (original-publication-matched? assessment)
        (original-live-convergence-matched? assessment)))
 
+(defn- original-release-build-matched? [assessment]
+  (let [binding (:binding assessment)
+        candidate (:candidate-evidence assessment)
+        combined (get-in candidate [:execution-summary :combined-selected])
+        gates (:profile candidate)
+        node (current-job-reports assessment portable/job-id)
+        browsed (current-job-reports assessment browser/job-id)
+        receipt (get-in binding [:artifact-binding :receipt])
+        controls (set (keys (:controls (profile/describe!))))
+        floors (:jobs (jobs/describe!))]
+    (and (= :selected-checks-passed-only (:status combined) (:status gates))
+         (= claim-jobs/required-job-ids (:required-claim-jobs combined) (:required-job-ids gates))
+         (= jobs/required-job-ids (:required-supplement-jobs combined))
+         (= controls (:required-claim-controls combined) (:required-gates gates) (set (keys (:gates gates))))
+         (= claim-jobs/required-job-ids (set (keys (:job-gates gates))))
+         (every? #(= :passed (:status %)) (concat (vals (:gates gates)) (vals (:job-gates gates))))
+         (every? (fn [id]
+                   (let [floor (get-in floors [id :reports])]
+                     (and (seq floor) (jobs/report-matches? floor (current-job-reports assessment id)))))
+                 jobs/required-job-ids)
+         (every? #(= {} (get combined %)) [:claim-job-blockers :claim-control-blockers :supplement-job-blockers])
+         (= #{} (:boundary-blockers combined))
+         (= binding (:binding gates))
+         (= receipt (get-in gates [:gates :claim-control/current-installation :observation :facts :receipt])
+            (get-in gates [:gates :claim-control/strict-browser-settlement :observation :facts :startup :receipt]))
+         (= :selected-checks-passed-only (get-in candidate [:candidate :status]))
+         (= (:artifact receipt) (get-in candidate [:candidate :artifact]))
+         (= (:stamp receipt) (get-in candidate [:candidate :browser-stamp]))
+         (inputs/matches-report? binding :node node)
+         (providers/compiler-matches? binding node)
+         (original-browser-effects-matched? assessment)
+         (providers/compiler-matches? binding browsed)
+         (release-build/matches? binding (:release-build candidate) node browsed))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -580,7 +617,10 @@
                                  (conj [:packet 30])
                                  (and custody? (contains? required [:packet 34])
                                       (original-installed-acceptance-matched? assessment))
-                                 (conj [:packet 34]))}
+                                 (conj [:packet 34])
+                                 (and custody? (contains? required [:packet 62])
+                                      (original-release-build-matched? assessment))
+                                 (conj [:packet 62]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!
