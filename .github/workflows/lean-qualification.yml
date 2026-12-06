@@ -69,8 +69,10 @@ jobs:
           # Both lanes require the same reviewed source and generated fixture.
           # The existing runners check theorem/axiom inventories and the
           # intended mutant failures using the actual Lean process.
+          # Route the complete Clojure exception report (including Lean
+          # stdout/stderr and refusal reason) into the retained log.
           set +e
-          clojure -M:dev:portable-rule-job -e '
+          clojure -M:dev:portable-rule-job --report stderr -e '
             (require (quote [gesso.assurance.proof.formal-formula-v1-fixture :as fixture])
                      (quote [gesso.assurance.proof.s0-qualification :as s0])
                      (quote [gesso.assurance.proof.s1-qualification :as s1]))

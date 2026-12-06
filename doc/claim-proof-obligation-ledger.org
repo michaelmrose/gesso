@@ -28313,3 +28313,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - No original duty discharged; 22 O packets, ten Q packets, eight source
   duties, five writer premises and 39 general CLM-R2 conditions remain open.
   Native 18-job execution still awaits the supported host.
+
+* v3486 — retain official Lean refusal reports
+
+- Both v3485 official Lean lanes again installed 4.19.0 but refused
+  qualification (jobs 145943100388 and 145943100730, exit 1). Clojure
+  main's default temporary exception report was outside retained artifacts.
+  Select its supported --report stderr option in the original workflow
+  command so the full exception data and checker diagnostics reach the
+  retained log; preserve the qualification drivers and process exit checks.
+- Eight local Java 25 controlled workflow processes passed: S0/S1 positive
+  dispatch, wrong version, forbidden axiom, both accepted-mutant refusals,
+  and both baseline-failure refusals. Negative cases retained the complete
+  Clojure trace, exact reason and nonzero exit; baseline failures also
+  retained the injected checker stdout/stderr. Mock checker only, not
+  official theorem qualification. No formal source or proposition changed.
+- v3485 installed Reservation passed again: one test, 2130 assertions,
+  zero failures/errors (job 145943100502). The fresh Claim matrix again
+  failed at competing settlements (job 145943100746, exit 1), but the new
+  failure cut observes one POST per helper, no responses yet, helper-1
+  net::ERR_EMPTY_RESPONSE, and constructor principal sequence helper-2,
+  helper-1, helper-1, helper-1. This cut does not establish the cause or
+  exact durable effects. Investigate actual server execution/HTTP response
+  next; do not weaken browser controls or deadlines.
+- No original duty discharged. The 22 O packets, ten Q packets, eight
+  source duties, five writer premises and 39 general CLM-R2 conditions
+  remain open. Native 18-job execution awaits the eligible host.
