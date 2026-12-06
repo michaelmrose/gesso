@@ -29670,3 +29670,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Synthetic issuer fixture, no native custody or physical rerun. All 45
   original duties and 39 general CLM-R2 conditions remain open on native
   evidence. The managed job duration still needs native measurement.
+
+* v3532 — qualify authoritative command recovery and settlement
+
+- Packet 12 joins the existing complementary Claim order, retained
+  recovery and Chromium settlement reports on the same current managed
+  run. Require every original selected report contract, including
+  conflicting replay, revocation, concurrent worker recovery and both
+  unresolved reload outcomes. Recheck the actual recovery origin
+  comparator and detailed browser build/assembly/artifact applicability.
+  Independent managed custody remains mandatory. No additional managed
+  job or repeated execution of existing physical histories is needed.
+- This is the bounded selected Operational recovery floor, not universal
+  provider refinement, durable storage identity, backend commitment
+  qualification (17), worker recovery (27) or full browser settlement
+  qualification (24). Those duties remain independently required.
+- Java 25.0.2: focused issuer test, 23 assertions, zero failures/errors
+  in completed test summary; tool deadline prevented capturing the
+  process exit status. The test reuses synthetic report fixtures and
+  exercises the actual origin and build comparators, not native custody
+  or physical recovery. No physical or Chromium rerun. All 45 original
+  duties remain open on native evidence, as do 39 general CLM-R2 conditions.

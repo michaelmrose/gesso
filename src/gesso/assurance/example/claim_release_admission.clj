@@ -12,7 +12,10 @@
             [gesso.assurance.operational-semantic-inventory :as semantics]
             [gesso.assurance.operational-construction :as construction]
             [gesso.assurance.operational-choreo :as choreo]
-            [gesso.assurance.operational-acceptance-jobs :as jobs]))
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-recovery-inventory :as recovery]
+            [gesso.assurance.operational-browser-inventory :as browser]
+            [gesso.assurance.operational-build-inputs :as inputs]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -243,6 +246,25 @@
         (:choreo (current-job-reports assessment :operational-job/claim-orders))
         (get-in assessment [:binding :operational-source-fingerprint]))))
 
+(defn- original-command-recovery-matched? [assessment]
+  ;; The selected recovery contract includes conflicting replay, retained
+  ;; restart, revocation, concurrent worker recovery and actual unresolved
+  ;; browser reload. Require all three reports on this same managed run.
+  (let [binding (:binding assessment)
+        order-id :operational-job/claim-orders
+        orders (current-job-reports assessment order-id)
+        recovered (current-job-reports assessment recovery/job-id)
+        browsed (current-job-reports assessment browser/job-id)]
+    (and orders recovered browsed
+         (let [required (:jobs (jobs/describe!))]
+           (and (every? (fn [[id offered]]
+                          (let [floor (get-in required [id :reports])]
+                            (and (seq floor) (jobs/report-matches? floor offered))))
+                        [[order-id orders] [recovery/job-id recovered] [browser/job-id browsed]])
+                (= :matched-local-store-observations
+                   (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
+                (inputs/matches-report? binding :browser browsed))))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -266,7 +288,10 @@
                                  (conj [:packet 11])
                                  (and custody? (contains? required [:packet 19])
                                       (original-choreo-matched? assessment))
-                                 (conj [:packet 19]))}
+                                 (conj [:packet 19])
+                                 (and custody? (contains? required [:packet 12])
+                                      (original-command-recovery-matched? assessment))
+                                 (conj [:packet 12]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!
