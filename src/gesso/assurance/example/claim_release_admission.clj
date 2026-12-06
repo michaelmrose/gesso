@@ -24,7 +24,8 @@
             [gesso.assurance.operational-browser-adapter :as adapter]
             [gesso.assurance.operational-role-execution :as role]
             [gesso.assurance.operational-submission :as submission]
-            [gesso.assurance.operational-atomic-frame :as atomic-frame]))
+            [gesso.assurance.operational-atomic-frame :as atomic-frame]
+            [gesso.assurance.operational-request-authority :as authority]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -419,6 +420,20 @@
         (:atomic-frame (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
         (:binding assessment))))
 
+(defn- original-request-authority-matched? [assessment]
+  ;; Require original selected command dispatch and authorized reader
+  ;; routes, together with the actual installed principal and context tests.
+  ;; This does not authenticate an arbitrary deployment's principal issuer.
+  (let [ids [:operational-job/claim-orders :operational-job/claim-acquisition
+             :operational-job/reservation-installed]
+        [orders acquisition reservation] (mapv #(current-job-reports assessment %) ids)
+        required (:jobs (jobs/describe!))]
+    (and (every? (fn [[id report]]
+                   (let [floor (get-in required [id :reports])]
+                     (and (seq floor) (jobs/report-matches? floor report))))
+                 (map vector ids [orders acquisition reservation]))
+         (authority/complete-report? (:request-authority acquisition) (:binding assessment)))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -478,7 +493,10 @@
                                  (conj [:packet 14])
                                  (and custody? (contains? required [:packet 15])
                                       (original-atomic-frame-matched? assessment))
-                                 (conj [:packet 15]))}
+                                 (conj [:packet 15])
+                                 (and custody? (contains? required [:packet 10])
+                                      (original-request-authority-matched? assessment))
+                                 (conj [:packet 10]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

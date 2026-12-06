@@ -29953,3 +29953,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Claim orders and native basket not rerun. Native job duration remains
   to be measured. All 45 original duties and 39 general CLM-R2 conditions
   remain open on native evidence.
+
+* v3544 — qualify original request authority and handler adoption
+
+- Packet 10 joins both current complementary Claim command dispatch
+  reports with the Claim and Reservation authorized acquisition floors.
+  The existing managed Claim acquisition job additionally observes six
+  exact original regressions: actual installed session principal and
+  private acquisition, deployment execution and reader callback identity,
+  simultaneous independent Biff request contexts, substituted host
+  adoption and wrong request writer path refusal. Require nonempty
+  successful per-var observations bound to the current run and independent
+  custody. No additional managed job. This is bounded selected request
+  correspondence, not arbitrary deployment principal authentication or
+  complete writer exclusion. Keep packets 14, 15 and 28 independent.
+- Java 25.0.2: actual installed principal observer one test, 193
+  assertions; callback and request-context observer five tests, 90
+  assertions; focused issuer/acquisition suite two tests, 51 assertions.
+  All three executions exit 0, zero failures/errors. Modified acquisition
+  namespace loaded in focused run. Positive issuer inputs synthetic;
+  full managed acquisition, Claim orders and native basket not rerun.
+  Native duration remains to be measured. All 45 original duties and 39
+  general CLM-R2 conditions remain open on native evidence.

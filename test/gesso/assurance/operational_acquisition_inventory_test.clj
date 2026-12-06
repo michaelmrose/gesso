@@ -5,6 +5,7 @@
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.operational-publication :as publication]
             [gesso.assurance.operational-live-acquisition :as acquisition]
+            [gesso.assurance.operational-request-authority :as authority]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
             [gesso.assurance.example.claim-reader-observation :as reader]
@@ -102,13 +103,19 @@
                         :tests (reader-job/observe-selected-tests! publication/required-tests)}
                 live-report {:scope :reviewed-live-acquisition-v1
                              :run-fingerprint (:run-fingerprint binding)
-                             :tests (reader-job/observe-selected-tests! acquisition/required-tests)}]
+                             :tests (reader-job/observe-selected-tests! acquisition/required-tests)}
+                authority-report {:scope :reviewed-request-authority-v1
+                                  :run-fingerprint (:run-fingerprint binding)
+                                  :tests (reader-job/observe-selected-tests! authority/required-tests)}]
             (when-not (publication/complete-report? report binding)
               (throw (ex-info "Incomplete commit publication observations." {})))
             (when-not (acquisition/complete-report? live-report binding)
               (throw (ex-info "Incomplete Live acquisition observations." {})))
+            (when-not (authority/complete-report? authority-report binding)
+              (throw (ex-info "Incomplete request authority observations." {})))
             (observation/emit! id (assoc (get offered id) :commit-publication report
-                                        :live-acquisition live-report))))
+                                        :live-acquisition live-report
+                                        :request-authority authority-report))))
         (is (= #{id} (:matched-jobs reviewed)))
         (is (= #{:operational-job/claim-orders :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser :operational-job/claim-recovery :operational-job/writer-isolation-lifecycle} (:missing-jobs reviewed)))
         (is (= :not-performed (:qualification reviewed)))
