@@ -28255,3 +28255,33 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   construction. No native basket or release credential. No original duty
   discharged: 22 O packets, ten Q packets, eight source duties, five writer
   premises and 39 general CLM-R2 conditions remain open.
+
+* v3484 — host the independent official Lean S0/S1 qualifications
+
+- Add two independent Java 25 matrix jobs, without fail-fast cancellation,
+  installing the official Lean 4.19.0 Linux release. Retain the exact
+  checkout, source/archive/checker digests, version and qualification logs
+  and process exit. Both jobs check the reviewed source and generated
+  fixture identities via the existing S1 verifier before invoking their
+  respective original qualify! entry. Keep the theorem/axiom inventories
+  and negative controls unchanged; no proof-shaped admission authority.
+- Existing S0/S1 JVM driver tests: six tests, 55 assertions, no failures or
+  errors, exit 0. YAML and Bash syntax checks pass. Actual workflow driver
+  command with the offline portable classpath and a mock Lean executable:
+  both positive dispatches pass; wrong version, forbidden axiom and an
+  unexpectedly accepted mutant refuse with recorded nonzero exits. These
+  are driver/process checks, not machine-checked theorem results. Local
+  official download blocked by DNS; hosted checker execution not observed
+  at commit construction. Recorded archive digest is not independent
+  authentication of the release publisher.
+- v3483 hosted Claim job 145940080499 built and served the fresh artifact,
+  launched Chrome 158.0.8127.88 and observed three ready pages and three
+  subscriptions. First missing observation :competing-settlements; the
+  first finish-claim! response wait timed out. One test, 159 assertions,
+  158 passes, zero failures, one error, exit 1. Artifact 15968194438 retained.
+  Do not infer a root cause or increase the deadline from this result.
+  Start the independent proof lane while the physical browser failure is
+  investigated; the next Operational task is the failed race boundary.
+- Native basket and release authority remain outstanding. No original
+  duty discharged; 22 O packets, ten Q packets, eight source duties, five
+  writer premises and 39 general CLM-R2 conditions remain open.
