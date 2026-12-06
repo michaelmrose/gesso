@@ -470,6 +470,39 @@
                   [accepted accepted refused]]]
       (is (thrown? clojure.lang.ExceptionInfo (eval! rows 0))))))
 
+(deftest collected-controls-and-gates-share-one-source-evaluation
+  (let [r (run/bind-run! (selection/freeze! (assoc request :selected-job-ids #{:claim-job/requirements}))
+                         run-id revision (run/environment))
+        m (manifest r) j (first (:jobs m)) job (:id j)
+        actual (atom [])
+        _ (with-redefs [controls/emit! (fn [& args]
+                                        (swap! actual conj (apply controls/observation
+                                                                  {:binding (:binding r) :job-id :claim-job/requirements} args)))]
+            (requirements-test/observe-original-construction-and-missing-operation-refusal))
+        evaluate controls/evaluate!
+        calls (atom 0)
+        base {:manifest m :receipts [(receipt m j 0)] :exit-markers {job [(marker r j 0)]}}
+        check! (fn [records]
+                 (reset! calls 0)
+                 (let [result (with-redefs [controls/evaluate! (fn [& args]
+                                                               (swap! calls inc)
+                                                               (apply evaluate args))]
+                                (run/evaluate-attempt! r root (assoc base :control-markers {job records})))]
+                   (is (= 1 @calls))
+                   (is (= (:control-evaluation result) (evaluate r result {job records})))
+                   (is (= (:gate-report result) (report/report! r result {job records})))
+                   result))
+        positive (check! @actual)
+        negative (check! (mapv #(assoc-in % [:facts :executor-calls] 1) @actual))]
+    (doseq [id [:claim-control/original-assembly :claim-control/missing-operation]]
+      (is (= :observed-match (get-in positive [:control-evaluation :controls id :status])))
+      (is (= :passed (get-in positive [:gate-report :gates id :status])))
+      (is (= :contradicted (get-in negative [:control-evaluation :controls id :status])))
+      (is (= :failed (get-in negative [:gate-report :gates id :status]))))
+    (is (= :none (get-in positive [:gate-report :release-authority])))
+    (is (= :duplicate-control-observation
+           (reason #(run/evaluate-attempt! r root (assoc base :control-markers {job [(first @actual) (first @actual)]})))))))
+
 (deftest artifact-run-pins-real-bytes-before-and-after-worker
   (fixture/with-temp-dir
    (fn [dir]

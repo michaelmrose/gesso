@@ -389,10 +389,9 @@
    Inputs must come from trusted collection; this is not authentication."
   [run root {:keys [manifest receipts exit-markers control-markers operational-markers] :as input}]
   (let [correlation (correlate! run root manifest receipts exit-markers)
-        observations (operational/evaluate! run correlation (get input :operational-markers {}))]
-    (cond-> (assoc correlation :control-evaluation (controls/evaluate! run correlation control-markers)
-                   :gate-report (report/report! run correlation control-markers)
-                   :attempt-input input :run run)
+        observations (operational/evaluate! run correlation (get input :operational-markers {}))
+        evaluated (report/evaluate-and-report! run correlation control-markers)]
+    (cond-> (assoc (merge correlation evaluated) :attempt-input input :run run)
       (get-in run [:plan :selection :operational-supplement])
       (assoc :operational-exits (supplemental-exits run correlation observations (contains? input :operational-markers))
              :operational-observations (when (contains? input :operational-markers) observations)))))

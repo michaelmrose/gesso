@@ -28900,3 +28900,31 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Actual hosted browser overlap and full supplemental results remain
   unobserved. No original packet closed; 22 O, 10 Q, eight source
   duties, five writer premises and 39 general CLM-R2 conditions open.
+
+* v3505 — share one original control evaluation per collected attempt
+
+- The v3504 collector evaluated the same raw control markers once for
+  the control description and again for the gate report. The original
+  report now returns both descriptions from its own single evaluation;
+  the existing report-only API still reconstructs from raw observations.
+  No supplied verdict, cross-attempt cache, or omitted current-plan,
+  checkout, artifact, or custody check is introduced.
+- A focused regression captures the actual construction/refusal pair
+  and tests matching, contradicted and duplicate observations. Baseline
+  two call-count failures; candidate 2 counted tests / 24 assertions,
+  zero failures/errors, Java 25.0.2, exit 0. Broader adjacent test run
+  exceeded 120 seconds; no pass claimed. A smaller adjacent run printed
+  4 counted tests / 103 assertions, zero failures/errors, but the tool
+  deadline prevented independent exit-status confirmation.
+- Same-JVM alternating warm measurements of the exact old and new
+  evaluate-attempt! functions on that real construction observation
+  pair returned equal full results in all six runs. Subject encoding
+  calls fell from 2528 to 2368 per attempt (160 fewer). Before timings
+  336/299/323 ms; after 277/270/266 ms. This is a narrow reconstruction
+  witness, not a full candidate benchmark or a loaded deadline repair.
+- Hosted v3504 strict Claim matrix and installed Reservation passed;
+  original browser supplement remained in progress at inspection.
+  Full physical overlap, unresolved reload and native 18-job execution
+  remain unqualified. No original packet closed; 22 O, 10 Q, eight
+  source duties, five writer premises and 39 general CLM-R2 conditions
+  remain open.

@@ -105,13 +105,15 @@
      :correlation (:status execution) :receipt-status (:status receipt)
      :accepted-premises (if (= :passed status) observation-premises #{})}))
 
-(defn report!
+(defn evaluate-and-report!
   "Re-evaluate the control observations against the original selection and
    correlated execution. The caller is the trusted run collector, not an
    arbitrary report supplier. A :passed row means only the named observed
    control matched in that run; no forbidden-effect, universal, installation
    or activation judgment follows. Premises are explicitly adopted for
-   interpreting observations, never discharged or supplied by job markers."
+   interpreting observations, never discharged or supplied by job markers.
+   Return both descriptions from one internally evaluated observation set;
+   never accept a caller-supplied evaluation."
   [run correlation observations]
   (selection/require-current! (:plan run))
   (let [evaluation (controls/evaluate! run correlation observations)
@@ -145,18 +147,25 @@
         requirements (get-in run [:plan :selection :requirements])
         details (into (sorted-map) (map (fn [[id _]] [id (blocker-detail source requirements id (rows id))])) blockers)
         first-id (first (sort-by (fn [id] [(get blocker-priority (blockers id) 99) (str id)]) (keys blockers)))]
-    {:format :gesso.assurance/selected-profile-gates :version 1
-     :binding (:binding run) :scope :selected-claim-control-observations
-     :required-gates (set (keys (:controls evaluation)))
-     :requirements (get-in run [:plan :selection :requirements])
-     :gates rows :counts (frequencies (map :status (vals rows)))
-     :blockers blockers :blocker-details details :first-blocker (get details first-id)
-     :required-job-ids required-job-ids :job-gates job-gates :job-blockers job-blockers
-     :job-counts (frequencies (map :status (vals job-gates)))
-     :observer-blockers blocked-observers
-     :status (if (and (empty? blockers) (empty? job-blockers)
-                      (= :ready-to-dispatch selection-status))
-               :selected-checks-passed-only :blocked)
-     :accepted-premises premises :conditional? (boolean (seq premises))
-     :qualification :not-performed :release-authority :none
-     :runtime-effect-permission :none :certificate :not-issued}))
+    {:control-evaluation evaluation
+     :gate-report
+     {:format :gesso.assurance/selected-profile-gates :version 1
+      :binding (:binding run) :scope :selected-claim-control-observations
+      :required-gates (set (keys (:controls evaluation)))
+      :requirements (get-in run [:plan :selection :requirements])
+      :gates rows :counts (frequencies (map :status (vals rows)))
+      :blockers blockers :blocker-details details :first-blocker (get details first-id)
+      :required-job-ids required-job-ids :job-gates job-gates :job-blockers job-blockers
+      :job-counts (frequencies (map :status (vals job-gates)))
+      :observer-blockers blocked-observers
+      :status (if (and (empty? blockers) (empty? job-blockers)
+                       (= :ready-to-dispatch selection-status))
+                :selected-checks-passed-only :blocked)
+      :accepted-premises premises :conditional? (boolean (seq premises))
+      :qualification :not-performed :release-authority :none
+      :runtime-effect-permission :none :certificate :not-issued}}))
+
+(defn report!
+  "Reconstruct the gate report from raw observations, not supplied verdicts."
+  [run correlation observations]
+  (:gate-report (evaluate-and-report! run correlation observations)))
