@@ -8,6 +8,7 @@
             [gesso.assurance.operational-publication :as publication]
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-browser-settlement :as settlement]
+            [gesso.assurance.operational-browser-adapter :as adapter]
             [gesso.assurance.operational-execution-plan-test :as fixtures]))
 
 (deftest packet-29-requires-current-physical-recovery-and-browser-adoption
@@ -128,6 +129,35 @@
                      (update-in all (into framework-report [:scenarios :ended])
                                 #(vec (remove #{:continuity-restore-failure-is-local-and-later-refresh-recovers-test} %)))]]
           (is (= #{} (qualify bad)))))
+      (let [path (conj (reports browser) :pure-adapter)
+            report (tests :reviewed-pure-browser-adapter-v1 adapter/required-test-ids)
+            settlement-report (tests :reviewed-browser-settlement-v1 settlement/required-test-ids)
+            all (-> assessment (assoc-in path report)
+                    (assoc-in (conj (reports browser) :optimistic-settlement) settlement-report)
+                    (assoc-in [:requirements :required-evidence] #{[:packet 22] [:packet 23] [:packet 24] [:packet 29]}))
+            id (first (sort adapter/required-test-ids))]
+        (is (= 83 (count adapter/required-test-ids)))
+        (is (adapter/complete-report? report binding))
+        (is (= (:tests settlement-report) (select-keys (:tests report) settlement/required-test-ids)))
+        (is (= #{[:packet 22] [:packet 23] [:packet 24] [:packet 29]} (qualify all)))
+        (is (= #{[:packet 22]} (qualify (assoc-in all [:requirements :required-evidence] #{[:packet 22]}))))
+        (is (= #{[:packet 22] [:packet 23] [:packet 24]} (qualify (assoc-in all (marker recovery) []))))
+        (is (= #{[:packet 22] [:packet 23] [:packet 29]}
+               (qualify (update-in all (reports browser) dissoc :optimistic-settlement))))
+        (doseq [bad [(update-in all (reports browser) dissoc :pure-adapter)
+                     (assoc-in all (conj path :scope) :wrong-scope)
+                     (assoc-in all (conj path :run-fingerprint) "foreign")
+                     (update-in all (conj path :tests) dissoc id)
+                     (update-in all (conj path :tests) #(assoc (dissoc % id) "substitute" (get % id)))
+                     (assoc-in all (into path [:tests id :pass]) 0)
+                     (assoc-in all (into path [:tests id :fail]) 1)
+                     (assoc-in all (into path [:tests id :error]) 1)]]
+          (is (= #{[:packet 23] [:packet 24] [:packet 29]} (qualify bad))))
+        (doseq [bad [(assoc-in all (marker framework) [])
+                     (assoc-in all (into (reports browser) [:browser :wrong-target]) :unobserved)]]
+          (is (= #{} (qualify bad))))
+        (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+          (is (= #{} (qualify all)))))
       (doseq [id ids]
         (is (= #{} (qualify (assoc-in assessment (marker id) []))))
         (is (= #{} (qualify (assoc-in assessment (conj (receipt id) :receipt-status) :failed)))))

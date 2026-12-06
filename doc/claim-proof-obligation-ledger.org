@@ -29856,3 +29856,28 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   actual Chromium and full managed execution not rerun. Packet 24 does
   not require unrelated worker recovery. All 45 original duties and
   39 general CLM-R2 conditions remain open on native evidence.
+
+* v3540 — qualify the original pure browser adapter regression floor
+
+- Packet 22 consumes 83 fixed original JVM test identities: normalized
+  events and effects, generation ownership, canonical acquisition,
+  continuity, generated adverse orderings and bounded semantic refinement.
+  Require complete successful per-var observations on the current bound
+  browser job, the actual application/framework browser evidence join,
+  and independently qualified custody. Neither the pure report alone nor
+  the physical report alone qualifies packet 22. Preserve the independent
+  packet 23, 24 and 29 requirements and portable role-local packet 21.
+- The existing managed browser job executes the full reviewed adapter
+  inventory once. Derive the twelve original packet 24 settlement rows
+  from that same observation instead of executing them again. This is a
+  selected JVM regression floor joined to physical browser evidence, not
+  universal refinement or JVM/CLJS execution correspondence.
+- OpenJDK 25.0.2: actual managed observer function, 83 tests, 574 passing
+  assertions; the settlement subset is 12 tests, 98 assertions (included
+  in those totals). Two focused issuer tests, 105 assertions. Combined
+  invocation exit 0, zero failures/errors. Container reset required exact
+  reconstruction of all 32 changed v3539 files from v3526; verified the
+  complete parent tree before testing. Positive issuer inputs synthetic;
+  actual Chromium and full native managed basket not rerun. All 45
+  original duties and 39 general CLM-R2 conditions remain open on native
+  evidence.

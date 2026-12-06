@@ -8,6 +8,7 @@
             [gesso.assurance.operational-browser-inventory :as contract]
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-browser-settlement :as settlement]
+            [gesso.assurance.operational-browser-adapter :as adapter]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.live.browser.chromium :as chromium]
             [gesso.assurance.operational-job-observation :as observation]
@@ -24,6 +25,18 @@
     (prn {:operational-browser-stage id :event :returned})
     (flush)
     result))
+
+(defn- observe-adapter-reports! [binding]
+  (let [report {:scope :reviewed-pure-browser-adapter-v1
+                :run-fingerprint (:run-fingerprint binding)
+                :tests (reader-job/observe-tests! adapter/required-tests)}
+        settlement-report {:scope :reviewed-browser-settlement-v1
+                           :run-fingerprint (:run-fingerprint binding)
+                           :tests (select-keys (:tests report) settlement/required-test-ids)}]
+    (when-not (and (adapter/complete-report? report binding)
+                   (settlement/complete-report? settlement-report binding))
+      (throw (ex-info "Incomplete browser adapter or settlement observations." {})))
+    {:pure-adapter report :optimistic-settlement settlement-report}))
 
 (defn execute! []
   (let [dir (.toFile (Files/createTempDirectory "gesso-operational-browser-"
@@ -53,22 +66,16 @@
             unresolved (contract/compare-unresolved! built (verify!) committed missing)
             reservation (stage! :reservation-browser #(reservation-browser/build-and-execute! require-inputs!))
             binding (:binding (observation/current-context))
-            settlement-report (when (= contract/job-id (:job-id (observation/current-context)))
-                                (let [report {:scope :reviewed-browser-settlement-v1
-                                              :run-fingerprint (:run-fingerprint binding)
-                                              :tests (stage! :optimistic-settlement
-                                                             #(reader-job/observe-selected-tests! settlement/required-tests))}]
-                                  (when-not (settlement/complete-report? report binding)
-                                    (throw (ex-info "Incomplete browser settlement observations." {})))
-                                  report))
+            adapter-reports (when (= contract/job-id (:job-id (observation/current-context)))
+                              (stage! :pure-adapter #(observe-adapter-reports! binding)))
             input-report (assoc (inputs/report! before (observe-inputs!)
                                   {:claim (:artifact built) :reservation (get-in reservation [:built :artifact])}
                                   {:claim (:artifact (verify!)) :reservation (get-in reservation [:verified :artifact])})
                            :run-fingerprint (get-in (observation/current-context) [:binding :run-fingerprint]))
-            reports (cond-> {:browser report :pending-reload held :unresolved-reload unresolved
+            reports (merge {:browser report :pending-reload held :unresolved-reload unresolved
                      :reservation-browser (:report reservation) :build-inputs input-report
                      :assembly-receipts {:claim built :reservation (:built reservation)}}
-                      settlement-report (assoc :optimistic-settlement settlement-report))]
+                      adapter-reports)]
         (observation/emit! contract/job-id reports)
         reports)
       (finally
