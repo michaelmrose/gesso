@@ -29475,3 +29475,42 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   22 O, 10 Q, eight source duties, five writer premises and 39 general
   CLM-R2 conditions remain open. Next measure the original candidate-
   evidence workload, retaining independent checks across proof consumers.
+
+* v3524 — remeasure the original candidate evidence workload
+
+- Exact v3523 staged tree 0790b867eaf80e814807fa1e5123f21dcdf49a71;
+  Java 25.0.2 archived dev-test lane, four CPU quota, 4 GiB cgroup,
+  -Xmx2300m -Xss2m. Reuse the v3521 original timing wrappers and the
+  current-candidate-and-selected-profile-remain-diagnostic test var,
+  adding clojure.test report counters for a completed run. Bound the
+  process to 150 seconds; exit 124, no final test counters or pass.
+  No failure/error report appeared before termination. All timings are
+  inclusive elapsed measurements; the finally wrappers also count
+  expected refusal calls, not just successful assessments.
+- Compare the same first 12 snapshots, subtracting the first to exclude
+  initial setup. Eleven calls: total 22.534 -> 23.230 s; preparation
+  12.509 -> 11.788 s; reconstruction 6.404 -> 7.492 s; checkout binding
+  2.830 -> 3.046 s; source comparison 0.784 -> 0.898 s. Invocation
+  counts agree (11 preparations/reconstructions, 22 binds/comparisons).
+  Excluding the first three snapshots instead, nine calls total
+  18.276 -> 17.880 s, preparation 10.121 -> 9.135 s. The measured
+  preparation reduction is encouraging but no cumulative reliable
+  wall-clock speedup is established by these single runs.
+- The longer observation contains 71 candidate invocation snapshots,
+  102.768 s cumulative candidate time, 39 preparation calls / 38.898 s,
+  50 reconstruction calls / 49.909 s, 83 binds / 15.157 s and 110
+  source comparisons / 4.308 s. These totals include setup and nested
+  calls and are not an additive decomposition. Calls 19–26 alone total
+  29.824 s, with 10 reconstruction calls / 19.595 s and 8 preparation
+  calls / 8.508 s. The workload changes across managed recollection,
+  original-source refusals and release probes, so the early 11-call
+  interval cannot represent the entire namespace. The earlier v3521
+  run had a shorter observation window; 71 vs 12 is not a speedup ratio.
+- Do not remove mandatory freshness cuts, raise the timeout, or pursue
+  unmeasured preparation optimizations. Prioritize actual Ygg v3417
+  managed collector compatibility and a native run on the supported host;
+  if the deadline fails, profile reconstruction in the offending job.
+  No production code change, completed namespace result or loaded
+  900-second qualification. No original packet closed; 22 O, 10 Q,
+  eight source duties, five writer premises and 39 general CLM-R2
+  conditions remain open.
