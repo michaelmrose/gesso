@@ -13,6 +13,8 @@
             [gesso.assurance.operational-job-observation :as operational]
             [gesso.assurance.example.claim-profile-report :as report]
             [gesso.assurance.example.claim-profile-jobs :as jobs]
+            [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.operational-acceptance-jobs :as acceptance]
             [gesso.assurance.subject :as subject]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.live.browser.artifact :as artifact]
@@ -627,6 +629,98 @@
                         :collection-boundary collection-boundary)
                    managed? (assoc :managed-source managed-source))]
       (assoc result :execution-summary (execution-summary run result)))))
+
+(defn managed-execution-matched?
+  "Consume the already recollected attempt, not a detached green summary.
+   The collector has checked exact commands and current checkout; this is
+   execution coverage, not historical custody or release applicability."
+  [assessment]
+  (try
+    (let [{:keys [binding origin collection-evidence]} assessment
+          candidate (:candidate-evidence assessment)
+          attempt (:collected-attempt candidate)
+          {:keys [run attempt-input gate-report]} attempt
+          {:keys [manifest receipts exit-markers control-markers operational-markers
+                  supervisor-report managed-source collection-boundary]} attempt-input
+          selected (get-in run [:plan :selection])
+          original-controls (:controls (profile/describe!))
+          ids (set/union jobs/required-job-ids acceptance/required-job-ids)
+          shard-id #(str (namespace %) "-" (name %))
+          shard-ids (set (map shard-id ids))
+          raw-by-id (into {} (map (juxt :id identity)) receipts)
+          control-rows (group-by :control-id (mapcat val control-markers))
+          owners (into {} (for [job (jobs/jobs) id (:controls job)] [id (:id job)]))
+          summary (:execution-summary attempt)
+          combined (:combined-selected summary)
+          operational-ids (conj acceptance/required-job-ids :claim-job/browser-framework)]
+      (and (= :managed-recollected (:status collection-evidence))
+           (= 2 (:version manifest)) (= :shard/jobs (:format manifest))
+           (= origin (:project-root manifest))
+           (= managed-source (:managed-source attempt) (:managed-source collection-evidence)
+              (get-in candidate [:supervisor :managed-source]))
+           (= collection-boundary (:collection-boundary attempt) (:collection-boundary candidate)
+              (:boundary collection-evidence)
+              {:origin :rechecked :workspace :not-observed :worker-termination :trusted-stopped-run-premise})
+           (= binding (:binding candidate) (:binding attempt) (:binding run) (:binding gate-report))
+           (= :ready-to-dispatch (:selection-status selected))
+           (= jobs/required-job-ids (:selected-job-ids selected) (:required-job-ids selected))
+           (= acceptance/required-job-ids (get-in selected [:operational-supplement :selected-job-ids]))
+           (= #{} (get-in selected [:operational-supplement :missing-job-ids]))
+           (= (set (keys original-controls)) (set (keys (:controls selected))))
+           (= jobs/required-lanes (set (keys (:observers selected))))
+           (every? #(= :available (:status %)) (vals (:observers selected)))
+           (= 18 (count ids) (count (:jobs manifest)) (count receipts) (count (:jobs selected)))
+           (= ids (set (map :id (:jobs selected)))
+              (set (map #(get-in % [:unit :profile-job-id]) (:jobs manifest))))
+           (= shard-ids (set (map :id (:jobs manifest))) (set (keys raw-by-id))
+              (set (keys exit-markers)) (set (keys (:jobs attempt))) (set (keys control-markers)))
+           (= (:inventory-sha256 manifest)
+              (inventory-sha256 (select-keys manifest [:project-root :runtimes :jobs :timeout-policy])))
+           (= managed-source (managed/verify-source! binding origin manifest managed-source))
+           (do (verify-report-rows! manifest supervisor-report receipts)
+               (managed/verify-dispositions! manifest supervisor-report receipts) true)
+           (= :pass (:overall supervisor-report) (:shard-overall attempt) (get-in candidate [:supervisor :overall]))
+           (= [] (:unpublished supervisor-report) (:shard-unpublished attempt) (get-in candidate [:supervisor :unpublished]))
+           (= :exits-correlated (:status attempt)) (= #{} (:incomplete-jobs attempt))
+           (every? (fn [{:keys [id runtime unit]}]
+                     (let [receipt (raw-by-id id)
+                           expected {:format :gesso.assurance/job-exit :version 1 :binding binding
+                                     :job-id (:profile-job-id unit) :shard-job-id id :exit-code 0}]
+                       (and (= (:run-fingerprint binding) (:run-fingerprint unit))
+                            (= :shard/job-result (:format receipt)) (= 1 (:version receipt))
+                            (= runtime (:runtime receipt)) (= :passed (:status receipt)) (= 0 (:exit-code receipt))
+                            (= (:inventory-sha256 manifest) (:inventory-sha256 receipt))
+                            (= (str "logs/" id ".log") (:log receipt))
+                            (= [expected] (get exit-markers id))
+                            (= {:receipt receipt :observation expected :status :correlated-exit}
+                               (get-in attempt [:jobs id]))))) (:jobs manifest))
+           (= gate-report (:profile candidate))
+           (= :selected-checks-passed-only (:status gate-report))
+           (= 21 (count original-controls) (count control-rows))
+           (= (set (keys original-controls)) (:required-gates gate-report)
+              (set (keys (:gates gate-report))) (set (keys control-rows)))
+           (every? (fn [[id rows]]
+                     (let [row (first rows) owner (owners id) gate (get-in gate-report [:gates id])]
+                       (and (= 1 (count rows)) (= owner (:job-id row))
+                            (= binding (:binding row))
+                            (= [row] (filterv #(= id (:control-id %)) (get control-markers (shard-id owner))))
+                            (= row (:observation gate)) (= :passed (:status gate))
+                            (= :observed-match (:control-status gate))))) control-rows)
+           (= jobs/required-job-ids (:required-job-ids gate-report) (set (keys (:job-gates gate-report))))
+           (every? #(= :passed (:status %)) (vals (:job-gates gate-report)))
+           (= (set (map shard-id operational-ids)) (set (keys operational-markers)))
+           (every? (fn [id]
+                     (let [rows (get operational-markers (shard-id id)) row (first rows)]
+                       (and (= 1 (count rows)) (map? (:reports row))
+                            (= row (operational/observation {:binding binding :job-id id} id (:reports row)))))) operational-ids)
+           (= acceptance/required-job-ids (get-in attempt [:operational-observations :matched-jobs])
+              (set (keys (get-in attempt [:operational-exits :jobs]))))
+           (= :matched (get-in combined [:browser-join :status]))
+           (= summary (:execution-summary candidate) (execution-summary run attempt))
+           (= :selected-checks-passed-only (:status combined))
+           (every? #(= {} (get combined %)) [:claim-job-blockers :claim-control-blockers :supplement-job-blockers])
+           (= #{} (:boundary-blockers combined))))
+    (catch Exception _ false)))
 
 (defn- basket-receipts! [dir expected-ids]
   (mapv (fn [f]

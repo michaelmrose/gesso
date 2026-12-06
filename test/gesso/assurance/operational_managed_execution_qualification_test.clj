@@ -1,0 +1,113 @@
+(ns gesso.assurance.operational-managed-execution-qualification-test
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-release-admission :as admission]
+            [gesso.assurance.example.claim-managed-custody-qualification :as custody]
+            [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-profile-jobs :as claim-jobs]
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.assurance.example.claim-profile-controls :as controls]
+            [gesso.assurance.example.claim-profile-managed-inventory-test :as inventory]
+            [gesso.assurance.example.claim-managed-collection-test :as managed-fixture]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-build-inputs :as inputs]
+            [gesso.assurance.operational-job-observation :as observation]
+            [gesso.assurance.operational-execution-plan-test :as fixtures]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.live.browser.build :as build]
+            [gesso.live.browser.entrypoint :as entrypoint]
+            [gesso.live.application-preflight.fixture :as temp]))
+
+(deftest complete-managed-execution-requires-the-original-single-attempt
+  ;; Real checkout binding, managed manifest and collection reconstruction;
+  ;; synthetic supervisor, exits, control facts and supplemental observations.
+  (temp/with-temp-dir
+   (fn [dir]
+     (let [root (#'inventory/checkout! dir)
+           path "target/claim.js"
+           file (io/file root path)
+           _ (.mkdirs (.getParentFile file))
+           _ (spit file "/* opaque test-only artifact */")
+           _ (build/record-generated-artifact!
+              (entrypoint/compile-browser-assembly! (boot/browser-declaration)) (str file))
+           request {:profile-id profile/profile-id :artifact-path path
+                    :observers (zipmap claim-jobs/required-lanes (repeat {:status :available}))
+                    :selected-operational-job-ids jobs/required-job-ids}
+           r (run/bind-checkout! (selection/freeze! request) fixtures/run-id root)
+           binding (:binding r)
+           shard-id #(str (namespace %) "-" (name %))
+           m (#'fixtures/manifest r)
+           declarations (:controls (profile/describe!))
+           control-records (for [job (claim-jobs/jobs) id (:controls job)
+                                 :let [declaration (declarations id)]]
+                             (controls/observation {:binding binding :job-id (:id job)} (:id job) id
+                                                   (or (:expected-boundary declaration) :boundary/fixture)
+                                                   (if (= :positive (:kind declaration)) :accepted :refused) {}))
+           control-map (merge (zipmap (map :id (:jobs m)) (repeat []))
+                              (group-by #(shard-id (:job-id %)) control-records))
+           supplemental (into {} (for [id jobs/required-job-ids]
+                                   [(shard-id id) [(observation/observation {:binding binding :job-id id} id
+                                                                           (#'fixtures/synthetic-reports r id))]]))
+           standalone {:receipts (mapv #(#'fixtures/receipt m % 0) (:jobs m))
+                       :exit-markers (into {} (map (fn [j] [(:id j) [(#'fixtures/marker r j 0)]])) (:jobs m))
+                       :control-markers control-map
+                       :operational-markers (assoc supplemental (shard-id inputs/framework-job-id) [(fixtures/synthetic-framework-marker r)])
+                       :supervisor-report {:format :shard/report :version 1 :overall :pass :unpublished []}
+                       :collection-boundary {:origin :rechecked :workspace :not-observed
+                                             :worker-termination :trusted-stopped-run-premise}}
+           input (#'managed-fixture/managed-input root r 1 standalone)
+           real-evaluate controls/evaluate!
+           attempt (with-redefs [controls/evaluate!
+                                 (fn [run corr _]
+                                   (let [evaluation (real-evaluate run corr {})
+                                         records (into {} (map (juxt :control-id identity)) control-records)]
+                                     (update evaluation :controls
+                                             #(into {} (map (fn [[id row]] [id (assoc row :status :observed-match
+                                                                                         :observation (records id))])) %))))]
+                     (run/evaluate-collected-attempt! r root input))
+           assessment {:binding binding :origin root :requirements {:required-evidence #{[:packet 59] [:packet 61]}}
+                       :collection-evidence {:status :managed-recollected :managed-source (:managed-source attempt)
+                                             :boundary (:collection-boundary attempt)}
+                       :candidate-evidence {:binding binding :collected-attempt attempt :profile (:gate-report attempt)
+                                            :execution-summary (:execution-summary attempt) :collection-boundary (:collection-boundary attempt)
+                                            :supervisor {:overall :pass :unpublished [] :managed-source (:managed-source attempt)}}}
+           a [:candidate-evidence :collected-attempt]
+           raw (conj a :attempt-input)
+           support (shard-id inputs/framework-job-id)
+           control-job (shard-id :claim-job/requirements)
+           qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)]
+       (is (= 18 (count (:jobs attempt))))
+       (is (= 21 (count control-records)))
+       (is (= :selected-checks-passed-only (get-in attempt [:execution-summary :combined-selected :status])))
+       (is (run/managed-execution-matched? assessment))
+       (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})]
+         (is (= #{[:packet 59]} (qualify assessment)))
+         (doseq [bad [(assoc-in assessment [:collection-evidence :status] :unmanaged-diagnostic)
+                      (assoc-in assessment (into raw [:manifest :version]) 1)
+                      (assoc-in assessment (into raw [:manifest :inventory-sha256]) "foreign")
+                      (update-in assessment (into raw [:manifest :jobs]) pop)
+                      (update-in assessment (into raw [:receipts]) pop)
+                      (update-in assessment (into raw [:receipts]) #(conj % (peek %)))
+                      (assoc-in assessment (into raw [:receipts 0 :exit-code]) 7)
+                      (assoc-in assessment (into raw [:receipts 0 :status]) :timed-out)
+                      (assoc-in assessment (into raw [:supervisor-report :overall]) :fail)
+                      (assoc-in assessment (into raw [:supervisor-report :unpublished]) ["pending"])
+                      (update-in assessment (into raw [:supervisor-report :jobs]) pop)
+                      (assoc-in assessment (into raw [:supervisor-report :jobs 0 :start-evidence :worker-id]) "foreign")
+                      (assoc-in assessment (into raw [:managed-source :preflight :status]) :failed)
+                      (update-in assessment (into raw [:exit-markers]) dissoc support)
+                      (update-in assessment (into raw [:exit-markers support]) #(conj % (peek %)))
+                      (assoc-in assessment (into raw [:exit-markers support 0 :binding :run-fingerprint]) "foreign")
+                      (update-in assessment (into a [:jobs]) dissoc support)
+                      (update-in assessment (into raw [:control-markers control-job]) pop)
+                      (update-in assessment (into raw [:control-markers control-job]) #(conj % (peek %)))
+                      (update-in assessment (into raw [:operational-markers]) dissoc support)
+                      (assoc-in assessment (into a [:run :plan :selection :observers :formal :status]) :unavailable)
+                      (assoc-in assessment (into a [:operational-exits :jobs :operational-job/claim-orders :receipt-status]) :failed)
+                      (assoc-in assessment (into a [:execution-summary :combined-selected :supervisor :overall]) :fail)
+                      (assoc-in assessment [:candidate-evidence :execution-summary :combined-selected :job-dispositions :claim-job/browser-framework :exit-code] 1)
+                      (assoc-in assessment [:requirements :required-evidence] #{[:packet 61]})]]
+           (is (= #{} (qualify bad)))))
+       (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+         (is (= #{} (qualify assessment))))))))

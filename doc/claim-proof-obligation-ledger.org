@@ -30134,3 +30134,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Full native basket, fresh Node/Chromium execution and general suite
   not rerun. All 45 original duties and 39 general CLM-R2 conditions
   remain open on native evidence.
+
+* v3551 — qualify complete managed execution coverage
+
+- Packet 59 consumes the candidate owner's already recollected version-2
+  managed attempt, with the complete original 18-job and 21-control
+  denominators, all five original observer lanes available, the exact
+  run-bound manifest, matching supervisor rows, successful receipts and
+  unique wrapper exits. Require raw control attribution, all seven
+  supplemental reports and the framework browser report, matching gate
+  and combined execution summaries, and independently qualified custody.
+  Reuse existing supervisor/source validators and recompute the summary
+  from the reconstructed attempt; no additional managed job, basket
+  reread, observer execution or reduced freshness check. This is the
+  original selected execution floor, not the entire general suite or
+  proof of historical custody, compiler provenance or release authority.
+- Java 25.0.2: one focused issuer test, 31 assertions; 20 adjacent
+  managed inventory, collection and execution-plan tests, 492 assertions.
+  Both processes exit 0, zero failures/errors. The new test binds a real
+  temporary Git checkout and exercises actual version-2 manifest and
+  collection reconstruction; its supervisor, terminal records, control
+  matches, supplemental facts and custody verdict are synthetic. No
+  native 18-job basket, physical browser or whole general suite rerun.
+  All 45 original duties and 39 general CLM-R2 conditions remain open
+  pending applicable native evidence.
