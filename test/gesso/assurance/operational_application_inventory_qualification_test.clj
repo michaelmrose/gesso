@@ -11,7 +11,10 @@
             [gesso.assurance.operational-semantic-inventory :as semantics]
             [gesso.assurance.operational-construction :as construction]
             [gesso.assurance.operational-request-authority :as authority]
-            [gesso.assurance.operational-installed-adoption :as adoption]))
+            [gesso.assurance.operational-installed-adoption :as adoption]
+            [gesso.assurance.operational-constructor-source :as constructor]
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.operational-release-requirements :as requirements]))
 
 (deftest original-denominator-refuses-coordinated-source-and-ingress-drift
   (let [description (source/describe!)
@@ -105,5 +108,72 @@
                    (assoc-in assessment [:candidate-evidence :source-inventory-evidence :missing] #{:route})
                    (assoc-in assessment [:requirements :required-evidence] #{[:source-duty :claim-writers]})]]
         (is (= #{} (qualify bad)))))
+    (let [duty [:source-duty constructor/duty]
+          report (assoc (constructor/observe! binding) :tests (rows constructor/required-test-ids))
+          floor (requirements/describe!)
+          all (-> assessment
+                  (assoc-in [:requirements :source-duties] (:source-duties floor))
+                  (assoc-in [:requirements :source-duty-consumers] (:source-duty-consumers floor))
+                  (assoc-in [:requirements :required-evidence] #{[:packet 30] duty})
+                  (assoc-in (conj (reports lifecycle) :constructor-source) report))
+          path (conj (reports lifecycle) :constructor-source)
+          test-id (first (sort constructor/required-test-ids))]
+      (is (constructor/original-duty? floor))
+      ;; Actual inventory, semantic, construction and adoption comparators;
+      ;; the adjacent physical-frame and managed execution seams are synthetic.
+      (with-redefs-fn {#'custody/qualify! (constantly {:workspace-custody :independently-qualified})
+                       #'run/managed-execution-matched? (constantly true)
+                       #'admission/original-atomic-frame-matched? (constantly true)}
+        (fn []
+          (is (= #{[:packet 30] duty} (qualify all)))
+          (is (= #{duty} (qualify (assoc-in all [:requirements :required-evidence] #{duty}))))
+          (doseq [bad [(update-in all (reports lifecycle) dissoc :constructor-source)
+                       (assoc-in all (conj path :scope) :foreign)
+                       (assoc-in all (conj path :source-fingerprint) "foreign")
+                       (assoc-in all (conj path :run-fingerprint) "foreign")
+                       (assoc-in all (conj path :constructor-fingerprint) "foreign")
+                       (assoc-in all (conj path :rule-fingerprint) "foreign")
+                       (update-in all (conj path :tests) dissoc test-id)
+                       (assoc-in all (into path [:tests test-id :pass]) 0)
+                       (assoc-in all (into path [:tests test-id :fail]) 1)
+                       (update-in all [:requirements :source-duties] dissoc constructor/duty)
+                       (update-in all [:requirements :source-duty-consumers constructor/duty] pop)]]
+            (is (= #{[:packet 30]} (qualify bad))))
+          (doseq [bad [(update-in all (into (reports node) [:portable]) dissoc :reader-regressions)
+                       (update-in all (reports orders) dissoc :construction)
+                       (update-in all (reports acquisition) dissoc :installed-adoption)
+                       (assoc-in all (marker lifecycle) [])]]
+            (is (= #{} (qualify bad))))
+          (with-redefs-fn {#'admission/original-atomic-frame-matched? (constantly false)}
+            #(is (= #{[:packet 30]} (qualify all))))
+          (with-redefs [run/managed-execution-matched? (constantly false)]
+            (is (= #{[:packet 30]} (qualify all))))
+          (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+            (is (= #{} (qualify all)))))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
       (is (= #{} (qualify assessment))))))
+
+(deftest reviewed-constructor-and-rule-site-denominators
+  (let [constructors (constructor/constructor-inventory!)
+        rules (constructor/rule-inventory!)
+        binding {:run-fingerprint "constructor-review" :operational-source-fingerprint inventory/source-fingerprint}]
+    (is (= 22 (count constructors)))
+    (is (= 180 (reduce + (map count (vals constructors)))))
+    (is (= #{:example/two-helper-claim :example/reservation} (set (keys rules))))
+    (is (= {:example/two-helper-claim [21 156 8] :example/reservation [10 29 2]}
+           (into {} (map (fn [[app {:keys [sites frames]}]]
+                           [app [(count sites) (reduce + (map count (vals sites))) (count frames)]]) rules))))
+    (is (= constructor/constructor-fingerprint (:constructor-fingerprint (constructor/observe! binding))))
+    (doseq [bad [(dissoc constructors "gesso.assurance.rule")
+                 (update constructors "gesso.live.application-authoring" disj "prepare-backbone!")
+                 (update constructors "gesso.live.application-authoring" conj "unknown-constructor!")
+                 (update constructors "gesso.live.application-authoring" #(-> % (disj "prepare-backbone!") (conj "other-backbone!")))]]
+      (with-redefs [constructor/constructor-inventory! (constantly bad)]
+        (is (thrown? clojure.lang.ExceptionInfo (constructor/observe! binding)))))
+    (doseq [bad [(dissoc rules :example/reservation)
+                 (update-in rules [:example/reservation :sites] dissoc [:guards :slot/reserve])
+                 (assoc-in rules [:example/reservation :sites [:guards :slot/reserve] [2] :operand] :reserved)
+                 (update-in rules [:example/reservation :frames] dissoc :slot/release)]]
+      (with-redefs [constructor/rule-inventory! (constantly bad)]
+        (is (thrown? clojure.lang.ExceptionInfo (constructor/observe! binding)))))
+    (is (thrown? clojure.lang.ExceptionInfo (constructor/observe! (assoc binding :operational-source-fingerprint "foreign"))))))
