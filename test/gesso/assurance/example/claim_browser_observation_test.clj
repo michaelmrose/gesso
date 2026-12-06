@@ -17,6 +17,7 @@
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.browser.build :as build]
+            [gesso.live.browser.chromium :as chromium]
             [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.progression :as progression]
@@ -102,6 +103,26 @@
     (is (= :incomplete (:status (observation/matrix-report
                                 (assoc @events :completed boundaries :first-missing-observation nil)
                                 passing-counts))))))
+
+(deftest held-claim-observer-requires-initial-read-without-changing-other-observers
+  (let [seen (atom [])
+        file (java.io.File/createTempFile "claim-observer-test-" ".js")]
+    (try
+      (with-redefs-fn {#'chromium/start! (constantly :harness)
+                       #'chromium/stop! (fn [_] nil)
+                       #'observation/observe-page!
+                       (fn [& args]
+                         (swap! seen conj [observation/*require-initial-claim-read*
+                                           (nth args 4) (nth args 5)]))}
+        (fn []
+          (observation/pending! "base" (.getPath file) {} (constantly {}) (constantly nil))
+          (observation/submit! "base" (.getPath file) {})))
+      (is (= [[true "helper-1" true] [false "helper-1" true]] @seen))
+      (is (false? observation/*require-initial-claim-read*))
+      (with-redefs [chromium/wait-for-js! (fn [page expression] [page expression])]
+        (is (= [:page "() => window.claimInitialReadReady?.() === true"]
+               (#'observation/await-initial-claim-read! :page))))
+      (finally (.delete file)))))
 
 (deftest pending-failure-retains-pre-release-network-cut-and-original-cause
   (let [capture {:posts (atom [:posted]) :responses (atom []) :failures (atom [])}

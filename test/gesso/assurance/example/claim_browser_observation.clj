@@ -92,6 +92,42 @@
     (finish-claim! page responses expected-action :confirmed)))
 
 (def ^:dynamic *pending-reload-observation* nil)
+(def ^:dynamic *require-initial-claim-read* false)
+
+;; The held-command experiment starts with an acquired, usable Claim surface.
+;; Observe the actual initial automatic read from before document navigation:
+;; runtime attachment alone does not imply the HTMX request lock is free or
+;; that the newly swapped button has been processed. Do not synthesize a click,
+;; suppress an invalidation, retry a dropped POST, or alter the shared lock.
+(def ^:private initial-claim-read-script
+  "(() => {
+     const reads = new Map();
+     const owner = () => document.querySelector('[data-gesso-live-fragment=\"request-list-l1\"]');
+     const target = () => document.getElementById('request-list-l1');
+     document.addEventListener('htmx:beforeRequest', e => {
+       const d = e.detail;
+       if (owner() && d.elt === owner() && d.target === target() && d.xhr)
+         reads.set(d.xhr, {completed:false, settled:false});
+     });
+     document.addEventListener('htmx:afterRequest', e => {
+       const r = reads.get(e.detail.xhr);
+       if (r) r.completed = e.detail.successful === true;
+     });
+     document.addEventListener('htmx:afterSettle', e => {
+       const r = reads.get(e.detail.xhr);
+       if (r && target() && e.target === target()) r.settled = true;
+     });
+     window.claimInitialReadReady = () => {
+       const root = owner(), t = target(), button = document.getElementById('claim-request');
+       return !!(root && t && button && root.contains(t) && t.contains(button) &&
+         reads.size > 0 && [...reads.values()].every(r => r.completed && r.settled) &&
+         !root.classList.contains('htmx-request') && !t.classList.contains('htmx-settling') &&
+         !button.disabled);
+     };
+   })();")
+
+(defn- await-initial-claim-read! [page]
+  (chromium/wait-for-js! page "() => window.claimInitialReadReady?.() === true"))
 
 (defn- pending-snapshot [page]
   (let [state (chromium/evaluate page "() => { const t = document.getElementById('request-list-l1'); return JSON.stringify({target:t?.id,status:t?.querySelector('[data-field=status]')?.textContent,helper:t?.querySelector('[data-field=helper]')?.textContent,active:window.gessoLive.diagnostics().optimistic['active-optimistic-executions'].length,controls:document.querySelectorAll('#claim-request').length}); }")]
@@ -265,6 +301,8 @@
       (.setExtraHTTPHeaders ^BrowserContext (:context context)
                             {"fixture-principal" principal "fixture-gate" "yes"})
       (let [page (chromium/new-page! context)]
+        (when (and eligible? *require-initial-claim-read*)
+          (.addInitScript ^Page page initial-claim-read-script))
         (.onResponse ^Page page
                      (reify Consumer
                        (accept [_ response]
@@ -284,6 +322,8 @@
                 (when-let [^Response response (first @responses)]
                   (is (= 200 (.status response)))
                   (is (Arrays/equals ^bytes bytes ^bytes (.body response))))))
+            (when (and eligible? *require-initial-claim-read*)
+              (page-phase! principal :initial-read-settled #(await-initial-claim-read! page)))
             (page-phase! principal :application-state
               (fn []
                 (chromium/wait-for-js! page "() => document.querySelector('#request-list-l1 [data-field=status]')?.textContent === 'open'")
@@ -332,8 +372,9 @@
   (let [bytes (Files/readAllBytes (.toPath (io/file artifact-path)))
         harness (chromium/start! {:args ["--no-sandbox" "--disable-dev-shm-usage"]})]
     (try
-      (observe-page! harness base bytes expected-action "helper-1" true
-                     #(pending-claim! % base expected-action check-held! release!))
+      (binding [*require-initial-claim-read* true]
+        (observe-page! harness base bytes expected-action "helper-1" true
+                       #(pending-claim! % base expected-action check-held! release!)))
       (finally (release!) (chromium/stop! harness)))))
 
 (defn- request-command [^Request request]

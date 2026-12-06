@@ -28476,3 +28476,48 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   18-job evidence and production qualifier remain outstanding. No original
   duty discharged: 22 O packets, ten Q packets, eight source duties, five
   writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3491 — separate initial acquisition from the held Claim experiment
+
+- Exact v3490 hosted run 47610091709: strict Claim matrix job
+  145957547549 and installed Reservation job 145957547535 passed.
+  Original browser supplement job 145957547325 failed: one click,
+  zero observed Claim POSTs/responses, no configRequest or handoff,
+  then replacement of the open/unassigned target by an automatic read.
+  The pinned HTMX 2.0.7 issueAjaxRequest synchronization block returns
+  before configRequest when Claim's default stable-root :drop lock is
+  occupied by a non-abortable GET. A controlled execution of that exact
+  block reproduces the refusal and the idle positive. This explains a
+  concrete plausible cause, not proof of the actual lock state in the
+  hosted trace. The ordinary production overlap remains a release defect
+  to reproduce and repair; do not silently weaken that requirement.
+- Isolate the original held-command observation from initialization by
+  installing a read-only listener before navigation and requiring the
+  exact root's initial physical read to complete successfully and settle
+  its current target, with no outstanding observed read, request/settle
+  indicator or disabled Claim control. No sleeps, synthetic activation,
+  click retry, invalidation suppression, change to production sync policy,
+  or weakening of the pending/server/reload acceptance predicate. Scope
+  this prerequisite only to pending and pending-reload; the strict matrix
+  and other observers keep their prior execution. New physical run must
+  establish this readiness boundary and the unchanged original held cut.
+- Java 25 browser-build lane: four selected observer tests, 50 assertions,
+  zero failures/errors, exit 0. Node 22 controlled execution of the exact
+  injected script: 13 readiness checks; exact pinned HTMX synchronization
+  block: two checks. These are synthetic controls, not Chromium or
+  implementation correspondence evidence. Local physical Chromium was
+  not qualified; the new hosted supplement is required.
+- Ten-revision review (v3482–v3491): 0 original packets closed in 10
+  commits, rate undefined (0 O, 0 Q). Official Lean 4.19.0 S0 and S1
+  passed their original statement/axiom/negative controls at v3488 and
+  again on v3490 (run 47610091743); Typed Clojure and Ansatz passed on
+  v3490 (runs 47610091745 and 47610091742). Hosted matrix and installed
+  Reservation passed, and the UUID/string Claim handoff defect was
+  repaired. No reusable C-family transfer claimed. First missing physical
+  observation is the original held Claim cut; original acquisition/POST
+  overlap remains open independently. The 18-job native run awaits an
+  eligible host, and no independent verdict is connected to the production
+  qualifier. Deliver such a verdict at its existing consumer rather than
+  another inventory wrapper once the decisive physical defect permits.
+  All 22 O packets, ten Q packets, eight source duties, five writer
+  premises and 39 general CLM-R2 conditions remain open.
