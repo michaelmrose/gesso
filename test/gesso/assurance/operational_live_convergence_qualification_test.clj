@@ -1,0 +1,98 @@
+(ns gesso.assurance.operational-live-convergence-qualification-test
+  (:require [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-release-admission :as admission]
+            [gesso.assurance.example.claim-managed-custody-qualification :as custody]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-live-acquisition :as acquisition]
+            [gesso.assurance.operational-worker-recovery :as worker]
+            [gesso.assurance.operational-publication :as publication]
+            [gesso.assurance.operational-build-inputs :as inputs]
+            [gesso.assurance.operational-execution-plan-test :as fixtures]))
+
+(deftest packet-29-requires-current-physical-recovery-and-browser-adoption
+  ;; Synthetic recollection; the real report comparators and issuer run.
+  (let [binding {:run-fingerprint "convergence-run"
+                 :operational-job-fingerprint "inventory"
+                 :artifact-binding {:receipt {:artifact {:algorithm :sha-256 :size 1
+                                                         :digest (apply str (repeat 64 "d"))}}}}
+        claim :operational-job/claim-acquisition
+        reservation :operational-job/reservation-installed
+        recovery :operational-job/claim-recovery
+        browser :operational-job/claim-browser
+        framework inputs/framework-job-id
+        aleph :claim-job/aleph
+        control :claim-control/aleph-delivery
+        ids #{claim reservation recovery browser}
+        original (jobs/describe!)
+        tests (fn [scope ids] {:scope scope :run-fingerprint "convergence-run"
+                               :tests (zipmap ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))})
+        offered (-> (into {} (for [id ids] [id (#'fixtures/synthetic-reports {:binding binding} id)]))
+                    (assoc-in [claim :live-acquisition] (tests :reviewed-live-acquisition-v1 acquisition/required-test-ids))
+                    (assoc-in [claim :commit-publication] (tests :reviewed-commit-publication-v1 publication/required-test-ids))
+                    (assoc-in [recovery :worker-recovery] (tests :reviewed-outbox-worker-recovery-v1 worker/required-test-ids)))
+        framework-row (fixtures/synthetic-framework-marker {:binding binding})
+        join (inputs/browser-join binding (offered browser) (get-in framework-row [:reports :framework-browser]))
+        gate (fn [lane] {:status :passed :lane lane :selected? true
+                         :correlation :correlated-exit :receipt-status :passed})
+        profile {:binding binding :status :selected-checks-passed-only
+                 :required-job-ids #{aleph framework} :required-gates #{control}
+                 :job-gates {aleph (gate :aleph) framework (gate :chromium)}
+                 :gates {control {:status :passed :control-status :observed-match
+                                  :evidence-class :tested :contract-implemented? true
+                                  :original-jobs #{aleph} :selected-jobs #{aleph}
+                                  :job-executions {aleph {:correlation :correlated-exit :receipt-status :passed}}
+                                  :observation {:binding binding :job-id aleph :control-id control
+                                                :boundary :boundary/live-acquisition :outcome :accepted}}}}
+        shard-id #(str (namespace %) "-" (name %))
+        marker (fn [id] [:candidate-evidence :collected-attempt :attempt-input :operational-markers (shard-id id)])
+        reports (fn [id] (into (marker id) [0 :reports]))
+        receipt (fn [id] [:candidate-evidence :collected-attempt :operational-exits :jobs id])
+        execution [:candidate-evidence :collected-attempt :jobs (shard-id framework)]
+        framework-report (conj (reports framework) :framework-browser)
+        combined [:candidate-evidence :execution-summary :combined-selected]
+        assessment (reduce (fn [a id]
+                             (-> a
+                                 (assoc-in (marker id) [{:binding binding :job-id id :reports (offered id)}])
+                                 (assoc-in (receipt id) {:correlation :correlated-exit :receipt-status :passed
+                                                        :observation-report :matched})))
+                           {:binding binding :requirements {:required-evidence #{[:packet 29] [:packet 60]}}
+                            :candidate-evidence {:binding binding :profile profile
+                                                 :collected-attempt {:binding binding :gate-report profile}
+                                                 :execution-summary {:combined-selected {:status :selected-checks-passed-only
+                                                                                        :required-claim-jobs #{aleph framework}
+                                                                                        :required-claim-controls #{control}
+                                                                                        :claim-job-blockers {} :claim-control-blockers {}
+                                                                                        :required-supplement-jobs ids
+                                                                                        :supplement-job-blockers {}
+                                                                                        :browser-join join}}}} ids)
+        assessment (-> assessment
+                       (assoc-in (marker framework) [framework-row])
+                       (assoc-in execution {:status :correlated-exit :receipt {:status :passed :exit-code 0}
+                                            :observation {:binding binding}}))
+        qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)]
+    (is (= :matched (:status join)))
+    (is (inputs/matches-report? binding :browser (offered browser)))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
+                  jobs/describe! (constantly original)]
+      (is (= #{[:packet 29]} (qualify assessment)))
+      (doseq [id ids]
+        (is (= #{} (qualify (assoc-in assessment (marker id) []))))
+        (is (= #{} (qualify (assoc-in assessment (conj (receipt id) :receipt-status) :failed)))))
+      (doseq [bad [(assoc-in assessment (marker framework) [])
+                   (update-in assessment (marker framework) conj framework-row)
+                   (assoc-in assessment (into (marker framework) [0 :binding]) {:run-fingerprint "foreign"})
+                   (assoc-in assessment (conj execution :status) :missing-observation)
+                   (assoc-in assessment (into execution [:receipt :exit-code]) 1)
+                   (assoc-in assessment (into execution [:observation :binding]) {:run-fingerprint "foreign"})
+                   (assoc-in assessment (into combined [:claim-job-blockers framework]) :failed)
+                   (assoc-in assessment (conj combined :browser-join :status) :blocked)
+                   (update-in assessment (into framework-report [:scenarios :ended]) pop)
+                   (assoc-in assessment (into framework-report [:summary :fail]) 1)
+                   (assoc-in assessment (into framework-report [:responses "/assets/gesso-live.js" :status]) 404)
+                   (update-in assessment (reports browser) dissoc :reservation-browser)
+                   (update-in assessment (reports claim) dissoc :reconnect)
+                   (update-in assessment (reports claim) dissoc :commit-publication)
+                   (update-in assessment (reports recovery) dissoc :worker-recovery)]]
+        (is (= #{} (qualify bad)))))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+      (is (= #{} (qualify assessment))))))

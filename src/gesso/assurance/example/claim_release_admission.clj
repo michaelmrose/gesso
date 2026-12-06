@@ -325,6 +325,44 @@
                  (map vector ids [claim reservation]))
          (acquisition/complete-report? (:live-acquisition claim) binding))))
 
+(defn- original-live-convergence-matched? [assessment]
+  ;; Packet 29 joins bounded physical recovery and browser adoption; neither
+  ;; a successful HTTP fragment nor a support-job exit implies DOM adoption.
+  (let [binding (:binding assessment)
+        candidate (:candidate-evidence assessment)
+        attempt (:collected-attempt candidate)
+        combined (get-in candidate [:execution-summary :combined-selected])
+        framework-id inputs/framework-job-id
+        shard-id (str (namespace framework-id) "-" (name framework-id))
+        rows (get-in attempt [:attempt-input :operational-markers shard-id])
+        row (first rows)
+        execution (get-in attempt [:jobs shard-id])
+        profile (:profile candidate)
+        browsed (current-job-reports assessment browser/job-id)
+        acquired (current-job-reports assessment :operational-job/claim-acquisition)
+        floor (get-in (jobs/describe!) [:jobs browser/job-id :reports])]
+    (and (= 1 (count rows)) (= framework-id (:job-id row))
+         (= binding (:binding row) (:binding profile))
+         (= :selected-checks-passed-only (:status profile))
+         (contains? (:required-claim-jobs combined) framework-id)
+         (contains? (:required-job-ids profile) framework-id)
+         (not (contains? (:claim-job-blockers combined) framework-id))
+         (= {:status :passed :lane :chromium :selected? true
+             :correlation :correlated-exit :receipt-status :passed}
+            (select-keys (get-in profile [:job-gates framework-id])
+                         [:status :lane :selected? :correlation :receipt-status]))
+         (= :correlated-exit (:status execution))
+         (= :passed (get-in execution [:receipt :status]))
+         (= 0 (get-in execution [:receipt :exit-code]))
+         (= binding (get-in execution [:observation :binding]))
+         (seq floor) (jobs/report-matches? floor browsed)
+         (inputs/matches-report? binding :browser browsed)
+         (let [join (inputs/browser-join binding browsed (get-in row [:reports :framework-browser]))]
+           (and (= :matched (:status join)) (= join (:browser-join combined))))
+         (original-live-acquisition-matched? assessment)
+         (original-worker-recovery-matched? assessment)
+         (publication/complete-report? (:commit-publication acquired) binding))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -363,7 +401,10 @@
                                  (conj [:packet 26])
                                  (and custody? (contains? required [:packet 28])
                                       (original-live-acquisition-matched? assessment))
-                                 (conj [:packet 28]))}
+                                 (conj [:packet 28])
+                                 (and custody? (contains? required [:packet 29])
+                                      (original-live-convergence-matched? assessment))
+                                 (conj [:packet 29]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

@@ -29793,3 +29793,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   synthetic. Full installed acquisition, real Aleph and native basket
   not rerun at this revision. All 45 original duties and 39 general
   CLM-R2 conditions remain open on native evidence.
+
+* v3537 — qualify interrupted Live delivery and browser adoption
+
+- Packet 29 joins the existing current Claim acquisition and Reservation
+  lifecycle observations, independently required physical worker recovery
+  and atomic publication/overflow tests. Require the current application
+  Chromium report and its build/artifact correspondence, the original
+  framework Chromium support job with a correlated successful exit,
+  and the complete 22-scenario framework report, including multi-client
+  progression, reconnect, failure recovery and obsolete adoption refusal.
+  Recheck the existing browser artifact join and the reconstructed Aleph
+  gate on the same run. Independent workspace custody remains required.
+  This is bounded single-node recovery and adoption evidence, not a
+  guarantee of arbitrary fault recovery or an operating-envelope claim.
+  No new managed jobs or repeated physical histories are introduced.
+- OpenJDK 25.0.2: two focused issuer tests, 53 assertions, zero failures
+  or errors, exit 0. The fixture uses synthetic recollection and custody,
+  exercising the actual browser/build and physical report comparators.
+  No new physical browser, Aleph or native basket execution is claimed.
+  All 45 original duties and 39 general CLM-R2 conditions remain open
+  on native evidence.
