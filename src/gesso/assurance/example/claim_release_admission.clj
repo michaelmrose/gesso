@@ -9,7 +9,9 @@
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.operational-portable-rules :as portable]
             [gesso.assurance.operational-rule-readers :as readers]
-            [gesso.assurance.operational-semantic-inventory :as semantics]))
+            [gesso.assurance.operational-semantic-inventory :as semantics]
+            [gesso.assurance.operational-construction :as construction]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -180,13 +182,12 @@
   [owner headers]
   (complete! operational-scope owner headers))
 
-(defn- current-portable-report [assessment]
+(defn- current-job-reports [assessment job]
   ;; The candidate owner already reconstructed and rechecked the exact run.
   (let [candidate (:candidate-evidence assessment)
         attempt (:collected-attempt candidate)
-        job portable/job-id
         markers (get-in attempt [:attempt-input :operational-markers
-                                 "operational-job-portable-rules"])
+                                 (str (namespace job) "-" (name job))])
         row (first markers)
         combined (get-in candidate [:execution-summary :combined-selected])]
     (when (and (= :selected-checks-passed-only (:status combined))
@@ -197,8 +198,12 @@
            (not (contains? (:supplement-job-blockers combined) job))
            (= {:correlation :correlated-exit :receipt-status :passed :observation-report :matched}
               (get-in attempt [:operational-exits :jobs job]))
-           (portable/complete-report? (get-in row [:reports :portable])))
-      (get-in row [:reports :portable]))))
+           (map? (:reports row)))
+      (:reports row))))
+
+(defn- current-portable-report [assessment]
+  (let [report (:portable (current-job-reports assessment portable/job-id))]
+    (when (portable/complete-report? report) report)))
 
 (defn- original-inventory-matched? [assessment report]
   (let [binding (:binding assessment)
@@ -212,6 +217,24 @@
          (= inventory-id (:operational-inventory-fingerprint requirements))
          (readers/complete-report? (:reader-regressions report))
          (semantics/complete-report? (:semantic-inventory report) source-id inventory-id))))
+
+(defn- original-construction-matched? [assessment]
+  (let [source-id (get-in assessment [:binding :operational-source-fingerprint])
+        source (get-in assessment [:candidate-evidence :source-inventory-evidence])
+        claim-job :operational-job/claim-orders
+        reservation-job :operational-job/reservation-installed
+        claim (current-job-reports assessment claim-job)
+        reservation (current-job-reports assessment reservation-job)]
+    (and (string? source-id)
+         (= :description-matched (:status source))
+         (every? #(= #{} (get source %)) [:missing :unexpected :mismatched])
+         (= source-id (:fingerprint source)
+            (get-in assessment [:requirements :source-inventory-fingerprint]))
+         (construction/complete-report? (:construction claim) source-id)
+         (some? reservation)
+         (let [required (:jobs (jobs/describe!))]
+           (and (jobs/report-matches? (get-in required [claim-job :reports]) claim)
+                (jobs/report-matches? (get-in required [reservation-job :reports]) reservation))))))
 
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
@@ -230,7 +253,10 @@
                                  (conj [:packet 3])
                                  (and report (contains? required [:packet 1])
                                       (original-inventory-matched? assessment report))
-                                 (conj [:packet 1]))}
+                                 (conj [:packet 1])
+                                 (and custody? (contains? required [:packet 11])
+                                      (original-construction-matched? assessment))
+                                 (conj [:packet 11]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

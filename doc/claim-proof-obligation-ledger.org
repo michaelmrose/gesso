@@ -29618,3 +29618,28 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   managed portable execution are not qualified locally. Positive issuer
   evidence is synthetic. No native duty closed; 22 O, 10 Q, eight source
   duties, five writer premises and 39 general CLM-R2 conditions remain.
+
+* v3530 — qualify original public operation construction
+
+- For packet 11, join the original selected source inventory, the
+  independently required Claim requirements gate, the complementary
+  installed Claim orders and retained Reservation lifecycle. Reuse the
+  existing correlated managed job report lookup for portable and physical
+  observations. Require the complete existing contracts of both physical
+  jobs rather than crediting a job label or a successful exit alone.
+- The managed Claim orders job additionally executes the reviewed 19
+  shared-authoring and Reservation assembly test identities, including
+  original operation omissions and final source-to-command admission.
+  Bind their individual successful assertion summaries to the unchanged
+  selected source inventory. Ordinary test discovery does not repeat
+  these regressions inside the Claim orders test. The production issuer
+  requires this report and independent custody for packet 11 only;
+  broader constructor coverage, role knowledge, packet 19 and packet 30
+  remain separate. This is a bounded selected operation floor.
+- Java 25.0.2: four focused tests, 112 assertions, zero failures/errors;
+  actual complete construction observer 19 tests, 431 assertions, zero
+  failures/errors and matching report. The focused run loaded the modified
+  Claim orders namespace but did not execute the physical histories.
+  Synthetic issuer fixture, no new physical or native qualification.
+  All 22 O and 10 Q packets, eight source duties, five writer premises
+  and 39 general CLM-R2 conditions remain open on native evidence.

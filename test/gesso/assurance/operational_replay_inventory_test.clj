@@ -4,6 +4,9 @@
             [gesso.assurance.operational-replay-inventory :as inventory]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-job-observation :as observation]
+            [gesso.assurance.operational-construction :as construction]
+            [gesso.assurance.operational-rule-reader-job :as reader-job]
+            [gesso.assurance.operational-source-inventory :as source]
             [gesso.assurance.operational-writer-inventory :as writer]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.live.outbox.host :as host]
@@ -133,7 +136,17 @@
     (let [id :operational-job/claim-orders
           offered {id {:helper-1 first-order :helper-2 second-order}}
           report (jobs/review! offered)]
-      (observation/emit! id (get offered id))
+      ;; Only the managed lane needs to repeat the original authoring
+      ;; regressions; ordinary test discovery already schedules them.
+      (when (= id (:job-id (observation/current-context)))
+        (let [original (:fingerprint (source/describe!))
+              construction-report {:scope :reviewed-public-operation-construction-v1
+                                   :source-fingerprint original
+                                   :tests (reader-job/observe-tests! construction/required-tests)}]
+          (when-not (and (= original (:fingerprint (source/describe!)))
+                         (construction/complete-report? construction-report original))
+            (throw (ex-info "Incomplete original construction observations." {})))
+          (observation/emit! id (assoc (get offered id) :construction construction-report))))
       (is (= #{id} (:matched-jobs report)))
       (is (= #{:operational-job/claim-acquisition :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser :operational-job/claim-recovery :operational-job/writer-isolation-lifecycle} (:missing-jobs report)))
       (is (= :incomplete-or-mismatched (:selected-status report)))

@@ -1,0 +1,61 @@
+(ns gesso.assurance.operational-construction-test
+  (:require [clojure.test :refer [deftest is]]
+            [gesso.assurance.operational-construction :as construction]
+            [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.example.claim-release-admission :as admission]
+            [gesso.assurance.example.claim-managed-custody-qualification :as custody]))
+
+(deftest original-construction-requires-both-current-installed-reports
+  ;; Synthetic managed inputs isolate the real issuer's decision, not native
+  ;; custody or physical execution. Use the existing original report floor.
+  (let [job-ids #{:operational-job/claim-orders :operational-job/reservation-installed}
+        claim :operational-job/claim-orders
+        reservation :operational-job/reservation-installed
+        binding {:run-id "fixture" :operational-source-fingerprint "source"}
+        original (jobs/describe!)
+        report {:scope :reviewed-public-operation-construction-v1
+                :source-fingerprint "source"
+                :tests (zipmap construction/required-test-ids
+                               (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+        reports (-> (into {} (for [job job-ids] [job (get-in original [:jobs job :reports])]))
+                    (assoc-in [claim :construction] report))
+        marker-path (fn [job] [:candidate-evidence :collected-attempt :attempt-input
+                               :operational-markers (str (namespace job) "-" (name job))])
+        receipt-path (fn [job] [:candidate-evidence :collected-attempt :operational-exits :jobs job])
+        assessment (reduce (fn [a job]
+                             (-> a
+                                 (assoc-in (marker-path job) [{:binding binding :job-id job :reports (reports job)}])
+                                 (assoc-in (receipt-path job) {:correlation :correlated-exit :receipt-status :passed
+                                                               :observation-report :matched})))
+                           {:binding binding
+                            :requirements {:required-evidence #{[:packet 11] [:packet 19] [:packet 30]
+                                                                [:source-duty :supported-public-constructors]}
+                                           :source-inventory-fingerprint "source"}
+                            :candidate-evidence {:binding binding :collected-attempt {:binding binding}
+                                                 :source-inventory-evidence {:status :description-matched
+                                                                             :fingerprint "source" :missing #{}
+                                                                             :unexpected #{} :mismatched #{}}
+                                                 :execution-summary {:combined-selected {:status :selected-checks-passed-only
+                                                                                        :required-supplement-jobs job-ids
+                                                                                        :supplement-job-blockers {}}}}}
+                           job-ids)
+        construction-path (into (marker-path claim) [0 :reports :construction])
+        qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)]
+    (is (= 19 (count construction/required-test-ids)))
+    (is (construction/complete-report? report "source"))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
+                  jobs/describe! (constantly original)]
+      (is (= #{[:packet 11]} (qualify assessment)))
+      (doseq [bad [(assoc-in assessment (marker-path claim) [])
+                   (assoc-in assessment (marker-path reservation) [])
+                   (update-in assessment (into (marker-path claim) [0 :reports]) dissoc :helper-2)
+                   (update-in assessment (into (marker-path reservation) [0 :reports :lifecycle]) dissoc :writer)
+                   (assoc-in assessment (into (marker-path reservation) [0 :binding]) {:run-id "other"})
+                   (assoc-in assessment (conj (receipt-path reservation) :receipt-status) :failed)
+                   (assoc-in assessment (conj construction-path :source-fingerprint) "other")
+                   (update-in assessment (conj construction-path :tests) dissoc (first construction/required-test-ids))
+                   (assoc-in assessment [:candidate-evidence :source-inventory-evidence :missing] #{:operation})
+                   (assoc-in assessment [:requirements :required-evidence] #{[:packet 19]})]]
+        (is (= #{} (qualify bad)))))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+      (is (= #{} (qualify assessment))))))
