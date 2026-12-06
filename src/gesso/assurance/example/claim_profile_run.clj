@@ -121,7 +121,9 @@
         binding (cond-> binding
                   (get-in plan [:selection :operational-supplement])
                   (assoc :operational-job-fingerprint
-                         (get-in plan [:selection :operational-supplement :original :fingerprint])))
+                         (get-in plan [:selection :operational-supplement :original :fingerprint])
+                         :operational-inventory-fingerprint
+                         (get-in plan [:selection :operational-supplement :original :operational-fingerprint])))
         digest (binding-fingerprint binding)]
     {:format :gesso.assurance/run :version 1 :plan plan
      :binding (assoc binding :run-fingerprint digest)}))

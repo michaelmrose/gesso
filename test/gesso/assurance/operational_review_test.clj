@@ -208,3 +208,24 @@
               (is (= #{:operational/envelope}
                      (get-in error [:report :differences :capability-jobs :mismatched])))))))
       (is (= :unrelated-job (get-in (assess) [:observation-dispositions [:packet 60]]))))))
+
+(deftest original-framework-inventory-cannot-be-replaced-by-a-self-consistent-description
+  (let [[p j original s] (inputs)
+        path [:capabilities :operational/rules]
+        change (fn [k v] (assoc-in original (conj path k) v))
+        reidentify (fn [o]
+                     (assoc o :fingerprint (:fingerprint (subject/describe-subject
+                                                         {:kind :application :id (:profile-id o)
+                                                          :interface (select-keys o [:profile-id :version :capabilities :scope])}))))]
+    (is (true? (:inventory-current? (review/review! p j original s))))
+    (doseq [changed [(change :source "gesso/assurance/opaque.clj")
+                     (change :negative "Accept everything.")
+                     (change :positive "Unrelated success.")
+                     (change :limit "No limits.")]]
+      (let [o (reidentify changed)
+            supp (-> s (assoc :operational-fingerprint (:fingerprint o))
+                     (assoc-in [:capability-inventory :operational/rules :original] (get-in o path)))
+            result (review/review! p j o supp)]
+        (is (false? (:inventory-current? result)))
+        (is (= :blocked (:status result)))))
+    (is (= :blocked (:status (review/review! p j original (assoc s :operational-fingerprint "foreign")))))))

@@ -84,22 +84,26 @@
      "claim-description-and-browser-use-the-selected-original-rule-floor"
      "selected-operation-subject-interfaces-cannot-disappear-or-name-a-sibling"}})
 
-(def required-test-ids
-  (into #{} (for [[ns-name names] required-tests, test-name names]
+(defn test-ids [inventory]
+  (into #{} (for [[ns-name names] inventory, test-name names]
               (str ns-name "/" test-name))))
+
+(def required-test-ids (test-ids required-tests))
 
 (defn- passed-test? [row]
   (and (map? row) (= #{:test :pass :fail :error} (set (keys row)))
        (= 1 (:test row)) (pos-int? (:pass row))
        (= 0 (:fail row) (:error row))))
 
+(defn complete-tests? [ids results]
+  (and (map? results) (= ids (set (keys results)))
+       (every? passed-test? (vals results))))
+
 (defn complete-report? [report]
   (and (map? report)
        (= #{:scope :tests} (set (keys report)))
        (= :reviewed-rule-reader-regressions-v1 (:scope report))
-       (map? (:tests report))
-       (= required-test-ids (set (keys (:tests report))))
-       (every? passed-test? (vals (:tests report)))))
+       (complete-tests? required-test-ids (:tests report))))
 
 (defn report! [results]
   (let [report {:scope :reviewed-rule-reader-regressions-v1 :tests results}]

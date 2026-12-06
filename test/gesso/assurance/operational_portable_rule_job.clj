@@ -7,6 +7,9 @@
             [gesso.assurance.operational-operation-rules :as operations]
             [gesso.assurance.operational-portable-rules :as contract]
             [gesso.assurance.operational-rule-reader-job :as readers]
+            [gesso.assurance.operational-semantic-inventory :as semantics]
+            [gesso.assurance.operational-source-inventory :as source]
+            [gesso.assurance.operational-inventory :as inventory]
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-job-observation :as observation])
   (:import [java.nio.file Files]
@@ -32,6 +35,15 @@
   (let [observe-inputs! #(inputs/observe! :node nil)
         before (observe-inputs!)
         reader-report (readers/execute!)
+        source-identities #(hash-map :source-fingerprint (:fingerprint (source/describe!))
+                                     :inventory-fingerprint (:fingerprint (inventory/describe!)))
+        original (source-identities)
+        semantic-report (assoc original :scope :reviewed-semantic-inventory-v1
+                               :tests (readers/observe-tests! semantics/required-tests))
+        _ (when-not (and (= original (source-identities))
+                         (semantics/complete-report? semantic-report (:source-fingerprint original)
+                                                     (:inventory-fingerprint original)))
+            (throw (ex-info "Incomplete or changed original semantic inventory." {})))
         jvm (t/run-tests 'gesso.assurance.proof.jvm-cljs-semantics-test
                          'gesso.assurance.operational-operation-rules)
         operation-cases (operations/portable-cases)
@@ -61,7 +73,8 @@
               node (execute! [(get-in before [:toolchain :node :path]) output operation-input] (str dir "/node.log") 180)
               _ (inputs/require-current! operation-identity (inputs/file-identity! operation-input))
               report (assoc (contract/compare! serialized jvm compiled node)
-                            :reader-regressions reader-report)
+                            :reader-regressions reader-report
+                            :semantic-inventory semantic-report)
               input-report (assoc (inputs/report! before (observe-inputs!) artifacts (output-identities))
                              :run-fingerprint (get-in (observation/current-context) [:binding :run-fingerprint]))]
           (println "Portable rule job matched" (:case-count report) "cases;" (:node-summary report))

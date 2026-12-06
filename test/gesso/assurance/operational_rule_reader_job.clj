@@ -19,11 +19,13 @@
                (t/test-vars [(get vars test-name)])
                @t/*report-counters*)]))))
 
-(defn execute! []
-  (contract/report!
-   (reduce (fn [results [ns-name expected]]
+(defn observe-tests! [inventory]
+  (reduce (fn [results [ns-name expected]]
              (let [rows (observe-namespace! ns-name expected)]
                (println "Rule-reader regressions:" ns-name (count rows) "tests")
                (flush)
                (into results rows)))
-           {} (sort-by key contract/required-tests))))
+           {} (sort-by key inventory)))
+
+(defn execute! []
+  (contract/report! (observe-tests! contract/required-tests)))

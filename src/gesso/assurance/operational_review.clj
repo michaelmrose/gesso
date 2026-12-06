@@ -1,7 +1,8 @@
 (ns gesso.assurance.operational-review
   "Independent reviewed floor for Profile O, not an exhaustive census or a
    release credential. Never derive this floor from the routes being reviewed."
-  (:require [clojure.set :as set]))
+  (:require [clojure.set :as set]
+            [gesso.assurance.subject :as subject]))
 
 ;; Original O intent and the v2319 O+Q crosswalk (see single-node-projected-work.md).
 (def capabilities
@@ -17,6 +18,19 @@
    :operational/execution [#{59 61} :assurance-cli-and-supervisor 'gesso.assurance.example.claim-profile-run/managed-inventory!]
    :operational/envelope [#{60} :operational-envelope 'gesso.live.outbox.delivery/dispatch-acquired!]
    :operational/build [#{62} :build-and-release-applicability 'gesso.live.browser.build/build-application-artifact!]})
+
+;; Reviewed original v3528 framework inventory, including source locations,
+;; positive/negative histories and limits, not merely the packet partition.
+(def ^:private reviewed-inventory-fingerprint
+  "sha256:500bbc458e00d2b71c823a34f8e4005ea4294fb81312a353b51019022f1bd355")
+
+(defn- original-inventory? [inventory]
+  (try
+    (= reviewed-inventory-fingerprint (:fingerprint inventory)
+       (:fingerprint (subject/describe-subject
+                      {:kind :application :id :operational-profile/single-node-v1
+                       :interface (select-keys inventory [:profile-id :version :capabilities :scope])})))
+    (catch Exception _ false)))
 
 ;; Actual selected entry routes and control ownership, reviewed separately
 ;; from the scheduler. Artifact placeholder stays symbolic at this boundary.
@@ -206,11 +220,13 @@
                                           (and (= (get-in operational [:capabilities id]) (:original row))
                                                (set? (:remaining row)) (seq (:remaining row))))
                                         (:capability-inventory supplemental)))
-        matched? (and crosswalk-current? (= (count strict) (count strict-by-id))
+        inventory-current? (and (original-inventory? operational)
+                                (= (:fingerprint operational) (:operational-fingerprint supplemental)))
+        matched? (and inventory-current? crosswalk-current? (= (count strict) (count strict-by-id))
                       (= (set (keys capabilities)) (:required-capabilities supplemental))
                       (every? empty? (mapcat vals (vals diffs))))]
     {:status (if matched? :reviewed-floor-matched :blocked)
-     :differences diffs :crosswalk-current? (boolean crosswalk-current?)
+     :differences diffs :inventory-current? (boolean inventory-current?) :crosswalk-current? (boolean crosswalk-current?)
      :duplicate-strict-jobs? (not= (count strict) (count strict-by-id))
      :required-capabilities (set (keys capabilities)) :required-controls controls
      :required-capability-jobs capability-jobs

@@ -197,3 +197,55 @@
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
       (is (= #{} (qualify assessment)))
       (is (= #{} (qualify both))))))
+
+(deftest qualify-original-semantic-inventory-only-on-current-reviewed-evidence
+  (let [success {:test 1 :pass 1 :fail 0 :error 0}
+        reader-ids @(requiring-resolve 'gesso.assurance.operational-rule-readers/required-test-ids)
+        semantic-ids @(requiring-resolve 'gesso.assurance.operational-semantic-inventory/required-test-ids)
+        report (assoc @(requiring-resolve 'gesso.assurance.operational-portable-rules/required-report)
+                      :jvm-summary success :node-summary success
+                      :reader-regressions {:scope :reviewed-rule-reader-regressions-v1
+                                           :tests (zipmap reader-ids (repeat success))}
+                      :semantic-inventory {:scope :reviewed-semantic-inventory-v1
+                                           :source-fingerprint "source" :inventory-fingerprint "inventory"
+                                           :tests (zipmap semantic-ids (repeat success))})
+        binding {:run-id "fixture" :operational-source-fingerprint "source"
+                 :operational-inventory-fingerprint "inventory"}
+        job :operational-job/portable-rules
+        marker-path [:candidate-evidence :collected-attempt :attempt-input :operational-markers
+                     "operational-job-portable-rules"]
+        report-path (into marker-path [0 :reports :portable])
+        semantic-path (conj report-path :semantic-inventory)
+        assessment {:binding binding
+                    :requirements {:required-evidence #{[:packet 1] [:packet 3] [:packet 5]
+                                                        [:source-duty :supported-public-constructors]}
+                                   :source-inventory-fingerprint "source"
+                                   :operational-inventory-fingerprint "inventory"}
+                    :candidate-evidence {:binding binding
+                                         :source-inventory-evidence {:status :description-matched :fingerprint "source"
+                                                                     :missing #{} :unexpected #{} :mismatched #{}}
+                                         :collected-attempt {:binding binding
+                                                             :attempt-input {:operational-markers {"operational-job-portable-rules"
+                                                                                                   [{:binding binding :job-id job :reports {:portable report}}]}}
+                                                             :operational-exits {:jobs {job {:correlation :correlated-exit :receipt-status :passed
+                                                                                            :observation-report :matched}}}}
+                                         :execution-summary {:combined-selected {:status :selected-checks-passed-only
+                                                                                :required-supplement-jobs #{job}
+                                                                                :supplement-job-blockers {}}}}}
+        qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)]
+    (is (= 200 (count semantic-ids)))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})]
+      (is (= #{[:packet 1] [:packet 3] [:packet 5]} (qualify assessment)))
+      (doseq [bad [(update-in assessment report-path dissoc :semantic-inventory)
+                   (assoc-in assessment (conj semantic-path :source-fingerprint) "foreign")
+                   (assoc-in assessment (conj semantic-path :inventory-fingerprint) "foreign")
+                   (update-in assessment (conj semantic-path :tests) dissoc (first semantic-ids))
+                   (assoc-in assessment (into semantic-path [:tests (first semantic-ids) :pass]) 0)
+                   (assoc-in assessment [:requirements :operational-inventory-fingerprint] "foreign")
+                   (assoc-in assessment [:requirements :source-inventory-fingerprint] "foreign")
+                   (assoc-in assessment [:candidate-evidence :source-inventory-evidence :missing] #{:omitted})
+                   (assoc-in assessment [:candidate-evidence :source-inventory-evidence :fingerprint] "foreign")]]
+        (is (= #{[:packet 3] [:packet 5]} (qualify bad))))
+      (is (= #{[:packet 5]} (qualify (update-in assessment report-path dissoc :reader-regressions)))))
+    (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+      (is (= #{} (qualify assessment))))))

@@ -29592,3 +29592,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   two-host managed job are not locally qualified. Positive issuer
   fixtures are synthetic. No native packet closed; 22 O, 10 Q, eight
   source duties, five writer premises and 39 CLM-R2 conditions remain.
+
+* v3529 — qualify the original bounded semantic inventory
+
+- Preserve the independently reviewed original 12-capability/32-packet
+  inventory, including source locations, required positive/negative
+  histories and limits. The reviewed v3528 fingerprint is independently
+  retained and recomputed; coordinated edits and reidentification refuse.
+  Bind the framework inventory fingerprint explicitly in combined runs
+  and historical applicability comparison alongside the job inventory.
+- Reuse the v3171/v3173 reviewed source identity families and original
+  inventory regressions. The existing portable job observes 200 exact
+  test identities, in addition to the original reader and portable
+  corpus, and joins the report to fresh selected source and framework
+  inventory identities. The issuer can qualify packet 01 only with
+  those complete current observations and independent managed custody.
+  This is the original bounded Operational semantic/requirement floor,
+  not exhaustive generic constructor coverage; all eight separate source
+  duties, writer premises and other packets remain independently required.
+- Java 25.0.2 direct execution: two new focused tests, 23 assertions,
+  zero failures/errors. Actual frozen combined plan and binding checked;
+  real semantic observer subset 192 tests, 5,406 assertions, zero
+  failures/errors. Broader focused and 200-test invocations exceeded local
+  execution limits; eight selected source inventory tests and the full
+  managed portable execution are not qualified locally. Positive issuer
+  evidence is synthetic. No native duty closed; 22 O, 10 Q, eight source
+  duties, five writer premises and 39 general CLM-R2 conditions remain.
