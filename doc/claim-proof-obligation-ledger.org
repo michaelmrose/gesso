@@ -29180,3 +29180,41 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   at inspection; no new browser result inferred. No original packet closed;
   22 O, 10 Q, eight source duties, five writer premises and 39 general
   CLM-R2 conditions remain open.
+
+* v3515 — exercise independently authored downstream Note
+
+- A separate downstream project declares :note/close and its own Hiccup,
+  command plan, view, model callbacks and browser realization using the
+  public authoring and build APIs. It imports no Claim, Reservation or
+  Gesso test namespaces. Its CLI builds and explains the current assembly,
+  fetches actual served JavaScript and a checked HTML control, derives a
+  protocol-v3 command from that control and exercises the canonical HTMX
+  command wrapper over a real loopback Jetty listener. Invalid credential
+  returns 403 with unchanged state; authorized command returns the matching
+  confirmed settlement and a subsequent checked HTML read shows closed.
+  Broken ordinary hx-post refuses before listener acquisition, with surface
+  :open, render path [3], route /notes/close, operation :note/close.
+- Java 25.0.2, separate clean Git project, archived dev-test classpath
+  without Gesso test source path (not fresh tools.deps resolution), direct
+  clojure.main CLI: advanced build exit 0, 616651 bytes, SHA-256
+  c79c14f196a2d7ffd57f0222bbd9e30e32cd3c4d6c01b2faaee2fc37b6f84496;
+  build 43.23 s. Check exit 0 (14.73 s), exercise exit 0 (18.88 s),
+  deliberate broken invocation exit 1 (13.45 s) with exact original
+  preflight error. Browser declaration and realization unchanged between
+  build and exercise. No Gesso test suite or physical browser run claimed.
+- The independent sample uses a trusted atom and loopback-only request
+  gate, not XTDB or Biff startup, durable command recovery or physical
+  Live reader installation. Its own CLI uses public preflight/explain,
+  not the Claim-specific assurance CLI. This is a selected public
+  authoring witness, not proof of its arbitrary model callback, complete
+  downstream deployment, or independent packet closure.
+- Hosted v3513 run 47630382192 bounded supplement: Claim matrix 257,
+  settled reload 182 and committed unresolved reload 218 assertions,
+  all green. Missing-record case timed out at Playwright Response.text
+  via Response.body (claim_browser_observation.clj:687), then reported
+  cleanup error. The actual thread dump is retained; next repair the
+  missing response observation without dropping its body requirement.
+  Native qualification, Reservation browser adoption and independent
+  duty decisions remain open. No original packet closed; 22 O, 10 Q,
+  eight source duties, five writer premises and 39 general CLM-R2
+  conditions remain open.

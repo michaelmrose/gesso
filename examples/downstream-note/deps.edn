@@ -1,0 +1,4 @@
+{:paths ["src"]
+ :deps {local/gesso {:local/root "../.."}
+        org.clojure/clojurescript {:mvn/version "1.12.145"}
+        info.sunng/ring-jetty9-adapter {:mvn/version "0.39.2"}}}
