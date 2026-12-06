@@ -29643,3 +29643,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Synthetic issuer fixture, no new physical or native qualification.
   All 22 O and 10 Q packets, eight source duties, five writer premises
   and 39 general CLM-R2 conditions remain open on native evidence.
+
+* v3531 — qualify the bounded global Choreo admission floor
+
+- Preserve original packet 19's global admission, distributed knowledge
+  and premise checks. Require the already selected source-bound public
+  construction and both installed application reports, plus a complete
+  reviewed 230-test inventory: core verifier, projection, role-local
+  knowledge and structural proof/premise regressions, original Claim
+  choreography and Reservation view/projection refusals. Observe the
+  real test vars in the managed Claim orders job with the existing
+  per-var counter contract and unchanged selected source identity.
+- The production issuer consumes this distinct report only on the same
+  current correlated execution and independent custody. Missing, foreign,
+  unsuccessful or empty observations cannot qualify packet 19. Packet 11
+  alone is insufficient. This is the bounded selected Operational floor,
+  not universal projection/refinement, external premise truth or the
+  separate independent role-knowledge source census.
+- Java 25.0.2: four focused tests, 125 assertions, zero failures/errors;
+  actual core observer 221 tests, 1,161 assertions, zero failures/errors.
+  The full 230-test observer exceeded the local execution limit after the
+  Claim source namespace; no complete application-source observation is
+  claimed. The modified managed test namespace loaded in that invocation.
+  An attempted intra-decision construction-check reuse was reverted after
+  its validation runs timed out, retaining the previously tested source.
+  Synthetic issuer fixture, no native custody or physical rerun. All 45
+  original duties and 39 general CLM-R2 conditions remain open on native
+  evidence. The managed job duration still needs native measurement.

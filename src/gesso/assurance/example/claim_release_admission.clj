@@ -11,6 +11,7 @@
             [gesso.assurance.operational-rule-readers :as readers]
             [gesso.assurance.operational-semantic-inventory :as semantics]
             [gesso.assurance.operational-construction :as construction]
+            [gesso.assurance.operational-choreo :as choreo]
             [gesso.assurance.operational-acceptance-jobs :as jobs]))
 
 (def ^:private operational-scope :release-scope/operational)
@@ -236,6 +237,12 @@
            (and (jobs/report-matches? (get-in required [claim-job :reports]) claim)
                 (jobs/report-matches? (get-in required [reservation-job :reports]) reservation))))))
 
+(defn- original-choreo-matched? [assessment]
+  (and (original-construction-matched? assessment)
+       (choreo/complete-report?
+        (:choreo (current-job-reports assessment :operational-job/claim-orders))
+        (get-in assessment [:binding :operational-source-fingerprint]))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -256,7 +263,10 @@
                                  (conj [:packet 1])
                                  (and custody? (contains? required [:packet 11])
                                       (original-construction-matched? assessment))
-                                 (conj [:packet 11]))}
+                                 (conj [:packet 11])
+                                 (and custody? (contains? required [:packet 19])
+                                      (original-choreo-matched? assessment))
+                                 (conj [:packet 19]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

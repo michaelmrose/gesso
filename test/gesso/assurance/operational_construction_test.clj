@@ -1,6 +1,7 @@
 (ns gesso.assurance.operational-construction-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-construction :as construction]
+            [gesso.assurance.operational-choreo :as choreo]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]))
@@ -29,7 +30,8 @@
                                                                :observation-report :matched})))
                            {:binding binding
                             :requirements {:required-evidence #{[:packet 11] [:packet 19] [:packet 30]
-                                                                [:source-duty :supported-public-constructors]}
+                                                                [:source-duty :supported-public-constructors]
+                                                                [:source-duty :role-knowledge]}
                                            :source-inventory-fingerprint "source"}
                             :candidate-evidence {:binding binding :collected-attempt {:binding binding}
                                                  :source-inventory-evidence {:status :description-matched
@@ -40,12 +42,33 @@
                                                                                         :supplement-job-blockers {}}}}}
                            job-ids)
         construction-path (into (marker-path claim) [0 :reports :construction])
+        choreo-path (into (marker-path claim) [0 :reports :choreo])
+        choreo-report {:scope :reviewed-global-choreo-admission-v1
+                       :source-fingerprint "source"
+                       :tests (zipmap choreo/required-test-ids
+                                      (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+        both (assoc-in assessment choreo-path choreo-report)
         qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)]
     (is (= 19 (count construction/required-test-ids)))
+    (is (= 230 (count choreo/required-test-ids)))
+    (is (choreo/complete-report? choreo-report "source"))
     (is (construction/complete-report? report "source"))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
                   jobs/describe! (constantly original)]
       (is (= #{[:packet 11]} (qualify assessment)))
+      (is (= #{[:packet 11] [:packet 19]} (qualify both)))
+      (is (= #{[:packet 19]} (qualify (assoc-in both [:requirements :required-evidence]
+                                               #{[:packet 19] [:source-duty :role-knowledge]}))))
+      (let [test-id (first (sort choreo/required-test-ids))]
+        (doseq [bad [(assoc-in both (conj choreo-path :source-fingerprint) "other")
+                     (assoc-in both (conj choreo-path :scope) :other)
+                     (update-in both (conj choreo-path :tests) dissoc test-id)
+                     (assoc-in both (into choreo-path [:tests test-id :pass]) 0)
+                     (assoc-in both (into choreo-path [:tests test-id :fail]) 1)
+                     (assoc-in both (into choreo-path [:tests test-id :error]) 1)]]
+          (is (= #{[:packet 11]} (qualify bad)))))
+      (is (= #{} (qualify (assoc-in both (marker-path reservation) []))))
+      (is (= #{} (qualify (update-in both (into (marker-path claim) [0 :reports]) dissoc :construction))))
       (doseq [bad [(assoc-in assessment (marker-path claim) [])
                    (assoc-in assessment (marker-path reservation) [])
                    (update-in assessment (into (marker-path claim) [0 :reports]) dissoc :helper-2)
@@ -58,4 +81,5 @@
                    (assoc-in assessment [:requirements :required-evidence] #{[:packet 19]})]]
         (is (= #{} (qualify bad)))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
-      (is (= #{} (qualify assessment))))))
+      (is (= #{} (qualify assessment)))
+      (is (= #{} (qualify both))))))

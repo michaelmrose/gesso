@@ -5,6 +5,7 @@
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.operational-construction :as construction]
+            [gesso.assurance.operational-choreo :as choreo]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.operational-source-inventory :as source]
             [gesso.assurance.operational-writer-inventory :as writer]
@@ -142,11 +143,16 @@
         (let [original (:fingerprint (source/describe!))
               construction-report {:scope :reviewed-public-operation-construction-v1
                                    :source-fingerprint original
-                                   :tests (reader-job/observe-tests! construction/required-tests)}]
+                                   :tests (reader-job/observe-tests! construction/required-tests)}
+              choreo-report {:scope :reviewed-global-choreo-admission-v1
+                             :source-fingerprint original
+                             :tests (reader-job/observe-tests! choreo/required-tests)}]
           (when-not (and (= original (:fingerprint (source/describe!)))
-                         (construction/complete-report? construction-report original))
-            (throw (ex-info "Incomplete original construction observations." {})))
-          (observation/emit! id (assoc (get offered id) :construction construction-report))))
+                         (construction/complete-report? construction-report original)
+                         (choreo/complete-report? choreo-report original))
+            (throw (ex-info "Incomplete original construction or Choreo observations." {})))
+          (observation/emit! id (assoc (get offered id) :construction construction-report
+                                      :choreo choreo-report))))
       (is (= #{id} (:matched-jobs report)))
       (is (= #{:operational-job/claim-acquisition :operational-job/reservation-installed :operational-job/portable-rules :operational-job/claim-browser :operational-job/claim-recovery :operational-job/writer-isolation-lifecycle} (:missing-jobs report)))
       (is (= :incomplete-or-mismatched (:selected-status report)))
