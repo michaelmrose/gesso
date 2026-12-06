@@ -14,6 +14,7 @@
             [gesso.live.outbox.delivery :as delivery]
             [gesso.live.outbox.discovery :as discovery]
             [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.outbox.row-observation :as observation]
             [gesso.live.source :as source]
             [manifold.stream :as s]
             [xtdb.api :as xt]
@@ -35,18 +36,7 @@
    :storage [:local {:path (str root "/storage")}]})
 
 (defn- row [node id]
-  ;; XTDB 2.2.0-beta1 may invalidate a prepared SELECT * plan when a
-  ;; concurrent acknowledgment adds receipt fields. Retry only the typed
-  ;; read-plan conflict; never retry a transaction or fabricate a row.
-  (loop [remaining 8]
-    (let [attempt (try {:rows (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" id])}
-                       (catch xtdb.error.Conflict e {:error e}))]
-      (if-let [error (:error attempt)]
-        (if (and (pos? remaining)
-                 (= :prepared-query-out-of-date (:xtdb.error/code (ex-data error))))
-          (do (Thread/sleep 30) (recur (dec remaining)))
-          (throw error))
-        (first (:rows attempt))))))
+  (observation/row node id))
 
 (defn- require! [pred reason info]
   (when-not pred (throw (ex-info reason info))))

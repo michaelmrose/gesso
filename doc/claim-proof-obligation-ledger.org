@@ -28978,3 +28978,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Full candidate timeout, physical overlap/reload and native qualification
   remain open. No original packet closed; 22 O, 10 Q, eight source duties,
   five writer premises and 39 general CLM-R2 conditions remain open.
+
+* v3508 — reuse bounded physical outbox read replanning
+
+- Hosted v3506 outbox run 47625345259 failed before strict Chromium:
+  lifecycle late-arrival observation received XTDB's typed
+  :prepared-query-out-of-date conflict from its SELECT * poll (25 tests,
+  321 assertions, one error). Reuse the existing restart observer's
+  bounded read-only retry in both fixtures. Only that typed conflict is
+  retried, at most eight times; other conflicts and exhausted attempts
+  propagate. No production worker behavior, transaction retry, or
+  original assertion has been changed.
+- Java 25.0.2 deterministic physical JDBC regression: force prepared
+  SELECT * before the receipt column appears, then read the exact
+  accepted document. Baseline eight passes and one matching error;
+  candidate with both existing restart observation regressions three
+  tests, 23 assertions, zero failures/errors, exit 0. Broader lifecycle
+  plus restart observation selection printed 28 tests, 344 passing
+  assertions, zero failures/errors; process exit not confirmed.
+- This repairs the observation boundary, not a proved production
+  prepared-plan recovery guarantee. Strict Chromium race and original
+  browser supplement still require fresh results. No original packet
+  closed; 22 O, 10 Q, eight source duties, five writer premises and
+  39 general CLM-R2 conditions remain open.

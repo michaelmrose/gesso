@@ -13,6 +13,7 @@
             [gesso.live.outbox.delivery :as delivery]
             [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.outbox.row-observation :as observation]
             [gesso.live.source :as source]
             [manifold.stream :as s]
             [xtdb.api :as xt]
@@ -41,7 +42,7 @@
                                 {:xt/id (str "request-" id) :status :claimed}]
                                (:tx-op plan)]))))
 (defn- row [node id]
-  (first (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" id])))
+  (observation/row node id))
 (defn- eventually [pred]
   (loop [n 0]
     (cond (pred) true
@@ -284,6 +285,22 @@
                (invalid-reason #(lifecycle/stop! h 120001))))
         (finally (lifecycle/stop! h 3000))))))
 
+
+(deftest lifecycle-observation-replans-after-receipt-column-appears-test
+  ;; Reproduce the hosted polling conflict deterministically on one
+  ;; physical connection, independent of worker scheduling.
+  (with-open [node (xtn/start-node {})]
+    (let [id (intent-id 805)
+          leased {:xt/id id :gesso.live.outbox/status :leased
+                  :gesso.live.outbox/lease-id (random-uuid)}
+          accepted (assoc leased :gesso.live.outbox/status :dispatch-accepted
+                          :gesso.live.outbox/dispatch-receipt-id (random-uuid))]
+      (xt/execute-tx node [[:put-docs :gesso_live_outbox leased]])
+      (with-open [conn (.getConnection ^javax.sql.DataSource node)]
+        (.setPrepareThreshold (.unwrap conn org.postgresql.PGConnection) 1)
+        (dotimes [_ 8] (is (= leased (row conn id))))
+        (xt/execute-tx node [[:put-docs :gesso_live_outbox accepted]])
+        (is (= accepted (row conn id)))))))
 
 (deftest physical-worker-finds-new-work-after-empty-cycle-test
   (with-open [node (xtn/start-node {})]
