@@ -29432,3 +29432,46 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   22 O, 10 Q, eight source duties, five writer premises and 39 general
   CLM-R2 conditions remain open. Next, profile the current-induction
   substeps without weakening current handle or source checks.
+
+* v3523 — share checked induction within dependency graph derivation
+
+- Profile v3522 (staged tree 7ae6f6e7224c0340b08c2eca2a6ad7506c9f0306)
+  and the candidate using Java 25.0.2, archived dev-test lane, -Xmx2300m
+  -Xss2m, the same claim-candidate-test and with-redefs-fn timing wrappers
+  around require-current-mapped-admission!, original-report,
+  original-operation-set, check-original!, require-bound-evidence!,
+  semantic-graph!, check-proof!, recheck-induction!, checked-graph!, and
+  revalidate-closure-graph!. Wrap the captured original-report and
+  original-operation-set Vars rather than replacing the public induction
+  checker or altering its captured-checker comparison. Times are inclusive
+  and overlap; setup calls are included in counts other than current mapped
+  admission itself. Baseline/candidate: five current mapped admissions
+  3.204/2.079 s; seven semantic-graph calls 3.400/2.055 s; five original
+  reports 3.902/2.574 s; five bound-evidence checks 2.955/1.650 s.
+  Actual graph registry revalidation is comparatively small (five closure
+  graph rechecks 19.0/18.4 ms; six certificate graph checks 27.8/28.8 ms).
+- Each semantic-graph! previously derived the root with the original
+  certificate checker, then repeated induction to populate the graph.
+  Obtain the root and report from one fresh original catalog check through
+  induction-certificate-description!. Guard the captured description
+  checker against substitution. Retain the original certificate subject
+  entry point, live certificate recheck, source-closure registry check,
+  current graph checks, all source comparisons and all open obligations.
+  Seven redundant induction derivations removed from the selected workload;
+  no reuse across graph constructions, handle checks or release phases.
+- Both selected candidate tests passed 25 assertions each. Three adjacent
+  induction dependency, certificate and forgery namespaces passed 73 tests,
+  943 assertions, exit zero. New regression verifies independent subsequent
+  checks, agreement with the original checker, forged checker refusal and
+  description-provider substitution refusal. Isolated previous semantic
+  graph implementation returned exactly equal graph, report, root and
+  source fingerprint products for the actual Claim and small fixture
+  catalogs. The actual Typed Clojure induction dependency closure checker
+  passed, including its 32 negative cases and source-linked freshness and
+  registry checks. No authority is conferred by the descriptive pair.
+- Single instrumented before/after executions do not establish loaded
+  throughput. Full candidate-evidence namespace, native 18-job run and
+  900-second deadline remain unqualified. No original packet closed;
+  22 O, 10 Q, eight source duties, five writer premises and 39 general
+  CLM-R2 conditions remain open. Next measure the original candidate-
+  evidence workload, retaining independent checks across proof consumers.

@@ -433,3 +433,35 @@
     (is (some? (data-from #(deps/build-induction-dependency-graph! bad))))
     (is (some? (data-from #(deps/check-induction-dependencies!
                             bad (fresh-graph)))))))
+
+(deftest root-and-graph-evidence-share-one-fresh-induction-check
+  (let [original induction/check-induction!
+        graph (fresh-graph)
+        handle (checked graph)
+        calls (atom [])]
+    ;; The certificate checker independently compares a substituted public
+    ;; checker with its captured original. Do not repeat that computation
+    ;; after the root and its report have already been obtained together.
+    (with-redefs [induction/check-induction! (fn [source]
+                                              (swap! calls conj source)
+                                              (original source))]
+      (is (identical? handle (deps/require-current-induction-dependencies!
+                              handle catalog graph)))
+      (is (= [catalog] @calls))
+      (is (identical? handle (deps/require-current-induction-dependencies!
+                              handle catalog graph)))
+      (is (= [catalog catalog] @calls)))
+    (with-redefs [induction/check-induction! (fn [source]
+                                              (assoc (original source) :authority :forged))]
+      (reject! #(deps/require-current-induction-dependencies! handle catalog graph)
+               :gesso.assurance.proof.certificate/invalid-certificate
+               :induction-checker-contract-changed))
+    (let [description (certificate/induction-certificate-description! catalog)]
+      (is (= (:subject description) (certificate/induction-certificate-subject! catalog)))
+      (is (= (:report description) (original catalog)))
+      (is (= #{:subject :report} (set (keys description))))
+      (with-redefs [certificate/induction-certificate-description! (constantly description)]
+        (reject-closure! #(deps/require-current-induction-dependencies! handle catalog graph)
+                         :substituted-certificate-description-checker)))
+    (is (identical? handle (deps/require-current-induction-dependencies!
+                            handle catalog graph)))))

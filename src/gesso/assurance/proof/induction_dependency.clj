@@ -28,7 +28,6 @@
             [gesso.assurance.admission :as admission]
             [gesso.assurance.dependency :as dependency]
             [gesso.assurance.proof.certificate :as certificate]
-            [gesso.assurance.proof.induction :as induction]
             [gesso.assurance.subject :as subject])
   (:import (java.util WeakHashMap)))
 
@@ -91,13 +90,18 @@
   ;; proof or external authority, and graph validation remains mandatory.
   (assoc node :subject-handle (admission/admit-subject! (:subject node))))
 
+(def ^:private original-certificate-description
+  certificate/induction-certificate-description!)
+
 (defn- semantic-graph!
   "Derive all required graph nodes and edges without creating authority.
    Upstream source rechecking is mandatory; copied induction reports cannot
    be passed here in place of the original catalog."
   [catalog]
-  (let [root (certificate/induction-certificate-subject! catalog)
-        report (induction/check-induction! catalog)
+  (when-not (identical? original-certificate-description
+                        certificate/induction-certificate-description!)
+    (fail! :substituted-certificate-description-checker [:catalog] {}))
+  (let [{root :subject report :report} (original-certificate-description catalog)
         operations (:declared-operation-ids report)
         invariants (:declared-invariant-ids report)
         entry-by-id (into {} (map (juxt :id identity)) (:operations catalog))

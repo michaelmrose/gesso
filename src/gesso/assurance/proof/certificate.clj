@@ -309,6 +309,13 @@
 
     (fail! :unsupported-proof-kind [:proof-kind] {:kind kind})))
 
+(defn induction-certificate-description!
+  "Return the descriptive root and checked induction report from one fresh
+   original catalog check. Both products are copyable, not admission or
+   authority. Consumers must still validate their own live handles and graph."
+  [catalog]
+  (select-keys (check-proof! :conditional-induction catalog) [:subject :report]))
+
 (defn induction-certificate-subject!
   "Derive the exact dependency-graph root for a complete source-owned
    CONDITIONAL induction argument. Requires original operation-catalog input,
