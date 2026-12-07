@@ -9,7 +9,9 @@
             [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [gesso.assurance.proof.jvm-cljs-semantics-test :as portable]))
+            [gesso.assurance.proof.jvm-cljs-semantics-test :as portable]
+            [gesso.live.browser.chromium :as chromium]
+            [gesso.live.browser.standalone-chromium :as standalone]))
 
 ;; Narrow filesystem adapter used only by extracted original harness forms.
 ;; This keeps the JVM regression independent of Babashka installation while
@@ -24,6 +26,7 @@
 (defn relativize [root target]
   (.relativize (path root) (path target)))
 (defn file-name [p] (.getFileName (path p)))
+(defn absolutize [p] (.toAbsolutePath (path p)))
 (defn regular-file? [p] (.isFile (io/file p)))
 (defn size [p] (.length (io/file p)))
 (defn which [command]
@@ -55,6 +58,8 @@
      write-node-runner! require-portable-corpus! jvm-portable-corpus!
      monotonic-nanos elapsed-seconds print-stage-pass! print-captured-output!
      browser-html run-browser-tests! chromium-command
+     chromium-result-status require-successful-chromium-result! chromium-url
+     chromium-test-command run-one-chromium! browser-wall-clock-timeout-ms
      generated-runtime-artifact real-browser-integration-namespace
      real-browser-integration-wall-clock-timeout-ms run-real-browser-integration!
      run-node-portable-correspondence! run-node-test-groups!
@@ -91,8 +96,7 @@
                        delete-tree-if-exists! cljs-main-command run-command!
                        run-repo-integrity! run-command-streaming-with-timeout!
                        browser-test-namespaces browser-diagnostic?
-                       requested-browser-test-namespaces write-browser-runner!
-                       run-one-chromium!]]
+                       requested-browser-test-namespaces write-browser-runner!]]
           (intern isolated name (fn [& _] (throw (ex-info "Unstubbed test seam" {:name name})))))
         (doseq [form forms
                 :when (contains? exercised-definitions (declared-name form))]
@@ -352,6 +356,76 @@
         (is (= "/usr/bin/chromium-browser"
                (gate 'chromium-command override)))
         (is (= ["chromium" "chromium-browser"] @lookups))))))
+
+(deftest standalone-chromium-waits-for-terminal-reporter
+  (let [dump (java.io.File/createTempFile "gesso-observer-" ".html")
+        calls (atom [])
+        failure (ex-info "no terminal marker" {:reason :timeout})
+        status (atom "pass")
+        wait-failure (atom nil)]
+    (try
+      (with-redefs [chromium/start! (fn [opts] (swap! calls conj [:start opts]) :harness)
+                    chromium/new-context! (fn [h opts] (swap! calls conj [:context h opts]) :context)
+                    chromium/new-page! (fn [c] (swap! calls conj [:page c]) :page)
+                    chromium/navigate! (fn [p url] (swap! calls conj [:navigate p url]))
+                    chromium/wait-for-js! (fn [p predicate]
+                                           (swap! calls conj [:wait p predicate])
+                                           (when @wait-failure (throw @wait-failure)))
+                    chromium/evaluate (fn [p expression]
+                                        (swap! calls conj [:capture p expression])
+                                        (str "<body data-gesso-test-status=\"" @status "\">result</body>"))
+                    chromium/diagnostics (constantly {:observed :diagnostics})
+                    chromium/close-context! #(swap! calls conj [:close %])
+                    chromium/stop! #(swap! calls conj [:stop %])]
+        (doseq [terminal ["pass" "fail" "runtime-error"]]
+          (reset! calls [])
+          (reset! status terminal)
+          (standalone/observe! "/chosen/chromium" "file:/suite.html" (str dump))
+          (is (= [:start :context :page :navigate :wait :capture :close :stop]
+                 (mapv first @calls)))
+          (is (= "/chosen/chromium" (get-in @calls [0 1 :chromium-executable])))
+          (is (= 300000 (get-in @calls [1 2 :timeout-ms])))
+          (is (str/includes? (get-in @calls [4 2]) "['pass', 'fail', 'runtime-error']"))
+          (is (= (keyword terminal) (gate 'chromium-result-status (slurp dump)))))
+        (reset! calls [])
+        (reset! status "running")
+        (reset! wait-failure failure)
+        (is (identical? failure
+                        (try (standalone/observe! "/chosen/chromium" "file:/suite.html" (str dump))
+                             (catch Throwable e e))))
+        (is (= [:start :context :page :navigate :wait :capture :close :stop]
+               (mapv first @calls)))
+        (is (= :incomplete (gate 'chromium-result-status (slurp dump)))))
+      (finally (.delete dump)))))
+
+(deftest standalone-chromium-child-gate-requires-actual-dump-status
+  (let [dump (java.io.File/createTempFile "gesso-observer-" ".html")
+        calls (atom [])
+        status (atom "pass")]
+    (try
+      (stubbed {'chromium-command (constantly "/chosen/chromium")
+                'cljs-test-sdeps (constantly "{}")
+                'run-command-captured-with-timeout!
+                (fn [command timeout]
+                  (swap! calls conj [command timeout])
+                  (spit dump (str "<body data-gesso-test-status=\"" @status "\">"
+                                  "data-gesso-test-status=\"pass\"</body>"))
+                  {:exit 0 :out "child diagnostic output"})}
+               (fn []
+                 (is (= 0 (:exit (gate 'run-one-chromium! "a #.html" (str dump) 'test.selected))))
+                 (let [[command timeout] (first @calls)]
+                   (is (= ["clojure" "-Sdeps" "{}" "-M:gesso-cljs-test" "-m"
+                           "gesso.live.browser.standalone-chromium" "/chosen/chromium"]
+                          (subvec command 0 7)))
+                   (is (str/ends-with? (nth command 7) "/a%20%23.html?ns=test.selected"))
+                   (is (= (str dump) (last command)))
+                   (is (= 1800000 timeout)))
+                 (doseq [terminal ["fail" "runtime-error" "running"]]
+                   (reset! status terminal)
+                   (is (= 'test.selected
+                          (:namespace (rejected #(gate 'run-one-chromium!
+                                                       "suite.html" (str dump) 'test.selected))))))))
+      (finally (.delete dump)))))
 
 (deftest standalone-chromium-compilation-disables-development-repl
   (let [tmp (java.nio.file.Files/createTempDirectory

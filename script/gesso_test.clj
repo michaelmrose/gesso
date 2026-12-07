@@ -1702,23 +1702,13 @@
 
 (defn chromium-result-status
   [dumped-dom]
-  (cond
-    (str/includes?
-     dumped-dom
-     "data-gesso-test-status=\"pass\"")
-    :pass
-
-    (str/includes?
-     dumped-dom
-     "data-gesso-test-status=\"fail\"")
-    :fail
-
-    (str/includes?
-     dumped-dom
-     "data-gesso-test-status=\"runtime-error\"")
-    :runtime-error
-
-    :else
+  ;; A failure payload can itself contain text resembling a pass marker.
+  ;; Read only the opening body element, not arbitrary document text.
+  (case (second (re-find #"(?i)<body\b[^>]*\bdata-gesso-test-status=\"([^\"]+)\""
+                         dumped-dom))
+    "pass" :pass
+    "fail" :fail
+    "runtime-error" :runtime-error
     :incomplete))
 
 (defn require-successful-chromium-result!
@@ -1780,37 +1770,15 @@
 (defn chromium-url
   [html test-ns]
   (str
-   "file://"
-   (fs/absolutize
-    html)
-   (when
-    test-ns
-    (str
-     "?ns="
-     (java.net.URLEncoder/encode
-      (str
-       test-ns)
-      "UTF-8")))))
+   (.toASCIIString (.toURI (java.io.File. (str (fs/absolutize html)))))
+   (when test-ns
+     (str "?ns=" (java.net.URLEncoder/encode (str test-ns) "UTF-8")))))
 
-(defn chromium-base-command
-  []
-  (cond->
-   [(chromium-command)
-    "--headless=new"
-    "--disable-gpu"
-    "--disable-dev-shm-usage"
-    "--disable-background-timer-throttling"
-    "--disable-renderer-backgrounding"
-    "--run-all-compositor-stages-before-draw"
-    "--allow-file-access-from-files"
-    "--virtual-time-budget=120000"
-    "--dump-dom"]
-
-   (= "root"
-      (System/getProperty
-       "user.name"))
-   (conj
-    "--no-sandbox")))
+(defn chromium-test-command
+  [executable html dump-file test-ns]
+  ["clojure" "-Sdeps" (cljs-test-sdeps) "-M:gesso-cljs-test" "-m"
+   "gesso.live.browser.standalone-chromium" executable
+   (chromium-url html test-ns) dump-file])
 
 (defn run-one-chromium!
   [html dump-file test-ns]
@@ -1822,12 +1790,8 @@
           test-ns)
          "Chromium execution")
 
-        command
-        (conj
-         (chromium-base-command)
-         (chromium-url
-          html
-          test-ns))
+        executable (chromium-command)
+        command (chromium-test-command executable html dump-file test-ns)
 
         started-at
         (monotonic-nanos)]
@@ -1836,7 +1800,7 @@
      (str
       label
       ": START"
-      " (executable " (first command)
+      " (executable " executable
       ", wall timeout "
       (/ browser-wall-clock-timeout-ms
          1000)
@@ -1848,7 +1812,7 @@
            browser-wall-clock-timeout-ms)]
 
       (require-successful-chromium-result!
-       result
+       (assoc result :out (slurp dump-file))
        dump-file
        (cond->
         {}
