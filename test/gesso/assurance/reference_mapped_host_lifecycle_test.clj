@@ -23,6 +23,7 @@
             [gesso.assurance.operational-constructor-source :as constructor-source]
             [gesso.assurance.operational-claim-writers :as claim-writers]
             [gesso.assurance.operational-reservation-writers :as reservation-writers]
+            [gesso.assurance.operational-reservation-initializer :as reservation-initializer]
             [gesso.assurance.operational-rule-readers :as rule-readers]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
@@ -733,7 +734,10 @@
                                     (reader-job/observe-selected-tests! claim-writers/required-tests))
               reservation-before (reservation-writers/observe! binding)
               reservation-report (assoc reservation-before :tests
-                                         (reader-job/observe-selected-tests! reservation-writers/required-tests))]
+                                         (reader-job/observe-selected-tests! reservation-writers/required-tests))
+              initializer-before (reservation-initializer/observe! binding)
+              initializer-report (assoc initializer-before :tests
+                                         (reader-job/observe-selected-tests! reservation-initializer/required-tests))]
           (when-not (submission/complete-report? report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
           (when-not (atomic-frame/complete-report? frame-report binding)
@@ -762,7 +766,11 @@
           (when-not (and (= reservation-before (reservation-writers/observe! binding))
                          (reservation-writers/matches? binding reservation-report))
             (throw (ex-info "Incomplete original Reservation writer observations." {})))
+          (when-not (and (= initializer-before (reservation-initializer/observe! binding))
+                         (reservation-initializer/matches? binding initializer-report))
+            (throw (ex-info "Incomplete original Reservation initializer observations." {})))
           (job-observation/emit! id {:lifecycle @lifecycle-observed
+                                     :reservation-initializer initializer-report
                                      :reservation-writers reservation-report
                                      :claim-writers writers-report
                                      :constructor-source constructor-report

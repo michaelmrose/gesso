@@ -30565,3 +30565,35 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   basket not rerun, expanded duration unmeasured. All 45 original duties
   and 39 general CLM-R2 conditions remain open pending applicable native
   evidence; deployment writer premises remain separate.
+
+* v3566 — qualify independent selected Reservation initializer source duty
+
+- Preserve the original reservation-initializer duty and both enforcing
+  consumers. Independently specify the exact abstract Init, version keys,
+  physical seed, guarded bootstrap envelope, source and writer identity;
+  observe two slot identities and the actual abstract projection against
+  reviewed current source resources. Strengthen the physical retained-root
+  test with the independently specified envelope, manifest-before-seed
+  ordering, historical manifest readback, and unchanged frontier/history
+  on policy preparation. Require both original retained-root tests in the
+  existing writer lifecycle job with inventory before and after execution.
+  Join the original Reservation writer qualification and both installed
+  retained-generation cuts (ordinary restart and provisioned reopen), exact
+  manifest and successor correspondence, complete managed execution and
+  independent custody. No additional managed job.
+- Java 25.0.2: two final physical initializer tests, 66 assertions; four
+  focused initializer and adjacent writer tests, 79 assertions. Both
+  executions exit 0, zero failures/errors (6 tests, 145 assertions).
+  Actual XTDB initialization, historical envelope and manifest checks,
+  malformed retained-state refusal and source inventory before/after
+  observed. Positive issuer evidence and established consumer seams
+  synthetic. Full installed Reservation regression passed 2130 assertions
+  at v3565 but was not rerun here; modified managed lifecycle namespace
+  loaded, complete managed lifecycle and native basket not rerun.
+  Expanded duration unmeasured. Selected initialization evidence is not
+  exhaustive initializer coverage for arbitrary applications or a proof
+  of continuous writer exclusion.
+- All 32 original packet and eight independent source evaluator paths are
+  now implemented. Five deployment writer premises remain separate; all
+  45 original duties and 39 general CLM-R2 conditions remain open pending
+  applicable native evidence and actual production phase completion.

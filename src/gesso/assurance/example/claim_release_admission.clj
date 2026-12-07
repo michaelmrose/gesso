@@ -47,7 +47,8 @@
             [gesso.assurance.operational-claim-deployment :as claim-deployment]
             [gesso.assurance.operational-claim-writers :as claim-writers]
             [gesso.assurance.operational-reservation-deployment :as reservation-deployment]
-            [gesso.assurance.operational-reservation-writers :as reservation-writers]))
+            [gesso.assurance.operational-reservation-writers :as reservation-writers]
+            [gesso.assurance.operational-reservation-initializer :as reservation-initializer]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -689,6 +690,15 @@
        (original-submission-matched? assessment)
        (original-atomic-frame-matched? assessment)))
 
+(defn- original-reservation-initializer-matched? [assessment]
+  (and (reservation-initializer/original-duty? (:requirements assessment))
+       (reservation-initializer/matches?
+        (:binding assessment)
+        (:reservation-initializer (current-job-reports assessment :operational-job/writer-isolation-lifecycle)))
+       (reservation-initializer/retained-matches?
+        (current-job-reports assessment :operational-job/reservation-installed))
+       (original-reservation-writers-matched? assessment)))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -831,7 +841,11 @@
                                  (and custody? (contains? required [:source-duty reservation-writers/duty])
                                       @managed-execution
                                       (original-reservation-writers-matched? assessment))
-                                 (conj [:source-duty reservation-writers/duty]))}
+                                 (conj [:source-duty reservation-writers/duty])
+                                 (and custody? (contains? required [:source-duty reservation-initializer/duty])
+                                      @managed-execution
+                                      (original-reservation-initializer-matched? assessment))
+                                 (conj [:source-duty reservation-initializer/duty]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

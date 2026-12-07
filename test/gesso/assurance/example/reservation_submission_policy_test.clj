@@ -5,6 +5,7 @@
             [gesso.assurance.example.physical-single-node-proving :as physical]
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.reference-writer-code :as writer-code]
+            [gesso.assurance.operational-reservation-initializer :as initializer]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.lifecycle :as lifecycle]
@@ -263,9 +264,25 @@
           ctx {:biff.xtdb/node node :xtdb/connectable node}
           prepare! #(physical/selected-submission-policy! node slot infrastructure)]
       (manifest/require-compatible! node physical/outbox-source-id descriptor)
-      (is (= :committed (:commit/status (physical/initialize-slot! ctx slot))))
-      (is (= seed (row node slot)))
-      (is (fn? (prepare!)))
+      (let [establishment (manifest/check-retained-establishment! node physical/outbox-source-id descriptor)
+            result (physical/initialize-slot! ctx slot)
+            {:keys [tx-id system-time]} (xtdb/tx-consistency (:tx-result result))
+            expected (initializer/required-bootstrap slot)
+            checked (xtdb/check-initialization-envelope! node tx-id expected)]
+        (is (= :committed (:commit/status result)))
+        (is (= (initializer/required-seed slot) seed (row node slot)))
+        (is (= :matched (:status checked)))
+        (is (= tx-id (:tx-id checked)))
+        (is (= 2 (:operation-count checked)))
+        (is (true? (:committed? checked)))
+        (is (< (:manifest-tx-id establishment) tx-id))
+        (is (= (select-keys establishment [:manifest-envelope :manifest-tx-id])
+               (manifest/require-initialization-root! node physical/outbox-source-id establishment
+                                                      {:initialization-tx-id tx-id :system-time system-time})))
+        (let [before (frontier node) cut (retained-cut node)]
+          (is (fn? (prepare!)))
+          (is (= before (frontier node)))
+          (is (= cut (retained-cut node)))))
       ;; Valid non-seed successors produced by the original operations still
       ;; pass the acquisition check. Observe these before any foreign writes.
       (is (= :committed (:commit/status (physical/execute-slot! ctx slot :slot/reserve :direct))))
