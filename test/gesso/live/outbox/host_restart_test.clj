@@ -15,7 +15,11 @@
   (:import [java.nio.file Files Path]
            [java.util.concurrent TimeUnit]))
 
-(def ^:private child-timeout-seconds 100)
+;; The outer deadline includes a cold JVM, Clojure loading, XTDB startup
+;; and the bounded physical transport observations. Under parallel Ygg
+;; load the child reached the transport probe only near the old 100s cap.
+;; Keep the phase deadline finite without changing any inner deadlines.
+(def ^:private child-timeout-seconds 240)
 
 (defn- capture-thread-dump! [^Process process ^Path log]
   ;; Preserve a live stack before forcibly terminating a timed-out child.

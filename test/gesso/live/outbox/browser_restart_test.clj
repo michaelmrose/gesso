@@ -30,6 +30,10 @@
 
 (def ^:private panel "v2109-browser-panel")
 
+;; Allow cold JVM loading and persistent XTDB leader startup under parallel
+;; Ygg load. This is only the readiness budget, not a browser or SSE wait.
+(def ^:private child-startup-timeout-ms 240000)
+
 (defn- capture-dom-js [tab-id]
   (str "() => { window.__v2121={"
        "tab:" (pr-str tab-id) ","
@@ -175,9 +179,10 @@
                                            {:phase phase
                                             :exit (.exitValue proc)
                                             :log (slurp (.toFile log))}))))
-                    105000)]
+                    child-startup-timeout-ms)]
       (when-not running?
         (throw (ex-info "Child JVM startup timeout" {:phase phase
+                                                      :timeout-ms child-startup-timeout-ms
                                                       :log (slurp (.toFile log))})))
       {:process proc :log log :phase phase})
     (catch Throwable failure
@@ -259,7 +264,9 @@
     (let [proc (.start pb)]
       (try
         (is (.isAlive proc))
-        (let [caught (with-redefs [eventual! (fn [& _] (throw failure))]
+        (let [caught (with-redefs [eventual! (fn [_ timeout-ms]
+                                               (is (= 240000 timeout-ms))
+                                               (throw failure))]
                        (try (await-child! proc ready log "interrupted")
                             nil
                             (catch Throwable error error)))]
