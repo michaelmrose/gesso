@@ -9,6 +9,7 @@
             [gesso.assurance.operational-installed-adoption :as adoption]
             [gesso.assurance.operational-rendered-source :as rendered-source]
             [gesso.assurance.operational-claim-deployment :as deployment]
+            [gesso.assurance.operational-reservation-deployment :as reservation-deployment]
             [gesso.assurance.operational-envelope-job :as envelope-job]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
@@ -120,7 +121,10 @@
                                       (reader-job/observe-selected-tests! rendered-source/required-tests))
                 deployment-before (deployment/observe! binding)
                 deployment-report (assoc deployment-before :tests
-                                         (reader-job/observe-selected-tests! deployment/required-tests))]
+                                         (reader-job/observe-selected-tests! deployment/required-tests))
+                reservation-before (reservation-deployment/observe! binding)
+                reservation-report (assoc reservation-before :tests
+                                          (reader-job/observe-selected-tests! reservation-deployment/required-tests))]
             (when-not (publication/complete-report? report binding)
               (throw (ex-info "Incomplete commit publication observations." {})))
             (when-not (acquisition/complete-report? live-report binding)
@@ -135,7 +139,11 @@
             (when-not (and (= deployment-before (deployment/observe! binding))
                            (deployment/matches? binding deployment-report))
               (throw (ex-info "Incomplete Claim deployment observations." {})))
+            (when-not (and (= reservation-before (reservation-deployment/observe! binding))
+                           (reservation-deployment/matches? binding reservation-report))
+              (throw (ex-info "Incomplete Reservation deployment observations." {})))
             (observation/emit! id (assoc (get offered id) :commit-publication report
+                                        :reservation-deployment reservation-report
                                         :claim-deployment deployment-report
                                         :rendered-source surface-report
                                         :live-acquisition live-report
