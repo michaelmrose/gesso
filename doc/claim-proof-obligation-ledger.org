@@ -31361,3 +31361,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   or managed-worker observation. No new compilation, native run, custody
   or full-suite rerun. All 45 original duties and 39 general CLM-R2
   conditions remain open.
+
+* v3603 — order managed dispatch after project preflight
+
+- The v3602 collector checked the shape of the exact preflight record and
+  the consistency of job receipt timestamps, but not their relative order.
+  Both a late preflight in the original basket and an interrupted start
+  before preflight were accepted. Require each recorded job start and
+  receipt's start time to be at or after the bound preflight completion.
+  Use the same existing disposition validator for collection/recollection
+  and the managed execution evaluator. Equality remains allowed; a job
+  without start evidence or a receipt is not inferred to have executed.
+- Java 25.0.2, supplied formal classpath: before the correction the focused
+  collection Var reported 2 tests, 24 passing assertions, 2 failures and
+  zero errors (exit 1). After correction, the collection Var and original
+  single-attempt Operational qualification Var reported 3 tests, 102
+  passing assertions, zero failures/errors (exit 0). The existing positive
+  and retry cases remain exercised. The added evaluator test replaces all
+  copies of the late preflight source consistently and expects refusal.
+- These are real production collection and evaluator calls with synthetic
+  supervisor records, not evidence of physical preflight, worker execution
+  or clock correctness. No native managed, independent custody or full-suite
+  rerun established. All 45 original duties and 39 general CLM-R2 conditions
+  remain open.

@@ -54,8 +54,14 @@
       (reject! :wrong-managed-source))
     source))
 
-(defn verify-dispositions! [manifest report receipts]
-  (let [by-id (into {} (map (juxt :id identity)) (:jobs manifest))
+(defn verify-dispositions! [manifest source report receipts]
+  ;; Shard completes the single project preflight before provisioning or
+  ;; dispatching workers. Shape-valid timestamps cannot contradict that cut,
+  ;; including unfinished starts and receipts for jobs blocked before execution.
+  (let [preflight (Instant/parse (get-in source [:preflight :completed-at]))
+        after-preflight? (fn [time]
+                           (not (.isBefore (Instant/parse time) preflight)))
+        by-id (into {} (map (juxt :id identity)) (:jobs manifest))
         rows (into {} (map (juxt :id identity)) (:jobs report))]
     (when-not (and (#{:pass :fail :incomplete} (:overall report))
                    (every? (fn [{:keys [id status start-evidence]}]
@@ -64,10 +70,12 @@
                                       (= #{:worker-id :started-at :timeout-ms} (set (keys start-evidence)))
                                       (worker? (:worker-id start-evidence))
                                       (valid-instant? (:started-at start-evidence))
+                                      (after-preflight? (:started-at start-evidence))
                                       (= (:timeout-ms (by-id id)) (:timeout-ms start-evidence))))) (:jobs report))
                    (every? (fn [{:keys [id status worker-id started-at completed-at duration-ms]}]
                              (let [start (get-in rows [id :start-evidence])]
                                (and (worker? worker-id) (valid-instant? started-at) (valid-instant? completed-at)
+                                    (after-preflight? started-at)
                                     (not (.isAfter (Instant/parse started-at) (Instant/parse completed-at)))
                                     (integer? duration-ms) (<= 0 duration-ms)
                                     (if (= :blocked status)

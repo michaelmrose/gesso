@@ -84,6 +84,12 @@
        (is (= 21 (count control-records)))
        (is (= :selected-checks-passed-only (get-in attempt [:execution-summary :combined-selected :status])))
        (is (run/managed-execution-matched? assessment))
+       ;; Replacing every copy of the source record does not make a late
+       ;; preflight consistent with the original terminal receipts.
+       (let [source (:managed-source attempt)
+             late (assoc-in source [:preflight :completed-at] "2026-12-01T00:00:00.000000001Z")
+             changed (walk/postwalk #(if (= source %) late %) assessment)]
+         (is (not (run/managed-execution-matched? changed))))
        (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})]
          (is (= #{[:packet 59]} (qualify assessment)))
          (doseq [bad [(assoc-in assessment [:collection-evidence :status] :unmanaged-diagnostic)

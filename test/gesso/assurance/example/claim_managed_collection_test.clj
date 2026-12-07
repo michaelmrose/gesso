@@ -156,7 +156,26 @@
            (spit source-file (pr-str (assoc-in source [:preflight :duration-ms] 3)))
            (is (= :managed-retry-basket-changed
                   (:reason (temp/error-data #(retry/recover! r root [result] (id 2))))))
-           (spit source-file (pr-str source)))
+           (spit source-file (pr-str source))
+           ;; A well-formed source record can still claim that preflight
+           ;; finished after a job started. Check the actual collector.
+           (spit source-file (pr-str (assoc-in source [:preflight :completed-at]
+                                               "2026-12-01T00:00:00.000000001Z")))
+           (is (= :wrong-managed-disposition
+                  (:reason (temp/error-data #(run/collect! r root (str basket))))))
+           (spit source-file (pr-str source))
+           ;; An interrupted job may have start evidence without a receipt.
+           (let [idx (first (keep-indexed (fn [i row]
+                                           (when (= :claimed-without-result (:status row)) i))
+                                         (get-in input [:supervisor-report :jobs])))
+                 job (get-in input [:manifest :jobs idx])
+                 early (assoc-in input [:supervisor-report :jobs idx :start-evidence]
+                                 {:worker-id (get-in input [:receipts 0 :worker-id])
+                                  :started-at "2026-11-30T23:59:59.999999999Z"
+                                  :timeout-ms (:timeout-ms job)})]
+             (is (some? idx))
+             (is (= :wrong-managed-disposition
+                    (:reason (temp/error-data #(run/evaluate-collected-attempt! r root early)))))))
          (reset! reports 0) (reset! mode :changed)
          (is (= :report-changed-during-collection
                 (:reason (temp/error-data #(run/collect! r root (str basket))))))

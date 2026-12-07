@@ -622,7 +622,7 @@
           _ (verify-report-rows! (if managed? manifest (expected-inventory run root)) supervisor receipts)
           _ (when managed?
               (managed/verify-source! (:binding run) (.getCanonicalPath (io/file root)) manifest managed-source)
-              (managed/verify-dispositions! manifest supervisor receipts))
+              (managed/verify-dispositions! manifest managed-source supervisor receipts))
           result (cond-> (assoc (evaluate-attempt! run root input)
                         :shard-overall (:overall supervisor)
                         :shard-unpublished (:unpublished supervisor)
@@ -678,7 +678,7 @@
               (inventory-sha256 (select-keys manifest [:project-root :runtimes :jobs :timeout-policy])))
            (= managed-source (managed/verify-source! binding origin manifest managed-source))
            (do (verify-report-rows! manifest supervisor-report receipts)
-               (managed/verify-dispositions! manifest supervisor-report receipts) true)
+               (managed/verify-dispositions! manifest managed-source supervisor-report receipts) true)
            (= :pass (:overall supervisor-report) (:shard-overall attempt) (get-in candidate [:supervisor :overall]))
            (= [] (:unpublished supervisor-report) (:shard-unpublished attempt) (get-in candidate [:supervisor :unpublished]))
            (= :exits-correlated (:status attempt)) (= #{} (:incomplete-jobs attempt))
