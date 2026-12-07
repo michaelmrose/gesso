@@ -2008,6 +2008,9 @@
   (println)
   (println
    "== Production runtime / real Chromium integration ==")
+  (println "Chromium integration child wall timeout (ms):"
+           real-browser-integration-wall-clock-timeout-ms)
+  (flush)
 
   (when-not
    (fs/regular-file?

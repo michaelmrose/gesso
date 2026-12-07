@@ -392,16 +392,18 @@
         result {:exit 0}]
     (try
       (spit artifact "runtime")
-      (is (= result
-             (stubbed {'generated-runtime-artifact (.getPath artifact)
-                       'cljs-test-sdeps (constantly "{}")
-                       'run-command-captured-with-timeout!
-                       (fn [command timeout]
-                         (swap! calls conj [:captured command timeout]) result)
-                       'run-command-streaming-with-timeout!
-                       (fn [command timeout]
-                         (swap! calls conj [command timeout]) result)}
-                      #(gate 'run-real-browser-integration!))))
+      (let [output (with-out-str
+                     (is (= result
+                            (stubbed {'generated-runtime-artifact (.getPath artifact)
+                                      'cljs-test-sdeps (constantly "{}")
+                                      'run-command-captured-with-timeout!
+                                      (fn [command timeout]
+                                        (swap! calls conj [:captured command timeout]) result)
+                                      'run-command-streaming-with-timeout!
+                                      (fn [command timeout]
+                                        (swap! calls conj [command timeout]) result)}
+                                     #(gate 'run-real-browser-integration!)))))]
+        (is (str/includes? output "Chromium integration child wall timeout (ms): 300000")))
       (is (= [[["clojure" "-Sdeps" "{}" "-M:gesso-cljs-test" "-m"
                 "gesso.live.browser.chromium-integration"] 300000]] @calls))
       (finally (.delete artifact)))))

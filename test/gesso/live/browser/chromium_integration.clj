@@ -4501,13 +4501,22 @@
 (deftest automatic-acquisition-grant-preserves-debt-after-cancelled-real-htmx-swap-test
   (check-competing-automatic-acquisition! true))
 
+(defn- elapsed-ms [started-at]
+  (quot (- (System/nanoTime) started-at) 1000000))
+
 (defn -main
   [& _]
   ;; Refuse a blocked environment before launching the full scenario suite.
   ;; Readiness is not convergence evidence and cannot emit a job report.
-  (readiness/preflight! {:error-type :gesso.live.browser.chromium-integration/error
-                         :launch-options {}})
-  (let [runtime-path "resources/public/js/gesso-live.js"
+  (let [started-at (System/nanoTime)
+        progress! (fn [& parts]
+                    (apply println (concat parts [(str "elapsed-ms=" (elapsed-ms started-at))]))
+                    (flush))
+        _ (progress! "Chromium readiness BEGIN")
+        _ (readiness/preflight! {:error-type :gesso.live.browser.chromium-integration/error
+                                 :launch-options {}})
+        _ (progress! "Chromium readiness END")
+        runtime-path "resources/public/js/gesso-live.js"
         runtime (build/artifact-descriptor runtime-path)
         selected (atom nil)
         scenarios (atom {:began [] :ended []})
@@ -4519,8 +4528,7 @@
                                (let [began? (= :begin-test-var type)
                                      scenario (keyword (name (:name (meta var))))]
                                  (swap! scenarios update (if began? :began :ended) conj scenario)
-                                 (println "Chromium scenario" (if began? "BEGIN" "END") scenario)
-                                 (flush)))
+                                 (progress! "Chromium scenario" (if began? "BEGIN" "END") scenario)))
                              (report-event! event))]
           (run-tests 'gesso.live.browser.chromium-integration))]
     (when (pos? (+ fail error))
