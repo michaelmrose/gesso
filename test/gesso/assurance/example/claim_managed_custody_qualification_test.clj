@@ -4,7 +4,8 @@
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-release-evidence :as evidence]
-            [gesso.assurance.example.claim-boot :as boot])
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.operational-release-requirements :as requirements])
   (:import [java.nio.file Files]
            [java.nio.charset StandardCharsets]
            [java.security KeyPairGenerator Signature]
@@ -249,3 +250,81 @@
       (is (= #{[:packet 5]} (qualify (update-in assessment report-path dissoc :reader-regressions)))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
       (is (= #{} (qualify assessment))))))
+
+
+(deftest signed-deployment-review-is-exact-and-prefix-only
+  (let [dir (.toFile (Files/createTempDirectory "gesso-deployment-review-" (make-array java.nio.file.attribute.FileAttribute 0)))
+        path (io/file dir "decision.edn")
+        pair (key-pair)
+        foreign (key-pair)
+        now (Instant/now)
+        floor (requirements/describe!)
+        duties (into #{} (filter #(= :writer-premise (first %))) (:required-evidence floor))
+        subject {:completed-at (str (.minusSeconds now 20))
+                 :binding {:run-id "one"}
+                 :active-owner {:activation {:worker-ref "worker"}}
+                 :completion {:witness {:journal-id "journal"}}
+                 :required-evidence (:required-evidence floor)
+                 :required-writer-premises (:writer-premises floor)
+                 :matched-writer-premises duties}
+        review {:status :independent-review-required :subject subject
+                :continuous-isolation :not-established :release-authority :none
+                :operational-completion :not-issued :certificate :not-issued}
+        record {:format custody/completion-decision-format :subject subject
+                :decision :accepted :review-scope custody/completion-review-scope
+                :observations duties :issued-at (str (.minusSeconds now 10))
+                :valid-until (str (.plusSeconds now 600))}
+        config (key-config pair path)
+        current (atom review)
+        read-count (atom 0)
+        approve #(admission/approve-operational-completion! :owner)]
+    (try
+      (with-redefs-fn {#'custody/deployment-provisioned config
+                       #'admission/request-operational-completion-review!
+                       (fn [_] (swap! read-count inc) @current)}
+        (fn []
+          (is (= :decision-unreadable (:custody-refusal (refusal approve))))
+          (write-decision! pair path record)
+          (reset! read-count 0)
+          (let [result (approve)]
+            (is (= 2 @read-count))
+            (is (= :independent-completion-review-matched (:status result)))
+            (is (= :independently-approved (get-in result [:deployment-approval :deployment-review])))
+            (is (= :not-established (:continuous-isolation result)))
+            (is (= :none (:release-authority result)))
+            (is (= :not-issued (:operational-completion result) (:certificate result))))
+          (doseq [[changed reason]
+                  [[(assoc record :format :gesso.assurance/managed-custody-decision-v1) :invalid-decision-record]
+                   [(assoc record :review-scope :one-owned-generation-from-acquisition-through-close) :invalid-decision-record]
+                   [(assoc record :observations (disj duties (first duties))) :invalid-decision-record]
+                   [(assoc-in record [:subject :active-owner :activation :worker-ref] "other") :subject-mismatch]
+                   [(assoc-in record [:subject :completion :witness :journal-id] "other") :subject-mismatch]
+                   [(assoc record :issued-at (str (.minusSeconds now 30))) :decision-before-completion]
+                   [(assoc record :issued-at (str (.plusSeconds now 60))) :decision-not-yet-valid]
+                   [(assoc record :valid-until (str (.minusSeconds now 1))) :decision-expired]]]
+            (write-decision! pair path changed)
+            (is (= reason (:custody-refusal (refusal approve))) reason))
+          (write-decision! foreign path record)
+          (is (= :signature-mismatch (:custody-refusal (refusal approve))))
+          (write-decision! pair path record)
+          (spit path "\n" :append true)
+          (is (= :signature-mismatch (:custody-refusal (refusal approve))))
+          (write-decision! pair path record)
+          (reset! current (update-in review [:subject :matched-writer-premises] disj (first duties)))
+          (is (= :writer-premises-mismatch (:custody-refusal (refusal approve))))
+          (reset! current review)
+          ;; A different observation or approval during consumption must refuse.
+          (reset! read-count 0)
+          (with-redefs-fn {#'admission/request-operational-completion-review!
+                           (fn [_] (if (= 1 (swap! read-count inc)) review
+                                     (assoc-in review [:subject :binding :run-id] "changed")))}
+            #(is (= :completion-review-changed (:reason (refusal approve)))))
+          (reset! read-count 0)
+          (with-redefs-fn {#'admission/request-operational-completion-review!
+                           (fn [_] (when (= 2 (swap! read-count inc))
+                                     (io/delete-file (str path ".sig"))) review)}
+            #(is (= :deployment-decision-changed (:reason (refusal approve)))))
+          (write-decision! pair path record)
+          (with-redefs-fn {#'custody/deployment-provisioned {}}
+            #(is (= :public-key-not-provisioned (:custody-refusal (refusal approve)))))))
+      (finally (doseq [f (reverse (file-seq dir))] (io/delete-file f))))))

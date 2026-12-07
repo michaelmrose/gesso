@@ -251,7 +251,8 @@
       ;; registered owner. A later independent review need not submit Claim
       ;; again on the now nonfresh store. No authority follows from this cut.
       (when-not (compare-and-set! completion-record nil
-                                 {:observation after :result result :reobserve! reobserve!})
+                                 {:observation after :result result :reobserve! reobserve!
+                                  :completed-at (str (java.time.Instant/now))})
         (refuse! :completion-already-recorded)))
     {:status :selected-completion-matched :scope scope :binding (:binding assessment)
      :generation (get-in after [:owner :activation]) :completion result
@@ -273,7 +274,7 @@
   [owner]
   (let [{:keys [assessment options completion-record writer-code] :as entry}
         (require-installed! operational-scope owner)
-        {:keys [observation result reobserve!] :as retained} @completion-record]
+        {:keys [observation result reobserve! completed-at] :as retained} @completion-record]
     (when-not retained (refuse! :completion-not-recorded))
     (let [before (observe-completion-owner! operational-scope owner entry)
           _ (when-not (= observation before) (refuse! :completion-generation-changed))
@@ -282,8 +283,15 @@
       (when-not (= result current-result) (refuse! :completion-witness-changed))
       (when-not (= observation after) (refuse! :completion-generation-changed))
       {:status :independent-review-required
-       :subject {:binding (:binding assessment)
-                 :active-owner (:owner after)
+       :decision-format custody/completion-decision-format
+       :review-scope custody/completion-review-scope
+       :subject {:completed-at completed-at :binding (:binding assessment)
+                 ;; The checked initialization root contains an actual JVM
+                 ;; Instant. Preserve its full precision as ISO-8601 text
+                 ;; in this EDN review format, not a #object printout.
+                 :active-owner (cond-> (:owner after)
+                                 (get-in after [:owner :installation :initialization-root])
+                                 (update-in [:installation :initialization-root :system-time] str))
                  :deployment (select-keys options [:source-id :writer-isolation :local-custody])
                  :writer-code writer-code
                  :completion result
@@ -292,6 +300,23 @@
                  :required-writer-premises (get-in assessment [:requirements :writer-premises])}
        :continuous-isolation :not-established
        :operational-completion :not-issued :release-authority :none :certificate :not-issued})))
+
+(defn approve-operational-completion!
+  "Consume the independent deployment owner's signed review of the retained
+   completion. Reobserve and reverify on the same owner. Approval of this
+   prefix is conditional and does not discharge the acquisition-through-close
+   premises or grant release authority."
+  [owner]
+  (let [before (request-operational-completion-review! owner)
+        decision (custody/qualify-completion! (:subject before))]
+    (when-not (= :independently-approved (:deployment-review decision))
+      (refuse! :deployment-review-incomplete {:custody-refusal (:custody-refusal decision)}))
+    (let [after (request-operational-completion-review! owner)]
+      (when-not (= before after) (refuse! :completion-review-changed))
+      (when-not (= decision (custody/qualify-completion! (:subject after)))
+        (refuse! :deployment-decision-changed))
+      (assoc after :status :independent-completion-review-matched
+             :deployment-approval decision))))
 
 (defn- current-job-reports [assessment job]
   ;; The candidate owner already reconstructed and rechecked the exact run.

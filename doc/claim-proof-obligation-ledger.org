@@ -30982,3 +30982,34 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   deployment decision consumption, native managed basket, signed custody,
   Chromium and full suite remain unexecuted. All 45 original duties and
   39 general CLM-R2 conditions remain open.
+
+* v3584 — consume signed active-deployment completion review
+
+- Reuse the bounded Ed25519 decision reader with separately provisioned
+  deployment public key and decision path. The deployment format binds
+  the actual retained completion subject, all five original writer
+  propositions and the acquisition-through-selected-completion scope.
+  Retain the completion timestamp and encode the observed initialization
+  Instant losslessly as ISO-8601 text. Reject an unreadable subject,
+  wrong signer, scope, witness, proposition set or decision time.
+- The owner consumer independently reobserves the retained subject and
+  rereads the signature before returning a conditional approval. The
+  launcher provisions =gesso.operational.deployment.public-key= (Base64
+  X.509 Ed25519 key) and =gesso.operational.deployment.decision= (absolute
+  EDN path with adjacent raw 64-byte =.sig=). The signed record contains
+  =:format= from the request's =:decision-format=, its exact =:subject=,
+  =:decision :accepted=, the request's =:review-scope=, =:observations=
+  equal to its subject's =:matched-writer-premises=, and ISO-8601
+  =:issued-at= and =:valid-until=. Do not provision fixture keys in a
+  real deployment. The trusted reviewer's observations and key custody
+  remain external premises. A signed active prefix cannot establish
+  the original through-drain-and-close interval or grant release.
+- Java 25.0.2: first physical run refused the non-EDN initialization
+  Instant (9 tests/409 assertions, 2 errors). After lossless conversion,
+  diagnostic and uninstrumented runs each passed 9 tests/421 assertions,
+  zero failures/errors. The actual persistent owner consumed a signed
+  fixture decision. Reject wrong signer, tampering, scope, changed
+  witness/owner, missing duties, stale/future decision and replacement
+  during consumption. Native independent deployment review, closure,
+  managed basket, Chromium and full suite remain unexecuted. All 45
+  original duties and 39 general CLM-R2 conditions remain open.

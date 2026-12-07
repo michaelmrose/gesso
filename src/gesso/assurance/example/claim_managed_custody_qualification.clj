@@ -1,10 +1,13 @@
 (ns gesso.assurance.example.claim-managed-custody-qualification
   "Consume a narrowly scoped decision from the independently provisioned
-   managed-execution owner. The owner and its key custody are trusted
+   managed-execution owner and separately provisioned deployment reviewer.
+   The owners and their key custody are trusted
    deployment premises, not facts established by an Ed25519 signature."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.set :as set]
+            [gesso.assurance.wire-edn :as wire]
+            [gesso.assurance.writer-isolation-requirements :as writer]
             [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.example.claim-profile-run :as run])
   (:import [java.io PushbackReader StringReader]
@@ -143,8 +146,7 @@
     (require! (retry-matched? assessment retry) :retry-evidence-mismatch)
     (assoc base :decision-format retry-decision-format :retry retry)))
 
-(defn- verify-decision [assessment {:keys [key decision]}]
-  (require! (eligible? assessment) :ineligible-assessment)
+(defn- read-signed-record! [{:keys [key decision]}]
   (require! (some? key) :public-key-not-provisioned)
   (require! (and (string? key) (<= 1 (count key) 512)) :invalid-public-key)
   (require! (some? decision) :decision-not-provisioned)
@@ -162,8 +164,11 @@
                            (.update verifier ^bytes payload)
                            (.verify verifier ^bytes signature)))
               :signature-mismatch)
-    (let [{:keys [issued-at valid-until] :as record}
-          (checked :invalid-decision-record #(read-one payload))]
+    (checked :invalid-decision-record #(read-one payload))))
+
+(defn- verify-decision [assessment provision]
+  (require! (eligible? assessment) :ineligible-assessment)
+  (let [{:keys [issued-at valid-until] :as record} (read-signed-record! provision)]
       (require! (and record (contains? #{decision-format retry-decision-format} (:format record))
                      (= record (cond-> {:format (:format record)
                                         :subject (:subject record)
@@ -190,7 +195,7 @@
           (cond-> {:workspace-custody :independently-qualified
                    :trust-premise :independently-provisioned-managed-execution-owner
                    :valid-until valid-until}
-            retry? (assoc :managed-retry :matched)))))))
+            retry? (assoc :managed-retry :matched))))))
 
 (defn qualify!
   "Read the owner's current signed decision, independently of caller-provided
@@ -204,4 +209,66 @@
     (verify-decision assessment provisioned)
     (catch Exception e
       {:workspace-custody :unqualified
+       :custody-refusal (or (::refusal (ex-data e)) :verification-error)})))
+
+;; Distinct provision: a managed-execution signature never grants deployment
+;; approval. The trusted launcher provisions the independent deployment owner.
+(def ^:private deployment-provisioned
+  {:key (System/getProperty "gesso.operational.deployment.public-key")
+   :decision (System/getProperty "gesso.operational.deployment.decision")})
+
+(def completion-decision-format :gesso.assurance/deployment-completion-decision-v1)
+(def completion-review-scope :acquisition-through-selected-completion)
+
+(defn completion-review-subject!
+  "Require the original five writer propositions and an exact EDN transport.
+   This is a review of the observed prefix, never the full lifecycle duty."
+  [subject]
+  (let [premises (into {} (map (fn [[id proposition dependencies]]
+                               [id {:proposition [proposition] :dependencies dependencies
+                                    :required-subject :exact-installed-deployment
+                                    :required-interval :one-owned-generation-from-acquisition-through-close}]))
+                       (writer/specifications))
+        duties (set (map #(vector :writer-premise %) (keys premises)))]
+    (require! (and (= premises (:required-writer-premises subject))
+                   (= duties (:matched-writer-premises subject))
+                   (= duties (into #{} (filter #(= :writer-premise (first %))) (:required-evidence subject))))
+              :writer-premises-mismatch)
+    (require! (and (string? (:completed-at subject))
+                   (checked :invalid-completion-time #(Instant/parse (:completed-at subject))))
+              :invalid-completion-time)
+    (require! (= subject (checked :unserializable-completion-subject
+                                  #(read-one (.getBytes (wire/encode subject) StandardCharsets/UTF_8))))
+              :unserializable-completion-subject)
+    subject))
+
+(defn qualify-completion!
+  "Authenticate an independently signed review of an exact current completion
+   subject, conditional on trusted deployment owner and key custody. No caller
+   key override and no assertion about the still-unobserved drain/close suffix."
+  [subject]
+  (try
+    (completion-review-subject! subject)
+    (let [{:keys [issued-at valid-until] :as record} (read-signed-record! deployment-provisioned)]
+      (require! (= record {:format completion-decision-format
+                           :subject (:subject record) :decision :accepted
+                           :review-scope completion-review-scope
+                           :observations (:matched-writer-premises subject)
+                           :issued-at issued-at :valid-until valid-until})
+                :invalid-decision-record)
+      (require! (= subject (:subject record)) :subject-mismatch)
+      (require! (and (string? issued-at) (string? valid-until)) :invalid-decision-time)
+      (let [issued (checked :invalid-decision-time #(Instant/parse issued-at))
+            expires (checked :invalid-decision-time #(Instant/parse valid-until))
+            completed (Instant/parse (:completed-at subject))
+            now (Instant/now)]
+        (require! (not (.isBefore issued completed)) :decision-before-completion)
+        (require! (not (.isAfter issued now)) :decision-not-yet-valid)
+        (require! (.isAfter expires now) :decision-expired)
+        {:deployment-review :independently-approved
+         :review-scope completion-review-scope
+         :trust-premise :independently-provisioned-deployment-owner
+         :issued-at issued-at :valid-until valid-until}))
+    (catch Exception e
+      {:deployment-review :unqualified
        :custody-refusal (or (::refusal (ex-data e)) :verification-error)})))

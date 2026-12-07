@@ -8,13 +8,19 @@
             [gesso.assurance.writer-isolation-requirements :as writer]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-release-admission :as admission]
+            [gesso.assurance.example.claim-managed-custody-qualification :as decision]
+            [gesso.assurance.wire-edn :as wire]
             [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.local-custody :as custody]
             [xtdb.node :as xtn])
   (:import [java.nio.file Files LinkOption Path]
-           [java.nio.file.attribute FileAttribute PosixFilePermissions]))
+           [java.nio.file.attribute FileAttribute PosixFilePermissions]
+           [java.nio.charset StandardCharsets]
+           [java.security KeyPairGenerator Signature]
+           [java.time Instant]
+           [java.util Base64]))
 
 (defn- attrs [^Path path]
   (Files/readAttributes path "unix:uid,gid,dev,ino" (make-array LinkOption 0)))
@@ -335,6 +341,34 @@
                      (is (some? (:journal-id witness)))
                      (is (every? xtdb/xtdb-basis? [(:initial-reader-basis witness) (:final-reader-basis witness)]))
                      (is (= review (admission/request-operational-completion-review! owner)))
+                     (is (= subject (decision/completion-review-subject! subject)))
+                     ;; Exercise the real retained-owner consumer with a fixture
+                     ;; deployment key. This is not independent native custody.
+                     (let [dir (.toFile (Files/createTempDirectory "gesso-deployment-decision-" (make-array FileAttribute 0)))
+                           file (io/file dir "decision.edn")
+                           pair (.generateKeyPair (KeyPairGenerator/getInstance "Ed25519"))
+                           provision {:key (.encodeToString (Base64/getEncoder) (.getEncoded (.getPublic pair)))
+                                      :decision (str file)}
+                           now (Instant/now)
+                           record {:format (:decision-format review) :subject subject :decision :accepted
+                                   :review-scope (:review-scope review) :observations writers
+                                   :issued-at (str now) :valid-until (str (.plusSeconds now 600))}
+                           payload (.getBytes (wire/encode record) StandardCharsets/UTF_8)
+                           signer (Signature/getInstance "Ed25519")]
+                       (try
+                         (.initSign signer (.getPrivate pair))
+                         (.update signer payload)
+                         (with-open [out (io/output-stream file)] (.write out payload))
+                         (with-open [out (io/output-stream (str file ".sig"))] (.write out (.sign signer)))
+                         (with-redefs-fn {#'decision/deployment-provisioned provision}
+                           (fn []
+                             (let [approved (admission/approve-operational-completion! owner)]
+                               (is (= :independent-completion-review-matched (:status approved)))
+                               (is (= subject (:subject approved)))
+                               (is (= :not-established (:continuous-isolation approved)))
+                               (is (= :none (:release-authority approved)))
+                               (is (= :not-issued (:operational-completion approved) (:certificate approved))))))
+                         (finally (doseq [f (reverse (file-seq dir))] (io/delete-file f)))))
                      (is (= :unissued-admitted-installation
                             (:reason (ex-data (problem #(admission/request-operational-completion-review! (with-meta owner {:copy true})))))))
                      ;; The same retained generation must remain eligible for review.
