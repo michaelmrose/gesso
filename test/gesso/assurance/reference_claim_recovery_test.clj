@@ -535,7 +535,10 @@
                           (let [initial (correspondence/initialization-observation node admit)]
                             (is (= :matched (:manifest-envelope initial)))
                             (is (= (:catalog-fingerprint catalog) (:catalog-fingerprint initial))))
-                          (let [result (with-redefs [adapter/project-resolution! (fn [_ r _] r)
+                          (let [result (with-redefs [adapter/project-resolution! (fn [invocation result _]
+                                                                                   (assoc result :authoritative
+                                                                                          {:basis (live-xtdb/latest-completed-basis
+                                                                                                   (live-xtdb/connectable-from (:ctx invocation)))}))
                                                      live-xtdb/execute-tx-from! (fn [ctx ops & [options]]
                                                                                  (try (let [receipt (execute ctx ops options)]
                                                                                         (swap! attempts conj {:ops ops :receipt receipt}) receipt)

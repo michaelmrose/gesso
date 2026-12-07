@@ -60,7 +60,10 @@
         executor (publication/build-executor refusal-opts)
         prepare (with-meta prepare (assoc (meta prepare) ::publication/binding (constantly binding)
                                           ::publication/prepare-model (fn [& _] (throw (ex-info "Refusal must not publish" {})))))
-        result (with-redefs [adapter/project-resolution! (fn [_ result _] result)
+        result (with-redefs [adapter/project-resolution! (fn [invocation result _]
+                                                           (assoc result :authoritative
+                                                                  {:basis (live-xtdb/latest-completed-basis
+                                                                           (live-xtdb/connectable-from (:ctx invocation)))}))
                              live-xtdb/execute-tx-from! (fn [ctx ops & [options]]
                                                          (let [receipt (execute ctx ops options)]
                                                            (swap! captured conj {:ops ops :receipt receipt}) receipt))]
@@ -244,7 +247,10 @@
                     execute live-xtdb/execute-tx-from!]
                 (reset! retired {:node node :owner owner :handle (live-xtdb/adapter-connectable! node)})
                 (try
-                  (let [r (with-redefs [adapter/project-resolution! (fn [_ result _] result)
+                  (let [r (with-redefs [adapter/project-resolution! (fn [invocation result _]
+                                                                      (assoc result :authoritative
+                                                                             {:basis (live-xtdb/latest-completed-basis
+                                                                                      (live-xtdb/connectable-from (:ctx invocation)))}))
                                         live-xtdb/execute-tx-from! (fn [ctx ops & [options]]
                                                                     (let [receipt (execute ctx ops options)]
                                                                       (reset! capture {:ops ops :receipt receipt}) receipt))]
