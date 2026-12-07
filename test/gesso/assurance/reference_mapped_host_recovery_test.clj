@@ -1020,6 +1020,42 @@
   (when-not (= true (deref prepared 15000 ::timeout))
     (throw (ex-info "Claim did not reach the held preparation boundary." {}))))
 
+(defn- observe-race-history! [observe! attempts pause!]
+  ;; The HTTP settlements do not imply that asynchronous publication and
+  ;; source indexing are quiescent. Retry whole read-only observations only
+  ;; for moving or lagging frontiers; never combine partial evidence.
+  (loop [remaining attempts]
+    (let [sample (observe!)]
+      (if (and (> remaining 1)
+               (= :unavailable (:status sample))
+               (#{:source-processing-incomplete
+                  :source-frontier-changed-during-observation
+                  :source-log-changed-during-observation} (:reason sample)))
+        (do (pause!) (recur (dec remaining)))
+        sample))))
+
+(deftest race-history-observation-retries-only-transient-frontiers
+  (let [observed {:status :observed :replay-inputs [:complete]}
+        transient (mapv #(hash-map :status :unavailable :reason %)
+                        [:source-processing-incomplete
+                         :source-frontier-changed-during-observation
+                         :source-log-changed-during-observation])
+        run! (fn [samples attempts]
+               (let [remaining (atom samples) pauses (atom 0)
+                     result (observe-race-history!
+                             #(let [sample (first @remaining)]
+                                (swap! remaining subvec 1) sample)
+                             attempts #(swap! pauses inc))]
+                 [result @remaining @pauses]))]
+    (is (= [observed [] 3] (run! (conj transient observed) 4)))
+    (is (= [(second transient) [(nth transient 2) observed] 1]
+           (run! (conj transient observed) 2)))
+    (doseq [terminal [{:status :unsupported :reason :retained-replay-input-not-qualified}
+                      {:status :unavailable :reason :source-payload-changed-during-observation}
+                      {:status :unavailable :reason :source-ingestion-failed}
+                      {:status :unavailable :reason :source-log-read-failed}]]
+      (is (= [terminal [observed] 0] (run! [terminal observed] 4))))))
+
 (defn- check-boot-race! [node prior before action invocations results]
   (let [[winning-helper losing-helper] (race-helpers)
         [winner loser] (mapv :command results)
@@ -1035,7 +1071,8 @@
         request-row (assoc before :status :claimed :revision 1 :updated-at "t1")
         assignment-row {:xt/id "primary-r1" :request-id "r1" :helper winning-helper
                         :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}
-        after (coverage/observe-local-processed-retained-replay-inputs! node)
+        after (observe-race-history! #(coverage/observe-local-processed-retained-replay-inputs! node)
+                                     50 #(Thread/sleep 100))
         old (:replay-inputs prior) history (:replay-inputs after)
         puts (fn [tx table] (vec (mapcat (fn [[op target & docs]] (when (and (= :put-docs op) (= table target)) docs)) (:ops tx))))
         journal-txs (filterv #(seq (puts % :gesso_commands)) (drop (count old) history))]
@@ -1057,7 +1094,9 @@
     (is (= (set records) (set (live-xtdb/q-from node "SELECT * FROM gesso_commands"))))
     (is (= [request-row] (live-xtdb/q-from node "SELECT * FROM requests")))
     (is (= [assignment-row] (live-xtdb/q-from node "SELECT * FROM request_assignments")))
-    (is (= :observed (:status prior) (:status after)))
+    (is (= :observed (:status prior) (:status after))
+        (pr-str {:prior (select-keys prior [:status :reason])
+                 :after (select-keys after [:status :reason])}))
     (is (= old (vec (take (count old) history))))
     (is (= 3 (count journal-txs)))
     (is (= [true false true]
