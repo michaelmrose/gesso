@@ -31480,3 +31480,31 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   bubblewrap are absent in this environment. No native managed execution,
   custody, full-suite rerun or duty closure established. All 45 original
   duties and 39 general CLM-R2 conditions remain open.
+
+* v3608 — correlate managed subprocess execution outcomes with receipts
+
+- The original 18-job managed inventory uses only subprocess runtimes.
+  Shard v3525 emits a separate execution-outcome for every report row;
+  response-timeout evidence belongs only to persistent JVM sessions.
+  v3607 accepted a passing receipt with a contradictory timeout outcome,
+  or a subprocess row carrying persistent-session timeout evidence.
+  Require the exact status-derived outcome and absence of that evidence
+  at the existing managed disposition boundary, used by collection and
+  Operational qualification. Preserve genuine subprocess timeout receipts,
+  unresolved claims and all original execution and custody requirements.
+- Java 25.0.2, supplied formal classpath: original focused regression
+  against v3607 reported 1 test/3 passing assertions/5 failures, zero
+  errors, exit 1. The corrected three selected Vars (including nested
+  tests) report 5 tests/122 assertions, zero failures/errors, exit 0.
+  Includes missing outcome and actual Operational evaluator refusals.
+  An initial corrected run had the same clean counters but a mistaken
+  test-count exit check. The corrected runner exits 0.
+- Reconstructed the reviewed Ygg v3525 runtime from the supplied archive;
+  both modified runtime blob hashes match GitHub. The opt-in actual Shard
+  wire regression passed 2 tests/47 assertions, zero failures/errors,
+  exit 0. Initial wire invocation used the old Ygg runtime and failed
+  before publication; corrected invocation uses the reviewed runtime.
+- No outbox change, native managed run, independent custody or full-suite
+  rerun established. The new checks correlate descriptive report data,
+  not physical worker execution. All 45 original duties and 39 general
+  CLM-R2 conditions remain open.

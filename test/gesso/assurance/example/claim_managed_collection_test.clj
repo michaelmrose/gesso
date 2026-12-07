@@ -28,9 +28,11 @@
         by-id (into {} (map (juxt :id identity)) receipts)
         rows (mapv (fn [j]
                      (if-let [receipt (by-id (:id j))]
-                       (assoc receipt :start-evidence {:worker-id worker :started-at started
+                       (assoc receipt :execution-outcome :completed
+                                      :start-evidence {:worker-id worker :started-at started
                                                        :timeout-ms (:timeout-ms j)})
-                       (assoc (select-keys j [:id :runtime]) :status :claimed-without-result))) (:jobs m))]
+                       (assoc (select-keys j [:id :runtime]) :status :claimed-without-result
+                              :execution-outcome :unresolved))) (:jobs m))]
     (assoc standalone :manifest m :receipts receipts
            :supervisor-report (assoc (:supervisor-report standalone) :inventory-sha256 digest :jobs rows)
            :managed-source {:format :shard/source :version 1 :selection :gesso-assurance
@@ -65,7 +67,8 @@
                              (assoc :exit-markers {})
                              (update :receipts #(mapv (fn [row] (assoc row :status :timed-out :exit-code nil)) %))
                              (update-in [:supervisor-report :jobs]
-                                        #(mapv (fn [row] (assoc row :status :timed-out :exit-code nil)) %)))
+                                        #(mapv (fn [row] (assoc row :status :timed-out :exit-code nil
+                                                               :execution-outcome :timed-out)) %)))
            timeout (evaluate next-run timeout-input)
            second (#'retry/replay-history! r root [stopped timeout] (id 3))
            failed-run (:next-run second)
@@ -137,6 +140,39 @@
                             [(assoc complete :overall :incomplete) both]
                             [(assoc failure :overall :pass) [receipt failed]]
                             [(assoc failure :overall :incomplete) [receipt failed]]]]
+      (is (= :wrong-managed-disposition (reason bad receipts))))))
+
+(deftest managed-subprocess-outcomes-match-shard-evidence
+  ;; The original selected managed inventory uses subprocess runtimes.
+  (let [t "2026-12-01T00:00:00Z"
+        worker (id 99)
+        manifest {:runtimes {:jvm {:execution :subprocess}}
+                  :jobs [{:id "one" :runtime :jvm :timeout-ms 1000}]}
+        source {:preflight {:completed-at t}}
+        receipt {:id "one" :runtime :jvm :status :passed :worker-id worker
+                 :started-at t :completed-at t :duration-ms 0}
+        start {:worker-id worker :started-at t :timeout-ms 1000}
+        terminal (assoc receipt :start-evidence start :execution-outcome :completed)
+        pending {:id "one" :runtime :jvm :status :claimed-without-result
+                 :start-evidence start :execution-outcome :unresolved}
+        report (fn [overall row] {:overall overall :unpublished [] :jobs [row]})
+        verify #(managed/verify-dispositions! manifest source %1 %2)
+        reason #(-> (temp/error-data (fn [] (verify %1 %2))) :reason)
+        timed-out (assoc receipt :status :timed-out :duration-ms 1000)
+        timeout-row (assoc timed-out :start-evidence start :execution-outcome :timed-out)
+        evidence {:reason :response-timeout :seq 1 :observed-at t
+                  :timeout-ms 1000 :elapsed-ms 1000}]
+    (is (nil? (verify (report :pass terminal) [receipt])))
+    (is (nil? (verify (report :incomplete pending) [])))
+    (is (nil? (verify (report :fail timeout-row) [timed-out])))
+    (doseq [[bad receipts]
+            [[(report :pass (dissoc terminal :execution-outcome)) [receipt]]
+             [(report :pass (assoc terminal :execution-outcome :timed-out)) [receipt]]
+             [(report :pass (assoc terminal :timeout-evidence evidence)) [receipt]]
+             [(report :fail (assoc timeout-row :timeout-evidence evidence)) [timed-out]]
+             [(report :incomplete (assoc pending :execution-outcome :completed)) []]
+             [(report :incomplete (assoc pending :execution-outcome :timed-out
+                                                 :timeout-evidence evidence)) []]]]
       (is (= :wrong-managed-disposition (reason bad receipts))))))
 
 (deftest managed-dispositions-respect-declared-prerequisites

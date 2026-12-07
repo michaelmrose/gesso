@@ -90,6 +90,13 @@
              late (assoc-in source [:preflight :completed-at] "2026-12-01T00:00:00.000000001Z")
              changed (walk/postwalk #(if (= source %) late %) assessment)]
          (is (not (run/managed-execution-matched? changed))))
+       ;; Even an unchanged passing receipt cannot authorize a contradictory
+       ;; retained Shard subprocess outcome at the production evaluator.
+       (doseq [row [(assoc (get-in assessment (into raw [:supervisor-report :jobs 0]))
+                           :execution-outcome :timed-out)
+                    (dissoc (get-in assessment (into raw [:supervisor-report :jobs 0])) :execution-outcome)]]
+         (is (not (run/managed-execution-matched?
+                    (assoc-in assessment (into raw [:supervisor-report :jobs 0]) row)))))
        (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})]
          (is (= #{[:packet 59]} (qualify assessment)))
          (doseq [bad [(assoc-in assessment [:collection-evidence :status] :unmanaged-diagnostic)

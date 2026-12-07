@@ -54,6 +54,21 @@
       (reject! :wrong-managed-source))
     source))
 
+(defn- subprocess-outcome-matched? [row]
+  ;; Shard v3525 publishes response-timeout evidence only for persistent
+  ;; JVM sessions. A subprocess timeout has a terminal receipt instead.
+  (let [expected (case (:status row)
+                   (:passed :failed) :completed
+                   :timed-out :timed-out
+                   :aborted :aborted
+                   :execution-error :execution-error
+                   :blocked :blocked
+                   :claimed-without-result :unresolved
+                   (:ready :waiting) :not-started
+                   nil)]
+    (and (some? expected) (= expected (:execution-outcome row))
+         (not (contains? row :timeout-evidence)))))
+
 (defn verify-dispositions! [manifest source report receipts]
   ;; Shard completes the single project preflight before provisioning or
   ;; dispatching workers. Shape-valid timestamps cannot contradict that cut,
@@ -79,7 +94,9 @@
                              ;; Terminal rows are already correlated by the
                              ;; caller. A receipt-free row must describe a
                              ;; real Shard nonterminal disposition.
-                             (and (or (contains? received id)
+                             (and (or (not= :subprocess (get-in manifest [:runtimes (:runtime (by-id id)) :execution]))
+                                      (subprocess-outcome-matched? (rows id)))
+                                  (or (contains? received id)
                                       (= :claimed-without-result status)
                                       (= status (if (prerequisites-passed? id) :ready :waiting)))
                                   (or (nil? start-evidence)
