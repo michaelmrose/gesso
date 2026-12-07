@@ -61,6 +61,10 @@
    :task
    (dispatch-gesso-test! "all" *command-line-args*)}
 
+  test:failed
+  {:doc "Rerun unsuccessful jobs from the latest Ygg run (must be complete); accepts -n N and timeout options."
+   :task (apply shell "ygg" "failed" *command-line-args*)}
+
   assurance:plan
   {:doc "Freeze a Claim profile selection from request EDN (no execution)."
    :task (apply shell "clojure" "-M" "-m"
