@@ -4,6 +4,7 @@
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.assurance.operational-database-owner :as database-owner]
             [gesso.assurance.operational-in-process-writer :as in-process-writer]
+            [gesso.assurance.operational-external-writer :as external-writer]
             [gesso.assurance.writer-isolation-requirements :as writer]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-release-admission :as admission]
@@ -182,7 +183,7 @@
            (is (not (database-owner/prepared? (dissoc options :writer-isolation))))
            ;; Supply a deliberately synthetic candidate readiness decision to
            ;; exercise the real issuer's private installation and activation
-           ;; consumer. It cannot qualify the other three live premises.
+           ;; consumer. It cannot qualify the other two live premises.
            (let [{:keys [report receipt]} (boot/prepare-candidate! options)
                  floor (requirements/describe!)
                  required (:required-evidence floor)
@@ -234,14 +235,31 @@
                (with-redefs [xtdb/current-submission-policy-token (constantly nil)]
                  (is (= :writer-isolation-host-boundary-replaced
                         (:reason (ex-data (problem #(host/read-in-process-writer-binding! system)))))))
+               (let [live (external-writer/require-live! options owner observed)]
+                 (is (= :selected-current-external-writer (:scope live)))
+                 (is (= network (:network live)))
+                 (is (= (.getServerPort ^xtdb.api.Xtdb (:xtdb/connectable system))
+                        (get-in live [:listeners :read-write])))
+                 (is (= :disabled (get-in live [:listeners :flight-sql])))
+                 (is (= :not-established (:external-exclusion live))))
+               (is (not (external-writer/prepared? (assoc-in options [:xtdb-config :server :host] "*"))))
+               (is (= :unissued-writer-isolation-host
+                      (:reason (ex-data (problem #(host/read-external-writer-binding! (with-meta system {:copy true})))))))
+               (with-redefs [custody/require-active-network!
+                             (fn [_] (throw (ex-info "Fixture network changed" {:reason :local-custody-network-namespace-mismatch})))]
+                 (is (not (external-writer/prepared? options)))
+                 (is (= :local-custody-network-namespace-mismatch
+                        (:reason (ex-data (problem #(external-writer/require-live! options owner observed)))))))
                (let [error (problem #(admission/activate-admitted! owner))]
                  (is (= :live-writer-premises-incomplete (:reason (ex-data error))))
-                 (is (= #{database-owner/duty in-process-writer/duty} (:matched (ex-data error)))))
+                 (is (= #{database-owner/duty in-process-writer/duty external-writer/duty} (:matched (ex-data error)))))
                (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
                (is (= :not-performed (:activation (boot/read-private-installation! owner))))
                (finally (boot/stop! owner)))
              (is (some #{:local-custody-owner-not-current}
                        (reasons (problem #(database-owner/require-live! options owner observed)))))
              (is (= :writer-isolation-host-retired
-                    (:reason (ex-data (problem #(host/read-in-process-writer-binding! system))))))))))}
+                    (:reason (ex-data (problem #(host/read-in-process-writer-binding! system))))))
+             (is (= :writer-isolation-host-retired
+                    (:reason (ex-data (problem #(host/read-external-writer-binding! system))))))))))}
     recovery/check-source-owned-claim-startup-with-recorded-artifact!))

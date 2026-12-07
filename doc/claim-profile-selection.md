@@ -571,7 +571,7 @@ The production issuer separates the forty packet/source duties from the
 five writer premises. A candidate decision must qualify the former and
 prepare every original writer premise; it must not claim that a not-yet
 installed deployment has been observed. `:prepared-writer-premises` is
-not `:qualified-duties`. At v3568 database-owner and in-process writer readiness are
+not `:qualified-duties`. At v3569 database-owner, in-process and external writer readiness are
 implemented, so the production issuer still refuses incomplete readiness.
 
 For the selected local Claim deployment, provide `:writer-isolation` in
@@ -587,7 +587,7 @@ acquisition; the host checks cold process custody during acquisition.
 The actual privately installed owner must match the captured declaration,
 source ID, local directory identities, initialization root and generation.
 The activation check reobserves that owner under its retirement lock and
-refuses unless all original live writer premises match. At v3568 three of
+refuses unless all original live writer premises match. At v3569 two of
 those checks remain unimplemented. No historical fixture can satisfy the
 live check. The database-owner observation is conditional point evidence,
 not a proof of exclusion throughout the deployment lifetime. Completion
@@ -603,3 +603,16 @@ requires its exact mapped policy token and activated root to remain open
 under the retirement lock. These are conditional checks of applicability
 under the explicitly accepted trusted-JVM premise, not a sandbox or proof
 that arbitrary in-process code cannot bypass the adapter.
+
+The external writer premise additionally requires the selected effective
+local provider to have loopback pgwire, disabled Flight SQL and no remote
+extensions (remote providers, log clusters or additional modules). After
+private acquisition, compare the actual registered XTDB listener sockets
+and ports with that configuration, and recheck the provisioned network
+namespace and loopback-only topology. The same observation is required
+at activation and completion. The existing cold inherited-handle checks
+remain mandatory at acquisition. Neither loopback binding nor a successful
+point observation proves exclusive namespace membership or exclusion of
+privileged launchers and other external writers; those remain explicit
+trusted environmental premises. The native isolated-network experiment
+is a separate bounded validation, not lifetime isolation proof.

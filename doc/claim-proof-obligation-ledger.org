@@ -30662,3 +30662,34 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   three missing premises with HTTP still fenced. No native confinement,
   full managed basket or actual production release exercised. All 45
   original duties and 39 general CLM-R2 conditions remain open.
+
+* v3569 — bind external writer premise to actual local provider listeners
+
+- Preserve the original external writer exclusion proposition, installed
+  deployment subject, lifecycle interval and database-owner dependency.
+  Candidate readiness joins original deployment and lifecycle evidence,
+  complete managed execution and independent custody with the selected
+  effective provider configuration and provisioned network declaration.
+  Require loopback pgwire, disabled Flight SQL and no configured remote
+  providers, log clusters or additional modules. Compare the registered
+  acquisition configuration and actual read-write/read-only listener
+  sockets, addresses and ports under the owner lock; reobserve the
+  current store and network namespace. Require the live observation at
+  private installation, activation and completion. Original cold custody
+  checks remain mandatory; activation refuses two missing live premises.
+  Update the reviewed host resource hash, without adding a writer branch.
+  These are conditional applicability observations, not proof that other
+  processes cannot enter the namespace or write through the provider.
+- Java 25.0.2: twelve focused and adjacent source/code tests, 180
+  assertions; one final physical fenced issuer test, 39 assertions.
+  Both exit 0, zero failures/errors (13 tests, 219 assertions). Initial
+  fixture address type corrected; initial physical run rejected changed
+  classpath bytes during test editing and was rerun with frozen source.
+  Actual provider socket and port observations, wildcard/closed socket
+  refusal, remote configuration refusal and changed network observation
+  tested. Physical issuer uses recorded artifact, synthetic candidate
+  readiness and substituted cold/active confinement observations. Native
+  network namespace creation denied by hosted environment (unshare -n:
+  Operation not permitted); native isolation experiment, full managed
+  basket and production release not executed. All 45 original duties and
+  39 general CLM-R2 conditions remain open.

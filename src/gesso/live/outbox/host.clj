@@ -149,12 +149,12 @@
                  (identical? original-writer-code-current writer-code/require-current!))
     (reject! :writer-code-observer-replaced {})))
 
-(defn- register-writer-isolation! [system token lock active trust]
+(defn- register-writer-isolation! [system token lock active trust resolved]
   (writer-code-boundaries!)
   (locking writer-isolation-hosts
     (.put writer-isolation-hosts token
           {:system (java.lang.ref.WeakReference. system)
-           :lock lock :active active :trust trust
+           :lock lock :active active :trust trust :resolved-provider resolved
            :in-process-code (original-writer-code-observe)})))
 
 (def ^:private provider-premise-ids
@@ -419,6 +419,29 @@
                                (:local-custody config))
   (local-custody/require-active-network! (:local-custody config)))
 
+(defn- external-provider-cut! [^xtdb.api.Xtdb$Config resolved]
+  (let [server (.getServer resolved) address (when server (.getHost server))]
+    (when-not (and address (.isLoopbackAddress address)
+                   (<= 0 (.getPort server) 65535)
+                   (<= -1 (.getReadOnlyPort server) 65535)
+                   (nil? (.getFlightSql resolved))
+                   (empty? (.getRemotes resolved)) (empty? (.getLogClusters resolved))
+                   (empty? (.getModules resolved)))
+      (reject! :external-writer-provider-scope-mismatch {}))
+    {:address (.getHostAddress address) :port (.getPort server)
+     :read-only-port (.getReadOnlyPort server) :flight-sql :disabled
+     :remote-extensions :none}))
+
+(defn observe-external-provider!
+  "Selected effective local provider declaration, before acquisition."
+  [config]
+  (validate-writer-isolation! config)
+  (when-not (and (:writer-isolation config) (:local-custody config))
+    (reject! :local-deployment-declaration-required {}))
+  (let [resolved (mapped-provider-config! (:xtdb-config config))]
+    (local-custody/require-store! resolved (:local-custody config))
+    (external-provider-cut! resolved)))
+
 (defn- owned-policy-config? [config]
   (or (:mapped-writer-policy config) (:owned-submission-policy-factory! config)))
 
@@ -591,6 +614,52 @@
          :policy-phase :open :premise-acceptance :explicit-declaration-only
          :writer-exclusion :not-established :loaded-code-attestation :not-established
          :authority :none}))))
+
+(defn- actual-provider-listener! [node role configured actual address]
+  (let [socket (get-in node [:system :xtdb.pgwire/server role :accept-socket])]
+    (if (= -1 configured)
+      (when-not (and (= -1 actual) (nil? socket))
+        (reject! :external-writer-listener-mismatch {:role role}))
+      (when-not (and (instance? java.net.ServerSocket socket)
+                     (.isBound ^java.net.ServerSocket socket)
+                     (not (.isClosed ^java.net.ServerSocket socket))
+                     (.isLoopbackAddress (.getInetAddress ^java.net.ServerSocket socket))
+                     (= address (.getHostAddress (.getInetAddress ^java.net.ServerSocket socket)))
+                     (<= 1 actual 65535) (= actual (.getLocalPort ^java.net.ServerSocket socket))
+                     (or (zero? configured) (= configured actual)))
+        (reject! :external-writer-listener-mismatch {:role role})))
+    actual))
+
+(defn read-external-writer-binding!
+  "Point observation of the exact registered local owner and provider sockets.
+   Cold inherited-handle checks run before acquisition. This does not prove
+   exclusive namespace membership or exclusion of external writers."
+  [system]
+  (let [entry (locking writer-isolation-hosts
+                (.get writer-isolation-hosts (::writer-isolation-token system)))]
+    (when-not (and entry (identical? system (.get ^java.lang.ref.WeakReference (:system entry))))
+      (reject! :unissued-writer-isolation-host {}))
+    (locking (:lock entry)
+      (when-not @(:active entry) (reject! :writer-isolation-host-retired {}))
+      (let [store (read-local-store-binding! system)
+            config (get system config-key)
+            resolved (:resolved-provider entry)
+            cut (when resolved (external-provider-cut! resolved))
+            node (:xtdb/connectable system)]
+        (when-not (and cut (= cut (observe-external-provider! config))
+                       (= (:trust entry) (:writer-isolation config))
+                       (instance? xtdb.api.Xtdb node)
+                       (= -1 (.getFlightSqlPort ^xtdb.api.Xtdb node)))
+          (reject! :external-writer-provider-scope-mismatch {}))
+        {:scope :selected-current-external-writer :source-id (:source-id config)
+         :generation (:generation store) :provider cut :network (:active-network store)
+         :listeners {:read-write (actual-provider-listener! node :read-write (:port cut)
+                                                            (.getServerPort ^xtdb.api.Xtdb node) (:address cut))
+                     :read-only (actual-provider-listener! node :read-only (:read-only-port cut)
+                                                           (.getServerReadOnlyPort ^xtdb.api.Xtdb node) (:address cut))
+                     :flight-sql :disabled}
+         :premise-acceptance :explicit-declaration-only
+         :external-exclusion :not-established :authority :none}))))
 
 (defn- stop-xtdb! [system]
   ((::close-node! system) (:xtdb/connectable system)))
@@ -984,7 +1053,7 @@
             (register-worker-capture-host! system worker-capture-token trust-active stop-lock
                                            (:worker-authority config)))
           (when-let [trust (:writer-isolation config)]
-            (register-writer-isolation! system isolation-token stop-lock trust-active trust))
+            (register-writer-isolation! system isolation-token stop-lock trust-active trust resolved))
           (when-let [trust (:provider-trust config)]
             (register-provider-trust! system provider-trust-token stop-lock trust-active trust))
           (when-let [trust (:storage-trust config)]
