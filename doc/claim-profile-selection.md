@@ -572,15 +572,17 @@ With the bound run and supported native environment:
 
 ```sh
 shard run --workers 6 --assurance-run /tmp/gesso-operational-run.edn
-bb assurance:collect /tmp/gesso-operational-run.edn /absolute/path/to/stopped-basket
+bb assurance:collect /tmp/gesso-operational-run.edn /absolute/path/to/stopped-basket > /tmp/gesso-operational-attempt.edn
 ```
 
 The managed inventory uses its declared 30-minute per-job hard deadline.
 Keep the stopped basket, receipts, source and mounted worker clones. On a
 completed managed run expect `SHARD RETAINED`, not `SHARD CLEANED`; treat
 unexpected cleanup as missing custody, not a successful qualification.
-Do not run `ygg clean` until independent inspection and qualification are
-finished. Retention after worker retirement is not itself custody evidence.
+Do not clean the successful candidate until independent inspection and
+final qualification are finished. The independently inspected adverse
+predecessor is the exception described below. Retention after worker
+retirement is not itself custody evidence.
 
 In the trusted application launcher, use the same root, bound run,
 collected attempt, live candidate options and original duty submissions
@@ -620,8 +622,38 @@ attempt, and bind a fresh run ID before the full rerun. Its managed basket,
 snapshot and clone GUIDs must be distinct. Do not merge partial results or
 reuse predecessor observations in the successful basket; Operational
 supplement retries by partial selection remain unsupported. Preserve the
-predecessor basket even if its stopped clones must be released to provision
-fresh clones.
+predecessor basket at its original `.ygg/runs/run-<Ygg-run-id>` path.
+The reviewed Shard refuses a new run unless Ygg reports `:idle`. After
+independent inspection of the stopped predecessor, retention of its
+observations and recording of the actual stop instant, use `ygg clean`
+to release its verified clones. Do not move or delete its basket: Gesso
+recollects it at the original path. The reviewed cleanup preserves
+historical reports. Recollect the predecessor after cleanup and require
+exact equality of the parsed attempt with the original collection.
+
+Keep separate predecessor and successor bindings and collected EDN.
+For an actual adverse predecessor collected as above, the handoff is:
+
+```sh
+cp /tmp/gesso-operational-run.edn /tmp/gesso-operational-previous-run.edn
+cp /tmp/gesso-operational-attempt.edn /tmp/gesso-operational-previous-attempt.edn
+# Only after independent predecessor inspection and confirmed termination:
+ygg clean
+ygg status --edn
+bb assurance:collect /tmp/gesso-operational-previous-run.edn /absolute/path/to/stopped-predecessor-basket > /tmp/gesso-operational-previous-recollected.edn
+# Stop unless parsed attempts are equal and Ygg reports :idle.
+bb assurance:bind-run /tmp/gesso-operational-plan.edn > /tmp/gesso-operational-run.edn
+bb assurance:managed-inventory /tmp/gesso-operational-run.edn > /tmp/gesso-operational-inventory.edn
+# Recheck the current release-input record as above before dispatch.
+shard run --workers 6 --assurance-run /tmp/gesso-operational-run.edn
+bb assurance:collect /tmp/gesso-operational-run.edn /absolute/path/to/stopped-successor-basket > /tmp/gesso-operational-attempt.edn
+```
+
+Use actual basket paths and stop on any unexpected refusal. Require the
+same plan and binding apart from run ID and its derived fingerprint.
+A passing attempt is not an adverse predecessor; never relabel it as one.
+Retain the successful successor's clones through final qualification.
+Neither cleanup nor recollection establishes independent custody.
 
 For this expanded review, use the successful candidate inputs and the
 predecessor collected attempt, with the independently observed ISO-8601

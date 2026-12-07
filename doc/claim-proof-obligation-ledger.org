@@ -31288,3 +31288,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   full-suite run, independent custody or all-lane compiler correspondence
   was established. Documentation only; all 45 original duties and 39
   general CLM-R2 conditions remain open.
+
+* v3600 — preserve the reviewed predecessor across native retry cleanup
+
+- The reviewed Ygg/Shard v3525 run! requires an idle workspace before a
+  new managed run. Retaining predecessor clones until final qualification
+  prevents the fresh full rerun needed for packet 61. Distinguish independent
+  predecessor inspection and verified cleanup from successful-candidate
+  retention. Keep the original historical basket at its required path,
+  collect it again after cleanup, and use separate run/attempt EDN files.
+  Preserve the original plan, checkout, artifact and environment while
+  allocating a fresh run ID. Do not relabel successful execution as adverse.
+- Java 25.0.2, supplied formal classpath: targeted
+  managed-basket-collection-rechecks-source-and-origin Var, reported
+  2 tests/23 assertions, zero failures/errors, exit 0. The real collector
+  returns the same stopped attempt after fixture workspace deletion; fresh
+  binding differs only in run ID and fingerprint. Supervisor transport is
+  synthetic, and ordinary directory removal is not native ZFS cleanup.
+  The broader namespace invocation timed out without a complete result;
+  the initial focused runner also exited 1 on its overly strict one-test
+  counter check despite zero assertion failures. Corrected runner exited 0.
+- No production semantics changed. No native cleanup, fresh full run,
+  independent custody or duty closure established. All 45 original duties
+  and 39 general CLM-R2 conditions remain open.

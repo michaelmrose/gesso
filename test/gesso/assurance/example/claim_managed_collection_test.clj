@@ -113,9 +113,11 @@
            source (:managed-source input)
            basket (io/file (managed/basket-path root source))
            source-file (io/file basket "source.edn")
+           workspace (io/file (get-in source [:clones 0 :mountpoint]))
            mode (atom :stable)
            reports (atom 0)
            shell! shell/sh]
+       (.mkdirs workspace)
        (.mkdirs (io/file basket "results"))
        (.mkdirs (io/file basket "logs"))
        (spit (io/file basket "jobs.edn") (pr-str (:manifest input)))
@@ -138,6 +140,18 @@
            (is (= :incomplete (:shard-overall result)))
            (is (= :not-observed (get-in result [:collection-boundary :workspace])))
            (is (= result (run/evaluate-collected-attempt! r root (:attempt-input result))))
+           ;; Simulate removal of a stopped predecessor workspace, not ZFS
+           ;; cleanup or custody. Its original basket must remain readable.
+           (is (.isDirectory workspace))
+           (io/delete-file workspace)
+           (is (not (.exists workspace)))
+           (is (= result (run/collect! r root (str basket))))
+           (let [fresh (run/bind-checkout! (:plan r) (id 3) root)]
+             (is (= (:plan r) (:plan fresh)))
+             (is (not= (get-in r [:binding :run-id]) (get-in fresh [:binding :run-id])))
+             (is (not= (get-in r [:binding :run-fingerprint]) (get-in fresh [:binding :run-fingerprint])))
+             (is (= (dissoc (:binding r) :run-id :run-fingerprint)
+                    (dissoc (:binding fresh) :run-id :run-fingerprint))))
            (is (= #{subject} (:retry-job-ids (retry/recover! r root [result] (id 2)))))
            (spit source-file (pr-str (assoc-in source [:preflight :duration-ms] 3)))
            (is (= :managed-retry-basket-changed
