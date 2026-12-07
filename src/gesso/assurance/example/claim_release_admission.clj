@@ -23,6 +23,7 @@
             [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.operational-application-inventory :as app-inventory]
             [gesso.assurance.operational-release-build :as release-build]
+            [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.example.claim-profile-jobs :as claim-jobs]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-run :as run]
@@ -375,6 +376,55 @@
              :continuous-isolation :independently-qualified
              :qualified-writer-premises (get-in after [:subject :active-prefix :matched-writer-premises])
              :closed-deployment-approval decision))))
+
+(defn finalize-operational-completion!
+  "Compose the original candidate qualification with the signed full-interval
+   review of its exact retired owner. The result certifies only that historical
+   supported generation under the named external trust premises. It is not
+   a runtime admission handle, nor permission to start a successor."
+  [owner]
+  (let [{:keys [assessment current! qualify! writer-code]} (require-installed! operational-scope owner)
+        before (approve-operational-closed-review! owner)
+        prefix (get-in before [:subject :active-prefix])
+        floor (:requirements assessment)
+        required (:required-evidence floor)
+        writer-duties (into #{} (filter #(= :writer-premise (first %))) required)
+        candidate-duties (reduce disj required writer-duties)]
+    (when-not (and (= floor (requirements/describe!))
+                   (= 45 (count required)) (= 40 (count candidate-duties))
+                   (= 5 (count writer-duties))
+                   (= required (:required-evidence prefix))
+                   (= (:writer-premises floor) (:required-writer-premises prefix))
+                   (= (:binding assessment) (:binding prefix))
+                   (= writer-code (:writer-code prefix))
+                   (= :independent-closed-review-matched (:status before))
+                   (= :independently-qualified (:continuous-isolation before))
+                   (= writer-duties (:qualified-writer-premises before)))
+      (refuse! :operational-completion-floor-mismatch))
+    ;; The actual candidate qualifier must still satisfy its entire original
+    ;; non-writer floor. A closed signature cannot rescue stale or missing
+    ;; managed evidence. Do not acquire or inspect a now-closed provider.
+    (in-process-writer/require-current! writer-code)
+    (require-current-qualified! operational-scope assessment current! qualify!
+                                :candidate-changed-at-final-completion)
+    (when-not (= before (approve-operational-closed-review! owner))
+      (refuse! :closed-completion-review-changed))
+    (in-process-writer/require-current! writer-code)
+    {:status :operational-completion-qualified
+     :scope operational-scope
+     :certificate-scope :exact-retired-generation
+     :profile-id (:profile-id floor)
+     :binding (:binding assessment)
+     :qualified-duties (into candidate-duties writer-duties)
+     :candidate-duties candidate-duties
+     :qualified-writer-premises writer-duties
+     :closed-deployment (:subject before)
+     :closed-deployment-approval (:closed-deployment-approval before)
+     :trust-premises #{:independently-provisioned-managed-execution-owner
+                       :independently-provisioned-deployment-owner
+                       :trusted-loaded-candidate-code}
+     :operational-completion :issued :certificate :issued
+     :release-authority :none :runtime-effect-permission :none}))
 
 (defn- current-job-reports [assessment job]
   ;; The candidate owner already reconstructed and rechecked the exact run.

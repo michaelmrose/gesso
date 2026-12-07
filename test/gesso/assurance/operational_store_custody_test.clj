@@ -416,7 +416,18 @@
                                      (is (= writers (:qualified-writer-premises qualified)))
                                      (is (= :none (:release-authority qualified)))
                                      (is (= :not-issued (:operational-completion qualified) (:certificate qualified)))
-                                     (is (= qualified (admission/approve-operational-closed-review! owner))))
+                                     (is (= qualified (admission/approve-operational-closed-review! owner)))
+                                     (let [final (admission/finalize-operational-completion! owner)]
+                                       (is (= :operational-completion-qualified (:status final)))
+                                       (is (= :exact-retired-generation (:certificate-scope final)))
+                                       (is (= required (:qualified-duties final)))
+                                       (is (= writers (:qualified-writer-premises final)))
+                                       (is (= (reduce disj required writers) (:candidate-duties final)))
+                                       (is (= (:subject closed) (:closed-deployment final)))
+                                       (is (= :issued (:operational-completion final) (:certificate final)))
+                                       (is (= :none (:release-authority final) (:runtime-effect-permission final)))
+                                       (is (= :unissued-admitted-installation
+                                              (:reason (ex-data (problem #(admission/finalize-operational-completion! (with-meta owner {:copy true})))))))))
                                    (is (= :unissued-admitted-installation
                                           (:reason (ex-data (problem #(admission/approve-operational-closed-review! (with-meta owner {:copy true}))))))))
                                  (is (not (host/private-owner-active? system)))

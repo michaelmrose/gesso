@@ -3,6 +3,8 @@
             [gesso.assurance.example.claim-completion-observation :as completion]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.operational-release-requirements :as requirements]
+            [gesso.assurance.operational-in-process-writer :as writer]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.progression :as progression]
             [gesso.live.progression.http :as http])
@@ -110,3 +112,67 @@
             (when (= :matched phase)
               (is (= :none (:release-authority review)))
               (is (= result (get-in review [:subject :completion]))))))))))
+
+(deftest final-completion-requires-current-original-candidate-and-closed-writer-floor
+  (let [floor (requirements/describe!)
+        required (:required-evidence floor)
+        writers (into #{} (filter #(= :writer-premise (first %))) required)
+        duties (reduce disj required writers)
+        scope :release-scope/operational
+        assessment {:requirements floor :binding :original
+                    :collection-evidence {:status :managed-recollected :managed-source :fixture
+                                          :boundary {:workspace :not-observed}}
+                    :candidate-blockers {:profile :operational-release-qualification-required
+                                         :workspace :not-observed}}
+        qualification {:scope scope :assessment assessment :qualified-duties duties
+                       :workspace-custody :independently-qualified :prepared-writer-premises writers}
+        review {:status :independent-closed-review-matched :continuous-isolation :independently-qualified
+                :qualified-writer-premises writers
+                :subject {:active-prefix {:binding :original :writer-code :code
+                                          :required-evidence required
+                                          :required-writer-premises (:writer-premises floor)}}
+                :closed-deployment-approval :signed-fixture}]
+    (doseq [[phase reason] [[:missing-writer :operational-completion-floor-mismatch]
+                            [:foreign-binding :operational-completion-floor-mismatch]
+                            [:foreign-code :operational-completion-floor-mismatch]
+                            [:reduced-floor :operational-completion-floor-mismatch]
+                            [:missing-candidate-duty :qualification-incomplete]
+                            [:candidate-changed :candidate-changed-at-final-completion]
+                            [:changed-review :closed-completion-review-changed]
+                            [:matched nil]]]
+      (let [reads (atom 0)
+            current (atom assessment)
+            entry {:assessment (if (= phase :reduced-floor)
+                                 (update-in assessment [:requirements :required-evidence] disj (first duties))
+                                 assessment)
+                   :current! (fn [] @current)
+                   :qualify! (fn [_]
+                               (if (= phase :missing-candidate-duty)
+                                 (update qualification :qualified-duties disj (first duties))
+                                 qualification))
+                   :writer-code :code}]
+        (with-redefs-fn
+          {#'admission/require-installed! (fn [_ _] entry)
+           #'requirements/describe! (constantly floor)
+           #'writer/require-current! (fn [code] (is (= :code code)))
+           #'admission/approve-operational-closed-review!
+           (fn [_]
+             (let [n (swap! reads inc)]
+               (case phase
+                 :missing-writer (update review :qualified-writer-premises disj (first writers))
+                 :foreign-binding (assoc-in review [:subject :active-prefix :binding] :foreign)
+                 :foreign-code (assoc-in review [:subject :active-prefix :writer-code] :foreign)
+                 :candidate-changed (do (swap! current assoc :binding :changed) review)
+                 :changed-review (if (= n 2) (assoc review :closed-deployment-approval :changed) review)
+                 review)))}
+          (fn []
+            (let [result (try (admission/finalize-operational-completion! :owner)
+                              (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+              (if reason
+                (do (is (= reason (:reason result)) phase)
+                    (is (not= :issued (:certificate result)) phase))
+                (do (is (= :operational-completion-qualified (:status result)))
+                    (is (= required (:qualified-duties result)))
+                    (is (= duties (:candidate-duties result)))
+                    (is (= :none (:release-authority result) (:runtime-effect-permission result)))
+                    (is (= 2 @reads)))))))))))
