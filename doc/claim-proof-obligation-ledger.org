@@ -31434,3 +31434,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Typed Clojure was still in progress when checked. No new full-suite or
   native managed result. All 45 original duties and 39 general CLM-R2
   conditions remain open.
+
+* v3606 — order every managed wrapper launch after project preflight
+
+- The reviewed Shard completes preflight before provisioning clones and
+  launching workers. The v3605 wrapper validator accepted a launch request
+  predating the bound preflight even with matching terminal job receipts;
+  this also affected idle workers. Require the bound preflight completion
+  to precede or equal each wrapper launch request, refusing missing or
+  malformed times. Preserve existing phase and native correlation, and
+  keep the terminal receipt join distinct from wrapper qualification.
+- Java 25.0.2, supplied formal classpath: before the correction, all three
+  adjacent collection, Operational managed execution and signed custody
+  namespaces passed (18 tests/422 assertions, exit 0). New wrapper
+  regression on unmodified production source: 1 test/57 passing assertions,
+  7 failures, zero errors, exit 1. Corrected complete wrapper and native
+  observation namespaces: 7 tests/272 passing assertions, zero failures
+  or errors, exit 0. Includes idle and working phases, equality, and
+  missing, malformed and late preflight records. Supply the actual
+  preflight field in the native test fixtures rather than bypassing it.
+- Retained descriptions remain fixture-backed; this does not observe real
+  confinement, worker termination or independent custody. No native managed
+  or full-suite rerun. All 45 original duties and 39 general CLM-R2
+  conditions remain open.

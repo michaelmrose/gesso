@@ -51,7 +51,7 @@
 (defn- filename [{:keys [clone-index phase]} event]
   (str "worker-" clone-index "-phase-" phase "-" (name event) ".edn"))
 
-(defn- correlate-phase [dir manifest observations record]
+(defn- correlate-phase [source dir manifest observations record]
   (let [launch (read-record (get observations (filename record :launch)))
         exit (read-record (get observations (filename record :exit)))
         {:keys [clone-index phase clone runtime file loop-start loop-end]} record
@@ -70,6 +70,9 @@
                            (contains? (:runtimes manifest) (:runtime launch))
                            (uuid-string? (:launch-id launch))
                            (integer? (:pid launch)) (pos? (:pid launch))
+                           ;; The project preflight precedes provisioning and every
+                           ;; wrapper launch, including idle phases.
+                           (ordered? (get-in source [:preflight :completed-at]) requested)
                            (ordered? requested launched) (ordered? requested loop-start))
         valid-exit? (and (= (conj launch-keys :exit-code :exit-observed-at) (set (keys exit)))
                          (= launch (-> exit (assoc :event :launch)
@@ -109,7 +112,7 @@
    A match never authenticates these retained files or observes descendants."
   [source manifest dir records observations terminal-status stable?]
   (let [expected (set (mapcat #(map (partial filename %) [:launch :exit]) records))
-        phases (mapv #(correlate-phase dir manifest observations %) records)
+        phases (mapv #(correlate-phase source dir manifest observations %) records)
         status (cond
                  (not stable?) :records-changed
                  (not= :terminal-records-matched terminal-status) :incomplete

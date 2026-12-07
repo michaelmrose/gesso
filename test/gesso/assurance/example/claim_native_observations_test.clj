@@ -57,7 +57,7 @@
         phases (mapv records [0 1])
         restore! (fn [] (doseq [[phase rows] (map-indexed vector phases) [event record] rows]
                           (spit (path phase event) (pr-str record))))
-        observe #(managed/observe-worker-records! {:clones [clone]} manifest [receipt] dir)]
+        observe #(managed/observe-worker-records! {:clones [clone] :preflight {:completed-at (time-at 0)}} manifest [receipt] dir)]
     {:path path :phases phases :restore! restore! :observe observe}))
 
 (deftest retained-native-boundaries-are-recomputed-not-trusted
@@ -423,7 +423,7 @@
         start-file #(io/file dir "claims" % "start.edn")
         dispatch-file #(io/file (phase-dir 0 "-dispatches") (str % "-dispatch.edn"))
         binding-file #(io/file (phase-dir % "-bindings") (str (:id (pin %)) "-binding.edn"))
-        observe #(managed/observe-worker-records! {:clones [(get-in phases [0 :launch :clone])]} manifest receipts dir)
+        observe #(managed/observe-worker-records! {:clones [(get-in phases [0 :launch :clone])] :preflight {:completed-at (time-at 0)}} manifest receipts dir)
         report #(:namespace-execution-observations (observe)) status #(:status (report))
         row (second rows) file (dispatch-file "second")]
     (try
@@ -495,7 +495,7 @@
             mixed-manifest (-> manifest (assoc-in [:runtimes :browser] {:execution :subprocess})
                                (update :jobs conj job))
             mixed-report #(:namespace-execution-observations
-                           (managed/observe-worker-records! {:clones [(get-in phases [0 :launch :clone])]}
+                           (managed/observe-worker-records! {:clones [(get-in phases [0 :launch :clone])] :preflight {:completed-at (time-at 0)}}
                                                             mixed-manifest (conj receipts receipt) dir))]
         (doseq [[event original] (second phases)]
           (spit (io/file dir (str "worker-1-phase-1-" (name event) ".edn"))
@@ -520,7 +520,7 @@
 (deftest persistent-replacement-reconciles-distinct-owners-within-one-phase
   (let [dir (.toFile (Files/createTempDirectory "replacement-custody-" (make-array FileAttribute 0)))
         {:keys [restore! phases]} (fixture dir)
-        source {:clones [(get-in phases [0 :launch :clone])]}
+        source {:clones [(get-in phases [0 :launch :clone])] :preflight {:completed-at (time-at 0)}}
         jobs (mapv (fn [id] {:id id :runtime :jvm :timeout-ms 1000 :unit {:name (str "fixture." id)}})
                    ["job" "blocked" "successor"])
         manifest {:inventory-sha256 inventory :runtimes {:jvm {:execution :persistent-jvm}} :jobs jobs}

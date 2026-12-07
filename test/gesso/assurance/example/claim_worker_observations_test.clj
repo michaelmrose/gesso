@@ -15,7 +15,7 @@
                                                 (make-array FileAttribute 0)))
         clones (mapv (fn [n] {:dataset (str "pool/clone-" n) :guid (str n)
                               :mountpoint (str "/recorded/" n) :mounted? true}) [1 2])
-        source {:clones clones}
+        source {:clones clones :preflight {:completed-at (instant 0)}}
         manifest {:inventory-sha256 "inventory" :runtimes {:jvm {} :browser {}}
                   :jobs [{:id "one" :timeout-ms 1000} {:id "two" :timeout-ms 2000}]}
         receipts [{:id "one" :worker-id (id 1) :runtime :jvm :status :passed
@@ -65,6 +65,23 @@
         (is (= :not-observed (:worker-termination (observe))))
         (is (= :not-performed (:qualification r)))
         (is (= :none (:authority r))))
+      ;; A worker launch request must follow the once-only project preflight,
+      ;; even when the phase has no jobs and all terminal receipts agree.
+      (doseq [phase [p idle]]
+        (write-pair! phase (assoc (launch phase) :launch-requested-at
+                                  "2026-11-30T23:59:59.999999999Z"))
+        (is (= :terminal-records-matched (:status (observe))))
+        (is (= :incomplete (status)))
+        (is (= :launch-mismatch
+               (:observation (some #(when (= (id (:worker phase)) (:worker-id %)) %)
+                                   (:phases (report))))))
+        (restore!))
+      (doseq [changed [(dissoc source :preflight)
+                       (assoc-in source [:preflight :completed-at] "invalid")
+                       (assoc-in source [:preflight :completed-at] (instant 1))]]
+        (is (= :incomplete (get-in (managed/observe-worker-records! changed manifest receipts dir)
+                                   [:supervisor-observations :status]))))
+      (is (= :wrapper-records-matched (status)))
       (doseq [[label changed] [[:wrong-run (assoc (launch p) :run-directory "foreign")]
                                [:wrong-inventory (assoc (launch p) :inventory-sha256 "foreign")]
                                [:wrong-clone (assoc (launch p) :clone (second clones))]
