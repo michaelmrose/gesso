@@ -21,6 +21,7 @@
             [gesso.assurance.operational-release-lifecycle :as release-lifecycle]
             [gesso.assurance.operational-release-completion :as release-completion]
             [gesso.assurance.operational-constructor-source :as constructor-source]
+            [gesso.assurance.operational-claim-writers :as claim-writers]
             [gesso.assurance.operational-rule-readers :as rule-readers]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
@@ -725,7 +726,10 @@
                                  :tests (reader-job/observe-selected-tests! release-completion/required-tests)}
               constructor-before (constructor-source/observe! binding)
               constructor-report (assoc constructor-before :tests
-                                        (reader-job/observe-selected-tests! constructor-source/required-tests))]
+                                        (reader-job/observe-selected-tests! constructor-source/required-tests))
+              writers-before (claim-writers/observe! binding)
+              writers-report (assoc writers-before :tests
+                                    (reader-job/observe-selected-tests! claim-writers/required-tests))]
           (when-not (submission/complete-report? report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
           (when-not (atomic-frame/complete-report? frame-report binding)
@@ -748,7 +752,11 @@
           (when-not (and (= constructor-before (constructor-source/observe! binding))
                          (constructor-source/complete-report? binding constructor-report))
             (throw (ex-info "Incomplete original constructor source observations." {})))
+          (when-not (and (= writers-before (claim-writers/observe! binding))
+                         (claim-writers/matches? binding writers-report))
+            (throw (ex-info "Incomplete original Claim writer observations." {})))
           (job-observation/emit! id {:lifecycle @lifecycle-observed
+                                     :claim-writers writers-report
                                      :constructor-source constructor-report
                                      :release-completion completion-report
                                      :release-lifecycle release-lifecycle-report

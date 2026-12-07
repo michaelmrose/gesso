@@ -44,7 +44,8 @@
             [gesso.assurance.operational-role-source :as role-source]
             [gesso.assurance.operational-rendered-source :as rendered-source]
             [gesso.assurance.example.claim-startup-observation :as startup]
-            [gesso.assurance.operational-claim-deployment :as claim-deployment]))
+            [gesso.assurance.operational-claim-deployment :as claim-deployment]
+            [gesso.assurance.operational-claim-writers :as claim-writers]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -655,6 +656,16 @@
          (original-installed-adoption-matched? assessment)
          (original-host-lifecycle-matched? assessment))))
 
+(defn- original-claim-writers-matched? [assessment]
+  (and (claim-writers/original-duty? (:requirements assessment))
+       (claim-writers/matches? (:binding assessment)
+                              (:claim-writers (current-job-reports assessment :operational-job/writer-isolation-lifecycle)))
+       (claim-writers/orders-match? (current-job-reports assessment :operational-job/claim-orders))
+       (original-claim-deployment-matched? assessment)
+       (original-atomic-frame-matched? assessment)
+       (original-worker-recovery-matched? assessment)
+       (original-publication-matched? assessment)))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -785,7 +796,11 @@
                                  (and custody? (contains? required [:source-duty claim-deployment/duty])
                                       @managed-execution
                                       (original-claim-deployment-matched? assessment))
-                                 (conj [:source-duty claim-deployment/duty]))}
+                                 (conj [:source-duty claim-deployment/duty])
+                                 (and custody? (contains? required [:source-duty claim-writers/duty])
+                                      @managed-execution
+                                      (original-claim-writers-matched? assessment))
+                                 (conj [:source-duty claim-writers/duty]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

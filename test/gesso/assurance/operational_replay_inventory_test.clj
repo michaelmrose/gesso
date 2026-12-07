@@ -7,6 +7,7 @@
             [gesso.assurance.operational-construction :as construction]
             [gesso.assurance.operational-choreo :as choreo]
             [gesso.assurance.operational-role-source :as role-source]
+            [gesso.assurance.operational-claim-writers :as claim-writers]
             [gesso.assurance.operational-publication :as publication]
             [gesso.live.outbox.history-coverage :as history]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
@@ -145,6 +146,7 @@
     (let [id :operational-job/claim-orders
           offered {id {:helper-1 first-order :helper-2 second-order}}
           report (jobs/review! offered)]
+      (is (claim-writers/orders-match? (get offered id)))
       ;; Only the managed lane needs to repeat the original authoring
       ;; regressions; ordinary test discovery already schedules them.
       (when (= id (:job-id (observation/current-context)))
