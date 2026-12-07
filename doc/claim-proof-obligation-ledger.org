@@ -31685,3 +31685,39 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   close packets 11, 19, 26 or the role-knowledge source duty. No native
   run, full-suite rerun or release authority. All 45 original duties
   and 39 general CLM-R2 conditions remain open.
+
+* v3614 — exercise complete installed acquisition and publication
+
+- Reconstructed the exact published v3613 tree
+  c007d696b078f93bbddf55d8e31622b0628cd62b on the diagnostic checkout.
+  Executed the original operational-acquisition-inventory-test namespace
+  with the claim-acquisition local diagnostic context and original
+  Operational source fingerprint. Omitted the Operational job fingerprint;
+  no release observation marker emitted. No production or test change.
+- Java 25.0.2+-void-r1, supplied :test classpath (266 entries),
+  -Xmx1600m -Xss2m, America/Los_Angeles: two outer tests/729 assertions,
+  zero failures/errors, exit 0. The installed refresh, reconnect and
+  disconnect-before-publication histories and altered-report refusals
+  completed. Browser adoption remains unobserved.
+- All original supplemental floors completed: commit publication 2/52,
+  Live acquisition 4/110, request authority 6/283, installed adoption
+  8/300, rendered source 19/628, Claim deployment 7/229, Reservation
+  deployment 8/299 (tests/passing assertions). The fresh envelope JVM
+  executed 10/285 with zero failures/errors and passed the original
+  180000 ms and 3145728 KiB peak-RSS limits. The temporary envelope
+  report was removed by the original runner; exact measured elapsed
+  and RSS values are not retained in this diagnostic log. Keep these
+  nested and potentially overlapping counters separate.
+- Both physical slow-reader observations passed 24 assertions each.
+  They recorded 104 and 108 samples, 14 and 15 healthy frames, one
+  write timeout each, occupied/consumers/writers maxima two and
+  pending/queue maxima zero. The pre-abort cut was route 1, source 1,
+  listener 2. The original provider and source comparisons completed;
+  these are selected bounded observations, not a general resource bound.
+- Diagnostic log SHA-256:
+  6bef4530c19a6250d76652b755c3d88707f20ddc526d8ec8aa6a19e0d2c98451.
+  Total execution roughly 3.5 minutes. This fills the combined local
+  acquisition gap recorded at v3536. No native managed execution,
+  independent custody, full-suite rerun, duty closure or release
+  authority. All 45 original duties and 39 general CLM-R2 conditions
+  remain open. Prioritize the actual native attempt.
