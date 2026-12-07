@@ -31580,3 +31580,40 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   and independent custody reviewer are still required. No source change,
   full-suite rerun, native execution, duty closure or release authority.
   All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3611 — complete the original portable semantic and role execution job
+
+- Exercise the real operational-portable-rule-job/execute-corpus! on
+  the unchanged diagnostic v3609 source tree from v3610. Published
+  v3610 changes only this ledger; reconstructed full parent tree
+  ba9b0c3615d661ecf06d0b305ad196a9444e28b6 matches GitHub. The earlier
+  v3527–v3529 local runs did not complete the combined original job.
+  No changes to production code, test floors or provider assumptions.
+- Java 25.0.2+-void-r1, supplied ordered :dev:portable-rule-job basis
+  (260 entries), Node v22.16.0. Original reader floor: 74 tests/2132
+  assertions; semantic floor: 200 tests/5647 assertions; role-local
+  JVM floor: 166 tests/10925 assertions. The separate JVM portable
+  corpus ran 29 tests/1382 assertions. Fresh unoptimized CLJS compile
+  and Node execution succeeded: 26 corpus tests/1081 assertions and
+  166 role tests/10925 assertions. Every counter has zero failures
+  and errors; do not aggregate potentially overlapping test floors.
+- Actual comparison accepted all 1027 exact rule case identities,
+  byte-identical JVM/Node corpus results and equal role observations
+  (128 identity, 56 admission, 256 suspension, 256 action, 75 wire,
+  128 binding roundtrip, 36 binding category cases). Compiler provider,
+  unchanged inputs and output identity checks passed. The actual
+  report's source cut equals the v3610 Node observation. Exit 0;
+  retained diagnostic report SHA-256
+  cfac0db830d889da9c2f9609d42959c65fc73adcf1c1098e604456e3f1b157bb.
+- This is a standalone observation, not a managed job: no managed run
+  context was set, the build report run fingerprint is nil, and the
+  diagnostic commit identity is not the release SHA. The selected
+  packet 01/03/05/21 execution floors are exercised, not discharged.
+  The native managed job must still run on the current release subject
+  with correlated receipts and independent custody.
+- GitHub push workflows on exact v3607 reported success for Claim and
+  Reservation, Typed Clojure, Ansatz and official Lean; the connector
+  returned no push runs for v3609 or v3610. Do not transfer hosted
+  qualification to the current commit. No full-suite rerun, native
+  managed execution, independent custody or release authority. All
+  45 original duties and 39 general CLM-R2 conditions remain open.
