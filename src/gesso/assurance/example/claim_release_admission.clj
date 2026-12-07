@@ -40,7 +40,8 @@
             [gesso.assurance.operational-release-lifecycle :as release-lifecycle]
             [gesso.assurance.operational-generation :as generation]
             [gesso.assurance.operational-release-completion :as release-completion]
-            [gesso.assurance.operational-constructor-source :as constructor-source]))
+            [gesso.assurance.operational-constructor-source :as constructor-source]
+            [gesso.assurance.operational-role-source :as role-source]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -605,6 +606,17 @@
         (:binding assessment)
         (:constructor-source (current-job-reports assessment :operational-job/writer-isolation-lifecycle)))))
 
+(defn- original-role-source-matched? [assessment report]
+  (and (role-source/original-duty? (:requirements assessment))
+       (role-source/matches? (:binding assessment)
+                             (:role-source (current-job-reports assessment :operational-job/claim-orders)))
+       (original-choreo-matched? assessment)
+       (original-role-execution-matched? assessment report)
+       (original-browser-adapter-matched? assessment)
+       (original-command-recovery-matched? assessment)
+       (original-request-authority-matched? assessment)
+       (original-live-acquisition-matched? assessment)))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -723,7 +735,11 @@
                                  (and report (contains? required [:source-duty constructor-source/duty])
                                       @managed-execution
                                       (original-constructor-source-matched? assessment report))
-                                 (conj [:source-duty constructor-source/duty]))}
+                                 (conj [:source-duty constructor-source/duty])
+                                 (and report (contains? required [:source-duty role-source/duty])
+                                      @managed-execution
+                                      (original-role-source-matched? assessment report))
+                                 (conj [:source-duty role-source/duty]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!

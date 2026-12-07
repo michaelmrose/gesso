@@ -10,6 +10,9 @@
             [gesso.assurance.operational-browser-settlement :as settlement]
             [gesso.assurance.operational-browser-adapter :as adapter]
             [gesso.assurance.operational-role-execution :as role]
+            [gesso.assurance.operational-role-source :as role-source]
+            [gesso.assurance.operational-choreo :as choreo]
+            [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.operational-portable-rules :as portable]
             [gesso.assurance.operational-portable-rule-job :as portable-job]
             [gesso.assurance.operational-rule-readers :as readers]
@@ -303,6 +306,58 @@
           (is (= #{[:packet 5] [:packet 23]} (qualify bad))))
         (is (= #{[:packet 5]} (qualify (assoc-in all (marker framework) []))))
         (is (= #{[:packet 23]} (qualify (assoc-in all (marker id) []))))
+        (let [orders :operational-job/claim-orders
+              source-id (:operational-source-fingerprint binding)
+              duty [:source-duty role-source/duty]
+              floor (requirements/describe!)
+              source-report (role-source/observe! binding)
+              original-tests (fn [scope ids] {:scope scope :source-fingerprint source-id
+                                               :tests (zipmap ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))})
+              order-report (assoc (get-in original [:jobs orders :reports])
+                                  :construction (original-tests :reviewed-public-operation-construction-v1 construction/required-test-ids)
+                                  :choreo (original-tests :reviewed-global-choreo-admission-v1 choreo/required-test-ids)
+                                  :role-source source-report)
+              full (-> all
+                       (assoc-in (marker orders) [{:binding binding :job-id orders :reports order-report}])
+                       (assoc-in (receipt orders) {:correlation :correlated-exit :receipt-status :passed :observation-report :matched})
+                       (update-in (conj combined :required-supplement-jobs) conj orders)
+                       (assoc-in (conj (reports browser) :pure-adapter)
+                                 (tests :reviewed-pure-browser-adapter-v1 adapter/required-test-ids))
+                       (assoc-in (conj (reports claim) :request-authority)
+                                 (tests :reviewed-request-authority-v1 authority/required-test-ids))
+                       (assoc :requirements (assoc floor :required-evidence #{[:packet 19] [:packet 21] duty}))
+                       (assoc-in [:candidate-evidence :source-inventory-evidence]
+                                 {:status :description-matched :fingerprint source-id :missing #{} :unexpected #{} :mismatched #{}}))
+              source-path (conj (reports orders) :role-source)]
+          (is (role-source/original-duty? floor))
+          (is (role-source/matches? binding source-report))
+          (with-redefs [run/managed-execution-matched? (constantly true)]
+            (is (= #{[:packet 19] [:packet 21] duty} (qualify full)))
+            (is (= #{duty} (qualify (assoc-in full [:requirements :required-evidence] #{duty}))))
+            (doseq [bad [(update-in full (reports orders) dissoc :role-source)
+                         (assoc-in full (conj source-path :run-fingerprint) "foreign")
+                         (assoc-in full (conj source-path :source-fingerprint) "foreign")
+                         (update-in full (into source-path [:inventory :commands]) dissoc :slot/release)
+                         (update-in full (into source-path [:inventory :commands :request/claim :entry :browser]) disj :observed-basis)
+                         (assoc-in full (into source-path [:inventory :commands :slot/reserve :execute :role]) :browser)
+                         (update-in full (into source-path [:inventory :recovery :authoritatively-known]) disj :gesso.live.optimistic/authoritative-basis)
+                         (assoc-in full (into source-path [:inventory :recovery :policy :commit-unknown :mode-owner]) :browser)
+                         (assoc-in full (into source-path [:inventory :acquisition :claim :scope]) "foreign")
+                         (update-in full [:requirements :source-duty-consumers role-source/duty] pop)
+                         (update-in full [:requirements :source-duties] dissoc role-source/duty)
+                         (update-in full (reports orders) dissoc :choreo)
+                         (update-in full (into (reports id) [:portable]) dissoc :role-execution)
+                         (update-in full (reports browser) dissoc :pure-adapter)
+                         (assoc-in full (into (reports recovery) [:recovery :origin :run-fingerprint]) "foreign")
+                         (update-in full (reports claim) dissoc :request-authority)
+                         (update-in full (reports claim) dissoc :live-acquisition)
+                         (assoc-in full (marker framework) [])
+                         (assoc-in full (conj (receipt orders) :receipt-status) :failed)]]
+              (is (not (contains? (qualify bad) duty))))
+            (with-redefs [run/managed-execution-matched? (constantly false)]
+              (is (= #{[:packet 19] [:packet 21]} (qualify full))))
+            (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
+              (is (= #{} (qualify full))))))
         (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
           (is (= #{} (qualify all)))))
       (let [lifecycle :operational-job/writer-isolation-lifecycle
