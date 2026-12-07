@@ -131,7 +131,7 @@
                          (assoc standalone :receipts [(#'fixtures/receipt pm job 7)]
                                 :exit-markers {(:id job) [(#'fixtures/marker prior job 7)]}
                                 :control-markers {} :operational-markers {}
-                                :supervisor-report {:format :shard/report :version 1 :overall :fail :unpublished []}))
+                                :supervisor-report {:format :shard/report :version 1 :overall :incomplete :unpublished []}))
              prior-input (walk/postwalk #(if (and (string? %) (str/starts-with? % "2026-12-01T"))
                                           (str/replace % "2026-12-01T" "2026-11-30T") %) raw-prior)
              previous (run/evaluate-collected-attempt! prior root prior-input)

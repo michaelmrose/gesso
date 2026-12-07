@@ -62,16 +62,28 @@
         after-preflight? (fn [time]
                            (not (.isBefore (Instant/parse time) preflight)))
         by-id (into {} (map (juxt :id identity)) (:jobs manifest))
-        rows (into {} (map (juxt :id identity)) (:jobs report))]
-    (when-not (and (#{:pass :fail :incomplete} (:overall report))
+        rows (into {} (map (juxt :id identity)) (:jobs report))
+        received (set (map :id receipts))
+        ;; Match the reviewed Shard report-data! disposition. Missing
+        ;; receipts or unpublished artifacts take precedence over failure.
+        overall (cond (or (not= (set (keys by-id)) received)
+                          (seq (:unpublished report))) :incomplete
+                      (every? #(= :passed (:status %)) receipts) :pass
+                      :else :fail)]
+    (when-not (and (= overall (:overall report))
                    (every? (fn [{:keys [id status start-evidence]}]
-                             (or (nil? start-evidence)
-                                 (and (not (#{:ready :waiting :blocked} status))
-                                      (= #{:worker-id :started-at :timeout-ms} (set (keys start-evidence)))
-                                      (worker? (:worker-id start-evidence))
-                                      (valid-instant? (:started-at start-evidence))
-                                      (after-preflight? (:started-at start-evidence))
-                                      (= (:timeout-ms (by-id id)) (:timeout-ms start-evidence))))) (:jobs report))
+                             ;; Terminal rows are already correlated by the
+                             ;; caller. A receipt-free row must describe a
+                             ;; real Shard nonterminal disposition.
+                             (and (or (contains? received id)
+                                      (#{:ready :waiting :claimed-without-result} status))
+                                  (or (nil? start-evidence)
+                                      (and (not (#{:ready :waiting :blocked} status))
+                                           (= #{:worker-id :started-at :timeout-ms} (set (keys start-evidence)))
+                                           (worker? (:worker-id start-evidence))
+                                           (valid-instant? (:started-at start-evidence))
+                                           (after-preflight? (:started-at start-evidence))
+                                           (= (:timeout-ms (by-id id)) (:timeout-ms start-evidence)))))) (:jobs report))
                    (every? (fn [{:keys [id status worker-id started-at completed-at duration-ms]}]
                              (let [start (get-in rows [id :start-evidence])]
                                (and (worker? worker-id) (valid-instant? started-at) (valid-instant? completed-at)

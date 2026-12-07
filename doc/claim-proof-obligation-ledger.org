@@ -31384,3 +31384,28 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   or clock correctness. No native managed, independent custody or full-suite
   rerun established. All 45 original duties and 39 general CLM-R2 conditions
   remain open.
+
+* v3604 — require managed dispositions to match reviewed Shard protocol
+
+- Shard v3525 report-data! gives missing receipts or unpublished artifacts
+  precedence over failure. Otherwise a fully published basket passes only
+  when every terminal receipt passed; it fails otherwise. The v3603
+  managed validator accepted arbitrary overall labels and invented
+  receipt-free job statuses. Derive the aggregate disposition from the
+  original inventory, receipts and unpublished artifacts, and require
+  receipt-free rows to be ready, waiting or claimed-without-result.
+  Existing terminal-row correlation and chronology remain in force. A
+  partial failed predecessor is incomplete, not a completed failed basket;
+  correct the signed retry fixture accordingly without weakening its
+  adverse execution requirement.
+- Java 25.0.2, supplied formal classpath: the new focused regression on
+  unchanged v3603 reported 1 test/4 passing assertions/6 failures,
+  zero errors, exit 1. Corrected run of three selected Vars (protocol,
+  managed interruption/retry and original single-attempt Operational
+  qualification) reported 5 tests/121 passing assertions, zero failures
+  or errors, exit 0. Includes positive complete pass/fail, interrupted
+  and unpublished-result cases and refusal of contradictory reports.
+- These are actual validator and qualification paths with fixture reports,
+  not native Shard execution, historical custody or full-suite evidence.
+  No original duty closed. All 45 original duties and 39 general CLM-R2
+  conditions remain open.

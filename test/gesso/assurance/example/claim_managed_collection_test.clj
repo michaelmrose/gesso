@@ -92,6 +92,10 @@
                     (assoc-in input [:managed-source :inventory-sha256] "foreign")
                     (assoc-in input [:managed-source :git-head] fixture/revision)
                     (assoc-in input [:managed-source :clones 0 :mountpoint] "/foreign")
+                    (assoc-in input [:supervisor-report :overall] :fail)
+                    (update-in input [:supervisor-report :jobs]
+                               #(mapv (fn [row] (if (= :claimed-without-result (:status row))
+                                                 (assoc row :status :invented-interruption) row)) %))
                     (assoc-in input [:supervisor-report :jobs 0 :start-evidence :worker-id] "foreign")
                     (update-in input [:supervisor-report :jobs 0] dissoc :start-evidence)]]
          (is (thrown? clojure.lang.ExceptionInfo (evaluate r bad))))
@@ -103,6 +107,37 @@
        (spit (io/file root "tracked") "changed")
        (#'inventory/commit! root)
        (is (thrown? clojure.lang.ExceptionInfo (retry/recover! r root [stopped] (id 2))))))))
+
+(deftest managed-dispositions-match-shard-report-protocol
+  ;; Shard v3525 derives the overall result from terminal receipts and
+  ;; unpublished artifacts, not from a caller-selected failure label.
+  (let [t "2026-12-01T00:00:00Z"
+        worker (id 99)
+        manifest {:jobs [{:id "one" :timeout-ms 1000} {:id "two" :timeout-ms 1000}]}
+        source {:preflight {:completed-at t}}
+        receipt {:id "one" :status :passed :worker-id worker
+                 :started-at t :completed-at t :duration-ms 0}
+        start {:worker-id worker :started-at t :timeout-ms 1000}
+        terminal (assoc receipt :start-evidence start)
+        report {:overall :incomplete :unpublished []
+                :jobs [terminal {:id "two" :status :claimed-without-result :start-evidence start}]}
+        verify #(managed/verify-dispositions! manifest source %1 %2)
+        reason #(-> (temp/error-data (fn [] (verify %1 %2))) :reason)
+        both [receipt (assoc receipt :id "two")]
+        complete (assoc report :overall :pass :jobs [terminal (assoc terminal :id "two")])
+        failed (assoc receipt :id "two" :status :failed)
+        failure (assoc complete :overall :fail :jobs [terminal (assoc failed :start-evidence start)])]
+    (is (nil? (verify report [receipt])))
+    (is (nil? (verify complete both)))
+    (is (nil? (verify failure [receipt failed])))
+    (is (nil? (verify (assoc complete :overall :incomplete :unpublished ["pending"]) both)))
+    (doseq [[bad receipts] [[(assoc-in report [:jobs 1 :status] :invented-interruption) [receipt]]
+                            [(assoc report :overall :fail) [receipt]]
+                            [(assoc complete :overall :fail) both]
+                            [(assoc complete :overall :incomplete) both]
+                            [(assoc failure :overall :pass) [receipt failed]]
+                            [(assoc failure :overall :incomplete) [receipt failed]]]]
+      (is (= :wrong-managed-disposition (reason bad receipts))))))
 
 (deftest managed-basket-collection-rechecks-source-and-origin
   (temp/with-temp-dir
