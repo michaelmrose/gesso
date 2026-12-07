@@ -4,11 +4,9 @@
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-live-acquisition :as acquisition]
-            [gesso.assurance.operational-worker-recovery :as worker]
             [gesso.assurance.operational-publication :as publication]
             [gesso.assurance.operational-build-inputs :as inputs]
-            [gesso.assurance.operational-browser-settlement :as settlement]
-            [gesso.assurance.operational-browser-adapter :as adapter]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.operational-role-execution :as role]
             [gesso.assurance.operational-role-source :as role-source]
             [gesso.assurance.operational-choreo :as choreo]
@@ -17,16 +15,12 @@
             [gesso.assurance.operational-portable-rule-job :as portable-job]
             [gesso.assurance.operational-rule-readers :as readers]
             [gesso.assurance.operational-provider-profile :as providers]
-            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
             [gesso.assurance.operational-execution-plan-test :as fixtures]
             [gesso.assurance.operational-publication-qualification-test :as publication-fixtures]
             [gesso.assurance.operational-construction :as construction]
-            [gesso.assurance.operational-request-authority :as authority]
-            [gesso.assurance.operational-installed-adoption :as adoption]
             [gesso.assurance.operational-application-inventory :as inventory]
             [gesso.assurance.operational-envelope :as envelope]
             [gesso.assurance.operational-generation :as generation]
-            [gesso.assurance.operational-release-completion :as release-completion]
             [gesso.assurance.example.claim-profile-run :as run]))
 
 (deftest packet-29-requires-current-physical-recovery-and-browser-adoption
@@ -50,7 +44,7 @@
         offered (-> (into {} (for [id ids] [id (#'fixtures/synthetic-reports {:binding binding} id)]))
                     (assoc-in [claim :live-acquisition] (tests :reviewed-live-acquisition-v1 acquisition/required-test-ids))
                     (assoc-in [claim :commit-publication] (tests :reviewed-commit-publication-v1 publication/required-test-ids))
-                    (assoc-in [recovery :worker-recovery] (tests :reviewed-outbox-worker-recovery-v1 worker/required-test-ids)))
+                    (assoc-in [recovery :worker-recovery] (tests :reviewed-outbox-worker-recovery-v1 (floors/required-test-ids :reviewed-outbox-worker-recovery-v1))))
         framework-row (fixtures/synthetic-framework-marker {:binding binding})
         join (inputs/browser-join binding (offered browser) (get-in framework-row [:reports :framework-browser]))
         gate (fn [lane] {:status :passed :lane lane :selected? true
@@ -161,7 +155,7 @@
         ;; physical lifecycle and submission consumers at their join seams.
         (let [lifecycle :operational-job/writer-isolation-lifecycle
               report-path (conj (reports lifecycle) :release-completion)
-              completion-report (tests :reviewed-release-completion-v1 release-completion/required-test-ids)
+              completion-report (tests :reviewed-release-completion-v1 (floors/required-test-ids :reviewed-release-completion-v1))
               full (-> all
                        (update-in (conj combined :required-supplement-jobs) conj lifecycle)
                        (assoc-in (marker lifecycle) [{:binding binding :job-id lifecycle
@@ -169,8 +163,8 @@
                        (assoc-in (receipt lifecycle) {:correlation :correlated-exit :receipt-status :passed
                                                       :observation-report :matched})
                        (assoc-in [:requirements :required-evidence] #{[:packet 38] [:packet 39]}))
-              test-id (first (sort release-completion/required-test-ids))]
-          (is (= 12 (count release-completion/required-test-ids)))
+              test-id (first (sort (floors/required-test-ids :reviewed-release-completion-v1)))]
+          (is (= 12 (count (floors/required-test-ids :reviewed-release-completion-v1))))
           (with-redefs-fn {#'run/managed-execution-matched? (constantly true)
                            #'admission/original-release-lifecycle-matched? (constantly true)
                            #'admission/original-submission-matched? (constantly true)}
@@ -223,12 +217,12 @@
                      (assoc-in both (into (reports browser) [:assembly-receipts :claim :stamp]) {})]]
           (is (= #{} (qualify bad)))))
       (let [path (conj (reports browser) :optimistic-settlement)
-            report (tests :reviewed-browser-settlement-v1 settlement/required-test-ids)
+            report (tests :reviewed-browser-settlement-v1 (floors/required-test-ids :reviewed-browser-settlement-v1))
             all (-> assessment (assoc-in path report)
                     (assoc-in [:requirements :required-evidence] #{[:packet 23] [:packet 24] [:packet 29]}))
-            id (first (sort settlement/required-test-ids))]
-        (is (= 12 (count settlement/required-test-ids)))
-        (is (settlement/complete-report? report binding))
+            id (first (sort (floors/required-test-ids :reviewed-browser-settlement-v1)))]
+        (is (= 12 (count (floors/required-test-ids :reviewed-browser-settlement-v1))))
+        (is (floors/complete-report? :reviewed-browser-settlement-v1 report binding))
         (is (= #{[:packet 23] [:packet 24] [:packet 29]} (qualify all)))
         (is (= #{[:packet 24]} (qualify (assoc-in all [:requirements :required-evidence] #{[:packet 24]}))))
         (is (= #{[:packet 23] [:packet 24]} (qualify (assoc-in all (marker recovery) []))))
@@ -247,15 +241,15 @@
                                 #(vec (remove #{:continuity-restore-failure-is-local-and-later-refresh-recovers-test} %)))]]
           (is (= #{} (qualify bad)))))
       (let [path (conj (reports browser) :pure-adapter)
-            report (tests :reviewed-pure-browser-adapter-v1 adapter/required-test-ids)
-            settlement-report (tests :reviewed-browser-settlement-v1 settlement/required-test-ids)
+            report (tests :reviewed-pure-browser-adapter-v1 (floors/required-test-ids :reviewed-pure-browser-adapter-v1))
+            settlement-report (tests :reviewed-browser-settlement-v1 (floors/required-test-ids :reviewed-browser-settlement-v1))
             all (-> assessment (assoc-in path report)
                     (assoc-in (conj (reports browser) :optimistic-settlement) settlement-report)
                     (assoc-in [:requirements :required-evidence] #{[:packet 22] [:packet 23] [:packet 24] [:packet 29]}))
-            id (first (sort adapter/required-test-ids))]
-        (is (= 83 (count adapter/required-test-ids)))
-        (is (adapter/complete-report? report binding))
-        (is (= (:tests settlement-report) (select-keys (:tests report) settlement/required-test-ids)))
+            id (first (sort (floors/required-test-ids :reviewed-pure-browser-adapter-v1)))]
+        (is (= 83 (count (floors/required-test-ids :reviewed-pure-browser-adapter-v1))))
+        (is (floors/complete-report? :reviewed-pure-browser-adapter-v1 report binding))
+        (is (= (:tests settlement-report) (select-keys (:tests report) (floors/required-test-ids :reviewed-browser-settlement-v1))))
         (is (= #{[:packet 22] [:packet 23] [:packet 24] [:packet 29]} (qualify all)))
         (is (= #{[:packet 22]} (qualify (assoc-in all [:requirements :required-evidence] #{[:packet 22]}))))
         (is (= #{[:packet 22] [:packet 23] [:packet 24]} (qualify (assoc-in all (marker recovery) []))))
@@ -322,9 +316,9 @@
                        (assoc-in (receipt orders) {:correlation :correlated-exit :receipt-status :passed :observation-report :matched})
                        (update-in (conj combined :required-supplement-jobs) conj orders)
                        (assoc-in (conj (reports browser) :pure-adapter)
-                                 (tests :reviewed-pure-browser-adapter-v1 adapter/required-test-ids))
+                                 (tests :reviewed-pure-browser-adapter-v1 (floors/required-test-ids :reviewed-pure-browser-adapter-v1)))
                        (assoc-in (conj (reports claim) :request-authority)
-                                 (tests :reviewed-request-authority-v1 authority/required-test-ids))
+                                 (tests :reviewed-request-authority-v1 (floors/required-test-ids :reviewed-request-authority-v1)))
                        (assoc :requirements (assoc floor :required-evidence #{[:packet 19] [:packet 21] duty}))
                        (assoc-in [:candidate-evidence :source-inventory-evidence]
                                  {:status :description-matched :fingerprint source-id :missing #{} :unexpected #{} :mismatched #{}}))
@@ -396,7 +390,7 @@
         (is (= #{[:packet 8] [:packet 23]} (qualify all)))
         (is (= #{[:packet 8] [:packet 9] [:packet 23]}
                (qualify (assoc-in all (conj (reports lifecycle) :host-lifecycle)
-                                 (tests :reviewed-host-lifecycle-v1 host-lifecycle/required-test-ids)))))
+                                 (tests :reviewed-host-lifecycle-v1 (floors/required-test-ids :reviewed-host-lifecycle-v1))))))
         (doseq [bad [(update-in all (reports lifecycle) dissoc :provider-profile)
                      (assoc-in all (into path [:origins :java-feature]) 26)
                      (assoc-in all (into path [:origins :artifacts :biff-core 0]) "foreign")
@@ -440,9 +434,9 @@
                                   (update-in (conj combined :required-supplement-jobs) conj id)))
                             assessment [[orders order-report] [lifecycle (get-in original [:jobs lifecycle :reports])]])
                     (assoc-in (conj (reports claim) :request-authority)
-                              (tests :reviewed-request-authority-v1 authority/required-test-ids))
+                              (tests :reviewed-request-authority-v1 (floors/required-test-ids :reviewed-request-authority-v1)))
                     (assoc-in (conj (reports claim) :installed-adoption)
-                              (tests :reviewed-installed-adoption-v1 adoption/required-test-ids))
+                              (tests :reviewed-installed-adoption-v1 (floors/required-test-ids :reviewed-installed-adoption-v1)))
                     (assoc-in [:requirements :source-inventory-fingerprint] source-id)
                     (assoc-in [:candidate-evidence :source-inventory-evidence]
                               {:status :description-matched :fingerprint source-id

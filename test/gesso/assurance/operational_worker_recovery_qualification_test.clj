@@ -4,7 +4,7 @@
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-recovery-inventory :as recovery]
-            [gesso.assurance.operational-worker-recovery :as worker]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.operational-execution-plan-test :as fixtures]))
 
 (deftest packet-27-requires-original-current-worker-recovery
@@ -14,7 +14,7 @@
         observed (#'fixtures/synthetic-reports {:binding binding} job)
         report {:scope :reviewed-outbox-worker-recovery-v1
                 :run-fingerprint "worker-run"
-                :tests (zipmap worker/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+                :tests (zipmap (floors/required-test-ids :reviewed-outbox-worker-recovery-v1) (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
         marker [:candidate-evidence :collected-attempt :attempt-input :operational-markers
                 (str (namespace job) "-" (name job))]
         reports (into marker [0 :reports])
@@ -29,9 +29,9 @@
                        (assoc-in marker [{:binding binding :job-id job :reports (assoc observed :worker-recovery report)}])
                        (assoc-in receipt {:correlation :correlated-exit :receipt-status :passed :observation-report :matched}))
         qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)
-        id (first (sort worker/required-test-ids))]
-    (is (= 8 (count worker/required-test-ids)))
-    (is (worker/complete-report? report binding))
+        id (first (sort (floors/required-test-ids :reviewed-outbox-worker-recovery-v1)))]
+    (is (= 8 (count (floors/required-test-ids :reviewed-outbox-worker-recovery-v1))))
+    (is (floors/complete-report? :reviewed-outbox-worker-recovery-v1 report binding))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
                   jobs/describe! (constantly original)]
       (is (= #{[:packet 27]} (qualify assessment)))

@@ -11,15 +11,10 @@
             [gesso.assurance.reference-installed-writer-classification :as installed]
             [gesso.assurance.reference-writer-isolation :as isolation]
             [gesso.assurance.operational-job-observation :as job-observation]
-            [gesso.assurance.operational-submission :as submission]
-            [gesso.assurance.operational-atomic-frame :as atomic-frame]
-            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.operational-application-inventory :as app-inventory]
-            [gesso.assurance.operational-release-decisions :as release-decisions]
             [gesso.assurance.operational-release-applicability :as applicability]
-            [gesso.assurance.operational-release-lifecycle :as release-lifecycle]
-            [gesso.assurance.operational-release-completion :as release-completion]
             [gesso.assurance.operational-constructor-source :as constructor-source]
             [gesso.assurance.operational-claim-writers :as claim-writers]
             [gesso.assurance.operational-reservation-writers :as reservation-writers]
@@ -699,20 +694,20 @@
         (let [binding (:binding context)
               report {:scope :reviewed-immutable-submission-v1
                       :run-fingerprint (:run-fingerprint binding)
-                      :tests (reader-job/observe-selected-tests! submission/required-tests)}
+                      :tests (reader-job/observe-selected-tests! (floors/required-tests :reviewed-immutable-submission-v1))}
               frame-report {:scope :reviewed-atomic-frame-v1
                             :run-fingerprint (:run-fingerprint binding)
-                            :tests (reader-job/observe-selected-tests! atomic-frame/required-tests)}
+                            :tests (reader-job/observe-selected-tests! (floors/required-tests :reviewed-atomic-frame-v1))}
               lifecycle-report {:scope :reviewed-host-lifecycle-v1
                                 :run-fingerprint (:run-fingerprint binding)
-                                :tests (reader-job/observe-selected-tests! host-lifecycle/required-tests)}
+                                :tests (reader-job/observe-selected-tests! (floors/required-tests :reviewed-host-lifecycle-v1))}
               origins (providers/observe! binding :host)
               provider-report {:origins origins :tests (reader-job/observe-selected-tests! providers/required-tests)}
               inventory-before (app-inventory/observe! binding)
               inventory-report (assoc inventory-before :tests (reader-job/observe-selected-tests! app-inventory/required-tests))
               release-report {:scope :reviewed-release-decisions-v1
                               :run-fingerprint (:run-fingerprint binding)
-                              :tests (reader-job/observe-selected-tests! release-decisions/required-tests)}
+                              :tests (reader-job/observe-selected-tests! (floors/required-tests :reviewed-release-decisions-v1))}
               issuer-cut (applicability/observe! (System/getProperty "user.dir") binding)
               mapped (claim/physical-mapped-admission-source (claim/bound-inductive-source!))
               admission (induction/build-inductive-mapped-admission! mapped)
@@ -722,10 +717,10 @@
                                     :tests (reader-job/observe-selected-tests! applicability/required-tests)}
               release-lifecycle-report {:scope :reviewed-release-lifecycle-v1
                                         :run-fingerprint (:run-fingerprint binding)
-                                        :tests (reader-job/observe-selected-tests! release-lifecycle/required-tests)}
+                                        :tests (reader-job/observe-selected-tests! (floors/required-tests :reviewed-release-lifecycle-v1))}
               completion-report {:scope :reviewed-release-completion-v1
                                  :run-fingerprint (:run-fingerprint binding)
-                                 :tests (reader-job/observe-selected-tests! release-completion/required-tests)}
+                                 :tests (reader-job/observe-selected-tests! (floors/required-tests :reviewed-release-completion-v1))}
               constructor-before (constructor-source/observe! binding)
               constructor-report (assoc constructor-before :tests
                                         (reader-job/observe-selected-tests! constructor-source/required-tests))
@@ -738,24 +733,24 @@
               initializer-before (reservation-initializer/observe! binding)
               initializer-report (assoc initializer-before :tests
                                          (reader-job/observe-selected-tests! reservation-initializer/required-tests))]
-          (when-not (submission/complete-report? report binding)
+          (when-not (floors/complete-report? :reviewed-immutable-submission-v1 report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
-          (when-not (atomic-frame/complete-report? frame-report binding)
+          (when-not (floors/complete-report? :reviewed-atomic-frame-v1 frame-report binding)
             (throw (ex-info "Incomplete atomic frame observations." {})))
-          (when-not (host-lifecycle/complete-report? lifecycle-report binding)
+          (when-not (floors/complete-report? :reviewed-host-lifecycle-v1 lifecycle-report binding)
             (throw (ex-info "Incomplete host lifecycle observations." {})))
           (when-not (and (= inventory-before (app-inventory/observe! binding))
                          (app-inventory/complete-report? inventory-report binding))
             (throw (ex-info "Incomplete original application inventory observations." {})))
-          (when-not (release-decisions/complete-report? binding release-report)
+          (when-not (floors/complete-report? :reviewed-release-decisions-v1 release-report binding)
             (throw (ex-info "Incomplete original release decision observations." {})))
           (when-not (and (= issuer-cut (applicability/observe! (System/getProperty "user.dir") binding))
                          (= proof (applicability/proof-cut (induction/require-current-mapped-admission! admission mapped)))
                          (rule-readers/complete-tests? applicability/required-test-ids (:tests applicability-report)))
             (throw (ex-info "Incomplete release applicability observations." {})))
-          (when-not (release-lifecycle/complete-report? binding release-lifecycle-report)
+          (when-not (floors/complete-report? :reviewed-release-lifecycle-v1 release-lifecycle-report binding)
             (throw (ex-info "Incomplete physical release lifecycle observations." {})))
-          (when-not (release-completion/complete-report? binding completion-report)
+          (when-not (floors/complete-report? :reviewed-release-completion-v1 completion-report binding)
             (throw (ex-info "Incomplete release completion observations." {})))
           (when-not (and (= constructor-before (constructor-source/observe! binding))
                          (constructor-source/complete-report? binding constructor-report))

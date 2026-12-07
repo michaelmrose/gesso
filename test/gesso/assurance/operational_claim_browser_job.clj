@@ -13,8 +13,7 @@
             [gesso.assurance.operational-generation :as generation-contract]
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-provider-profile :as providers]
-            [gesso.assurance.operational-browser-settlement :as settlement]
-            [gesso.assurance.operational-browser-adapter :as adapter]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.live.browser.chromium :as chromium]
             [gesso.assurance.operational-job-observation :as observation]
@@ -36,12 +35,12 @@
 (defn- observe-adapter-reports! [binding]
   (let [report {:scope :reviewed-pure-browser-adapter-v1
                 :run-fingerprint (:run-fingerprint binding)
-                :tests (reader-job/observe-tests! adapter/required-tests)}
+                :tests (reader-job/observe-tests! (floors/required-tests :reviewed-pure-browser-adapter-v1))}
         settlement-report {:scope :reviewed-browser-settlement-v1
                            :run-fingerprint (:run-fingerprint binding)
-                           :tests (select-keys (:tests report) settlement/required-test-ids)}]
-    (when-not (and (adapter/complete-report? report binding)
-                   (settlement/complete-report? settlement-report binding))
+                           :tests (select-keys (:tests report) (floors/required-test-ids :reviewed-browser-settlement-v1))}]
+    (when-not (and (floors/complete-report? :reviewed-pure-browser-adapter-v1 report binding)
+                   (floors/complete-report? :reviewed-browser-settlement-v1 settlement-report binding))
       (throw (ex-info "Incomplete browser adapter or settlement observations." {})))
     {:pure-adapter report :optimistic-settlement settlement-report}))
 

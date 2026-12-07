@@ -30717,3 +30717,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   No full-suite or native managed release, browser or new formal execution.
   The count reduction is observed, not an end-to-end speed benchmark.
   All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3571 — consolidate original run-bound regression floors
+
+- Replace twelve data-only Operational namespaces with one fixed
+  scope-keyed registry, retaining all original report scope keywords and
+  exact selected test identities. Precompute the immutable identity sets
+  and share the exact report/run/positive-counter check. Unknown scopes
+  refuse, and omitted, surplus, failed or zero-test observations still
+  refuse. Specialized source, provider, lifecycle and writer checks remain
+  at their existing boundaries. Migrate the actual supplemental producers
+  and issuer together; include the registry in the reviewed issuer
+  resource-origin inventory. No alternate admission path or duty closure.
+- Exact comparison against the v3570 source inventories: 12 equal maps,
+  189 scope-specific test identities (overlaps retained), original positive
+  and per-test adverse decisions matched. Twelve removed production
+  namespaces, one added; admission direct require count decreases by 11.
+- Java 25.0.2: initial 22-namespace run, 42 tests/1168 assertions, one
+  failure from the stale 16-resource expectation, no errors. Update it to
+  17 and require the new registry. Final ten-namespace run: 17 tests/808
+  assertions, exit 0, zero failures/errors (includes the new 183-assertion
+  registry regression). The separate inventory comparison/registry run
+  also exited 0. All four changed supplemental job namespaces loaded;
+  actual JVM adapter observer executed 83 tests/574 passing assertions,
+  emitted all 83 adapter and 12 settlement rows, exit 0. The native
+  lifecycle/acquisition/recovery jobs, Chromium, full suite and formal
+  lanes were not executed; no wall-clock release speed claim. All 45
+  original duties and 39 general CLM-R2 conditions remain open.

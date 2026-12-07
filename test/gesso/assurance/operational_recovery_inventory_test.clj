@@ -5,8 +5,7 @@
             [gesso.live.outbox.discovery :as discovery]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-job-observation :as observation]
-            [gesso.assurance.operational-backend-commitment :as backend]
-            [gesso.assurance.operational-worker-recovery :as worker]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]))
 
@@ -134,13 +133,13 @@
         (when (= inventory/job-id (:job-id (observation/current-context)))
           (let [backend-report {:scope :reviewed-mapped-backend-commitment-v1
                                 :run-fingerprint (:run-fingerprint run-binding)
-                                :tests (reader-job/observe-selected-tests! backend/required-tests)}
+                                :tests (reader-job/observe-selected-tests! (floors/required-tests :reviewed-mapped-backend-commitment-v1))}
                 worker-report {:scope :reviewed-outbox-worker-recovery-v1
                                :run-fingerprint (:run-fingerprint run-binding)
-                               :tests (reader-job/observe-selected-tests! worker/required-tests)}]
-            (when-not (backend/complete-report? backend-report run-binding)
+                               :tests (reader-job/observe-selected-tests! (floors/required-tests :reviewed-outbox-worker-recovery-v1))}]
+            (when-not (floors/complete-report? :reviewed-mapped-backend-commitment-v1 backend-report run-binding)
               (throw (ex-info "Incomplete mapped backend commitment observation." {})))
-            (when-not (worker/complete-report? worker-report run-binding)
+            (when-not (floors/complete-report? :reviewed-outbox-worker-recovery-v1 worker-report run-binding)
               (throw (ex-info "Incomplete outbox worker recovery observation." {})))
             (observation/emit! inventory/job-id
                                (assoc (get offered inventory/job-id) :backend-commitment backend-report

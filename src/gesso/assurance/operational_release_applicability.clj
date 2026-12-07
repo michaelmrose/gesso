@@ -14,6 +14,7 @@
     "gesso/assurance/example/claim_boot.clj"
     "gesso/assurance/example/claim_model.clj"
     "gesso/assurance/operational_release_applicability.clj"
+    "gesso/assurance/operational_test_floors.clj"
     "gesso/assurance/operational_release_build.clj"
     "gesso/model/inductive_plan.clj"
     "gesso/assurance/proof/certificate.clj"

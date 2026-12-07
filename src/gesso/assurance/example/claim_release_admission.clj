@@ -16,30 +16,19 @@
             [gesso.assurance.operational-recovery-inventory :as recovery]
             [gesso.assurance.operational-browser-inventory :as browser]
             [gesso.assurance.operational-build-inputs :as inputs]
-            [gesso.assurance.operational-backend-commitment :as backend]
-            [gesso.assurance.operational-worker-recovery :as worker]
             [gesso.assurance.operational-publication :as publication]
             [gesso.assurance.operational-live-acquisition :as acquisition]
-            [gesso.assurance.operational-browser-settlement :as settlement]
-            [gesso.assurance.operational-browser-adapter :as adapter]
             [gesso.assurance.operational-role-execution :as role]
-            [gesso.assurance.operational-submission :as submission]
-            [gesso.assurance.operational-atomic-frame :as atomic-frame]
-            [gesso.assurance.operational-request-authority :as authority]
-            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.operational-provider-profile :as providers]
-            [gesso.assurance.operational-installed-adoption :as adoption]
             [gesso.assurance.operational-application-inventory :as app-inventory]
             [gesso.assurance.operational-release-build :as release-build]
             [gesso.assurance.example.claim-profile-jobs :as claim-jobs]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.operational-envelope :as envelope]
-            [gesso.assurance.operational-release-decisions :as release-decisions]
             [gesso.assurance.operational-release-applicability :as applicability]
-            [gesso.assurance.operational-release-lifecycle :as release-lifecycle]
             [gesso.assurance.operational-generation :as generation]
-            [gesso.assurance.operational-release-completion :as release-completion]
             [gesso.assurance.operational-constructor-source :as constructor-source]
             [gesso.assurance.operational-role-source :as role-source]
             [gesso.assurance.operational-rendered-source :as rendered-source]
@@ -347,7 +336,7 @@
          (every? #(job-floor-matched? evaluation %) [order-id recovery/job-id])
          (= :matched-local-store-observations
             (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
-         (backend/complete-report? (:backend-commitment recovered) binding))))
+         (floors/complete-report? :reviewed-mapped-backend-commitment-v1 (:backend-commitment recovered) binding))))
 
 (defn- original-worker-recovery-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
@@ -355,7 +344,7 @@
     (and recovered (job-floor-matched? evaluation recovery/job-id)
          (= :matched-local-store-observations
             (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
-         (worker/complete-report? (:worker-recovery recovered) binding))))
+         (floors/complete-report? :reviewed-outbox-worker-recovery-v1 (:worker-recovery recovered) binding))))
 
 (defn- original-publication-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
@@ -428,13 +417,13 @@
 
 (defn- original-browser-settlement-matched? [{:keys [assessment] :as evaluation}]
   (and (original-browser-effects-matched? evaluation)
-       (settlement/complete-report?
+       (floors/complete-report? :reviewed-browser-settlement-v1
         (:optimistic-settlement (current-job-reports assessment browser/job-id))
         (:binding assessment))))
 
 (defn- original-browser-adapter-matched? [{:keys [assessment] :as evaluation}]
   (and (original-browser-effects-matched? evaluation)
-       (adapter/complete-report?
+       (floors/complete-report? :reviewed-pure-browser-adapter-v1
         (:pure-adapter (current-job-reports assessment browser/job-id))
         (:binding assessment))))
 
@@ -454,7 +443,7 @@
          (every? (fn [order]
                    (publication/claim-history-matched? (:writer order) (:publication-history order)))
                  (map orders [:helper-1 :helper-2]))
-         (submission/complete-report? (:immutable-submission lifecycle) (:binding assessment)))))
+         (floors/complete-report? :reviewed-immutable-submission-v1 (:immutable-submission lifecycle) (:binding assessment)))))
 
 (defn- original-atomic-frame-matched? [{:keys [assessment] :as evaluation}]
   ;; The selected guarded images require the original installed writer
@@ -462,7 +451,7 @@
   ;; Actual deployment writer exclusion remains a separate premise.
   (and (original-submission-matched? evaluation)
        (original-backend-commitment-matched? evaluation)
-       (atomic-frame/complete-report?
+       (floors/complete-report? :reviewed-atomic-frame-v1
         (:atomic-frame (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
         (:binding assessment))))
 
@@ -474,7 +463,7 @@
              :operational-job/reservation-installed]
         acquisition (current-job-reports assessment :operational-job/claim-acquisition)]
     (and (every? #(job-floor-matched? evaluation %) ids)
-         (authority/complete-report? (:request-authority acquisition) (:binding assessment)))))
+         (floors/complete-report? :reviewed-request-authority-v1 (:request-authority acquisition) (:binding assessment)))))
 
 (defn- original-host-reports-matched? [evaluation]
   ;; Shared original installed lifecycle and Reservation report floor.
@@ -483,7 +472,7 @@
 
 (defn- original-host-lifecycle-matched? [{:keys [assessment] :as evaluation}]
   (and (original-host-reports-matched? evaluation)
-       (host-lifecycle/complete-report?
+       (floors/complete-report? :reviewed-host-lifecycle-v1
         (:host-lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
         (:binding assessment))))
 
@@ -511,7 +500,7 @@
   ;; callbacks must agree on the selected run. No exhaustive route census.
   (and (original-host-reports-matched? evaluation)
        (original-request-authority-matched? evaluation)
-       (adoption/complete-report?
+       (floors/complete-report? :reviewed-installed-adoption-v1
         (:installed-adoption (current-job-reports assessment :operational-job/claim-acquisition))
         (:binding assessment))))
 
@@ -595,8 +584,8 @@
          (= receipt (:receipt (first facts)))
          (every? #(and (= :passed (:status %)) (= :observed-match (:control-status %))
                        (= binding (get-in % [:observation :binding]))) gates)
-         (release-lifecycle/complete-report?
-          binding (:release-lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle))))))
+         (floors/complete-report? :reviewed-release-lifecycle-v1
+          (:release-lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle)) binding))))
 
 (defn- original-generation-matched? [{:keys [assessment] :as evaluation}]
   (and (original-browser-effects-matched? evaluation)
@@ -611,9 +600,9 @@
   (and (original-release-lifecycle-matched? evaluation)
        (original-generation-matched? evaluation)
        (original-submission-matched? evaluation)
-       (release-completion/complete-report?
-        (:binding assessment)
-        (:release-completion (current-job-reports assessment :operational-job/writer-isolation-lifecycle)))))
+       (floors/complete-report? :reviewed-release-completion-v1
+        (:release-completion (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
+        (:binding assessment))))
 
 (defn- original-constructor-source-matched? [{:keys [assessment] :as evaluation} report]
   (and (constructor-source/original-duty? (:requirements assessment))
@@ -807,9 +796,9 @@
                                  (and custody? (contains? required [:packet 35])
                                       @managed-execution
                                       (evidence/original-candidate-floor-matched? assessment)
-                                      (release-decisions/complete-report?
-                                       (:binding assessment)
-                                       (:release-decisions (current-job-reports assessment :operational-job/writer-isolation-lifecycle))))
+                                      (floors/complete-report? :reviewed-release-decisions-v1
+                                       (:release-decisions (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
+                                       (:binding assessment)))
                                  (conj [:packet 35])
                                  (and custody? (contains? required [:packet 36])
                                       @managed-execution

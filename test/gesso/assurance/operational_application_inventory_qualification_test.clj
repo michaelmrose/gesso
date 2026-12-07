@@ -10,8 +10,7 @@
             [gesso.assurance.operational-rule-readers :as readers]
             [gesso.assurance.operational-semantic-inventory :as semantics]
             [gesso.assurance.operational-construction :as construction]
-            [gesso.assurance.operational-request-authority :as authority]
-            [gesso.assurance.operational-installed-adoption :as adoption]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.operational-constructor-source :as constructor]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.operational-release-requirements :as requirements]))
@@ -65,8 +64,8 @@
                     (assoc-in [node :portable] portable-report)
                     (assoc-in [orders :construction] {:scope :reviewed-public-operation-construction-v1
                                                      :source-fingerprint source-id :tests (rows construction/required-test-ids)})
-                    (assoc-in [acquisition :request-authority] (scoped :reviewed-request-authority-v1 authority/required-test-ids))
-                    (assoc-in [acquisition :installed-adoption] (scoped :reviewed-installed-adoption-v1 adoption/required-test-ids))
+                    (assoc-in [acquisition :request-authority] (scoped :reviewed-request-authority-v1 (floors/required-test-ids :reviewed-request-authority-v1)))
+                    (assoc-in [acquisition :installed-adoption] (scoped :reviewed-installed-adoption-v1 (floors/required-test-ids :reviewed-installed-adoption-v1)))
                     (assoc-in [lifecycle :application-inventory] inv-report))
         marker (fn [id] [:candidate-evidence :collected-attempt :attempt-input :operational-markers
                          (str (namespace id) "-" (name id))])

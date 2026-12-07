@@ -3,8 +3,7 @@
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
-            [gesso.assurance.operational-request-authority :as authority]
-            [gesso.assurance.operational-installed-adoption :as adoption]))
+            [gesso.assurance.operational-test-floors :as floors]))
 
 (deftest packet-10-requires-current-principal-context-and-route-observations
   ;; Synthetic collected rows exercise the production decision only.
@@ -16,7 +15,7 @@
         original (jobs/describe!)
         report {:scope :reviewed-request-authority-v1
                 :run-fingerprint (:run-fingerprint binding)
-                :tests (zipmap authority/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+                :tests (zipmap (floors/required-test-ids :reviewed-request-authority-v1) (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
         offered (-> (into {} (for [id ids] [id (get-in original [:jobs id :reports])]))
                     (assoc-in [acquisition :request-authority] report))
         marker (fn [id] [:candidate-evidence :collected-attempt :attempt-input :operational-markers
@@ -35,9 +34,9 @@
                                                                                         :supplement-job-blockers {}}}}} ids)
         qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)
         path (conj (reports acquisition) :request-authority)
-        test-id (first (sort authority/required-test-ids))]
-    (is (= 6 (count authority/required-test-ids)))
-    (is (authority/complete-report? report binding))
+        test-id (first (sort (floors/required-test-ids :reviewed-request-authority-v1)))]
+    (is (= 6 (count (floors/required-test-ids :reviewed-request-authority-v1))))
+    (is (floors/complete-report? :reviewed-request-authority-v1 report binding))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
                   jobs/describe! (constantly original)]
       (is (= #{[:packet 10]} (qualify assessment)))
@@ -62,7 +61,7 @@
             adoption-path (conj (reports acquisition) :installed-adoption)
             adoption-report {:scope :reviewed-installed-adoption-v1
                              :run-fingerprint (:run-fingerprint binding)
-                             :tests (zipmap adoption/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+                             :tests (zipmap (floors/required-test-ids :reviewed-installed-adoption-v1) (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
             all (-> assessment
                     (assoc-in (marker lifecycle) [{:binding binding :job-id lifecycle
                                                    :reports (get-in original [:jobs lifecycle :reports])}])
@@ -71,9 +70,9 @@
                     (update-in [:candidate-evidence :execution-summary :combined-selected :required-supplement-jobs] conj lifecycle)
                     (assoc-in adoption-path adoption-report)
                     (assoc-in [:requirements :required-evidence] #{[:packet 10] [:packet 31]}))
-            id (first (sort adoption/required-test-ids))]
-        (is (= 8 (count adoption/required-test-ids)))
-        (is (adoption/complete-report? adoption-report binding))
+            id (first (sort (floors/required-test-ids :reviewed-installed-adoption-v1)))]
+        (is (= 8 (count (floors/required-test-ids :reviewed-installed-adoption-v1))))
+        (is (floors/complete-report? :reviewed-installed-adoption-v1 adoption-report binding))
         (is (= #{[:packet 10] [:packet 31]} (qualify all)))
         (is (= #{[:packet 31]} (qualify (assoc-in all [:requirements :required-evidence] #{[:packet 31]}))))
         (doseq [bad [(update-in all (reports acquisition) dissoc :installed-adoption)

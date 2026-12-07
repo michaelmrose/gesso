@@ -2,9 +2,7 @@
   (:require [clojure.edn :as edn]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-publication :as publication]
-            [gesso.assurance.operational-submission :as submission]
-            [gesso.assurance.operational-atomic-frame :as atomic-frame]
-            [gesso.assurance.operational-backend-commitment :as backend]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.operational-recovery-inventory :as recovery]
             [gesso.assurance.operational-execution-plan-test :as fixtures]
             [gesso.assurance.example.claim-release-admission :as admission]
@@ -110,7 +108,7 @@
         ids #{orders reservation lifecycle}
         original (jobs/describe!)
         report {:scope :reviewed-immutable-submission-v1 :run-fingerprint "submission-run"
-                :tests (zipmap submission/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+                :tests (zipmap (floors/required-test-ids :reviewed-immutable-submission-v1) (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
         offered (-> (into {} (for [id ids] [id (get-in original [:jobs id :reports])]))
                     (update-in [orders :helper-1] audited-order)
                     (update-in [orders :helper-2] audited-order)
@@ -131,9 +129,9 @@
                                                                                         :supplement-job-blockers {}}}}} ids)
         qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)
         path (conj (reports lifecycle) :immutable-submission)
-        test-id (first (sort submission/required-test-ids))]
-    (is (= 6 (count submission/required-test-ids)))
-    (is (submission/complete-report? report binding))
+        test-id (first (sort (floors/required-test-ids :reviewed-immutable-submission-v1)))]
+    (is (= 6 (count (floors/required-test-ids :reviewed-immutable-submission-v1))))
+    (is (floors/complete-report? :reviewed-immutable-submission-v1 report binding))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
                   jobs/describe! (constantly original)]
       (is (= #{[:packet 14]} (qualify assessment)))
@@ -170,9 +168,9 @@
                     (assoc recovered (#'fixtures/synthetic-reports {:binding binding} recovered))
                     (update-in [orders :helper-1] audited-order)
                     (update-in [orders :helper-2] audited-order)
-                    (assoc-in [lifecycle :immutable-submission] (report :reviewed-immutable-submission-v1 submission/required-test-ids))
-                    (assoc-in [lifecycle :atomic-frame] (report :reviewed-atomic-frame-v1 atomic-frame/required-test-ids))
-                    (assoc-in [recovered :backend-commitment] (report :reviewed-mapped-backend-commitment-v1 backend/required-test-ids)))
+                    (assoc-in [lifecycle :immutable-submission] (report :reviewed-immutable-submission-v1 (floors/required-test-ids :reviewed-immutable-submission-v1)))
+                    (assoc-in [lifecycle :atomic-frame] (report :reviewed-atomic-frame-v1 (floors/required-test-ids :reviewed-atomic-frame-v1)))
+                    (assoc-in [recovered :backend-commitment] (report :reviewed-mapped-backend-commitment-v1 (floors/required-test-ids :reviewed-mapped-backend-commitment-v1))))
         marker (fn [id] [:candidate-evidence :collected-attempt :attempt-input :operational-markers
                          (str (namespace id) "-" (name id))])
         reports (fn [id] (into (marker id) [0 :reports]))
@@ -189,9 +187,9 @@
                                                                                         :supplement-job-blockers {}}}}} ids)
         qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)
         path (conj (reports lifecycle) :atomic-frame)
-        test-id (first (sort atomic-frame/required-test-ids))]
-    (is (= 7 (count atomic-frame/required-test-ids)))
-    (is (atomic-frame/complete-report? (get-in offered [lifecycle :atomic-frame]) binding))
+        test-id (first (sort (floors/required-test-ids :reviewed-atomic-frame-v1)))]
+    (is (= 7 (count (floors/required-test-ids :reviewed-atomic-frame-v1))))
+    (is (floors/complete-report? :reviewed-atomic-frame-v1 (get-in offered [lifecycle :atomic-frame]) binding))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
                   jobs/describe! (constantly original)]
       (is (= #{[:packet 14] [:packet 15] [:packet 17]} (qualify assessment)))

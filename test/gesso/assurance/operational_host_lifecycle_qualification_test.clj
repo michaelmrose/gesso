@@ -3,8 +3,7 @@
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
-            [gesso.assurance.operational-host-lifecycle :as host-lifecycle]
-            [gesso.assurance.operational-release-lifecycle :as release-lifecycle]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.example.claim-profile-run :as run]))
 
 (deftest packet-09-requires-current-lifecycle-and-failed-compensation-observations
@@ -16,7 +15,7 @@
         original (jobs/describe!)
         report {:scope :reviewed-host-lifecycle-v1
                 :run-fingerprint (:run-fingerprint binding)
-                :tests (zipmap host-lifecycle/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+                :tests (zipmap (floors/required-test-ids :reviewed-host-lifecycle-v1) (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
         offered (-> (into {} (for [id ids] [id (get-in original [:jobs id :reports])]))
                     (assoc-in [lifecycle :host-lifecycle] report))
         marker (fn [id] [:candidate-evidence :collected-attempt :attempt-input :operational-markers
@@ -35,9 +34,9 @@
                                                                                         :supplement-job-blockers {}}}}} ids)
         qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)
         path (conj (reports lifecycle) :host-lifecycle)
-        test-id (first (sort host-lifecycle/required-test-ids))]
-    (is (= 15 (count host-lifecycle/required-test-ids)))
-    (is (host-lifecycle/complete-report? report binding))
+        test-id (first (sort (floors/required-test-ids :reviewed-host-lifecycle-v1)))]
+    (is (= 15 (count (floors/required-test-ids :reviewed-host-lifecycle-v1))))
+    (is (floors/complete-report? :reviewed-host-lifecycle-v1 report binding))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
                   jobs/describe! (constantly original)]
       (is (= #{[:packet 9]} (qualify assessment)))
@@ -63,7 +62,7 @@
                                  :observation {:binding binding :facts {:receipt {:artifact :fixture}}}}))
           profile {:gates gates}
           release-report {:scope :reviewed-release-lifecycle-v1 :run-fingerprint (:run-fingerprint binding)
-                          :tests (zipmap release-lifecycle/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+                          :tests (zipmap (floors/required-test-ids :reviewed-release-lifecycle-v1) (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
           all (-> (reduce (fn [a id] (assoc-in a (into (marker id) [0 :binding]) binding)) assessment ids)
                   (assoc :binding binding)
                   (assoc-in [:candidate-evidence :binding] binding)
@@ -73,12 +72,12 @@
                   (assoc-in (conj (reports lifecycle) :release-lifecycle) release-report)
                   (assoc-in [:requirements :required-evidence] #{[:packet 9] [:packet 37] [:packet 38]}))
           path (conj (reports lifecycle) :release-lifecycle)
-          test-id (first (sort release-lifecycle/required-test-ids))
+          test-id (first (sort (floors/required-test-ids :reviewed-release-lifecycle-v1)))
           change-gate (fn [ks value]
                         (-> all (assoc-in (into [:candidate-evidence :profile :gates] ks) value)
                             (assoc-in (into [:candidate-evidence :collected-attempt :gate-report :gates] ks) value)))]
-      (is (= 6 (count release-lifecycle/required-test-ids)))
-      (is (release-lifecycle/complete-report? binding release-report))
+      (is (= 6 (count (floors/required-test-ids :reviewed-release-lifecycle-v1))))
+      (is (floors/complete-report? :reviewed-release-lifecycle-v1 release-report binding))
       (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
                     run/managed-execution-matched? (constantly true)]
         (is (= #{[:packet 9] [:packet 37]} (qualify all)))

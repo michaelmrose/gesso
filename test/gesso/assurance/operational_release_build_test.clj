@@ -206,7 +206,8 @@
                    :release-build {:snapshot {:source (inputs/source-inputs! root ["src"])}}}
         report {:scope :reviewed-release-applicability-v1 :source cut :conditional-induction proof
                 :tests (zipmap applicability/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}]
-    (is (= 16 (count (:resources cut))))
+    (is (= 17 (count (:resources cut))))
+    (is (contains? (:resources cut) "gesso/assurance/operational_test_floors.clj"))
     (is (= cut (applicability/observe! root binding)))
     (is (applicability/matches? binding candidate report))
     (is (= proof (applicability/proof-cut (induction/require-current-mapped-admission! admitted mapped))))

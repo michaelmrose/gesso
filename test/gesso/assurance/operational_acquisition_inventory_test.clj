@@ -5,8 +5,7 @@
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.assurance.operational-publication :as publication]
             [gesso.assurance.operational-live-acquisition :as acquisition]
-            [gesso.assurance.operational-request-authority :as authority]
-            [gesso.assurance.operational-installed-adoption :as adoption]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.operational-rendered-source :as rendered-source]
             [gesso.assurance.operational-claim-deployment :as deployment]
             [gesso.assurance.operational-reservation-deployment :as reservation-deployment]
@@ -111,10 +110,10 @@
                              :tests (reader-job/observe-selected-tests! acquisition/required-tests)}
                 authority-report {:scope :reviewed-request-authority-v1
                                   :run-fingerprint (:run-fingerprint binding)
-                                  :tests (reader-job/observe-selected-tests! authority/required-tests)}
+                                  :tests (reader-job/observe-selected-tests! (floors/required-tests :reviewed-request-authority-v1))}
                 adoption-report {:scope :reviewed-installed-adoption-v1
                                  :run-fingerprint (:run-fingerprint binding)
-                                 :tests (reader-job/observe-selected-tests! adoption/required-tests)}
+                                 :tests (reader-job/observe-selected-tests! (floors/required-tests :reviewed-installed-adoption-v1))}
                 envelope-report (envelope-job/observe! binding)
                 surface-before (rendered-source/observe! binding)
                 surface-report (assoc surface-before :tests
@@ -129,9 +128,9 @@
               (throw (ex-info "Incomplete commit publication observations." {})))
             (when-not (acquisition/complete-report? live-report binding)
               (throw (ex-info "Incomplete Live acquisition observations." {})))
-            (when-not (authority/complete-report? authority-report binding)
+            (when-not (floors/complete-report? :reviewed-request-authority-v1 authority-report binding)
               (throw (ex-info "Incomplete request authority observations." {})))
-            (when-not (adoption/complete-report? adoption-report binding)
+            (when-not (floors/complete-report? :reviewed-installed-adoption-v1 adoption-report binding)
               (throw (ex-info "Incomplete installed adoption observations." {})))
             (when-not (and (= surface-before (rendered-source/observe! binding))
                            (rendered-source/matches? binding surface-report))

@@ -7,7 +7,7 @@
             [gesso.assurance.example.claim-requirements :as claim]
             [gesso.assurance.example.claim-model :as model]
             [gesso.assurance.operational-release-requirements :as requirements]
-            [gesso.assurance.operational-release-decisions :as decisions]
+            [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.operational-acceptance-jobs :as jobs]))
 
 (deftest packet-35-requires-the-exact-current-candidate-and-original-release-floor
@@ -24,7 +24,7 @@
         job :operational-job/writer-isolation-lifecycle
         marker "operational-job-writer-isolation-lifecycle"
         report {:scope :reviewed-release-decisions-v1 :run-fingerprint (:run-fingerprint binding)
-                :tests (zipmap decisions/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+                :tests (zipmap (floors/required-test-ids :reviewed-release-decisions-v1) (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
         rows (assoc (get-in (jobs/describe!) [:jobs job :reports]) :release-decisions report)
         candidate {:binding binding :candidate {:status :selected-checks-passed-only
                                                 :application-id claim/application-id
@@ -52,11 +52,11 @@
                                                                 (get-in c [:collected-attempt :attempt-input :operational-markers]) offered))
         assessment (assess candidate refs)
         path [:collected-attempt :attempt-input :operational-markers marker 0 :reports :release-decisions]
-        test-id (first (sort decisions/required-test-ids))
+        test-id (first (sort (floors/required-test-ids :reviewed-release-decisions-v1)))
         qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)
         packet? #(contains? (qualify %) [:packet 35])]
-    (is (= 25 (count decisions/required-test-ids)))
-    (is (decisions/complete-report? binding report))
+    (is (= 25 (count (floors/required-test-ids :reviewed-release-decisions-v1))))
+    (is (floors/complete-report? :reviewed-release-decisions-v1 report binding))
     (is (evidence/original-candidate-floor-matched? assessment))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
                   run/managed-execution-matched? (constantly true)]
