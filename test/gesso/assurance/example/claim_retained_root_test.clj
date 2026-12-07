@@ -1,6 +1,7 @@
 (ns gesso.assurance.example.claim-retained-root-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.operational-claim-deployment :as deployment]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.biff :as managed]
@@ -43,6 +44,7 @@
         installation (get-in owner [:installation :initialization-root])
         fields [:catalog-fingerprint :case-fingerprint :initialization-fingerprint]
         durable (snapshot node)]
+    (is (deployment/reference-installation-matches? initializer source-id checked (:installation owner)))
     (is (some? token))
     (is (identical? admission (:gesso.live.outbox.host/mapped-admission system)))
     (is (identical? token (:gesso.live.outbox.host/mapped-policy-token system)))

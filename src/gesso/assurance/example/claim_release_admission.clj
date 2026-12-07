@@ -43,7 +43,8 @@
             [gesso.assurance.operational-constructor-source :as constructor-source]
             [gesso.assurance.operational-role-source :as role-source]
             [gesso.assurance.operational-rendered-source :as rendered-source]
-            [gesso.assurance.example.claim-startup-observation :as startup]))
+            [gesso.assurance.example.claim-startup-observation :as startup]
+            [gesso.assurance.operational-claim-deployment :as claim-deployment]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -635,6 +636,25 @@
          (original-browser-effects-matched? assessment)
          (original-command-recovery-matched? assessment))))
 
+(defn- original-claim-deployment-matched? [assessment]
+  (let [binding (:binding assessment)
+        candidate (:candidate-evidence assessment)
+        profile (:profile candidate)
+        gates (mapv #(get-in profile [:gates %])
+                    [:claim-control/current-installation :claim-control/wrong-initializer])
+        facts (mapv #(get-in % [:observation :facts]) gates)]
+    (and (claim-deployment/original-duty? (:requirements assessment))
+         (claim-deployment/matches? binding (:claim-deployment
+                                  (current-job-reports assessment :operational-job/claim-acquisition)))
+         (= profile (get-in candidate [:collected-attempt :gate-report]))
+         (apply = facts)
+         (every? #(and (= :passed (:status %)) (= :observed-match (:control-status %))
+                       (= binding (get-in % [:observation :binding]))) gates)
+         (startup/matches? binding (first facts))
+         (original-construction-matched? assessment)
+         (original-installed-adoption-matched? assessment)
+         (original-host-lifecycle-matched? assessment))))
+
 (defn- qualify-operational! [assessment]
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
@@ -761,7 +781,11 @@
                                  (and custody? (contains? required [:source-duty rendered-source/duty])
                                       @managed-execution
                                       (original-rendered-source-matched? assessment))
-                                 (conj [:source-duty rendered-source/duty]))}
+                                 (conj [:source-duty rendered-source/duty])
+                                 (and custody? (contains? required [:source-duty claim-deployment/duty])
+                                      @managed-execution
+                                      (original-claim-deployment-matched? assessment))
+                                 (conj [:source-duty claim-deployment/duty]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
 
 (defn request-managed-custody-review!
