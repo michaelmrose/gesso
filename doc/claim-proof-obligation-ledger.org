@@ -31617,3 +31617,37 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   qualification to the current commit. No full-suite rerun, native
   managed execution, independent custody or release authority. All
   45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3612 — exercise complete selected installed and worker recovery
+
+- On the unchanged diagnostic v3609 execution tree (local commit
+  6443b68c7eec1e673d2877b390e57ecf6887a943), reconstruct the published
+  v3611 tree including its ledger: 2509242df21822e6b5d673384b1b2e16084ab5da.
+  Exercise the complete operational-recovery-inventory-test namespace
+  with a local-only control context selecting claim-recovery and a
+  diagnostic run fingerprint. Omit the Operational job fingerprint;
+  no Operational observation marker is emitted. This is not managed
+  dispatch or release-bound observation. No production or test change.
+- Java 25.0.2+-void-r1, supplied :test classpath (266 entries),
+  -Xmx1600m -Xss2m, America/Los_Angeles. Both outer tests ran: 1179
+  assertions, zero failures/errors, exit 0. Installed response loss,
+  retained restart, conflicting replay, revoked recovery, concurrent
+  recovery, origin and adverse report comparisons all exercised.
+  A live thread dump confirmed the fixture's original maintenance wait;
+  the 60000 ms polling interval and 90000 ms wait bound were unchanged.
+- The same invocation completed both original supplemental floors:
+  mapped backend commitment (1 test/125 assertions) and outbox worker
+  recovery (8 tests/148 assertions), zero failures/errors in each.
+  The cold three-JVM host test passed all 66 assertions; phases took
+  24730, 30636 and 23859 ms, within their individual 100000 ms limits.
+  Retain counters separately rather than sum nested observations.
+  Both complete-report? checks returned true. This fills the earlier
+  local combined-job execution gap, not the independent custody gap.
+- Diagnostic log SHA-256:
+  95b9d41022b365a6a92f2689611f3d7bb7c0e6ca1313a2556031d9841470089b.
+  Roughly 227 seconds including JVM startup on the local host. Native
+  scheduling duration, the release-bound recovery report, independent
+  custody, browser settlement and the full-suite rerun remain unobserved.
+  Do not close packets 12, 17 or 27 from these selected observations.
+  No push workflows returned for v3611 at inspection. All 45 original
+  duties and 39 general CLM-R2 conditions remain open.
