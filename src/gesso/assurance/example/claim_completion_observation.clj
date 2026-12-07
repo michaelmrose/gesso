@@ -21,7 +21,7 @@
            [java.net URI]
            [java.net.http HttpClient HttpRequest HttpRequest$BodyPublishers HttpResponse$BodyHandlers]
            [java.nio.charset StandardCharsets]
-           [java.time Duration]))
+           [java.time Duration Instant]))
 
 (defn- require! [ok reason]
   (when-not ok (throw (ex-info "Claim completion observation failed." {:reason reason}))))
@@ -70,7 +70,20 @@
           assignments)))
 
 (defn- rows [node tables]
-  (into {} (map (fn [table] [table (set (frontier/q-from! node (str "SELECT *, _system_from FROM " (name table))))])) tables))
+  ;; Await the submitted frontier, then use one provider snapshot and one
+  ;; valid-time clock for every table in this observation. A later review
+  ;; captures a fresh cut; it must not reread the original snapshot.
+  (let [await (frontier/query-options! node)
+        snapshot (xtdb/q-from node "SHOW SNAPSHOT_TOKEN" await)
+        token (:snapshot-token (first snapshot))]
+    (require! (and (= 1 (count snapshot)) (string? token) (seq token))
+              :completion-snapshot-unavailable)
+    (let [opts (assoc await :snapshot-token token :current-time (Instant/now))]
+      (into {} (map (fn [table]
+                     [table (set (xtdb/q-from node (str "SELECT *, _system_from FROM " (name table)) opts))])) tables))))
+
+(defn- documents [sample table]
+  (mapv #(dissoc % :xt/system-from) (get sample table)))
 
 (def ^:private protected #{:requests :request_assignments :memberships :gesso_commands :gesso_transition_evidence})
 
@@ -94,9 +107,9 @@
         route (get-in original [:claim/route :path])
         initial-tables (conj protected :gesso_live_outbox)
         initial (rows node initial-tables)
-        before (frontier/q-from! node "SELECT * FROM requests")]
+        before (documents initial :requests)]
     (require! (and (= 1 (count before))
-                   (= [{:status :open :revision 0}] (frontier/q-from! node "SELECT status, revision FROM requests WHERE _id = 'r1'"))
+                   (= [{:xt/id "r1" :status :open :revision 0}] (mapv #(select-keys % [:xt/id :status :revision]) before))
                    (every? empty? (map initial [:request_assignments :gesso_commands :gesso_transition_evidence :gesso_live_outbox]))) :nonfresh-completion-store)
     (with-open [client (HttpClient/newHttpClient)]
       (let [request (fn [path hs] (let [b (-> (HttpRequest/newBuilder (URI/create (str base path))) (.timeout (Duration/ofSeconds 20)))]
@@ -130,7 +143,6 @@
             cmd (command)
             accepted (post! helper cmd)
             settlement (protocol/wire->settlement (edn/read-string (:data-gesso-live-optimistic-settlement (attributes (.body accepted)))))
-            journal (first (frontier/q-from! node "SELECT * FROM gesso_commands"))
             binding (assoc (select-keys cmd [:command-id :operation :arguments]) :principal (identity/principal "helper-1"))
             projection {:status :claimed :helper "helper-1"}
             settlement-basis (get-in settlement [:authoritative :basis])
@@ -140,7 +152,8 @@
                                      progression-http/request-header-name
                                      (progression-http/encode-request-progression minimum)))
             reader-basis (require-reader-progression! target-id minimum fragment)
-            durable (rows node protected)]
+            durable (rows node protected)
+            journal (first (documents durable :gesso_commands))]
         (require! (and (= 200 (.statusCode accepted) (.statusCode fragment))
                        (= (select-keys cmd [:command-id :execution-id]) (select-keys settlement [:command-id :execution-id]))
                        (= :confirmed (:resolution settlement)) (= :request/claimed (:outcome settlement))
@@ -148,8 +161,8 @@
                        (= 1 (count (:gesso_commands durable)) (count (:request_assignments durable)) (count (:requests durable)))
                        (= (resolution/record-id binding) (:xt/id journal))
                        (= (resolution/command-record binding {:outcome :request/claimed :helper "helper-1"} "t1") journal)
-                       (claimed-rows-match? before (frontier/q-from! node "SELECT * FROM requests")
-                                            (frontier/q-from! node "SELECT * FROM request_assignments"))
+                       (claimed-rows-match? before (documents durable :requests)
+                                            (documents durable :request_assignments))
                        (= (get initial :memberships) (get durable :memberships))
                        (reader-fragment-matches? target-id "claimed" "helper-1" (.body fragment))) :completion-behavior-mismatch)
         (fn []

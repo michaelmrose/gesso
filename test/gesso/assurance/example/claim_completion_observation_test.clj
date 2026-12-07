@@ -6,6 +6,7 @@
             [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.operational-in-process-writer :as writer]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.progression :as progression]
             [gesso.live.progression.http :as http])
@@ -252,3 +253,42 @@
                     (is (= duties (:candidate-duties result)))
                     (is (= :none (:release-authority result) (:runtime-effect-permission result)))
                     (is (= 2 @reads)))))))))))
+
+(deftest completion-observes-one-snapshot-per-sample
+  (let [calls (atom [])
+        snapshots (atom 0)
+        tables [:requests :request_assignments]
+        observe #'completion/rows
+        node :fixture-node]
+    (with-redefs [frontier/query-options! (fn [n] (is (= node n)) {:await-token "await"})
+                  xtdb/q-from (fn [n query opts]
+                                (is (= node n))
+                                (swap! calls conj [query opts])
+                                (if (= "SHOW SNAPSHOT_TOKEN" query)
+                                  [{:snapshot-token (str "snapshot-" (swap! snapshots inc))}]
+                                  [{:xt/id query :xt/system-from (:snapshot-token opts)}]))]
+      (let [first-cut (observe node tables)
+            second-cut (observe node tables)
+            [[_ first-await] [_ first-opts] [_ same-first-opts]
+             [_ second-await] [_ second-opts] [_ same-second-opts]] @calls]
+        (is (= 2 @snapshots))
+        (is (= {:await-token "await"} first-await second-await))
+        (is (= first-opts same-first-opts))
+        (is (= second-opts same-second-opts))
+        (is (= "snapshot-1" (:snapshot-token first-opts)))
+        (is (= "snapshot-2" (:snapshot-token second-opts)))
+        (is (every? #(instance? Instant (:current-time %)) [first-opts second-opts]))
+        (is (not= first-cut second-cut))
+        (is (= [{:xt/id "SELECT *, _system_from FROM requests"}]
+               (#'completion/documents first-cut :requests)))))))
+
+(deftest completion-refuses-unavailable-snapshot-before-table-reads
+  (doseq [snapshot [[] [{:snapshot-token nil}] [{:snapshot-token ""}]
+                    [{:snapshot-token "a"} {:snapshot-token "b"}]]]
+    (let [calls (atom [])]
+      (with-redefs [frontier/query-options! (constantly {:await-token "await"})
+                    xtdb/q-from (fn [_ query _] (swap! calls conj query) snapshot)]
+        (is (= :completion-snapshot-unavailable
+               (try (#'completion/rows :node [:requests]) nil
+                    (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))
+        (is (= ["SHOW SNAPSHOT_TOKEN"] @calls))))))

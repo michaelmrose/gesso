@@ -31200,3 +31200,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   confinement and independent custody. No real delayed-commit fault was
   injected. Native managed execution and full-suite qualification remain open.
 - All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3596 — sample protected completion rows at one provider snapshot
+
+- Await the submitted log frontier and acquire one XTDB snapshot token
+  and one valid-time clock per protected-table sample. Derive the initial
+  domain precondition, committed journal and claimed domain documents from
+  their corresponding samples rather than independent unpinned queries.
+  Keep system-from in the retained comparison. Review acquires a fresh
+  sample, not the original historical snapshot; refuse unavailable tokens.
+- Java 25.0.2, supplied formal classpath: 8 completion tests/117 assertions
+  and 1 persistent-owner fixture/135 assertions; total 9 tests/252 assertions,
+  zero failures/errors, exit 0. Controlled tests verify shared query options,
+  fresh snapshot acquisition and refusal before table reads. The real HTTP
+  and XTDB fixture exercises the updated observer and review; independent
+  qualification, confinement and custody remain fixture substitutions.
+  No concurrent provider mutation was injected during the snapshot sample.
+- A consistent selected sample is not evidence of continuous isolation or
+  absence of in-flight writes. Native managed qualification and full-suite
+  execution remain open. All 45 original duties and 39 general CLM-R2
+  conditions remain open.
