@@ -30744,3 +30744,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   lifecycle/acquisition/recovery jobs, Chromium, full suite and formal
   lanes were not executed; no wall-clock release speed claim. All 45
   original duties and 39 general CLM-R2 conditions remain open.
+
+* v3572 — share retained-report predicates within a decision
+
+- Reuse fifteen audited intermediate comparisons of immutable retained
+  reports within the exact assessment's existing qualification evaluation.
+  Delay evaluation until demanded and retain negative as well as positive
+  results. Do not retain the local cache in an admission, installation,
+  activation or completion decision. The next decision starts anew.
+  Leave source-reconstructing predicates (including browser application
+  stamps, current webjar resources and Claim deployment startup checks),
+  independent custody, writer preparation and live owner checks outside
+  this sharing. The current! checks around qualification are unchanged.
+  No new namespace or modified original duty criteria.
+- The two instrumented regressions on the v3571 admission source produced
+  8 expected count failures in 2 tests/97 assertions, exit 1, no errors.
+  They exercise the actual retained construction/Choreo and host/release
+  lifecycle comparisons, including refusal, subsequent decisions and
+  an unrequested duty. Java 25.0.2: final 23-namespace focused run,
+  43 tests/1368 assertions, and four selected admission-boundary Vars,
+  59 assertions; both exit 0 with zero failures/errors. No full suite,
+  native managed release, Chromium or formal lane executed. Reduced call
+  counts are established, not an end-to-end wall-clock improvement.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.

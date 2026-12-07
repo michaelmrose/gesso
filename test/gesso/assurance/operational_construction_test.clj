@@ -110,6 +110,26 @@
         (is (= 3 @descriptions))
         (is (= #{[:packet 11] [:packet 19]} (qualify both)))
         (is (= 4 @descriptions))))
+    ;; Packet 19 depends on the exact same retained construction as 11.
+    ;; Both success and refusal must be evaluated once, but never reused
+    ;; for a subsequent decision (even on the identical assessment).
+    (let [calls (atom 0)
+          check construction/complete-report?]
+      (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
+                    jobs/describe! (constantly original)
+                    construction/complete-report? (fn [report source-id]
+                                                    (swap! calls inc)
+                                                    (check report source-id))]
+        (is (= #{[:packet 11] [:packet 19]} (qualify both)))
+        (is (= 1 @calls))
+        (is (= #{[:packet 11] [:packet 19]} (qualify both)))
+        (is (= 2 @calls))
+        (is (= #{} (qualify (assoc-in both (conj construction-path :source-fingerprint) "foreign"))))
+        (is (= 3 @calls))
+        (is (= #{[:packet 19]} (qualify (assoc-in both [:requirements :required-evidence] #{[:packet 19]}))))
+        (is (= 4 @calls))
+        (is (= #{} (qualify (assoc-in both [:requirements :required-evidence] #{}))))
+        (is (= 4 @calls))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
       (is (= #{} (qualify assessment)))
       (is (= #{} (qualify both))))))

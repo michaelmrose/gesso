@@ -101,6 +101,22 @@
           (is (= #{} (qualify bad))))
         (with-redefs [run/managed-execution-matched? (constantly false)]
           (is (= #{[:packet 9]} (qualify all)))))
+      ;; Packet 37 consumes packet 9's retained host observation, not a
+      ;; second execution of the same comparison or a cached live check.
+      (let [calls (atom 0)
+            check floors/complete-report?]
+        (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
+                      run/managed-execution-matched? (constantly true)
+                      floors/complete-report? (fn [scope report binding]
+                                                (when (= :reviewed-host-lifecycle-v1 scope)
+                                                  (swap! calls inc))
+                                                (check scope report binding))]
+          (is (= #{[:packet 9] [:packet 37]} (qualify all)))
+          (is (= 1 @calls))
+          (is (= #{} (qualify (update-in all (reports lifecycle) dissoc :host-lifecycle))))
+          (is (= 2 @calls))
+          (is (= #{[:packet 9] [:packet 37]} (qualify all)))
+          (is (= 3 @calls))))
       (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
         (is (= #{} (qualify all)))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
