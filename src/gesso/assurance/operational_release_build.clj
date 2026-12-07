@@ -3,15 +3,17 @@
    A receipt alone does not identify the compiler input cut."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
+            [clojure.java.shell :as shell]
             [clojure.string :as str]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.wire-edn :as wire]
             [gesso.live.browser.build :as build])
   (:import [java.io PushbackReader]
            [java.nio.charset StandardCharsets]
-           [java.nio.file Files StandardCopyOption]))
+           [java.nio.file Files LinkOption StandardCopyOption]))
 
 ;; Reviewed exact ordered compiler classpaths from the supplied separately
 ;; resolved dependency archive. Relocation of identical JAR bytes is allowed;
@@ -114,6 +116,35 @@
               report)))))
     (catch Exception _ nil)))
 
+(defn- require-fresh-output! [root artifact-path]
+  (let [root (.getCanonicalFile (io/file root))
+        no-follow (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])
+        refuse (fn [reason path]
+                 (throw (ex-info "Release build requires unused ignored checkout outputs."
+                                 {:reason reason :path path})))]
+    (when-not (selection/artifact-path? artifact-path)
+      (refuse :unsafe-release-output-path artifact-path))
+    ;; The normal browser builder may replace an old artifact and receipt.
+    ;; Release compilation must instead preserve all three prior files and
+    ;; refuse an unusable selection before invoking that builder.
+    (doseq [path [artifact-path (build/receipt-path artifact-path) (record-path artifact-path)]]
+      (let [file (io/file root path)
+            parents (take-while #(not= root %) (iterate #(.getParentFile %) (.getParentFile file)))
+            p (.toPath file)]
+        (when (or (not= file (.getCanonicalFile file))
+                  (Files/isSymbolicLink p)
+                  (some (fn [parent]
+                          (let [q (.toPath parent)]
+                            (or (Files/isSymbolicLink q)
+                                (and (Files/exists q no-follow)
+                                     (not (Files/isDirectory q no-follow)))))) parents))
+          (refuse :unsafe-release-output-path path))
+        (when (Files/exists p no-follow)
+          (refuse :release-output-exists path))
+        (when-not (zero? (:exit (shell/sh "git" "check-ignore" "-q" "--" path :dir (str root))))
+          (refuse :release-output-not-ignored path))))
+    (io/file root artifact-path)))
+
 (defn build!
   "Build a new release artifact and record its actual unchanged input cut.
    Run from a clean checkout on the reviewed :dev basis, targeting an ignored
@@ -121,13 +152,12 @@
   [artifact-path]
   (let [root (System/getProperty "user.dir")
         revision (run/revision! root)
-        output (io/file artifact-path)
-        sidecar (io/file (record-path artifact-path))
+        output (require-fresh-output! root artifact-path)
+        sidecar (io/file (record-path output))
         before (inputs/observe! :release nil)]
-    (when-not (and (reviewed-basis? :release before)
-                   (not (.exists output)) (not (.exists sidecar)))
+    (when-not (reviewed-basis? :release before)
       (throw (ex-info "Fresh release build requires the reviewed basis and unused output." {})))
-    (let [receipt (boot/build-browser! artifact-path)]
+    (let [receipt (boot/build-browser! (str (require-fresh-output! root artifact-path)))]
       (inputs/require-current! before (inputs/observe! :release nil))
       (when-not (= revision (run/revision! root))
         (throw (ex-info "Release checkout changed during build." {})))

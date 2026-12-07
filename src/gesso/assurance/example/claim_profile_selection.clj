@@ -19,7 +19,9 @@
   (throw (ex-info "Invalid Claim qualification selection."
                   {:error/type ::invalid-selection :reason reason})))
 
-(defn- artifact-path? [path]
+(defn artifact-path?
+  "The lexical checkout-relative artifact locator shared by selection and build."
+  [path]
   (and (string? path) (not (str/blank? path))
        (not (.isAbsolute (io/file path)))
        (every? #(not (contains? #{"" "." ".."} %)) (str/split path #"/" -1))

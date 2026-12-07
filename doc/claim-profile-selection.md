@@ -544,8 +544,12 @@ on the exact `:dev` basis and Java 25, not the ordinary browser builder
 used for diagnostic or hosted browser execution. The release builder
 observes the actual compiler inputs before and after compilation and
 produces the artifact, its receipt and the required release-input record.
-Use an unused ignored output path; never retrofit a record to existing
-bytes. Freeze and bind the exact request (stop if any command fails):
+Use a fresh checkout-relative ignored output path. The artifact, its
+`.gesso-artifact.edn` receipt and `.release-inputs.edn` sidecar must all
+be absent and ignored; symbolic paths are refused before compilation.
+Choose another unused path rather than overwriting a retained receipt.
+Never retrofit a record to existing bytes. Freeze and bind the exact
+request (stop if any command fails):
 
 ```sh
 clojure -M:dev -m gesso.assurance.operational-release-build target/claim.js

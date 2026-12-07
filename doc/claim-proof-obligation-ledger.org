@@ -31508,3 +31508,34 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   rerun established. The new checks correlate descriptive report data,
   not physical worker execution. All 45 original duties and 39 general
   CLM-R2 conditions remain open.
+
+* v3609 — refuse unusable release-build output before compilation
+
+- The reviewed release builder requires an unused ignored checkout output.
+  The ordinary artifact publisher may replace an existing receipt; the
+  release builder previously checked only the JS file and release-input
+  record for existence, and did not check the selected relative path or
+  Git ignore status before compilation. Reuse the selection's lexical
+  artifact predicate and check all three output names against the real
+  checkout: no symlink components, existing output or non-directory
+  ancestors; all three paths must be ignored. Repeat before emission
+  after the compiler input observation. Retain the reviewed basis and
+  final source/revision checks unchanged. These are preconditions under
+  the trusted local filesystem premise, not an atomic no-clobber protocol
+  against concurrent writers.
+- Java 25.0.2, supplied formal classpath: new focused regression on the
+  v3608 implementation reported 1 test/2 passing assertions/13 failures,
+  zero errors, exit 1. The fixture temporarily sets user.dir to its real
+  Git checkout and stubs the compiler/input observation; the previous
+  relative File resolution could still use the process cwd, so the
+  existing-artifact and sidecar failures are not new independent defects.
+  Corrected complete release-build and profile-selection namespaces:
+  7 tests/191 assertions, zero failures/errors, exit 0. Includes the
+  original receipt preservation and positive entry to the compiler.
+- Independently hashed the supplied ordered :dev, :dev:portable-rule-job
+  and :dev:outbox-browser classpaths: 259, 260 and 266 entries match the
+  respective reviewed digests and deps.edn pin. This is an archive-byte
+  check, not a fresh compiler invocation or native observer qualification.
+- No fresh advanced compilation, full-suite rerun, native managed
+  execution, independent custody or duty closure. Outbox untouched.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.

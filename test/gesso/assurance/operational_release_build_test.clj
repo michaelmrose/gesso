@@ -2,6 +2,8 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-release-admission :as admission]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-profile-managed-inventory-test :as inventory]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.example.claim-profile :as profile]
             [gesso.assurance.example.claim-profile-jobs :as claim-jobs]
@@ -16,7 +18,8 @@
             [gesso.assurance.operational-portable-rules :as portable]
             [gesso.assurance.operational-execution-plan-test :as fixtures]
             [gesso.assurance.wire-edn :as wire]
-            [gesso.live.application-preflight.fixture :as fixture]))
+            [gesso.live.application-preflight.fixture :as fixture])
+  (:import [java.nio.file Files]))
 
 (defn- rehash [report snapshot]
   (let [artifacts (get-in report [:build-inputs :artifacts])
@@ -174,6 +177,55 @@
         ;; Moving identical external JAR bytes does not alter the basis.
         (is (= (release/basis-identity n)
                (release/basis-identity (assoc-in n [:source :classpath 3 0 1] "/relocated/cljs.jar"))))))))
+
+(deftest release-build-refuses-unsafe-or-occupied-outputs-before-compilation
+  ;; Real Git checkout and output paths. Stub only the compiler and input
+  ;; observation to establish whether the actual builder reaches emission.
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [root (#'inventory/checkout! dir)
+           old-root (System/getProperty "user.dir")
+           target (io/file root "target")
+           link (io/file target "alias")
+           dangling (io/file target "dangling.js")
+           receipt (io/file target "receipt.js.gesso-artifact.edn")
+           calls (atom [])
+           reason (fn [path] (:reason (fixture/error-data #(release/build! path))))]
+       (spit (io/file root ".gitignore") "/target/\n/partial.js\n")
+       (#'inventory/commit! root)
+       (.mkdirs target)
+       (.mkdirs (io/file target "real"))
+       (spit receipt "retain original receipt")
+       (spit (io/file target "artifact.js") "retain original artifact")
+       (spit (io/file target "sidecar.js.release-inputs.edn") "retain original sidecar")
+       (spit (io/file target "file-parent") "not a directory")
+       (try
+         (Files/createSymbolicLink (.toPath link) (.toPath (io/file target "real"))
+                                   (make-array java.nio.file.attribute.FileAttribute 0))
+         (Files/createSymbolicLink (.toPath dangling) (.toPath (io/file target "absent"))
+                                   (make-array java.nio.file.attribute.FileAttribute 0))
+         (System/setProperty "user.dir" root)
+         (with-redefs [inputs/observe! (constantly {})
+                       release/reviewed-basis? (constantly true)
+                       boot/build-browser! (fn [path]
+                                             (swap! calls conj path)
+                                             (throw (ex-info "Compiler reached" {:reason :compiler-entered})))]
+           (doseq [path [(str (io/file target "absolute.js")) "target/../escape.js"
+                         "target//double.js" "target/alias/claim.js"
+                         "target/dangling.js" "target/file-parent/claim.js"]]
+             (is (= :unsafe-release-output-path (reason path)) path))
+           (doseq [path ["target/artifact.js" "target/receipt.js" "target/sidecar.js"]]
+             (is (= :release-output-exists (reason path)) path))
+           (doseq [path ["unignored.js" "partial.js"]]
+             (is (= :release-output-not-ignored (reason path)) path))
+           (is (empty? @calls))
+           (is (= :compiler-entered (reason "target/fresh.js")))
+           (is (= 1 (count @calls)))
+           (is (= "retain original receipt" (slurp receipt))))
+         (finally
+           (System/setProperty "user.dir" old-root)
+           (Files/deleteIfExists (.toPath link))
+           (Files/deleteIfExists (.toPath dangling))))))))
 
 (deftest release-sidecar-must-still-match-the-checkout
   (fixture/with-temp-dir
