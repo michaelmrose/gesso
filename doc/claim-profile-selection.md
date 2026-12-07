@@ -732,7 +732,14 @@ selected helper, reader and denied access headers).
 ```
 
 Completion commits a real Claim and requires a fresh dedicated store. Do
-not call it twice to obtain a review. Export the exact unsigned request
+not call it twice to obtain a review. A failed attempt before command
+submission may be retried after correcting the refusal and rechecking the
+original owner. Once a POST may have been submitted, any failure leaves
+that owner with an unresolved completion outcome. Do not retry or seek a
+signed completion review for it, even if the store currently looks fresh.
+Use ordinary same-owner shutdown, preserve the evidence and start a new
+qualification attempt with a fresh dedicated store. This is not a claim
+that the previous command was rolled back. Export the exact unsigned request
 using the EDN wire format, outside Git. The independent deployment reviewer
 must establish the original five writer observations for that actual
 prefix. If established, sign the exact record bytes with `:format` equal to the request's

@@ -319,16 +319,24 @@
                    (Files/setPosixFilePermissions path (PosixFilePermissions/fromString "rwxr-xr-x"))
                    (is (some? (problem #(admission/complete-admitted! owner headers))))
                    (finally (private! path uid gid)))
+                 ;; An invalid pre-submission request must not poison the owner.
+                 (is (= :invalid-completion-headers
+                        (:reason (ex-data (problem #(admission/complete-admitted! owner {}))))))
                  (let [exercise! completion/exercise!
+                       submissions (atom 0)
                        result (with-redefs [completion/exercise!
-                                            (fn [system' headers' retain?]
+                                            (fn [system' headers' retain? before-submission!]
                                               (is (identical? system system'))
                                               (is (= :private-exercise-in-progress
                                                      (:reason (ex-data (problem #(boot/stop! owner))))))
                                               (is (= :private-exercise-in-progress
                                                      (:reason (ex-data (problem #(admission/close-admitted-for-review! owner))))))
-                                              (exercise! system' headers' retain?))]
+                                              (exercise! system' headers' retain?
+                                                         (fn []
+                                                           (swap! submissions inc)
+                                                           (before-submission!))))]
                                 (admission/complete-admitted! owner headers))]
+                   (is (= 1 @submissions))
                    (is (= :selected-completion-matched (:status result)))
                    (is (= :not-issued (:operational-completion result) (:certificate result)))
                    (is (= :none (:release-authority result)))

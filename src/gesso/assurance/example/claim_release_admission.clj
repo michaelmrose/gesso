@@ -241,20 +241,24 @@
 (defn- complete! [scope owner headers]
   (let [{:keys [assessment completion-record] :as entry} (require-installed! scope owner)
         operational? (= scope operational-scope)
-        before (observe-completion-owner! scope owner entry)]
+        before (observe-completion-owner! scope owner entry)
+        submission-started? (volatile! false)]
     ;; Reserve the effectful exercise before entering it. In particular, two
     ;; callers must not both pass the fresh-store check before either records
     ;; completion. Preserve the active-owner check even for a recorded owner.
     (when operational?
       (let [[prior _] (swap-vals! completion-record #(if (nil? %) ::completion-in-progress %))]
         (when prior
-          (refuse! (if (= ::completion-in-progress prior)
-                     :completion-in-progress :completion-already-recorded)))))
+          (refuse! (case prior
+                     ::completion-in-progress :completion-in-progress
+                     ::completion-outcome-unresolved :completion-outcome-unresolved
+                     :completion-already-recorded)))))
     (try
       (let [exercise!
             (fn []
               (let [reobserve! (if operational?
-                                 (completion/exercise! (:system owner) headers true)
+                                 (completion/exercise! (:system owner) headers true
+                                                       #(vreset! submission-started? true))
                                  (completion/exercise! (:system owner) headers))
                     result (reobserve!)
                     after (observe-completion-owner! scope owner entry)]
@@ -273,16 +277,19 @@
           (host/with-private-exercise! (:system owner) exercise!)
           (exercise!)))
       (finally
-        ;; On failure the original physical fresh-store guard still controls
-        ;; any retry. Releasing this reservation does not roll back effects.
+        ;; A failed POST may still be running on the server. A fresh-store
+        ;; read cannot prove it did not commit or will not commit later.
+        ;; Only failures before the submission boundary permit another try.
         (when operational?
-          (compare-and-set! completion-record ::completion-in-progress nil))))))
+          (compare-and-set! completion-record ::completion-in-progress
+                            (when @submission-started? ::completion-outcome-unresolved)))))))
 
 (defn complete-admitted!
   "Run selected completion checks on the exact active Operational owner.
    Effectful: requires a fresh dedicated Claim store and trusted access
-   headers. Not a general completion certificate; an error after execution
-   does not imply that the command was rolled back."
+   headers. Not a general completion certificate. After a failed attempt
+   that may have submitted a command, retire this owner without certification;
+   neither retry nor rollback is established by an error."
   [owner headers]
   (complete! operational-scope owner headers))
 
@@ -296,6 +303,7 @@
         (require-installed! operational-scope owner)
         {:keys [observation result reobserve! completed-at] :as retained} @completion-record]
     (when (= ::completion-in-progress retained) (refuse! :completion-in-progress))
+    (when (= ::completion-outcome-unresolved retained) (refuse! :completion-outcome-unresolved))
     (when-not retained (refuse! :completion-not-recorded))
     (let [before (observe-completion-owner! operational-scope owner entry)
           _ (when-not (= observation before) (refuse! :completion-generation-changed))

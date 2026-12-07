@@ -78,9 +78,12 @@
   "Perform one denied then one admitted command through the owned listener.
    Returns a reobserver of the stable selected durable projection, not an
    authority handle. The caller owns the observer's lexical lifetime.
-   Operational review may retain the exact observed wire identities/bases."
+   Operational review may retain the exact observed wire identities/bases.
+   before-submission! marks the boundary before the first potentially
+   effectful POST; it does not imply that the request reached the server."
   ([system headers] (exercise! system headers false))
-  ([system {:keys [helper reader denied] :as headers} retain-witness?]
+  ([system headers retain-witness?] (exercise! system headers retain-witness? (constantly nil)))
+  ([system {:keys [helper reader denied] :as headers} retain-witness? before-submission!]
   (require! (and (= #{:helper :reader :denied} (set (keys headers)))
                  (every? #(and (map? %) (seq %) (every? string? (keys %)) (every? string? (vals %))) (vals headers))
                  (= 3 (count (set (vals headers))))) :invalid-completion-headers)
@@ -119,6 +122,7 @@
             initial-basis (require-reader-progression! target-id nil initial-reader)
             prior (coverage/observe-local-processed-retained-replay-inputs! node)
             denied-command (command)
+            _ (before-submission!)
             refused (post! denied denied-command)
             after-refusal (coverage/observe-local-processed-retained-replay-inputs! node)
             _ (require! (and (= 403 (.statusCode refused)) (= :observed (:status prior))

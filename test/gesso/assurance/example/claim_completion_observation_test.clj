@@ -95,12 +95,13 @@
        #'admission/observe-completion-owner! (constantly observed)
        #'host/with-private-exercise! (fn [system f] (is (= :system system)) (f))
        #'completion/exercise!
-       (fn [_ _ retain?]
+       (fn [_ _ retain? before-submission!]
          (is retain?)
          (swap! calls inc)
          (if @fail?
            (throw (ex-info "Fixture refusal before effects" {:reason :fixture-refusal}))
-           (do (deliver entered true)
+           (do (before-submission!)
+               (deliver entered true)
                (when-not (= true (deref release 10000 :timeout))
                  (throw (ex-info "Fixture release timed out" {})))
                (constantly :witness))))}
@@ -120,6 +121,37 @@
           (is (= :witness (:result @record)))
           (is (= :completion-already-recorded (reason complete!)))
           (is (= 2 @calls)))))))
+
+(deftest operational-completion-refuses-retry-after-possible-submission
+  (doseq [phase [:submission :reobservation :final-owner]]
+    (let [record (atom nil)
+          entry {:assessment {:binding :candidate} :completion-record record}
+          owner {:system :system}
+          calls (atom 0)
+          observations (atom 0)
+          error (ex-info "Fixture failure after submission" {:reason :fixture-failure})
+          complete! #(admission/complete-admitted! owner {})
+          reason (fn [f] (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+      (with-redefs-fn
+        {#'admission/require-installed! (constantly entry)
+         #'host/with-private-exercise! (fn [_ f] (f))
+         #'admission/observe-completion-owner!
+         (fn [& _]
+           (when (and (= :final-owner phase) (= 2 (swap! observations inc)))
+             (throw error))
+           {:owner {:activation :generation}})
+         #'completion/exercise!
+         (fn [_ _ _ before-submission!]
+           (swap! calls inc)
+           (before-submission!)
+           (when (= :submission phase) (throw error))
+           (fn [] (if (= :reobservation phase) (throw error) :witness)))}
+        (fn []
+          (is (= :fixture-failure (reason complete!)) phase)
+          (is (= :completion-outcome-unresolved (reason complete!)) phase)
+          (is (= :completion-outcome-unresolved
+                 (reason #(admission/request-operational-completion-review! owner))) phase)
+          (is (= 1 @calls) phase))))))
 
 (deftest completion-review-requires-the-retained-current-witness
   (doseq [phase [:missing :before :witness :after :matched]]

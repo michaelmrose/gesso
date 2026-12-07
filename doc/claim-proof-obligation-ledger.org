@@ -31179,3 +31179,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   resolved by the reviewed pin update, not by weakening its check.
 - No native managed qualification, Chromium or full-suite rerun occurred.
   All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3595 — retain unresolved Operational completion after possible submission
+
+- The completion reservation records the boundary immediately before the
+  first potentially effectful POST, including the denied-command probe.
+  Failures before that boundary may release the reservation for retry;
+  later failures retain an unresolved outcome, refusing another exercise
+  or review even if the store appears fresh. A client error does not prove
+  a server command cannot commit later. Ordinary same-owner retirement
+  remains available; preserve evidence and use a fresh dedicated store for
+  a new qualification attempt. This conservative rule applies to the
+  selected Operational exercise, not ordinary application command recovery.
+- Java 25.0.2, supplied formal classpath: 6 completion tests/92 assertions
+  and 1 persistent-owner fixture/135 assertions; total 7 tests/227 assertions,
+  zero failures/errors, exit 0. Controlled failure fixtures cover submission,
+  durable reobservation and final owner observation. The physical fixture
+  checks safe invalid-header retry and the single submission-boundary marker
+  during real HTTP completion; it substitutes candidate qualification,
+  confinement and independent custody. No real delayed-commit fault was
+  injected. Native managed execution and full-suite qualification remain open.
+- All 45 original duties and 39 general CLM-R2 conditions remain open.
