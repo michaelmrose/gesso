@@ -2317,10 +2317,13 @@
                                      (unchanged!)
                                      (finally (swap! revoked disj principal)))
                                    ;; Restoration is an independent positive control.
+                                   ;; Authorize the retained outcome both before and after
+                                   ;; projection; a denied replay never reaches projection.
                                    (let [response (recover!)
                                          settled (settlement! {:status (.statusCode response) :body (.body response)})]
                                      (is (= 200 (.statusCode response)))
                                      (is (= (conj disclosures-before {:requested binding :record record :allowed? false}
+                                                                     {:requested binding :record record :allowed? true}
                                                                      {:requested binding :record record :allowed? true}) @disclosures))
                                      (is (= (conj projections {:command-id (:command-id command)
                                                                :execution-id (:execution-id recovery-command)
