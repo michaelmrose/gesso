@@ -1057,22 +1057,25 @@
     path))
 
 (defn chromium-command
-  []
-  (or
-   (some
-    (fn [candidate]
-      (when-let [path
-                 (fs/which
-                  candidate)]
-        (str
-         path)))
-    ["chromium"
-     "chromium-browser"
-     "google-chrome"
-     "google-chrome-stable"])
-   (fail!
-    "No Chromium/Chrome executable was found on PATH."
-    {})))
+  ([]
+   (chromium-command (System/getenv "GESSO_CHROMIUM")))
+  ([override]
+   (let [override (some-> override str/trim not-empty)
+         resolve-command (fn [candidate]
+                           (some-> (fs/which candidate) str))]
+     (if override
+       (or (resolve-command override)
+           (fail!
+            "GESSO_CHROMIUM override is not executable."
+            {:override override}))
+       (or (some resolve-command
+                 ["chromium"
+                  "chromium-browser"
+                  "google-chrome"
+                  "google-chrome-stable"])
+           (fail!
+            "No Chromium/Chrome executable was found on PATH. Set GESSO_CHROMIUM to select one explicitly."
+            {}))))))
 
 (defn run-repo-integrity!
   []
@@ -1833,7 +1836,8 @@
      (str
       label
       ": START"
-      " (wall timeout "
+      " (executable " (first command)
+      ", wall timeout "
       (/ browser-wall-clock-timeout-ms
          1000)
       "s)"))

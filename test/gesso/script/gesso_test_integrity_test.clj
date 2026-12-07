@@ -26,6 +26,8 @@
 (defn file-name [p] (.getFileName (path p)))
 (defn regular-file? [p] (.isFile (io/file p)))
 (defn size [p] (.length (io/file p)))
+(defn which [command]
+  (throw (ex-info "Unstubbed executable lookup" {:command command})))
 (defn glob [root pattern]
   (let [suffix (second (re-find #"(\.clj[sc]?)$" pattern))]
     (->> (file-seq (io/file root))
@@ -52,7 +54,7 @@
      node-runner-name node-runner-namespace require-lines quoted-test-args
      write-node-runner! require-portable-corpus! jvm-portable-corpus!
      monotonic-nanos elapsed-seconds print-stage-pass! print-captured-output!
-     browser-html run-browser-tests!
+     browser-html run-browser-tests! chromium-command
      generated-runtime-artifact real-browser-integration-namespace
      real-browser-integration-wall-clock-timeout-ms run-real-browser-integration!
      run-node-portable-correspondence! run-node-test-groups!
@@ -325,6 +327,31 @@
            (second (first (filter #(= :compare (first %)) @calls)))))
     (is (= ["node" "target/gesso-v1328-mock/node/choreo-tests.js"]
            (second (last @calls))))))
+
+(deftest standalone-chromium-honors-explicit-executable
+  (let [lookups (atom [])
+        paths {"/opt/browser wrapper" "/opt/browser wrapper"
+               "chromium-no-gpu" "/usr/local/bin/chromium-no-gpu"
+               "chromium-browser" "/usr/bin/chromium-browser"}]
+    (with-redefs [which (fn [command]
+                          (swap! lookups conj command)
+                          (get paths command))]
+      (is (= "/opt/browser wrapper"
+             (gate 'chromium-command " /opt/browser wrapper ")))
+      (is (= ["/opt/browser wrapper"] @lookups))
+      (reset! lookups [])
+      (is (= "/usr/local/bin/chromium-no-gpu"
+             (gate 'chromium-command "chromium-no-gpu")))
+      (is (= ["chromium-no-gpu"] @lookups))
+      (reset! lookups [])
+      (is (= {:override "missing"}
+             (rejected #(gate 'chromium-command "missing"))))
+      (is (= ["missing"] @lookups))
+      (doseq [override [nil "  "]]
+        (reset! lookups [])
+        (is (= "/usr/bin/chromium-browser"
+               (gate 'chromium-command override)))
+        (is (= ["chromium" "chromium-browser"] @lookups))))))
 
 (deftest standalone-chromium-compilation-disables-development-repl
   (let [tmp (java.nio.file.Files/createTempDirectory
