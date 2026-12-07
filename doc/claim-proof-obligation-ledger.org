@@ -31721,3 +31721,35 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   independent custody, full-suite rerun, duty closure or release
   authority. All 45 original duties and 39 general CLM-R2 conditions
   remain open. Prioritize the actual native attempt.
+
+* v3615 — reobserve the complete installed Reservation lifecycle
+
+- Reconstructed published v3614 tree
+  5ac1fd452220b57961b5d1a7213380038ad1801c on the diagnostic checkout.
+  Execute the complete original reservation-installed-test namespace
+  with the reservation-installed local diagnostic context and original
+  Operational source fingerprint, without the Operational job
+  fingerprint. No release observation marker emitted. No executable
+  source or test change.
+- Java 25.0.2+-void-r1, supplied :test classpath (266 entries),
+  -Xmx1600m -Xss2m, America/Los_Angeles: 1 test/2130 assertions,
+  zero failures/errors, exit 0. Approximately 99 seconds including
+  JVM startup; 13 Flight SQL server starts recorded. All four original
+  installation variants ran, including ordinary and owned-policy
+  reserve/release, retained restart and provisioned custody. The
+  original six-part lifecycle comparison and each missing-role refusal
+  passed. This refreshes the full selected result recorded at v3565.
+- The retained writer and acquisition reports, both unmediated-write
+  negative controls, owned adapter retirement, successor history and
+  directory substitution controls remain intact. The provisioned
+  fixture deliberately substitutes cold process/descriptor and active
+  network observations. Actual directory identity, permissions,
+  provider execution and owner checks do not establish native
+  confinement, continuous isolation or general writer exclusion.
+- Diagnostic log SHA-256:
+  f7f97af43bca6b757249014a0946baf285a67438ed6992685783a0efb4fec3ec.
+  No actual browser adoption, managed dispatch, independent custody,
+  full-suite rerun or duty closure. Diagnostic commit identity differs
+  from release. All 45 original duties and 39 general CLM-R2 conditions
+  remain open. The native attempt remains primary; next locally
+  actionable execution is the original writer-isolation-lifecycle job.
