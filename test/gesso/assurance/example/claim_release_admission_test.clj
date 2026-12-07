@@ -116,9 +116,18 @@
       (is (= :qualification-incomplete
              (:reason (refusal #(#'admission/require-qualified!
                                   :release-scope/operational assessment (constantly qualification)))))))
-    (is (= assessment (#'admission/require-qualified!
-                       :release-scope/operational assessment
-                       (constantly (assoc all-duties :workspace-custody :independently-qualified)))))
+    (let [writer-duties (into #{} (filter #(= :writer-premise (first %))) (:qualified-duties all-duties))
+          ready (-> all-duties (assoc :workspace-custody :independently-qualified
+                                     :prepared-writer-premises writer-duties)
+                    (update :qualified-duties #(reduce disj % writer-duties)))]
+      (is (= :qualification-incomplete
+             (:reason (refusal #(#'admission/require-qualified! :release-scope/operational assessment
+                                  (constantly (assoc all-duties :workspace-custody :independently-qualified)))))))
+      (is (= assessment (#'admission/require-qualified!
+                         :release-scope/operational assessment (constantly ready))))
+      (is (= :qualification-incomplete
+             (:reason (refusal #(#'admission/require-qualified! :release-scope/operational assessment
+                                  (constantly (assoc ready :prepared-writer-premises #{}))))))))
     (is (= :none (:release-authority assessment)))))
 
 (deftest original-reservation-initializer-observation-reaches-independent-qualification

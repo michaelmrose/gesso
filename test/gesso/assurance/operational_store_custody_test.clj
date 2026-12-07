@@ -2,6 +2,11 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
+            [gesso.assurance.operational-database-owner :as database-owner]
+            [gesso.assurance.writer-isolation-requirements :as writer]
+            [gesso.assurance.example.claim-boot :as boot]
+            [gesso.assurance.example.claim-release-admission :as admission]
+            [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.local-custody :as custody]
@@ -152,3 +157,72 @@
     (is (some? @current))
     (is (= [:local-custody-owner-not-current]
            (vec (reasons (problem #(host/read-local-store-binding! @current))))))))
+
+(deftest fenced-mapped-owner-binds-declared-database
+  ;; Real provider, filesystem and registered owner. Cold process and network
+  ;; observations are substituted; this is not native confinement evidence.
+  (with-redefs-fn
+    {#'recovery/check-source-owned-boot!
+     (fn [options & _]
+       (let [root (.getParent (Path/of (get-in options [:xtdb-config :log 1 :path]) (make-array String 0)))
+             a (attrs root) uid (if (zero? (get a "uid")) 65533 (get a "uid"))
+             gid (if (zero? (get a "gid")) 65533 (get a "gid"))
+             local {:root (str root) :uid uid :gid gid :directory-identities (provision! root uid gid)
+                    :network-namespace "net:[1]" :standard-io {:stdin [1 1] :output [1 2]}}
+             declaration {:deployment-id :fixture/owner :database-id :fixture/database
+                          :isolation-boundary :fixture/local :acceptance :trust-open-premises
+                          :premise-ids (set (map first (writer/specifications)))}
+             options (assoc options :local-custody local :writer-isolation declaration)
+             network (assoc (select-keys local [:uid :gid :network-namespace])
+                            :confinement :matched :topology :loopback-only :external-exclusion :not-established)]
+         (with-redefs [custody/require-custody! custody/require-store!
+                       custody/require-active-network! (constantly network)]
+           (is (database-owner/prepared? options))
+           (is (not (database-owner/prepared? (dissoc options :writer-isolation))))
+           ;; Supply a deliberately synthetic candidate readiness decision to
+           ;; exercise the real issuer's private installation and activation
+           ;; consumer. It cannot qualify the other four live premises.
+           (let [{:keys [report receipt]} (boot/prepare-candidate! options)
+                 floor (requirements/describe!)
+                 required (:required-evidence floor)
+                 writers (into #{} (filter #(= :writer-premise (first %))) required)
+                 assessment {:requirements floor :candidate-report report
+                             :binding {:artifact-binding {:receipt receipt}}
+                             :collection-evidence {:status :managed-recollected :managed-source :fixture
+                                                   :boundary {:workspace :not-observed}}
+                             :candidate-blockers {:profile :operational-release-qualification-required :workspace :not-observed}}
+                 scope :release-scope/operational
+                 ready {:scope scope :assessment assessment :workspace-custody :independently-qualified
+                        :qualified-duties (reduce disj required writers) :prepared-writer-premises writers}
+                 handle (#'admission/issue! scope (constantly assessment) (constantly ready) options)
+                 owner (admission/install-admitted! handle)
+                 system (:system owner)
+                 observed (boot/read-private-installation! owner)]
+             (try
+               (is (= :not-performed (:activation observed)))
+               (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
+               (let [live (database-owner/require-live! options owner observed)]
+                 (is (= :selected-live-database-owner (:scope live)))
+                 (is (= :fixture/database (:database-id live)))
+                 (is (= :not-performed (:proof-discharge live)))
+                 (is (= :not-established (get-in live [:observation :continuous-isolation])))
+                 (is (= (:worker-ref observed) (get-in live [:observation :generation]))))
+               (is (some? (problem #(database-owner/require-live! (assoc-in options [:writer-isolation :database-id] :fixture/other) owner observed))))
+               (is (some? (problem #(database-owner/require-live! options (assoc owner :system (with-meta system {:copy true})) observed))))
+               (is (some? (problem #(database-owner/require-live! options owner (assoc observed :worker-ref "other")))))
+               (try
+                 (Files/setPosixFilePermissions (.resolve root "storage") (PosixFilePermissions/fromString "rwxr-xr-x"))
+                 (is (not (database-owner/prepared? options)))
+                 (is (some #{:local-custody-directory-mismatch}
+                           (reasons (problem #(database-owner/require-live! options owner observed)))))
+                 (finally (private! (.resolve root "storage") uid gid)))
+               (is (= :selected-live-database-owner (:scope (database-owner/require-live! options owner observed))))
+               (let [error (problem #(admission/activate-admitted! owner))]
+                 (is (= :live-writer-premises-incomplete (:reason (ex-data error))))
+                 (is (= #{database-owner/duty} (:matched (ex-data error)))))
+               (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
+               (is (= :not-performed (:activation (boot/read-private-installation! owner))))
+               (finally (boot/stop! owner)))
+             (is (some #{:local-custody-owner-not-current}
+                       (reasons (problem #(database-owner/require-live! options owner observed)))))))))}
+    recovery/check-source-owned-claim-startup-with-recorded-artifact!))

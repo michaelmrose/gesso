@@ -30597,3 +30597,39 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   now implemented. Five deployment writer premises remain separate; all
   45 original duties and 39 general CLM-R2 conditions remain open pending
   applicable native evidence and actual production phase completion.
+
+* v3567 — separate writer readiness and bind the actual database owner
+
+- Preserve all five original writer requirements and their installed
+  subject/interval. Split candidate qualification into forty packet/source
+  duties and five prepared writer premises; neither a historical fixture
+  nor a declaration counts as live qualification. Implement readiness for
+  database-owner-binding only, joining current managed execution, custody
+  and original Claim deployment evidence with the captured exact declared
+  owner/database and provisioned local configuration. Observe effective
+  provider, actual directory identities and process/network scope without
+  acquiring a node. Pass the existing writer-isolation declaration through
+  Claim startup, retaining original config checks and cold custody.
+- Allow the exact fenced mapped host to read its registered local-store
+  binding under the existing owner lock; no copied or retired host is
+  admitted. Rebind source, manifest/initializer identity, generation,
+  directory identities and the declared database label after private
+  installation and inside actual activation. Refuse activation unless all
+  five live premises match; four remain unimplemented. Completion also
+  reobserves the owner. Update the independently pinned host source hash
+  for the reviewed observation change, without changing writer policy.
+  Database ID is a trusted deployment label, not external attestation;
+  point binding does not establish lifetime writer exclusion.
+- Java 25.0.2: four focused readiness, reviewed-source and local-owner
+  tests, 76 assertions; one candidate-admission phase regression, 20
+  assertions; one final physical issuer/owner regression, 20 assertions.
+  All final processes exit 0, zero failures/errors (6 tests, 116
+  assertions). Initial focused test delimiter and wrong selected test
+  var corrected and rerun. Physical test uses actual XTDB, directory
+  identities, recorded browser artifact and exact fenced owner, with
+  synthetic candidate readiness and substituted cold process/active
+  network observations. Reject changed database ID, generation, copied
+  system, changed storage mode and retired owner; actual activation
+  refuses four missing live premises, preserving the HTTP fence. No
+  native confinement, full managed basket or production release exercised.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.

@@ -564,3 +564,31 @@ is a contradiction, even if no command executor has yet run. Restore the
 coverage check; deleting the original requirement is not a repair. Missing
 markers do not establish this contradiction and receive no such diagnosis.
 The selected diagnostic cannot establish full qualification or authority.
+
+### Operational deployment writer readiness and live owner binding
+
+The production issuer separates the forty packet/source duties from the
+five writer premises. A candidate decision must qualify the former and
+prepare every original writer premise; it must not claim that a not-yet
+installed deployment has been observed. `:prepared-writer-premises` is
+not `:qualified-duties`. At v3567 only database-owner readiness is
+implemented, so the production issuer still refuses incomplete readiness.
+
+For the selected local Claim deployment, provide `:writer-isolation` in
+startup options using the existing host declaration (`:deployment-id`,
+`:database-id`, `:isolation-boundary`, `:acceptance :trust-open-premises`,
+`:premise-ids` containing the five original IDs) and the existing
+`:local-custody` declaration with actual provisioned directory identities,
+UID/GID, network namespace and standard I/O identities. The database ID
+is a deployment-owned label, not an external provider attestation. The
+issuer checks the declared effective provider and actual local store before
+acquisition; the host checks cold process custody during acquisition.
+
+The actual privately installed owner must match the captured declaration,
+source ID, local directory identities, initialization root and generation.
+The activation check reobserves that owner under its retirement lock and
+refuses unless all original live writer premises match. At v3567 four of
+those checks remain unimplemented. No historical fixture can satisfy the
+live check. The database-owner observation is conditional point evidence,
+not a proof of exclusion throughout the deployment lifetime. Completion
+also reobserves the exact owner; production completion remains unissued.

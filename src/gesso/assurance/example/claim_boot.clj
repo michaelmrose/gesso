@@ -773,7 +773,8 @@
                                    :http-jdk {:port (get options :http-port 0)}
                                    :mapped-writer-policy mapped-policy :assembled-publication publication})
                             activation-check! (assoc :private-activation-check! activation-check!)
-                            (contains? options :local-custody) (assoc :local-custody (:local-custody options)))
+                            (contains? options :local-custody) (assoc :local-custody (:local-custody options))
+                            (contains? options :writer-isolation) (assoc :writer-isolation (:writer-isolation options)))
         observed (atom nil)
         inspect-installation! (fn [system verifier]
                               (let [node (:xtdb/connectable system) token (:gesso.live.outbox.host/mapped-policy-token system)]

@@ -36,7 +36,8 @@
    ;; v3442 binds the original selected verifier; no new writer branch.
    ;; v3446 passes exact assembly and delegate through the pre-acquisition
    ;; check, without adding any writer policy branch.
-   "gesso/live/outbox/host.clj" "e9ef5381d1c7be2dee899da7937f9368e46e217631d3ef3f85b1e882ea9f37ae"
+   ;; v3567 observes declared local store and exact fenced mapped owner.
+   "gesso/live/outbox/host.clj" "e24c356f87bbfabeb3c14288f346c3adc3d53a802f51a84d5da271f7aa1f87f3"
    "gesso/live/outbox/local_store_owner.clj" "fb2b60af3fb1fabe79e763a86bb0963f5470fffd939b5c7311d3b1311cb95515"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
    "gesso/live/outbox/lifecycle.clj" "93390e2548f7a6b1836f61e888b9644bab20ea432f8c58ad75e7f73a7dd36d93"

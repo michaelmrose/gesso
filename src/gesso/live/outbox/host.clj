@@ -408,6 +408,17 @@
     (.setFlightSql resolved nil)
     resolved))
 
+(defn observe-deployment-store!
+  "Check the declared effective provider and directory identities without
+   acquiring a node. Cold confinement is checked separately at acquisition."
+  [config]
+  (validate-writer-isolation! config)
+  (when-not (and (:writer-isolation config) (:local-custody config))
+    (reject! :local-deployment-declaration-required {}))
+  (local-custody/require-store! (mapped-provider-config! (:xtdb-config config))
+                               (:local-custody config))
+  (local-custody/require-active-network! (:local-custody config)))
+
 (defn- owned-policy-config? [config]
   (or (:mapped-writer-policy config) (:owned-submission-policy-factory! config)))
 
@@ -923,7 +934,7 @@
                         (when-not (and @trust-active
                                        (identical? candidate (some-> ^java.lang.ref.WeakReference @owner-ref .get))
                                        (or (= :open ((:phase activation)))
-                                           (and (:owned-submission-policy-factory! config)
+                                           (and (owned-policy-config? config)
                                                 (= :starting ((:phase activation))))))
                           (reject! :local-custody-owner-not-current {}))
                         (require-store-root! candidate resolved store-root))))))
