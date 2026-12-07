@@ -49,6 +49,8 @@
      portable-choreo-test-namespace? node-test-plan
      node-runner-name node-runner-namespace require-lines quoted-test-args
      write-node-runner! require-portable-corpus! jvm-portable-corpus!
+     monotonic-nanos elapsed-seconds print-stage-pass!
+     browser-html run-browser-tests!
      run-node-portable-correspondence! run-node-test-groups!
      command-gates shard-gate-job prepared-runtime-descriptors
      prepared-jvm-job prepared-gate-job shard-prepared-inventory})
@@ -81,7 +83,10 @@
         ;; imported from Babashka or executed as a CLI entry point.
         (doseq [name '[cljs-test-sdeps run-command-captured-with-timeout!
                        delete-tree-if-exists! cljs-main-command run-command!
-                       run-repo-integrity! run-command-streaming-with-timeout!]]
+                       run-repo-integrity! run-command-streaming-with-timeout!
+                       browser-test-namespaces browser-diagnostic?
+                       requested-browser-test-namespaces write-browser-runner!
+                       run-one-chromium!]]
           (intern isolated name (fn [& _] (throw (ex-info "Unstubbed test seam" {:name name})))))
         (doseq [form forms
                 :when (contains? exercised-definitions (declared-name form))]
@@ -316,6 +321,39 @@
            (second (first (filter #(= :compare (first %)) @calls)))))
     (is (= ["node" "target/gesso-v1328-mock/node/choreo-tests.js"]
            (second (last @calls))))))
+
+(deftest standalone-chromium-compilation-disables-development-repl
+  (let [tmp (java.nio.file.Files/createTempDirectory
+             "gesso-browser-compile-" (make-array java.nio.file.attribute.FileAttribute 0))
+        commands (atom [])
+        selected ['gesso.live.browser.dom-test]
+        runners (atom [])
+        launches (atom [])]
+    (try
+      (stubbed {'test-work-dir (str tmp)
+                'browser-test-namespaces (constantly selected)
+                'browser-diagnostic? (constantly false)
+                'requested-browser-test-namespaces (constantly selected)
+                'delete-tree-if-exists! (fn [_] nil)
+                'write-browser-runner! #(swap! runners conj %)
+                'cljs-main-command (fn [& args] (vec args))
+                'run-command! #(swap! commands conj %)
+                'run-one-chromium! (fn [& args] (swap! launches conj (vec args)))}
+               #(gate 'run-browser-tests!))
+      (is (= [selected] @runners))
+      (is (= 1 (count @commands)))
+      (let [[flag options compile-flag main] (first @commands)
+            opts (edn/read-string options)]
+        (is (= ["-co" "-c" "gesso.test-all-browser-runner"]
+               [flag compile-flag main]))
+        (is (= :browser (:target opts)))
+        (is (= :simple (:optimizations opts)))
+        (is (false? (:browser-repl opts))))
+      (is (= [[(str tmp "/browser/index.html")
+               (str tmp "/browser/dump.html") nil]] @launches))
+      (finally
+        (doseq [f (reverse (file-seq (.toFile tmp)))]
+          (io/delete-file f true))))))
 
 (deftest absent-node-browser-group-rejected-before-subprocess
   (let [commands (atom 0)

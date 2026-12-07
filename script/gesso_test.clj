@@ -1934,6 +1934,8 @@
 
     ;; :simple deliberately produces a self-contained browser program. This
     ;; avoids depending on the Closure development loader over file:// URLs.
+    ;; cljs.main defaults to the browser REPL even for a compile-only call.
+    ;; Do not install its connection preload in this standalone test page.
     (let [started-at
           (monotonic-nanos)]
 
@@ -1946,6 +1948,7 @@
         (pr-str
          {:target :browser
           :optimizations :simple
+          :browser-repl false
           :output-dir output-dir
           :output-to output-to})
         "-c"
