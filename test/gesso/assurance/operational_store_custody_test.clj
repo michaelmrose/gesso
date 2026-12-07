@@ -15,6 +15,7 @@
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.local-custody :as custody]
+            [xtdb.api :as xt]
             [xtdb.node :as xtn])
   (:import [java.nio.file Files LinkOption Path]
            [java.nio.file.attribute FileAttribute PosixFilePermissions]
@@ -167,7 +168,7 @@
     (is (= [:local-custody-owner-not-current]
            (vec (reasons (problem #(host/read-local-store-binding! @current))))))))
 
-(deftest fenced-mapped-owner-binds-declared-database
+(defn- check-fenced-mapped-owner! [after-approval!]
   ;; Real provider, filesystem and registered owner. Cold process and network
   ;; observations are substituted; this is not native confinement evidence.
   (with-redefs-fn
@@ -403,7 +404,9 @@
                                (is (= :not-established (:continuous-isolation approved)))
                                (is (= :none (:release-authority approved)))
                                (is (= :not-issued (:operational-completion approved) (:certificate approved)))
-                               (let [closed (admission/close-admitted-for-review! owner)
+                               (if after-approval!
+                                 (after-approval! owner system)
+                                 (let [closed (admission/close-admitted-for-review! owner)
                                      retirement (get-in closed [:subject :retirement])]
                                  (is (= :closed-deployment-review-required (:status closed)))
                                  (is (= subject (get-in closed [:subject :active-prefix])))
@@ -454,7 +457,7 @@
                                  (is (= :unissued-admitted-installation
                                         (:reason (ex-data (problem #(admission/request-operational-closed-review! (with-meta owner {:copy true})))))))
                                  (is (= :private-retirement-owner-not-current
-                                        (:reason (ex-data (problem #(admission/close-admitted-for-review! owner))))))))))
+                                        (:reason (ex-data (problem #(admission/close-admitted-for-review! owner)))))))))))
                          (finally (doseq [f (reverse (file-seq dir))] (io/delete-file f))))))))
                (finally (boot/stop! owner)))
              (is (= :completion-owner-not-active
@@ -470,3 +473,35 @@
              (is (= :writer-isolation-host-retired
                     (:reason (ex-data (problem #(host/read-external-writer-binding! system))))))))))}
     recovery/check-source-owned-claim-startup-with-recorded-artifact!))
+
+(deftest fenced-mapped-owner-binds-declared-database
+  (check-fenced-mapped-owner! nil))
+
+(deftest signed-completion-refuses-intervening-protected-write
+  (check-fenced-mapped-owner!
+   (fn [owner system]
+     (let [node (:xtdb/connectable system)
+           original (first (xt/q node "SELECT * FROM requests"))
+           reason (fn [f] (:reason (ex-data (problem f))))
+           refuse-review! (fn []
+                            (is (= :completion-projection-changed
+                                   (reason #(admission/request-operational-completion-review! owner))))
+                            (is (= :completion-projection-changed
+                                   (reason #(admission/approve-operational-completion! owner))))
+                            (is (= :completion-projection-changed
+                                   (reason #(admission/close-admitted-for-review! owner))))
+                            (is (= :closed-completion-not-recorded
+                                   (reason #(admission/request-operational-closed-review! owner))))
+                            (is (= :closed-completion-not-recorded
+                                   (reason #(admission/finalize-operational-completion! owner))))
+                            (is (host/private-owner-active? system)))]
+       (is (= :claimed (:status original)))
+       ;; Trusted test code deliberately bypasses Gesso's writer policy.
+       ;; This models an invalid external premise, not an authorized writer.
+       (xt/execute-tx node [[:put-docs :requests (update original :revision inc)]])
+       (is (= [(update original :revision inc)] (xt/q node "SELECT * FROM requests")))
+       (refuse-review!)
+       (xt/execute-tx node [[:put-docs :requests original]])
+       (is (= [original] (xt/q node "SELECT * FROM requests")))
+       ;; Even restored logical data has a different system-from identity.
+       (refuse-review!)))))

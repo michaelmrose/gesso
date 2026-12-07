@@ -31242,3 +31242,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   witness. Persistent-owner HTTP, Chromium, native managed qualification
   and the full suite were not rerun. All 45 original duties and 39 general
   CLM-R2 conditions remain open.
+
+* v3598 — refuse stale signed completion after actual protected writes
+
+- Reuse the persistent registered-owner HTTP and signed-review fixture with
+  a separate adversarial branch after successful active-prefix approval.
+  Trusted test code bypasses the Gesso writer adapter to commit a real
+  request revision change, then restores the original visible document.
+  Both states refuse fresh review, signed approval and observed retirement
+  with completion-projection-changed; no closed subject or final certificate
+  is available. The owner remains active until ordinary cleanup. Restoring
+  document contents does not restore the retained system-from identity.
+- Java 25.0.2, supplied formal classpath: 2 physical fixture tests/252
+  assertions, zero failures/errors, exit 0. The original positive signed
+  completion-to-certification path also passes on a separate owner.
+  No production implementation or qualification requirement changed.
+- The injected write deliberately violates the selected writer boundary;
+  it is not evidence of an authorized operation or continuous exclusion.
+  Candidate qualification, confinement and independent custody remain
+  fixture substitutions. No native managed, Chromium or full-suite rerun.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.
