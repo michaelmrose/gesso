@@ -80,6 +80,36 @@
                    (assoc-in assessment [:candidate-evidence :source-inventory-evidence :missing] #{:operation})
                    (assoc-in assessment [:requirements :required-evidence] #{[:packet 19]})]]
         (is (= #{} (qualify bad)))))
+    ;; Both duties traverse the same construction and original job floors.
+    ;; Instrument the actual comparator at its two root reports (not its
+    ;; recursive map entries). Each new decision must reconstruct its floor.
+    (let [descriptions (atom 0)
+          comparisons (atom {})
+          current-floor (atom original)
+          compare-report jobs/report-matches?
+          root-floors (set (map #(get-in original [:jobs % :reports]) job-ids))]
+      (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
+                    jobs/describe! (fn [] (swap! descriptions inc) @current-floor)
+                    jobs/report-matches? (fn [required offered]
+                                           (when (contains? root-floors required)
+                                             (swap! comparisons update required (fnil inc 0)))
+                                           (compare-report required offered))]
+        (is (= #{[:packet 11] [:packet 19]} (qualify both)))
+        (is (= 1 @descriptions))
+        (is (= (zipmap root-floors (repeat 1)) @comparisons))
+        (reset! comparisons {})
+        (is (= #{[:packet 11] [:packet 19]} (qualify both)))
+        (is (= 2 @descriptions))
+        (is (= (zipmap root-floors (repeat 1)) @comparisons))
+        (swap! current-floor assoc-in [:jobs reservation :reports] {})
+        (is (= #{} (qualify both)))
+        (is (= 3 @descriptions))
+        (reset! current-floor original)
+        (is (= #{} (qualify (assoc-in both (marker-path reservation) []))))
+        ;; Missing marker short-circuits before floor evaluation.
+        (is (= 3 @descriptions))
+        (is (= #{[:packet 11] [:packet 19]} (qualify both)))
+        (is (= 4 @descriptions))))
     (with-redefs [custody/qualify! (constantly {:workspace-custody :unqualified})]
       (is (= #{} (qualify assessment)))
       (is (= #{} (qualify both))))))

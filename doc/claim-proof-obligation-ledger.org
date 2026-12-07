@@ -30693,3 +30693,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Operation not permitted); native isolation experiment, full managed
   basket and production release not executed. All 45 original duties and
   39 general CLM-R2 conditions remain open.
+
+* v3570 — share original qualification report comparisons per decision
+
+- Correct the repeated original Operational job-floor construction and
+  report joins introduced across v3527–v3569. One explicit evaluation
+  context belongs to the exact assessment; lazily reconstruct its original
+  floor and compare each demanded job report once, including refusal of an
+  absent or empty floor. Share the existing delayed managed-execution
+  result through candidate writer preparation. Preserve each original
+  duty-specific predicate, independently qualified custody, writer
+  preparation and the current! checks surrounding qualification. Do not
+  retain the evaluation in issued admission, installed owner or subsequent
+  decision. Live owner checks remain unchanged. No new namespace.
+- Regression on unchanged v3569 implementation: 1 test, 39 assertions,
+  8 expected failures detecting duplicated comparisons and empty-floor
+  acceptance. On the candidate, Java 25.0.2: 22 qualification namespaces,
+  42 tests/1168 assertions, exit 0; four selected release-admission Vars,
+  59 assertions, exit 0. Both final runs have zero failures/errors. Initial
+  instrumentation expectations corrected for missing-marker short circuit;
+  initial var-only runner selection loaded an unrelated optional Recife
+  namespace, so use explicit clojure.test/test-vars for the second lane.
+  No full-suite or native managed release, browser or new formal execution.
+  The count reduction is observed, not an end-to-end speed benchmark.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.

@@ -268,7 +268,26 @@
   (let [report (:portable (current-job-reports assessment portable/job-id))]
     (when (portable/complete-report? report) report)))
 
-(defn- original-inventory-matched? [assessment report]
+(defn- qualification-evaluation [assessment]
+  ;; Only immutable report comparisons are shared. The original job floor
+  ;; is reconstructed lazily for each decision, inside the current! checks.
+  ;; Nothing here is retained in an admission or installed owner. Custody,
+  ;; writer preparation, source freshness and live checks remain separate.
+  (let [floors (delay (:jobs (jobs/describe!)))]
+    {:assessment assessment
+     :managed-execution (delay (run/managed-execution-matched? assessment))
+     :job-matches (into {}
+                        (for [id jobs/required-job-ids]
+                          [id (delay
+                                (let [floor (get-in @floors [id :reports])]
+                                  (and (seq floor)
+                                       (jobs/report-matches? floor (current-job-reports assessment id)))))]))}))
+
+(defn- job-floor-matched? [evaluation id]
+  (when-let [match (get-in evaluation [:job-matches id])]
+    @match))
+
+(defn- original-inventory-matched? [{:keys [assessment]} report]
   (let [binding (:binding assessment)
         requirements (:requirements assessment)
         source (get-in assessment [:candidate-evidence :source-inventory-evidence])
@@ -281,7 +300,7 @@
          (readers/complete-report? (:reader-regressions report))
          (semantics/complete-report? (:semantic-inventory report) source-id inventory-id))))
 
-(defn- original-construction-matched? [assessment]
+(defn- original-construction-matched? [{:keys [assessment] :as evaluation}]
   (let [source-id (get-in assessment [:binding :operational-source-fingerprint])
         source (get-in assessment [:candidate-evidence :source-inventory-evidence])
         claim-job :operational-job/claim-orders
@@ -295,17 +314,16 @@
             (get-in assessment [:requirements :source-inventory-fingerprint]))
          (construction/complete-report? (:construction claim) source-id)
          (some? reservation)
-         (let [required (:jobs (jobs/describe!))]
-           (and (jobs/report-matches? (get-in required [claim-job :reports]) claim)
-                (jobs/report-matches? (get-in required [reservation-job :reports]) reservation))))))
+         (job-floor-matched? evaluation claim-job)
+         (job-floor-matched? evaluation reservation-job))))
 
-(defn- original-choreo-matched? [assessment]
-  (and (original-construction-matched? assessment)
+(defn- original-choreo-matched? [{:keys [assessment] :as evaluation}]
+  (and (original-construction-matched? evaluation)
        (choreo/complete-report?
         (:choreo (current-job-reports assessment :operational-job/claim-orders))
         (get-in assessment [:binding :operational-source-fingerprint]))))
 
-(defn- original-command-recovery-matched? [assessment]
+(defn- original-command-recovery-matched? [{:keys [assessment] :as evaluation}]
   ;; The selected recovery contract includes conflicting replay, retained
   ;; restart, revocation, concurrent worker recovery and actual unresolved
   ;; browser reload. Require all three reports on this same managed run.
@@ -315,72 +333,55 @@
         recovered (current-job-reports assessment recovery/job-id)
         browsed (current-job-reports assessment browser/job-id)]
     (and orders recovered browsed
-         (let [required (:jobs (jobs/describe!))]
-           (and (every? (fn [[id offered]]
-                          (let [floor (get-in required [id :reports])]
-                            (and (seq floor) (jobs/report-matches? floor offered))))
-                        [[order-id orders] [recovery/job-id recovered] [browser/job-id browsed]])
-                (= :matched-local-store-observations
-                   (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
-                (inputs/matches-report? binding :browser browsed))))))
+         (every? #(job-floor-matched? evaluation %) [order-id recovery/job-id browser/job-id])
+         (= :matched-local-store-observations
+            (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
+         (inputs/matches-report? binding :browser browsed))))
 
-(defn- original-backend-commitment-matched? [assessment]
+(defn- original-backend-commitment-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
         order-id :operational-job/claim-orders
         orders (current-job-reports assessment order-id)
         recovered (current-job-reports assessment recovery/job-id)]
     (and orders recovered
-         (let [required (:jobs (jobs/describe!))]
-           (and (every? (fn [[id offered]]
-                          (let [floor (get-in required [id :reports])]
-                            (and (seq floor) (jobs/report-matches? floor offered))))
-                        [[order-id orders] [recovery/job-id recovered]])
-                (= :matched-local-store-observations
-                   (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
-                (backend/complete-report? (:backend-commitment recovered) binding))))))
+         (every? #(job-floor-matched? evaluation %) [order-id recovery/job-id])
+         (= :matched-local-store-observations
+            (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
+         (backend/complete-report? (:backend-commitment recovered) binding))))
 
-(defn- original-worker-recovery-matched? [assessment]
+(defn- original-worker-recovery-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
-        recovered (current-job-reports assessment recovery/job-id)
-        required (get-in (jobs/describe!) [:jobs recovery/job-id :reports])]
-    (and recovered (seq required)
-         (jobs/report-matches? required recovered)
+        recovered (current-job-reports assessment recovery/job-id)]
+    (and recovered (job-floor-matched? evaluation recovery/job-id)
          (= :matched-local-store-observations
             (:status (recovery/origin-diagnostics binding (get-in recovered [:recovery :origin]))))
          (worker/complete-report? (:worker-recovery recovered) binding))))
 
-(defn- original-publication-matched? [assessment]
+(defn- original-publication-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
         ids [:operational-job/claim-orders :operational-job/claim-acquisition
              :operational-job/reservation-installed]
-        [orders acquisition reservation] (mapv #(current-job-reports assessment %) ids)
-        required (:jobs (jobs/describe!))]
-    (and (every? (fn [[id report]]
-                   (let [floor (get-in required [id :reports])]
-                     (and (seq floor) (jobs/report-matches? floor report))))
-                 (map vector ids [orders acquisition reservation]))
+        orders (current-job-reports assessment :operational-job/claim-orders)
+        acquisition (current-job-reports assessment :operational-job/claim-acquisition)]
+    (and (every? #(job-floor-matched? evaluation %) ids)
          (every? (fn [order]
                    (publication/claim-history-matched? (:writer order) (:publication-history order)))
                  (map orders [:helper-1 :helper-2]))
          (publication/complete-report? (:commit-publication acquisition) binding))))
 
-(defn- original-live-acquisition-matched? [assessment]
+(defn- original-live-acquisition-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
         candidate (:candidate-evidence assessment)
         attempt (:collected-attempt candidate)
         ids [:operational-job/claim-acquisition :operational-job/reservation-installed]
-        [claim reservation] (mapv #(current-job-reports assessment %) ids)
-        required (:jobs (jobs/describe!))]
+        claim (current-job-reports assessment :operational-job/claim-acquisition)]
     (and (= (:profile candidate) (:gate-report attempt))
          (acquisition/aleph-gate-matched? binding (:profile candidate)
                                         (get-in candidate [:execution-summary :combined-selected]))
-         (every? (fn [[id report]]
-                   (let [floor (get-in required [id :reports])]
-                     (and (seq floor) (jobs/report-matches? floor report))))
-                 (map vector ids [claim reservation]))
+         (every? #(job-floor-matched? evaluation %) ids)
          (acquisition/complete-report? (:live-acquisition claim) binding))))
 
-(defn- original-browser-effects-matched? [assessment]
+(defn- original-browser-effects-matched? [{:keys [assessment] :as evaluation}]
   ;; The original Claim matrix checks wrong target and obsolete connected
   ;; target refusal; the framework scenarios exercise retired generations
   ;; and real managed-response permissions. Both must be current.
@@ -394,8 +395,7 @@
         row (first rows)
         execution (get-in attempt [:jobs shard-id])
         profile (:profile candidate)
-        browsed (current-job-reports assessment browser/job-id)
-        floor (get-in (jobs/describe!) [:jobs browser/job-id :reports])]
+        browsed (current-job-reports assessment browser/job-id)]
     (and (= 1 (count rows)) (= framework-id (:job-id row))
          (= binding (:binding row) (:binding profile))
          (= profile (:gate-report attempt))
@@ -411,95 +411,83 @@
          (= :passed (get-in execution [:receipt :status]))
          (= 0 (get-in execution [:receipt :exit-code]))
          (= binding (get-in execution [:observation :binding]))
-         (seq floor) (jobs/report-matches? floor browsed)
+         (job-floor-matched? evaluation browser/job-id)
          (inputs/matches-report? binding :browser browsed)
          (let [join (inputs/browser-join binding browsed (get-in row [:reports :framework-browser]))]
            (and (= :matched (:status join)) (= join (:browser-join combined)))))))
 
-(defn- original-live-convergence-matched? [assessment]
+(defn- original-live-convergence-matched? [{:keys [assessment] :as evaluation}]
   ;; Packet 29 adds physical recovery and authorized acquisition to actual
   ;; browser adoption. Do not require those unrelated duties for packet 23.
-  (and (original-browser-effects-matched? assessment)
-       (original-live-acquisition-matched? assessment)
-       (original-worker-recovery-matched? assessment)
+  (and (original-browser-effects-matched? evaluation)
+       (original-live-acquisition-matched? evaluation)
+       (original-worker-recovery-matched? evaluation)
        (publication/complete-report?
         (:commit-publication (current-job-reports assessment :operational-job/claim-acquisition))
         (:binding assessment))))
 
-(defn- original-browser-settlement-matched? [assessment]
-  (and (original-browser-effects-matched? assessment)
+(defn- original-browser-settlement-matched? [{:keys [assessment] :as evaluation}]
+  (and (original-browser-effects-matched? evaluation)
        (settlement/complete-report?
         (:optimistic-settlement (current-job-reports assessment browser/job-id))
         (:binding assessment))))
 
-(defn- original-browser-adapter-matched? [assessment]
-  (and (original-browser-effects-matched? assessment)
+(defn- original-browser-adapter-matched? [{:keys [assessment] :as evaluation}]
+  (and (original-browser-effects-matched? evaluation)
        (adapter/complete-report?
         (:pure-adapter (current-job-reports assessment browser/job-id))
         (:binding assessment))))
 
-(defn- original-role-execution-matched? [assessment report]
+(defn- original-role-execution-matched? [{:keys [assessment] :as evaluation} report]
   (and (role/complete-report? (:role-execution report) (:binding assessment))
        (inputs/matches-report? (:binding assessment) :node (current-job-reports assessment portable/job-id))
-       (original-browser-effects-matched? assessment)))
+       (original-browser-effects-matched? evaluation)))
 
-(defn- original-submission-matched? [assessment]
+(defn- original-submission-matched? [{:keys [assessment] :as evaluation}]
   ;; Source-relative retained envelopes, selected Reservation writers and
   ;; the current installed ingress/retirement controls are distinct evidence.
   (let [ids [:operational-job/claim-orders :operational-job/reservation-installed
              :operational-job/writer-isolation-lifecycle]
-        [orders reservation lifecycle] (mapv #(current-job-reports assessment %) ids)
-        required (:jobs (jobs/describe!))]
-    (and (every? (fn [[id report]]
-                   (let [floor (get-in required [id :reports])]
-                     (and (seq floor) (jobs/report-matches? floor report))))
-                 (map vector ids [orders reservation lifecycle]))
+        orders (current-job-reports assessment :operational-job/claim-orders)
+        lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle)]
+    (and (every? #(job-floor-matched? evaluation %) ids)
          (every? (fn [order]
                    (publication/claim-history-matched? (:writer order) (:publication-history order)))
                  (map orders [:helper-1 :helper-2]))
          (submission/complete-report? (:immutable-submission lifecycle) (:binding assessment)))))
 
-(defn- original-atomic-frame-matched? [assessment]
+(defn- original-atomic-frame-matched? [{:keys [assessment] :as evaluation}]
   ;; The selected guarded images require the original installed writer
   ;; contracts and the physical multi-document executor, not just a plan.
   ;; Actual deployment writer exclusion remains a separate premise.
-  (and (original-submission-matched? assessment)
-       (original-backend-commitment-matched? assessment)
+  (and (original-submission-matched? evaluation)
+       (original-backend-commitment-matched? evaluation)
        (atomic-frame/complete-report?
         (:atomic-frame (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
         (:binding assessment))))
 
-(defn- original-request-authority-matched? [assessment]
+(defn- original-request-authority-matched? [{:keys [assessment] :as evaluation}]
   ;; Require original selected command dispatch and authorized reader
   ;; routes, together with the actual installed principal and context tests.
   ;; This does not authenticate an arbitrary deployment's principal issuer.
   (let [ids [:operational-job/claim-orders :operational-job/claim-acquisition
              :operational-job/reservation-installed]
-        [orders acquisition reservation] (mapv #(current-job-reports assessment %) ids)
-        required (:jobs (jobs/describe!))]
-    (and (every? (fn [[id report]]
-                   (let [floor (get-in required [id :reports])]
-                     (and (seq floor) (jobs/report-matches? floor report))))
-                 (map vector ids [orders acquisition reservation]))
+        acquisition (current-job-reports assessment :operational-job/claim-acquisition)]
+    (and (every? #(job-floor-matched? evaluation %) ids)
          (authority/complete-report? (:request-authority acquisition) (:binding assessment)))))
 
-(defn- original-host-reports-matched? [assessment]
+(defn- original-host-reports-matched? [evaluation]
   ;; Shared original installed lifecycle and Reservation report floor.
-  (let [ids [:operational-job/writer-isolation-lifecycle :operational-job/reservation-installed]
-        [lifecycle reservation] (mapv #(current-job-reports assessment %) ids)
-        required (:jobs (jobs/describe!))]
-    (every? (fn [[id report]]
-              (let [floor (get-in required [id :reports])]
-                (and (seq floor) (jobs/report-matches? floor report))))
-            (map vector ids [lifecycle reservation]))))
+  (every? #(job-floor-matched? evaluation %)
+          [:operational-job/writer-isolation-lifecycle :operational-job/reservation-installed]))
 
-(defn- original-host-lifecycle-matched? [assessment]
-  (and (original-host-reports-matched? assessment)
+(defn- original-host-lifecycle-matched? [{:keys [assessment] :as evaluation}]
+  (and (original-host-reports-matched? evaluation)
        (host-lifecycle/complete-report?
         (:host-lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
         (:binding assessment))))
 
-(defn- original-provider-profile-matched? [assessment]
+(defn- original-provider-profile-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
         candidate (:candidate-evidence assessment)
         profile (:profile candidate)
@@ -507,7 +495,7 @@
         lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle)
         node (current-job-reports assessment portable/job-id)
         browsed (current-job-reports assessment browser/job-id)]
-    (and (original-host-reports-matched? assessment)
+    (and (original-host-reports-matched? evaluation)
          (providers/complete-host-report? binding (:provider-profile lifecycle))
          (= profile (get-in candidate [:collected-attempt :gate-report]))
          (acquisition/aleph-gate-matched? binding profile combined)
@@ -515,40 +503,40 @@
                              (get-in profile [:gates :claim-control/aleph-delivery :observation :facts :provider-profile]))
          (inputs/matches-report? binding :node node)
          (providers/compiler-matches? binding node)
-         (original-browser-effects-matched? assessment)
+         (original-browser-effects-matched? evaluation)
          (providers/compiler-matches? binding browsed))))
 
-(defn- original-installed-adoption-matched? [assessment]
+(defn- original-installed-adoption-matched? [{:keys [assessment] :as evaluation}]
   ;; Installed ownership, physical route dispatch and original request
   ;; callbacks must agree on the selected run. No exhaustive route census.
-  (and (original-host-reports-matched? assessment)
-       (original-request-authority-matched? assessment)
+  (and (original-host-reports-matched? evaluation)
+       (original-request-authority-matched? evaluation)
        (adoption/complete-report?
         (:installed-adoption (current-job-reports assessment :operational-job/claim-acquisition))
         (:binding assessment))))
 
-(defn- original-application-inventory-matched? [assessment report]
+(defn- original-application-inventory-matched? [{:keys [assessment] :as evaluation} report]
   ;; The independently reviewed selected denominator must agree with the
   ;; current construction, installed adoption and protected ingress floor.
   ;; This does not discharge the eight separate source-enumeration duties.
-  (and (original-inventory-matched? assessment report)
-       (original-construction-matched? assessment)
-       (original-installed-adoption-matched? assessment)
+  (and (original-inventory-matched? evaluation report)
+       (original-construction-matched? evaluation)
+       (original-installed-adoption-matched? evaluation)
        (app-inventory/complete-report?
         (:application-inventory (current-job-reports assessment :operational-job/writer-isolation-lifecycle))
         (:binding assessment))))
 
-(defn- original-installed-acceptance-matched? [assessment]
+(defn- original-installed-acceptance-matched? [evaluation]
   ;; Both original applications must use the shared authoring boundary and
   ;; installed routes, retain originating publication, and exhibit the
   ;; positive and adverse browser histories with current artifacts and
   ;; recovery. These are bounded samples, not arbitrary application proof.
-  (and (original-construction-matched? assessment)
-       (original-installed-adoption-matched? assessment)
-       (original-publication-matched? assessment)
-       (original-live-convergence-matched? assessment)))
+  (and (original-construction-matched? evaluation)
+       (original-installed-adoption-matched? evaluation)
+       (original-publication-matched? evaluation)
+       (original-live-convergence-matched? evaluation)))
 
-(defn- original-release-build-matched? [assessment]
+(defn- original-release-build-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
         candidate (:candidate-evidence assessment)
         combined (get-in candidate [:execution-summary :combined-selected])
@@ -556,18 +544,14 @@
         node (current-job-reports assessment portable/job-id)
         browsed (current-job-reports assessment browser/job-id)
         receipt (get-in binding [:artifact-binding :receipt])
-        controls (set (keys (:controls (profile/describe!))))
-        floors (:jobs (jobs/describe!))]
+        controls (set (keys (:controls (profile/describe!))))]
     (and (= :selected-checks-passed-only (:status combined) (:status gates))
          (= claim-jobs/required-job-ids (:required-claim-jobs combined) (:required-job-ids gates))
          (= jobs/required-job-ids (:required-supplement-jobs combined))
          (= controls (:required-claim-controls combined) (:required-gates gates) (set (keys (:gates gates))))
          (= claim-jobs/required-job-ids (set (keys (:job-gates gates))))
          (every? #(= :passed (:status %)) (concat (vals (:gates gates)) (vals (:job-gates gates))))
-         (every? (fn [id]
-                   (let [floor (get-in floors [id :reports])]
-                     (and (seq floor) (jobs/report-matches? floor (current-job-reports assessment id)))))
-                 jobs/required-job-ids)
+         (every? #(job-floor-matched? evaluation %) jobs/required-job-ids)
          (every? #(= {} (get combined %)) [:claim-job-blockers :claim-control-blockers :supplement-job-blockers])
          (= #{} (:boundary-blockers combined))
          (= binding (:binding gates))
@@ -578,22 +562,22 @@
          (= (:stamp receipt) (get-in candidate [:candidate :browser-stamp]))
          (inputs/matches-report? binding :node node)
          (providers/compiler-matches? binding node)
-         (original-browser-effects-matched? assessment)
+         (original-browser-effects-matched? evaluation)
          (providers/compiler-matches? binding browsed)
          (release-build/matches? binding (:release-build candidate) node browsed))))
 
-(defn- original-operating-envelope-matched? [assessment]
+(defn- original-operating-envelope-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
         facts (get-in assessment [:candidate-evidence :profile :gates
                                   :claim-control/aleph-delivery :observation :facts])]
-    (and (original-live-acquisition-matched? assessment)
-         (original-worker-recovery-matched? assessment)
+    (and (original-live-acquisition-matched? evaluation)
+         (original-worker-recovery-matched? evaluation)
          (envelope/reference-matches? binding
           (:operating-envelope (current-job-reports assessment :operational-job/claim-acquisition)))
          (providers/matches? binding :aleph (:provider-profile facts))
          (envelope/aleph-matches? binding (:operating-envelope facts)))))
 
-(defn- original-release-lifecycle-matched? [assessment]
+(defn- original-release-lifecycle-matched? [{:keys [assessment] :as evaluation}]
   ;; The current startup control supplies the bound artifact; the separate
   ;; physical regression hosts exercise admission, fencing and rollback.
   ;; Neither is a claim about a future production installation.
@@ -604,7 +588,7 @@
                     [:claim-control/current-installation :claim-control/wrong-initializer])
         facts (mapv #(get-in % [:observation :facts]) gates)
         receipt (get-in binding [:artifact-binding :receipt])]
-    (and (original-host-lifecycle-matched? assessment)
+    (and (original-host-lifecycle-matched? evaluation)
          (= profile (get-in candidate [:collected-attempt :gate-report]))
          (some? receipt)
          (apply = facts)
@@ -614,43 +598,43 @@
          (release-lifecycle/complete-report?
           binding (:release-lifecycle (current-job-reports assessment :operational-job/writer-isolation-lifecycle))))))
 
-(defn- original-generation-matched? [assessment]
-  (and (original-browser-effects-matched? assessment)
+(defn- original-generation-matched? [{:keys [assessment] :as evaluation}]
+  (and (original-browser-effects-matched? evaluation)
        (let [browsed (current-job-reports assessment browser/job-id)]
          (generation/matches? (:binding assessment) browsed (:generation-compatibility browsed)))))
 
-(defn- original-release-completion-matched? [assessment]
+(defn- original-release-completion-matched? [{:keys [assessment] :as evaluation}]
   ;; The paired generations include the actual retained asset and client
   ;; controls; the submission report includes physical held-response
   ;; retirement. The completion regression uses a separate fixture owner.
   ;; Actual completion of this candidate remains a later decision.
-  (and (original-release-lifecycle-matched? assessment)
-       (original-generation-matched? assessment)
-       (original-submission-matched? assessment)
+  (and (original-release-lifecycle-matched? evaluation)
+       (original-generation-matched? evaluation)
+       (original-submission-matched? evaluation)
        (release-completion/complete-report?
         (:binding assessment)
         (:release-completion (current-job-reports assessment :operational-job/writer-isolation-lifecycle)))))
 
-(defn- original-constructor-source-matched? [assessment report]
+(defn- original-constructor-source-matched? [{:keys [assessment] :as evaluation} report]
   (and (constructor-source/original-duty? (:requirements assessment))
-       (original-application-inventory-matched? assessment report)
-       (original-atomic-frame-matched? assessment)
+       (original-application-inventory-matched? evaluation report)
+       (original-atomic-frame-matched? evaluation)
        (constructor-source/complete-report?
         (:binding assessment)
         (:constructor-source (current-job-reports assessment :operational-job/writer-isolation-lifecycle)))))
 
-(defn- original-role-source-matched? [assessment report]
+(defn- original-role-source-matched? [{:keys [assessment] :as evaluation} report]
   (and (role-source/original-duty? (:requirements assessment))
        (role-source/matches? (:binding assessment)
                              (:role-source (current-job-reports assessment :operational-job/claim-orders)))
-       (original-choreo-matched? assessment)
-       (original-role-execution-matched? assessment report)
-       (original-browser-adapter-matched? assessment)
-       (original-command-recovery-matched? assessment)
-       (original-request-authority-matched? assessment)
-       (original-live-acquisition-matched? assessment)))
+       (original-choreo-matched? evaluation)
+       (original-role-execution-matched? evaluation report)
+       (original-browser-adapter-matched? evaluation)
+       (original-command-recovery-matched? evaluation)
+       (original-request-authority-matched? evaluation)
+       (original-live-acquisition-matched? evaluation)))
 
-(defn- original-rendered-source-matched? [assessment]
+(defn- original-rendered-source-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
         candidate (:candidate-evidence assessment)
         profile (:profile candidate)
@@ -660,13 +644,13 @@
                                           (current-job-reports assessment :operational-job/claim-acquisition)))
          (= profile (get-in candidate [:collected-attempt :gate-report]))
          (startup/matches? binding facts)
-         (original-construction-matched? assessment)
-         (original-installed-adoption-matched? assessment)
-         (original-live-acquisition-matched? assessment)
-         (original-browser-effects-matched? assessment)
-         (original-command-recovery-matched? assessment))))
+         (original-construction-matched? evaluation)
+         (original-installed-adoption-matched? evaluation)
+         (original-live-acquisition-matched? evaluation)
+         (original-browser-effects-matched? evaluation)
+         (original-command-recovery-matched? evaluation))))
 
-(defn- original-claim-deployment-matched? [assessment]
+(defn- original-claim-deployment-matched? [{:keys [assessment] :as evaluation}]
   (let [binding (:binding assessment)
         candidate (:candidate-evidence assessment)
         profile (:profile candidate)
@@ -681,58 +665,62 @@
          (every? #(and (= :passed (:status %)) (= :observed-match (:control-status %))
                        (= binding (get-in % [:observation :binding]))) gates)
          (startup/matches? binding (first facts))
-         (original-construction-matched? assessment)
-         (original-installed-adoption-matched? assessment)
-         (original-host-lifecycle-matched? assessment))))
+         (original-construction-matched? evaluation)
+         (original-installed-adoption-matched? evaluation)
+         (original-host-lifecycle-matched? evaluation))))
 
-(defn- original-claim-writers-matched? [assessment]
+(defn- original-claim-writers-matched? [{:keys [assessment] :as evaluation}]
   (and (claim-writers/original-duty? (:requirements assessment))
        (claim-writers/matches? (:binding assessment)
                               (:claim-writers (current-job-reports assessment :operational-job/writer-isolation-lifecycle)))
        (claim-writers/orders-match? (current-job-reports assessment :operational-job/claim-orders))
-       (original-claim-deployment-matched? assessment)
-       (original-atomic-frame-matched? assessment)
-       (original-worker-recovery-matched? assessment)
-       (original-publication-matched? assessment)))
+       (original-claim-deployment-matched? evaluation)
+       (original-atomic-frame-matched? evaluation)
+       (original-worker-recovery-matched? evaluation)
+       (original-publication-matched? evaluation)))
 
-(defn- original-reservation-deployment-matched? [assessment]
+(defn- original-reservation-deployment-matched? [{:keys [assessment] :as evaluation}]
   (and (reservation-deployment/original-duty? (:requirements assessment))
        (reservation-deployment/matches?
         (:binding assessment)
         (:reservation-deployment (current-job-reports assessment :operational-job/claim-acquisition)))
-       (original-construction-matched? assessment)
-       (original-installed-adoption-matched? assessment)
-       (original-live-acquisition-matched? assessment)
-       (original-host-lifecycle-matched? assessment)))
+       (original-construction-matched? evaluation)
+       (original-installed-adoption-matched? evaluation)
+       (original-live-acquisition-matched? evaluation)
+       (original-host-lifecycle-matched? evaluation)))
 
-(defn- original-reservation-writers-matched? [assessment]
+(defn- original-reservation-writers-matched? [{:keys [assessment] :as evaluation}]
   (and (reservation-writers/original-duty? (:requirements assessment))
        (reservation-writers/matches?
         (:binding assessment)
         (:reservation-writers (current-job-reports assessment :operational-job/writer-isolation-lifecycle)))
        (reservation-writers/retained-matches?
         (current-job-reports assessment :operational-job/reservation-installed))
-       (original-reservation-deployment-matched? assessment)
-       (original-submission-matched? assessment)
-       (original-atomic-frame-matched? assessment)))
+       (original-reservation-deployment-matched? evaluation)
+       (original-submission-matched? evaluation)
+       (original-atomic-frame-matched? evaluation)))
 
-(defn- original-reservation-initializer-matched? [assessment]
+(defn- original-reservation-initializer-matched? [{:keys [assessment] :as evaluation}]
   (and (reservation-initializer/original-duty? (:requirements assessment))
        (reservation-initializer/matches?
         (:binding assessment)
         (:reservation-initializer (current-job-reports assessment :operational-job/writer-isolation-lifecycle)))
        (reservation-initializer/retained-matches?
         (current-job-reports assessment :operational-job/reservation-installed))
-       (original-reservation-writers-matched? assessment)))
+       (original-reservation-writers-matched? evaluation)))
 
-(defn- qualify-operational! [assessment]
+(defn- qualify-operational!
+  ([assessment] (qualify-operational! assessment (qualification-evaluation assessment)))
+  ([assessment evaluation]
+   (when-not (identical? assessment (:assessment evaluation))
+     (refuse! :qualification-assessment-mismatch))
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
   (let [decision (custody/qualify! assessment)
         custody? (= :independently-qualified (:workspace-custody decision))
         report (when custody? (current-portable-report assessment))
         required (get-in assessment [:requirements :required-evidence])
-        managed-execution (delay (run/managed-execution-matched? assessment))]
+        managed-execution (:managed-execution evaluation)]
     (cond-> {:scope operational-scope :assessment assessment
              :workspace-custody (:workspace-custody decision)
              :qualified-duties (cond-> #{}
@@ -742,70 +730,70 @@
                                       (readers/complete-report? (:reader-regressions report)))
                                  (conj [:packet 3])
                                  (and report (contains? required [:packet 1])
-                                      (original-inventory-matched? assessment report))
+                                      (original-inventory-matched? evaluation report))
                                  (conj [:packet 1])
                                  (and custody? (contains? required [:packet 11])
-                                      (original-construction-matched? assessment))
+                                      (original-construction-matched? evaluation))
                                  (conj [:packet 11])
                                  (and custody? (contains? required [:packet 19])
-                                      (original-choreo-matched? assessment))
+                                      (original-choreo-matched? evaluation))
                                  (conj [:packet 19])
                                  (and custody? (contains? required [:packet 12])
-                                      (original-command-recovery-matched? assessment))
+                                      (original-command-recovery-matched? evaluation))
                                  (conj [:packet 12])
                                  (and custody? (contains? required [:packet 17])
-                                      (original-backend-commitment-matched? assessment))
+                                      (original-backend-commitment-matched? evaluation))
                                  (conj [:packet 17])
                                  (and custody? (contains? required [:packet 27])
-                                      (original-worker-recovery-matched? assessment))
+                                      (original-worker-recovery-matched? evaluation))
                                  (conj [:packet 27])
                                  (and custody? (contains? required [:packet 26])
-                                      (original-publication-matched? assessment))
+                                      (original-publication-matched? evaluation))
                                  (conj [:packet 26])
                                  (and custody? (contains? required [:packet 28])
-                                      (original-live-acquisition-matched? assessment))
+                                      (original-live-acquisition-matched? evaluation))
                                  (conj [:packet 28])
                                  (and custody? (contains? required [:packet 29])
-                                      (original-live-convergence-matched? assessment))
+                                      (original-live-convergence-matched? evaluation))
                                  (conj [:packet 29])
                                  (and custody? (contains? required [:packet 23])
-                                      (original-browser-effects-matched? assessment))
+                                      (original-browser-effects-matched? evaluation))
                                  (conj [:packet 23])
                                  (and custody? (contains? required [:packet 24])
-                                      (original-browser-settlement-matched? assessment))
+                                      (original-browser-settlement-matched? evaluation))
                                  (conj [:packet 24])
                                  (and custody? (contains? required [:packet 22])
-                                      (original-browser-adapter-matched? assessment))
+                                      (original-browser-adapter-matched? evaluation))
                                  (conj [:packet 22])
                                  (and report (contains? required [:packet 21])
-                                      (original-role-execution-matched? assessment report))
+                                      (original-role-execution-matched? evaluation report))
                                  (conj [:packet 21])
                                  (and custody? (contains? required [:packet 14])
-                                      (original-submission-matched? assessment))
+                                      (original-submission-matched? evaluation))
                                  (conj [:packet 14])
                                  (and custody? (contains? required [:packet 15])
-                                      (original-atomic-frame-matched? assessment))
+                                      (original-atomic-frame-matched? evaluation))
                                  (conj [:packet 15])
                                  (and custody? (contains? required [:packet 10])
-                                      (original-request-authority-matched? assessment))
+                                      (original-request-authority-matched? evaluation))
                                  (conj [:packet 10])
                                  (and custody? (contains? required [:packet 9])
-                                      (original-host-lifecycle-matched? assessment))
+                                      (original-host-lifecycle-matched? evaluation))
                                  (conj [:packet 9])
                                  (and custody? (contains? required [:packet 8])
-                                      (original-provider-profile-matched? assessment))
+                                      (original-provider-profile-matched? evaluation))
                                  (conj [:packet 8])
                                  (and custody? (contains? required [:packet 31])
-                                      (original-installed-adoption-matched? assessment))
+                                      (original-installed-adoption-matched? evaluation))
                                  (conj [:packet 31])
                                  (and report (contains? required [:packet 30])
-                                      (original-application-inventory-matched? assessment report))
+                                      (original-application-inventory-matched? evaluation report))
                                  (conj [:packet 30])
                                  (and custody? (contains? required [:packet 34])
-                                      (original-installed-acceptance-matched? assessment))
+                                      (original-installed-acceptance-matched? evaluation))
                                  (conj [:packet 34])
                                  (and custody? (contains? required [:packet 62])
-                                      (original-release-build-matched? assessment))
+                                      (original-release-build-matched? evaluation))
                                  (conj [:packet 62])
                                  (and custody? (contains? required [:packet 59])
                                       @managed-execution)
@@ -814,7 +802,7 @@
                                       (= :matched (:managed-retry decision)) @managed-execution)
                                  (conj [:packet 61])
                                  (and custody? (contains? required [:packet 60])
-                                      (original-operating-envelope-matched? assessment))
+                                      (original-operating-envelope-matched? evaluation))
                                  (conj [:packet 60])
                                  (and custody? (contains? required [:packet 35])
                                       @managed-execution
@@ -825,64 +813,65 @@
                                  (conj [:packet 35])
                                  (and custody? (contains? required [:packet 36])
                                       @managed-execution
-                                      (original-release-build-matched? assessment)
+                                      (original-release-build-matched? evaluation)
                                       (applicability/matches?
                                        (:binding assessment) (:candidate-evidence assessment)
                                        (:release-applicability (current-job-reports assessment :operational-job/writer-isolation-lifecycle))))
                                  (conj [:packet 36])
                                  (and custody? (contains? required [:packet 37])
                                       @managed-execution
-                                      (original-release-lifecycle-matched? assessment))
+                                      (original-release-lifecycle-matched? evaluation))
                                  (conj [:packet 37])
                                  (and custody? (contains? required [:packet 38]) @managed-execution
-                                      (original-generation-matched? assessment))
+                                      (original-generation-matched? evaluation))
                                  (conj [:packet 38])
                                  (and custody? (contains? required [:packet 39]) @managed-execution
-                                      (original-release-completion-matched? assessment))
+                                      (original-release-completion-matched? evaluation))
                                  (conj [:packet 39])
                                  (and report (contains? required [:source-duty constructor-source/duty])
                                       @managed-execution
-                                      (original-constructor-source-matched? assessment report))
+                                      (original-constructor-source-matched? evaluation report))
                                  (conj [:source-duty constructor-source/duty])
                                  (and report (contains? required [:source-duty role-source/duty])
                                       @managed-execution
-                                      (original-role-source-matched? assessment report))
+                                      (original-role-source-matched? evaluation report))
                                  (conj [:source-duty role-source/duty])
                                  (and custody? (contains? required [:source-duty rendered-source/duty])
                                       @managed-execution
-                                      (original-rendered-source-matched? assessment))
+                                      (original-rendered-source-matched? evaluation))
                                  (conj [:source-duty rendered-source/duty])
                                  (and custody? (contains? required [:source-duty claim-deployment/duty])
                                       @managed-execution
-                                      (original-claim-deployment-matched? assessment))
+                                      (original-claim-deployment-matched? evaluation))
                                  (conj [:source-duty claim-deployment/duty])
                                  (and custody? (contains? required [:source-duty claim-writers/duty])
                                       @managed-execution
-                                      (original-claim-writers-matched? assessment))
+                                      (original-claim-writers-matched? evaluation))
                                  (conj [:source-duty claim-writers/duty])
                                  (and custody? (contains? required [:source-duty reservation-deployment/duty])
                                       @managed-execution
-                                      (original-reservation-deployment-matched? assessment))
+                                      (original-reservation-deployment-matched? evaluation))
                                  (conj [:source-duty reservation-deployment/duty])
                                  (and custody? (contains? required [:source-duty reservation-writers/duty])
                                       @managed-execution
-                                      (original-reservation-writers-matched? assessment))
+                                      (original-reservation-writers-matched? evaluation))
                                  (conj [:source-duty reservation-writers/duty])
                                  (and custody? (contains? required [:source-duty reservation-initializer/duty])
                                       @managed-execution
-                                      (original-reservation-initializer-matched? assessment))
+                                      (original-reservation-initializer-matched? evaluation))
                                  (conj [:source-duty reservation-initializer/duty]))}
-      (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision)))))
+      (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision))))))
 
 (defn- qualify-operational-candidate! [assessment options]
-  (let [qualified (qualify-operational! assessment)]
+  (let [evaluation (qualification-evaluation assessment)
+        qualified (qualify-operational! assessment evaluation)]
     (assoc qualified :prepared-writer-premises
            (cond-> #{}
              (and (= :independently-qualified (:workspace-custody qualified))
                   (contains? (get-in assessment [:requirements :required-evidence]) database-owner/duty)
                   (database-owner/original-duty? assessment)
-                  (run/managed-execution-matched? assessment)
-                  (original-claim-deployment-matched? assessment)
+                  @(:managed-execution evaluation)
+                  (original-claim-deployment-matched? evaluation)
                   (database-owner/prepared? options))
              (conj database-owner/duty)
              (and (= :independently-qualified (:workspace-custody qualified))
@@ -890,8 +879,8 @@
                   (in-process-writer/original-duty? assessment)
                   (database-owner/original-duty? assessment)
                   (contains? (get-in assessment [:requirements :required-evidence]) database-owner/duty)
-                  (run/managed-execution-matched? assessment)
-                  (original-claim-writers-matched? assessment)
+                  @(:managed-execution evaluation)
+                  (original-claim-writers-matched? evaluation)
                   (database-owner/prepared? options)
                   (in-process-writer/prepared?))
              (conj in-process-writer/duty)
@@ -900,9 +889,9 @@
                   (external-writer/original-duty? assessment)
                   (database-owner/original-duty? assessment)
                   (contains? (get-in assessment [:requirements :required-evidence]) database-owner/duty)
-                  (run/managed-execution-matched? assessment)
-                  (original-claim-deployment-matched? assessment)
-                  (original-host-lifecycle-matched? assessment)
+                  @(:managed-execution evaluation)
+                  (original-claim-deployment-matched? evaluation)
+                  (original-host-lifecycle-matched? evaluation)
                   (external-writer/prepared? options))
              (conj external-writer/duty)))))
 

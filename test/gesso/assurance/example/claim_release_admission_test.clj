@@ -46,7 +46,7 @@
            acquire-count (atom 0)
            qualification-count (atom 0)
            admit #(admission/admit-operational! root bound attempt options %)]
-       (with-redefs-fn {#'admission/qualify-operational! (fn [_] (swap! qualification-count inc) nil)
+       (with-redefs-fn {#'admission/qualify-operational! (fn [& _] (swap! qualification-count inc) nil)
                          #'host/install-private! (fn [& _] (swap! acquire-count inc)
                                                   (throw (AssertionError. "Unexpected host acquisition")))}
          (fn []
@@ -89,7 +89,7 @@
     (is (= (:blockers candidate) (:candidate-blockers assessment)))
     (is (= retained (:retained-workspaces assessment)))
     (with-redefs-fn {#'evidence/assess-operational-admission! (fn [& _] @current)
-                     #'admission/qualify-operational! (fn [a] (swap! seen conj a) (original-qualify a))
+                     #'admission/qualify-operational! (fn [a evaluation] (swap! seen conj a) (original-qualify a evaluation))
                      #'boot/install-private! (fn [& _] (swap! starts inc) (throw (AssertionError. "unexpected acquisition")))}
       (fn []
         ;; The real production qualifier still refuses, but now receives the
@@ -160,7 +160,7 @@
     (is (= :none (:release-authority original)))
     (is (nil? (get-in original [:blockers :evidence-subject-mismatches])))
     (with-redefs-fn {#'evidence/assess-operational-admission! (fn [& _] @current)
-                     #'admission/qualify-operational! (fn [a] (swap! seen conj a) (qualify a))
+                     #'admission/qualify-operational! (fn [a evaluation] (swap! seen conj a) (qualify a evaluation))
                      #'boot/install-private! (fn [& _] (swap! starts inc) (throw (AssertionError. "unexpected acquisition")))}
       (fn []
         (is (= :qualification-incomplete
