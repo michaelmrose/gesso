@@ -7,6 +7,7 @@
             [gesso.assurance.operational-live-acquisition :as acquisition]
             [gesso.assurance.operational-request-authority :as authority]
             [gesso.assurance.operational-installed-adoption :as adoption]
+            [gesso.assurance.operational-rendered-source :as rendered-source]
             [gesso.assurance.operational-envelope-job :as envelope-job]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-mapped-host-recovery-test :as fixture]
@@ -112,7 +113,10 @@
                 adoption-report {:scope :reviewed-installed-adoption-v1
                                  :run-fingerprint (:run-fingerprint binding)
                                  :tests (reader-job/observe-selected-tests! adoption/required-tests)}
-                envelope-report (envelope-job/observe! binding)]
+                envelope-report (envelope-job/observe! binding)
+                surface-before (rendered-source/observe! binding)
+                surface-report (assoc surface-before :tests
+                                      (reader-job/observe-selected-tests! rendered-source/required-tests))]
             (when-not (publication/complete-report? report binding)
               (throw (ex-info "Incomplete commit publication observations." {})))
             (when-not (acquisition/complete-report? live-report binding)
@@ -121,7 +125,11 @@
               (throw (ex-info "Incomplete request authority observations." {})))
             (when-not (adoption/complete-report? adoption-report binding)
               (throw (ex-info "Incomplete installed adoption observations." {})))
+            (when-not (and (= surface-before (rendered-source/observe! binding))
+                           (rendered-source/matches? binding surface-report))
+              (throw (ex-info "Incomplete rendered source observations." {})))
             (observation/emit! id (assoc (get offered id) :commit-publication report
+                                        :rendered-source surface-report
                                         :live-acquisition live-report
                                         :request-authority authority-report
                                         :installed-adoption adoption-report

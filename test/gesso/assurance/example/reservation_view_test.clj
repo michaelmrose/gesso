@@ -203,4 +203,8 @@
       (is (= 200 (:status response)))
       (is (= [:authorize :query :render :authorize] @calls))
       (is (.contains (:body response) "<span>ordinary</span>"))
-      (is (.contains (:body response) "/reservation-assets/runtime.js")))))
+      (is (= ["/reservation-assets/htmx.js" "/reservation-assets/sse.js" "/reservation-assets/runtime.js"]
+             (mapv second (re-seq #"<script[^>]*\bsrc=\"([^\"]+)\"[^>]*>" (:body response)))))
+      (is (= 3 (count (re-seq #"<script\b" (:body response)))))
+      (is (re-find #"<script(?=[^>]*src=\"/reservation-assets/runtime.js\")(?=[^>]*\bdefer(?:[= >]))[^>]*>"
+                   (:body response))))))
