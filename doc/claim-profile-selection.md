@@ -491,9 +491,12 @@ java -Xss2m --add-opens=java.base/java.nio=ALL-UNNAMED \
 The opt-in regression uses actual Shard manifest, claim, start and receipt
 publication and the real `shard report` CLI. Gesso must correlate the
 incomplete 18-job basket and refuse changed deadline, foreign source and
-invalid receipt. The source, artifact and dispositions are synthetic; no
-worker or native custody is qualified. Run Ygg's own retention regression
-separately.
+invalid receipt. It must also block qualification of a second basket with
+all 18 jobs passing and all wrapper exits correlated, but no application
+observations: all 21 Claim controls and seven supplemental jobs remain
+blocked. The source, artifact, observer availability and dispositions are
+synthetic; no worker or native custody is qualified. Run Ygg's own retention
+regression separately.
 
 ### Prepare the complete native selection
 

@@ -31113,3 +31113,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   managed evidence or qualify a production deployment. The next genuine
   native attempt must use a clean exact checkout and reviewed Shard.
   All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3589 — exercise the all-green managed wire counterexample
+
+- Reconstruct reviewed Ygg/Shard v3525 from the supplied v3417 archive
+  and two intervening commits; all three changed blob identities match
+  the published source. Babashka 1.12.215 retention and selection
+  regressions passed 3 tests/50 assertions. No Ygg repository changes.
+- Java 25.0.2, exact v3588 source tree: the existing actual Shard wire
+  test passed 1 test/15 assertions. Extend it with a separate complete
+  synthetic basket, with all five lanes marked available, 18 successful
+  receipts and 18 correlated wrapper markers but no application
+  observations. The actual Shard report passes; Gesso retains all 21
+  Claim control blockers and seven supplemental job blockers and does
+  not issue qualification or authority. Both wire tests pass together,
+  2 tests/39 assertions, exit 0. The original incomplete basket and
+  deadline, source and receipt refusals remain tested.
+- These are real Shard publication/report CLI calls on synthetic inputs,
+  not a native worker run, ZFS custody or independent deployment review.
+  Native ZFS remains unavailable; the local reconstructed Git HEAD is
+  not synchronized. The v3587 hosted Typed Clojure run 47783470423 was
+  subsequently cancelled, not passed. All 45 original duties and 39
+  general CLM-R2 conditions remain open.

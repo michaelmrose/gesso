@@ -9,6 +9,7 @@
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.example.claim-profile :as profile]
+            [gesso.assurance.example.claim-profile-jobs :as profile-jobs]
             [gesso.assurance.example.claim-profile-managed-inventory-test :as inventory]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.example.claim-profile-run-test :as run-fixture]
@@ -60,7 +61,7 @@
       (throw (ex-info "Compatibility fixture command failed." {:argv argv :exit exit :stderr err})))
     out))
 
-(defn- check-basket! [script]
+(defn- check-basket! [script all-passed?]
   (fixture/with-temp-dir
    (fn [dir]
      (let [root (#'inventory/checkout! dir)
@@ -70,15 +71,19 @@
            _ (spit file "/* opaque fixture; not a browser build */")
            _ (build/record-generated-artifact!
               (entrypoint/compile-browser-assembly! (boot/browser-declaration)) (str file))
-           request {:profile-id profile/profile-id :artifact-path artifact
-                    :selected-operational-job-ids operational/required-job-ids}
+           request (cond-> {:profile-id profile/profile-id :artifact-path artifact
+                            :selected-operational-job-ids operational/required-job-ids}
+                     all-passed? (assoc :observers (zipmap profile-jobs/required-lanes
+                                                         (repeat {:status :available}))))
            bound (run/bind-checkout! (selection/freeze! request) (str (random-uuid)) root)
            head (get-in bound [:binding :revision])
            jobs (run/managed-inventory! bound root)
            basket-id "20261201-000000-00000001"
            basket (managed/basket-path root {:ygg-run-id basket-id})
            _ (.mkdirs (.getParentFile (io/file basket)))
-           exits {"claim-job-requirements" 0 "claim-job-subject-admission" 7}
+           exits (if all-passed?
+                   (zipmap (map :id (:jobs jobs)) (repeat 0))
+                   {"claim-job-requirements" 0 "claim-job-subject-admission" 7})
            input (io/file root "target" "compatibility.edn")]
        (spit input (pr-str {:root root :head head :basket basket :inventory jobs :exits exits}))
        (checked! "bb" "-e" (pr-str publish-fixture) script (str input))
@@ -104,11 +109,31 @@
          (is (= #{1800000} (set (map :timeout-ms (:jobs manifest)))))
          (is (= :inventory-matched (:status (run/compare-managed-manifest! bound root manifest))))
          (let [collected (run/collect! bound root basket)]
-           (is (= :incomplete (:shard-overall collected)))
-           (is (= :incomplete-execution (:status collected)))
-           (is (= 16 (count (:incomplete-jobs collected))))
-           (is (= :passed (get-in collected [:jobs "claim-job-requirements" :receipt :status])))
-           (is (= 7 (get-in collected [:jobs "claim-job-subject-admission" :receipt :exit-code])))
+           (if all-passed?
+             ;; Even a complete green supervisor report and all correlated
+             ;; wrapper exits are insufficient without actual observations.
+             (let [combined (get-in collected [:execution-summary :combined-selected])]
+               (is (= :ready-to-dispatch (get-in bound [:plan :selection :selection-status])))
+               (is (= :pass (:shard-overall collected)))
+               (is (= :exits-correlated (:status collected)))
+               (is (= #{} (:incomplete-jobs collected)))
+               (is (= 18 (count (:jobs collected))))
+               (is (every? #(= :passed (get-in % [:receipt :status])) (vals (:jobs collected))))
+               (is (= :blocked (:status combined)))
+               (is (= (:required-claim-controls combined) (set (keys (:claim-control-blockers combined)))))
+               (is (= 21 (count (:claim-control-blockers combined))))
+               (is (= operational/required-job-ids (set (keys (:supplement-job-blockers combined)))))
+               (is (= #{:incomplete-claim-gates :incomplete-supplement-observations :incomplete-browser-attribution}
+                      (:boundary-blockers combined)))
+               (is (= :not-performed (:qualification combined)))
+               (is (= :none (:authority combined)))
+               (is (= :not-issued (:certificate combined))))
+             (do
+               (is (= :incomplete (:shard-overall collected)))
+               (is (= :incomplete-execution (:status collected)))
+               (is (= 16 (count (:incomplete-jobs collected))))
+               (is (= :passed (get-in collected [:jobs "claim-job-requirements" :receipt :status])))
+               (is (= 7 (get-in collected [:jobs "claim-job-subject-admission" :receipt :exit-code])))))
            (is (= :not-observed (get-in collected [:collection-boundary :workspace])))
            (is (= :none (:authority collected)))
            (is (= :not-issued (:certificate collected))))
@@ -129,7 +154,11 @@
 (deftest real-shard-publication-and-collection-wire-compatibility
   (let [script (.getCanonicalPath (io/file (str/trim (checked! "sh" "-c" "command -v shard"))))]
     (println "Wire-only compatibility with" script "(no native custody or authority)")
-    (check-basket! script)))
+    (check-basket! script false)))
+
+(deftest real-shard-green-exits-do-not-qualify-unobserved-controls
+  (let [script (.getCanonicalPath (io/file (str/trim (checked! "sh" "-c" "command -v shard"))))]
+    (check-basket! script true)))
 
 (defn -main [& args]
   (when (seq args) (throw (ex-info "Put the reviewed Shard checkout on PATH; no arguments." {})))
