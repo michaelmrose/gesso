@@ -77,6 +77,48 @@
               (is (= :candidate-changed-at-completion (:reason result)) phase))
             (is (= (if (= phase :initial-owner) 0 1) @effects) phase)))))))
 
+(deftest operational-completion-reserves-before-effectful-exercise
+  (let [scope :release-scope/operational
+        record (atom nil)
+        entry {:assessment {:binding :candidate} :completion-record record}
+        owner {:system :system}
+        entered (promise)
+        release (promise)
+        calls (atom 0)
+        fail? (atom true)
+        observed {:owner {:activation :generation}}
+        complete! #(admission/complete-admitted! owner {})
+        reason (fn [f] (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+    (with-redefs-fn
+      {#'admission/require-installed! (fn [s o] (is (= scope s)) (is (identical? owner o)) entry)
+       #'admission/observe-completion-owner! (constantly observed)
+       #'completion/exercise!
+       (fn [_ _ retain?]
+         (is retain?)
+         (swap! calls inc)
+         (if @fail?
+           (throw (ex-info "Fixture refusal before effects" {:reason :fixture-refusal}))
+           (do (deliver entered true)
+               (when-not (= true (deref release 10000 :timeout))
+                 (throw (ex-info "Fixture release timed out" {})))
+               (constantly :witness))))}
+      (fn []
+        (is (= :fixture-refusal (reason complete!)))
+        (is (nil? @record))
+        (reset! fail? false)
+        (let [first-attempt (future (complete!))]
+          (try
+            (is (= true (deref entered 10000 :timeout)))
+            (is (= :completion-in-progress (reason complete!)))
+            (is (= :completion-in-progress
+                   (reason #(admission/request-operational-completion-review! owner))))
+            (is (= 2 @calls))
+            (finally (deliver release true)))
+          (is (= :selected-completion-matched (:status (deref first-attempt 10000 :timeout))))
+          (is (= :witness (:result @record)))
+          (is (= :completion-already-recorded (reason complete!)))
+          (is (= 2 @calls)))))))
+
 (deftest completion-review-requires-the-retained-current-witness
   (doseq [phase [:missing :before :witness :after :matched]]
     (let [observation {:owner {:activation :generation} :matched-writer-premises #{:writer}}

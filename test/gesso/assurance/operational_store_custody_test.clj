@@ -322,6 +322,8 @@
                    (is (= :selected-completion-matched (:status result)))
                    (is (= :not-issued (:operational-completion result) (:certificate result)))
                    (is (= :none (:release-authority result)))
+                   (is (= :completion-already-recorded
+                          (:reason (ex-data (problem #(admission/complete-admitted! owner headers))))))
                    (let [review (admission/request-operational-completion-review! owner)
                          subject (:subject review)
                          witness (get-in subject [:completion :witness])]

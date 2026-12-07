@@ -241,24 +241,37 @@
 (defn- complete! [scope owner headers]
   (let [{:keys [assessment completion-record] :as entry} (require-installed! scope owner)
         operational? (= scope operational-scope)
-        before (observe-completion-owner! scope owner entry)
-        reobserve! (if operational?
-                     (completion/exercise! (:system owner) headers true)
-                     (completion/exercise! (:system owner) headers))
-        result (reobserve!)
-        after (observe-completion-owner! scope owner entry)]
-    (when-not (= before after) (refuse! :completion-generation-changed))
+        before (observe-completion-owner! scope owner entry)]
+    ;; Reserve the effectful exercise before entering it. In particular, two
+    ;; callers must not both pass the fresh-store check before either records
+    ;; completion. Preserve the active-owner check even for a recorded owner.
     (when operational?
-      ;; A successful selected exercise is retained only by the original
-      ;; registered owner. A later independent review need not submit Claim
-      ;; again on the now nonfresh store. No authority follows from this cut.
-      (when-not (compare-and-set! completion-record nil
-                                 {:observation after :result result :reobserve! reobserve!
-                                  :completed-at (str (java.time.Instant/now))})
-        (refuse! :completion-already-recorded)))
-    {:status :selected-completion-matched :scope scope :binding (:binding assessment)
-     :generation (get-in after [:owner :activation]) :completion result
-     :operational-completion :not-issued :release-authority :none :certificate :not-issued}))
+      (let [[prior _] (swap-vals! completion-record #(if (nil? %) ::completion-in-progress %))]
+        (when prior
+          (refuse! (if (= ::completion-in-progress prior)
+                     :completion-in-progress :completion-already-recorded)))))
+    (try
+      (let [reobserve! (if operational?
+                         (completion/exercise! (:system owner) headers true)
+                         (completion/exercise! (:system owner) headers))
+            result (reobserve!)
+            after (observe-completion-owner! scope owner entry)]
+        (when-not (= before after) (refuse! :completion-generation-changed))
+        (when operational?
+          ;; Only the original registered owner retains a successful witness.
+          ;; No authority follows from this cut.
+          (when-not (compare-and-set! completion-record ::completion-in-progress
+                                     {:observation after :result result :reobserve! reobserve!
+                                      :completed-at (str (java.time.Instant/now))})
+            (refuse! :completion-reservation-changed)))
+        {:status :selected-completion-matched :scope scope :binding (:binding assessment)
+         :generation (get-in after [:owner :activation]) :completion result
+         :operational-completion :not-issued :release-authority :none :certificate :not-issued})
+      (finally
+        ;; On failure the original physical fresh-store guard still controls
+        ;; any retry. Releasing this reservation does not roll back effects.
+        (when operational?
+          (compare-and-set! completion-record ::completion-in-progress nil))))))
 
 (defn complete-admitted!
   "Run selected completion checks on the exact active Operational owner.
@@ -277,6 +290,7 @@
   (let [{:keys [assessment options completion-record writer-code] :as entry}
         (require-installed! operational-scope owner)
         {:keys [observation result reobserve! completed-at] :as retained} @completion-record]
+    (when (= ::completion-in-progress retained) (refuse! :completion-in-progress))
     (when-not retained (refuse! :completion-not-recorded))
     (let [before (observe-completion-owner! operational-scope owner entry)
           _ (when-not (= observation before) (refuse! :completion-generation-changed))

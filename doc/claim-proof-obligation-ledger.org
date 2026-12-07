@@ -31135,3 +31135,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   not synchronized. The v3587 hosted Typed Clojure run 47783470423 was
   subsequently cancelled, not passed. All 45 original duties and 39
   general CLM-R2 conditions remain open.
+
+* v3593 — reserve the Operational completion exercise before effects
+
+- The registered owner's retained completion atom now distinguishes no
+  attempt, an in-progress reservation and a completed witness. Claim the
+  reservation before the physical exercise; refuse concurrent completion,
+  premature independent review and repeated completed execution. Release
+  only the failed attempt's reservation; the original fresh-store guard
+  still controls retry and no rollback of already executed effects is
+  implied. Active-owner, candidate, writer and witness rechecks remain.
+- Java 25.0.2, supplied test/formal lane: 5 completion tests/78 assertions
+  plus the actual persistent-owner custody fixture, 1 test/130 assertions;
+  zero failures/errors, exit 0. The concurrent exercise and initial
+  refusal use controlled fixtures. The registered persistent owner refuses
+  repeated execution and retains its original completion for signed fixture
+  review. Candidate qualification, network confinement and independent
+  custody are substituted in the physical fixture, not genuinely qualified.
+- No native managed qualification, Chromium or full-suite rerun occurred.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.
