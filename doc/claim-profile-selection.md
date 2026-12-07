@@ -536,15 +536,33 @@ unavailability with its reason. The original admission floor requires
 all five to be available; a planning-only selection does not establish
 that fact.
 
-Build the original Claim artifact and adjacent receipt on that checkout,
-then freeze and bind the exact request (stop if any command fails):
+Build the original Claim artifact using the **reviewed release builder**
+on the exact `:dev` basis and Java 25, not the ordinary browser builder
+used for diagnostic or hosted browser execution. The release builder
+observes the actual compiler inputs before and after compilation and
+produces the artifact, its receipt and the required release-input record.
+Use an unused ignored output path; never retrofit a record to existing
+bytes. Freeze and bind the exact request (stop if any command fails):
 
 ```sh
-clojure -M:dev:outbox-browser -e '(require (quote [gesso.assurance.example.claim-boot :as claim])) (prn (claim/build-browser! "target/claim.js")) (shutdown-agents)'
+clojure -M:dev -m gesso.assurance.operational-release-build target/claim.js
+test -s target/claim.js
+test -s target/claim.js.gesso-artifact.edn
+test -s target/claim.js.release-inputs.edn
 bb assurance:plan /tmp/gesso-operational-request.edn > /tmp/gesso-operational-plan.edn
 bb assurance:bind-run /tmp/gesso-operational-plan.edn > /tmp/gesso-operational-run.edn
+clojure -M -e '(require (quote [clojure.edn :as edn]) (quote [gesso.assurance.operational-release-build :as release])) (let [bound (edn/read-string (slurp "/tmp/gesso-operational-run.edn"))] (when-not (release/read-current! (.getCanonicalPath (java.io.File. ".")) (:binding bound)) (throw (ex-info "Missing or stale release inputs; do not dispatch." {})))) (shutdown-agents)'
 bb assurance:managed-inventory /tmp/gesso-operational-run.edn > /tmp/gesso-operational-inventory.edn
 ```
+
+Successful plan binding alone does not check the release-input record.
+The additional read uses the same current-record check as candidate
+assessment. It does not qualify the release: the production issuer still
+compares the reviewed release, Node and browser compiler bases, exact
+source cuts, Java inputs and observations. Retain all three original
+files at the bound checkout through admission and final completion.
+For the required adverse attempt and fresh full rerun, reuse the same
+bound artifact and release-input record, not a new compilation.
 
 Inspect the full eighteen-job selection and original denominator before
 launching. A reconstructed source tree with old Git HEAD metadata is not

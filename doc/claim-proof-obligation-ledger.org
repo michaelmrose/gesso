@@ -31262,3 +31262,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Candidate qualification, confinement and independent custody remain
   fixture substitutions. No native managed, Chromium or full-suite rerun.
   All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3599 — correct the native qualification release-build prerequisite
+
+- The v3588 native guide invoked the diagnostic Claim browser builder on
+  the browser alias. It creates the artifact and ordinary receipt but not
+  the release-input sidecar consumed by original-release-build-matched?.
+  A complete native basket would not repair that missing prerequisite.
+  Use the existing operational-release-build main on the reviewed :dev
+  basis, retain all three files, and check read-current! after binding
+  before dispatch. Retain the same artifact and record for both attempts.
+- On the exact clean v3598 archive, Java 25.0.2 and the supplied ordered
+  advanced classpath (259 entries) produced a fresh 623787-byte Claim
+  artifact, ordinary receipt and 46186-byte release-input record. The
+  tool invocation returned a timeout while compilation continued; the
+  emitted report and files were independently checked. A separate base
+  classpath regression (1 test/8 assertions, zero failures/errors, exit 0)
+  froze the original 18-job plan with observers unobserved, bound the real
+  checkout, checked the pinned release basis and current record, removed
+  only the release-input sidecar and confirmed binding still succeeded
+  while read-current! refused, then restored and rechecked the record.
+- Hosted exact v3598 push workflows for Claim/Reservation (three jobs),
+  Typed Clojure, Ansatz and official Lean reported success. These are
+  distinct from native managed qualification. No fresh native execution,
+  full-suite run, independent custody or all-lane compiler correspondence
+  was established. Documentation only; all 45 original duties and 39
+  general CLM-R2 conditions remain open.
