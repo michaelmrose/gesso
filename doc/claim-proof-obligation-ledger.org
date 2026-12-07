@@ -31651,3 +31651,37 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Do not close packets 12, 17 or 27 from these selected observations.
   No push workflows returned for v3611 at inspection. All 45 original
   duties and 39 general CLM-R2 conditions remain open.
+
+* v3613 — exercise complete complementary Claim orders and construction
+
+- Reconstruct the exact published v3612 tree
+  d69c27e976740cc8495fee3e5e2a54a7aa78ba3b on the diagnostic checkout
+  from v3610. Execute the entire operational-replay-inventory-test
+  namespace, including the original supplemental job path, using a
+  local diagnostic run fingerprint and the original Operational source
+  fingerprint. Omit the Operational job fingerprint, so no release
+  observation marker is emitted. No change to executable source or
+  test inventories. The diagnostic Git commit remains distinct from
+  the native release subject.
+- Java 25.0.2+-void-r1, supplied :test classpath (266 entries),
+  -Xmx1600m -Xss2m, America/Los_Angeles: two outer tests/562 assertions,
+  zero failures/errors, exit 0. Both complementary installed HTTP
+  Claim orders passed retained transaction, replay and originating
+  publication-history comparisons, with the separate unauthorized
+  replay and altered-observation refusals intact.
+- The complete original public construction floor (19 tests/431
+  assertions) and global Choreo floor (230 tests/1327 assertions)
+  both passed, zero failures/errors. This includes all nine original
+  application-source tests that were missing from the completed local
+  v3531 observation. Original source and independent role-knowledge
+  inventory comparisons before and after the selected floors passed.
+  No double-counting of separate or nested counters. These are finite
+  selected observations, not universal choreography soundness or proof
+  of the external runtime premises.
+- Total process duration approximately 115 seconds. Diagnostic log
+  SHA-256 83ffec4793437613681bfc0bef684a68b45aa9adc300f44c09713124ad39149e.
+  This fills the combined Claim-orders execution gap recorded at
+  v3535, not the independent custody or managed dispatch gaps. Do not
+  close packets 11, 19, 26 or the role-knowledge source duty. No native
+  run, full-suite rerun or release authority. All 45 original duties
+  and 39 general CLM-R2 conditions remain open.
