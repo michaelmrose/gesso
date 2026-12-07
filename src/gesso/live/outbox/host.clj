@@ -999,6 +999,7 @@
                    (module-ids network?))
           native-stop (:biff.core/stop-system started)
           stop-lock (Object.)
+          private-exercise? (volatile! false)
           trust-token (Object.)
           local-store-token (Object.)
           private-activation-token (Object.)
@@ -1009,6 +1010,8 @@
           owner-ref (atom nil)
           stop-owned! (fn []
                         (locking stop-lock
+                          (when @private-exercise?
+                            (reject! :private-exercise-in-progress {}))
                           (reset! trust-active false)
                           ((:retire! activation))
                           ((:close-and-await! admission))
@@ -1058,9 +1061,27 @@
                                                  (and @trust-active
                                                       (identical? owner (some-> ^java.lang.ref.WeakReference @owner-ref .get))
                                                       (= :open ((:phase activation))))))
+                                             ::with-private-exercise!
+                                             (fn [owner exercise!]
+                                               (locking stop-lock
+                                                 (when-not (and @trust-active
+                                                                (identical? owner (some-> ^java.lang.ref.WeakReference @owner-ref .get))
+                                                                (= :open ((:phase activation))))
+                                                   (reject! :private-exercise-owner-not-current {}))
+                                                 (when @private-exercise?
+                                                   (reject! :private-exercise-in-progress {}))
+                                                 (vreset! private-exercise? true))
+                                               ;; HTTP/worker callbacks may need stop-lock. Do not
+                                               ;; hold it during the selected exercise.
+                                               (try (exercise!)
+                                                    (finally
+                                                      (locking stop-lock
+                                                        (vreset! private-exercise? false)))))
                                              ::retire-private-with-observation!
                                              (fn [owner inspect!]
                                                (locking stop-lock
+                                                 (when @private-exercise?
+                                                   (reject! :private-exercise-in-progress {}))
                                                  (observe-private-retirement!
                                                   started config activation stop-owned!
                                                   #(and @trust-active
@@ -1221,6 +1242,17 @@
   [system]
   (true? (when-let [active? (::private-owner-active? system)] (active? system))))
 
+(defn with-private-exercise!
+  "Run a trusted selected exercise on the exact active private owner. The
+   native stop chain and observed retirement refuse until it returns or
+   throws; retry shutdown on the same owner. Does not hold the retirement
+   lock across the callback or grant transaction/release authority."
+  [system exercise!]
+  (when-not (fn? exercise!) (reject! :private-exercise-required {}))
+  (if-let [run! (::with-private-exercise! system)]
+    (run! system exercise!)
+    (reject! :unissued-private-exercise {})))
+
 (defn retire-private-with-observation!
   "Run a trusted final observation and retire the exact active private owner
    under its existing retirement lock. Successful native teardown and selected
@@ -1265,7 +1297,8 @@
   "Use the exact Biff system returned by start!. A drain timeout propagates
    and retains the undrained provider and its dependencies. At the late
    mapped adapter fence, Live and the worker may already be stopped, but
-   XTDB stays open and fenced. Retry with the SAME system."
+   XTDB stays open and fenced. An active private exercise refuses before
+   retirement begins. Retry with the SAME system."
   [system]
   (when-not (and (map? system) (some? (get system managed/handle-key)))
     (reject! :invalid-running-system {}))

@@ -8,6 +8,7 @@
             [gesso.assurance.writer-isolation-requirements :as writer]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-release-admission :as admission]
+            [gesso.assurance.example.claim-completion-observation :as completion]
             [gesso.assurance.example.claim-managed-custody-qualification :as decision]
             [gesso.assurance.wire-edn :as wire]
             [gesso.assurance.operational-release-requirements :as requirements]
@@ -318,7 +319,16 @@
                    (Files/setPosixFilePermissions path (PosixFilePermissions/fromString "rwxr-xr-x"))
                    (is (some? (problem #(admission/complete-admitted! owner headers))))
                    (finally (private! path uid gid)))
-                 (let [result (admission/complete-admitted! owner headers)]
+                 (let [exercise! completion/exercise!
+                       result (with-redefs [completion/exercise!
+                                            (fn [system' headers' retain?]
+                                              (is (identical? system system'))
+                                              (is (= :private-exercise-in-progress
+                                                     (:reason (ex-data (problem #(boot/stop! owner))))))
+                                              (is (= :private-exercise-in-progress
+                                                     (:reason (ex-data (problem #(admission/close-admitted-for-review! owner))))))
+                                              (exercise! system' headers' retain?))]
+                                (admission/complete-admitted! owner headers))]
                    (is (= :selected-completion-matched (:status result)))
                    (is (= :not-issued (:operational-completion result) (:certificate result)))
                    (is (= :none (:release-authority result)))

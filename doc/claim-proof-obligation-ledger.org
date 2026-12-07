@@ -31154,3 +31154,28 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   custody are substituted in the physical fixture, not genuinely qualified.
 - No native managed qualification, Chromium or full-suite rerun occurred.
   All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3594 — coordinate private completion exercise with retirement
+
+- Reserve the exact active private host under its existing retirement lock
+  before the Operational completion exercise. Native Biff/Gesso shutdown and
+  observed retirement refuse before changing owner state while reserved.
+  Release the lock during the exercise so admitted HTTP/worker callbacks
+  can proceed; release the reservation in finally. Shutdown must be retried
+  on the same owner after the exercise returns or throws. This is a local
+  trusted-owner coordination rule, not an external process isolation proof.
+- Review the changed host source and update its literal SHA-256 pin. No
+  writer policy branch or transaction authority is added; stale-source
+  refusal and the original declared writer partition remain enforced.
+- Java 25.0.2, supplied formal classpath: 4 classification/inventory tests
+  with 217 assertions, 5 completion tests with 80 assertions, 2 physical
+  host retirement tests with 30 assertions, and 1 persistent-owner fixture
+  with 133 assertions. Total 12 tests/460 assertions, zero failures/errors,
+  exit 0. The real host tests cover native and observed retirement refusal,
+  continued provider availability and reservation release after failure.
+  The persistent fixture exercises the actual HTTP completion and shutdown
+  refusal; candidate qualification, confinement and independent custody
+  remain fixture substitutions. The earlier stale source refusal was
+  resolved by the reviewed pin update, not by weakening its check.
+- No native managed qualification, Chromium or full-suite rerun occurred.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.

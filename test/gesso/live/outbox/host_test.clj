@@ -952,3 +952,48 @@
          (finally (host/stop! owner)))
        (is (live/closed? (:gesso.live/system owner)))
        (is (thrown? Exception (xt/q node ["SELECT 1 AS x"])))))))
+
+(deftest private-exercise-excludes-native-and-observed-retirement
+  (setup
+   (fn [assembly handler]
+     (let [owner (host/install-private! assembly handler (assoc (config) :pre-traffic-check! (constantly true)))
+           entered (promise)
+           release (promise)
+           calls (atom 0)
+           inspect! #(swap! calls inc)
+           node (:xtdb/connectable owner)
+           reason (fn [f] (:reason (problem f)))]
+       (try
+         (is (= :private-exercise-owner-not-current
+                (reason #(host/with-private-exercise! owner inspect!))))
+         (host/activate-private-for-probe! owner (constantly true))
+         (is (= :private-exercise-owner-not-current
+                (reason #(host/with-private-exercise! (with-meta owner {:copy true}) inspect!))))
+         (is (= :private-exercise-required (reason #(host/with-private-exercise! owner nil))))
+         (let [attempt (future (reason #(host/with-private-exercise!
+                                         owner
+                                         (fn []
+                                           (deliver entered true)
+                                           (when-not (= true (deref release 10000 :timeout))
+                                             (throw (ex-info "Fixture release timed out" {})))
+                                           (throw (ex-info "Exercise failed" {:reason :fixture-failure}))))))]
+           (try
+             (is (= true (deref entered 10000 :timeout)))
+             (is (= :private-exercise-in-progress (reason #(host/stop! owner))))
+             (is (= :private-exercise-in-progress (reason #(biff/stop owner))))
+             (is (= :private-exercise-in-progress
+                    (reason #(host/retire-private-with-observation! owner inspect!))))
+             (is (= :private-exercise-in-progress (reason #(host/with-private-exercise! owner inspect!))))
+             (is (zero? @calls))
+             (is (host/private-owner-active? owner))
+             (is (= [{:x 1}] (xt/q node ["SELECT 1 AS x"])))
+             (finally (deliver release true)))
+           (is (= :fixture-failure (deref attempt 10000 :timeout))))
+         (is (= 1 (host/with-private-exercise! owner inspect!)))
+         (let [result (host/retire-private-with-observation! owner inspect!)]
+           (is (= 2 (:review result)))
+           (is (= :selected-drain-and-close-observed (get-in result [:retirement :status]))))
+         (is (not (host/private-owner-active? owner)))
+         (is (= :private-exercise-owner-not-current
+                (reason #(host/with-private-exercise! owner inspect!))))
+         (finally (host/stop! owner)))))))

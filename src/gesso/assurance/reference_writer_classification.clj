@@ -41,7 +41,10 @@
    ;; v3569 observes the selected actual provider listeners and network scope.
    ;; v3585 observes the existing owner-local retirement chain under its lock.
    ;; The trusted final observation adds no writer policy branch.
-   "gesso/live/outbox/host.clj" "063a41db8348f6b1820b011d4c4a19a9cc6980968416f4d0542129e999b4c6f5"
+   ;; v3594 refuses owner-local retirement during the selected exercise.
+   ;; The callback still uses the existing admitted HTTP/transaction paths;
+   ;; no new policy branch or transaction authority is introduced.
+   "gesso/live/outbox/host.clj" "e2afece5d6613468d3d72c17c52b68e231023883552f31f06347dd10b6e4441d"
    "gesso/live/outbox/local_store_owner.clj" "fb2b60af3fb1fabe79e763a86bb0963f5470fffd939b5c7311d3b1311cb95515"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
    "gesso/live/outbox/lifecycle.clj" "93390e2548f7a6b1836f61e888b9644bab20ea432f8c58ad75e7f73a7dd36d93"

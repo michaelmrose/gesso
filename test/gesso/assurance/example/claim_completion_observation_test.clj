@@ -5,6 +5,7 @@
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.operational-in-process-writer :as writer]
+            [gesso.live.outbox.host :as host]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.progression :as progression]
             [gesso.live.progression.http :as http])
@@ -92,6 +93,7 @@
     (with-redefs-fn
       {#'admission/require-installed! (fn [s o] (is (= scope s)) (is (identical? owner o)) entry)
        #'admission/observe-completion-owner! (constantly observed)
+       #'host/with-private-exercise! (fn [system f] (is (= :system system)) (f))
        #'completion/exercise!
        (fn [_ _ retain?]
          (is retain?)

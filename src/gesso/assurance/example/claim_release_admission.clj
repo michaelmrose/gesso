@@ -251,22 +251,27 @@
           (refuse! (if (= ::completion-in-progress prior)
                      :completion-in-progress :completion-already-recorded)))))
     (try
-      (let [reobserve! (if operational?
-                         (completion/exercise! (:system owner) headers true)
-                         (completion/exercise! (:system owner) headers))
-            result (reobserve!)
-            after (observe-completion-owner! scope owner entry)]
-        (when-not (= before after) (refuse! :completion-generation-changed))
-        (when operational?
-          ;; Only the original registered owner retains a successful witness.
-          ;; No authority follows from this cut.
-          (when-not (compare-and-set! completion-record ::completion-in-progress
-                                     {:observation after :result result :reobserve! reobserve!
-                                      :completed-at (str (java.time.Instant/now))})
-            (refuse! :completion-reservation-changed)))
-        {:status :selected-completion-matched :scope scope :binding (:binding assessment)
-         :generation (get-in after [:owner :activation]) :completion result
-         :operational-completion :not-issued :release-authority :none :certificate :not-issued})
+      (let [exercise!
+            (fn []
+              (let [reobserve! (if operational?
+                                 (completion/exercise! (:system owner) headers true)
+                                 (completion/exercise! (:system owner) headers))
+                    result (reobserve!)
+                    after (observe-completion-owner! scope owner entry)]
+                (when-not (= before after) (refuse! :completion-generation-changed))
+                (when operational?
+                  ;; Only the original registered owner retains a successful witness.
+                  ;; No authority follows from this cut.
+                  (when-not (compare-and-set! completion-record ::completion-in-progress
+                                             {:observation after :result result :reobserve! reobserve!
+                                              :completed-at (str (java.time.Instant/now))})
+                    (refuse! :completion-reservation-changed)))
+                {:status :selected-completion-matched :scope scope :binding (:binding assessment)
+                 :generation (get-in after [:owner :activation]) :completion result
+                 :operational-completion :not-issued :release-authority :none :certificate :not-issued}))]
+        (if operational?
+          (host/with-private-exercise! (:system owner) exercise!)
+          (exercise!)))
       (finally
         ;; On failure the original physical fresh-store guard still controls
         ;; any retry. Releasing this reservation does not roll back effects.
