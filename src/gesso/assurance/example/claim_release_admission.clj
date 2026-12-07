@@ -40,7 +40,8 @@
             [gesso.assurance.operational-reservation-initializer :as reservation-initializer]
             [gesso.assurance.operational-database-owner :as database-owner]
             [gesso.assurance.operational-in-process-writer :as in-process-writer]
-            [gesso.assurance.operational-external-writer :as external-writer]))
+            [gesso.assurance.operational-external-writer :as external-writer]
+            [gesso.live.outbox.host :as host]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -199,7 +200,7 @@
             (.put installed (:private-installation-token owner)
                   {:scope scope :owner (java.lang.ref.WeakReference. owner)
                    :assessment assessment :current! current! :qualify! qualify! :options options :writer-code writer-code
-                   :completion-record (atom nil)}))
+                   :completion-record (atom nil) :closed-review (atom nil)}))
           owner)
         (catch Throwable error (retire-after-refusal! owner error))))))
 
@@ -317,6 +318,42 @@
         (refuse! :deployment-decision-changed))
       (assoc after :status :independent-completion-review-matched
              :deployment-approval decision))))
+
+(defn close-admitted-for-review!
+  "Requalify the signed active prefix and drain the original owner under
+   its retirement lock. Retain the exact closed subject for external review.
+   A failed drain leaves cleanup to the ordinary same-owner stop path and
+   does not issue a closed subject or a release decision."
+  [owner]
+  (let [{:keys [closed-review]} (require-installed! operational-scope owner)
+        {:keys [review retirement]}
+        (host/retire-private-with-observation!
+         (:system owner) #(approve-operational-completion! owner))
+        prefix (:subject review)
+        activation (get-in prefix [:active-owner :activation])]
+    (when-not (and (= (:source-id activation) (:source-id retirement))
+                   (= (:worker-ref activation) (:worker-ref retirement))
+                   (= :selected-drain-and-close-observed (:status retirement))
+                   (= :drained (:listener retirement))
+                   (not (.isBefore (java.time.Instant/parse (:began-at retirement))
+                                   (java.time.Instant/parse (:completed-at prefix))))
+                   (not (.isBefore (java.time.Instant/parse (:closed-at retirement))
+                                   (java.time.Instant/parse (:began-at retirement)))))
+      (refuse! :closed-completion-witness-mismatch))
+    (let [result {:status :closed-deployment-review-required
+                  :subject {:active-prefix prefix :prefix-approval (:deployment-approval review)
+                            :retirement retirement}
+                  :continuous-isolation :not-established
+                  :operational-completion :not-issued :release-authority :none :certificate :not-issued}]
+      (when-not (compare-and-set! closed-review nil result)
+        (refuse! :closed-completion-already-recorded))
+      result)))
+
+(defn request-operational-closed-review!
+  "Read the retained closed subject of the original registered owner only."
+  [owner]
+  (let [{:keys [closed-review]} (require-installed! operational-scope owner)]
+    (or @closed-review (refuse! :closed-completion-not-recorded))))
 
 (defn- current-job-reports [assessment job]
   ;; The candidate owner already reconstructed and rechecked the exact run.

@@ -39,7 +39,9 @@
    ;; v3567 observes declared local store and exact fenced mapped owner.
    ;; v3568 observes the registered current mapped writer and code cut.
    ;; v3569 observes the selected actual provider listeners and network scope.
-   "gesso/live/outbox/host.clj" "e086a3190e335513c3b0be601fde5f40ea225a789a0662be568cba4d295840f4"
+   ;; v3585 observes the existing owner-local retirement chain under its lock.
+   ;; The trusted final observation adds no writer policy branch.
+   "gesso/live/outbox/host.clj" "063a41db8348f6b1820b011d4c4a19a9cc6980968416f4d0542129e999b4c6f5"
    "gesso/live/outbox/local_store_owner.clj" "fb2b60af3fb1fabe79e763a86bb0963f5470fffd939b5c7311d3b1311cb95515"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
    "gesso/live/outbox/lifecycle.clj" "93390e2548f7a6b1836f61e888b9644bab20ea432f8c58ad75e7f73a7dd36d93"

@@ -342,6 +342,18 @@
                      (is (every? xtdb/xtdb-basis? [(:initial-reader-basis witness) (:final-reader-basis witness)]))
                      (is (= review (admission/request-operational-completion-review! owner)))
                      (is (= subject (decision/completion-review-subject! subject)))
+                     (is (= :unissued-admitted-installation
+                            (:reason (ex-data (problem #(admission/request-operational-completion-review! (with-meta owner {:copy true})))))))
+                     ;; The same retained generation must remain eligible for review.
+                     (try
+                       (Files/setPosixFilePermissions path (PosixFilePermissions/fromString "rwxr-xr-x"))
+                       (is (some? (problem #(admission/request-operational-completion-review! owner))))
+                       (finally (private! path uid gid)))
+                     (is (= :closed-completion-not-recorded
+                            (:reason (ex-data (problem #(admission/request-operational-closed-review! owner))))))
+                     (is (= :deployment-review-incomplete
+                            (:reason (ex-data (problem #(admission/close-admitted-for-review! owner))))))
+                     (is (host/private-owner-active? system))
                      ;; Exercise the real retained-owner consumer with a fixture
                      ;; deployment key. This is not independent native custody.
                      (let [dir (.toFile (Files/createTempDirectory "gesso-deployment-decision-" (make-array FileAttribute 0)))
@@ -367,15 +379,27 @@
                                (is (= subject (:subject approved)))
                                (is (= :not-established (:continuous-isolation approved)))
                                (is (= :none (:release-authority approved)))
-                               (is (= :not-issued (:operational-completion approved) (:certificate approved))))))
-                         (finally (doseq [f (reverse (file-seq dir))] (io/delete-file f)))))
-                     (is (= :unissued-admitted-installation
-                            (:reason (ex-data (problem #(admission/request-operational-completion-review! (with-meta owner {:copy true})))))))
-                     ;; The same retained generation must remain eligible for review.
-                     (try
-                       (Files/setPosixFilePermissions path (PosixFilePermissions/fromString "rwxr-xr-x"))
-                       (is (some? (problem #(admission/request-operational-completion-review! owner))))
-                       (finally (private! path uid gid))))))
+                               (is (= :not-issued (:operational-completion approved) (:certificate approved)))
+                               (let [closed (admission/close-admitted-for-review! owner)
+                                     retirement (get-in closed [:subject :retirement])]
+                                 (is (= :closed-deployment-review-required (:status closed)))
+                                 (is (= subject (get-in closed [:subject :active-prefix])))
+                                 (is (= (:deployment-approval approved) (get-in closed [:subject :prefix-approval])))
+                                 (is (= :selected-drain-and-close-observed (:status retirement)))
+                                 (is (= (get-in subject [:active-owner :activation :worker-ref]) (:worker-ref retirement)))
+                                 (is (= :drained (:listener retirement)))
+                                 (is (= :closed (:live retirement) (:http-admission retirement)))
+                                 (is (= :returned (:native-stop retirement)))
+                                 (is (= :not-established (:continuous-isolation closed)))
+                                 (is (= :none (:release-authority closed)))
+                                 (is (= :not-issued (:operational-completion closed) (:certificate closed)))
+                                 (is (= closed (admission/request-operational-closed-review! owner)))
+                                 (is (not (host/private-owner-active? system)))
+                                 (is (= :unissued-admitted-installation
+                                        (:reason (ex-data (problem #(admission/request-operational-closed-review! (with-meta owner {:copy true})))))))
+                                 (is (= :private-retirement-owner-not-current
+                                        (:reason (ex-data (problem #(admission/close-admitted-for-review! owner))))))))))
+                         (finally (doseq [f (reverse (file-seq dir))] (io/delete-file f))))))))
                (finally (boot/stop! owner)))
              (is (= :completion-owner-not-active
                     (:reason (ex-data (problem #(admission/request-operational-completion-review! owner))))))

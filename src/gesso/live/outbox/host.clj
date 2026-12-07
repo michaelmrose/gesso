@@ -810,6 +810,36 @@
 (defn- invoke-pre-traffic-check! [check! system]
   (check! system))
 
+(defn- observe-private-retirement! [system config activation stop! current? inspect!]
+  (when-not (current?)
+    (reject! :private-retirement-owner-not-current {}))
+  (let [review (inspect!)
+        worker (get system managed/handle-key)
+        listener (get system listener-key)
+        began (str (java.time.Instant/now))]
+    (when-not (current?)
+      (reject! :private-retirement-owner-not-current {}))
+    ;; A failed drain propagates; no successful observation.
+    (stop!)
+    (let [state (lifecycle/status worker)
+          closed (str (java.time.Instant/now))]
+      (when-not (and (= :retired ((:phase activation)))
+                     (= :stopped (:status state))
+                     (false? (:in-cycle? state))
+                     (true? (:stop-requested? state))
+                     (live/closed? (:gesso.live/system system))
+                     (or (nil? listener) (true? ((:drained? listener))))
+                     (= 503 (:status ((:biff.ring/handler system) {:uri "/"}))))
+        (reject! :private-retirement-observation-incomplete {}))
+      {:review review
+       :retirement {:status :selected-drain-and-close-observed
+                    :source-id (:source-id config)
+                    :worker-ref (str (lifecycle/lifecycle-reference worker))
+                    :began-at began :closed-at closed
+                    :worker-status :stopped :http-admission :closed
+                    :listener (if listener :drained :not-selected)
+                    :live :closed :native-stop :returned}})))
+
 (defn- start-owned!
   "Acquire a concrete canonical Gesso/Biff host with the exact module order.
 
@@ -1027,7 +1057,16 @@
                                                (locking stop-lock
                                                  (and @trust-active
                                                       (identical? owner (some-> ^java.lang.ref.WeakReference @owner-ref .get))
-                                                      (= :open ((:phase activation)))))))
+                                                      (= :open ((:phase activation))))))
+                                             ::retire-private-with-observation!
+                                             (fn [owner inspect!]
+                                               (locking stop-lock
+                                                 (observe-private-retirement!
+                                                  started config activation stop-owned!
+                                                  #(and @trust-active
+                                                        (identical? owner (some-> ^java.lang.ref.WeakReference @owner-ref .get))
+                                                        (= :open ((:phase activation))))
+                                                  inspect!))))
                        (:local-custody config) (assoc ::local-store-token local-store-token)
                        (:storage-trust config) (assoc ::storage-trust-token trust-token)
                        (:writer-isolation config) (assoc ::writer-isolation-token isolation-token)
@@ -1181,6 +1220,16 @@
    A discrete observation, not an authority or a lease on later effects."
   [system]
   (true? (when-let [active? (::private-owner-active? system)] (active? system))))
+
+(defn retire-private-with-observation!
+  "Run a trusted final observation and retire the exact active private owner
+   under its existing retirement lock. Successful native teardown and selected
+   post-stop checks are observations, not continuous isolation or authority."
+  [system inspect!]
+  (when-not (fn? inspect!) (reject! :private-retirement-check-required {}))
+  (if-let [retire! (::retire-private-with-observation! system)]
+    (retire! system inspect!)
+    (reject! :unissued-private-retirement {})))
 
 (defn history-status
   "Observe the last successfully persisted history report and controller phase.

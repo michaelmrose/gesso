@@ -922,3 +922,33 @@
               (is (not (seen? owner entry (assoc-in call [:admission :worker-origin :source-id] "other"))))
               (is (not (seen? owner entry (update call :admission dissoc :worker-origin)))))
             (finally (lifecycle/stop! a 3000) (lifecycle/stop! b 3000))))))))
+
+(deftest private-retirement-observation-requires-successful-original-drain
+  (setup
+   (fn [assembly handler]
+     (let [owner (host/install-private! assembly handler (assoc (config) :pre-traffic-check! (constantly true)))
+           observations (atom 0)
+           inspect! #(swap! observations inc)
+           node (:xtdb/connectable owner)]
+       (try
+         (is (= :private-retirement-owner-not-current
+                (:reason (problem #(host/retire-private-with-observation! owner inspect!)))))
+         (host/activate-private-for-probe! owner (constantly true))
+         (is (= :private-retirement-owner-not-current
+                (:reason (problem #(host/retire-private-with-observation! (with-meta owner {:copy true}) inspect!)))))
+         (is (zero? @observations))
+         (is (thrown? Exception
+                      (host/retire-private-with-observation! owner #(throw (ex-info "review refused" {})))))
+         (is (host/private-owner-active? owner))
+         (with-redefs [lifecycle/retire! (fn [& _] {:outcome :timed-out})]
+           (is (= :drain-timed-out
+                  (:reason (problem #(host/retire-private-with-observation! owner inspect!))))))
+         (is (= 1 @observations))
+         (is (not (host/private-owner-active? owner)))
+         (is (not (live/closed? (:gesso.live/system owner))))
+         (is (= [{:x 1}] (xt/q node ["SELECT 1 AS x"])))
+         (is (= :private-retirement-owner-not-current
+                (:reason (problem #(host/retire-private-with-observation! owner inspect!)))))
+         (finally (host/stop! owner)))
+       (is (live/closed? (:gesso.live/system owner)))
+       (is (thrown? Exception (xt/q node ["SELECT 1 AS x"])))))))

@@ -31013,3 +31013,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   during consumption. Native independent deployment review, closure,
   managed basket, Chromium and full suite remain unexecuted. All 45
   original duties and 39 general CLM-R2 conditions remain open.
+
+* v3585 — retain the observed closed deployment review subject
+
+- Reuse the actual private host retirement lock and native stop chain.
+  Requalify the signed active prefix under that lock before fencing
+  ingress and draining. Require a returned native stop, retired
+  activation, stopped worker, closed Live and drained selected listener;
+  match the original worker and source and order the observed timestamps.
+  Retain the joined subject on the exact admitted owner for a subsequent
+  independent through-close review. A failed drain cannot earn a closed
+  subject; ordinary cleanup of the same owner remains available.
+- The host change introduces no writer policy branch. Refresh only its
+  reviewed source digest. Selected local teardown observations and the
+  signed fixture prefix do not establish continuous writer exclusion or
+  grant authority for a different deployment. The closed subject is
+  unsigned; external full-interval approval and consumption remain open.
+- Java 25.0.2: 10 selected tests/452 assertions, exit 0, zero failures or
+  errors, including the actual persistent Claim owner, signed fixture
+  prefix, retained close, copied owner refusal, and injected worker drain
+  timeout with provider retained until ordinary cleanup. Initial test
+  setup exposed an unmatched delimiter, missing private pre-traffic
+  check and stale reviewed host digest (subsequent run: 10 tests, two
+  errors); corrected before the frozen passing run. Native managed
+  qualification, genuine independent custody, Chromium and full suite
+  remain unexecuted. All 45 original duties and 39 general CLM-R2
+  conditions remain open.
