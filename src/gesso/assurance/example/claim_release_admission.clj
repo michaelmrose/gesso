@@ -49,7 +49,8 @@
             [gesso.assurance.operational-reservation-deployment :as reservation-deployment]
             [gesso.assurance.operational-reservation-writers :as reservation-writers]
             [gesso.assurance.operational-reservation-initializer :as reservation-initializer]
-            [gesso.assurance.operational-database-owner :as database-owner]))
+            [gesso.assurance.operational-database-owner :as database-owner]
+            [gesso.assurance.operational-in-process-writer :as in-process-writer]))
 
 (def ^:private operational-scope :release-scope/operational)
 (deftype ^:private CandidateAdmission [])
@@ -121,10 +122,11 @@
   (let [assessment (current!)
         _ (require-qualified! scope assessment qualify!)
         _ (when-not (= assessment (current!)) (refuse! :candidate-changed))
+        writer-code (when (= scope operational-scope) (in-process-writer/prepare!))
         handle (CandidateAdmission.)]
     (locking issued
       (.put issued handle {:scope scope :assessment assessment
-                           :current! current! :qualify! qualify! :options options}))
+                           :current! current! :qualify! qualify! :options options :writer-code writer-code}))
     handle))
 
 (defn- expected-candidate [assessment]
@@ -149,8 +151,9 @@
                   ;; A failed or successful acquisition requires a new decision.
                   (.remove issued handle)
                   entry))
-        {:keys [assessment current! qualify! options]} entry]
+        {:keys [assessment current! qualify! options writer-code]} entry]
     (require-current-qualified! scope assessment current! qualify! :candidate-changed)
+    (when (= scope operational-scope) (in-process-writer/require-current! writer-code))
     (let [expected (expected-candidate assessment)
           owner-ref (atom nil)
           activation-check! (fn []
@@ -159,8 +162,8 @@
                               (when (= scope operational-scope)
                                 (let [owner (some-> ^java.lang.ref.WeakReference @owner-ref .get)
                                       observed (boot/read-private-installation! owner)
-                                      matched (when (database-owner/require-live! options owner observed)
-                                                #{database-owner/duty})
+                                      matched (when (in-process-writer/require-live! writer-code options owner observed)
+                                                #{database-owner/duty in-process-writer/duty})
                                       required (into #{} (filter #(= :writer-premise (first %)))
                                                      (get-in assessment [:requirements :required-evidence]))]
                                   (when-not (= required matched)
@@ -175,12 +178,12 @@
           (require-current-qualified! scope assessment current! qualify!
                                       :candidate-changed-after-installation)
           (when (= scope operational-scope)
-            (database-owner/require-live! options owner observed))
+            (in-process-writer/require-live! writer-code options owner observed))
           (reset! owner-ref (java.lang.ref.WeakReference. owner))
           (locking installed
             (.put installed (:private-installation-token owner)
                   {:scope scope :owner (java.lang.ref.WeakReference. owner)
-                   :assessment assessment :current! current! :qualify! qualify! :options options}))
+                   :assessment assessment :current! current! :qualify! qualify! :options options :writer-code writer-code}))
           owner)
         (catch Throwable error (retire-after-refusal! owner error))))))
 
@@ -204,7 +207,7 @@
   (activate! operational-scope owner))
 
 (defn- complete! [scope owner headers]
-  (let [{:keys [assessment current! qualify! options]} (require-installed! scope owner)
+  (let [{:keys [assessment current! qualify! options writer-code]} (require-installed! scope owner)
         require-current! (fn []
                            (require-current-qualified! scope assessment current! qualify!
                                                        :candidate-changed-at-completion))
@@ -212,7 +215,7 @@
                    (require-current!)
                    (let [observed (boot/read-active-private-installation! owner)]
                      (when (= scope operational-scope)
-                       (database-owner/require-live! options owner observed))
+                       (in-process-writer/require-live! writer-code options owner observed))
                      (when-not (= (:candidate-report assessment) (:candidate observed))
                        (refuse! :completion-candidate-mismatch))
                      ;; The physical observation can take time. Do not use
@@ -877,7 +880,17 @@
                   (run/managed-execution-matched? assessment)
                   (original-claim-deployment-matched? assessment)
                   (database-owner/prepared? options))
-             (conj database-owner/duty)))))
+             (conj database-owner/duty)
+             (and (= :independently-qualified (:workspace-custody qualified))
+                  (contains? (get-in assessment [:requirements :required-evidence]) in-process-writer/duty)
+                  (in-process-writer/original-duty? assessment)
+                  (database-owner/original-duty? assessment)
+                  (contains? (get-in assessment [:requirements :required-evidence]) database-owner/duty)
+                  (run/managed-execution-matched? assessment)
+                  (original-claim-writers-matched? assessment)
+                  (database-owner/prepared? options)
+                  (in-process-writer/prepared?))
+             (conj in-process-writer/duty)))))
 
 (defn request-managed-custody-review!
   "Recollect the current candidate through the original admission precheck

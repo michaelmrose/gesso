@@ -552,6 +552,46 @@
     (observe! system)
     (reject! :local-custody-not-selected {})))
 
+(def ^:private original-writer-root writer-policy/activated-policy-root)
+(def ^:private original-writer-token xtdb/current-submission-policy-token)
+(def ^:private original-writer-state xtdb/owned-submission-policy-state)
+
+(defn read-in-process-writer-binding!
+  "Point observation of the registered fenced or active mapped owner.
+   Recheck its original code cut and exact open policy; no exclusion proof."
+  [system]
+  (let [entry (locking writer-isolation-hosts
+                (.get writer-isolation-hosts (::writer-isolation-token system)))]
+    (when-not (and entry (identical? system (.get ^java.lang.ref.WeakReference (:system entry))))
+      (reject! :unissued-writer-isolation-host {}))
+    (locking (:lock entry)
+      (when-not @(:active entry) (reject! :writer-isolation-host-retired {}))
+      (writer-code-boundaries!)
+      (when-not (and (identical? original-writer-root writer-policy/activated-policy-root)
+                     (identical? original-writer-token xtdb/current-submission-policy-token)
+                     (identical? original-writer-state xtdb/owned-submission-policy-state))
+        (reject! :writer-isolation-host-boundary-replaced {}))
+      (let [node (:xtdb/connectable system) token (::mapped-policy-token system)
+            admission (::mapped-admission system)
+            config (get system config-key)
+            root (original-writer-root node admission token)
+            current! #(and token (identical? token (::owned-policy-token system))
+                           (identical? token (original-writer-token node))
+                           (= :open (:phase (original-writer-state node token)))
+                           root (= root (original-writer-root node admission token)))]
+        (when-not (and (= (:trust entry) (:writer-isolation config))
+                       (= :trust-open-premises (get-in config [:writer-isolation :acceptance]))
+                       (current!))
+          (reject! :writer-isolation-generation-not-open {}))
+        (original-writer-code-current (:in-process-code entry))
+        (when-not (current!) (reject! :writer-isolation-generation-not-open {}))
+        {:scope :selected-current-in-process-writer :code (:in-process-code entry)
+         :source-id (:source-id config)
+         :generation (str (lifecycle/lifecycle-reference (get system managed/handle-key)))
+         :policy-phase :open :premise-acceptance :explicit-declaration-only
+         :writer-exclusion :not-established :loaded-code-attestation :not-established
+         :authority :none}))))
+
 (defn- stop-xtdb! [system]
   ((::close-node! system) (:xtdb/connectable system)))
 

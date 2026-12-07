@@ -30633,3 +30633,32 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   refuses four missing live premises, preserving the HTTP fence. No
   native confinement, full managed basket or production release exercised.
   All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3568 — bind selected in-process writer premise to the actual owner
+
+- Preserve the original in-process writer exclusion proposition, exact
+  installed deployment, full lifecycle interval and database-owner
+  dependency. Candidate readiness requires original Claim writer and
+  maintenance evidence, managed execution, independent custody and
+  reviewed writer source resources, with the existing full-byte ordered
+  classpath and ten selected Var-root observations. Capture the code cut
+  in the single-use admission and require the same cut before acquisition,
+  after installation, at activation and completion. Under the host owner
+  lock, compare its original startup code observation and require the
+  exact registered mapped/owned policy token, open generation and current
+  activation root. Refuse replaced observers and copied or retired owners.
+  Update the reviewed host source hash for the observational change; no
+  writer branch added. Activation still refuses three missing live writer
+  premises. The observation is conditional on trusted JVM code, not
+  proof of bypass exclusion or executing-code attestation.
+- Java 25.0.2: nine focused readiness, code, database-owner and reviewed
+  source tests, 146 assertions; one physical fenced issuer regression,
+  29 assertions. Both exit 0, zero failures/errors (10 tests, 175
+  assertions). Physical test uses actual XTDB, registered policy and
+  filesystem identities, synthetic candidate readiness, substituted cold
+  custody and active network observations and a recorded browser artifact.
+  Refuse altered candidate code cut, copied owner, replaced adapter root,
+  replaced policy observer and retired host. Actual activation refuses
+  three missing premises with HTTP still fenced. No native confinement,
+  full managed basket or actual production release exercised. All 45
+  original duties and 39 general CLM-R2 conditions remain open.

@@ -571,7 +571,7 @@ The production issuer separates the forty packet/source duties from the
 five writer premises. A candidate decision must qualify the former and
 prepare every original writer premise; it must not claim that a not-yet
 installed deployment has been observed. `:prepared-writer-premises` is
-not `:qualified-duties`. At v3567 only database-owner readiness is
+not `:qualified-duties`. At v3568 database-owner and in-process writer readiness are
 implemented, so the production issuer still refuses incomplete readiness.
 
 For the selected local Claim deployment, provide `:writer-isolation` in
@@ -587,8 +587,19 @@ acquisition; the host checks cold process custody during acquisition.
 The actual privately installed owner must match the captured declaration,
 source ID, local directory identities, initialization root and generation.
 The activation check reobserves that owner under its retirement lock and
-refuses unless all original live writer premises match. At v3567 four of
+refuses unless all original live writer premises match. At v3568 three of
 those checks remain unimplemented. No historical fixture can satisfy the
 live check. The database-owner observation is conditional point evidence,
 not a proof of exclusion throughout the deployment lifetime. Completion
 also reobserves the exact owner; production completion remains unissued.
+
+The in-process writer premise additionally requires original Claim writer
+and maintenance evidence, the reviewed writer resource digests and the
+ordered full-byte JVM classpath/selected Var-root observation. The issuer
+captures the code cut in its single-use admission and rechecks it before
+acquisition, after installation, at activation and at completion. The
+registered host compares that cut with its startup code observation and
+requires its exact mapped policy token and activated root to remain open
+under the retirement lock. These are conditional checks of applicability
+under the explicitly accepted trusted-JVM premise, not a sandbox or proof
+that arbitrary in-process code cannot bypass the adapter.
