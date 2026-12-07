@@ -31409,3 +31409,28 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   not native Shard execution, historical custody or full-suite evidence.
   No original duty closed. All 45 original duties and 39 general CLM-R2
   conditions remain open.
+
+* v3605 — verify managed dispositions against declared prerequisites
+
+- The selected Claim inventory declares independent jobs, but v3604 could
+  accept waiting rows and blocked receipts without any failed prerequisite.
+  Match the reviewed Shard v3525 report-data! and result validation:
+  receipt-free unclaimed jobs are ready exactly when their prerequisites
+  passed; blocked receipts must name distinct, declared, unsuccessful
+  prerequisites with terminal receipts. Match the blocked-by report row
+  and require prerequisites to have passed for other terminal results.
+  Claimed-without-result remains a distinct incomplete disposition.
+- Java 25.0.2, supplied formal classpath: the new regression on unchanged
+  v3604 reported 1 test/5 passing assertions/10 failures, zero errors,
+  exit 1. Corrected run of the prerequisite, managed interruption/retry
+  and original single-attempt Operational qualification Vars reported
+  5 tests/126 passing assertions, zero failures/errors, exit 0. Includes
+  independent jobs and small dependent fixture inventories, not a change
+  to the original selected 18-job inventory. An initial candidate test
+  invocation was stopped by the tool timeout and is not counted.
+- Fixture records exercise the existing production validator and issuer;
+  they do not prove native execution or independent custody. Hosted v3604
+  Claim/Reservation, Ansatz and official Lean workflows reported success;
+  Typed Clojure was still in progress when checked. No new full-suite or
+  native managed result. All 45 original duties and 39 general CLM-R2
+  conditions remain open.

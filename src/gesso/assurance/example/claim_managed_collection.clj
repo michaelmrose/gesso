@@ -63,7 +63,11 @@
                            (not (.isBefore (Instant/parse time) preflight)))
         by-id (into {} (map (juxt :id identity)) (:jobs manifest))
         rows (into {} (map (juxt :id identity)) (:jobs report))
-        received (set (map :id receipts))
+        receipt-by-id (into {} (map (juxt :id identity)) receipts)
+        received (set (keys receipt-by-id))
+        prerequisites-passed? (fn [id]
+                                (every? #(= :passed (:status (receipt-by-id %)))
+                                        (:depends-on (by-id id))))
         ;; Match the reviewed Shard report-data! disposition. Missing
         ;; receipts or unpublished artifacts take precedence over failure.
         overall (cond (or (not= (set (keys by-id)) received)
@@ -76,7 +80,8 @@
                              ;; caller. A receipt-free row must describe a
                              ;; real Shard nonterminal disposition.
                              (and (or (contains? received id)
-                                      (#{:ready :waiting :claimed-without-result} status))
+                                      (= :claimed-without-result status)
+                                      (= status (if (prerequisites-passed? id) :ready :waiting)))
                                   (or (nil? start-evidence)
                                       (and (not (#{:ready :waiting :blocked} status))
                                            (= #{:worker-id :started-at :timeout-ms} (set (keys start-evidence)))
@@ -84,16 +89,27 @@
                                            (valid-instant? (:started-at start-evidence))
                                            (after-preflight? (:started-at start-evidence))
                                            (= (:timeout-ms (by-id id)) (:timeout-ms start-evidence)))))) (:jobs report))
-                   (every? (fn [{:keys [id status worker-id started-at completed-at duration-ms]}]
-                             (let [start (get-in rows [id :start-evidence])]
+                   (every? (fn [{:keys [id status worker-id started-at completed-at duration-ms blocked-by] :as receipt}]
+                             (let [row (rows id)
+                                   start (:start-evidence row)]
                                (and (worker? worker-id) (valid-instant? started-at) (valid-instant? completed-at)
                                     (after-preflight? started-at)
                                     (not (.isAfter (Instant/parse started-at) (Instant/parse completed-at)))
                                     (integer? duration-ms) (<= 0 duration-ms)
                                     (if (= :blocked status)
-                                      (nil? start)
-                                      (= {:worker-id worker-id :started-at started-at
-                                          :timeout-ms (:timeout-ms (by-id id))} start))))) receipts))
+                                      ;; A blocked receipt must name an actual
+                                      ;; unsuccessful declared prerequisite.
+                                      (and (nil? start) (vector? blocked-by) (seq blocked-by)
+                                           (= blocked-by (:blocked-by row))
+                                           (= (count blocked-by) (count (distinct blocked-by)))
+                                           (every? (set (:depends-on (by-id id))) blocked-by)
+                                           (every? #(and (contains? received %)
+                                                         (not= :passed (:status (receipt-by-id %)))) blocked-by))
+                                      (and (prerequisites-passed? id)
+                                           (not (contains? receipt :blocked-by))
+                                           (not (contains? row :blocked-by))
+                                           (= {:worker-id worker-id :started-at started-at
+                                               :timeout-ms (:timeout-ms (by-id id))} start)))))) receipts))
       (reject! :wrong-managed-disposition))))
 
 

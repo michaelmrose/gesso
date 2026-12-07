@@ -139,6 +139,51 @@
                             [(assoc failure :overall :incomplete) [receipt failed]]]]
       (is (= :wrong-managed-disposition (reason bad receipts))))))
 
+(deftest managed-dispositions-respect-declared-prerequisites
+  (let [t "2026-12-01T00:00:00Z"
+        worker (id 99)
+        manifest {:jobs [{:id "one" :timeout-ms 1000 :depends-on []}
+                         {:id "two" :timeout-ms 1000 :depends-on []}]}
+        dependent (assoc-in manifest [:jobs 1 :depends-on] ["one"])
+        source {:preflight {:completed-at t}}
+        receipt {:id "one" :status :passed :worker-id worker
+                 :started-at t :completed-at t :duration-ms 0}
+        start {:worker-id worker :started-at t :timeout-ms 1000}
+        terminal (assoc receipt :start-evidence start)
+        failed (assoc receipt :status :failed)
+        blocked (assoc receipt :id "two" :status :blocked :blocked-by ["one"])
+        partial {:overall :incomplete :unpublished []
+                 :jobs [terminal {:id "two" :status :ready}]}
+        failure {:overall :fail :unpublished []
+                 :jobs [(assoc failed :start-evidence start) blocked]}
+        waiting (assoc-in partial [:jobs 1 :status] :waiting)
+        failed-partial (assoc-in waiting [:jobs 0 :status] :failed)
+        complete (assoc partial :overall :pass :jobs [terminal (assoc terminal :id "two")])
+        verify (fn [m report receipts] (managed/verify-dispositions! m source report receipts))
+        reason (fn [m report receipts]
+                 (:reason (temp/error-data #(verify m report receipts))))]
+    (is (nil? (verify manifest partial [receipt])))
+    (is (nil? (verify dependent partial [receipt])))
+    (is (nil? (verify dependent failed-partial [failed])))
+    (is (nil? (verify dependent failure [failed blocked])))
+    (is (nil? (verify dependent complete [receipt (assoc receipt :id "two")])))
+    (doseq [[m report receipts]
+            [[manifest waiting [receipt]]
+             [dependent waiting [receipt]]
+             [dependent (assoc-in failed-partial [:jobs 1 :status] :ready) [failed]]
+             [manifest failure [failed blocked]]
+             [dependent (assoc-in failure [:jobs 1 :blocked-by] ["foreign"])
+              [failed (assoc blocked :blocked-by ["foreign"])]]
+             [dependent (assoc-in failure [:jobs 1 :blocked-by] [])
+              [failed (assoc blocked :blocked-by [])]]
+             [dependent (assoc-in failure [:jobs 1 :blocked-by] ["one" "one"])
+              [failed (assoc blocked :blocked-by ["one" "one"])]]
+             [dependent (assoc-in failure [:jobs 1 :blocked-by] ["foreign"]) [failed blocked]]
+             [dependent (assoc failure :jobs [terminal blocked]) [receipt blocked]]
+             [dependent (assoc complete :overall :fail :jobs [(assoc failed :start-evidence start) (assoc terminal :id "two")])
+              [failed (assoc receipt :id "two")]]]]
+      (is (= :wrong-managed-disposition (reason m report receipts))))))
+
 (deftest managed-basket-collection-rechecks-source-and-origin
   (temp/with-temp-dir
    (fn [dir]
