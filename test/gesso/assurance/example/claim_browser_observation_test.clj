@@ -6,6 +6,8 @@
             [gesso.assurance.operational-browser-inventory :as operational]
             [gesso.assurance.operational-claim-browser-job :as browser-job]
             [gesso.assurance.operational-build-inputs :as inputs]
+            [gesso.assurance.operational-provider-profile :as providers]
+            [gesso.assurance.operational-job-observation :as job-observation]
             [gesso.assurance.operational-reservation-browser-inventory :as reservation-browser]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.example.claim-command-observation :as command]
@@ -713,10 +715,16 @@
            (mapv clojure.edn/read-string (clojure.string/split-lines lines))))))
 
 (deftest supplement-stops-at-failed-committed-reload
-  ;; Exercise the actual job order without substituting for a browser result.
+  ;; Exercise job sequencing, not compiler or physical browser qualification.
+  ;; The ordinary JVM lane deliberately excludes the CLJS compiler.
   (let [modes (atom [])
+        provider-calls (atom [])
         counts {:test 1 :pass 217 :fail 0 :error 1}
-        failure (with-redefs [inputs/observe! (fn [& _] :inputs)
+        failure (with-redefs [job-observation/current-context (constantly nil)
+                              inputs/observe! (fn [& _] :inputs)
+                              providers/observe! (fn [binding lane]
+                                                   (swap! provider-calls conj [binding lane])
+                                                   (providers/expected-report binding lane))
                               inputs/require-current! (fn [& _] nil)
                               chromium/chromium-executable (constantly "fixture")
                               boot/build-browser! (constantly :receipt)
@@ -731,8 +739,25 @@
                                                                {:passed? true}))]
                   (try (browser-job/execute!) nil
                        (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+    (is (= [[{:run-fingerprint "standalone"} :compiler]] @provider-calls))
     (is (= ["matrix" "pending-reload" "unresolved-reload"] @modes))
     (is (= {:phase :unresolved-reload :counts counts} failure))))
+
+(deftest supplement-refuses-compiler-origin-failure-before-build
+  (let [builds (atom 0)
+        refusal {:reason :ambiguous-resource :resource "cljs/util.cljc" :count 0}
+        failure (with-redefs [job-observation/current-context (constantly nil)
+                              inputs/observe! (constantly :inputs)
+                              chromium/chromium-executable (constantly "fixture")
+                              providers/observe! (fn [binding lane]
+                                                   (is (= {:run-fingerprint "standalone"} binding))
+                                                   (is (= :compiler lane))
+                                                   (throw (ex-info "Compiler origin rejected" refusal)))
+                              boot/build-browser! (fn [& _] (swap! builds inc))]
+                  (try (browser-job/execute!) nil
+                       (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+    (is (= refusal failure))
+    (is (zero? @builds))))
 
 (deftest missing-reload-classifies-only-exact-request-identities
   (let [classify @#'observation/missing-failure-origin
