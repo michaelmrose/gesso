@@ -31539,3 +31539,44 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - No fresh advanced compilation, full-suite rerun, native managed
   execution, independent custody or duty closure. Outbox untouched.
   All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3610 — exercise reviewed release build and native preparation
+
+- Run the real advanced Claim compiler after v3609's output checks, not
+  another synthetic receipt test. The entire local source tree matches
+  published v3609 tree 9e0709503f78398d4fa42422131d34cd72df5a0f. The
+  remote commit object was unavailable locally; a separate clean Git
+  checkout uses local diagnostic revision
+  6443b68c7eec1e673d2877b390e57ecf6887a943, deliberately not the release
+  revision. Do not present its artifact or binding as native evidence.
+- Java 25.0.2+-void-r1, archive :dev classpath (259 entries), actual
+  operational-release-build/-main target/v3610-diagnostic.js: exit 0.
+  Advanced output 623787 bytes, SHA-256
+  dbaeda96ce19bee7155e7c2e56f382d2c4644a641a951e643c6e0bf12583d784.
+  The real artifact receipt and release-input sidecar were emitted.
+  The builder's unchanged input and Git observations passed.
+- On the same source tree, observe! on the actual portable and browser
+  archive classpaths (260 and 266 entries, Node v22.16.0, Chromium
+  144.0.7559.96 launcher) returned successfully. The ordinary base
+  classpath loaded the release namespace, froze the complete original
+  request with observers unobserved, bound the real artifact, re-read
+  its sidecar and projected 18 unique jobs, all with 1800000 ms timeout,
+  into six subprocess runtimes. A separate base JVM reverified actual
+  artifact bytes/receipt/assembly, the current sidecar and the real
+  reviewed-inputs-match? comparison of all three snapshots. Both
+  diagnostic invocations exited 0; all three ordered digests and the
+  shared source/configuration and Java cuts matched the reviewed pins.
+- Babashka 1.12.215: actual Shard assurance-selection/verify-inventory!
+  accepted the generated 18-job inventory. Its source blob matches
+  reviewed Ygg v3525 (d1fa00abd3f2676c42b31a013c377e33aa3615a0).
+  This calls the real inventory admission function, not managed run,
+  project preflight or worker dispatch. No browser launched; its
+  version probe is not observer qualification. No test-count claim.
+- Decision: the physical release build and pre-dispatch construction
+  now have successful local execution evidence, rather than only stub
+  compiler tests and archive hashes. Prioritize an actual clean native
+  managed attempt using doc/claim-profile-selection.md over further
+  speculative preparatory validation. The native ZFS/bubblewrap host
+  and independent custody reviewer are still required. No source change,
+  full-suite rerun, native execution, duty closure or release authority.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.
