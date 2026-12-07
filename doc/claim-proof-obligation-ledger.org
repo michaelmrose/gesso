@@ -30767,3 +30767,48 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   native managed release, Chromium or formal lane executed. Reduced call
   counts are established, not an end-to-end wall-clock improvement.
   All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3573 — measure the complete heavy supplemental jobs
+
+- Profile exact v3572 staged tree 9bdc86c6602213c77ad404cc97fee11cc64a7d82
+  under Java 25.0.2, dev-test archive, four CPU quota, 4 GiB cgroup,
+  -Xmx1600m -Xss2m, America/Los_Angeles. Run the actual two namespaces
+  sequentially via clojure.test/run-tests with a local-only control context
+  selecting each supplemental job and the reviewed source fingerprint.
+  The synthetic profiling binding omits the operational-job-fingerprint,
+  so no authority-bearing marker is emitted. Wrap observe-selected-tests!
+  only to record inventory intersection and monotonic elapsed time;
+  original tests, counters, source checks and physical observers execute.
+- Lifecycle: complete process 433.90 s, peak RSS 1496396 KiB, 2 outer
+  tests/862 assertions, exit 0; all 13 selected groups returned, 109
+  executions/107 distinct IDs. Group durations in original execution
+  order (seconds): 32.091, 6.015, 21.619, 15.853, 0.686, 10.391, 5.992,
+  175.547, 28.001, 0.278, 5.076, 5.274, 3.041. Total 309.864 s;
+  the six physical release lifecycle tests alone took 175.547 s. First
+  seven groups contain 73 test selections. Overlap is two writer-related
+  tests, not widespread duplicate execution.
+- Acquisition: complete process 303.27 s, peak parent RSS 1510980 KiB,
+  2 outer tests/729 assertions, exit 0. Seven parent-process groups
+  (54 selections/52 distinct IDs) returned in 2.271, 9.459, 36.337,
+  40.702, 10.047, 36.449 and 36.979 s. The independent ten-test envelope
+  child also returned and passed its existing acceptance limits. With
+  that child the declared inventory is 64 executions/60 distinct IDs.
+  Its two overlaps intentionally measure a separate process; the other
+  two occur in distinct rendered-source and deployment observation cuts.
+  Retain all original evidence intervals and report identities. Neither
+  timing qualifies loaded native Shard scheduling or a real managed run.
+- Add flushed per-test START and END diagnostics with elapsed time and
+  unchanged counter row to the existing rule-reader observer. A thrown
+  fixture exception propagates without an END line; the output is ordinary
+  chatter, not an assurance marker. No new namespace or production change.
+  New regression against v3572: 3 tests/27 assertions, five expected
+  failures, zero errors, exit 1. Candidate: 3 tests/27 assertions, zero
+  failures/errors, exit 0. All four returned v3572 push workflows (Claim
+  and Reservation, Ansatz, official Lean, Typed Clojure) succeeded.
+- Both profiled jobs fit the current 1800000 ms inventory deadline locally;
+  the historical 900000 ms timeout was a different configured run. Do not
+  increase deadlines or merge independently bracketed observations. The
+  previously timed-out ordinary candidate-evidence namespace remains the
+  next partitioning target. No full suite, native basket, Chromium or new
+  formal lane executed. All 45 original duties and 39 general CLM-R2
+  conditions remain open.

@@ -3,6 +3,21 @@
   (:require [clojure.test :as t]
             [gesso.assurance.operational-rule-readers :as contract]))
 
+(defn- observe-var! [ns-name test-name v]
+  ;; Diagnostic progress only. The exact counter row remains the sole
+  ;; test result; an interrupted fixture cannot acquire a completion line.
+  (let [id (str ns-name "/" test-name)
+        started (System/nanoTime)]
+    (println "Regression observation START" id)
+    (flush)
+    (let [row (binding [t/*report-counters* (ref t/*initial-report-counters*)]
+                (t/test-vars [v])
+                @t/*report-counters*)]
+      (println "Regression observation END" id "elapsed-ms"
+               (quot (- (System/nanoTime) started) 1000000) (pr-str row))
+      (flush)
+      [id row])))
+
 (defn- observe-namespace!
   ([ns-name expected] (observe-namespace! ns-name expected true))
   ([ns-name expected complete?]
@@ -18,10 +33,7 @@
                       {:namespace ns-name :expected expected :actual (set (keys vars))})))
     (into {}
           (for [test-name (sort expected)]
-            [(str ns-name "/" test-name)
-             (binding [t/*report-counters* (ref t/*initial-report-counters*)]
-               (t/test-vars [(get vars test-name)])
-               @t/*report-counters*)])))))
+            (observe-var! ns-name test-name (get vars test-name)))))))
 
 (defn observe-tests! [inventory]
   (reduce (fn [results [ns-name expected]]

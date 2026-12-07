@@ -1,5 +1,6 @@
 (ns gesso.assurance.operational-rule-readers-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.test :as t :refer [deftest is]]
+            [clojure.string :as str]
             [gesso.assurance.operational-rule-readers :as contract]
             [gesso.assurance.operational-rule-reader-job :as job]))
 
@@ -31,3 +32,26 @@
                 (vals results)))
     (is (thrown? clojure.lang.ExceptionInfo (observe! ns-name (disj expected (first expected)))))
     (is (thrown? clojure.lang.ExceptionInfo (observe! ns-name (conj (disj expected (first expected)) "substitute"))))))
+
+(deftest selected-observer-exposes-progress-without-changing-evidence
+  (let [ns-name "gesso.assurance.rule-type-test"
+        selected (first (sort (get contract/required-tests ns-name)))
+        id (str ns-name "/" selected)
+        inventory {ns-name #{selected}}
+        result (atom nil)
+        output (with-out-str (reset! result (job/observe-selected-tests! inventory)))]
+    (is (contract/complete-tests? #{id} @result))
+    (is (= 2 (count (str/split-lines output))))
+    (is (.contains output (str "Regression observation START " id)))
+    (is (.contains output (str "Regression observation END " id " elapsed-ms ")))
+    (is (.contains output (pr-str (get @result id))))
+    (let [failure (ex-info "interrupted fixture" {})
+          caught (atom nil)
+          interrupted (with-out-str
+                        (try
+                          (with-redefs [t/test-vars (fn [_] (throw failure))]
+                            (job/observe-selected-tests! inventory))
+                          (catch Exception e (reset! caught e))))]
+      (is (identical? failure @caught))
+      (is (.contains interrupted (str "Regression observation START " id)))
+      (is (not (.contains interrupted "Regression observation END"))))))
