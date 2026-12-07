@@ -22,6 +22,7 @@
             [gesso.assurance.operational-release-completion :as release-completion]
             [gesso.assurance.operational-constructor-source :as constructor-source]
             [gesso.assurance.operational-claim-writers :as claim-writers]
+            [gesso.assurance.operational-reservation-writers :as reservation-writers]
             [gesso.assurance.operational-rule-readers :as rule-readers]
             [gesso.assurance.operational-rule-reader-job :as reader-job]
             [gesso.assurance.reference-writer-classification :as writer-classification]
@@ -729,7 +730,10 @@
                                         (reader-job/observe-selected-tests! constructor-source/required-tests))
               writers-before (claim-writers/observe! binding)
               writers-report (assoc writers-before :tests
-                                    (reader-job/observe-selected-tests! claim-writers/required-tests))]
+                                    (reader-job/observe-selected-tests! claim-writers/required-tests))
+              reservation-before (reservation-writers/observe! binding)
+              reservation-report (assoc reservation-before :tests
+                                         (reader-job/observe-selected-tests! reservation-writers/required-tests))]
           (when-not (submission/complete-report? report binding)
             (throw (ex-info "Incomplete immutable submission observations." {})))
           (when-not (atomic-frame/complete-report? frame-report binding)
@@ -755,7 +759,11 @@
           (when-not (and (= writers-before (claim-writers/observe! binding))
                          (claim-writers/matches? binding writers-report))
             (throw (ex-info "Incomplete original Claim writer observations." {})))
+          (when-not (and (= reservation-before (reservation-writers/observe! binding))
+                         (reservation-writers/matches? binding reservation-report))
+            (throw (ex-info "Incomplete original Reservation writer observations." {})))
           (job-observation/emit! id {:lifecycle @lifecycle-observed
+                                     :reservation-writers reservation-report
                                      :claim-writers writers-report
                                      :constructor-source constructor-report
                                      :release-completion completion-report

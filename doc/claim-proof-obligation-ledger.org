@@ -30536,3 +30536,32 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   managed acquisition, Reservation lifecycle and native basket not rerun;
   expanded job duration unmeasured. All 45 original duties and 39 general
   CLM-R2 conditions remain open pending applicable native evidence.
+
+* v3565 — qualify independent selected Reservation writer source duty
+
+- Preserve the original reservation-writers duty and all three enforcing
+  consumer locators. Independently fix both abstract guarded transitions,
+  their framed audit field, selected physical single-command effects and
+  guard shapes, publication identity, bootstrap writer and sixteen
+  reviewed ingress dispositions. Revalidate the existing pinned writer
+  source resources and selected consumer identities. Observe five exact
+  submission, source and maintenance controls before/after inventory in
+  the existing writer lifecycle job. Join both installed command writers
+  and bootstrap, zero unmatched retained rows/times, explicit unmediated
+  negative controls, original deployment, immutable submission and atomic
+  frame evidence with complete managed execution and independent custody.
+  No additional managed job. Bootstrap inventory does not close the
+  independent initialization-root duty; source and callback identity do
+  not establish exclusion of raw-provider or external writers.
+- Java 25.0.2: five writer controls, 228 assertions; two focused inventory
+  and issuer tests, 41 assertions; one full installed Reservation
+  regression, 2130 assertions across its four installation variants.
+  All three processes exit 0, zero failures/errors (8 tests, 2399
+  assertions). Inventory matched before and after the selected controls.
+  Actual provider operations, retained history and unmediated negative
+  controls exercised with recorded fixture artifacts. Positive assembled
+  issuer and established consumer seams synthetic; modified managed
+  lifecycle namespace loaded but complete managed lifecycle and native
+  basket not rerun, expanded duration unmeasured. All 45 original duties
+  and 39 general CLM-R2 conditions remain open pending applicable native
+  evidence; deployment writer premises remain separate.
