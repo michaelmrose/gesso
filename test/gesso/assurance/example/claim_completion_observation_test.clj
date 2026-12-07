@@ -9,7 +9,9 @@
             [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.progression :as progression]
-            [gesso.live.progression.http :as http])
+            [gesso.live.progression.http :as http]
+            [xtdb.api :as xt]
+            [xtdb.node :as xtn])
   (:import [java.time Instant]))
 
 (deftest completion-reader-requires-provider-verified-progression
@@ -292,3 +294,58 @@
                (try (#'completion/rows :node [:requests]) nil
                     (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))
         (is (= ["SHOW SNAPSHOT_TOKEN"] @calls))))))
+
+(deftest physical-completion-sample-excludes-intervening-transaction
+  (with-open [node (xtn/start-node {})]
+    (let [tables [:requests :request_assignments :gesso_commands]
+          from (Instant/parse "2020-01-01T00:00:00Z")
+          document (fn [table revision] {:xt/id (name table) :revision revision})
+          write! (fn [revision]
+                   ;; Backdate every version to the same valid-time interval.
+                   ;; A pinned clock alone cannot hide the intervening write.
+                   (xt/execute-tx node
+                                  (mapv (fn [table]
+                                          [:put-docs {:into table :valid-from from}
+                                           (document table revision)])
+                                        tables)))
+          q! xtdb/q-from
+          observe #'completion/rows
+          documents #'completion/documents
+          revisions (fn [sample]
+                      (mapv (fn [table] (mapv :revision (documents sample table))) tables))
+          run-cut! (fn [next-revision pinned?]
+                     (let [reads (atom [])]
+                       (let [sample
+                             (with-redefs [xtdb/q-from
+                                           (fn [n query opts]
+                                             (let [table? (not= "SHOW SNAPSHOT_TOKEN" query)
+                                                   result (q! n query (if (and table? (not pinned?))
+                                                                        (dissoc opts :snapshot-token) opts))]
+                                               (when table?
+                                                 (when (= 1 (count (swap! reads conj query)))
+                                                   ;; Commit atomically after the first real table read,
+                                                   ;; before the remaining table reads can execute.
+                                                   (write! next-revision)
+                                                   (is (= [{:revision next-revision}]
+                                                          (xt/q node "SELECT revision FROM request_assignments")))))
+                                               result))]
+                               (observe node tables))]
+                         (is (= (mapv #(str "SELECT *, _system_from FROM " (name %)) tables) @reads))
+                         sample)))]
+      (write! 0)
+      (let [pinned (run-cut! 1 true)
+            fresh (observe node tables)]
+        (is (= [[0] [0] [0]] (revisions pinned)))
+        (is (= [[1] [1] [1]] (revisions fresh)))
+        (is (= (mapv #(vector (document % 0)) tables)
+               (mapv #(documents pinned %) tables)))
+        (is (= (mapv #(vector (document % 1)) tables)
+               (mapv #(documents fresh %) tables)))
+        (is (every? (fn [table]
+                      (let [before (:xt/system-from (first (get pinned table)))
+                            after (:xt/system-from (first (get fresh table)))]
+                        (and (some? before) (some? after) (not= before after)))) tables)))
+      ;; Negative control: the same physical schedule and valid-time clock,
+      ;; with only the snapshot-token removed, actually yields a mixed cut.
+      (is (= [[1] [2] [2]] (revisions (run-cut! 2 false))))
+      (is (= [[2] [2] [2]] (revisions (observe node tables)))))))

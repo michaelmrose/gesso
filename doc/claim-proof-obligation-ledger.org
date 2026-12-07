@@ -31220,3 +31220,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   absence of in-flight writes. Native managed qualification and full-suite
   execution remain open. All 45 original duties and 39 general CLM-R2
   conditions remain open.
+
+* v3597 — exercise a real intervening transaction during completion sampling
+
+- Run the existing completion row observer against a fresh actual XTDB
+  node. Commit one transaction updating requests, request_assignments and
+  gesso_commands after the first real table query returns and before the
+  second begins. Backdate every version to the same valid-time interval so
+  the selected clock alone cannot conceal a system-time change.
+- Pinned sample observes revisions [0 0 0]; fresh sample [1 1 1],
+  including changed system-from values. Negative control removes only the
+  snapshot token from the real table queries: observes mixed [1 2 2]; a
+  fresh pinned sample observes [2 2 2]. Independent reads confirm the
+  intervening commit is visible before subsequent sample reads. The test
+  instruments query scheduling/options but does not substitute provider
+  rows or transaction results. No production source change was necessary.
+- Java 25.0.2, supplied formal classpath: 9 completion tests/128 assertions,
+  zero failures/errors, exit 0. This is one deterministic physical
+  interleaving on a dedicated in-memory node, not continuous isolation,
+  exhaustive concurrency coverage or a production writer authorization
+  witness. Persistent-owner HTTP, Chromium, native managed qualification
+  and the full suite were not rerun. All 45 original duties and 39 general
+  CLM-R2 conditions remain open.
