@@ -77,8 +77,10 @@
 (defn exercise!
   "Perform one denied then one admitted command through the owned listener.
    Returns a reobserver of the stable selected durable projection, not an
-   authority handle. The caller owns the observer's lexical lifetime."
-  [system {:keys [helper reader denied] :as headers}]
+   authority handle. The caller owns the observer's lexical lifetime.
+   Operational review may retain the exact observed wire identities/bases."
+  ([system headers] (exercise! system headers false))
+  ([system {:keys [helper reader denied] :as headers} retain-witness?]
   (require! (and (= #{:helper :reader :denied} (set (keys headers)))
                  (every? #(and (map? %) (seq %) (every? string? (keys %)) (every? string? (vals %))) (vals headers))
                  (= 3 (count (set (vals headers))))) :invalid-completion-headers)
@@ -116,7 +118,8 @@
                          :completion-reader-precondition-mismatch)
             initial-basis (require-reader-progression! target-id nil initial-reader)
             prior (coverage/observe-local-processed-retained-replay-inputs! node)
-            refused (post! denied (command))
+            denied-command (command)
+            refused (post! denied denied-command)
             after-refusal (coverage/observe-local-processed-retained-replay-inputs! node)
             _ (require! (and (= 403 (.statusCode refused)) (= :observed (:status prior))
                               (= prior after-refusal) (= initial (rows node initial-tables))) :completion-refusal-mismatch)
@@ -132,7 +135,7 @@
             fragment (send! (.header (request fragment-path reader)
                                      progression-http/request-header-name
                                      (progression-http/encode-request-progression minimum)))
-            _ (require-reader-progression! target-id minimum fragment)
+            reader-basis (require-reader-progression! target-id minimum fragment)
             durable (rows node protected)]
         (require! (and (= 200 (.statusCode accepted) (.statusCode fragment))
                        (= (select-keys cmd [:command-id :execution-id]) (select-keys settlement [:command-id :execution-id]))
@@ -147,6 +150,13 @@
                        (reader-fragment-matches? target-id "claimed" "helper-1" (.body fragment))) :completion-behavior-mismatch)
         (fn []
           (require! (= durable (rows node protected)) :completion-projection-changed)
-          {:positive {:http-status 200 :fragment-status 200 :projection projection :journal-count 1 :assignment-count 1}
-           :negative {:http-status 403 :observed-boundary :boundary/http-admission
-                      :protected-rows-unchanged? true :retained-history-unchanged? true}})))))
+          (cond-> {:positive {:http-status 200 :fragment-status 200 :projection projection :journal-count 1 :assignment-count 1}
+                   :negative {:http-status 403 :observed-boundary :boundary/http-admission
+                              :protected-rows-unchanged? true :retained-history-unchanged? true}}
+            retain-witness? (assoc :witness {:denied-command (protocol/command->wire denied-command)
+                                           :admitted-command (protocol/command->wire cmd)
+                                           :settlement (protocol/settlement->wire settlement)
+                                           :journal-id (:xt/id journal)
+                                           :reader-target target-id
+                                           :initial-reader-basis initial-basis
+                                           :final-reader-basis reader-basis}))))))))

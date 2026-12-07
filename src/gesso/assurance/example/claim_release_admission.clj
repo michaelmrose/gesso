@@ -198,7 +198,8 @@
           (locking installed
             (.put installed (:private-installation-token owner)
                   {:scope scope :owner (java.lang.ref.WeakReference. owner)
-                   :assessment assessment :current! current! :qualify! qualify! :options options :writer-code writer-code}))
+                   :assessment assessment :current! current! :qualify! qualify! :options options :writer-code writer-code
+                   :completion-record (atom nil)}))
           owner)
         (catch Throwable error (retire-after-refusal! owner error))))))
 
@@ -221,32 +222,39 @@
   [owner]
   (activate! operational-scope owner))
 
+(defn- observe-completion-owner! [scope owner {:keys [assessment current! qualify! options writer-code]}]
+  (let [require-current! #(require-current-qualified! scope assessment current! qualify!
+                                                      :candidate-changed-at-completion)]
+    (require-current!)
+    (let [observed (boot/read-active-private-installation! owner)
+          writers (when (= scope operational-scope)
+                    (require-live-writer-premises! assessment writer-code options owner observed
+                                                   boot/read-active-private-installation!))]
+      (when-not (= (:candidate-report assessment) (:candidate observed))
+        (refuse! :completion-candidate-mismatch))
+      ;; Requalification and physical observations must bracket the decision.
+      (require-current!)
+      {:owner observed :matched-writer-premises writers})))
+
 (defn- complete! [scope owner headers]
-  (let [{:keys [assessment current! qualify! options writer-code]} (require-installed! scope owner)
-        require-current! (fn []
-                           (require-current-qualified! scope assessment current! qualify!
-                                                       :candidate-changed-at-completion))
-        observe! (fn []
-                   (require-current!)
-                   (let [observed (boot/read-active-private-installation! owner)]
-                     (when (= scope operational-scope)
-                       (require-live-writer-premises! assessment writer-code options owner observed
-                                                      boot/read-active-private-installation!))
-                     (when-not (= (:candidate-report assessment) (:candidate observed))
-                       (refuse! :completion-candidate-mismatch))
-                     ;; The physical observation can take time. Do not use
-                     ;; the earlier qualification to authorize a later effect.
-                     (require-current!)
-                     observed))
-        before (observe!)
-        reobserve! (completion/exercise! (:system owner) headers)
-        ;; Finish the durable reobservation before the final qualification
-        ;; and active-generation check, not after the decision.
+  (let [{:keys [assessment completion-record] :as entry} (require-installed! scope owner)
+        operational? (= scope operational-scope)
+        before (observe-completion-owner! scope owner entry)
+        reobserve! (if operational?
+                     (completion/exercise! (:system owner) headers true)
+                     (completion/exercise! (:system owner) headers))
         result (reobserve!)
-        after (observe!)]
+        after (observe-completion-owner! scope owner entry)]
     (when-not (= before after) (refuse! :completion-generation-changed))
+    (when operational?
+      ;; A successful selected exercise is retained only by the original
+      ;; registered owner. A later independent review need not submit Claim
+      ;; again on the now nonfresh store. No authority follows from this cut.
+      (when-not (compare-and-set! completion-record nil
+                                 {:observation after :result result :reobserve! reobserve!})
+        (refuse! :completion-already-recorded)))
     {:status :selected-completion-matched :scope scope :binding (:binding assessment)
-     :generation (:activation after) :completion result
+     :generation (get-in after [:owner :activation]) :completion result
      :operational-completion :not-issued :release-authority :none :certificate :not-issued}))
 
 (defn complete-admitted!
@@ -256,6 +264,34 @@
    does not imply that the command was rolled back."
   [owner headers]
   (complete! operational-scope owner headers))
+
+(defn request-operational-completion-review!
+  "Reobserve the retained completion on the original active owner without
+   submitting another command. This unsigned review subject is not release
+   authority. The five original deployment premises still require independent
+   review, including the acquisition-through-close interval."
+  [owner]
+  (let [{:keys [assessment options completion-record writer-code] :as entry}
+        (require-installed! operational-scope owner)
+        {:keys [observation result reobserve!] :as retained} @completion-record]
+    (when-not retained (refuse! :completion-not-recorded))
+    (let [before (observe-completion-owner! operational-scope owner entry)
+          _ (when-not (= observation before) (refuse! :completion-generation-changed))
+          current-result (reobserve!)
+          after (observe-completion-owner! operational-scope owner entry)]
+      (when-not (= result current-result) (refuse! :completion-witness-changed))
+      (when-not (= observation after) (refuse! :completion-generation-changed))
+      {:status :independent-review-required
+       :subject {:binding (:binding assessment)
+                 :active-owner (:owner after)
+                 :deployment (select-keys options [:source-id :writer-isolation :local-custody])
+                 :writer-code writer-code
+                 :completion result
+                 :required-evidence (get-in assessment [:requirements :required-evidence])
+                 :matched-writer-premises (:matched-writer-premises after)
+                 :required-writer-premises (get-in assessment [:requirements :writer-premises])}
+       :continuous-isolation :not-established
+       :operational-completion :not-issued :release-authority :none :certificate :not-issued})))
 
 (defn- current-job-reports [assessment job]
   ;; The candidate owner already reconstructed and rechecked the exact run.

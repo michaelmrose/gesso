@@ -30957,3 +30957,28 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   v3574 partitions. The historical timeout predates that partitioning;
   neither the full loaded Shard run nor Chromium was requalified.
   All 45 original duties and 39 general CLM-R2 conditions remain open.
+
+* v3583 — retain selected completion for independent deployment review
+
+- Keep the successful physical completion and its reobserver on the
+  exact registered Operational owner. Preserve the diagnostic two-arity
+  exercise output; Operational completion retains the denied and admitted
+  command wires, settlement, journal identity and initial/final reader
+  bases. The new review request requalifies the candidate and live writer
+  premises on both sides of the durable reobservation. It does not perform
+  a second Claim or trust a submitted completion map. Bind the original
+  evidence identities, writer propositions and interval, deployment and
+  code observation to the same active generation. This is an unsigned
+  process-local review subject, not continuous isolation or release.
+- Java 25.0.2: completion observation and real persistent store custody
+  namespaces, 5 tests/296 assertions, exit 0, no failures/errors. The
+  preliminary physical run detected classpath drift when a test file was
+  edited during execution (4 tests/253 assertions, 1 failure, 2 errors);
+  reran the frozen candidate without weakening the guard. Review rejects
+  absent or changed witness, changed generation, copied/retired owner and
+  changed storage permissions. Repeated review returns the same subject
+  without resubmitting Claim. Physical tests retain synthetic candidate
+  readiness and substituted confinement/network observations. Independent
+  deployment decision consumption, native managed basket, signed custody,
+  Chromium and full suite remain unexecuted. All 45 original duties and
+  39 general CLM-R2 conditions remain open.

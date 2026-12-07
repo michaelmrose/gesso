@@ -74,3 +74,39 @@
               (is (= :selected-completion-matched (:status result)))
               (is (= :candidate-changed-at-completion (:reason result)) phase))
             (is (= (if (= phase :initial-owner) 0 1) @effects) phase)))))))
+
+(deftest completion-review-requires-the-retained-current-witness
+  (doseq [phase [:missing :before :witness :after :matched]]
+    (let [observation {:owner {:activation :generation} :matched-writer-premises #{:writer}}
+          result {:positive :selected :witness :retained}
+          reads (atom 0)
+          reobservations (atom 0)
+          entry {:assessment {:binding :candidate :requirements {:required-evidence #{:duty}}}
+                 :completion-record
+                 (atom (when-not (= :missing phase)
+                         {:observation observation :result result
+                          :reobserve! (fn [] (swap! reobservations inc)
+                                        (if (= :witness phase) (assoc result :witness :changed) result))}))}]
+      (with-redefs-fn
+        {#'admission/require-installed! (fn [_ _] entry)
+         #'admission/observe-completion-owner!
+         (fn [& _]
+           (let [n (swap! reads inc)]
+             (if (or (and (= :before phase) (= n 1))
+                     (and (= :after phase) (= n 2)))
+               (assoc-in observation [:owner :activation] :foreign)
+               observation)))
+         #'completion/exercise! (fn [& _] (throw (AssertionError. "Review repeated the command")))}
+        (fn []
+          (let [review (try (admission/request-operational-completion-review! :owner)
+                            (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+            (is (= (case phase
+                     :missing :completion-not-recorded
+                     (:before :after) :completion-generation-changed
+                     :witness :completion-witness-changed
+                     :matched :independent-review-required)
+                   (or (:reason review) (:status review))) phase)
+            (is (= (if (#{:missing :before} phase) 0 1) @reobservations) phase)
+            (when (= :matched phase)
+              (is (= :none (:release-authority review)))
+              (is (= result (get-in review [:subject :completion]))))))))))

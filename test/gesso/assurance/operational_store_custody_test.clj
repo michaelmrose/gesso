@@ -302,6 +302,8 @@
                  (is (= (:worker-ref observed) (get-in active [:activation :worker-ref])))
                  (is (= writers (#'admission/require-live-writer-premises!
                                  assessment code-cut options owner active boot/read-active-private-installation!))))
+               (is (= :completion-not-recorded
+                      (:reason (ex-data (problem #(admission/request-operational-completion-review! owner))))))
                (let [helper {"fixture-principal" "helper-1" "fixture-gate" "yes" "x-gesso-proving-csrf" "boot-csrf"}
                      headers {:helper helper :reader {"fixture-principal" "reader"}
                               :denied (assoc helper "fixture-gate" "no")}
@@ -313,8 +315,36 @@
                  (let [result (admission/complete-admitted! owner headers)]
                    (is (= :selected-completion-matched (:status result)))
                    (is (= :not-issued (:operational-completion result) (:certificate result)))
-                   (is (= :none (:release-authority result)))))
+                   (is (= :none (:release-authority result)))
+                   (let [review (admission/request-operational-completion-review! owner)
+                         subject (:subject review)
+                         witness (get-in subject [:completion :witness])]
+                     (is (= :independent-review-required (:status review)))
+                     (is (= :not-established (:continuous-isolation review)))
+                     (is (= :none (:release-authority review)))
+                     (is (= :not-issued (:operational-completion review) (:certificate review)))
+                     (is (= required (:required-evidence subject)))
+                     (is (= writers (:matched-writer-premises subject)))
+                     (is (= (:writer-premises floor) (:required-writer-premises subject)))
+                     (is (= (select-keys options [:source-id :writer-isolation :local-custody]) (:deployment subject)))
+                     (is (= code-cut (:writer-code subject)))
+                     (is (= (:binding assessment) (:binding subject)))
+                     (is (= (:generation result) (get-in subject [:active-owner :activation])))
+                     (is (= (:completion result) (:completion subject)))
+                     (is (not= (:denied-command witness) (:admitted-command witness)))
+                     (is (some? (:journal-id witness)))
+                     (is (every? xtdb/xtdb-basis? [(:initial-reader-basis witness) (:final-reader-basis witness)]))
+                     (is (= review (admission/request-operational-completion-review! owner)))
+                     (is (= :unissued-admitted-installation
+                            (:reason (ex-data (problem #(admission/request-operational-completion-review! (with-meta owner {:copy true})))))))
+                     ;; The same retained generation must remain eligible for review.
+                     (try
+                       (Files/setPosixFilePermissions path (PosixFilePermissions/fromString "rwxr-xr-x"))
+                       (is (some? (problem #(admission/request-operational-completion-review! owner))))
+                       (finally (private! path uid gid))))))
                (finally (boot/stop! owner)))
+             (is (= :completion-owner-not-active
+                    (:reason (ex-data (problem #(admission/request-operational-completion-review! owner))))))
              (is (= :completion-owner-not-active
                     (:reason (ex-data (problem #(admission/complete-admitted! owner {}))))))
              (is (some #{:local-custody-owner-not-current}
