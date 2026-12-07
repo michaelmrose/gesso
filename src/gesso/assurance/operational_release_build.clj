@@ -68,21 +68,30 @@
            (= report (record revision snapshot receipt))))
     (catch Exception _ false)))
 
+(defn reviewed-inputs-match?
+  "Compare the three reviewed compiler input cuts without requiring build
+   artifacts. A pre-dispatch match is diagnostic only; the issuer still
+   requires the actual build observations and bound receipt."
+  [release node browser]
+  (try
+    (and (reviewed-basis? :release release)
+         (reviewed-basis? :node node) (reviewed-basis? :browser browser)
+         (= (java-cut release) (java-cut node) (java-cut browser))
+         (= (shared-cut (:source release) #{"src" "resources"})
+            (shared-cut (:source node) #{"src" "resources"})
+            (shared-cut (:source browser) #{"src" "resources"}))
+         (= (shared-cut (:source node) #{"test"}) (shared-cut (:source browser) #{"test"})))
+    (catch Exception _ false)))
+
 (defn matches? [binding report node browser]
   (try
-    (let [release (:snapshot report)
-          n (get-in node [:build-inputs :snapshot])
-          b (get-in browser [:build-inputs :snapshot])]
-      (and (record-matches? binding report)
-           (reviewed-basis? :node n) (reviewed-basis? :browser b)
-           (= (java-cut release) (java-cut n) (java-cut b))
-           (= (shared-cut (:source release) #{"src" "resources"})
-              (shared-cut (:source n) #{"src" "resources"})
-              (shared-cut (:source b) #{"src" "resources"}))
-           (= (shared-cut (:source n) #{"test"}) (shared-cut (:source b) #{"test"}))
-           ;; Generated entrypoints intentionally have unique namespaces;
-           ;; independently built bytes need not equal the bound artifact.
-           (= (get-in report [:receipt :stamp]) (get-in browser [:assembly-receipts :claim :stamp]))))
+    (and (record-matches? binding report)
+         (reviewed-inputs-match? (:snapshot report)
+                                 (get-in node [:build-inputs :snapshot])
+                                 (get-in browser [:build-inputs :snapshot]))
+         ;; Generated entrypoints intentionally have unique namespaces;
+         ;; independently built bytes need not equal the bound artifact.
+         (= (get-in report [:receipt :stamp]) (get-in browser [:assembly-receipts :claim :stamp])))
     (catch Exception _ false)))
 
 (defn record-path [artifact-path] (str artifact-path ".release-inputs.edn"))

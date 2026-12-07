@@ -99,6 +99,15 @@
                      #'custody/qualify! (constantly {:workspace-custody :independently-qualified})}
       (fn []
         (is (every? true? (map #(release/reviewed-basis? (:lane %) %) [r n b])))
+        (is (release/reviewed-inputs-match? r n b))
+        (doseq [[r1 n1 b1] [[nil n b]
+                             [r (update-in n [:source :classpath] pop) b]
+                             [r n (update-in b [:source :classpath] (comp vec reverse))]
+                             [r (assoc-in n [:toolchain :java-version] "25.0.3") b]
+                             [r n (assoc-in b [:toolchain :java :bytes :size] 3)]
+                             [r (update-in n [:source :classpath 0 1 1 :files] inc) b]
+                             [r n (assoc-in b [:source :configuration 1 1 :size] 2)]]]
+          (is (not (release/reviewed-inputs-match? r1 n1 b1))))
         (is (release/matches? binding report node-report browsed))
         (is (not= (:artifact receipt) (get-in browsed [:assembly-receipts :claim :artifact])))
         (is (= #{[:packet 62]} (qualify assessment)))

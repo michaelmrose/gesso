@@ -31335,3 +31335,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   termination. No native managed run, independent custody, full-suite rerun
   or duty closure established. All 45 original duties and 39 general CLM-R2
   conditions remain open.
+
+* v3602 — compare reviewed compiler inputs before native dispatch
+
+- Packet 62 already requires the release, Node and browser compiler bases,
+  shared source/configuration cuts and Java binary identities to match.
+  The native guide checked only the release record before dispatch; a
+  mismatched Node/browser basis could consume an entire managed attempt
+  before the final issuer refused. Extract the existing cross-lane check
+  into reviewed-inputs-match? and use it in the same production evaluator.
+  The guide observes the two actual job aliases before managed dispatch
+  and compares their snapshots with the bound current release record.
+  This is a diagnostic; actual job compilation, artifact receipts and
+  unchanged-input observations remain mandatory.
+- Java 25.0.2, supplied ordered dependency classpaths: physical release
+  (259 entries), Node (260) and browser (266) observations each matched
+  the existing reviewed pins, and their shared cuts corresponded. Node
+  and Chromium launcher version probes ran; no browser was launched.
+  A local physical-input comparator test and two repository release-build
+  Vars on the formal classpath reported 3 tests/64 passing assertions,
+  zero failures/errors, exit 0. Negative controls cover wrong lane,
+  missing/reordered dependencies, changed Java identity, and source or
+  configuration changes; original receipt and issuer tests remain intact.
+  The direct classpath invocations are not a native tools.deps resolution
+  or managed-worker observation. No new compilation, native run, custody
+  or full-suite rerun. All 45 original duties and 39 general CLM-R2
+  conditions remain open.

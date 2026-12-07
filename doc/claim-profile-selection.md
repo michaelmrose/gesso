@@ -564,6 +564,26 @@ files at the bound checkout through admission and final completion.
 For the required adverse attempt and fresh full rerun, reuse the same
 bound artifact and release-input record, not a new compilation.
 
+Before spending native worker time, check the other two reviewed compiler
+bases against the release-input record. Run each observation in its actual
+job alias, using the same Java 25 and selected Chromium executable that
+will be used by the managed workers. Save the snapshots outside the checkout:
+
+```sh
+clojure -M:dev:portable-rule-job -e '(require (quote [gesso.assurance.operational-build-inputs :as inputs]) (quote [gesso.assurance.wire-edn :as wire])) (println (wire/encode (inputs/observe! :node nil))) (shutdown-agents)' > /tmp/gesso-operational-node-inputs.edn
+clojure -M:dev:outbox-browser -e '(require (quote [gesso.assurance.operational-build-inputs :as inputs]) (quote [gesso.assurance.wire-edn :as wire]) (quote [gesso.live.browser.chromium :as chromium])) (println (wire/encode (inputs/observe! :browser (chromium/chromium-executable)))) (shutdown-agents)' > /tmp/gesso-operational-browser-inputs.edn
+clojure -M -e '(require (quote [clojure.edn :as edn]) (quote [gesso.assurance.operational-release-build :as release])) (let [read! #(edn/read-string (slurp %)) bound (read! "/tmp/gesso-operational-run.edn") r (release/read-current! (.getCanonicalPath (java.io.File. ".")) (:binding bound)) n (read! "/tmp/gesso-operational-node-inputs.edn") b (read! "/tmp/gesso-operational-browser-inputs.edn")] (when-not (release/reviewed-inputs-match? (:snapshot r) n b) (throw (ex-info "Compiler input bases do not correspond; do not dispatch." {}))) (println "Reviewed compiler input comparison matched; diagnostic only.")) (shutdown-agents)'
+```
+
+This comparison uses the same reviewed basis pins, source/configuration
+cuts and Java binary identities as the final release-build evaluator.
+An extra or reordered dependency, changed source cut or different Java
+binary is not repaired by a green job result. Investigate the mismatching
+inputs; do not change the pins merely to pass this check. The pre-dispatch
+observations are diagnostic only; the worker jobs must still compile and
+observe their own unchanged inputs and actual artifacts. A launcher
+version probe does not establish working Chromium confinement or execution.
+
 Inspect the full eighteen-job selection and original denominator before
 launching. A reconstructed source tree with old Git HEAD metadata is not
 a clean release checkout, even if its bytes match the desired commit.
