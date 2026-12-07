@@ -57,7 +57,7 @@
      node-runner-name node-runner-namespace require-lines quoted-test-args
      write-node-runner! require-portable-corpus! jvm-portable-corpus!
      monotonic-nanos elapsed-seconds print-stage-pass! print-captured-output!
-     browser-html run-browser-tests! chromium-command
+     browser-html write-browser-runner! run-browser-tests! chromium-command
      chromium-result-status require-successful-chromium-result! chromium-url
      chromium-test-command run-one-chromium! browser-wall-clock-timeout-ms
      generated-runtime-artifact real-browser-integration-namespace
@@ -96,7 +96,7 @@
                        delete-tree-if-exists! cljs-main-command run-command!
                        run-repo-integrity! run-command-streaming-with-timeout!
                        browser-test-namespaces browser-diagnostic?
-                       requested-browser-test-namespaces write-browser-runner!]]
+                       requested-browser-test-namespaces]]
           (intern isolated name (fn [& _] (throw (ex-info "Unstubbed test seam" {:name name})))))
         (doseq [form forms
                 :when (contains? exercised-definitions (declared-name form))]
@@ -432,6 +432,32 @@
                                                        "suite.html" (str dump) 'test.selected))))))))
       (finally (.delete dump)))))
 
+(deftest standalone-browser-records-errors-before-loading-bundle
+  (let [html (gate 'browser-html "target/tests.js")
+        tmp (java.nio.file.Files/createTempDirectory
+             "gesso-browser-runner-" (make-array java.nio.file.attribute.FileAttribute 0))]
+    (try
+      (is (< (str/index-of html "addEventListener('error'")
+             (str/index-of html "<script src=\"./tests.js\"")))
+      (is (< (str/index-of html "addEventListener('unhandledrejection'")
+             (str/index-of html "<script src=\"./tests.js\"")))
+      (is (str/includes? html "if (window.__gessoStandaloneFailure) return;"))
+      (is (str/includes? html "error?.message"))
+      (is (str/includes? html "error?.stack"))
+      (is (str/includes? html "pr_str(error.data)"))
+      (is (str/includes? html "'data-gesso-test-status', 'runtime-error'"))
+      (let [path (stubbed {'generated-test-src (str tmp)}
+                          #(gate 'write-browser-runner! ['gesso.live.browser.dom-test]))
+            runner (slurp (str path))]
+        (is (str/includes? runner "(when-not (.-__gessoStandaloneFailure js/window)"))
+        (is (str/includes? runner "::reporter :begin-test-ns"))
+        (is (str/includes? runner "Gesso browser namespace:"))
+        (is (str/includes? runner "\"test-execution\""))
+        (is (not (str/includes? runner "(.-onerror js/window)"))))
+      (finally
+        (doseq [f (reverse (file-seq (.toFile tmp)))]
+          (io/delete-file f true))))))
+
 (deftest standalone-chromium-compilation-disables-development-repl
   (let [tmp (java.nio.file.Files/createTempDirectory
              "gesso-browser-compile-" (make-array java.nio.file.attribute.FileAttribute 0))
@@ -458,7 +484,8 @@
                [flag compile-flag main]))
         (is (= :browser (:target opts)))
         (is (= :simple (:optimizations opts)))
-        (is (false? (:browser-repl opts))))
+        (is (false? (:browser-repl opts)))
+        (is (= (str tmp "/browser/tests.js.map") (:source-map opts))))
       (is (= [[(str tmp "/browser/index.html")
                (str tmp "/browser/dump.html") nil]] @launches))
       (finally
