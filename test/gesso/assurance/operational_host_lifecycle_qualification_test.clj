@@ -4,6 +4,8 @@
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
             [gesso.assurance.operational-database-owner :as owner]
+            [gesso.assurance.operational-in-process-writer :as in-process]
+            [gesso.assurance.operational-external-writer :as external]
             [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.example.claim-profile-run :as run]))
@@ -138,6 +140,45 @@
           (is (= #{} (qualify bad))))
         (with-redefs [run/managed-execution-matched? (constantly false)]
           (is (= #{[:packet 9]} (qualify all)))))
+      ;; The original fifth premise depends on every prepared predecessor
+      ;; and the bound physical release lifecycle, not merely their labels.
+      (let [floor (requirements/describe!)
+            writers (into #{} (filter #(= :writer-premise (first %))) (:required-evidence floor))
+            lifecycle-duty [:writer-premise :gesso.assurance.reference-writer-isolation/lifecycle-isolation]
+            premise (second lifecycle-duty)
+            selected (assoc all :requirements (assoc floor :required-evidence writers))
+            prepared #(-> (#'admission/qualify-operational-candidate! % {}) :prepared-writer-premises)
+            verdict {:workspace-custody :independently-qualified :qualified-duties #{}}]
+        (with-redefs-fn {#'admission/qualify-operational! (constantly verdict)
+                         #'run/managed-execution-matched? (constantly true)
+                         #'admission/original-claim-deployment-matched? (constantly true)
+                         #'admission/original-claim-writers-matched? (constantly true)
+                         #'owner/prepared? (constantly true)
+                         #'owner/storage-prepared? (constantly true)
+                         #'in-process/prepared? (constantly true)
+                         #'external/prepared? (constantly true)
+                         #'jobs/describe! (constantly original)}
+          (fn []
+            (is (= 5 (count writers)))
+            (is (= writers (prepared selected)))
+            (doseq [duty writers]
+              (is (not (contains? (prepared (update-in selected [:requirements :required-evidence] disj duty)) lifecycle-duty)))
+              (is (not (contains? (prepared (update-in selected [:requirements :writer-premises] dissoc (second duty))) lifecycle-duty))))
+            (doseq [bad [(assoc-in selected [:requirements :writer-premises premise :dependencies] #{})
+                         (assoc-in selected [:requirements :writer-premises premise :required-interval] :activation-only)
+                         (assoc-in selected [:requirements :writer-premises premise :proposition] [:foreign])
+                         (update-in selected (reports lifecycle) dissoc :release-lifecycle)
+                         (assoc-in selected (into path [:tests test-id :fail]) 1)
+                         (assoc-in selected (into (reports lifecycle) [:lifecycle :fresh-retired]) :accepted)
+                         (assoc-in selected (into (reports reservation) [:lifecycle :restart :successor :distinct-generation?]) false)
+                         (assoc-in selected (marker reservation) [])]]
+              (is (not (contains? (prepared bad) lifecycle-duty))))
+            (doseq [v [#'owner/prepared? #'owner/storage-prepared? #'in-process/prepared?
+                       #'external/prepared? #'run/managed-execution-matched?]]
+              (with-redefs-fn {v (constantly false)}
+                #(is (not (contains? (prepared selected) lifecycle-duty)))))
+            (with-redefs-fn {#'admission/qualify-operational! (constantly (assoc verdict :workspace-custody :unqualified))}
+              #(is (= #{} (prepared selected)))))))
       ;; Packet 37 consumes packet 9's retained host observation, not a
       ;; second execution of the same comparison or a cached live check.
       (let [calls (atom 0)

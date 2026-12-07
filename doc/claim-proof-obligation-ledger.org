@@ -30907,3 +30907,32 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   signed custody, production completion, Chromium, full suite or new
   formal lane executed. All 45 original duties and 39 general CLM-R2
   conditions remain open.
+
+* v3577 — bind the selected lifecycle isolation premise
+
+- Prepare the fifth original premise only when all four predecessor
+  duties are prepared, its original proposition, dependencies, subject
+  and acquisition-through-close interval match, and the bound original
+  release lifecycle controls and physical regression floor match. Reuse
+  existing host/Reservation lifecycle and rollback observations; no new
+  namespace or source of authority. Share one live verifier at private
+  installation, activation and completion. Require the original writer
+  validators and the same current registered phase/generation observation
+  on both sides; activation holds the existing retirement lock. These
+  checks are discrete, not continuous exclusion or historical proof.
+- Java 25.0.2: six focused namespaces, 13 tests/332 assertions; actual
+  store custody namespace, 2 tests/244 assertions. Both exit 0, zero
+  failures/errors. The readiness regression uses synthetic custody and
+  execution with the real report floors; refuses each omitted predecessor,
+  narrowed interval, wrong proposition, missing release regression,
+  altered retirement/restart rows and failed preparation. Physical tests
+  retain real persistent XTDB, provisioned directories, original owner,
+  HTTP/worker fences and durable Claim completion; synthetic candidate
+  readiness and substituted confinement/network observations remain.
+  Changed live log permissions refuse activation before traffic; restored
+  owner activates, changed storage refuses completion, then restored owner
+  performs the selected completion. A changed reobservation and retired
+  owner refuse. Selected completion still returns no release authority or
+  certificate. No native managed basket, signed custody, full suite,
+  Chromium or new formal lane executed. All 45 original duties and 39
+  general CLM-R2 conditions remain open.

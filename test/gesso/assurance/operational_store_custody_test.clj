@@ -195,7 +195,7 @@
            (is (database-owner/storage-prepared? options))
            ;; Supply a deliberately synthetic candidate readiness decision to
            ;; exercise the real issuer's private installation and activation
-           ;; consumer. It cannot qualify the remaining lifecycle premise.
+           ;; consumer. This is not independent qualification of the premises.
            (let [{:keys [report receipt]} (boot/prepare-candidate! options)
                  floor (requirements/describe!)
                  required (:required-evidence floor)
@@ -279,12 +279,44 @@
                      (finally (private! path uid gid)))))
                (is (some? (problem #(database-owner/require-storage-live! options (assoc owner :system (with-meta system {:copy true})) observed))))
                (is (some? (problem #(database-owner/require-storage-live! options owner (assoc observed :worker-ref "foreign")))))
-               (let [error (problem #(admission/activate-admitted! owner))]
-                 (is (= :live-writer-premises-incomplete (:reason (ex-data error))))
-                 (is (= #{database-owner/duty in-process-writer/duty external-writer/duty database-owner/storage-duty} (:matched (ex-data error)))))
-               (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
+               ;; The fifth premise must be checked at the actual activation
+               ;; fence. A changed live store is refused, without opening HTTP.
+               (let [path (.resolve root "log")]
+                 (try
+                   (Files/setPosixFilePermissions path (PosixFilePermissions/fromString "rwxr-xr-x"))
+                   (is (some? (problem #(admission/activate-admitted! owner))))
+                   (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
+                   (finally (private! path uid gid))))
                (is (= :not-performed (:activation (boot/read-private-installation! owner))))
+               (is (= writers (#'admission/require-live-writer-premises!
+                               assessment code-cut options owner observed boot/read-private-installation!)))
+               (is (= :live-writer-premises-incomplete
+                      (:reason (ex-data (problem #(#'admission/require-live-writer-premises!
+                                                   assessment code-cut options owner observed
+                                                   (constantly (assoc observed :worker-ref "foreign"))))))))
+               (is (= :completion-owner-not-active
+                      (:reason (ex-data (problem #(admission/complete-admitted! owner {}))))))
+               (admission/activate-admitted! owner)
+               (is (host/private-owner-active? system))
+               (let [active (boot/read-active-private-installation! owner)]
+                 (is (= (:worker-ref observed) (get-in active [:activation :worker-ref])))
+                 (is (= writers (#'admission/require-live-writer-premises!
+                                 assessment code-cut options owner active boot/read-active-private-installation!))))
+               (let [helper {"fixture-principal" "helper-1" "fixture-gate" "yes" "x-gesso-proving-csrf" "boot-csrf"}
+                     headers {:helper helper :reader {"fixture-principal" "reader"}
+                              :denied (assoc helper "fixture-gate" "no")}
+                     path (.resolve root "storage")]
+                 (try
+                   (Files/setPosixFilePermissions path (PosixFilePermissions/fromString "rwxr-xr-x"))
+                   (is (some? (problem #(admission/complete-admitted! owner headers))))
+                   (finally (private! path uid gid)))
+                 (let [result (admission/complete-admitted! owner headers)]
+                   (is (= :selected-completion-matched (:status result)))
+                   (is (= :not-issued (:operational-completion result) (:certificate result)))
+                   (is (= :none (:release-authority result)))))
                (finally (boot/stop! owner)))
+             (is (= :completion-owner-not-active
+                    (:reason (ex-data (problem #(admission/complete-admitted! owner {}))))))
              (is (some #{:local-custody-owner-not-current}
                        (reasons (problem #(database-owner/require-live! options owner observed)))))
              (is (= :writer-isolation-host-retired

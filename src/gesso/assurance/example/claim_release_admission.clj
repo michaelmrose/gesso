@@ -132,6 +132,34 @@
            (throw failure))))
   (throw error))
 
+(def ^:private lifecycle-premise
+  :gesso.assurance.reference-writer-isolation/lifecycle-isolation)
+(def ^:private lifecycle-duty [:writer-premise lifecycle-premise])
+(def ^:private lifecycle-dependencies
+  #{database-owner/duty in-process-writer/duty external-writer/duty database-owner/storage-duty})
+(def ^:private lifecycle-requirement
+  {:proposition [:gesso.assurance.reference-writer-isolation/exclusion-through-acquisition-activation-operation-drain-and-close]
+   :dependencies (set (map second lifecycle-dependencies))
+   :required-subject :exact-installed-deployment
+   :required-interval :one-owned-generation-from-acquisition-through-close})
+
+(defn- require-live-writer-premises! [assessment writer-code options owner observed read-current!]
+  ;; Each original validator checks the exact registered generation. The
+  ;; enclosing phase also checks its original fence/active observation on
+  ;; both sides; activation holds the host retirement lock throughout.
+  ;; These are point checks, not continuous isolation or historical proof.
+  (let [matched (when (and (in-process-writer/require-live! writer-code options owner observed)
+                          (external-writer/require-live! options owner observed)
+                          (database-owner/require-storage-live! options owner observed)
+                          (= observed (read-current! owner)))
+                  (conj lifecycle-dependencies lifecycle-duty))
+        required (into #{} (filter #(= :writer-premise (first %)))
+                       (get-in assessment [:requirements :required-evidence]))]
+    (when-not (and (= required matched)
+                   (= lifecycle-requirement (get-in assessment [:requirements :writer-premises lifecycle-premise])))
+      (refuse! :live-writer-premises-incomplete {:matched matched}))
+    matched))
+
 (defn- consume! [scope handle]
   (when-not (instance? CandidateAdmission handle) (refuse! :unissued-admission))
   (let [entry (locking issued
@@ -151,16 +179,9 @@
                                                           :candidate-changed-at-activation)
                               (when (= scope operational-scope)
                                 (let [owner (some-> ^java.lang.ref.WeakReference @owner-ref .get)
-                                      observed (boot/read-private-installation! owner)
-                                      matched (when (and (in-process-writer/require-live! writer-code options owner observed)
-                                                         (external-writer/require-live! options owner observed)
-                                                         (database-owner/require-storage-live! options owner observed))
-                                                #{database-owner/duty in-process-writer/duty external-writer/duty
-                                                  database-owner/storage-duty})
-                                      required (into #{} (filter #(= :writer-premise (first %)))
-                                                     (get-in assessment [:requirements :required-evidence]))]
-                                  (when-not (= required matched)
-                                    (refuse! :live-writer-premises-incomplete {:matched matched}))))
+                                      observed (boot/read-private-installation! owner)]
+                                  (require-live-writer-premises! assessment writer-code options owner observed
+                                                                 boot/read-private-installation!)))
                               true)
           owner (boot/install-private! options expected activation-check!)]
       (try
@@ -171,9 +192,8 @@
           (require-current-qualified! scope assessment current! qualify!
                                       :candidate-changed-after-installation)
           (when (= scope operational-scope)
-            (in-process-writer/require-live! writer-code options owner observed)
-            (external-writer/require-live! options owner observed)
-            (database-owner/require-storage-live! options owner observed))
+            (require-live-writer-premises! assessment writer-code options owner observed
+                                           boot/read-private-installation!))
           (reset! owner-ref (java.lang.ref.WeakReference. owner))
           (locking installed
             (.put installed (:private-installation-token owner)
@@ -210,9 +230,8 @@
                    (require-current!)
                    (let [observed (boot/read-active-private-installation! owner)]
                      (when (= scope operational-scope)
-                       (in-process-writer/require-live! writer-code options owner observed)
-                       (external-writer/require-live! options owner observed)
-                       (database-owner/require-storage-live! options owner observed))
+                       (require-live-writer-premises! assessment writer-code options owner observed
+                                                      boot/read-active-private-installation!))
                      (when-not (= (:candidate-report assessment) (:candidate observed))
                        (refuse! :completion-candidate-mismatch))
                      ;; The physical observation can take time. Do not use
@@ -866,9 +885,8 @@
 
 (defn- qualify-operational-candidate! [assessment options]
   (let [evaluation (qualification-evaluation assessment)
-        qualified (qualify-operational! assessment evaluation)]
-    (assoc qualified :prepared-writer-premises
-           (cond-> #{}
+        qualified (qualify-operational! assessment evaluation)
+        prepared (cond-> #{}
              (and (= :independently-qualified (:workspace-custody qualified))
                   (contains? (get-in assessment [:requirements :required-evidence]) database-owner/duty)
                   (database-owner/original-duty? assessment)
@@ -907,7 +925,14 @@
                   ;; storage substitution refusals before provider acquisition.
                   (shared-report-match? evaluation #'original-host-lifecycle-matched?)
                   (database-owner/storage-prepared? options))
-             (conj database-owner/storage-duty)))))
+             (conj database-owner/storage-duty))]
+    (assoc qualified :prepared-writer-premises
+           (cond-> prepared
+             (and (every? prepared lifecycle-dependencies)
+                  (contains? (get-in assessment [:requirements :required-evidence]) lifecycle-duty)
+                  (= lifecycle-requirement (get-in assessment [:requirements :writer-premises lifecycle-premise]))
+                  (shared-report-match? evaluation #'original-release-lifecycle-matched?))
+             (conj lifecycle-duty)))))
 
 (defn request-managed-custody-review!
   "Recollect the current candidate through the original admission precheck
