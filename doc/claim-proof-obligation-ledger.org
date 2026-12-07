@@ -31311,3 +31311,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - No production semantics changed. No native cleanup, fresh full run,
   independent custody or duty closure established. All 45 original duties
   and 39 general CLM-R2 conditions remain open.
+
+* v3601 — bind signed managed custody to observed retirement chronology
+
+- The v3600 managed verifier accepted a correctly signed v1 decision even
+  before job completion, and a v2 decision after the last job receipt but
+  before the retained wrapper/native/ZFS retirement observations. The
+  independent review includes descendant termination, so such chronology
+  cannot qualify the reviewed subject. Both versions now require issuance
+  at or after the preflight, all terminal receipts and every retained
+  wrapper exit, native retirement and ZFS retirement timestamp, including
+  idle phases. Missing or malformed timestamps refuse. Preserve the
+  predecessor chronology, exact signed subject and independent owner trust.
+- Java 25.0.2, supplied formal classpath, two focused Vars against the
+  existing production verifier and admission/packet consumers. Before the
+  correction: 2 tests, 153 passing assertions, 14 failures, zero errors.
+  After the correction: 2 tests, 155 assertions, zero failures/errors.
+  The earlier refusal avoids subsequent fixture recollection assertions;
+  the changed totals are not removed test cases. Positive exact-boundary
+  issuance and v1/v2 acceptance remain exercised using fixture keys.
+- The retained supervisor and native observations remain synthetic in these
+  tests; valid chronology is not evidence of actual confinement or descendant
+  termination. No native managed run, independent custody, full-suite rerun
+  or duty closure established. All 45 original duties and 39 general CLM-R2
+  conditions remain open.

@@ -91,6 +91,24 @@
   (and (string? a) (string? b)
        (not (.isAfter (Instant/parse a) (Instant/parse b)))))
 
+(defn- decision-after-retirement? [assessment issued-at]
+  ;; A terminal job receipt precedes wrapper exit and native retirement.
+  ;; Check every retained phase, including idle workers, not just job owners.
+  ;; These timestamps constrain the signed claim; they do not prove custody.
+  (try
+    (let [{:keys [managed-source attempt-input worker-records]} (subject assessment)
+          receipts (:receipts attempt-input)
+          phase-times (mapv (fn [[report field]]
+                              (mapv field (get-in worker-records [report :phases])))
+                            [[:supervisor-observations :exit-observed-at]
+                             [:native-observations :retired-at]
+                             [:zfs-observations :retired-at]])]
+      (and (seq receipts) (every? seq phase-times)
+           (instant<=? (get-in managed-source [:preflight :completed-at]) issued-at)
+           (every? #(instant<=? % issued-at)
+                   (concat (map :completed-at receipts) (mapcat identity phase-times)))))
+    (catch Exception _ false)))
+
 (defn- retry-matched? [assessment retry]
   ;; Recollect the predecessor on the same original plan and artifact.
   ;; Never carry any predecessor result into the successful basket.
@@ -184,12 +202,12 @@
             now (Instant/now)]
         (require! (not (.isAfter issued now)) :decision-not-yet-valid)
         (require! (.isAfter expires now) :decision-expired)
+        (require! (decision-after-retirement? assessment issued-at)
+                  :decision-before-managed-retirement)
         (let [retry? (= retry-decision-format (:format record))]
           (when retry?
             (require! (and (retry-matched? assessment (:retry record))
-                           (instant<=? (get-in record [:retry :stopped-at]) issued-at)
-                           (every? #(instant<=? (:completed-at %) issued-at)
-                                   (get-in assessment [:candidate-evidence :collected-attempt :attempt-input :receipts])))
+                           (instant<=? (get-in record [:retry :stopped-at]) issued-at))
                       :retry-evidence-mismatch)
             (require! (.isAfter expires (Instant/now)) :decision-expired))
           (cond-> {:workspace-custody :independently-qualified

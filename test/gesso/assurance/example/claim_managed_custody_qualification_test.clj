@@ -36,16 +36,19 @@
         pair (key-pair)
         foreign (key-pair)
         now (Instant/now)
-        source {:ygg-run-id "fixture"}
+        source {:ygg-run-id "fixture" :preflight {:completed-at (str (.minusSeconds now 100))}}
         assessment {:origin "/fixture" :binding {:revision "fixture" :run-id "one"}
                     :collection-evidence {:status :managed-recollected :managed-source source
                                           :boundary {:workspace :not-observed}}
-                    :candidate-evidence {:collected-attempt {:attempt-input {:managed-source source :receipts [{:id "a"}]}}}
+                    :candidate-evidence {:collected-attempt {:attempt-input {:managed-source source :receipts [{:id "a" :completed-at (str (.minusSeconds now 80))}]}}}
                     :retained-workspaces {:status :current-mounts-matched :workspaces [{:mountpoint "/fixture/clone"}]}
                     :worker-records {:status :terminal-records-matched
-                                     :supervisor-observations {:status :wrapper-records-matched}
-                                     :native-observations {:status :boundary-records-matched}
-                                     :zfs-observations {:status :dataset-records-matched}
+                                     :supervisor-observations {:status :wrapper-records-matched
+                                                               :phases [{:exit-observed-at (str (.minusSeconds now 60))}]}
+                                     :native-observations {:status :boundary-records-matched
+                                                           :phases [{:retired-at (str (.minusSeconds now 40))}]}
+                                     :zfs-observations {:status :dataset-records-matched
+                                                        :phases [{:retired-at (str (.minusSeconds now 30))}]}
                                      :namespace-observations {:status :phase-pairs-matched}
                                      :namespace-execution-observations {:status :dispatch-records-matched}}
                     :requirements {:required-evidence #{[:packet 61] [:packet 62]}}
@@ -118,6 +121,10 @@
           (doseq [[changed reason]
                   [[(assoc record :valid-until (str (.minusSeconds now 1))) :decision-expired]
                    [(assoc record :issued-at (str (.plusSeconds now 60))) :decision-not-yet-valid]
+                   [(assoc record :issued-at (str (.minusSeconds now 90))) :decision-before-managed-retirement]
+                   [(assoc record :issued-at (str (.minusSeconds now 70))) :decision-before-managed-retirement]
+                   [(assoc record :issued-at (str (.minusSeconds now 50))) :decision-before-managed-retirement]
+                   [(assoc record :issued-at (str (.minusSeconds now 35))) :decision-before-managed-retirement]
                    [(assoc record :issued-at "not-an-instant") :invalid-decision-time]
                    [(assoc record :valid-until nil) :invalid-decision-time]
                    [(update record :observations disj :descendant-termination) :invalid-decision-record]
@@ -126,6 +133,15 @@
             (is (= {:workspace-custody :unqualified :custody-refusal reason}
                    (custody/qualify! assessment)))
             (is (= reason (:custody-refusal (refusal admit)))))
+          ;; A correctly signed subject with a missing retirement timestamp
+          ;; cannot establish temporal consistency, even if a status matches.
+          (doseq [changed [(assoc-in assessment [:worker-records :supervisor-observations :phases] [])
+                           (update-in assessment [:worker-records :native-observations :phases 0] dissoc :retired-at)
+                           (assoc-in assessment [:worker-records :zfs-observations :phases 0 :retired-at] "invalid")]]
+            (write-decision! pair path (assoc record :subject (#'custody/subject changed)))
+            (is (= :decision-before-managed-retirement (:custody-refusal (custody/qualify! changed)))))
+          (write-decision! pair path (assoc record :issued-at (str (.minusSeconds now 30))))
+          (is (= :independently-qualified (:workspace-custody (custody/qualify! assessment))))
           (write-decision! foreign path record)
           (is (= :signature-mismatch (:custody-refusal (custody/qualify! assessment))))
           (write-decision! pair path record)

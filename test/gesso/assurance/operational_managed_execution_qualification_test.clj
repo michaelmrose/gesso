@@ -131,9 +131,12 @@
              previous (run/evaluate-collected-attempt! prior root prior-input)
              workspaces {:status :current-mounts-matched}
              workers {:status :terminal-records-matched
-                      :supervisor-observations {:status :wrapper-records-matched}
-                      :native-observations {:status :boundary-records-matched}
-                      :zfs-observations {:status :dataset-records-matched}
+                      :supervisor-observations {:status :wrapper-records-matched
+                                                :phases [{:exit-observed-at "2026-12-01T00:02:00Z"}]}
+                      :native-observations {:status :boundary-records-matched
+                                            :phases [{:retired-at "2026-12-01T00:03:00Z"}]}
+                      :zfs-observations {:status :dataset-records-matched
+                                         :phases [{:retired-at "2026-12-01T00:04:00Z"}]}
                       :namespace-observations {:status :phase-pairs-matched}
                       :namespace-execution-observations {:status :dispatch-records-matched}}
              current (-> assessment (assoc :retained-workspaces workspaces :worker-records workers)
@@ -172,7 +175,12 @@
                             (assoc-in record [:retry :attempt-input :managed-source :clones 0 :guid] (get-in input [:managed-source :clones 0 :guid]))
                             (assoc-in record [:retry :attempt-input :receipts] [])
                             (assoc-in record [:retry :attempt-input :supervisor-report :jobs] [])
-                            (assoc record :issued-at "2026-11-30T23:59:59Z")]]
+                            (assoc record :issued-at "2026-11-30T23:59:59Z")
+                            ;; All job receipts finish at 00:01, but the
+                            ;; retained retirement observations are later.
+                            (assoc record :issued-at "2026-12-01T00:01:30Z")
+                            (assoc record :issued-at "2026-12-01T00:02:30Z")
+                            (assoc record :issued-at "2026-12-01T00:03:30Z")]]
                  (write! bad)
                  (is (= #{} (qualify current))))
                (write! record)
