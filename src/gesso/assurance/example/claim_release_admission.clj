@@ -153,8 +153,10 @@
                                 (let [owner (some-> ^java.lang.ref.WeakReference @owner-ref .get)
                                       observed (boot/read-private-installation! owner)
                                       matched (when (and (in-process-writer/require-live! writer-code options owner observed)
-                                                         (external-writer/require-live! options owner observed))
-                                                #{database-owner/duty in-process-writer/duty external-writer/duty})
+                                                         (external-writer/require-live! options owner observed)
+                                                         (database-owner/require-storage-live! options owner observed))
+                                                #{database-owner/duty in-process-writer/duty external-writer/duty
+                                                  database-owner/storage-duty})
                                       required (into #{} (filter #(= :writer-premise (first %)))
                                                      (get-in assessment [:requirements :required-evidence]))]
                                   (when-not (= required matched)
@@ -170,7 +172,8 @@
                                       :candidate-changed-after-installation)
           (when (= scope operational-scope)
             (in-process-writer/require-live! writer-code options owner observed)
-            (external-writer/require-live! options owner observed))
+            (external-writer/require-live! options owner observed)
+            (database-owner/require-storage-live! options owner observed))
           (reset! owner-ref (java.lang.ref.WeakReference. owner))
           (locking installed
             (.put installed (:private-installation-token owner)
@@ -208,7 +211,8 @@
                    (let [observed (boot/read-active-private-installation! owner)]
                      (when (= scope operational-scope)
                        (in-process-writer/require-live! writer-code options owner observed)
-                       (external-writer/require-live! options owner observed))
+                       (external-writer/require-live! options owner observed)
+                       (database-owner/require-storage-live! options owner observed))
                      (when-not (= (:candidate-report assessment) (:candidate observed))
                        (refuse! :completion-candidate-mismatch))
                      ;; The physical observation can take time. Do not use
@@ -891,7 +895,19 @@
                   (original-claim-deployment-matched? evaluation)
                   (shared-report-match? evaluation #'original-host-lifecycle-matched?)
                   (external-writer/prepared? options))
-             (conj external-writer/duty)))))
+             (conj external-writer/duty)
+             (and (= :independently-qualified (:workspace-custody qualified))
+                  (contains? (get-in assessment [:requirements :required-evidence]) database-owner/storage-duty)
+                  (database-owner/storage-original-duty? assessment)
+                  (database-owner/original-duty? assessment)
+                  (contains? (get-in assessment [:requirements :required-evidence]) database-owner/duty)
+                  @(:managed-execution evaluation)
+                  (original-claim-deployment-matched? evaluation)
+                  ;; The original host floor includes both retained log and
+                  ;; storage substitution refusals before provider acquisition.
+                  (shared-report-match? evaluation #'original-host-lifecycle-matched?)
+                  (database-owner/storage-prepared? options))
+             (conj database-owner/storage-duty)))))
 
 (defn request-managed-custody-review!
   "Recollect the current candidate through the original admission precheck

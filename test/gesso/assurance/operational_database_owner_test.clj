@@ -5,7 +5,8 @@
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.writer-isolation-requirements :as writer]
-            [gesso.live.outbox.host :as host]))
+            [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.local-custody :as custody]))
 
 (deftest owner-readiness-is-not-live-qualification
   (let [floor (requirements/describe!)
@@ -40,3 +41,12 @@
       (is (not (owner/prepared? (update-in options [:writer-isolation :premise-ids] disj owner/premise)))))
     (with-redefs [host/observe-deployment-store! (constantly (assoc network :uid 0))]
       (is (not (owner/prepared? options))))))
+
+(deftest storage-premise-refuses-replaced-original-observers
+  (doseq [v [#'host/observe-deployment-store! #'host/read-local-store-binding! #'custody/require-store!]]
+    (with-redefs-fn {v (constantly {})}
+      (fn []
+        (is (not (owner/storage-prepared? {})))
+        (is (= :storage-writer-observer-replaced
+               (try (owner/require-storage-live! {} {} {}) nil
+                    (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))))))

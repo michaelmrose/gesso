@@ -2,7 +2,8 @@
   "Selected candidate readiness and live owner binding, not continuous exclusion."
   (:require [clojure.string :as str]
             [gesso.assurance.writer-isolation-requirements :as requirements]
-            [gesso.live.outbox.host :as host]))
+            [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.local-custody :as custody]))
 
 (def premise :gesso.assurance.reference-writer-isolation/database-owner-binding)
 (def duty [:writer-premise premise])
@@ -70,3 +71,48 @@
       (reject! :installed-database-owner-mismatch))
     {:scope :selected-live-database-owner :database-id (get-in declaration [:writer-isolation :database-id])
      :observation live :premise-acceptance :explicit-declaration-only :proof-discharge :not-performed}))
+
+;; The original storage/log premise has the same physical owner cut, but a
+;; separate proposition and retained-substitution evidence requirement.
+(def storage-premise :gesso.assurance.reference-writer-isolation/storage-and-log-writer-exclusion)
+(def storage-duty [:writer-premise storage-premise])
+(def storage-requirement
+  {:proposition [:gesso.assurance.reference-writer-isolation/no-unmediated-storage-log-or-restore-mutation]
+   :dependencies #{premise} :required-subject :exact-installed-deployment
+   :required-interval :one-owned-generation-from-acquisition-through-close})
+
+(defn storage-original-duty? [assessment]
+  (= storage-requirement (get-in assessment [:requirements :writer-premises storage-premise])))
+
+(def ^:private original-store-observe host/observe-deployment-store!)
+(def ^:private original-store-live host/read-local-store-binding!)
+(def ^:private original-store-check custody/require-store!)
+
+(defn- require-storage-observers! []
+  (when-not (and (identical? original-store-observe host/observe-deployment-store!)
+                 (identical? original-store-live host/read-local-store-binding!)
+                 (identical? original-store-check custody/require-store!))
+    (reject! :storage-writer-observer-replaced)))
+
+(defn storage-prepared? [options]
+  ;; prepare! observes the selected effective local factories, exact paths,
+  ;; private directory permissions and provisioned device/inode identities.
+  ;; Cold descriptor/process confinement is still required at acquisition.
+  (try (require-storage-observers!)
+       (boolean (prepare! options))
+       (catch clojure.lang.ExceptionInfo _ false)))
+
+(defn require-storage-live! [options owner observation]
+  (require-storage-observers!)
+  ;; The existing registered owner observer rechecks the captured resolved
+  ;; provider under its retirement lock. Do not add a second owner registry
+  ;; or substitute a path-only observation of the offered configuration.
+  (let [bound (require-live! options owner observation)
+        live (:observation bound)]
+    {:scope :selected-current-storage-writer
+     :source-id (:source-id live) :generation (:generation live)
+     :root (get-in options [:local-custody :root])
+     :directory-identities (:directory-identities live)
+     :premise-acceptance :explicit-declaration-only
+     :storage-exclusion :not-established :restore-authority :not-established
+     :authority :none}))

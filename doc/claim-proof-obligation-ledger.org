@@ -30875,3 +30875,35 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   are absent here. Full suite, native 18-job qualification, signed custody
   and independent completion remain unexecuted. All 45 original duties
   and 39 general CLM-R2 conditions remain open.
+
+* v3576 — bind the selected storage and log writer premise
+
+- Preserve the original storage/log/restore exclusion proposition, owner
+  dependency, exact deployment and acquisition-through-close interval.
+  Candidate readiness joins independent managed custody and execution,
+  original Claim deployment and host lifecycle floors (including both
+  Reservation retained log/storage substitution refusals), and the actual
+  selected local-provider/store preparation. Reuse database-owner and
+  registered host observations of resolved paths, mode, uid/gid,
+  device/inode, generation and retained initialization; require original
+  storage observer identities. Observe this conditional binding during
+  private installation, activation and completion, retaining cold custody
+  and all existing checks. No new namespace, host registry or writer
+  policy branch. Activation still refuses the outstanding lifecycle
+  premise. Continuous exclusion and external restore authority are not
+  established by these point observations.
+- Java 25.0.2, supplied dev-test classpath: six focused namespaces,
+  13 tests/306 assertions; actual store custody namespace, 2 tests/234
+  assertions. Both exit 0, zero failures/errors. Refuse missing or altered
+  retained substitution rows, wrong original premise/dependency, missing
+  custody/execution and replaced observers. Physical tests use actual
+  persistent XTDB, provisioned directories and registered fenced owner,
+  recorded browser artifact, synthetic candidate readiness and substituted
+  cold confinement/active network observations. Both replacement directory
+  identities are refused in preparation; both live permission changes,
+  copied and retired owners and foreign generation are refused. The
+  original store-copy/reopen test remains green. Activation reports four
+  matched premises and leaves HTTP fenced. No native managed basket,
+  signed custody, production completion, Chromium, full suite or new
+  formal lane executed. All 45 original duties and 39 general CLM-R2
+  conditions remain open.

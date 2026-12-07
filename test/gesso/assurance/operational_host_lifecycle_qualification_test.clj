@@ -3,6 +3,8 @@
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.operational-acceptance-jobs :as jobs]
+            [gesso.assurance.operational-database-owner :as owner]
+            [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.example.claim-profile-run :as run]))
 
@@ -56,6 +58,41 @@
                    (assoc-in assessment (into (reports reservation) [:lifecycle :restart :successor :distinct-generation?]) false)
                    (assoc-in assessment [:requirements :required-evidence] #{[:packet 8] [:packet 31]})]]
         (is (= #{} (qualify bad)))))
+    ;; The fourth premise has an independent original proposition and
+    ;; requires both actual retained substitution rows, not just a green job.
+    (let [selected (assoc assessment :requirements
+                          (assoc (requirements/describe!) :required-evidence #{owner/duty owner/storage-duty}))
+          qualify-storage #(-> (#'admission/qualify-operational-candidate! % {}) :prepared-writer-premises)
+          verdict {:workspace-custody :independently-qualified :qualified-duties #{}}
+          retained (into (reports reservation) [:lifecycle :provisioned :lifetime :retained-substitution])]
+      (is (owner/storage-original-duty? selected))
+      (with-redefs-fn {#'admission/qualify-operational! (constantly verdict)
+                       #'run/managed-execution-matched? (constantly true)
+                       #'admission/original-claim-deployment-matched? (constantly true)
+                       #'owner/prepared? (constantly true)
+                       #'owner/storage-prepared? (constantly true)
+                       #'jobs/describe! (constantly original)}
+        (fn []
+          (is (= #{owner/duty owner/storage-duty} (qualify-storage selected)))
+          (is (= #{} (:qualified-duties (#'admission/qualify-operational-candidate! selected {}))))
+          (doseq [bad [(update-in selected [:requirements :writer-premises] dissoc owner/storage-premise)
+                       (assoc-in selected [:requirements :writer-premises owner/storage-premise :dependencies] #{})
+                       (update-in selected [:requirements :writer-premises] dissoc owner/premise)
+                       (update-in selected [:requirements :required-evidence] disj owner/duty)
+                       (update-in selected [:requirements :required-evidence] disj owner/storage-duty)
+                       (assoc-in selected (marker reservation) [])
+                       (assoc-in selected (conj (receipt reservation) :receipt-status) :failed)
+                       (update-in selected retained dissoc :log)
+                       (update-in selected retained dissoc :storage)
+                       (assoc-in selected (into retained [:log :provider-starts]) 1)
+                       (assoc-in selected (into retained [:storage :reason]) :foreign)]]
+            (is (not (contains? (qualify-storage bad) owner/storage-duty))))
+          (doseq [v [#'run/managed-execution-matched? #'admission/original-claim-deployment-matched?
+                     #'owner/storage-prepared?]]
+            (with-redefs-fn {v (constantly false)}
+              #(is (not (contains? (qualify-storage selected) owner/storage-duty)))))
+          (with-redefs-fn {#'admission/qualify-operational! (constantly (assoc verdict :workspace-custody :unqualified))}
+            #(is (= #{} (qualify-storage selected)))))))
     (let [binding (assoc binding :artifact-binding {:receipt {:artifact :fixture}})
           gates (zipmap [:claim-control/current-installation :claim-control/wrong-initializer]
                         (repeat {:status :passed :control-status :observed-match

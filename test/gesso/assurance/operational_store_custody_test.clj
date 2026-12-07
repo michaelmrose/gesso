@@ -181,9 +181,21 @@
                        custody/require-active-network! (constantly network)]
            (is (database-owner/prepared? options))
            (is (not (database-owner/prepared? (dissoc options :writer-isolation))))
+           (is (database-owner/storage-prepared? options))
+           (doseq [role [:log :storage]]
+             (let [path (.resolve root (name role))
+                   saved (.resolveSibling path (str (name role) "-before-acquisition"))]
+               (Files/move path saved (make-array java.nio.file.CopyOption 0))
+               (try
+                 (private! path uid gid)
+                 (is (not (database-owner/storage-prepared? options)))
+                 (finally
+                   (Files/delete path)
+                   (Files/move saved path (make-array java.nio.file.CopyOption 0))))))
+           (is (database-owner/storage-prepared? options))
            ;; Supply a deliberately synthetic candidate readiness decision to
            ;; exercise the real issuer's private installation and activation
-           ;; consumer. It cannot qualify the other two live premises.
+           ;; consumer. It cannot qualify the remaining lifecycle premise.
            (let [{:keys [report receipt]} (boot/prepare-candidate! options)
                  floor (requirements/describe!)
                  required (:required-evidence floor)
@@ -250,9 +262,26 @@
                  (is (not (external-writer/prepared? options)))
                  (is (= :local-custody-network-namespace-mismatch
                         (:reason (ex-data (problem #(external-writer/require-live! options owner observed)))))))
+               (let [live (database-owner/require-storage-live! options owner observed)]
+                 (is (= :selected-current-storage-writer (:scope live)))
+                 (is (= (:worker-ref observed) (:generation live)))
+                 (is (= (:directory-identities local) (:directory-identities live)))
+                 (is (= (str root) (:root live)))
+                 (is (= :not-established (:storage-exclusion live) (:restore-authority live)))
+                 (is (= :none (:authority live))))
+               (doseq [role [:log :storage]]
+                 (let [path (.resolve root (name role))]
+                   (try
+                     (Files/setPosixFilePermissions path (PosixFilePermissions/fromString "rwxr-xr-x"))
+                     (is (not (database-owner/storage-prepared? options)))
+                     (is (= :local-custody-directory-mismatch
+                            (:reason (ex-data (problem #(database-owner/require-storage-live! options owner observed))))))
+                     (finally (private! path uid gid)))))
+               (is (some? (problem #(database-owner/require-storage-live! options (assoc owner :system (with-meta system {:copy true})) observed))))
+               (is (some? (problem #(database-owner/require-storage-live! options owner (assoc observed :worker-ref "foreign")))))
                (let [error (problem #(admission/activate-admitted! owner))]
                  (is (= :live-writer-premises-incomplete (:reason (ex-data error))))
-                 (is (= #{database-owner/duty in-process-writer/duty external-writer/duty} (:matched (ex-data error)))))
+                 (is (= #{database-owner/duty in-process-writer/duty external-writer/duty database-owner/storage-duty} (:matched (ex-data error)))))
                (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
                (is (= :not-performed (:activation (boot/read-private-installation! owner))))
                (finally (boot/stop! owner)))
@@ -260,6 +289,8 @@
                        (reasons (problem #(database-owner/require-live! options owner observed)))))
              (is (= :writer-isolation-host-retired
                     (:reason (ex-data (problem #(host/read-in-process-writer-binding! system))))))
+             (is (some #{:local-custody-owner-not-current}
+                       (reasons (problem #(database-owner/require-storage-live! options owner observed)))))
              (is (= :writer-isolation-host-retired
                     (:reason (ex-data (problem #(host/read-external-writer-binding! system))))))))))}
     recovery/check-source-owned-claim-startup-with-recorded-artifact!))
