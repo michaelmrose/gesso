@@ -137,13 +137,19 @@
                            :checked-evidence (evidence-by-id id)}))
               (sort-by str operations))
         leaves (into [initial-node] invariant-nodes)
+        ;; All operations depend on the same freshly derived leaves. Reuse the
+        ;; catalog's exact ordered edges within this construction only. The
+        ;; next source check still derives every edge from current source.
+        catalog-with-edges (make-node catalog-node (into leaves operation-nodes))
+        leaf-ids (set (map :id leaves))
+        leaf-edges (filterv #(contains? leaf-ids (:id %)) (:depends-on catalog-with-edges))
         graph {:roots #{(:id root)}
                :nodes (vec (concat [(make-node root [catalog-node])
-                                    (make-node catalog-node
-                                               (into leaves operation-nodes))
+                                    catalog-with-edges
                                     (make-node initial-node [])]
                                    (map #(make-node % []) invariant-nodes)
-                                   (map #(make-node % leaves) operation-nodes)))}]
+                                   (map #(assoc (make-node % []) :depends-on leaf-edges)
+                                        operation-nodes)))}]
     (when-not (and (= operations (set (keys entry-by-id)))
                    (= operations (set (keys evidence-by-id)))
                    (= invariants (set (keys (:invariants catalog))))

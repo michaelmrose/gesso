@@ -30936,3 +30936,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   certificate. No native managed basket, signed custody, full suite,
   Chromium or new formal lane executed. All 45 original duties and 39
   general CLM-R2 conditions remain open.
+
+* v3580 — reuse freshly derived induction dependency edges
+
+- Each operation in the original induction graph depends on the same
+  initial-condition and invariant nodes. Reuse the catalog's ordered
+  leaf edges within one semantic-graph! invocation. No persistent cache,
+  omitted edge, new authority, or relaxed current-source check.
+- Exact Claim catalog: 13 nodes, 36 edges. Ten fresh constructions
+  performed 360 edge encodings before and 120 after; the serialized
+  graphs matched byte for byte. Short timings (2.20 s and 2.33 s) do
+  not establish a wall-clock improvement. Baseline regression: 1 test,
+  18 assertions, two expected count failures, no errors.
+- Java 25.0.2: induction dependency, certificate and subject namespaces
+  passed 70 tests/871 assertions. Both source-backed Typed Clojure
+  induction dependency node and closure checkers passed. The current
+  candidate-evidence partition passed 2 tests/61 assertions in 62.89 s
+  including JVM startup (-Xmx1400m). All candidate exits 0. The actual
+  Babashka jvm:inventory still lists 662 JVM jobs, including all six
+  v3574 partitions. The historical timeout predates that partitioning;
+  neither the full loaded Shard run nor Chromium was requalified.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.

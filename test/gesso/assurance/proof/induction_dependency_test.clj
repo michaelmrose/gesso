@@ -147,6 +147,27 @@
     (is (every? empty? (map :depends-on (conj (vec invariant-nodes) init-node))))
     (is (= 15 (reduce + (map (comp count :depends-on) nodes))))))
 
+(deftest source-derived-edges-are-encoded-once-per-construction
+  (let [edge #'deps/edge
+        original @edge
+        observed (atom [])
+        build #(with-redefs-fn {edge (fn [raw]
+                                       (swap! observed conj (:id raw))
+                                       (original raw))}
+                 fresh-graph)
+        first-graph (build)
+        ids (set (map :id (:nodes first-graph)))
+        expected (zipmap (set/difference ids (:roots first-graph)) (repeat 1))]
+    (is (= expected (frequencies @observed)))
+    (reset! observed [])
+    (let [second-graph (build)
+          raw-by-id (into {} (map (juxt :id :subject)) (:nodes second-graph))]
+      (is (= expected (frequencies @observed)))
+      (is (= (update first-graph :nodes #(mapv (fn [n] (dissoc n :subject-handle)) %))
+             (update second-graph :nodes #(mapv (fn [n] (dissoc n :subject-handle)) %))))
+      (doseq [node (:nodes second-graph) edge (:depends-on node)]
+        (is (= (:fingerprint edge) (fingerprint (raw-by-id (:id edge)))))))))
+
 (deftest closure-handle-is-local-authentic-and-current
   (let [graph (fresh-graph)
         h (checked graph)
