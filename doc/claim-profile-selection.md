@@ -493,12 +493,65 @@ publication and the real `shard report` CLI. Gesso must correlate the
 incomplete 18-job basket and refuse changed deadline, foreign source and
 invalid receipt. The source, artifact and dispositions are synthetic; no
 worker or native custody is qualified. Run Ygg's own retention regression
-separately. From the exact clean Gesso checkout, with the current bound
-18-job Operational run and supported native ZFS/sandbox environment:
+separately.
+
+### Prepare the complete native selection
+
+From the exact clean release checkout, use Java 25, the reviewed Shard
+executable and the supported native ZFS/sandbox environment. Verify the
+checkout identity and installed tools before building or binding:
 
 ```sh
-shard run --workers 6 --assurance-run /absolute/path/to/run.edn
-bb assurance:collect /absolute/path/to/run.edn /absolute/path/to/stopped-basket
+git rev-parse HEAD
+git status --porcelain --untracked-files=all
+java -version
+command -v shard
+command -v zfs
+```
+
+The status output must be empty. Keep the request, plan, run and collected
+reports outside the checkout. The following request selects all eleven
+strict jobs (by omission of `:selected-job-ids`) and all seven original
+supplemental jobs. Save it as `/tmp/gesso-operational-request.edn`:
+
+```clojure
+{:profile-id :claim-profile/selected-qualification-v1
+ :artifact-path "target/claim.js"
+ :selected-operational-job-ids
+ #{:operational-job/claim-orders :operational-job/claim-acquisition
+   :operational-job/reservation-installed :operational-job/portable-rules
+   :operational-job/claim-browser :operational-job/claim-recovery
+   :operational-job/writer-isolation-lifecycle}}
+```
+
+This request leaves all five observers unobserved. Before an actual
+qualification run, independently check the JVM, Typed Clojure, formal,
+Aleph and Chromium lanes on the native host and add `:observers` with a
+status for each of `:jvm`, `:typed`, `:formal`, `:aleph` and `:chromium`.
+Use `{:status :available}` only for an available observer, and record
+unavailability with its reason. The original admission floor requires
+all five to be available; a planning-only selection does not establish
+that fact.
+
+Build the original Claim artifact and adjacent receipt on that checkout,
+then freeze and bind the exact request (stop if any command fails):
+
+```sh
+clojure -M:dev:outbox-browser -e '(require (quote [gesso.assurance.example.claim-boot :as claim])) (prn (claim/build-browser! "target/claim.js")) (shutdown-agents)'
+bb assurance:plan /tmp/gesso-operational-request.edn > /tmp/gesso-operational-plan.edn
+bb assurance:bind-run /tmp/gesso-operational-plan.edn > /tmp/gesso-operational-run.edn
+bb assurance:managed-inventory /tmp/gesso-operational-run.edn > /tmp/gesso-operational-inventory.edn
+```
+
+Inspect the full eighteen-job selection and original denominator before
+launching. A reconstructed source tree with old Git HEAD metadata is not
+a clean release checkout, even if its bytes match the desired commit.
+Never substitute a fabricated revision, preflight marker or run binding.
+With the bound run and supported native environment:
+
+```sh
+shard run --workers 6 --assurance-run /tmp/gesso-operational-run.edn
+bb assurance:collect /tmp/gesso-operational-run.edn /absolute/path/to/stopped-basket
 ```
 
 The managed inventory uses its declared 30-minute per-job hard deadline.
@@ -595,7 +648,9 @@ five writer premises. A candidate decision must qualify the former and
 prepare every original writer premise; it must not claim that a not-yet
 installed deployment has been observed. `:prepared-writer-premises` is
 not `:qualified-duties`. At v3569 database-owner, in-process and external writer readiness are
-implemented, so the production issuer still refuses incomplete readiness.
+implemented. By v3577 the storage/log and lifecycle readiness evaluators
+are also implemented. The production issuer refuses incomplete readiness;
+implementation of an evaluator does not establish its premise.
 
 For the selected local Claim deployment, provide `:writer-isolation` in
 startup options using the existing host declaration (`:deployment-id`,
@@ -610,11 +665,11 @@ acquisition; the host checks cold process custody during acquisition.
 The actual privately installed owner must match the captured declaration,
 source ID, local directory identities, initialization root and generation.
 The activation check reobserves that owner under its retirement lock and
-refuses unless all original live writer premises match. At v3569 two of
-those checks remain unimplemented. No historical fixture can satisfy the
-live check. The database-owner observation is conditional point evidence,
-not a proof of exclusion throughout the deployment lifetime. Completion
-also reobserves the exact owner; production completion remains unissued.
+refuses unless all original live writer premises match. No historical fixture can satisfy the live check. The database-owner
+observation is conditional point evidence, not a proof of exclusion
+throughout the deployment lifetime. Completion also reobserves the exact
+owner. The v3587 final consumer exists, but no production completion has
+been earned.
 
 The in-process writer premise additionally requires original Claim writer
 and maintenance evidence, the reviewed writer resource digests and the
@@ -639,3 +694,77 @@ point observation proves exclusive namespace membership or exclusion of
 privileged launchers and other external writers; those remain explicit
 trusted environmental premises. The native isolated-network experiment
 is a separate bounded validation, not lifetime isolation proof.
+
+
+### Execute and review the exact deployment lifecycle
+
+After genuine managed qualification and the version-2 execution custody
+review, use the original candidate inputs in one trusted launcher JVM.
+Do not restart that JVM between steps or substitute deserialized maps for
+its issued handles. Before loading the custody namespace, provision the
+managed execution key and decision described above and the separately
+held deployment review public key and two absolute decision paths:
+
+- `gesso.operational.deployment.public-key` (Base64 X.509 Ed25519 public key)
+- `gesso.operational.deployment.decision` (active-prefix EDN)
+- `gesso.operational.deployment.closed-decision` (closed-interval EDN)
+
+Each decision file has an adjacent raw 64-byte `.sig`. No private key
+belongs to the application. Use the actual candidate options and complete
+original submissions; string references alone do not qualify any duty.
+
+The actual owner and its completion review must remain live across these
+calls. The following are successive REPL expressions, not a fixture or an
+automatic signing script. The trusted operator supplies the actual
+`root`, `bound`, `attempt`, `options`, `submitted` and `headers` (the
+selected helper, reader and denied access headers).
+
+```clojure
+(require '[gesso.assurance.example.claim-release-admission :as release])
+(def handle (release/admit-operational! root bound attempt options submitted))
+(def owner (release/install-admitted! handle))
+(release/activate-admitted! owner)
+(release/complete-admitted! owner headers)
+(def active-request (release/request-operational-completion-review! owner))
+```
+
+Completion commits a real Claim and requires a fresh dedicated store. Do
+not call it twice to obtain a review. Export the exact unsigned request
+using the EDN wire format, outside Git. The independent deployment reviewer
+must establish the original five writer observations for that actual
+prefix. If established, sign the exact record bytes with `:format` equal to the request's
+`:decision-format`, its exact `:subject` and `:review-scope`, `:decision :accepted`,
+`:observations` equal to `[:subject :matched-writer-premises]` in the request,
+and ISO-8601 `:issued-at` and `:valid-until`. The signature must be valid
+when the prefix is consumed and when drain begins. A fixture key, point
+checks alone or the existence of an unsigned request is not custody.
+
+Once the prefix decision exists, consume it and close the same owner:
+
+```clojure
+(release/approve-operational-completion! owner)
+(def closed-request (release/close-admitted-for-review! owner))
+(release/request-operational-closed-review! owner)
+```
+
+A failed drain yields no closed review subject. Use the ordinary owner
+cleanup procedure on failure; do not fabricate a successful retirement.
+The independent reviewer must then establish the full acquisition-through-
+close interval, including the drain suffix, and sign the closed request's
+exact `:subject`, `:decision-format` (as `:format`), `:review-scope`,
+`:decision :accepted`, `:observations` equal to the active prefix's
+`:matched-writer-premises`, and the issuance and expiry fields. Issuance
+must follow observed closure. For both decisions the record field is
+`:format`, not `:decision-format`.
+
+```clojure
+(release/approve-operational-closed-review! owner)
+(release/finalize-operational-completion! owner)
+```
+
+The final result requires all 40 candidate duties and five original writer
+premises for the same retired generation, with current candidate evidence
+and signed review. Retain the exact disposition and underlying evidence.
+Even successful finalization does not authorize traffic or a successor
+owner. Do not treat hosted CI, a selected diagnostic, or fixture-signed
+completion as the native managed and independently reviewed result.

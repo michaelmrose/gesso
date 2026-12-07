@@ -31088,3 +31088,28 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Chromium/full-suite reruns remain outstanding. No production certificate
   has been earned. All 45 original duties and 39 general CLM-R2 conditions
   remain open in this ledger.
+
+* v3588 — document native qualification and the complete owner procedure
+
+- Close the operator handoff gap: exact full selection request, artifact
+  build and native run binding, explicit observer availability, two signed
+  deployment decisions and original same-owner completion calls. Correct
+  stale readiness text; no new qualification machinery or relaxed gate.
+- Actual v3587 tree =7c915e17bf4c8c10c8b270e3acf7b03083416d21=,
+  Java 25.0.2: original planner froze eleven strict plus seven supplemental
+  jobs, then independently revalidated the plan. The request extracted
+  from the updated guide also passed the actual plan CLI (exit 0, same
+  fingerprint =sha256:440d1f48a9e434c6b6141b0b4935209eb7c613355da183f4736fcfaf7d2b958d=).
+  This is a planning-only result with unobserved lanes. Actual binding
+  refused =:unclean-or-foreign-checkout= because the reconstructed source
+  still has v3577 Git HEAD. Shard, zfs and /dev/zfs are absent here.
+  No native run, artifact receipt, or independent custody was fabricated.
+- Exact v3587 hosted run 47783470337 passed Claim matrix (1 test/258
+  assertions), Operational browser supplement and installed Reservation
+  (1 test/2130 assertions), with zero failures/errors in those two named
+  tests. Official Lean S0/S1 run 47783470434 passed on Lean 4.19.0;
+  Ansatz run 47783470378 passed. Typed Clojure run 47783470423 was in
+  progress when inspected. These hosted results do not replace native
+  managed evidence or qualify a production deployment. The next genuine
+  native attempt must use a clean exact checkout and reviewed Shard.
+  All 45 original duties and 39 general CLM-R2 conditions remain open.
