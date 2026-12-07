@@ -30844,3 +30844,34 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   do not claim end-to-end suite acceleration. No full suite, native
   release, Chromium or new formal lane executed. All 45 original duties
   and 39 general CLM-R2 conditions remain open.
+
+* v3575 — recheck the actual managed Shard wire boundary
+
+- Reconcile the supplied Ygg v3417 checkout with remote main v3525
+  bef67923a592925d6af15ee8314eb65950c1b429. The intervening two
+  commits modify shard, src/shard/runtime/jvm_session.clj and add the
+  retention regression; all three reconstructed blobs match the remote.
+  The old archive failed to load because terminate-pinned-subprocess!
+  was undeclared at its forward reference. That defect is already fixed
+  upstream. Do not commit another Ygg repair or use v3417 for release.
+- Add an explicit, non-inventory compatibility runner using actual Shard
+  publication functions in Babashka and the actual report CLI invoked by
+  run/collect!. Verify the full 18-job default v2 manifest and 1800000 ms
+  deadlines, one passed and one failed synthetic receipt, 16 absent
+  receipts, and no authority or certificate. Refuse altered deadline,
+  foreign source and corrupt receipt (report exit 2) at their specific
+  boundaries. The fixture source, artifact and dispositions are synthetic;
+  no worker, browser, ZFS mount, custody signature or release executed.
+- Babashka 1.12.215, exact reconstructed v3525: retention and selection,
+  3 tests/50 assertions, exit 0. Initial unsynchronized archive run
+  failed at source loading; synchronize rather than weaken checks.
+  Java 25.0.2, Gesso v3574 plus the opt-in runner: final 1 test/15
+  assertions, exit 0, no failures/errors. The earlier manual probe had
+  14 passing assertions before the named regression and exact refusal
+  checks were added. No production code or ordinary test inventory change.
+- Update the native procedure to check the installed executable and
+  expect SHARD RETAINED, not SHARD CLEANED. Retention alone does not
+  establish independent historical custody. Native ZFS and bubblewrap
+  are absent here. Full suite, native 18-job qualification, signed custody
+  and independent completion remain unexecuted. All 45 original duties
+  and 39 general CLM-R2 conditions remain open.

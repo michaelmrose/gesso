@@ -471,9 +471,30 @@ managed enumeration or execution is claimed.
 ## Native managed custody review (Operational)
 
 Use Ygg/Shard v3525 (`bef67923a592925d6af15ee8314eb65950c1b429`)
-or a verified compatible successor. From the exact clean Gesso checkout,
-with the current bound 18-job Operational run and the supported native
-ZFS/sandbox environment:
+or a verified compatible successor. In particular, v3417 is not sufficient:
+it predates managed-workspace retention and the forward declaration needed
+to load the JVM session code. Verify the *installed* executable on PATH,
+not just an unrelated checkout's Git revision. For the cross-repository
+wire regression, put the reviewed Ygg checkout on PATH and run from the
+Gesso root with the ordinary development/test classpath:
+
+```sh
+export PATH="/absolute/path/to/reviewed/ygg:$PATH"
+command -v shard
+java -Xss2m --add-opens=java.base/java.nio=ALL-UNNAMED \
+  --enable-native-access=ALL-UNNAMED \
+  -Dio.netty.tryReflectionSetAccessible=true -Dio.netty.noUnsafe=false \
+  -cp "$(clojure -Spath -A:dev:test)" clojure.main \
+  -m gesso.assurance.example.claim-shard-compatibility
+```
+
+The opt-in regression uses actual Shard manifest, claim, start and receipt
+publication and the real `shard report` CLI. Gesso must correlate the
+incomplete 18-job basket and refuse changed deadline, foreign source and
+invalid receipt. The source, artifact and dispositions are synthetic; no
+worker or native custody is qualified. Run Ygg's own retention regression
+separately. From the exact clean Gesso checkout, with the current bound
+18-job Operational run and supported native ZFS/sandbox environment:
 
 ```sh
 shard run --workers 6 --assurance-run /absolute/path/to/run.edn
@@ -481,8 +502,10 @@ bb assurance:collect /absolute/path/to/run.edn /absolute/path/to/stopped-basket
 ```
 
 The managed inventory uses its declared 30-minute per-job hard deadline.
-Keep the stopped basket, receipts, source and mounted worker clones. Do
-not run `ygg clean` until independent inspection and qualification are
+Keep the stopped basket, receipts, source and mounted worker clones. On a
+completed managed run expect `SHARD RETAINED`, not `SHARD CLEANED`; treat
+unexpected cleanup as missing custody, not a successful qualification.
+Do not run `ygg clean` until independent inspection and qualification are
 finished. Retention after worker retirement is not itself custody evidence.
 
 In the trusted application launcher, use the same root, bound run,
