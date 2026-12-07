@@ -328,3 +328,95 @@
           (with-redefs-fn {#'custody/deployment-provisioned {}}
             #(is (= :public-key-not-provisioned (:custody-refusal (refusal approve)))))))
       (finally (doseq [f (reverse (file-seq dir))] (io/delete-file f))))))
+
+(deftest signed-closed-deployment-review-is-exact-and-full-interval
+  (let [dir (.toFile (Files/createTempDirectory "gesso-closed-review-" (make-array java.nio.file.attribute.FileAttribute 0)))
+        path (io/file dir "closed.edn")
+        prefix-path (io/file dir "prefix.edn")
+        pair (key-pair)
+        foreign (key-pair)
+        now (Instant/now)
+        at #(str (.plusSeconds now %))
+        floor (requirements/describe!)
+        duties (into #{} (filter #(= :writer-premise (first %))) (:required-evidence floor))
+        subject {:active-prefix {:completed-at (at -60)
+                                 :active-owner {:activation {:source-id "source" :worker-ref "worker"}}
+                                 :completion {:witness {:journal-id "journal"}}
+                                 :required-evidence (:required-evidence floor)
+                                 :required-writer-premises (:writer-premises floor)
+                                 :matched-writer-premises duties}
+                 :prefix-approval {:deployment-review :independently-approved
+                                   :review-scope custody/completion-review-scope
+                                   :trust-premise :independently-provisioned-deployment-owner
+                                   :issued-at (at -50) :valid-until (at -20)}
+                 :retirement {:status :selected-drain-and-close-observed
+                              :source-id "source" :worker-ref "worker"
+                              :began-at (at -40) :closed-at (at -30)
+                              :worker-status :stopped :http-admission :closed
+                              :listener :drained :live :closed :native-stop :returned}}
+        review {:status :closed-deployment-review-required :subject subject
+                :continuous-isolation :not-established :release-authority :none
+                :operational-completion :not-issued :certificate :not-issued}
+        record {:format custody/closed-decision-format :subject subject
+                :decision :accepted :review-scope custody/closed-review-scope
+                :observations duties :issued-at (at -10) :valid-until (at 600)}
+        config (assoc (key-config pair prefix-path) :closed-decision (str path))
+        current (atom review)
+        approve #(admission/approve-operational-closed-review! :owner)]
+    (try
+      (with-redefs-fn {#'custody/deployment-provisioned config
+                       #'admission/request-operational-closed-review! (fn [_] @current)}
+        (fn []
+          ;; The active-prefix file cannot substitute for the closed decision.
+          (write-decision! pair prefix-path record)
+          (is (= :decision-unreadable (:custody-refusal (refusal approve))))
+          (write-decision! pair path record)
+          (let [result (approve)]
+            (is (= :independent-closed-review-matched (:status result)))
+            (is (= :independently-qualified (:continuous-isolation result)))
+            (is (= duties (:qualified-writer-premises result)))
+            (is (= custody/closed-review-scope (get-in result [:closed-deployment-approval :review-scope])))
+            (is (= :none (:release-authority result)))
+            (is (= :not-issued (:operational-completion result) (:certificate result))))
+          (doseq [[changed reason]
+                  [[(assoc record :format custody/completion-decision-format) :invalid-decision-record]
+                   [(assoc record :review-scope custody/completion-review-scope) :invalid-decision-record]
+                   [(assoc record :observations (disj duties (first duties))) :invalid-decision-record]
+                   [(assoc-in record [:subject :retirement :worker-ref] "foreign") :subject-mismatch]
+                   [(assoc-in record [:subject :active-prefix :completion :witness :journal-id] "foreign") :subject-mismatch]
+                   [(assoc record :issued-at (at -31)) :decision-before-close]
+                   [(assoc record :issued-at (at 30)) :decision-not-yet-valid]
+                   [(assoc record :valid-until (at -1)) :decision-expired]]]
+            (write-decision! pair path changed)
+            (is (= reason (:custody-refusal (refusal approve))) reason))
+          (write-decision! foreign path record)
+          (is (= :signature-mismatch (:custody-refusal (refusal approve))))
+          (write-decision! pair path record)
+          (spit path "\n" :append true)
+          (is (= :signature-mismatch (:custody-refusal (refusal approve))))
+          (doseq [[bad reason]
+                  [[(assoc-in subject [:retirement :worker-ref] "foreign") :closed-witness-mismatch]
+                   [(assoc-in subject [:retirement :native-stop] :failed) :closed-witness-mismatch]
+                   [(assoc-in subject [:retirement :listener] :not-selected) :closed-witness-mismatch]
+                   [(assoc-in subject [:retirement :closed-at] (at -41)) :invalid-closed-interval]
+                   [(assoc-in subject [:prefix-approval :valid-until] (at -40)) :invalid-closed-interval]
+                   [(assoc-in subject [:prefix-approval :issued-at] (at -39)) :invalid-closed-interval]
+                   [(assoc-in subject [:prefix-approval :review-scope] custody/closed-review-scope) :prefix-approval-mismatch]
+                   [(update-in subject [:active-prefix :matched-writer-premises] disj (first duties)) :writer-premises-mismatch]]]
+            ;; Even a valid signature cannot authorize an invalid selected witness.
+            (reset! current (assoc review :subject bad))
+            (write-decision! pair path (assoc record :subject bad))
+            (is (= reason (:custody-refusal (refusal approve))) reason))
+          (reset! current review)
+          (write-decision! pair path record)
+          (let [reads (atom 0)]
+            (with-redefs-fn {#'admission/request-operational-closed-review!
+                             (fn [_] (when (= 2 (swap! reads inc)) (io/delete-file (str path ".sig"))) review)}
+              #(is (= :closed-deployment-decision-changed (:reason (refusal approve))))))
+          (write-decision! pair path record)
+          (let [reads (atom 0)]
+            (with-redefs-fn {#'admission/request-operational-closed-review!
+                             (fn [_] (if (= 1 (swap! reads inc)) review
+                                       (assoc-in review [:subject :retirement :worker-ref] "foreign")))}
+              #(is (= :closed-completion-review-changed (:reason (refusal approve))))))))
+      (finally (doseq [f (reverse (file-seq dir))] (io/delete-file f))))))

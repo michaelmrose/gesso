@@ -31039,3 +31039,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   qualification, genuine independent custody, Chromium and full suite
   remain unexecuted. All 45 original duties and 39 general CLM-R2
   conditions remain open.
+
+* v3586 — authenticate the original closed deployment interval
+
+- The closed-review consumer reads the retained subject of the exact
+  registered retired owner, not a submitted map. Check the original five
+  writer propositions, matched source and worker, successful native
+  retirement and ordered completion, prefix approval and close timestamps.
+  Verify the independent deployment key against a separately provisioned
+  =gesso.operational.deployment.closed-decision= absolute path and adjacent
+  raw Ed25519 =.sig=. Use the request's closed format, full review scope,
+  exact subject, =:decision :accepted=, five matched writer identities
+  as =:observations=, and ISO-8601 issuance and expiry. Issuance must
+  follow the observed close; the prefix must have been valid at drain
+  inception. Recheck the retained subject and signed decision at consumption.
+- A matching full-interval review qualifies the five premises only for
+  that retired deployment under the external reviewer's observation and
+  key-custody assumptions. No Operational certificate or release authority
+  follows for another generation. Final release disposition remains open.
+- Java 25.0.2: frozen selected run 11 tests/489 assertions, exit 0, no
+  failures/errors. Corrected a preliminary test reader delimiter before
+  execution. Actual persistent Claim owner consumed a signed fixture
+  closed decision. Refuse absent or copied owner, wrong signature, prefix
+  scope, changed witness, missing premises, incomplete retirement, invalid
+  interval, premature/expired approval and decision replacement. Native
+  managed basket, genuine independent custody, full suite and Chromium
+  remain unexecuted. All 45 original duties and 39 general CLM-R2
+  conditions remain open in the durable release ledger.

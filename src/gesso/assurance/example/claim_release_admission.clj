@@ -341,6 +341,8 @@
                                    (java.time.Instant/parse (:began-at retirement)))))
       (refuse! :closed-completion-witness-mismatch))
     (let [result {:status :closed-deployment-review-required
+                  :decision-format custody/closed-decision-format
+                  :review-scope custody/closed-review-scope
                   :subject {:active-prefix prefix :prefix-approval (:deployment-approval review)
                             :retirement retirement}
                   :continuous-isolation :not-established
@@ -354,6 +356,25 @@
   [owner]
   (let [{:keys [closed-review]} (require-installed! operational-scope owner)]
     (or @closed-review (refuse! :closed-completion-not-recorded))))
+
+(defn approve-operational-closed-review!
+  "Consume the independently signed full-interval decision for the original
+   registered, retired owner. Qualify only its five writer premises, under
+   the external reviewer's observation and key-custody assumptions. This
+   is not an Operational release or authority to start another owner."
+  [owner]
+  (let [before (request-operational-closed-review! owner)
+        decision (custody/qualify-closed! (:subject before))]
+    (when-not (= :independently-approved (:deployment-review decision))
+      (refuse! :closed-deployment-review-incomplete {:custody-refusal (:custody-refusal decision)}))
+    (let [after (request-operational-closed-review! owner)]
+      (when-not (= before after) (refuse! :closed-completion-review-changed))
+      (when-not (= decision (custody/qualify-closed! (:subject after)))
+        (refuse! :closed-deployment-decision-changed))
+      (assoc after :status :independent-closed-review-matched
+             :continuous-isolation :independently-qualified
+             :qualified-writer-premises (get-in after [:subject :active-prefix :matched-writer-premises])
+             :closed-deployment-approval decision))))
 
 (defn- current-job-reports [assessment job]
   ;; The candidate owner already reconstructed and rechecked the exact run.

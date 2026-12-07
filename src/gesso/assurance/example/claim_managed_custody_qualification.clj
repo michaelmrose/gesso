@@ -215,7 +215,8 @@
 ;; approval. The trusted launcher provisions the independent deployment owner.
 (def ^:private deployment-provisioned
   {:key (System/getProperty "gesso.operational.deployment.public-key")
-   :decision (System/getProperty "gesso.operational.deployment.decision")})
+   :decision (System/getProperty "gesso.operational.deployment.decision")
+   :closed-decision (System/getProperty "gesso.operational.deployment.closed-decision")})
 
 (def completion-decision-format :gesso.assurance/deployment-completion-decision-v1)
 (def completion-review-scope :acquisition-through-selected-completion)
@@ -267,6 +268,75 @@
         (require! (.isAfter expires now) :decision-expired)
         {:deployment-review :independently-approved
          :review-scope completion-review-scope
+         :trust-premise :independently-provisioned-deployment-owner
+         :issued-at issued-at :valid-until valid-until}))
+    (catch Exception e
+      {:deployment-review :unqualified
+       :custody-refusal (or (::refusal (ex-data e)) :verification-error)})))
+
+(def closed-decision-format :gesso.assurance/deployment-closed-decision-v1)
+(def closed-review-scope :one-owned-generation-from-acquisition-through-close)
+
+(defn closed-review-subject!
+  "Validate the transport and selected close observations. Only the original
+   registered owner may supply this subject to the completion consumer."
+  [{:keys [active-prefix prefix-approval retirement] :as subject}]
+  (completion-review-subject! active-prefix)
+  (let [activation (get-in active-prefix [:active-owner :activation])
+        {:keys [began-at closed-at]} retirement
+        {:keys [issued-at valid-until]} prefix-approval]
+    (require! (and (= #{:active-prefix :prefix-approval :retirement} (set (keys subject)))
+                   (= retirement {:status :selected-drain-and-close-observed
+                                  :source-id (:source-id activation)
+                                  :worker-ref (:worker-ref activation)
+                                  :began-at began-at :closed-at closed-at
+                                  :worker-status :stopped :http-admission :closed
+                                  :listener :drained :live :closed :native-stop :returned})
+                   (some? (:source-id activation)) (some? (:worker-ref activation)))
+              :closed-witness-mismatch)
+    (require! (= prefix-approval {:deployment-review :independently-approved
+                                  :review-scope completion-review-scope
+                                  :trust-premise :independently-provisioned-deployment-owner
+                                  :issued-at issued-at :valid-until valid-until})
+              :prefix-approval-mismatch)
+    (require! (checked :invalid-closed-interval
+                       #(and (instant<=? (:completed-at active-prefix) issued-at)
+                             (instant<=? issued-at began-at)
+                             (string? valid-until)
+                             (.isBefore (Instant/parse began-at) (Instant/parse valid-until))
+                             (instant<=? began-at closed-at)))
+              :invalid-closed-interval)
+    (require! (= subject (checked :unserializable-closed-subject
+                                  #(read-one (.getBytes (wire/encode subject) StandardCharsets/UTF_8))))
+              :unserializable-closed-subject)
+    subject))
+
+(defn qualify-closed!
+  "Verify the independent deployment review of the exact closed generation.
+   A signature authenticates an external premise, not continuous isolation
+   by itself. No authority for another deployment follows from this result."
+  [subject]
+  (try
+    (closed-review-subject! subject)
+    (let [duties (get-in subject [:active-prefix :matched-writer-premises])
+          {:keys [issued-at valid-until] :as record}
+          (read-signed-record! (assoc deployment-provisioned :decision (:closed-decision deployment-provisioned)))]
+      (require! (= record {:format closed-decision-format
+                           :subject (:subject record) :decision :accepted
+                           :review-scope closed-review-scope :observations duties
+                           :issued-at issued-at :valid-until valid-until})
+                :invalid-decision-record)
+      (require! (= subject (:subject record)) :subject-mismatch)
+      (require! (and (string? issued-at) (string? valid-until)) :invalid-decision-time)
+      (let [issued (checked :invalid-decision-time #(Instant/parse issued-at))
+            expires (checked :invalid-decision-time #(Instant/parse valid-until))
+            closed (Instant/parse (get-in subject [:retirement :closed-at]))
+            now (Instant/now)]
+        (require! (not (.isBefore issued closed)) :decision-before-close)
+        (require! (not (.isAfter issued now)) :decision-not-yet-valid)
+        (require! (.isAfter expires now) :decision-expired)
+        {:deployment-review :independently-approved
+         :review-scope closed-review-scope
          :trust-premise :independently-provisioned-deployment-owner
          :issued-at issued-at :valid-until valid-until}))
     (catch Exception e

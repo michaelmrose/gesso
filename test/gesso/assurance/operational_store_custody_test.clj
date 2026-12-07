@@ -351,6 +351,8 @@
                        (finally (private! path uid gid)))
                      (is (= :closed-completion-not-recorded
                             (:reason (ex-data (problem #(admission/request-operational-closed-review! owner))))))
+                     (is (= :closed-completion-not-recorded
+                            (:reason (ex-data (problem #(admission/approve-operational-closed-review! owner))))))
                      (is (= :deployment-review-incomplete
                             (:reason (ex-data (problem #(admission/close-admitted-for-review! owner))))))
                      (is (host/private-owner-active? system))
@@ -358,9 +360,10 @@
                      ;; deployment key. This is not independent native custody.
                      (let [dir (.toFile (Files/createTempDirectory "gesso-deployment-decision-" (make-array FileAttribute 0)))
                            file (io/file dir "decision.edn")
+                           closed-file (io/file dir "closed.edn")
                            pair (.generateKeyPair (KeyPairGenerator/getInstance "Ed25519"))
                            provision {:key (.encodeToString (Base64/getEncoder) (.getEncoded (.getPublic pair)))
-                                      :decision (str file)}
+                                      :decision (str file) :closed-decision (str closed-file)}
                            now (Instant/now)
                            record {:format (:decision-format review) :subject subject :decision :accepted
                                    :review-scope (:review-scope review) :observations writers
@@ -394,6 +397,28 @@
                                  (is (= :none (:release-authority closed)))
                                  (is (= :not-issued (:operational-completion closed) (:certificate closed)))
                                  (is (= closed (admission/request-operational-closed-review! owner)))
+                                 (is (= :decision-unreadable
+                                        (:custody-refusal (ex-data (problem #(admission/approve-operational-closed-review! owner))))))
+                                 (let [now (Instant/now)
+                                       closed-record {:format (:decision-format closed) :subject (:subject closed)
+                                                      :decision :accepted :review-scope (:review-scope closed)
+                                                      :observations writers :issued-at (str now)
+                                                      :valid-until (str (.plusSeconds now 600))}
+                                       bytes (.getBytes (wire/encode closed-record) StandardCharsets/UTF_8)]
+                                   (.initSign signer (.getPrivate pair))
+                                   (.update signer bytes)
+                                   (with-open [out (io/output-stream closed-file)] (.write out bytes))
+                                   (with-open [out (io/output-stream (str closed-file ".sig"))] (.write out (.sign signer)))
+                                   (let [qualified (admission/approve-operational-closed-review! owner)]
+                                     (is (= :independent-closed-review-matched (:status qualified)))
+                                     (is (= (:subject closed) (:subject qualified)))
+                                     (is (= :independently-qualified (:continuous-isolation qualified)))
+                                     (is (= writers (:qualified-writer-premises qualified)))
+                                     (is (= :none (:release-authority qualified)))
+                                     (is (= :not-issued (:operational-completion qualified) (:certificate qualified)))
+                                     (is (= qualified (admission/approve-operational-closed-review! owner))))
+                                   (is (= :unissued-admitted-installation
+                                          (:reason (ex-data (problem #(admission/approve-operational-closed-review! (with-meta owner {:copy true}))))))))
                                  (is (not (host/private-owner-active? system)))
                                  (is (= :unissued-admitted-installation
                                         (:reason (ex-data (problem #(admission/request-operational-closed-review! (with-meta owner {:copy true})))))))
