@@ -4516,8 +4516,11 @@
         (binding [*selected-asset-observation* selected
                   t/report (fn [{:keys [type var] :as event}]
                              (when (#{:begin-test-var :end-test-var} type)
-                               (swap! scenarios update (if (= :begin-test-var type) :began :ended)
-                                      conj (keyword (name (:name (meta var))))))
+                               (let [began? (= :begin-test-var type)
+                                     scenario (keyword (name (:name (meta var))))]
+                                 (swap! scenarios update (if began? :began :ended) conj scenario)
+                                 (println "Chromium scenario" (if began? "BEGIN" "END") scenario)
+                                 (flush)))
                              (report-event! event))]
           (run-tests 'gesso.live.browser.chromium-integration))]
     (when (pos? (+ fail error))

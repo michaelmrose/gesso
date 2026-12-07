@@ -2037,14 +2037,10 @@
          real-browser-integration-namespace]
 
         result
-        (run-command-captured-with-timeout!
+        ;; Preserve scenario progress even if the child or Shard is killed.
+        (run-command-streaming-with-timeout!
          command
          real-browser-integration-wall-clock-timeout-ms)]
-
-    ;; This gate is intentionally small and its cljs.test summary is valuable
-    ;; in successful full-gate logs too, not only when the subprocess fails.
-    (print-captured-output!
-     result)
 
     (print-stage-pass!
      "Production runtime / real Chromium integration"

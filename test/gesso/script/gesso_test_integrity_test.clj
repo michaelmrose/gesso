@@ -24,6 +24,8 @@
 (defn relativize [root target]
   (.relativize (path root) (path target)))
 (defn file-name [p] (.getFileName (path p)))
+(defn regular-file? [p] (.isFile (io/file p)))
+(defn size [p] (.length (io/file p)))
 (defn glob [root pattern]
   (let [suffix (second (re-find #"(\.clj[sc]?)$" pattern))]
     (->> (file-seq (io/file root))
@@ -49,8 +51,10 @@
      portable-choreo-test-namespace? node-test-plan
      node-runner-name node-runner-namespace require-lines quoted-test-args
      write-node-runner! require-portable-corpus! jvm-portable-corpus!
-     monotonic-nanos elapsed-seconds print-stage-pass!
+     monotonic-nanos elapsed-seconds print-stage-pass! print-captured-output!
      browser-html run-browser-tests!
+     generated-runtime-artifact real-browser-integration-namespace
+     real-browser-integration-wall-clock-timeout-ms run-real-browser-integration!
      run-node-portable-correspondence! run-node-test-groups!
      command-gates shard-gate-job prepared-runtime-descriptors
      prepared-jvm-job prepared-gate-job shard-prepared-inventory})
@@ -354,6 +358,26 @@
       (finally
         (doseq [f (reverse (file-seq (.toFile tmp)))]
           (io/delete-file f true))))))
+
+(deftest integration-streams-progress-with-original-timeout
+  (let [artifact (java.io.File/createTempFile "gesso-runtime-" ".js")
+        calls (atom [])
+        result {:exit 0}]
+    (try
+      (spit artifact "runtime")
+      (is (= result
+             (stubbed {'generated-runtime-artifact (.getPath artifact)
+                       'cljs-test-sdeps (constantly "{}")
+                       'run-command-captured-with-timeout!
+                       (fn [command timeout]
+                         (swap! calls conj [:captured command timeout]) result)
+                       'run-command-streaming-with-timeout!
+                       (fn [command timeout]
+                         (swap! calls conj [command timeout]) result)}
+                      #(gate 'run-real-browser-integration!))))
+      (is (= [[["clojure" "-Sdeps" "{}" "-M:gesso-cljs-test" "-m"
+                "gesso.live.browser.chromium-integration"] 300000]] @calls))
+      (finally (.delete artifact)))))
 
 (deftest absent-node-browser-group-rejected-before-subprocess
   (let [commands (atom 0)
