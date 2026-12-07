@@ -30812,3 +30812,35 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   next partitioning target. No full suite, native basket, Chromium or new
   formal lane executed. All 45 original duties and 39 general CLM-R2
   conditions remain open.
+
+* v3574 — partition candidate-evidence JVM scheduling
+
+- Split the ordinary candidate-evidence namespace into six discoverable
+  test namespaces: evidence, provenance, installation, completion,
+  checkout-drift and HTTP-assets. Retain a test-only shared fresh checkout,
+  artifact, admission and receipt fixture. Keep same-subject installation
+  and activation checks together; completion still runs its actual
+  activation-to-completion exercise. The synthetic supervisor and control
+  dispositions remain diagnostic, not managed qualification evidence.
+  No production changes or relaxed deadlines.
+- Reader-normalized multiset comparison (anonymous-function generated
+  symbols normalized) finds all 147 original is forms exactly preserved.
+  Gesso's actual jvm:inventory returns six distinct candidate-evidence
+  partition jobs, each with no dependencies and the unchanged 1800000 ms
+  timeout; 662 total ordinary JVM jobs. Existing separate candidate-test
+  remains present. No fixed floor or runner selector references the moved
+  namespace or test identities outside the historical documentation.
+- Java 25.0.2, dev-test archive, four CPU quota, 4 GiB cgroup, two
+  concurrent JVM processes at most, -Xmx1400m -Xss2m. Full targeted
+  namespace executions including JVM startup: evidence 105.21 s
+  (2 tests/61 assertions), provenance 132.39 s (1/108), installation
+  132.54 s (1/37), completion 166.40 s (1/18), checkout-drift 68.15 s
+  (1/13), HTTP-assets 119.33 s (1/22). All six exit 0, 7 tests and 259
+  assertions total, zero failures/errors. Longest individual job 166.40
+  s; aggregate process time 724.02 s, approximately 419 s elapsed for
+  the two local execution sequences. Repeated fresh fixture setup and
+  JVM startup are intentional costs of partitioning. No controlled
+  same-revision unpartitioned timing or native loaded Shard benchmark;
+  do not claim end-to-end suite acceleration. No full suite, native
+  release, Chromium or new formal lane executed. All 45 original duties
+  and 39 general CLM-R2 conditions remain open.
