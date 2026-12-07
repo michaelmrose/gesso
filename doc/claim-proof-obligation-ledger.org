@@ -31457,3 +31457,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   confinement, worker termination or independent custody. No native managed
   or full-suite rerun. All 45 original duties and 39 general CLM-R2
   conditions remain open.
+
+* v3607 — exercise actual Shard interrupted-start report compatibility
+
+- Extend the existing opt-in cross-repository regression rather than add
+  another verifier. The reviewed Shard publication functions create two
+  terminal receipts (one passed, one failed), one claim with a start but
+  no result, and one claim without a start in the original 18-job basket.
+  Gesso reads the actual shard report CLI, preserves the distinction
+  between the two incomplete claims and a ready job, and refuses an
+  interrupted start before preflight even though the terminal receipts
+  remain unchanged. Restoring the original start reproduces collection.
+  The separate all-green basket still cannot qualify unobserved controls.
+- Reconstructed the Ygg runtime from the supplied v3417 archive plus the
+  two changed runtime files at v3525; both modified blob hashes match
+  GitHub. The newly added Ygg retention test was not needed for this
+  wire probe and was not reconstructed or run. Babashka 1.12.215,
+  Java 25.0.2, supplied formal classpath: original two cross-repository
+  tests on v3606 passed 39 assertions; extended suite passed 2 tests/47
+  assertions, zero failures/errors, exit 0. No production source changed.
+- Actual Shard publication/report code, synthetic execution data. ZFS and
+  bubblewrap are absent in this environment. No native managed execution,
+  custody, full-suite rerun or duty closure established. All 45 original
+  duties and 39 general CLM-R2 conditions remain open.

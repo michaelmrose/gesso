@@ -29,7 +29,7 @@
            source (str/trimr (slurp script))
            ending "(apply -main *command-line-args*)"
            api (create-ns 'shard_compatibility_fixture)
-           {:keys [root head basket inventory exits]} (edn/read-string (slurp input))]
+           {:keys [root head basket inventory exits interrupted claimed]} (edn/read-string (slurp input))]
        (assert (str/ends-with? source ending))
        (System/setProperty "babashka.file" script)
        (binding [*ns* api]
@@ -45,15 +45,17 @@
          (call 'publish! basket manifest)
          (doseq [job (:jobs manifest)
                  :let [id (:id job)]
-                 :when (contains? exits id)]
+                 :when (or (contains? exits id) (= id interrupted) (= id claimed))]
            (assert (call 'atomic-claim! basket id))
-           (call 'publish-job-start! basket manifest job worker start)
-           (spit (io/file basket "logs" (str id ".log")) "Synthetic wire regression only\n")
-           (call 'publish-result! basket manifest
-                 {:id id :runtime (:runtime job) :worker-id worker
-                  :started-at (str start) :completed-at "2026-12-01T00:00:01Z"
-                  :duration-ms 1000 :log (str "logs/" id ".log")
-                  :status (if (zero? (exits id)) :passed :failed) :exit-code (exits id)}))))))
+           (when (not= id claimed)
+             (call 'publish-job-start! basket manifest job worker start)
+             (spit (io/file basket "logs" (str id ".log")) "Synthetic wire regression only\n"))
+           (when (contains? exits id)
+             (call 'publish-result! basket manifest
+                   {:id id :runtime (:runtime job) :worker-id worker
+                    :started-at (str start) :completed-at "2026-12-01T00:00:01Z"
+                    :duration-ms 1000 :log (str "logs/" id ".log")
+                    :status (if (zero? (exits id)) :passed :failed) :exit-code (exits id)})))))))
 
 (defn- checked! [& argv]
   (let [{:keys [exit out err]} (apply shell/sh argv)]
@@ -84,8 +86,11 @@
            exits (if all-passed?
                    (zipmap (map :id (:jobs jobs)) (repeat 0))
                    {"claim-job-requirements" 0 "claim-job-subject-admission" 7})
+           interrupted (when-not all-passed? "claim-job-physical")
+           claimed (when-not all-passed? "claim-job-commands")
            input (io/file root "target" "compatibility.edn")]
-       (spit input (pr-str {:root root :head head :basket basket :inventory jobs :exits exits}))
+       (spit input (pr-str {:root root :head head :basket basket :inventory jobs :exits exits
+                            :interrupted interrupted :claimed claimed}))
        (checked! "bb" "-e" (pr-str publish-fixture) script (str input))
        (let [manifest (edn/read-string (slurp (io/file basket "jobs.edn")))
              source {:format :shard/source :version 1 :selection :gesso-assurance
@@ -133,7 +138,31 @@
                (is (= :incomplete-execution (:status collected)))
                (is (= 16 (count (:incomplete-jobs collected))))
                (is (= :passed (get-in collected [:jobs "claim-job-requirements" :receipt :status])))
-               (is (= 7 (get-in collected [:jobs "claim-job-subject-admission" :receipt :exit-code])))))
+               (is (= 7 (get-in collected [:jobs "claim-job-subject-admission" :receipt :exit-code])))
+               ;; These are actual Shard claim/start publications and report
+               ;; rows, not a Gesso-created imitation of the report protocol.
+               (let [rows (into {} (map (juxt :id identity))
+                                (get-in collected [:attempt-input :supervisor-report :jobs]))]
+                 (is (= :claimed-without-result (:status (rows interrupted))
+                        (:status (rows claimed))))
+                 (is (= {:worker-id "00000000-0000-0000-0000-000000000099"
+                         :started-at "2026-12-01T00:00:00Z" :timeout-ms 1800000}
+                        (:start-evidence (rows interrupted))))
+                 (is (not (contains? (rows claimed) :start-evidence)))
+                 (is (= :ready (:status (rows "claim-job-static"))))
+                 (is (nil? (get-in collected [:jobs interrupted :receipt])))
+                 (is (nil? (get-in collected [:jobs claimed :receipt]))))
+               ;; Only the interrupted start is too early; the two completed
+               ;; receipts and the claim without a start remain untouched.
+               (let [f (io/file basket "claims" interrupted "start.edn")
+                     original (slurp f)]
+                 (try
+                   (spit f (pr-str (assoc (edn/read-string original) :started-at
+                                         "2026-11-30T23:59:59.999999999Z")))
+                   (is (= :wrong-managed-disposition
+                          (:reason (fixture/error-data #(run/collect! bound root basket)))))
+                   (finally (spit f original))))
+               (is (= collected (run/collect! bound root basket)))))
            (is (= :not-observed (get-in collected [:collection-boundary :workspace])))
            (is (= :none (:authority collected)))
            (is (= :not-issued (:certificate collected))))
