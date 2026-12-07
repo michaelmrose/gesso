@@ -384,15 +384,20 @@
           (is (= [:start :context :page :navigate :wait :capture :close :stop]
                  (mapv first @calls)))
           (is (= "/chosen/chromium" (get-in @calls [0 1 :chromium-executable])))
-          (is (= 300000 (get-in @calls [1 2 :timeout-ms])))
+          (is (= 600000 (get-in @calls [1 2 :timeout-ms])))
+          (is (= 300000 (get-in @calls [1 2 :navigation-timeout-ms])))
           (is (str/includes? (get-in @calls [4 2]) "['pass', 'fail', 'runtime-error']"))
           (is (= (keyword terminal) (gate 'chromium-result-status (slurp dump)))))
         (reset! calls [])
         (reset! status "running")
         (reset! wait-failure failure)
-        (is (identical? failure
-                        (try (standalone/observe! "/chosen/chromium" "file:/suite.html" (str dump))
-                             (catch Throwable e e))))
+        (let [output (with-out-str
+                       (is (identical? failure
+                                       (try (standalone/observe! "/chosen/chromium" "file:/suite.html" (str dump))
+                                            (catch Throwable e e)))))]
+          (is (str/includes? output "no terminal marker"))
+          (is (str/includes? output ":reason :timeout"))
+          (is (str/includes? output ":observed :diagnostics")))
         (is (= [:start :context :page :navigate :wait :capture :close :stop]
                (mapv first @calls)))
         (is (= :incomplete (gate 'chromium-result-status (slurp dump)))))
@@ -405,7 +410,7 @@
     (try
       (stubbed {'chromium-command (constantly "/chosen/chromium")
                 'cljs-test-sdeps (constantly "{}")
-                'run-command-captured-with-timeout!
+                'run-command-streaming-with-timeout!
                 (fn [command timeout]
                   (swap! calls conj [command timeout])
                   (spit dump (str "<body data-gesso-test-status=\"" @status "\">"
@@ -460,7 +465,7 @@
         (doseq [f (reverse (file-seq (.toFile tmp)))]
           (io/delete-file f true))))))
 
-(deftest integration-streams-progress-with-original-timeout
+(deftest integration-streams-progress-with-loaded-timeout
   (let [artifact (java.io.File/createTempFile "gesso-runtime-" ".js")
         calls (atom [])
         result {:exit 0}]
@@ -477,9 +482,9 @@
                                       (fn [command timeout]
                                         (swap! calls conj [command timeout]) result)}
                                      #(gate 'run-real-browser-integration!)))))]
-        (is (str/includes? output "Chromium integration child wall timeout (ms): 300000")))
+        (is (str/includes? output "Chromium integration child wall timeout (ms): 600000")))
       (is (= [[["clojure" "-Sdeps" "{}" "-M:gesso-cljs-test" "-m"
-                "gesso.live.browser.chromium-integration"] 300000]] @calls))
+                "gesso.live.browser.chromium-integration"] 600000]] @calls))
       (finally (.delete artifact)))))
 
 (deftest absent-node-browser-group-rejected-before-subprocess

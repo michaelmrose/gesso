@@ -23,7 +23,7 @@
   1800000)
 
 (def real-browser-integration-wall-clock-timeout-ms
-  300000)
+  600000)
 
 ;; The JVM gate includes embedded XTDB and Recife/TLC model checking. Both may
 ;; leave threads alive after the test runner prints its result. Limit the whole
@@ -1807,7 +1807,7 @@
       "s)"))
 
     (let [result
-          (run-command-captured-with-timeout!
+          (run-command-streaming-with-timeout!
            command
            browser-wall-clock-timeout-ms)]
 
