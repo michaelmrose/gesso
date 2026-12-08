@@ -13,6 +13,7 @@
    [gesso.assurance.example.claim-browser :as claim-browser]
    [gesso.live.browser.runtime :as runtime]
    [gesso.live.progression :as progression]
+   [gesso.live.progression.http :as progression-http]
    [gesso.live.browser.adapter :as adapter]
    [gesso.live.browser.choreo :as browser-choreo]
    [gesso.live.browser.core :as core]
@@ -962,8 +963,46 @@
                       (done)))))))
 
 
+(deftest selected-claim-realization-is-explicit-and-refuses-invalid-document
+  (let [id "request-list-l1"
+        reads (atom []) listeners (atom [])
+        notice (js-obj) button (js-obj)
+        root (fn [basis]
+               (let [owner (fake-element "section"
+                             {core/fragment-attribute id
+                              "hx-trigger" core/refresh-event-name
+                              progression-http/initial-document-attribute
+                              (progression-http/encode-initial-document id basis)})]
+                 (.appendChild owner (fake-element "div" {"id" id}))
+                 owner))
+        document (fn [roots]
+                   #js {:querySelectorAll (fn [_] (to-array roots))
+                        :getElementById (fn [id]
+                                          (swap! reads conj id)
+                                          (case id
+                                            "claim-recovery-status" notice
+                                            "claim-recover" button
+                                            nil))})]
+    (aset button "addEventListener" (fn [event listener]
+                                      (swap! listeners conj [event listener])))
+    (is (not (contains? (:core-options claim-browser/interaction-options)
+                        :initial-document-minima)))
+    (doseq [roots [[] [(root :page) (root :page)]]]
+      (is (= :invalid-initial-document-owner
+             (error-kind #(claim-browser/realization-options! (document roots))))))
+    (is (empty? @reads))
+    (is (empty? @listeners))
+    (let [options (claim-browser/realization-options! (document [(root :page)]))]
+      (is (= {id (progression/requirement :page)}
+             (get-in options [:core-options :initial-document-minima])))
+      (is (= claim-browser/interaction-options
+             (update options :core-options dissoc :initial-document-minima)))
+      (is (= ["claim-recovery-status" "claim-recover"] @reads))
+      (is (= ["click"] (mapv first @listeners)))
+      (is (fn? (second (first @listeners)))))))
+
 (deftest selected-claim-allocates-fresh-string-command-identities
-  (let [allocate (get-in claim-browser/realization-options [:optimistic-htmx-options :command-id-fn])
+  (let [allocate (get-in claim-browser/interaction-options [:optimistic-htmx-options :command-id-fn])
         ids (repeatedly 8 allocate)
         raw (map identity/raw-value ids)
         command (protocol/command {:operation claim-settlement/operation
@@ -1022,7 +1061,7 @@
                (checkpoint/read-minimum storage claim-browser/minimum-slot))))
       (checkpoint/record-handoff! storage slot c)
       (reset! notifications [])
-      (let [refresh (get-in claim-browser/realization-options [:optimistic-options :refresh-authority])]
+      (let [refresh (get-in claim-browser/interaction-options [:optimistic-options :refresh-authority])]
         (with-redefs [runtime/default-runtime (constantly :runtime)]
           ;; The correlated bridge owns the basis-bearing notification, even
           ;; if the optimistic finish also requests a refresh.

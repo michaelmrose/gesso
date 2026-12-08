@@ -38,6 +38,17 @@
 
 (def ^:private passing-counts {:test 1 :pass 99 :fail 0 :error 0})
 
+(deftest claim-build-selects-the-document-bound-realization
+  (let [expected (boot/browser-declaration)
+        calls (atom [])]
+    (with-redefs [build/build-application-artifact!
+                  (fn [& args] (swap! calls conj (vec args)) :built)]
+      (is (= :built (boot/build-browser! "claim.js")))
+      (is (= [[expected "claim.js"
+               {:realization-options-var
+                'gesso.assurance.example.claim-browser-realization/realization-options}]]
+             @calls)))))
+
 (deftest matrix-report-requires-every-original-observation-in-order
   (let [report #(observation/matrix-report {:completed %} passing-counts)]
     (is (= :passed (:status (report boundaries))))

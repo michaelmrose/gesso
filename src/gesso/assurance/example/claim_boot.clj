@@ -59,7 +59,7 @@
   "Advanced-compile the source-derived manifest using the owned build path."
   [path]
   (build/build-application-artifact! (browser-declaration) path
-    {:realization-options-var 'gesso.assurance.example.claim-browser/realization-options}))
+    {:realization-options-var 'gesso.assurance.example.claim-browser-realization/realization-options}))
 
 (defn- projection! [ctx]
   ;; Read only the original selected request and mapped assignment in the
