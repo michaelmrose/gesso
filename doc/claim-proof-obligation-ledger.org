@@ -32988,3 +32988,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Fixture-only change. Host activation failure, full native/hosted
   gates and release dependency qualification remain open. No duty
   discharge.
+
+* v3685 — requalify activation and release-admission regressions
+
+- Baseline: v3684, 7b987b44c7af614f993002e099a35a52e93d3469;
+  exact executable tree 4e6d64f11307a2425af8daaa6346b28408106059.
+  Previously outstanding host activation failure and full Claim
+  release-admission namespaces now pass unchanged after prior migration
+  repairs. No additional fixture or production modification required.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9. Require and run-tests each full
+  namespace in a separate process: gesso.live.outbox.host-activation-
+  failure-test (2 tests, 90 assertions, 0 failures/errors), and
+  gesso.assurance.example.claim-release-admission-test (16 tests,
+  565 assertions, 0 failures/errors). The latter uses the opaque JVM
+  artifact fixture, not a browser build. Retain all actual issuer refusal,
+  private activation, fencing, cleanup and successor checks.
+- Regression evidence only, not native managed qualification or
+  independent custody. Fresh bb test:failed and full native suite,
+  hosted CI, PGWire and release dependency qualification remain open.
+  No formal duty discharge or release authority.
