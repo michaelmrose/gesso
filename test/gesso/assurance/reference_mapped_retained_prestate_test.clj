@@ -7,6 +7,7 @@
             [gesso.model.certified-plan :as plan]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.mapped-frame :as frame]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -81,21 +82,25 @@
     (try
       (with-open [node (xtn/start-node config)]
         (let [database (db/primary-db node)
+              ddl [(nth (schema/infrastructure-declaration-ops) 1)
+                   ["CREATE TABLE \"public\".\"gesso_requests\" (\"_id\", \"amount\", \"enabled\")"]
+                   ["CREATE TABLE \"public\".\"gesso_assignments\" (\"_id\", \"owner\")"]]
+              schema-id (:tx-id (xt/submit-tx node ddl {:system-time (at -1)}))
+              _ (.awaitTxBlocking database schema-id (Duration/ofSeconds 15))
               history (mapv (fn [n ops]
                               (let [time (at n) id (:tx-id (xt/submit-tx node ops {:system-time time}))]
                                 (.awaitTxBlocking database id (Duration/ofSeconds 30))
                                 {:tx-id id :system-time time :ops ops})) [0 1 3 4 6] transactions)
               _ (.awaitSourceBlocking database (:tx-id (peek history)) (Duration/ofSeconds 30))
-              sample (coverage/observe-local-processed-retained-replay-inputs! node)
-              report (reference/compare-source-bound-execution! node history tables)]
-          (is (= :observed (:status sample)))
-          (is (= history (:replay-inputs sample)))
+              sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+              report (reference/compare-local-processed-retained-clocked-execution! node tables)]
+          (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs)))
+          (is (= history (subvec (mapv :transaction (:clocked-replay-inputs sample)) 1)))
           (is (= :matched (:status report)))
           (is (= [true false true false true]
                  (mapv (fn [tx] (:committed (first (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))) history)))
           ;; Reuse the same acquired history for selected-transaction checks.
-          (with-redefs [coverage/observe-local-processed-retained-replay-inputs! (constantly sample)
-                        reference/compare-source-bound-execution! (constantly report)]
+          (with-redefs [coverage/observe-local-processed-retained-clocked-inputs! (constantly sample)]
             (success! (compare! node empty-source empty-targets {:gesso_assignments []} [] (first history) (count initial-prefix)))
             (success! (compare! node source targets absent [] (second history) (count early)))
             (success! (compare! node source targets occupied [journal] (nth history 2) (count active)))

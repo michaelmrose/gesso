@@ -1,6 +1,8 @@
 (ns gesso.assurance.reference-mapped-poststate-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-mapped-poststate :as poststate]
+            [gesso.assurance.reference-clock :as clock]
+            [gesso.live.outbox.schema :as schema]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution])
@@ -101,3 +103,24 @@
         (is (= :none (:authority report)))))
     (is (= expected (check)))
     (is (= :matched (:status expected)))))
+
+(deftest clocked-poststate-retains-rejected-attempts
+  (let [ddl (tx 0 [(nth (schema/infrastructure-declaration-ops) 1)
+                   ["CREATE TABLE \"public\".\"gesso_requests\" (\"_id\", \"amount\", \"enabled\")"]
+                   ["CREATE TABLE \"public\".\"gesso_assignments\" (\"_id\", \"owner\")"]])
+        attempted [(tx 1 (:ops initial)) (tx 2 puts) (tx 3 puts)]
+        inputs (reduce (fn [rs transaction]
+                         (let [time (:system-time transaction)
+                               requested (if (= 2 (:tx-id transaction)) (:system-time (tx 1 [])) time)
+                               micros (* 1000000 (.getEpochSecond ^Instant time))
+                               decision (clock/resolve-retained-clock-221 micros requested
+                                           (get-in (peek rs) [:transaction :system-time]))]
+                           (conj rs {:status :decoded :profile clock/clocked-input-profile
+                                     :authority :none :certificate :not-issued
+                                     :transaction (assoc transaction :system-time (:system-time decision))
+                                     :requested-system-time requested :frame-micros micros :clock decision})))
+                       [] (into [ddl] attempted))
+        check #(poststate/compare-selected! %1 (:transaction (nth %1 %2)) source targets spec true)]
+    (is (= :selected-abstract-transaction-not-committed (:reason (check inputs 2))))
+    (is (= :matched (:status (check inputs 3))))
+    (is (= :unsupported (:status (check (assoc-in inputs [2 :clock :decision] :execute) 3))))))

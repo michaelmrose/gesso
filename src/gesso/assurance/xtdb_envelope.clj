@@ -19,7 +19,7 @@
 (defn- reject! [reason]
   (throw (ex-info "Unsupported expected envelope." {::unsupported true :reason reason})))
 
-(def temporal-profile :xtdb-2.2.1/restricted-temporal-envelope-v2)
+(def temporal-profile :xtdb-2.2.1/restricted-temporal-envelope-v3)
 
 (defn- temporal-put-options! [opts]
   (when-not (and (map? opts) (nil? (meta opts)) (contains? opts :into)
@@ -95,11 +95,11 @@
                                                       (temporal-put-options!
                                                        (reduce-kv (fn [m k v] (assoc m (keyword (name k)) v))
                                                                   {:into table} (select-keys doc row-keys))))]
-                                     (value! (merge (apply dissoc doc row-keys) bounds row-bounds) 0 true)))
+                                     (value! (merge (apply dissoc doc row-keys) row-bounds) 0 true)))
                                  (subvec op 2))]
                   {:kind :put-docs :table (keyword "public" (name table)) :documents docs
                    :iids (mapv #(.formatHex (HexFormat/of) (Iid/getAsIid (:xt/id %))) docs)
-                   :bounds {}})))]
+                   :bounds bounds})))]
       (mapv (fn [op]
               (charge! 1)
               (when-not (and (vector? op) (seq op)) (reject! :unsupported-operation))
@@ -223,7 +223,7 @@
 
 (defn check-temporal-envelope!
   "Compare selected uniform and row-level explicit put options as exact retained UTC
-   row fields. Do not normalize observed documents, IIDs or outer bounds.
+   outer bounds and row fields respectively. Do not normalize observed documents or IIDs.
    The restricted production and worker envelope profiles are unchanged."
   [node tx-id ops committed?]
   (assoc (check-envelope* node tx-id ops committed? #(expected-operations* % true) identity)

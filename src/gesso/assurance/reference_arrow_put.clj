@@ -1,7 +1,7 @@
 (ns gesso.assurance.reference-arrow-put
   "Internal physical interpretation of selected retained put envelopes.
    Profile selection and IID verification remain in reference-arrow-operations."
-  (:require [gesso.assurance.reference-arrow-framing :refer [max-bytes require! message! field! buffers!]]
+  (:require [gesso.assurance.reference-arrow-framing :refer [max-bytes require! message! field! buffers! present?]]
             [gesso.assurance.reference-arrow-schema :refer [scalar-kind!]]
             [gesso.assurance.reference-arrow-values :refer [struct-kind? node-count buffer-count value-reader!]])
   (:import (java.nio ByteBuffer ByteOrder)
@@ -86,7 +86,7 @@
 
 (defn read-batch-leg!
   "Read the put child of an already qualified operation union."
-  [^RecordBatch batch all-buffers legs node start g multi-groups?]
+  [^RecordBatch batch all-buffers legs node start g multi-groups? & [outer-bounds?]]
   (let [nodes-at (vec (reductions + (+ node 4) (map #(inc (node-count (:kind %))) legs)))
         buffers-at (vec (reductions + 7 (map #(+ 2 (buffer-count (:kind %))) legs)))
         bound-node (peek nodes-at) bound-buffer (peek buffers-at)
@@ -113,24 +113,40 @@
                                                 (< index (nth counts tag))) :unsupported-arrow-put-selection)
                                  (update seen tag inc)) (vec (repeat (count legs) 0)) selections)]
           (require! (= counts consumed) :unsupported-arrow-put-selection)
-          (doseq [i (range 2)]
-            (let [node (.nodes batch (+ bound-node i))
-                  ^ByteBuffer validity (nth buffers (+ bound-buffer (* 2 i)))
-                  ^ByteBuffer values (nth buffers (+ bound-buffer (* 2 i) 1))]
-              (require! (and (= g (.length node)) (or (= -1 (.nullCount node)) (= g (.nullCount node)))
-                             (= (quot (+ g 7) 8) (.limit validity))
-                             (every? #(zero? (.get validity %)) (range (.limit validity)))
-                             (= (* 8 g) (.limit values))
-                             (every? #(zero? (.getLong values (* 8 %))) (range g))) :unsupported-arrow-put-bounds)))
-          (let [readers (mapv #(put-table-reader! batch buffers %1 %2 %3 g n) legs (pop nodes-at) (pop buffers-at))
+          (let [bound-readers
+                (mapv (fn [i]
+                        (let [node-index (+ bound-node i)
+                              field-node (.nodes batch node-index)
+                              start (+ bound-buffer (* 2 i))
+                              ^ByteBuffer validity (nth buffers start)
+                              ^ByteBuffer values (nth buffers (inc start))]
+                          (require! (and (= g (.length field-node))
+                                         (= (quot (+ g 7) 8) (.limit validity))
+                                         (= (* 8 g) (.limit values))) :unsupported-arrow-put-bounds)
+                          (let [present (filterv #(present? validity %) (range g))
+                                nulls (- g (count present))]
+                            (require! (and (or (= -1 (.nullCount field-node)) (= nulls (.nullCount field-node)))
+                                           (or outer-bounds? (empty? present))
+                                           (every? #(or (present? validity %) (zero? (.getLong values (* 8 %)))) (range g))
+                                           (or (seq present) (every? #(zero? (.get validity %)) (range (.limit validity)))))
+                                      :unsupported-arrow-put-bounds)
+                            (if (seq present)
+                              (let [reader (value-reader! [:nullable :timestamp-utc] batch node-index buffers start g)]
+                                (fn [row] (when (present? validity row) (reader row))))
+                              (constantly nil)))))
+                      (range 2))
+                readers (mapv #(put-table-reader! batch buffers %1 %2 %3 g n) legs (pop nodes-at) (pop buffers-at))
                 ids (mapv (fn [i] (let [b (byte-array 16) copy (.duplicate iids)]
                                     (.position copy (* 16 i)) (.get copy b) (.formatHex (HexFormat/of) b))) (range n))]
-            (mapv (fn [[tag index] [a b]]
+            (mapv (fn [row [tag index] [a b]]
                     (let [{:keys [table rows]} (nth readers tag)
                           docs (nth rows index)]
                       (require! (= (- b a) (count docs)) :unsupported-arrow-put-list-layout)
-                      {:kind :put-docs :table table :documents docs :iids (subvec ids a b) :bounds {}}))
-                  selections (partition 2 1 xs))))))))
+                      {:kind :put-docs :table table :documents docs :iids (subvec ids a b)
+                       :bounds (into {} (keep (fn [[k read!]]
+                                                (when-let [v (read! row)] [k v]))
+                                              (map vector [:xt/valid-from :xt/valid-to] bound-readers)))}))
+                  (range g) selections (partition 2 1 xs))))))))
 
 (defn- put-batch! [^Message m ^ByteBuffer body legs multi-groups?]
   (let [^RecordBatch batch (.header m (RecordBatch.))

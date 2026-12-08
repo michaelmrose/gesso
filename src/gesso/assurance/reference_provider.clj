@@ -474,6 +474,8 @@
   [node tables]
   (compare-retained-replay* node tables nil nil))
 
+(declare compare-clocked-retained*)
+
 (defn compare-local-processed-retained-transaction!
   "Bind a caller-captured exact selected transaction to the same stable
    retained history used for independent physical execution comparison.
@@ -484,7 +486,7 @@
            (instance? Instant (:system-time expectation))
            (vector? (:ops expectation)) (nil? (meta (:ops expectation)))
            (<= 1 (count (:ops expectation)) 256))
-    (let [r (compare-retained-replay* node tables expectation nil)]
+    (let [r (compare-clocked-retained* node tables expectation nil)]
       (if (= :matched (:status r))
         (assoc r :selected-transaction-binding :matched
                  :selected-transaction-commitment :not-asserted)
@@ -494,11 +496,11 @@
 (def selected-commitment-profile :selected-retained-commitment-v1)
 
 (defn- selected-commitment-failure [node inputs expectation]
-  ;; All observations are inside compare-retained-replay*'s stable bracket.
+  ;; All observations are inside compare-clocked-retained*'s stable bracket.
   ;; Replay only through the selected transaction, never infer its outcome
   ;; from a later successful retry under the same command identity.
-  (let [through (conj (vec (take-while #(not= (:tx-id expectation) (:tx-id %)) inputs)) expectation)
-        prediction (temporal/replay (mapv #(dissoc % :tx-id) through))
+  (let [through (vec (take-while #(<= (get-in % [:transaction :tx-id]) (:tx-id expectation)) inputs))
+        prediction (temporal/replay-clocked through)
         entry (peek (:history prediction))]
     (cond
       (not= :predicted (:status prediction))
@@ -531,7 +533,7 @@
             (instance? Instant (:system-time expectation))
             (vector? (:ops expectation)) (nil? (meta (:ops expectation)))
             (<= 1 (count (:ops expectation)) 256))
-     (compare-retained-replay* node tables expectation #(selected-commitment-failure node % expectation))
+     (compare-clocked-retained* node tables expectation #(selected-commitment-failure node % expectation))
      (acquisition-result :unsupported :unsupported-source-expectation))))
 
 (def mapped-retained-execution-profile :selected-mapped-retained-execution-v1)
@@ -542,10 +544,10 @@
   ;; Use the predecessor system snapshot but the selected transaction's
   ;; valid instant. Neither its own writes nor a later commit may supply
   ;; the prepared rows. The empty predecessor is the initial empty state.
-  (let [prior (vec (take-while #(not= (:tx-id expectation) (:tx-id %)) inputs))
-        prediction (when (seq prior) (temporal/replay (mapv #(dissoc % :tx-id) prior)))
+  (let [prior (vec (take-while #(not= (:tx-id expectation) (get-in % [:transaction :tx-id])) inputs))
+        prediction (when (seq prior) (temporal/replay-clocked prior))
         visible (if (empty? prior) {}
-                    (temporal/visible-at prediction (:system-time (peek prior)) (:system-time expectation)))]
+                    (temporal/visible-at prediction (get-in (peek prior) [:transaction :system-time]) (:system-time expectation)))]
     (if-not (map? visible)
       {:status :unsupported :reason :unsupported-retained-prestate}
       (try
@@ -590,7 +592,7 @@
   (let [required (mapped-observation-tables original targets)]
     (if-not (and (set? tables) (some? required) (every? tables required))
       (acquisition-result :unsupported :incomplete-abstract-projection-scope)
-      (let [r (poststate/compare-selected! inputs expectation original targets spec)]
+      (let [r (poststate/compare-selected! inputs expectation original targets spec true)]
         (when-not (and (= :matched (:status r)) (= poststate/profile (:profile r))
                        (= :matched-retained-projection (:abstract-transition r))
                        (= :none (:authority r)) (= :not-issued (:certificate r))
@@ -625,7 +627,7 @@
                  (= :not-established (:sql-refinement checked))
                  (= :none (:authority checked)) (= :not-issued (:certificate checked)))
       (invalid)
-      (let [report (tag (compare-retained-replay* node tables expectation
+      (let [report (tag (compare-clocked-retained* node tables expectation
                                                  (when (or prestate? commit?)
                                                    (fn [inputs]
                                                      (or (when prestate? (historical-prestate-failure inputs expectation (:groups checked) command-id evidence? publication-ids))
@@ -765,10 +767,10 @@
       (tag (fail :unsupported :invalid-mapped-retained-abort-prefix))
       (let [check! (fn [inputs]
                      (let [stale (historical-prestate-failure inputs expectation (:groups checked) nil false nil)
-                           prior (vec (take-while #(not= (:tx-id expectation) (:tx-id %)) inputs))
-                           replay #(temporal/replay (mapv (fn [tx] (dissoc tx :tx-id)) %))
-                           before (when (seq prior) (replay prior))
-                           after (replay (conj prior expectation))
+                           prior (vec (take-while #(not= (:tx-id expectation) (get-in % [:transaction :tx-id])) inputs))
+                           through (subvec inputs 0 (inc (count prior)))
+                           before (when (seq prior) (temporal/replay-clocked prior))
+                           after (temporal/replay-clocked through)
                            entry (peek (:history after)) i (:failed-assertion-index entry)]
                        (cond
                          (and stale (not= :mismatch (:status stale))) stale
@@ -792,7 +794,7 @@
                                :else (do (vreset! index i) nil)))
                            (catch InterruptedException e (.interrupt (Thread/currentThread)) (throw e))
                            (catch Exception _ (fail :unavailable :retained-abort-outcome-unavailable))))))
-            report (tag (compare-retained-replay* node tables expectation check!))]
+            report (tag (compare-clocked-retained* node tables expectation check!))]
         (if (= :matched (:status report))
           (assoc report :source-lowering :checked-exact-prefix
                  :selected-transaction-binding :matched :selected-transaction-commitment :aborted
@@ -1053,12 +1055,8 @@
             (acquisition-result :unavailable :observation-failed)))
         (catch Exception _ (acquisition-result :unavailable :observation-failed))))))
 
-(defn compare-local-processed-retained-clocked-execution!
-  "Independently predict clock-qualified selected retained history and compare
-   exact ledger, rejection/abort classification, attempted operation envelopes
-   and selected all-time rectangles. Bracket with identical qualified samples.
-   Quiescence remains a premise; no raw samples, authentication or certificate."
-  [node tables]
+(defn- compare-clocked-retained*
+  [node tables expectation prestate-check]
   (let [tag #(assoc % :retained-clocked-execution-profile retained-clocked-execution-profile)
         fail (fn [status reason]
                (tag (acquisition-result (if (#{:unsupported :unavailable :mismatch} status) status :unavailable)
@@ -1071,18 +1069,33 @@
       :else
       (let [inputs (:clocked-replay-inputs before)
             r (compare-clocked-observations! node inputs tables)
+            selected? (or (nil? expectation)
+                          (= expectation (some #(when (= (:tx-id expectation) (get-in % [:transaction :tx-id]))
+                                                  (:transaction %)) inputs)))
+            failure (when (and selected? prestate-check (= :matched (:status r)))
+                      (prestate-check inputs))
             after (observe-clocked-history! node)]
         (cond
           (not= :observed (:status after)) (fail (:status after) (:reason after))
           (not= before after) (fail :unavailable :source-log-changed-during-comparison)
+          (not selected?) (fail :mismatch :selected-retained-transaction-mismatch)
           (not= :matched (:status r)) (fail (:status r) (:reason r))
           (not (and (= profile (:profile r)) (= acquisition-profile (:acquisition-profile r))
                     (= {:ledger true :retained-envelopes true :selected-history true :outcome-kind true} (:checks r))
                     (= (count inputs) (:transaction-count r)) (= :none (:authority r))
                     (= :not-issued (:certificate r)) (= :not-established (:provider-refinement r))))
           (fail :unsupported :invalid-clocked-execution-comparison)
+          failure (fail (:status failure) (:reason failure))
           :else (tag (assoc r :source-coverage :matched :operation-correspondence :matched
                             :payload-correspondence :matched :processed-frontier :matched
                             :outcome-correspondence :matched :clock-correspondence :matched
                             :temporal-profile temporal/clocked-profile
                             :processed-retained-clocked-inputs-profile coverage/processed-retained-clocked-inputs-profile)))))))
+
+(defn compare-local-processed-retained-clocked-execution!
+  "Independently predict clock-qualified selected retained history and compare
+   exact ledger, rejection/abort classification, attempted operation envelopes
+   and selected all-time rectangles. Bracket with identical qualified samples.
+   Quiescence remains a premise; no raw samples, authentication or certificate."
+  [node tables]
+  (compare-clocked-retained* node tables nil nil))

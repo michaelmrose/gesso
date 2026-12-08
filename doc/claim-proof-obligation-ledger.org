@@ -32705,3 +32705,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   The full issued mapped recovery composition, remaining legacy consumers,
   PGWire, provider requalification, native and hosted gates and dependency
   shims remain open. No assurance duty discharge.
+
+* v3672 — migrate selected retained recovery comparisons
+
+- Baseline: v3671, d65bfee959c8385e27359ddf2360b99a55c49ac6.
+  Reuse the stable clocked comparison bracket for selected transaction,
+  commitment, mapped prestate, abort and abstract poststate checks.
+  Retain clock decisions during prefix replay instead of replacing a
+  retained attempt with the caller's expected transaction.
+- The existing future-valid-time fixture exposed actual 2.2.1 outer
+  put bounds, previously refused by the bounded Arrow reader. Decode
+  these with the existing nullable UTC timestamp reader; preserve null
+  padding checks, legacy refusal and the empty-bound value budget.
+  Match uniform outer bounds separately from explicit row-level bounds.
+- Migrate the physical mapped prefix and prestate fixtures, preserving
+  future validity, failed predicates, altered expectations and changing
+  samples. Exercise rejection of an abstract clock-aborted attempt and
+  changed clock decision. Full issued recovery composition remains open.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: reference-mapped-retained-execution-test,
+  reference-mapped-retained-prestate-test, reference-mapped-poststate-test
+  and reference-clocked-221-replay-test: final candidate 14 tests, 702
+  assertions, zero failures/errors. Selected wide-argument resource test:
+  1 test, 32 assertions, zero failures/errors. Exit 0. Initial runs failed
+  on outer put bounds (22 failures, 1 error); repaired before final run.
+  Physical mapped abort composition and remaining legacy consumers,
+  PGWire, provider requalification, native and hosted gates and dependency
+  shims remain open. No assurance duty discharge.

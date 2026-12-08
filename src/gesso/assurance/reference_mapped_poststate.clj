@@ -60,17 +60,20 @@
    Check the original guarded relation over those values and supplied inputs.
    Retained history and decoder/input provenance remain premises. This
    diagnostic is not a provider comparison or a refinement certificate."
-  [inputs expectation original targets spec]
-  (let [base {:profile profile :authority :none :certificate :not-issued
+  ([inputs expectation original targets spec]
+   (compare-selected! inputs expectation original targets spec false))
+  ([inputs expectation original targets spec clocked?]
+  (let [transaction (if clocked? :transaction identity)
+        base {:profile profile :authority :none :certificate :not-issued
               :provider-refinement :not-established}
         fail #(assoc base :status %1 :reason %2)]
     (try
       (let [id (:tx-id expectation)
             selected (when (and (vector? inputs) (nil? (meta inputs)) (<= 1 (count inputs) 256))
-                       (filterv #(= id (:tx-id %)) inputs))]
+                       (filterv #(= id (:tx-id (transaction %))) inputs))]
         (cond
           (not (and (integer? id) (<= 0 id (dec Long/MAX_VALUE)) (= 1 (count selected))
-                    (= expectation (first selected))))
+                    (= expectation (transaction (first selected)))))
           (fail :mismatch :selected-abstract-transaction-mismatch)
           (not (and (map? spec) (map? (:inputs spec))
                     (not-any? :optional? (vals (:state-types original)))
@@ -79,9 +82,10 @@
                              (not (contains? spec :outcome-key))))))
           (fail :unsupported :invalid-abstract-projection-source)
           :else
-          (let [prior (vec (take-while #(not= id (:tx-id %)) inputs))
-                through (conj prior expectation)
-                prediction (temporal/replay (mapv #(dissoc % :tx-id) through))
+          (let [prior (vec (take-while #(not= id (:tx-id (transaction %))) inputs))
+                through (conj prior (first selected))
+                prediction (if clocked? (temporal/replay-clocked through)
+                               (temporal/replay (mapv #(dissoc % :tx-id) through)))
                 instant (:system-time expectation)]
             (cond
               (not= :predicted (:status prediction))
@@ -91,7 +95,7 @@
               :else
               (let [coordinates (:target-map (plan/check-target-mapping! original targets))
                     before (project-visible! coordinates (if (seq prior)
-                                                   (temporal/visible-at prediction (:system-time (peek prior)) instant)
+                                                   (temporal/visible-at prediction (:system-time (transaction (peek prior))) instant)
                                                    {}) spec)
                     after (project-visible! coordinates (temporal/visible-at prediction instant instant) spec)
                     transition (:transition (construction/build-guarded-replacement! original))
@@ -102,4 +106,4 @@
                   (assoc base :status :matched :abstract-transition :matched-retained-projection)
                   (fail :mismatch :selected-retained-abstract-transition-mismatch)))))))
       (catch clojure.lang.ExceptionInfo _
-        (fail :unsupported :invalid-retained-abstract-projection)))))
+        (fail :unsupported :invalid-retained-abstract-projection))))))

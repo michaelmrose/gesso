@@ -7,6 +7,7 @@
             [gesso.model.certified-plan :as plan]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.mapped-frame :as frame]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -57,11 +58,15 @@
                    (is (= :not-established (:provider-refinement r)))
                    (is (= :none (:authority r)))
                    (is (= :not-issued (:certificate r)))
-                   (is (= 3 (:transaction-count r)))
+                   (is (= 4 (:transaction-count r)))
                    (is (not-any? #(contains? r %) [:replay-inputs :payload-fingerprint :operations :transaction-ids :groups]))))]
     (try
       (let [history (with-open [node (xtn/start-node config)]
                       (let [database (db/primary-db node)
+                            ddl [(nth (schema/infrastructure-declaration-ops) 1)
+                                 ["CREATE TABLE \"public\".\"guard_probe\" (\"_id\", \"written\")"]]
+                            schema-id (:tx-id (xt/submit-tx node ddl {:system-time (.minusSeconds t 1)}))
+                            _ (.awaitTxBlocking database schema-id (Duration/ofSeconds 15))
                             history (mapv (fn [i ops]
                                             (let [time (.plusSeconds t i)
                                                   id (:tx-id (xt/submit-tx node ops {:system-time time}))]
@@ -69,16 +74,18 @@
                                               {:tx-id id :system-time time :ops ops})) (range) txs)
                             _ (.awaitSourceBlocking database (:tx-id (peek history)) (Duration/ofSeconds 30))
                             expected (second history)
-                            sample (coverage/observe-local-processed-retained-replay-inputs! node)
-                            report (reference/compare-source-bound-execution! node history tables)]
+                            sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+                            report (reference/compare-local-processed-retained-clocked-execution! node tables)]
                         (is (> (count prefix) 9))
-                        (is (= history (:replay-inputs sample)))
+                        (is (= history (subvec (mapv :transaction (:clocked-replay-inputs sample)) 1)))
                         (is (= :matched (:status report)))
                         (check! node expected row (count prefix))
                         (is (= [{:committed false}] (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id (peek history))])))
                         (check! node (peek history) changed (count bad-prefix))
-                        (with-redefs [coverage/observe-local-processed-retained-replay-inputs! (constantly sample)
-                                      reference/compare-source-bound-execution! (constantly report)]
+                        (is (= :matched (:status (reference/compare-local-processed-retained-committed-transaction! node tables expected))))
+                        (is (= :selected-retained-commitment-not-predicted
+                               (:reason (reference/compare-local-processed-retained-committed-transaction! node tables (peek history)))))
+                        (with-redefs [coverage/observe-local-processed-retained-clocked-inputs! (constantly sample)]
                           (doseq [bad [(update expected :tx-id inc)
                                        (assoc expected :system-time (.plusSeconds t 10))
                                        (update expected :ops pop)
@@ -92,9 +99,8 @@
                             (no-match! (compare! node bad prepared n tables)
                                        :unsupported :invalid-mapped-retained-prefix)))
                         (let [samples (atom [sample (update sample :payload-fingerprint #(str (if (= \0 (first %)) "1" "0") (subs % 1)))])]
-                          (with-redefs [coverage/observe-local-processed-retained-replay-inputs!
-                                        (fn [_] (let [s (first @samples)] (swap! samples subvec 1) s))
-                                        reference/compare-source-bound-execution! (constantly report)]
+                          (with-redefs [coverage/observe-local-processed-retained-clocked-inputs!
+                                        (fn [_] (let [s (first @samples)] (swap! samples subvec 1) s))]
                             (no-match! (compare! node expected row (count prefix) tables)
                                        :unavailable :source-log-changed-during-comparison)))
                         (is (= :unsupported (:status (compare! node expected row (count prefix) #{:gesso_commands}))))

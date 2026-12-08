@@ -937,7 +937,7 @@
                              {:kind :put-docs :legs legs :nodes (put/leg-node-count legs)
                               :buffers (put/leg-buffer-count legs)}))) children))))
 
-(defn- mixed-batch! [^Message m ^ByteBuffer body legs]
+(defn- mixed-batch! [^Message m ^ByteBuffer body legs outer-bounds?]
   (let [^RecordBatch batch (.header m (RecordBatch.))
         n (.length batch)
         nodes (vec (reductions + 1 (map :nodes legs)))
@@ -960,7 +960,7 @@
         (let [groups (mapv (fn [{:keys [kind nullable? legs]} node start count]
                              (case kind
                                :sql (sql-batch-leg! batch buffers node start count nullable?)
-                               :put-docs (put/read-batch-leg! batch buffers legs node start count true)))
+                               :put-docs (put/read-batch-leg! batch buffers legs node start count true outer-bounds?)))
                            legs (pop nodes) (pop starts) counts)]
           (mapv (fn [[tag idx]] (get-in groups [tag idx])) selections))))))
 
@@ -972,7 +972,7 @@
             [sm sb] (message! stream MessageHeader/Schema)
             legs (mixed-schema! sm sb single-leg?)
             [bm bb] (message! stream MessageHeader/RecordBatch)
-            groups (mixed-batch! bm bb legs)]
+            groups (mixed-batch! bm bb legs single-leg?)]
         (require! (and (= 4 (.remaining stream)) (zero? (.getInt stream))) :unsupported-arrow-terminator)
         (let [verified (verify-put-iids (assoc result-base :status :decoded :groups (filterv #(= :put-docs (:kind %)) groups))
                                         selected-profile iid/document-iid)]
@@ -1055,7 +1055,7 @@
   (with-value-budget
     #(decode-mixed-sql-put* bytes mixed-bounded-sql-put-profile positional-sql-rows!)))
 
-(def bounded-operation-profile :xtdb-2.2.1/selected-bounded-sql-put-operations-arrow-v4)
+(def bounded-operation-profile :xtdb-2.2.1/selected-bounded-sql-put-operations-arrow-v5)
 
 (defn decode-bounded-operations
   "Interpret selected SQL-only, put-only or mixed streams with one shared

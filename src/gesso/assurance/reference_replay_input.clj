@@ -12,7 +12,7 @@
 (def profile :selected-retained-replay-input-v21)
 (def ^:private base {:profile profile :authority :none :certificate :not-issued})
 
-(defn- project-put [table documents]
+(defn- project-put [table documents outer-bounds clocked?]
   ;; Preserve physical group identity even when row intervals differ.
   (let [bound-keys [:xt/valid-from :xt/valid-to]
         row-bounds (mapv #(select-keys % bound-keys) documents)
@@ -21,7 +21,8 @@
                         (= (ZoneId/of "UTC") (.getZone ^ZonedDateTime %)))
                   (mapcat vals row-bounds))
       (let [table (keyword (name table))]
-        (if (apply = row-bounds)
+        (if (and (apply = row-bounds)
+                 (or (not clocked?) (seq outer-bounds) (empty? bounds)))
           (let [opts (reduce-kv (fn [opts k v]
                                   (assoc opts (keyword (name k)) (.toInstant ^ZonedDateTime v)))
                                 {:into table} bounds)]
@@ -196,10 +197,14 @@
                                 (project-journal-slot-assertion query args)
                                 (project-journal-value-assertion query args))))
     :put-docs (when (and (= #{:kind :table :documents :iids :bounds} (set (keys op)))
-                         (keyword? table) (= "public" (namespace table)) (= {} bounds)
+                         (keyword? table) (= "public" (namespace table))
+                         (or (= {} bounds)
+                             (and clocked? (map? bounds)
+                                  (every? #{:xt/valid-from :xt/valid-to} (keys bounds))
+                                  (not-any? #(some (partial contains? %) [:xt/valid-from :xt/valid-to]) documents)))
                          (vector? documents) (seq documents)
                          (every? map? documents))
-                (project-put table documents))
+                (project-put table (mapv #(merge % bounds) documents) bounds clocked?))
     nil))
 
 (def clock-profile clock/clock-221-profile)
