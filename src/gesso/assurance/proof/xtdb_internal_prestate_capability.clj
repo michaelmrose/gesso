@@ -3,8 +3,8 @@
 
    Inspect the *loaded* XTDB API artifact version and Gesso's actual query
    versus transaction option filters. Report which interfaces are available
-   for prestate investigation, what the controlled v1386/v1482 experiments
-   observed, and which claims remain open. This does not invoke XTDB, sample
+   for prestate investigation, what the controlled v1386/v1482 regressions
+   re-exercised on 2.2.1 observed, and which claims remain open. This does not invoke XTDB, sample
    a snapshot, replay an operation, or authenticate experiment provenance.
 
    In particular a pinned read-only snapshot, a public TransactionKey, an
@@ -14,17 +14,17 @@
    not supplied or proved here. The report never issues certificates,
    settles commands, retries transactions, or permits downstream admission.
 
-   All observations here refer to the specific XTDB 2.2.0-beta1 API and
-   bounded experiments. A changed backend or changed Gesso option surface
-   fails closed rather than carrying beta1 conclusions forward by default."
+   All current observations refer to the reviewed XTDB 2.2.1 API and
+   bounded regressions. A changed backend or changed Gesso option surface
+   fails closed rather than transferring conclusions by default."
   (:require [gesso.live.consistency.xtdb :as live])
   (:import [xtdb.api TransactionKey]))
 
 (def report-type
   :gesso.assurance.proof.xtdb-internal-prestate-capability/report)
-(def report-version 1)
+(def report-version 2)
 (def backend-artifact 'com.xtdb/xtdb-api)
-(def pinned-backend-version "2.2.0-beta1")
+(def pinned-backend-version "2.2.1")
 
 (def ^:private required-query-options
   #{:snapshot-token :snapshot-time :current-time :await-token})
@@ -37,13 +37,15 @@
 ;; Do not mistake names, comments, or this literal data for authenticated
 ;; runtime measurements, complete state-space exploration, or a proof.
 (def ^:private bounded-evidence-references
-  [{:source :gesso-v1386-controlled-xtdb-investigation
+  [{:source :gesso.model.tx-refinement-internal-basis-xtdb-test
+    :provider-version "2.2.1"
     :kind :prior-embedded-xtdb-experiment
     :findings #{:externally-pinned-read-is-repeatable-in-probe
                 :stale-read-token-does-not-pin-later-dml-assert
                 :show-snapshot-token-refused-in-dml}
-    :scope :single-controlled-probe}
+    :scope :bounded-external-basis-probes}
    {:source :gesso.assurance.proof.xtdb-internal-prestate-experiment-test
+    :provider-version "2.2.1"
     :kind :prior-embedded-xtdb-regression-tests
     :findings #{:assert-after-write-observes-earlier-dml-write
                 :failed-assert-rolls-back-preceding-writes-in-probes
@@ -135,8 +137,8 @@
   "Return a redacted, version-scoped, *non-certifying* capability report.
 
    :compatible means only that the *loaded* API manifest and Gesso's option
-   filters match the pinned beta1 interface assumptions. The lack of an
-   exposed internal DML read-basis attestation is a reviewed beta1 API fact,
+   filters match the pinned 2.2.1 interface assumptions. The lack of an
+   exposed internal DML read-basis attestation is a reviewed 2.2.1 API fact,
    not a theorem about all XTDB internals or future releases. No test is run
    here; prior experiment findings are referenced, not replayed or certified.
 

@@ -1,6 +1,6 @@
 (ns gesso.assurance.proof.xtdb-gateway-backend-compatibility-test
   "v1546: Permanent fail-closed regression tests for v1545's reviewed XTDB
-   beta1 API and Gesso query/write option-surface prerequisite. Test the
+   2.2.1 API and Gesso query/write option-surface prerequisite. Test the
    preparation, one-shot submission, and exact-return observation boundaries
    independently. These are version/interface checks, NOT backend semantics
    proofs, authenticated deployment identity, or physical causality evidence."
@@ -44,6 +44,7 @@
 (defonce ^:private !node (atom nil))
 (defn- with-node [f]
   (with-open [n (xtn/start-node {})]
+    (xt/execute-tx n [["CREATE TABLE gesso_v1546_compatibility_probe (_id, revision, created_at, updated_at, value)"]])
     (reset! !node n)
     (try (f) (finally (reset! !node nil)))))
 (use-fixtures :once with-node)
@@ -83,9 +84,9 @@
         early ((:summary! prepared))
         response ((:submit! prepared))
         observation ((:observe! prepared) response)]
-    (is (= :pinned-2_2_0-beta1-interface-only
+    (is (= :pinned-2_2_1-interface-only
            (:backend-api-check-at-preparation early)))
-    (is (= :pinned-2_2_0-beta1-interface-only
+    (is (= :pinned-2_2_1-interface-only
            (:backend-api-check-at-observation observation)))
     (is (= :declared-postimage-under-trusted-xtdb-semantics
            (:transaction-local-write-effect observation)))
@@ -202,13 +203,15 @@
            (set (keys (:checks r)))))
     (is (every? true? (vals (:checks r))))
     (is (false? (:prior-experiments-reexecuted? r)))
+    (is (= 2 (count (:prior-experiments r))))
+    (is (every? #(= "2.2.1" (:provider-version %)) (:prior-experiments r)))
     (is (= :not-established (:proof-status r)))
     (is (= :not-issued (:certificate r)))
     (is (= :none (:authority r)))))
 
 (deftest incompatible-nonblank-api-version-refuses-preparation
   (let [b (before) _ (put! b)]
-    (doseq [version ["2.2.0-beta2" "2.2.1" "0.0.0" "unknown" ""]]
+    (doseq [version ["2.2.0-beta2" "2.2.0-beta1" "0.0.0" "unknown" ""]]
       (is (= unsupported (in-version version #(rejection (fn [] (prep b))))))
       (is (= b (raw (:xt/id b)))))))
 
@@ -260,7 +263,7 @@
   (let [b (before) _ (put! b) prepared (prep b)]
     (is (= unsupported (in-version nil #(rejection (:submit! prepared)))))
     (assert-preserved! b prepared)
-    (is (= :pinned-2_2_0-beta1-interface-only
+    (is (= :pinned-2_2_1-interface-only
            (:backend-api-check-at-preparation (state! prepared))))))
 
 (deftest runtime-api-version-reader-throwing-at-preparation-refuses-issuance
@@ -390,6 +393,6 @@
         report ((:observe! prepared) returned)]
     (is (= positive-effect (:transaction-local-write-effect report)))
     (is (= :bounded-later-poststate-diverges (:status report)))
-    (is (= :pinned-2_2_0-beta1-interface-only
+    (is (= :pinned-2_2_1-interface-only
            (:backend-api-check-at-observation report)))
     (assert-no-proof! report)))

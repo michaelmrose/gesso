@@ -32841,3 +32841,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - No native or hosted gate requalified, no additional provider premise
   or formal duty discharged. Remaining provider profiles, PGWire,
   dependency compatibility and full qualification remain open.
+
+* v3678 — requalify the internal-prestate interface for XTDB 2.2.1
+
+- Baseline: v3677, 4e9e3de124c142d5548a8c79da97408e6924e44d.
+  Review the loaded 2.2.1 API manifest, query/write option contracts and
+  bounded transaction experiments. Version the capability report and
+  gateway interface-only marker; retain the exact version and option
+  refusals, including the former beta1 version. Reference the current
+  regression sources and explicitly name their provider version. No
+  historical beta1 evidence is relabelled as a current execution.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: baseline internal-prestate
+  experiment and gateway backend compatibility tests, 38 tests, 108
+  assertions, three failures and 23 errors. After explicit empty schema
+  setup and migration of the version prerequisite, those two namespaces
+  plus tx-refinement-internal-basis-xtdb-test: 45 tests, 261 assertions,
+  zero failures/errors, exit 0. Prior experiments are not reexecuted by
+  the capability reporter; internal prestate and provider correctness
+  remain unauthenticated and unproved.
+- Reproduced equal-time merge compilation failure (removed vector
+  constructor); defer that distinct historical low-level fixture to the
+  next revision. Historical Arrow/guard profiles are not globally
+  renamed. Other consumers, PGWire, native and hosted qualification,
+  and dependency compatibility remain open. No duty discharge.

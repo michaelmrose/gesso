@@ -27,7 +27,7 @@
    yields this inference.
 
    v1545 fails closed unless the currently loaded XTDB API artifact is the
-   exact beta1 interface under which the bounded ASSERT, atomic PUT, and
+   exact 2.2.1 interface under which the bounded ASSERT, atomic PUT, and
    ledger probes were run, and Gesso's option filters still match their
    reviewed contract. This checks an API VERSION/OPTION premise, NOT the
    correctness of XTDB internals, the deployed node or its writer history.
@@ -98,7 +98,7 @@
 
 (defn- require-reviewed-backend! []
   ;; This is an exact loaded-API/option-surface compatibility check, NOT an
-  ;; internal isolation proof. Never promote historical beta1 probes to a
+  ;; internal isolation proof. Never promote bounded version-specific probes to a
   ;; positive physical-effect conclusion on an unrecognized backend.
   (seams!)
   (let [r (try (original-backend-report)
@@ -233,7 +233,7 @@
                      :admitted-write-footprint :one-whole-document-replacement
                      :transaction-internal-prestate :not-authenticated
                      :backend-assert-semantics :trusted-bounded-premise
-                     :backend-api-check-at-preparation :pinned-2_2_0-beta1-interface-only
+                     :backend-api-check-at-preparation :pinned-2_2_1-interface-only
                      :aba-history-detection :not-established
                      :physical-causality :not-established
                      :complete-deployment-writer-coverage :not-established
@@ -333,7 +333,7 @@
                       :return-linkage :exact-gateway-owned-transaction-key-object
                       :prestate-origin :source-matched-pinned-external-read
                       :transaction-time-preconditions :complete-top-level-cas
-                      :backend-api-check-at-observation :pinned-2_2_0-beta1-interface-only
+                      :backend-api-check-at-observation :pinned-2_2_1-interface-only
                       :submitted-footprint :one-rechecked-whole-document-replacement
                       :prewrite-assertion-count 2
                       :observed-ledger-joined-poststate? (boolean joined?)

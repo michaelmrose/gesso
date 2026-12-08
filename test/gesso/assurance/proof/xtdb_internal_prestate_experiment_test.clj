@@ -1,5 +1,5 @@
 (ns gesso.assurance.proof.xtdb-internal-prestate-experiment-test
-  "v1482: Bounded XTDB 2.2.0-beta1 transaction-internal read experiments.
+  "v1482: Bounded XTDB 2.2.1 transaction-internal read experiments.
 
    A DML transaction's ASSERTs observe statement-order state, not a caller's
    previously pinned read-only snapshot. These experiments use real embedded
@@ -22,6 +22,8 @@
 
 (defn- with-embedded-node [f]
   (with-open [database (xtn/start-node {})]
+    (xt/execute-tx database [["CREATE TABLE gesso_v1482_prestate_probe (_id, revision, owner, created_at, updated_at)"]
+                             ["CREATE TABLE gesso_v1482_prestate_memberships (_id, revision, owner, created_at, updated_at)"]])
     (reset! !node database)
     (try
       (f)
