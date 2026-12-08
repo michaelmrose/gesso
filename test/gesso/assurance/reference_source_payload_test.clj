@@ -3,6 +3,7 @@
             [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-source-payload :as payload]
             [gesso.assurance.reference-source-coverage :as coverage]
+            [gesso.assurance.reference-replay-input :as input]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -220,13 +221,26 @@
                     (assert-payload-coverage! node ids)
                     (assert-payload-rejections! node ids)
                     (assert-corrupt-copy-refused! node)
-                    (doseq [observe! [coverage/observe-local-processed-retained-replay-inputs!
-                                      coverage/observe-local-processed-retained-clocked-inputs!]]
-                      (let [r (observe! node)]
-                        (is (= :unsupported (:status r)))
-                        (is (= :retained-replay-provider-not-migrated (:reason r)))
-                        (is (not-any? #(contains? r %) [:operation-correspondence :replay-inputs
-                                                       :clocked-replay-inputs :payload-fingerprint]))))
+                    (let [r (coverage/observe-local-processed-retained-replay-inputs! node)]
+                      (is (= :unsupported (:status r)))
+                      (is (= :retained-replay-provider-not-migrated (:reason r)))
+                      (is (not-any? #(contains? r %) [:operation-correspondence :replay-inputs :payload-fingerprint])))
+                    (let [r (coverage/observe-local-processed-retained-clocked-inputs! node)]
+                      (is (= :observed (:status r)) (pr-str (dissoc r :clocked-replay-inputs :payload-fingerprint)))
+                      (is (= (subvec ids 1 3) (mapv #(get-in % [:transaction :tx-id]) (:clocked-replay-inputs r))))
+                      (is (= (:payload-fingerprint r) (assert-processed-binding! node ids))))
+                    (let [decode! input/decode-clocked-replay-input
+                          id (nth ids 2)]
+                      (doseq [change [#(assoc % :profile :xtdb-2.2.1/selected-retained-clocked-replay-input-v9)
+                                      #(update % :frame-micros inc)]]
+                        (with-redefs [input/decode-clocked-replay-input
+                                      (fn [tx-id bytes micros prior]
+                                        (cond-> (decode! tx-id bytes micros prior) (= id tx-id) change))]
+                          (let [r (coverage/observe-local-processed-retained-clocked-inputs! node)]
+                            (is (= :unsupported (:status r)))
+                            (is (= :retained-clocked-input-not-qualified (:reason r)))
+                            (is (= id (:message-id r)))
+                            (is (not-any? #(contains? r %) [:clocked-replay-inputs :payload-fingerprint :operation-correspondence]))))))
                     (let [r (coverage/observe-local-processed-retained-history-bound! node)]
                       (is (= :observed (:status r)) (pr-str r))
                       (is (= :matched (:operation-correspondence r)))

@@ -290,7 +290,7 @@
     (if (qualified-clocked-input? offset micros requested prior r)
       {:input r}
       {:failure (assoc (local-result :unsupported :retained-clocked-input-not-qualified)
-                       :message-id offset)})))
+                       :message-id offset :decode-reason (:reason r))})))
 
 (defn- qualified-clocked-history? [ids inputs]
   (and (vector? inputs) (<= (count inputs) max-replay-transactions)
@@ -314,8 +314,8 @@
         all? (or replay? clocked? (= :all target))]
     (cond
       (not= :observed (:status report)) report
-      ;; Temporal replay still carries beta-era contracts.
-      (or replay? clocked?) (local-result :unsupported :retained-replay-provider-not-migrated)
+      ;; Only the clock-qualified 2.2.1 path is migrated.
+      replay? (local-result :unsupported :retained-replay-provider-not-migrated)
       (not= (count frames) (count bytes) (count records))
       (local-result :unavailable :source-payload-coverage-gap)
       (and (or replay? clocked?) (> (count (:transaction-ids report)) max-replay-transactions))
@@ -658,7 +658,7 @@
       (not= :observed (:status sample)) (dissoc :replay-inputs :payload-fingerprint :prefix-fingerprints)))))
 
 (def processed-retained-clocked-inputs-profile
-  :xtdb-2.2.0-beta1/selected-processed-retained-clocked-inputs-v2)
+  :xtdb-2.2.1/selected-processed-retained-clocked-inputs-v3)
 
 (defn observe-local-processed-retained-clocked-inputs!
   "Internal sensitive sample of ordered clock-qualified attempts. Bind each

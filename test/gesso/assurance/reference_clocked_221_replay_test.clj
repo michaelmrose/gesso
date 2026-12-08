@@ -33,6 +33,20 @@
       (into {} (map (fn [[id micros _] body] [id [micros body]])
                     frames (#'coverage/read-local-payloads! f frames))))))
 
+(defn- check-whole-clocked-inputs! [node ids inputs]
+  (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)]
+    (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs :payload-fingerprint)))
+    (is (= ids (:transaction-ids sample) (:operation-message-ids sample)))
+    (is (= inputs (:clocked-replay-inputs sample)))
+    (is (= coverage/processed-retained-clocked-inputs-profile (:processed-retained-clocked-inputs-profile sample)))
+    (is (= :matched (:payload-correspondence sample) (:operation-correspondence sample)))
+    (is (= (:processed-message-id sample) (:last-message-id sample)))
+    (is (= [:none :not-issued] ((juxt :authority :certificate) sample)))
+    (is (= (:payload-fingerprint (coverage/observe-local-processed-retained-history-bound! node))
+           (:payload-fingerprint sample)))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))))
+
 (defn- check-history! [node ids t]
   ;; Selected suffix only: schema is independently created empty, earlier
   ;; than the first explicit time. This is not whole-log qualification.
@@ -88,9 +102,13 @@
       (with-redefs [arrow/decode-bounded-operations
                     (fn [bytes] (assoc-in (arrow! bytes) [:operations 0 :query] "ASSERT $1 = $2"))]
         (is (= :unsupported-replay-operation (:reason (decode!))))))
-    ;; Do not bypass the whole-source replay provider gate.
-    (is (= :retained-replay-provider-not-migrated
-           (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))
+    (let [all-ids (:transaction-ids (coverage/observe-local-processed-retained-history-bound! node))
+          all-inputs (reduce (fn [rs id]
+                               (let [[micros body] (get samples id)]
+                                 (conj rs (input/decode-clocked-replay-input id body micros
+                                            (get-in (peek rs) [:transaction :system-time]))))) [] all-ids)]
+      (check-whole-clocked-inputs! node all-ids all-inputs)
+      (is (= inputs (subvec all-inputs 1))))))
 
 (deftest retained-221-clocked-suffix-across-restart
   (let [root (Files/createTempDirectory "gesso-clocked-221-" (make-array FileAttribute 0))
@@ -101,7 +119,7 @@
         put (fn [id v] [:put-docs :probe {:xt/id id :value v}])]
     (try
       (let [ids (with-open [node (xtn/start-node config)]
-                  (xt/execute-tx node [["CREATE TABLE probe (_id, value)"]] {:system-time frame})
+                  (xt/execute-tx node [["CREATE TABLE \"public\".\"probe\" (\"_id\", \"value\")"]] {:system-time frame})
                   (let [ids (mapv (fn [[ops time]]
                                     (let [id (:tx-id (xt/submit-tx node ops (cond-> {} time (assoc :system-time time))))]
                                       (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
@@ -154,8 +172,7 @@
       (let [r (temporal/replay-clocked bad)]
         (is (= :unsupported (:status r)) (pr-str r))
         (is (not-any? #(contains? r %) [:history :rectangles :declared-schema]))))
-    (is (= :retained-replay-provider-not-migrated
-           (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))
+    (check-whole-clocked-inputs! node ids inputs)))
 
 (deftest retained-221-schema-prefix-across-restart
   (let [root (Files/createTempDirectory "gesso-schema-221-" (make-array FileAttribute 0))
@@ -234,8 +251,7 @@
                  (assoc-in inputs [3 :transaction :ops] [["ASSERT ? = (SELECT COUNT(*) FROM \"probe\")"]])
                  (assoc-in inputs [4 :transaction :ops] [["ASSERT 0 = (SELECT COUNT(*) FROM \"unknown\")"]])]]
       (is (= :unsupported (:status (temporal/replay-clocked bad)))))
-    (is (= :retained-replay-provider-not-migrated
-           (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))
+    (check-whole-clocked-inputs! node ids inputs)))
 
 (deftest retained-221-count-guards-across-restart
   (let [root (Files/createTempDirectory "gesso-count-221-" (make-array FileAttribute 0))
@@ -312,8 +328,7 @@
                                                     (assoc-in inputs [2 :transaction :ops] [op]))))))
                    (is (= :unsupported (:status (temporal/replay-clocked
                                                   (assoc-in inputs [2 :profile] :xtdb-2.2.1/selected-retained-clocked-replay-input-v6)))))
-                   (is (= :retained-replay-provider-not-migrated
-                          (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))]
+                   (check-whole-clocked-inputs! node ids inputs)))]
     (try
       (let [ids (with-open [node (xtn/start-node config)]
                   (let [ids (mapv (fn [ops]
@@ -371,8 +386,7 @@
                                                     (assoc-in inputs [2 :transaction :ops] [op]))))))
                    (is (= :unsupported (:status (temporal/replay-clocked
                                                   (assoc-in inputs [2 :profile] :xtdb-2.2.1/selected-retained-clocked-replay-input-v7)))))
-                   (is (= :retained-replay-provider-not-migrated
-                          (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))]
+                   (check-whole-clocked-inputs! node ids inputs)))]
     (try
       (let [ids (with-open [node (xtn/start-node config)]
                   (let [ids (mapv (fn [ops]
@@ -428,8 +442,7 @@
                                 (assoc wide 3 (assoc (nth wide 3) 1 "foreign"))]]
                      (is (= :unsupported (:status (temporal/replay-clocked
                                                     (assoc-in inputs [4 :transaction :ops] (into [["ASSERT FALSE"]] bad)))))))
-                   (is (= :retained-replay-provider-not-migrated
-                          (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))]
+                   (check-whole-clocked-inputs! node ids inputs)))]
     (is (> (count wide) 9))
     (is (= 3 (count narrow)))
     (try
@@ -522,8 +535,7 @@
                                                     (assoc-in inputs [2 :transaction :ops] [["ASSERT FALSE"] op]))))))
                    (is (= :unsupported (:status (temporal/replay-clocked
                                                   (assoc-in inputs [2 :profile] :xtdb-2.2.1/selected-retained-clocked-replay-input-v9)))))
-                   (is (= :retained-replay-provider-not-migrated
-                          (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))]
+                   (check-whole-clocked-inputs! node ids inputs)))]
     (try
       (let [ids (with-open [node (xtn/start-node config)]
                   (let [ids (mapv (fn [{:keys [ops system-time]}]

@@ -32603,3 +32603,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   failures/errors, exit 0. Native and hosted lanes not rerun. Whole-source
   replay, remaining legacy consumers, PGWire, provider requalification
   and dependency shims remain open. No assurance duty discharge.
+
+* v3667 — reconnect whole-source clocked input acquisition
+
+- Baseline: v3666, 49ef325541c209ab92b804b590a9f21384fb2275.
+  Reenable the existing bounded local processed clocked input observer
+  under its 2.2.1 profile. Keep the beta-era unclocked replay gate closed.
+  Require the same full framed payload and operation correspondence,
+  exact ordered identities, clock decisions and stable processed frontier.
+- Compare complete acquired inputs with the existing physical fixtures
+  before and after restart, including schema prefixes and worker guards.
+  Verify maintenance exclusion and payload binding. Reject stale profile
+  and altered frame coordinates without returning a partial sample.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: reference-clocked-221-replay-test,
+  reference-source-payload-test, reference-temporal-test and
+  xtdb-221-retained-message-test: 30 tests, 4178 assertions, zero
+  failures/errors. After adding acquisition negative controls, reran
+  reference-source-payload-test: 3 tests, 265 assertions, zero failures/errors.
+  Both exits 0. This is acquisition only; the downstream execution envelope
+  comparator, legacy consumers, PGWire, native and hosted gates, provider
+  requalification and dependency shims remain open. No duty discharge.
