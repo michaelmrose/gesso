@@ -18,11 +18,9 @@
   com.biffweb/graph
   {:mvn/version "2.0.2"}
 
+  ;; Temporary source-pinned compatibility adapter; see vendor/biff-xtdb.
   com.biffweb/xtdb
-  {:mvn/version "2.0.0"
-   :exclusions [com.biffweb/core
-                com.biffweb/fx
-                com.biffweb/graph]}
+  {:local/root "vendor/biff-xtdb"}
 
   com.xtdb/xtdb-api
   {:mvn/version "2.2.1"}

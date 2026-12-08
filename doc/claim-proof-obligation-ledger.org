@@ -31858,3 +31858,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   compatibility, model startup integration, non-public SQL schemas and
   undeclared open-map fields remain outside this tested slice. No full
   native Ygg run or provider requalification is claimed.
+
+* v3628 — restore Biff XTDB adapter compatibility
+
+- Baseline: exact v3627 tree cee97367c032831cff18b4bdc40aeea15ea55176.
+  Biff 2.0.7 upstream master 5a41f2120ca9cb6925165dbe5467e9524756d127
+  still declares XTDB 2.1.0 and calls the removed execute-op! protocol
+  function. Temporarily replace only the Biff XTDB dependency with an
+  explicit local source dependency from the supplied 2.0.0 JAR, matched
+  to the upstream 2.0.0 sources and accompanied by its MIT license.
+- Use public xt/submit-tx on the same JDBC connection, then read SHOW
+  LATEST_SUBMITTED_TX, requiring the matching transaction ID and token
+  before handing them to Biff's unchanged listener. Retain expansion,
+  validation, connection ownership and synchronous write behavior.
+  No protocol var monkeypatch, second adapter JAR or synthetic token.
+- Java 25.0.2 / actual XTDB 2.2.1: 14 namespaces, 251 tests / 2901
+  assertions, zero failures/errors, exit 0. Direct offline classpath
+  replaces the original Biff XTDB JAR with the vendored source root.
+  Includes real async receipt and await-token readback, sync notification,
+  rejected-input non-submission and all ordinary model core tests.
+- This is a temporary development dependency, not a qualified artifact.
+  Keep the original provider identity pins intact and refuse packaging
+  until a publishable replacement is qualified. Full tools.deps resolution,
+  Biff KV initialization, pooled and remote paths, the upstream Nippy
+  security upgrade, retained history and native full suite remain open.
