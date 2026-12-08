@@ -7,6 +7,7 @@
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.http-operation :as transport]
             [gesso.live.outbox.model-publication :as publication]
             [gesso.model.command :as model-command]
@@ -48,6 +49,13 @@
   (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
 
 (def ^:private outcome {:reason :not-available})
+(def ^:private request-descriptor
+  {:entity-type :requests
+   :identity {:graph-key :request/id}
+   :version {:revision-key :revision :created-at-key :created-at :updated-at-key :updated-at}
+   :document-schema [:map [:xt/id :string] [:revision :int]
+                     [:created-at :string] [:updated-at :string] [:status :keyword]]})
+
 (def ^:private now "2026-11-24T00:00:00Z")
 (def ^:private no-request ["ASSERT 0 = (SELECT COUNT(*) FROM requests WHERE _id = ?)" "r1"])
 
@@ -70,6 +78,7 @@
       (fn [assembly]
         (let [started (host/start! assembly (fn [_] (g/html-response [:div "read"]))
                                    {:xtdb-config {} :source-id "v2378-journal"
+                                    :model-descriptors [request-descriptor]
                                     :rules-context {} :worker-options {:worker-id "v2378" :poll-ms 20}
                                     :live-options {} :assembled-publication mapping
                                     :http-jdk {} :assembled-operations
@@ -116,6 +125,7 @@
   (with-assembly identity
     (fn [assembly]
       (with-open [node (xtn/start-node {})]
+        (schema/ensure-owned-schema! node {:requests ["_id" "revision" "created_at" "updated_at" "status"]})
         (let [bind (:bind-command (publication/profile! assembly mapping))
               ctx {:xtdb/connectable node publication/preparation-key
                    (bind "source" (assoc (command "first") :principal fixture/trusted-principal))}
@@ -147,6 +157,7 @@
   (with-assembly identity
     (fn [assembly]
       (with-open [node (xtn/start-node {})]
+        (schema/ensure-owned-schema! node {:requests ["_id" "revision" "created_at" "updated_at" "status"]})
         (let [bind (:bind-command (publication/profile! assembly mapping))
               ctx {:xtdb/connectable node publication/preparation-key
                    (bind "source" (assoc (command "first") :principal fixture/trusted-principal))}

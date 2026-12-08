@@ -2,6 +2,7 @@
   "v2343: Physical atomic publication intent through ordinary model plans."
   (:require [clojure.test :refer [deftest is]]
             [gesso.live.consistency.xtdb :as xtdb-live]
+            [gesso.live.outbox.schema :as schema]
             [gesso.model.command :as command]
             [gesso.model.tx :as tx]
             [xtdb.api :as xt]
@@ -48,6 +49,7 @@
 
 (deftest physical-model-command-and-pending-intent-commit-or-rollback-together
   (with-open [node (xtn/start-node {})]
+    (schema/ensure-owned-schema! node {:model_outbox_widget ["_id" "revision" "created_at" "updated_at"]})
     (let [ctx {:xtdb/connectable node}
           first-id "model-outbox-first"
           second-id "model-outbox-second"

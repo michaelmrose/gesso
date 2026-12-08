@@ -61,6 +61,7 @@
   ;; Deliberate negative witnesses on a disposable database. None of these
   ;; direct/alternate paths should be used by a mapped application.
   (with-open [node (xtn/start-node {})]
+    (xt/execute-tx node [["CREATE TABLE ingress_audit (_id, value)"]])
     (let [seen (atom [])
           release (adapter/register-submission-policy!
                    node (fn [envelope] (swap! seen conj envelope) false))
@@ -172,6 +173,7 @@
   ;; owner contract still requires close first; adapter retirement must not
   ;; silently grant unrestricted ingress if that contract is violated.
   (with-open [node (xtn/start-node {})]
+    (xt/execute-tx node [["CREATE TABLE ingress_audit (_id, value)"]])
     (let [owner (adapter/register-owned-submission-policy! node (constantly false))
           handle (adapter/adapter-connectable! node)
           ops [[:put-docs :ingress_audit {:xt/id "late" :value 1}]]]

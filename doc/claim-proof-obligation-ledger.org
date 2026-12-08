@@ -32888,3 +32888,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   tests remain bounded observations, not universal provider proofs.
 - Full native and hosted gates, PGWire and dependency qualification
   remain open. No duty discharge.
+
+* v3680 — declare adapter and journal publication fixtures
+
+- Baseline: v3679, 8b816f5e398562ff38d3178b2a5c569f1573a231.
+  Reproduce the failed native adapter-handle, Claim physical, journal-only
+  and tx-outbox jobs: 14 tests, 136 assertions, one failure and 11 errors.
+  Declare empty ingress audit tables before registering the writer policy;
+  prepare the real framework and domain schema in direct journal and
+  atomic-publication fixtures. Supply a conventional model descriptor
+  to the journal-only HTTP host. Preserve all original assertions and
+  avoid dummy documents or production transaction changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: xtdb-adapter-handle-test,
+  journal-only-test and tx-outbox-test, 11 tests, 141 assertions, zero
+  failures/errors, exit 0. The actual HTTP rejection/replay, refusal
+  before and after retirement, and atomic domain/intent rollback pass.
+- The Claim physical fixture is not repaired by this revision. Its
+  independent writer observer rejects host schema declaration; its
+  snapshot probe also lacks the empty command table. Preserve those
+  failures for the next focused migration. No native rerun, provider
+  qualification or formal duty discharge.
