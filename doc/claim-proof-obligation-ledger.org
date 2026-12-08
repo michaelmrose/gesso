@@ -33117,3 +33117,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   failures/errors, exit 0. Fixture-only change; native sweep, qualified
   release dependencies and independent custody remain open. No duty
   discharge.
+
+* v3690 — qualify pooled Biff submission receipts
+
+- Baseline: v3689, 6f6d43e47d1a3b53dc19420965fa9ed127ea2269;
+  exact tree defd36073753b7b5ec067975cb4948e9b9e4880d. Upstream Biff
+  master 5a41f2120ca9cb6925165dbe5467e9524756d127 (2.0.7) still pins
+  XTDB 2.1.0 and uses the removed protocol submission path; its XTDB
+  dependency now pins Nippy 3.10.0. The supplied offline bundle has
+  Nippy 3.6.2 only; Clojars DNS resolution failed. No suitable updated
+  adapter artifact or patched Nippy classpath established.
+- Exercise the actual Biff-managed Hikari pool and listener submission
+  path in a persistent local store: commit, assertion abort, commit.
+  Require distinct ordered receipt IDs, matching decoded await bases,
+  actual committed outcomes, absence of the aborted row and zero
+  checked-out connections after submission. No change to adapter code.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff,
+  Nippy 3.6.2 and temporary Netty Common/Buffer 4.2.9: full Biff
+  compatibility and reference XTDB artifact-origin namespaces,
+  8 tests/87 assertions, zero failures/errors, exit 0. The existing
+  host qualification still refuses the source adapter.
+- Obtain upstream compatible release or separately published adapter,
+  resolve and exercise the patched Nippy graph, qualify exact artifact
+  origins and rerun native/hosted lanes before release. No dependency
+  pins changed, no publication or formal duty discharge.

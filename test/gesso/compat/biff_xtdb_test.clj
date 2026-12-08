@@ -104,3 +104,36 @@
         (is (zero? @pool-starts))
         (with-open [node (xtn/start-node config)]
           (is (= before (:latest-submitted-msg-ids (xt/status node)))))))))
+
+(deftest pooled-submission-retains-distinct-committed-and-aborted-receipts
+  (with-local-config
+    (fn [config]
+      (with-biff config
+        (fn [{:biff.xtdb/keys [node connection-pool poll-now] :as ctx}]
+          (xt/execute-tx node [["CREATE TABLE widgets (_id, label)"]])
+          (let [polls (atom [])
+                ctx (assoc ctx :biff.xtdb/poll-now
+                           (fn [receipt] (swap! polls conj receipt) (poll-now receipt)))
+                submissions [["w1" true] ["w2" false] ["w3" true]]
+                receipts (mapv (fn [[id commit?]]
+                                 (biff/submit-tx ctx
+                                   [["INSERT INTO widgets (_id,label) VALUES (?,?)" id id]
+                                    [(if commit? "ASSERT TRUE" "ASSERT FALSE")]]))
+                               submissions)
+                observed @polls
+                ids (mapv :tx-id receipts)]
+            (is (= 3 (count (distinct ids))))
+            (is (apply < ids))
+            (is (= ids (mapv :tx-id observed)))
+            (doseq [[[_ commit?] {:keys [tx-id await-token]}] (map vector submissions observed)]
+              (is (string? await-token))
+              (is (= {"xtdb" [tx-id]}
+                     (into {} (map (fn [[db xs]] [db (vec xs)]))
+                           (xtdb.database.Basis/decodeTxBasisToken await-token))))
+              (is (= [{:committed commit?}]
+                     (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?" tx-id]
+                           {:await-token await-token}))))
+            (is (= [{:xt/id "w1" :label "w1"} {:xt/id "w3" :label "w3"}]
+                   (xt/q node "SELECT * FROM widgets ORDER BY _id"
+                         {:await-token (:await-token (last observed))})))
+            (is (zero? (.getActiveConnections (.getHikariPoolMXBean connection-pool))))))))))
