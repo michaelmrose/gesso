@@ -31837,3 +31837,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   arbitrary callbacks, ordinary Malli descriptor integration, or authority
   to install a schema. Owned startup, DDL history classification, provider
   requalification and the remaining physical fixtures are still open.
+
+* v3627 — derive ordinary Malli descriptor declarations
+
+- Baseline: exact v3626 tree 57d8b56d68bde3449c34b35952abd74a2dd9a51d.
+  Derive deterministic public-table DDL from the existing persisted Malli
+  field introspection rather than Graph projections. Include optional and
+  private fields, keep nested values opaque, reject reserved identities,
+  normalized aliases, duplicate tables and missing XTDB document IDs.
+  No implicit seed or write outside the existing XTDB adapter.
+- Real 2.2.1 checks the declaration, empty optional-field query, guarded
+  first insert, duplicate rejection and preservation on redeclaration.
+  Java 25.0.2: twelve selected namespaces, 223 tests / 2714 assertions,
+  zero failures/errors, exit 0, including the prior migration regressions
+  and Malli structural introspection tests.
+- Biff XTDB 2.0.0 fails to load with 2.2.1: its impl/tx.clj:229 calls
+  the removed xtdb.protocols/execute-op! var (alias xtp). The descriptor
+  declaration module therefore depends directly on pure Malli metadata,
+  not gesso.model.core. Full descriptor/operation validation, Biff adapter
+  compatibility, model startup integration, non-public SQL schemas and
+  undeclared open-map fields remain outside this tested slice. No full
+  native Ygg run or provider requalification is claimed.
