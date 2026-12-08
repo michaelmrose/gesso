@@ -1,12 +1,37 @@
 (ns com.biffweb.xtdb.impl.kv
-  (:require [com.biffweb.core :as biff.core]
+  (:require [clojure.set :as set]
+            [com.biffweb.core :as biff.core]
             [com.biffweb.xtdb.impl.tx :as tx]
-            [taoensso.nippy :as nippy]))
+            [taoensso.nippy :as nippy]
+            [xtdb.api :as xt]))
 
 (def columns
   {:biff-xtdb-kv/namespace {}
    :biff-xtdb-kv/key       {}
    :biff-xtdb-kv/value     {}})
+
+(def ^:private required-columns
+  #{"_id" "biff_xtdb_kv$namespace" "biff_xtdb_kv$key" "biff_xtdb_kv$value"})
+
+(defn ensure-schema!
+  "Prepare the KV table on a privately acquired node before exposing handlers.
+   Refuse partial existing layouts rather than silently extending them."
+  [node]
+  (let [observe! (fn []
+                   (into #{} (map :column-name)
+                         (xt/q node ["SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'biff_xtdb_kv'"])))
+        check! (fn [actual]
+                 (when-not (set/subset? required-columns actual)
+                   (throw (ex-info "Biff KV table requires explicit schema migration."
+                                   {:reason :incomplete-biff-kv-schema
+                                    :missing-columns (set/difference required-columns actual)}))))
+        actual (observe!)]
+    (if (seq actual)
+      (check! actual)
+      (do
+        (xt/execute-tx node [["CREATE TABLE public.biff_xtdb_kv (_id, \"biff_xtdb_kv$namespace\", \"biff_xtdb_kv$key\", \"biff_xtdb_kv$value\")"]])
+        (check! (observe!))))
+    nil))
 
 (defn- kv-id [namespace* key*]
   (str namespace* "\n" key*))

@@ -56,24 +56,36 @@
               :biff.xtdb/snapshot-token
               (tx/snapshot-token (:biff.xtdb/node ctx))))))
 
+(defn- close-after-failure! [resource ^Throwable failure]
+  (try
+    (.close ^java.lang.AutoCloseable resource)
+    (catch Throwable close-error
+      (.addSuppressed failure close-error))))
+
 (defn- start [ctx]
-  (let [config   (expand-config ctx)
-        node     (if (seq config)
-                   (xt.node/start-node config)
-                   (xt.node/start-node))
-        pool     (start-connection-pool node (:biff.xtdb/hikari-config ctx))
-        ctx      (assoc ctx
-                        :biff.xtdb/node node
-                        :biff.xtdb/connection-pool pool
-                        :biff.core/kv-get kv/get-value
-                        :biff.core/kv-list kv/list-keys
-                        :biff.core/kv-set kv/set-value
-                        :biff.core/wrap-db-snapshot wrap-db-snapshot)
-        listener (tx/start-listener node ctx)
-        ctx      (assoc ctx
-                        :biff.xtdb/poll-now (:poll-now listener)
-                        ::listener listener)]
-    ctx))
+  (let [config (expand-config ctx)
+        node (if (seq config)
+               (xt.node/start-node config)
+               (xt.node/start-node))]
+    (try
+      (kv/ensure-schema! node)
+      (let [pool (start-connection-pool node (:biff.xtdb/hikari-config ctx))]
+        (try
+          (let [ctx (assoc ctx
+                           :biff.xtdb/node node
+                           :biff.xtdb/connection-pool pool
+                           :biff.core/kv-get kv/get-value
+                           :biff.core/kv-list kv/list-keys
+                           :biff.core/kv-set kv/set-value
+                           :biff.core/wrap-db-snapshot wrap-db-snapshot)
+                listener (tx/start-listener node ctx)]
+            (assoc ctx :biff.xtdb/poll-now (:poll-now listener) ::listener listener))
+          (catch Throwable failure
+            (close-after-failure! pool failure)
+            (throw failure))))
+      (catch Throwable failure
+        (close-after-failure! node failure)
+        (throw failure)))))
 
 (defn- stop [{:keys  [biff.xtdb/node biff.xtdb/connection-pool]
               ::keys [listener]}]

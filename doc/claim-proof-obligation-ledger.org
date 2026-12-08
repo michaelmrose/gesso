@@ -32036,3 +32036,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   activation, explicit existing-store migration, DDL history accounting,
   native full suite and provider qualification remain open. No trust pins
   or Biff versions changed.
+
+* v3636 — prepare Biff KV schema before adapter startup
+
+- Baseline: v3635, tree 1218ab1d6f6a02729732d76cd15f3489e712a662.
+  The vendored Biff adapter now inspects and prepares its fixed KV table
+  on the acquired node before creating the pool or exposing KV handlers.
+  Refuse partial layouts, verify creation, and avoid DDL on a matching
+  restart. Close acquired resources on startup failure; no new writer
+  authority or provider qualification is implied.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM classpath with repository
+  flags: four tests, 29 assertions, zero failures/errors, exit 0. Real
+  local Biff module startup with pooled KV reads, writes, prefix listing,
+  namespace isolation, deletion, retained values and no redundant DDL
+  on restart; incomplete layout refusal before pool creation and node
+  reopening without new submissions. Prior async submission tests pass.
+- General Biff lifecycle/schema integration, remote storage, independent
+  provider qualification, Nippy upgrade, retained DDL history accounting
+  and the native full suite remain open. No Biff version or trust pin changed.

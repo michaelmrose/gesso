@@ -1,10 +1,14 @@
 (ns gesso.compat.biff-xtdb-test
   (:require [clojure.test :refer [deftest is]]
+            [clojure.java.io :as io]
+            [com.biffweb.xtdb.impl.system :as system]
             [com.biffweb.xtdb :as biff]
             [gesso.model.core]
             [next.jdbc :as jdbc]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [xtdb.node :as xtn])
+  (:import (java.nio.file Files)
+           (java.nio.file.attribute FileAttribute)))
 
 (deftest public-submission-retains-the-exact-await-token
   (with-open [node (xtn/start-node {})]
@@ -40,3 +44,63 @@
       (is (thrown? Exception (biff/submit-tx ctx [[:unknown-operation]])))
       (is (empty? @polls))
       (is (= before (:latest-submitted-msg-ids (xt/status node)))))))
+
+(defn- with-local-config [f]
+  (let [root (Files/createTempDirectory "biff-kv-221-" (make-array FileAttribute 0))]
+    (try
+      (f {:log [:local {:path (str root "/log")}]
+          :storage [:local {:path (str root "/storage")}]})
+      (finally
+        (doseq [file (reverse (file-seq (.toFile root)))] (io/delete-file file true))))))
+
+(defn- with-biff [config f]
+  (let [module (biff/module)
+        ctx ((:biff.core/start module) {:biff.xtdb/config config})]
+    (try (f ctx)
+         (finally ((:biff.core/stop module) ctx)))))
+
+(deftest kv-schema-prepared-before-use-and-preserved-on-restart
+  (with-local-config
+    (fn [config]
+      (let [before
+            (with-biff config
+              (fn [{:biff.core/keys [kv-get kv-set kv-list] :as ctx}]
+                (is (nil? (kv-get ctx :test/kv "missing")))
+                (is (= [] (kv-list ctx :test/kv)))
+                (kv-set ctx :test/kv "alpha" {:hello [1 2]})
+                (kv-set ctx :test/kv "alpine" false)
+                (kv-set ctx :test/kv "beta" 3)
+                (kv-set ctx :test/other "alpha" :other)
+                (is (= {:hello [1 2]} (kv-get ctx :test/kv "alpha")))
+                (is (false? (kv-get ctx :test/kv "alpine")))
+                (is (= ["alpha" "alpine" "beta"] (kv-list ctx :test/kv)))
+                (is (= ["alpha" "alpine"] (kv-list ctx :test/kv "al")))
+                (is (= :other (kv-get ctx :test/other "alpha")))
+                (kv-set ctx :test/kv "beta" nil)
+                (is (nil? (kv-get ctx :test/kv "beta")))
+                (:latest-submitted-msg-ids (xt/status (:biff.xtdb/node ctx)))))]
+        (with-biff config
+          (fn [{:biff.core/keys [kv-get kv-list] :as ctx}]
+            (is (= before (:latest-submitted-msg-ids (xt/status (:biff.xtdb/node ctx)))))
+            (is (= {:hello [1 2]} (kv-get ctx :test/kv "alpha")))
+            (is (= ["alpha" "alpine"] (kv-list ctx :test/kv)))))))))
+
+(deftest incomplete-kv-schema-refuses-before-pool-and-releases-node
+  (with-local-config
+    (fn [config]
+      (let [before (with-open [node (xtn/start-node config)]
+                     (xt/execute-tx node [["CREATE TABLE biff_xtdb_kv (_id)"]])
+                     (:latest-submitted-msg-ids (xt/status node)))
+            pool-starts (atom 0)
+            problem (with-redefs [system/start-connection-pool
+                                  (fn [& _] (swap! pool-starts inc)
+                                    (throw (AssertionError. "unexpected pool")))]
+                      (try (with-biff config (fn [_] (throw (AssertionError. "unexpected startup"))))
+                           nil
+                           (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+        (is (= :incomplete-biff-kv-schema (:reason problem)))
+        (is (= #{"biff_xtdb_kv$namespace" "biff_xtdb_kv$key" "biff_xtdb_kv$value"}
+               (:missing-columns problem)))
+        (is (zero? @pool-starts))
+        (with-open [node (xtn/start-node config)]
+          (is (= before (:latest-submitted-msg-ids (xt/status node)))))))))
