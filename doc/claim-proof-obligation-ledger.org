@@ -32732,3 +32732,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Physical mapped abort composition and remaining legacy consumers,
   PGWire, provider requalification, native and hosted gates and dependency
   shims remain open. No assurance duty discharge.
+
+* v3673 — compose clock-qualified retained recovery
+
+- Baseline: v3672, ebd12ec38aeba60fe75d877c946d94e94f62541f.
+  Migrate the enclosing recovery and activation-root comparisons to the
+  same complete clocked sample required by the selected nested checks.
+  Preserve legacy pure trajectory diagnostics separately. Reject a clock
+  rejection masquerading as an executed mapped assertion abort. Replay
+  the full clocked history including schema and worker interleavings.
+- Permit only a contiguous selected declaration prefix before the two
+  activation data transactions; retain that prefix in the bound sample.
+  Reuse the existing outbox projection for clocked replay. Keep original
+  source-relative evidence identities and refusal controls.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: reference-recovery-trajectory-test,
+  reference-mapped-recovery-test and reference-mapped-abstract-bracket-test:
+  final candidate 16 tests, 349 assertions, zero failures/errors, exit 0.
+  Physical complete-envelope recovery under an issued local acquisition
+  passes before and after restart. This is not the full installed Claim
+  admission or physical-envelope argument. Initial composition failures
+  exposed the outbox profile pin; initial physical startup required the
+  existing JVM Netty flags. Remaining physical-envelope legacy readers,
+  provider pins, PGWire, native/hosted qualification and dependency shims
+  remain open. No assurance duty discharge.

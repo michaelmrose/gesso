@@ -807,6 +807,8 @@
 
 (def mapped-interleaved-recovery-profile :selected-mapped-retained-worker-interleaved-recovery-v1)
 
+(declare observe-clocked-history!)
+
 (defn- compare-mapped-recovery*
   [node tables steps expected interleaved? source-id]
   (let [tag #(assoc % :mapped-recovery-profile (if interleaved? mapped-interleaved-recovery-profile mapped-recovery-profile))
@@ -829,7 +831,7 @@
                             (and (some? required) (every? tables required)))) steps)))
       (fail :unsupported :incomplete-mapped-recovery-scope)
       :else
-      (let [before (observe-replay-history! node)]
+      (let [before (observe-clocked-history! node)]
         (cond
           (not= :observed (:status before)) (fail (:status before) (:reason before))
           (and *required-retained-sample* (not= *required-retained-sample* before))
@@ -837,8 +839,8 @@
           :else
           (let [selected (mapv :expectation steps)
                 linkage (if interleaved?
-                          (trajectory/compare-worker-interleaved! (:replay-inputs before) selected expected source-id)
-                          (trajectory/compare-selected! (:replay-inputs before) selected expected))
+                          (trajectory/compare-clocked-worker-interleaved! (:clocked-replay-inputs before) selected expected source-id)
+                          (trajectory/compare-clocked-selected! (:clocked-replay-inputs before) selected expected))
                 check-step (fn [{:keys [original targets docs journal expectation prefix-count command-id
                                         publication-ids residual-ops abstract-spec]} role]
                              (if (= :abort role)
@@ -854,23 +856,26 @@
                                 (let [r (check-step step role) rs (conj results r)]
                                   (if (= :matched (:status r)) (recur (next remaining) rs) rs))
                                 results))))
-                after (observe-replay-history! node)
+                after (observe-clocked-history! node)
                 failure (first (remove #(= :matched (:status %)) reports))]
             (cond
               (not= :observed (:status after)) (fail (:status after) (:reason after))
               (not= before after) (fail :unavailable :source-log-changed-during-recovery-comparison)
               (not= :matched (:status linkage)) (fail (:status linkage) (:reason linkage))
-              failure (fail (:status failure) (:reason failure))
+              failure (fail (:status failure)
+                            (if (= :issued-retained-sample-changed (:reason failure))
+                              :source-log-changed-during-recovery-comparison
+                              (:reason failure)))
               (not (and (= 3 (count reports))
                         (= [:committed :aborted :committed] (mapv :selected-transaction-commitment reports))
                         (= [:matched-retained-projection nil :matched-retained-projection] (mapv :abstract-transition reports))
                         (= :none-at-selected-abort (:durable-effects (second reports)))
                         (= :matched-retained-journal-trajectory (:recovery-linkage linkage))
-                        (= (if interleaved? trajectory/interleaved-profile trajectory/profile) (:profile linkage))
+                        (= (if interleaved? trajectory/clocked-interleaved-profile trajectory/clocked-profile) (:profile linkage))
                         (= (mapv :tx-id selected) (:selected-tx-ids linkage))
                         (or (not interleaved?)
                             (and (vector? (:intervening-maintenance linkage))
-                                 (= (count (:replay-inputs before)) (:replayed-transaction-count linkage))))))
+                                 (= (count (:clocked-replay-inputs before)) (:replayed-transaction-count linkage))))))
               (fail :unsupported :invalid-mapped-recovery-comparison)
               :else (tag (cond-> (assoc base :status :matched
                                 :recovery-linkage :matched-retained-journal-trajectory
@@ -899,24 +904,29 @@
   (compare-mapped-recovery* node tables steps expected true source-id))
 
 (defn compare-with-retained-root!
-  "Constrain a synchronous recovery comparison to an exact two-transaction
-   initialization prefix and its immediate successor. Acquire independently;
-   the nested recovery must match this sample. The callback is trusted
+  "Constrain recovery to the first two data transactions and their immediate
+   successor, after a contiguous selected 2.2.1 schema prefix. Retain the
+   complete clocked sample for nested replay and physical comparison.
+   The callback is trusted
    diagnostic code, not an authority or substitute acquisition."
   [node manifest initializer first-selected-id compare!]
   (let [fail #(acquisition-result %1 %2)
-        before (observe-replay-history! node)
-        [m i first-step] (:replay-inputs before)]
+        before (observe-clocked-history! node)
+        [schema-prefix data] (split-with #(schema/declarations (get-in % [:transaction :ops]))
+                                         (:clocked-replay-inputs before))
+        [m i first-step] (mapv :transaction (take 3 data))]
     (cond
       (not= :observed (:status before)) (fail (:status before) (:reason before))
       (and *required-retained-sample* (not= *required-retained-sample* before))
       (fail :unavailable :source-log-changed-during-recovery-comparison)
-      (not (and (= manifest (select-keys m [:tx-id :ops]))
+      (not (and (every? #(= :execute (get-in % [:clock :decision]))
+                        (concat schema-prefix (take 2 data)))
+                (= manifest (select-keys m [:tx-id :ops]))
                 (= initializer i) (= first-selected-id (:tx-id first-step))))
       (fail :mismatch :selected-activation-root-mismatch)
       :else
       (let [result (binding [*required-retained-sample* before] (compare!))
-            after (observe-replay-history! node)]
+            after (observe-clocked-history! node)]
         (cond
           (not= :observed (:status after)) (fail (:status after) (:reason after))
           (not= before after) (fail :unavailable :source-log-changed-during-recovery-comparison)

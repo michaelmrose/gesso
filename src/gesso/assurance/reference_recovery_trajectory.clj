@@ -9,6 +9,9 @@
 (def profile :selected-retained-recovery-linkage-v1)
 (def interleaved-profile :selected-worker-interleaved-recovery-linkage-v1)
 
+(def clocked-profile :selected-clocked-retained-recovery-linkage-v1)
+(def clocked-interleaved-profile :selected-clocked-worker-interleaved-recovery-linkage-v1)
+
 (defn- candidate-record! [tx]
   (let [puts (filter #(and (vector? %) (= [:put-docs :gesso_commands]
                                           (vec (take 2 %)))) (:ops tx))]
@@ -58,12 +61,16 @@
             (when (= (worker-ops (:ops expected)) (worker-ops ops))
               {:tx-id (:tx-id tx) :maintenance (:maintenance expected) :intent-id id})))))))
 
-(defn- compare* [inputs selected expected interleaved? source-id]
-  (let [base {:profile (if interleaved? interleaved-profile profile) :authority :none :certificate :not-issued
+(defn- compare* [retained selected expected interleaved? source-id clocked?]
+  (let [inputs (if clocked? (when (vector? retained) (mapv :transaction retained)) retained)
+        base {:profile (if clocked?
+                         (if interleaved? clocked-interleaved-profile clocked-profile)
+                         (if interleaved? interleaved-profile profile)) :authority :none :certificate :not-issued
               :provider-refinement :not-established}
         fail #(assoc base :status %1 :reason %2)]
     (try
-      (if-not (and (vector? inputs) (nil? (meta inputs)) (<= 4 (count inputs) 256)
+      (if-not (and (vector? retained) (nil? (meta retained))
+                   (vector? inputs) (nil? (meta inputs)) (<= 4 (count inputs) 256)
                    (every? #(and (map? %) (nil? (meta %))
                                  (= #{:tx-id :system-time :ops} (set (keys %)))
                                  (integer? (:tx-id %)) (<= 0 (:tx-id %) (dec Long/MAX_VALUE))) inputs)
@@ -82,8 +89,10 @@
                   wb (:gesso.command/binding w) ab (:gesso.command/binding a)
                   rb (:gesso.command/binding r)
                   w-id (:xt/id w) a-id (:xt/id a)
-                  replay (temporal/replay (mapv #(dissoc % :tx-id)
-                                                (if interleaved? inputs (subvec inputs 0 (inc end)))))
+                  replay (if clocked?
+                           (temporal/replay-clocked retained)
+                           (temporal/replay (mapv #(dissoc % :tx-id)
+                                                 (if interleaved? inputs (subvec inputs 0 (inc end))))))
                   history (:history replay)]
               (cond
                 (not (and (every? some? records) (= records (mapv expected [:winner :abort :recovery]))
@@ -95,6 +104,8 @@
                 (fail :unsupported :unsupported-recovery-linkage-replay)
                 (not= [true false true] (mapv #(get-in history [% :committed?]) indices))
                 (fail :mismatch :recovery-commitment-sequence-mismatch)
+                (and clocked? (not= :execute (:clock-decision (nth history middle))))
+                (fail :mismatch :recovery-abort-not-executed)
                 (not= (:segments (nth history (dec middle))) (:segments (nth history middle)))
                 (fail :mismatch :recovery-abort-effects-mismatch)
                 :else
@@ -124,7 +135,7 @@
    Expected bindings and outcomes are supplied premises. This is a pure
    replay diagnostic, not a provider bracket or abstract relation check."
   [inputs selected expected]
-  (compare* inputs selected expected false nil))
+  (compare* inputs selected expected false nil false))
 
 (defn compare-worker-interleaved!
   "Replay every supplied transaction, including the suffix. Between the
@@ -135,4 +146,16 @@
    conditional pure relation, not acquisition, writer authentication,
    provider correspondence or a delivery proof."
   [inputs selected expected source-id]
-  (compare* inputs selected expected true source-id))
+  (compare* inputs selected expected true source-id false))
+
+(defn compare-clocked-selected!
+  "Check adjacent selected attempts against the complete clocked 2.2.1
+   history. The competing abort must have executed its assertions."
+  [inputs selected expected]
+  (compare* inputs selected expected false nil true))
+
+(defn compare-clocked-worker-interleaved!
+  "Check the complete clocked history, including every intervening worker
+   and suffix transaction. No provider acquisition or authority."
+  [inputs selected expected source-id]
+  (compare* inputs selected expected true source-id true))

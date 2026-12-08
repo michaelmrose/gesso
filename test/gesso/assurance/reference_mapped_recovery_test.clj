@@ -1,5 +1,6 @@
 (ns gesso.assurance.reference-mapped-recovery-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-mapped-poststate-test :as fixture]
             [gesso.assurance.reference-recovery-trajectory-test :as recovery]
             [gesso.assurance.reference-provider :as provider]
@@ -16,9 +17,16 @@
             [gesso.model.inductive-plan :as induction]
             [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.assurance.reference-temporal :as temporal]
+            [gesso.assurance.reference-retained-acquisition :as acquisition]
+            [gesso.live.outbox.schema :as schema]
             [gesso.model.certified-plan :as plan]
             [gesso.model.mapped-frame :as frame]
-            [xtdb.api :as xt]))
+            [xtdb.api :as xt]
+            [xtdb.db-catalog :as db]
+            [xtdb.node :as xtn])
+  (:import [java.nio.file Files]
+           [java.nio.file.attribute FileAttribute]
+           [java.time Duration]))
 
 (defn- step [n source targets docs journal record puts spec]
   (let [id (:xt/id record)
@@ -49,7 +57,7 @@
                (step 3 refusal-source loser-targets after-docs [] recovery/refusal
                      [(recovery/journal-put recovery/refusal)] {:inputs {} :outcome-key :status})]
         history (into [fixture/initial] (map :expectation steps))]
-    {:steps steps :history history :sample {:status :observed :replay-inputs history}
+    {:steps steps :history history :sample {:status :observed :clocked-replay-inputs (recovery/clocked-inputs history)}
      :tables #{:gesso_requests :gesso_assignments :gesso_commands :gesso_transition_evidence :gesso_live_outbox}}))
 
 (deftest recovery-comparison-shares-the-retained-sample
@@ -58,12 +66,12 @@
         failure-index (:failed-assertion-index (nth (:history predicted) 2))
         comparison {:status :matched :profile provider/profile :acquisition-profile provider/acquisition-profile
                     :source-binding-profile provider/source-binding-profile :transaction-count 4
-                    :checks {:ledger true :retained-envelopes true :selected-history true}
+                    :checks {:ledger true :retained-envelopes true :selected-history true :outcome-kind true}
                     :authority :none :certificate :not-issued :provider-refinement :not-established}
         run! (fn [samples scope selected expected abort-index]
                (let [remaining (atom samples)]
-                 (with-redefs-fn {#'provider/observe-replay-history! (fn [_] (let [s (first @remaining)] (swap! remaining next) s))
-                                  #'provider/compare-source-bound-execution! (fn [_ inputs _] (is (= history inputs)) comparison)
+                 (with-redefs-fn {#'provider/observe-clocked-history! (fn [_] (let [s (first @remaining)] (swap! remaining next) s))
+                                  #'provider/compare-clocked-observations! (fn [_ inputs _] (is (= (recovery/clocked-inputs history) inputs)) comparison)
                                   #'xt/q (fn [_ query] (if (= 2 (last query))
                                                         [{:committed false :error (ex-info "abort" {:xtdb.error/code :xtdb/assert-failed :tx-op-idx abort-index})}]
                                                         [{:committed true}]))}
@@ -116,17 +124,17 @@
 
 (deftest complete-executor-recovery-composition
   (let [{:keys [steps history tables]} (complete-example)
-        sample {:status :observed :replay-inputs history}
+        sample {:status :observed :clocked-replay-inputs (recovery/clocked-inputs history)}
         failure-index (:failed-assertion-index (nth (:history (temporal/replay (mapv #(dissoc % :tx-id) history))) 2))
         comparison {:status :matched :profile provider/profile :acquisition-profile provider/acquisition-profile
                     :source-binding-profile provider/source-binding-profile :transaction-count 4
-                    :checks {:ledger true :retained-envelopes true :selected-history true}
+                    :checks {:ledger true :retained-envelopes true :selected-history true :outcome-kind true}
                     :authority :none :certificate :not-issued :provider-refinement :not-established}
         observed (atom 0)
         run! (fn [s scope]
                (reset! observed 0)
-               (with-redefs-fn {#'provider/observe-replay-history! (fn [_] (swap! observed inc) sample)
-                                #'provider/compare-source-bound-execution! (constantly comparison)
+               (with-redefs-fn {#'provider/observe-clocked-history! (fn [_] (swap! observed inc) sample)
+                                #'provider/compare-clocked-observations! (constantly comparison)
                                 #'xt/q (fn [_ query] (if (= 2 (last query))
                                                       [{:committed false :error (ex-info "abort" {:xtdb.error/code :xtdb/assert-failed :tx-op-idx failure-index})}]
                                                       [{:committed true}]))}
@@ -168,7 +176,7 @@
         calls (atom 0)
         run! (fn [samples m i successor-id compare!]
                (let [remaining (atom samples)]
-                 (with-redefs-fn {#'provider/observe-replay-history! (fn [_] (let [s (first @remaining)] (swap! remaining next) s))}
+                 (with-redefs-fn {#'provider/observe-clocked-history! (fn [_] (let [s (first @remaining)] (swap! remaining next) s))}
                    #(provider/compare-with-retained-root! nil m i successor-id compare!))))
         matched! (fn [] (swap! calls inc) {:status :matched :example-positive true})]
     (is (= {:status :matched :example-positive true}
@@ -187,6 +195,25 @@
       (is (= :source-log-changed-during-recovery-comparison (:reason r)))
       (is (not (contains? r :recovery-linkage))))))
 
+(deftest activation-root-preserves-the-clocked-schema-prefix
+  (let [{:keys [history]} (example)
+        history (mapv #(update % :tx-id inc) history)
+        ddl (fixture/tx 0 [["CREATE TABLE gesso_initializations (_id, profile_version)"]])
+        ddl (update ddl :system-time #(.minusSeconds % 1))
+        inputs (recovery/clocked-inputs (into [ddl] history))
+        [m i successor] history
+        manifest (select-keys m [:tx-id :ops])
+        compare! (fn [inputs]
+                   (with-redefs-fn {#'provider/observe-clocked-history!
+                                    (constantly {:status :observed :clocked-replay-inputs inputs})}
+                     #(provider/compare-with-retained-root!
+                       nil manifest i (:tx-id successor) (fn [] {:status :matched}))))]
+    (is (= :matched (:status (compare! inputs))))
+    (is (= :selected-activation-root-mismatch
+           (:reason (compare! (assoc-in inputs [0 :clock :decision] :reject-before-execution)))))
+    (is (= :selected-activation-root-mismatch
+           (:reason (compare! (assoc-in inputs [0 :transaction :ops] [["ASSERT TRUE"]])))))))
+
 (deftest worker-interleaved-provider-comparison-shares-the-full-history
   (let [{:keys [steps tables]} (example)
         {worker-history :history id :id} (#'recovery/worker-history)
@@ -198,18 +225,18 @@
         steps [w a r]
         history [fixture/initial (:expectation w) (nth worker-history 2)
                  (:expectation a) (nth worker-history 4) (:expectation r)]
-        sample {:status :observed :replay-inputs history}
+        sample {:status :observed :clocked-replay-inputs (recovery/clocked-inputs history)}
         failure-index (:failed-assertion-index (nth (:history (temporal/replay (mapv #(dissoc % :tx-id) history))) 3))
         comparison {:status :matched :profile provider/profile :acquisition-profile provider/acquisition-profile
                     :source-binding-profile provider/source-binding-profile :transaction-count 6
-                    :checks {:ledger true :retained-envelopes true :selected-history true}
+                    :checks {:ledger true :retained-envelopes true :selected-history true :outcome-kind true}
                     :authority :none :certificate :not-issued :provider-refinement :not-established}
         observed (atom [])
         run! (fn [samples scope source-id adjacent? result]
                (reset! observed [])
                (let [remaining (atom samples)]
-                 (with-redefs-fn {#'provider/observe-replay-history! (fn [_] (let [s (first @remaining)] (swap! remaining next) s))
-                                  #'provider/compare-source-bound-execution! (fn [_ inputs scope] (swap! observed conj [inputs scope]) result)
+                 (with-redefs-fn {#'provider/observe-clocked-history! (fn [_] (let [s (first @remaining)] (swap! remaining next) s))
+                                  #'provider/compare-clocked-observations! (fn [_ inputs scope] (swap! observed conj [inputs scope]) result)
                                   #'xt/q (fn [_ query] (if (= 3 (last query))
                                                         [{:committed false :error (ex-info "abort" {:xtdb.error/code :xtdb/assert-failed :tx-op-idx failure-index})}]
                                                         [{:committed true}]))}
@@ -227,7 +254,7 @@
             {:tx-id 4 :maintenance :dispatch-acknowledgment :intent-id id}]
            (:intervening-maintenance matched)))
     (is (= 6 (:replayed-transaction-count matched)))
-    (is (= (vec (repeat 3 [history tables])) @observed))
+    (is (= (vec (repeat 3 [(recovery/clocked-inputs history) tables])) @observed))
     (is (= :not-established (:provider-refinement matched)))
     (is (= :none (:authority matched)))
     (is (= :not-issued (:certificate matched)))
@@ -235,12 +262,12 @@
             [[stable tables "s" true comparison :nonadjacent-recovery-selection]
              [stable tables nil false comparison :invalid-recovery-linkage-source]
              [stable tables "wrong" false comparison :unqualified-intervening-worker]
-             [(vec (repeat 8 (update-in sample [:replay-inputs 2 :ops] #(into [["ASSERT TRUE"]] %))))
+             [(vec (repeat 8 (update-in sample [:clocked-replay-inputs 2 :transaction :ops] #(into [["ASSERT TRUE"]] %))))
               tables "s" false comparison :unqualified-intervening-worker]
              [stable (disj tables :gesso_live_outbox) "s" false comparison :incomplete-mapped-recovery-scope]
              [(assoc stable 3 (assoc sample :changed true)) tables "s" false comparison :source-log-changed-during-recovery-comparison]
              [(assoc stable 7 (assoc sample :changed true)) tables "s" false comparison :source-log-changed-during-recovery-comparison]
-             [stable tables "s" false (assoc comparison :transaction-count 4) :invalid-retained-replay-execution-comparison]]]
+             [stable tables "s" false (assoc comparison :transaction-count 4) :invalid-clocked-execution-comparison]]]
       (let [r (run! samples scope source-id adjacent? result)]
         (is (= reason (:reason r)) (pr-str r))
         (is (not-any? #(contains? r %) [:selected-tx-ids :recovery-linkage :intervening-maintenance
@@ -286,17 +313,17 @@
 
 (deftest complete-worker-interleaved-executor-composition
   (let [{:keys [steps history tables id]} (complete-worker-example)
-        sample {:status :observed :replay-inputs history}
+        sample {:status :observed :clocked-replay-inputs (recovery/clocked-inputs history)}
         failure-index (:failed-assertion-index (nth (:history (temporal/replay (mapv #(dissoc % :tx-id) history))) 3))
         comparison {:status :matched :profile provider/profile :acquisition-profile provider/acquisition-profile
                     :source-binding-profile provider/source-binding-profile :transaction-count 6
-                    :checks {:ledger true :retained-envelopes true :selected-history true}
+                    :checks {:ledger true :retained-envelopes true :selected-history true :outcome-kind true}
                     :authority :none :certificate :not-issued :provider-refinement :not-established}
         observations (atom 0) compared (atom [])
         run! (fn [s h scope adjacent?]
                (reset! observations 0) (reset! compared [])
-               (with-redefs-fn {#'provider/observe-replay-history! (fn [_] (swap! observations inc) (assoc sample :replay-inputs h))
-                                #'provider/compare-source-bound-execution! (fn [_ inputs scope] (swap! compared conj [inputs scope]) comparison)
+               (with-redefs-fn {#'provider/observe-clocked-history! (fn [_] (swap! observations inc) (assoc sample :clocked-replay-inputs (recovery/clocked-inputs h)))
+                                #'provider/compare-clocked-observations! (fn [_ inputs scope] (swap! compared conj [inputs scope]) comparison)
                                 #'xt/q (fn [_ query] (if (= 3 (last query))
                                                       [{:committed false :error (ex-info "abort" {:xtdb.error/code :xtdb/assert-failed :tx-op-idx failure-index})}]
                                                       [{:committed true}]))}
@@ -312,7 +339,7 @@
     (is (= [{:tx-id 2 :maintenance :lease-acquisition :intent-id id}
             {:tx-id 4 :maintenance :dispatch-acknowledgment :intent-id id}] (:intervening-maintenance matched)))
     (is (= 6 (:replayed-transaction-count matched)))
-    (is (= (vec (repeat 3 [history tables])) @compared))
+    (is (= (vec (repeat 3 [(recovery/clocked-inputs history) tables])) @compared))
     (is (= 8 @observations))
     (is (= :none (:authority matched)))
     (is (= :not-issued (:certificate matched)))
@@ -389,11 +416,11 @@
 (deftest issued-worker-interleaved-recovery-composes-all-source-checks
   (let [{:keys [steps history tables id source concrete description]} (issued-worker-example)
         admission (Object.)
-        sample {:status :observed :replay-inputs history}
+        sample {:status :observed :clocked-replay-inputs (recovery/clocked-inputs history)}
         failure-index (:failed-assertion-index (nth (:history (temporal/replay (mapv #(dissoc % :tx-id) history))) 3))
         comparison {:status :matched :profile provider/profile :acquisition-profile provider/acquisition-profile
                     :source-binding-profile provider/source-binding-profile :transaction-count 6
-                    :checks {:ledger true :retained-envelopes true :selected-history true}
+                    :checks {:ledger true :retained-envelopes true :selected-history true :outcome-kind true}
                     :authority :none :certificate :not-issued :provider-refinement :not-established}
         acquired (atom 0) compared (atom [])
         run! (fn [s src declarations desc adjacent?]
@@ -402,8 +429,8 @@
                                 #'induction/require-current-mapped-admission! (fn [a s]
                                                                               (if (and (identical? a admission) (identical? (:decode-outcome! s) (:decode-outcome! source)))
                                                                                 desc (throw (ex-info "Wrong registration" {:reason :changed-mapped-admission-registration}))))
-                                #'provider/observe-replay-history! (fn [_] (swap! acquired inc) sample)
-                                #'provider/compare-source-bound-execution! (fn [_ inputs scope] (swap! compared conj [inputs scope]) comparison)
+                                #'provider/observe-clocked-history! (fn [_] (swap! acquired inc) sample)
+                                #'provider/compare-clocked-observations! (fn [_ inputs scope] (swap! compared conj [inputs scope]) comparison)
                                 #'xt/q (fn [_ query] (if (= 3 (last query))
                                                       [{:committed false :error (ex-info "abort" {:xtdb.error/code :xtdb/assert-failed :tx-op-idx failure-index})}]
                                                       [{:committed true}]))}
@@ -423,7 +450,7 @@
     (is (= [1 3 5] (:selected-tx-ids r)))
     (is (= [2 4] (mapv :tx-id (:intervening-maintenance r))))
     (is (= 6 (:replayed-transaction-count r)))
-    (is (= (vec (repeat 3 [history tables])) @compared))
+    (is (= (vec (repeat 3 [(recovery/clocked-inputs history) tables])) @compared))
     (is (= 8 @acquired))
     (is (= :not-established (:source-provenance r) (:outcome-provenance r) (:provider-refinement r)))
     (is (= :none (:authority r)))
@@ -483,11 +510,11 @@
                                                             :system-time (:system-time seed) :manifest-envelope :matched
                                                             :initialization-envelope :matched :physical-correspondence :checked-supplied-projection})
                                        :root {:initializer initializer :descriptor descriptor}}}
-        sample {:status :observed :replay-inputs history}
+        sample {:status :observed :clocked-replay-inputs (recovery/clocked-inputs history)}
         failure-index (:failed-assertion-index (nth (:history (temporal/replay (mapv #(dissoc % :tx-id) history))) 4))
         comparison {:status :matched :profile provider/profile :acquisition-profile provider/acquisition-profile
                     :source-binding-profile provider/source-binding-profile :transaction-count 7
-                    :checks {:ledger true :retained-envelopes true :selected-history true}
+                    :checks {:ledger true :retained-envelopes true :selected-history true :outcome-kind true}
                     :authority :none :certificate :not-issued :provider-refinement :not-established}
         acquired (atom 0) compared (atom [])
         run! (fn [s h o samples mode]
@@ -497,8 +524,8 @@
                                 #'induction/check-mapped-initialization! (constantly checked)
                                 #'induction/mapped-transition-evidence! (fn [_ candidate] (:witness candidate))
                                 #'model-publication/read-framed-submission-observation! (fn [a token] (when (and (identical? a admission) (identical? token handle)) o))
-                                #'provider/observe-replay-history! (fn [_] (nth samples (dec (swap! acquired inc))))
-                                #'provider/compare-source-bound-execution! (fn [_ inputs scope] (swap! compared conj [inputs scope]) comparison)
+                                #'provider/observe-clocked-history! (fn [_] (nth samples (dec (swap! acquired inc))))
+                                #'provider/compare-clocked-observations! (fn [_ inputs scope] (swap! compared conj [inputs scope]) comparison)
                                 #'xt/q (fn [_ query] (if (= 4 (last query))
                                                       [{:committed false :error (ex-info "abort" {:xtdb.error/code :xtdb/assert-failed :tx-op-idx failure-index})}]
                                                       [{:committed true}]))}
@@ -542,7 +569,7 @@
       (is (= [2 4 6] (:selected-tx-ids r)))
       (is (= [3 5] (mapv :tx-id (:intervening-maintenance r))))
       (is (= 7 (:replayed-transaction-count r)))
-      (is (= (vec (repeat 3 [history tables])) @compared))
+      (is (= (vec (repeat 3 [(recovery/clocked-inputs history) tables])) @compared))
       (is (= 10 @acquired))
       (is (= :none (:authority r)))
       (is (= :not-issued (:certificate r)))
@@ -566,3 +593,47 @@
       (let [bad (run! s h o samples mode)]
         (is (= reason (:reason bad)) (pr-str bad))
         (no-issued-result! bad)))))
+
+(deftest physical-clocked-recovery-composes-with-issued-acquisition
+  (let [{:keys [steps history tables]} (complete-example)
+        root (Files/createTempDirectory "gesso-clocked-recovery-" (make-array FileAttribute 0))
+        config {:log [:local {:path (str root "/log")}]
+                :storage [:local {:path (str root "/storage")}]}
+        ddl (into (schema/infrastructure-declaration-ops)
+                  [["CREATE TABLE \"public\".\"gesso_requests\" (\"_id\", \"amount\", \"enabled\")"]
+                   ["CREATE TABLE \"public\".\"gesso_assignments\" (\"_id\", \"owner\")"]])
+        tables (into tables [:gesso_initializations :gesso_publication_manifests])
+        submit! (fn [node tx]
+                  (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
+                    (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 30))
+                    (assoc tx :tx-id id)))
+        check! (fn [node selected]
+                 (let [r (acquisition/capture! node)
+                       compare! #(evidence/compare-local-processed-retained-mapped-executor-recovery!
+                                  node tables selected)]
+                   (is (= :issued (:status r)) (pr-str r))
+                   (let [result (provider/compare-with-issued-retained-acquisition!
+                                 node (:acquisition r) compare!)]
+                     (is (= :matched (:status result)) (pr-str result))
+                     (is (= [:committed :aborted :committed] (:selected-commitments result)))
+                     (is (= [:matched-source-relative-record :matched-uncommitted-record :matched-source-relative-record]
+                            (:executor-envelopes result)))
+                     (is (= :none (:authority result)))
+                     (is (= :not-issued (:certificate result))))))]
+    (try
+      (let [selected
+            (with-open [node (xtn/start-node config)]
+              (submit! node (fixture/tx -1 ddl))
+              (let [actual (mapv #(submit! node %) history)
+                    selected (mapv #(assoc %1 :expectation %2) steps (subvec actual 1))]
+                (.awaitSourceBlocking (db/primary-db node) (:tx-id (peek actual)) (Duration/ofSeconds 30))
+                (check! node selected)
+                (is (= :unissued-retained-acquisition
+                       (:reason (provider/compare-with-issued-retained-acquisition!
+                                 node (Object.) (fn [] (throw (ex-info "Must not compare" {})))))))
+                selected))]
+        (with-open [node (xtn/start-node config)]
+          (.awaitSourceBlocking (db/primary-db node) (get-in (peek selected) [:expectation :tx-id])
+                                (Duration/ofSeconds 30))
+          (check! node selected)))
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))

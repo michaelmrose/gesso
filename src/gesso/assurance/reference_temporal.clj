@@ -414,7 +414,7 @@
    No live frontier or authority is established."
   [report system-time valid-time id]
   (let [result {:profile observation-profile :authority :none :certificate :not-issued}]
-    (if-not (and (= profile (:profile report)) (= :predicted (:status report))
+    (if-not (and (#{profile clocked-profile} (:profile report)) (= :predicted (:status report))
                  (seq (:history report)) (uuid? id)
                  (clock-instant? system-time) (clock-instant? valid-time)
                  (not (before? (:system-time (peek (:history report))) system-time)))

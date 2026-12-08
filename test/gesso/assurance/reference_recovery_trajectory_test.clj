@@ -1,6 +1,7 @@
 (ns gesso.assurance.reference-recovery-trajectory-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-recovery-trajectory :as trajectory]
+            [gesso.assurance.reference-clock :as clock]
             [gesso.assurance.reference-mapped-poststate-test :as fixture]
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution]))
@@ -118,3 +119,36 @@
         (is (= :mismatch (:status r)) (pr-str r))
         (is (= :unqualified-intervening-worker (:reason r)))
         (is (not-any? #(contains? r %) [:recovery-linkage :selected-tx-ids :intervening-maintenance]))))))
+
+(defn clocked-inputs
+  "Construct synthetic clock-qualified inputs for composition tests."
+  ([history] (clocked-inputs history {}))
+  ([history requested]
+   (reduce (fn [rs {:keys [tx-id system-time] :as tx}]
+             (let [micros (+ (* 1000000 (.getEpochSecond ^java.time.Instant system-time))
+                             (quot (.getNano ^java.time.Instant system-time) 1000))
+                   request (get requested tx-id system-time)
+                   decision (clock/resolve-retained-clock-221 micros request
+                              (get-in (peek rs) [:transaction :system-time]))]
+               (conj rs {:status :decoded :profile clock/clocked-input-profile
+                         :authority :none :certificate :not-issued
+                         :transaction (assoc tx :system-time (:system-time decision))
+                         :requested-system-time request :frame-micros micros :clock decision})))
+           [] history)))
+
+(deftest clocked-recovery-refuses-clock-rejection-and-altered-decisions
+  (let [inputs (clocked-inputs history)
+        check #(trajectory/compare-clocked-selected! % selected expected)
+        rejected (clocked-inputs history {2 (:system-time winning)})
+        {worker-history :history worker-selected :selected} (worker-history)
+        workers (clocked-inputs worker-history)]
+    (is (= :matched (:status (check inputs))))
+    (is (= :recovery-abort-not-executed (:reason (check rejected))))
+    (is (= :unsupported-recovery-linkage-replay
+           (:reason (check (assoc-in inputs [2 :clock :decision] :reject-before-execution)))))
+    (is (= :matched (:status (trajectory/compare-clocked-worker-interleaved!
+                              workers worker-selected expected "s"))))
+    (is (= :unsupported-recovery-linkage-replay
+           (:reason (trajectory/compare-clocked-worker-interleaved!
+                     (assoc-in workers [2 :clock :decision] :reject-before-execution)
+                     worker-selected expected "s"))))))

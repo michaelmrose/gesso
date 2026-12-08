@@ -1,6 +1,7 @@
 (ns gesso.assurance.reference-mapped-abstract-bracket-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-mapped-poststate-test :as fixture]
+            [gesso.assurance.reference-recovery-trajectory-test :as recovery]
             [gesso.assurance.reference-mapped-poststate :as poststate]
             [gesso.assurance.reference-provider :as provider]
             [gesso.assurance.reference-mapped-evidence :as evidence]
@@ -19,16 +20,16 @@
                   (concat prefix fixture/puts))
         selected (fixture/tx 1 ops)
         history [fixture/initial selected fixture/later]
-        sample {:status :observed :replay-inputs history}
+        sample {:status :observed :clocked-replay-inputs (recovery/clocked-inputs history)}
         tables #{:gesso_requests :gesso_assignments :gesso_commands :gesso_transition_evidence :gesso_live_outbox}
         comparison {:status :matched :profile provider/profile :acquisition-profile provider/acquisition-profile
                     :source-binding-profile provider/source-binding-profile :transaction-count 3
-                    :checks {:ledger true :retained-envelopes true :selected-history true}
+                    :checks {:ledger true :retained-envelopes true :selected-history true :outcome-kind true}
                     :authority :none :certificate :not-issued :provider-refinement :not-established}
         check! (fn [samples scope spec committed?]
                  (let [remaining (atom samples)]
-                   (with-redefs-fn {#'provider/observe-replay-history! (fn [_] (let [s (first @remaining)] (swap! remaining rest) s))
-                                    #'provider/compare-source-bound-execution! (fn [_ inputs _] (is (= history inputs)) comparison)
+                   (with-redefs-fn {#'provider/observe-clocked-history! (fn [_] (let [s (first @remaining)] (swap! remaining rest) s))
+                                    #'provider/compare-clocked-observations! (fn [_ inputs _] (is (= (recovery/clocked-inputs history) inputs)) comparison)
                                     #'xt/q (fn [& _] [{:committed committed?}])}
                      #(provider/compare-local-processed-retained-mapped-publication-absence!
                        nil scope fixture/source fixture/targets docs [] selected (count prefix) "c1" [] [] :publication-first true spec))))
@@ -67,17 +68,17 @@
                    (concat prefix fixture/puts [[:put-docs :gesso_transition_evidence witness]])))
         selected (fixture/tx 1 ops)
         history [fixture/initial selected]
-        sample {:status :observed :replay-inputs history}
+        sample {:status :observed :clocked-replay-inputs (recovery/clocked-inputs history)}
         tables #{:gesso_requests :gesso_assignments :gesso_commands :gesso_transition_evidence :gesso_live_outbox}
         comparison {:status :matched :profile provider/profile :acquisition-profile provider/acquisition-profile
                     :source-binding-profile provider/source-binding-profile :transaction-count 2
-                    :checks {:ledger true :retained-envelopes true :selected-history true}
+                    :checks {:ledger true :retained-envelopes true :selected-history true :outcome-kind true}
                     :authority :none :certificate :not-issued :provider-refinement :not-established}
         check! (fn [compare scope]
                  (compare nil scope fixture/source fixture/targets docs [] selected (count prefix)
                           spec context "source-a" declarations declarations))]
-    (with-redefs-fn {#'provider/observe-replay-history! (constantly sample)
-                     #'provider/compare-source-bound-execution! (constantly comparison)
+    (with-redefs-fn {#'provider/observe-clocked-history! (constantly sample)
+                     #'provider/compare-clocked-observations! (constantly comparison)
                      #'xt/q (fn [& _] [{:committed true}])}
       (fn []
         (let [r (check! evidence/compare-local-processed-retained-mapped-executor-abstract! tables)]
