@@ -29,7 +29,7 @@
             [gesso.live.source :as source]
             [xtdb.api :as xt]
             [xtdb.basis :as basis]
-            [xtdb.node :as xtn]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.live.outbox.http-fragment :as fragment]
             [gesso.live.progression.http :as progression-http])
   (:import [java.io BufferedReader InputStreamReader ByteArrayInputStream]
@@ -1288,7 +1288,7 @@
 (deftest command-publication-transact-preserves-atomicity-and-provider-receipt
   (with-assembly
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
         (let [bind (:bind-command (publication/profile! assembly subject-mapping))
               ctx {:xtdb/connectable node
                    publication/preparation-key
@@ -1326,7 +1326,7 @@
 (deftest derived-publication-identities-fence-replacement-executions
   (with-assembly
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
         (let [bind (:bind-command (publication/profile! assembly subject-mapping))
               command {:operation :request/claim
                        :principal (identity/principal "helper-1")
@@ -1377,7 +1377,7 @@
 (deftest command-recovery-observes-commit-without-inventing-settlement
   (with-assembly
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
         (let [bind (:bind-command (publication/profile! assembly subject-mapping))
               command {:operation :request/claim
                        :principal (identity/principal "helper-1")
@@ -1431,7 +1431,7 @@
 (deftest resolved-publication-recovers-exact-durable-command-outcome
   (with-assembly
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
         (let [bind (:bind-command (publication/profile! assembly subject-mapping))
               command {:operation :request/claim :principal (identity/principal "helper-1")
                        :command-id (identity/command-id "command-2373")
@@ -1487,7 +1487,7 @@
 (deftest resolved-execution-orchestrates-recovery-without-resubmitting
   (with-assembly
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
         (let [bind (:bind-command (publication/profile! assembly subject-mapping))
               principal (identity/principal "helper-1")
               invocation (fn [id execution-id arguments principal]
@@ -1707,7 +1707,7 @@
 (deftest command-recovery-reads-await-the-submitted-frontier
   (with-assembly
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
         (let [bind (:bind-command (publication/profile! assembly subject-mapping))
               command {:operation :request/claim :principal (identity/principal "helper-1")
                        :command-id (identity/command-id "command-2392")
@@ -1759,7 +1759,7 @@
 (deftest abort-policy-is-bounded-by-physical-guards-and-journal-identity
   (with-assembly
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests ["_id" "status" "revision" "created_at" "updated_at"]})]
         (let [bind (:bind-command (publication/profile! assembly subject-mapping))
               principal (identity/principal "helper-1")
               command (protocol/command {:command-id (identity/command-id "v2414-command")
@@ -1919,7 +1919,7 @@
 (deftest replay-rechecks-current-disclosure-and-outcome-after-projection
   (with-assembly
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
         (let [bind (:bind-command (publication/profile! assembly subject-mapping))
               principal (identity/principal "helper-1")
               command (protocol/command {:operation :request/claim
@@ -1981,7 +1981,7 @@
   ;; the supplied readback is itself a checked mapped admission.
   (with-assembly
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
         (let [bind (:bind-command (publication/profile! assembly subject-mapping))
               principal (identity/principal "helper-1")
               command (protocol/command {:operation :request/claim

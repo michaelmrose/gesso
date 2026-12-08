@@ -32265,3 +32265,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Remaining command publication and model fixtures, schema evolution,
   temporal replay, dependency alignment, native suite and provider
   requalification remain open. No production edits or duty discharge.
+
+* v3650 — prepare direct physical command publication fixtures
+
+- Baseline: v3649, tree bb4eec980b81fed72c0d3af60023c28953b8aeed.
+  Prepare nine direct physical nodes in the HTTP fragment namespace using
+  the owned schema fixture. Declare request version columns only for the
+  abort-policy probe. Preserve all original writes, rollback, uncertain
+  commit recovery, disclosure rechecks and mapped settlement bounds.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: nine selected tests, 181 assertions,
+  zero failures/errors, exit 0.
+- Installed HTTP host and bootstrap fixtures remain unmigrated; the full
+  namespace, schema evolution, dependency alignment, native suite and
+  provider requalification remain open. No production edits or duty
+  discharge.
