@@ -32054,3 +32054,28 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - General Biff lifecycle/schema integration, remote storage, independent
   provider qualification, Nippy upgrade, retained DDL history accounting
   and the native full suite remain open. No Biff version or trust pin changed.
+
+* v3637 — keep the migration Netty allocation pair compatible
+
+- Baseline: v3636, tree 736fbefa917220f739bfe272baf0944fd1dfd646.
+  The supplied 2.2.1 JVM and Aleph resolutions combine Common 4.2.19
+  with Buffer 4.2.9. The latter invokes allocateDirectBufferNoCleaner,
+  which is absent in the former. Pin both to the available 4.2.9 pair
+  as a temporary migration measure, without disabling native access or
+  altering HTTP semantics. Add an actual direct allocation, growth and
+  release regression.
+- Java 25.0.2, original offline classpath: HTTP terminal suite, nine
+  tests, 48 assertions, one error (NoSuchMethodError); the new allocation
+  regression independently reproduces the same error. With only Common
+  replaced by the matching archived JAR, 17 tests, 134 assertions, zero
+  failures/errors, exit 0, including HTTP terminal, Biff KV/submission and
+  XTDB retained message tests. Separate Aleph classpath with the same
+  replacement: four selected real HTTP/1 tests, 65 assertions, zero
+  failures/errors, exit 0.
+- This is not a coherent or security-reviewed Netty release set. Other
+  resolved modules still mix 4.1 and 4.2; 4.2.19 Common was newer than
+  the temporary pin. Obtain a current aligned dependency set and rerun
+  tools.deps resolution, native/remote provider and full Aleph gates
+  before release. Matching newer JARs are absent from the supplied
+  archives and Maven access was unavailable. Full Aleph suite did not
+  complete here. No provider trust pins or Biff versions changed.

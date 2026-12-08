@@ -2,7 +2,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.live.outbox.http-listener :as listener]
             [gesso.live.outbox.http-netty-terminal :as netty-terminal])
-  (:import [io.netty.buffer Unpooled]
+  (:import [io.netty.buffer Unpooled UnpooledByteBufAllocator]
            [io.netty.handler.codec.http DefaultHttpContent DefaultLastHttpContent]
            [io.netty.handler.codec.http2 DefaultHttp2DataFrame]
            [io.netty.channel.embedded EmbeddedChannel]
@@ -200,3 +200,17 @@
           ((:producer-ceased! terminal))
           (is (= 1 @calls))))
       (finally (.finishAndReleaseAll channel)))))
+
+(deftest direct-buffer-allocation-growth-and-release-test
+  ;; Exercise allocation and growth using the resolved Common/Buffer pair,
+  ;; not just a class load. The mixed 4.2.19/4.2.9 pair throws a linkage
+  ;; error on Java 25 with the repository's normal native-access flags.
+  (let [buffer (.directBuffer UnpooledByteBufAllocator/DEFAULT 8 128)]
+    (try
+      (is (.isDirect buffer))
+      (.writeLong buffer 42)
+      (.writeLong buffer 73)
+      (is (= 16 (.readableBytes buffer)))
+      (is (= 42 (.readLong buffer)))
+      (is (= 73 (.readLong buffer)))
+      (finally (is (.release buffer))))))

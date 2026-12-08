@@ -31,6 +31,16 @@
   com.xtdb/xtdb-core
   {:mvn/version "2.2.1"}
 
+  ;; Temporary migration pair: the resolved 4.2.9 Buffer calls an internal
+  ;; allocation method removed from 4.2.19 Common. Keep the tested pair
+  ;; together until a current, coherent Netty set is acquired and tested.
+  ;; Not a release-qualified dependency set (see the obligation ledger).
+  io.netty/netty-common
+  {:mvn/version "4.2.9.Final"}
+
+  io.netty/netty-buffer
+  {:mvn/version "4.2.9.Final"}
+
   metosin/malli
   {:mvn/version "0.20.1"}
 
