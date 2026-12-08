@@ -1,5 +1,5 @@
 (ns gesso.model.tx-refinement-internal-basis-xtdb-test
-  "Permanent bounded XTDB 2.2.0-beta1 regressions for v1386's distinction
+  "Permanent bounded XTDB 2.2.1 regressions for v1386's distinction
    between an EXTERNAL read-only snapshot and a transaction's INTERNAL read
    state. These exercises use real embedded XTDB transactions; no production
    code is patched or replaced.
@@ -23,6 +23,9 @@
 
 (defn- with-embedded-xtdb [f]
   (with-open [db (xtn/start-node {})]
+    (xt/execute-tx db [["CREATE TABLE gesso_internal_basis_probe (_id, revision)"]
+                       ["CREATE TABLE requests (_id, revision, created_at, updated_at, owner)"]
+                       ["CREATE TABLE memberships (_id, revision, created_at, updated_at, active)"]])
     (reset! !node db)
     (try (f)
          (finally (reset! !node nil)))))
@@ -149,7 +152,8 @@
                     (node)
                     [["SHOW SNAPSHOT_TOKEN"]
                      [:put-docs :gesso_internal_basis_probe {:xt/id id :revision 2}]]))]
-      (assert-code! result :xtdb/queries-in-read-write-tx)
+      ;; XTDB 2.2.1 rejects this query as an invalid transaction operation.
+      (assert-code! result :xtdb.query/invalid-sql-tx-op)
       (is (= {:revision 1} (read-revision id))
           "A rejected DML query cannot be used to acquire transaction basis"))))
 

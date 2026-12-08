@@ -32,6 +32,10 @@
 
 (defn- with-database [f]
   (with-open [db (xtn/start-node {})]
+    ;; XTDB 2.2.1 resolves even empty read/guard targets at planning time.
+    (xt/execute-tx db [["CREATE TABLE requests (_id, revision, created_at, updated_at, owner, extra, optional)"]
+                       ["CREATE TABLE memberships (_id, revision, created_at, updated_at, owner)"]
+                       ["CREATE TABLE public.receipts (_id, revision, created_at, updated_at, owner)"]])
     (reset! !db db)
     (try (f)
          (finally (reset! !db nil)))))

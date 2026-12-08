@@ -32821,3 +32821,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Fixture migration only. Other native jobs may share the missing-table
   cause but are not counted as repaired. Full native/hosted qualification,
   PGWire and release dependency shims remain open. No duty discharge.
+
+* v3677 — migrate physical transaction refinement fixtures
+
+- Baseline: v3676, 29dea48b171e284430fd19255413b02cd6f49865.
+  Declare empty physical request, membership, receipt and internal-basis
+  probe tables before readback or guarded submission. Preserve original
+  fixture semantics, including schema qualification and missing rows.
+  XTDB 2.2.1 refuses SHOW SNAPSHOT_TOKEN within a write transaction with
+  :xtdb.query/invalid-sql-tx-op; retain the exact refusal and unchanged
+  state assertion rather than accepting arbitrary errors.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: initial two collector namespaces
+  71 tests, 1246 assertions, zero failures, four planning errors.
+  After declaring tables and migrating the internal-basis error code,
+  tx-refinement-xtdb-test, tx-refinement-sql-xtdb-test and
+  tx-refinement-internal-basis-xtdb-test: 78 tests, 1344 assertions,
+  zero failures/errors, exit 0. No production code changed.
+- No native or hosted gate requalified, no additional provider premise
+  or formal duty discharged. Remaining provider profiles, PGWire,
+  dependency compatibility and full qualification remain open.
