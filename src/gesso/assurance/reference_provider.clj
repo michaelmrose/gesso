@@ -422,41 +422,6 @@
 ;; It cannot substitute a supplied sample for a real provider observation.
 (def ^:dynamic ^:private *required-retained-sample* nil)
 
-(def ^:private original-replay-observer observe-replay-history!)
-(def ^:private original-acquisition-reader acquisition/read-acquisition!)
-(def ^:private original-retained-reader coverage/observe-local-processed-retained-replay-inputs!)
-
-(defn- acquisition-readers-current? []
-  (and (identical? original-replay-observer observe-replay-history!)
-       (identical? original-acquisition-reader acquisition/read-acquisition!)
-       (identical? original-retained-reader coverage/observe-local-processed-retained-replay-inputs!)))
-
-(defn compare-with-issued-retained-acquisition!
-  "Constrain trusted synchronous diagnostic code to the complete locally
-   issued sample, not a caller-supplied map. Still acquire fresh observations;
-   nested recovery/root checks must match the entire issued sample. This is
-   content equality under a local origin binding, not durable store identity.
-   The callback is trusted code; this helper issues no positive assurance tag."
-  [node handle compare!]
-  (let [fail #(acquisition-result %1 %2)]
-    (if-not (acquisition-readers-current?)
-      (fail :unsupported :retained-acquisition-reader-replaced)
-      (if-let [sample (original-acquisition-reader node handle)]
-        (if-not (and (valid-replay-history? sample)
-                     (or (nil? *required-retained-sample*) (= sample *required-retained-sample*)))
-          (fail :unsupported :invalid-issued-retained-sample)
-          (let [before (original-replay-observer node)]
-            (if-not (= sample before)
-              (fail :unavailable :issued-retained-sample-changed)
-              (let [result (binding [*required-retained-sample* sample] (compare!))
-                    after (original-replay-observer node)]
-                (cond
-                  (not (acquisition-readers-current?)) (fail :unsupported :retained-acquisition-reader-replaced)
-                  (not= sample after) (fail :unavailable :issued-retained-sample-changed)
-                  (not= :matched (:status result)) (fail (:status result) (:reason result))
-                  :else result)))))
-        (fail :unsupported :unissued-retained-acquisition)))))
-
 (defn- compare-retained-replay*
   [node tables expectation prestate-check]
   (let [tag #(assoc % :retained-replay-execution-profile retained-replay-execution-profile)
@@ -972,6 +937,43 @@
       (empty? inputs) {:status :unsupported :reason :empty-retained-clocked-history}
       :else sample)))
 
+(def ^:private original-clocked-observer observe-clocked-history!)
+(def ^:private original-acquisition-reader acquisition/read-acquisition!)
+(def ^:private original-retained-reader coverage/observe-local-processed-retained-clocked-inputs!)
+
+(defn- acquisition-readers-current? []
+  (and (identical? original-clocked-observer observe-clocked-history!)
+       (identical? original-acquisition-reader acquisition/read-acquisition!)
+       (identical? original-retained-reader coverage/observe-local-processed-retained-clocked-inputs!)))
+
+(defn compare-with-issued-retained-acquisition!
+  "Constrain trusted synchronous diagnostic code to the complete locally
+   issued sample, not a caller-supplied map. Still acquire fresh observations;
+   nested recovery/root checks must match the entire issued sample. This is
+   content equality under a local origin binding, not durable store identity.
+   The callback is trusted code; this helper issues no positive assurance tag."
+  [node handle compare!]
+  (let [fail #(acquisition-result %1 %2)]
+    (if-not (acquisition-readers-current?)
+      (fail :unsupported :retained-acquisition-reader-replaced)
+      (if-let [sample (original-acquisition-reader node handle)]
+        (if-not (and (= :observed (:status sample)) (valid-bound-history? sample)
+                     (= coverage/processed-retained-clocked-inputs-profile
+                        (:processed-retained-clocked-inputs-profile sample))
+                     (or (nil? *required-retained-sample*) (= sample *required-retained-sample*)))
+          (fail :unsupported :invalid-issued-retained-sample)
+          (let [before (original-clocked-observer node)]
+            (if-not (= sample before)
+              (fail :unavailable :issued-retained-sample-changed)
+              (let [result (binding [*required-retained-sample* sample] (compare!))
+                    after (original-clocked-observer node)]
+                (cond
+                  (not (acquisition-readers-current?)) (fail :unsupported :retained-acquisition-reader-replaced)
+                  (not= sample after) (fail :unavailable :issued-retained-sample-changed)
+                  (not= :matched (:status result)) (fail (:status result) (:reason result))
+                  :else result)))))
+        (fail :unsupported :unissued-retained-acquisition)))))
+
 (defn- predicted-clocked-outcomes [history]
   (mapv (fn [entry]
           (cond
@@ -1062,8 +1064,11 @@
                (tag (acquisition-result (if (#{:unsupported :unavailable :mismatch} status) status :unavailable)
                                         (if (keyword? reason) reason :clocked-execution-comparison-failed))))
         before (observe-clocked-history! node)]
-    (if-not (= :observed (:status before))
-      (fail (:status before) (:reason before))
+    (cond
+      (not= :observed (:status before)) (fail (:status before) (:reason before))
+      (and *required-retained-sample* (not= *required-retained-sample* before))
+      (fail :unavailable :issued-retained-sample-changed)
+      :else
       (let [inputs (:clocked-replay-inputs before)
             r (compare-clocked-observations! node inputs tables)
             after (observe-clocked-history! node)]

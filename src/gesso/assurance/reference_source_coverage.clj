@@ -310,7 +310,7 @@
   ;; Compare only after coordinates, order and cardinality have matched.
   ;; Operation comparisons and replay projection use the same framed bytes.
   (let [replay? (contains? #{:replay :replay-prefixes} target)
-        clocked? (= :clocked-replay target)
+        clocked? (contains? #{:clocked-replay :clocked-replay-prefixes} target)
         all? (or replay? clocked? (= :all target))]
     (cond
       (not= :observed (:status report)) report
@@ -430,7 +430,7 @@
                         (local-result :unavailable :source-log-changed-during-observation)
                         :else (cond-> report
                                 (and bind? (= :observed (:status report)))
-                                (merge (if (= :replay-prefixes target)
+                                (merge (if (contains? #{:replay-prefixes :clocked-replay-prefixes} target)
                                          (let [prefixes (prefix-fingerprints frames bytes)]
                                            {:payload-fingerprint (peek prefixes)
                                             :prefix-fingerprints prefixes})
@@ -665,21 +665,23 @@
    decision to the actual frame and requested time, including the assigned
    time of a clock-rejected attempt. Maintenance does not advance the clock.
    Require stable complete history and processed frontiers; no execution
-   prediction, publication or authenticated provenance."
-  [node]
-  (let [sample (observe-processed-retained-history*
-                node #(assoc (observe-local* % true true :clocked-replay)
-                             :retained-history-profile retained-history-profile
-                             :payload-profile local-payload-profile
-                             :decoder-profile payload/profile))
-        sample (if (and (= :observed (:status sample))
-                        (not (and (= replay-input/clocked-input-profile (:clocked-replay-input-profile sample))
-                                  (qualified-clocked-history? (:transaction-ids sample) (:clocked-replay-inputs sample))
-                                  (string? (:payload-fingerprint sample))
-                                  (re-matches #"[0-9a-f]{64}" (:payload-fingerprint sample)))))
-                 (local-result :unsupported :invalid-processed-retained-clocked-inputs)
-                 sample)]
-    (cond-> (assoc sample :processed-retained-clocked-inputs-profile processed-retained-clocked-inputs-profile
-                   :processed-retained-history-binding-profile processed-retained-history-binding-profile
-                   :payload-binding-profile payload-binding-profile)
-      (not= :observed (:status sample)) (dissoc :clocked-replay-inputs :payload-fingerprint))))
+   prediction, publication or authenticated provenance. Optional prefix mode
+   derives bounded prefix digests from the same frames."
+  ([node] (observe-local-processed-retained-clocked-inputs! node false))
+  ([node prefixes?]
+   (let [sample (observe-processed-retained-history*
+                 node #(assoc (observe-local* % true true (if prefixes? :clocked-replay-prefixes :clocked-replay))
+                              :retained-history-profile retained-history-profile
+                              :payload-profile local-payload-profile
+                              :decoder-profile payload/profile))
+         sample (if (and (= :observed (:status sample))
+                         (not (and (= replay-input/clocked-input-profile (:clocked-replay-input-profile sample))
+                                   (qualified-clocked-history? (:transaction-ids sample) (:clocked-replay-inputs sample))
+                                   (string? (:payload-fingerprint sample))
+                                   (re-matches #"[0-9a-f]{64}" (:payload-fingerprint sample)))))
+                  (local-result :unsupported :invalid-processed-retained-clocked-inputs)
+                  sample)]
+     (cond-> (assoc sample :processed-retained-clocked-inputs-profile processed-retained-clocked-inputs-profile
+                    :processed-retained-history-binding-profile processed-retained-history-binding-profile
+                    :payload-binding-profile payload-binding-profile)
+       (not= :observed (:status sample)) (dissoc :clocked-replay-inputs :payload-fingerprint :prefix-fingerprints)))))

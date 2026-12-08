@@ -25,6 +25,7 @@
                           tx-id))
               empty-handle (capture!)
               empty-cut (:historical-cut (cut/derive-cut! node empty-handle))
+              schema-id (:tx-id (xt/submit-tx node [["CREATE TABLE \"public\".\"probe\" (\"_id\", \"value\")"]] {:system-time (.minusSeconds time 1)}))
               tx-id (submit! "a" time)
               handle (capture!)
               sample (acquisition/read-acquisition! node handle)
@@ -38,7 +39,9 @@
           (is (= :derived (:status r)))
           (is (= (select-keys sample (keys required)) required))
           (is (storage/historical-cut? required))
-          (is (= [tx-id] (:transaction-ids required)))
+          (is (not (storage/historical-cut? (assoc required :payload-binding-profile
+                                                 :xtdb-2.2.0-beta1/selected-local-payload-binding-v1))))
+          (is (= [schema-id tx-id] (:transaction-ids required)))
           (is (= tx-id (:processed-message-id required)))
           (is (= :exact-content (:cut-correspondence (compare! required handle))))
           (is (= :invalid-required-cut (:reason (compare! nil handle))))

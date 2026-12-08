@@ -32643,3 +32643,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   zero failures/errors, exit 0. Legacy consumers, PGWire, provider
   requalification, native and hosted gates, and dependency shims remain
   open. No assurance duty discharge.
+
+* v3669 — migrate issued retained acquisitions and historical cuts
+
+- Baseline: v3668, cd9d6ba3b33394d9a965920366cd955b5f5ecbe3.
+  Reuse the complete clock-qualified source reader and existing framed
+  prefix digests for process-local issuance. Retain clock decisions in
+  the issued sample; bind synchronous comparison to the exact fresh
+  clocked sample. Migrate historical cut profile and reject beta1 cuts.
+- Exercise physical acquisition, equal-time rejection and restart, empty
+  and extended historical cuts, prefix digest mismatch, replaced readers,
+  unissued handles and a changing source during comparison. No durable
+  store identity or authorized historical lineage follows from content.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: reference-retained-acquisition-test,
+  reference-historical-cut-test, reference-clocked-221-replay-test,
+  reference-source-payload-test and reference-storage-identity-test:
+  final candidate 23 tests, 1145 assertions, zero failures/errors, exit 0.
+  An initial run stalled; a subsequent run exposed the beta1 cut pin.
+  Both were corrected before the final run. Other legacy replay consumers,
+  PGWire, provider requalification, native and hosted gates and dependency
+  shims remain open. No assurance duty discharge.

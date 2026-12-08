@@ -5,10 +5,10 @@
   (:import [java.util WeakHashMap]
            [xtdb.database Database]))
 
-(def profile :selected-local-retained-acquisition-v1)
+(def profile :selected-local-retained-acquisition-v2)
 (deftype RetainedAcquisition [])
 (def ^:private ^WeakHashMap acquisitions (WeakHashMap.))
-(def ^:private original-reader coverage/observe-local-processed-retained-replay-inputs!)
+(def ^:private original-reader coverage/observe-local-processed-retained-clocked-inputs!)
 
 (defn- report [status reason]
   {:profile profile :status status :reason reason
@@ -24,7 +24,7 @@
    snapshot, authenticated storage identity, or cross-restart evidence.
    The reader and installed JVM/provider remain trusted implementation seams."
   [node]
-  (if-not (identical? original-reader coverage/observe-local-processed-retained-replay-inputs!)
+  (if-not (identical? original-reader coverage/observe-local-processed-retained-clocked-inputs!)
     (report :unsupported :retained-reader-replaced)
     (try
       (if-not (db/<-node node)
@@ -41,8 +41,8 @@
             (not= :observed (:status sample))
             (report (:status sample) (:reason sample))
 
-            (not (and (= coverage/processed-retained-replay-inputs-profile
-                         (:processed-retained-replay-inputs-profile sample))
+            (not (and (= coverage/processed-retained-clocked-inputs-profile
+                         (:processed-retained-clocked-inputs-profile sample))
                       (= :none (:authority sample))
                       (= :not-issued (:certificate sample))
                       (vector? (:prefix-fingerprints sample))

@@ -4,7 +4,7 @@
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.assurance.reference-storage-identity :as storage]))
 
-(def profile :selected-issued-historical-cut-v1)
+(def profile :selected-issued-historical-cut-v2)
 (def ^:private original-reader acquisition/read-acquisition!)
 (def ^:private original-prefix-reader acquisition/read-prefix-fingerprint!)
 (def ^:private cut-keys
@@ -27,8 +27,8 @@
     (if-let [sample (original-reader node handle)]
       (let [cut (select-keys sample cut-keys)]
         (if (and (= :observed (:status sample))
-                 (= coverage/processed-retained-replay-inputs-profile
-                    (:processed-retained-replay-inputs-profile sample))
+                 (= coverage/processed-retained-clocked-inputs-profile
+                    (:processed-retained-clocked-inputs-profile sample))
                  (= :none (:authority sample)) (= :not-issued (:certificate sample))
                  (storage/historical-cut? cut))
           (assoc (dissoc (result :derived nil) :reason) :historical-cut cut)

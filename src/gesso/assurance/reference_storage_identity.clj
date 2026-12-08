@@ -16,7 +16,7 @@
 
 (def cut-profile
   "Selected local framed payload binding format, not an identity credential."
-  :xtdb-2.2.0-beta1/selected-local-payload-binding-v1)
+  :xtdb-2.2.1/selected-local-payload-binding-v1)
 
 (def ^:private cut-keys
   #{:payload-binding-profile :record-offsets :transaction-ids
