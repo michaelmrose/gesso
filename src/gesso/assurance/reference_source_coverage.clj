@@ -13,7 +13,7 @@
            (java.util Arrays HexFormat)
            (xtdb.time InstantUtil)
            (xtdb.api.log LocalLog InMemoryLog Log$Record SourceMessage$Tx
-                         SourceMessage$FlushBlock SourceMessage$TriesAdded SourceMessage$BlockUploaded)
+                         SourceMessage$FlushBlock SourceMessage$TriesAdded)
            (xtdb.database Database)))
 
 (def profile :selected-in-memory-source-coverage-v1)
@@ -22,11 +22,12 @@
 (defn- result [status reason] (assoc base :status status :reason reason))
 
 (defn- record-kind [message]
+  ;; In 2.2.1 BlockUploaded belongs to the separate replica log. Do not
+  ;; admit replica, legacy transaction or database lifecycle messages here.
   (cond
     (instance? SourceMessage$Tx message) :transaction
     (instance? SourceMessage$FlushBlock message) :flush-block
     (instance? SourceMessage$TriesAdded message) :tries-added
-    (instance? SourceMessage$BlockUploaded message) :block-uploaded
     :else :unsupported))
 
 (defn- classify-records [records end]
@@ -45,8 +46,9 @@
 
 (defn observe-coverage!
   "Traverse the entire bounded epoch-zero in-memory source log from offset
-   zero through the captured submitted end. Compare every identity with the
-   contiguous expected offset range and distinguish selected maintenance
+   zero through the captured submitted end in the only log partition.
+   Compare every identity with the contiguous expected offset range and
+   distinguish selected maintenance
    messages from transactions. Unknown message kinds fail closed. Recheck
    the submitted end; this is not a processed frontier or proof of retention,
    concurrent snapshot atomicity or completeness for another log backend."
@@ -56,17 +58,19 @@
     (try
       (let [^Database database (db/primary-db node)
             log (.getSourceLog database)]
-        (if-not (and (instance? InMemoryLog log) (zero? (.getEpoch ^InMemoryLog log)))
+        (if-not (and (instance? InMemoryLog log)
+                     (= 1 (.getPartitions ^InMemoryLog log))
+                     (zero? (.getEpoch ^InMemoryLog log)))
           (result :unsupported :unsupported-source-log)
           (let [^InMemoryLog log log
-                end (.getLatestSubmittedOffset log)]
+                end (.latestSubmittedOffset log 0)]
             (if-not (<= -1 end (dec max-records))
               (result :unsupported :source-record-limit)
               (let [records (if (neg? end) []
                               (into [] (take (inc max-records))
-                                    (iterator-seq (.iterator (.readRecords log 0 (inc end))))))
+                                    (iterator-seq (.iterator (.readRecords log 0 0 (inc end))))))
                     report (classify-records records end)]
-                (if (not= end (.getLatestSubmittedOffset log))
+                (if (not= end (.latestSubmittedOffset log 0))
                   (result :unavailable :source-log-changed-during-observation)
                   report))))))
       (catch InterruptedException e
@@ -79,8 +83,10 @@
 (defn- read-frontier! [node]
   (let [^Database database (db/primary-db node)
         log (.getSourceLog database)]
-    (when (and (instance? InMemoryLog log) (zero? (.getEpoch ^InMemoryLog log)))
-      {:submitted (.getLatestSubmittedOffset ^InMemoryLog log)
+    (when (and (instance? InMemoryLog log)
+               (= 1 (.getPartitions ^InMemoryLog log))
+               (zero? (.getEpoch ^InMemoryLog log)))
+      {:submitted (.latestSubmittedOffset ^InMemoryLog log 0)
        :processed (.getLatestProcessedMsgId database)
        :ingestion-failed? (some? (.getIngestionError database))})))
 

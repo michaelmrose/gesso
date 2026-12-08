@@ -31882,3 +31882,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   until a publishable replacement is qualified. Full tools.deps resolution,
   Biff KV initialization, pooled and remote paths, the upstream Nippy
   security upgrade, retained history and native full suite remain open.
+
+* v3629 — migrate single-partition source coverage
+
+- Baseline: exact v3628 tree cd5b6c3eec5256abc215850399108cafd4c1f18e.
+  XTDB 2.2.1 removes SourceMessage.BlockUploaded and exposes its
+  replacement in the separate replica log. The selected source observer
+  retains its explicit transaction and maintenance classification and
+  rejects unknown, legacy and database-lifecycle messages. Read partition
+  zero only after checking that the source log has exactly one partition
+  and epoch zero. Preserve bounded contiguous coverage and stable processed
+  frontier checks; no new provider authority is established.
+- Java 25.0.2 / XTDB 2.2.1: four selected tests, 24 assertions, zero
+  failures/errors, exit 0. Includes real empty and processed source logs,
+  transaction between two maintenance messages, gap and duplicate refusal,
+  unsupported record kinds and refusal of non-local backends by the local
+  observer. Direct offline classpath with vendored Biff and repository JVM
+  flags. The original namespace import failure is reproduced before the fix.
+- The wider writer-inventory load still fails on the removed
+  xtdb.indexer.TxIndexer in reference_xtdb_artifact_origin.clj. Local
+  retained framing, single-message operation decoding, old physical fixtures,
+  native qualification and all provider identity pins remain open/unchanged.
+  Do not treat this selected observer repair as a retained-history migration
+  or provider requalification.
