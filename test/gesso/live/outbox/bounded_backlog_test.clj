@@ -9,7 +9,7 @@
             [gesso.live.source :as source]
             [manifold.stream :as s]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical]))
 
 (deftest bounded-backlog-drains-across-slow-consumer-retirement-and-rejoin
   (let [source-id "gesso/test-bounded-backlog"
@@ -27,7 +27,7 @@
                              :dispatch-options {:threads 1 :queue-size 8 :on-overflow :throw}})
         src (:source system)]
     (try
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
         (let [plan (outbox/prepare! {:intent-ids ids :source-id source-id
                                      :operation :request/claim :purpose :gesso.live/refresh}
                                     (mapv (fn [id] {:topic :request :id (request-id id)

@@ -32218,3 +32218,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   remains unchanged and unrun. No production edits or duty discharge.
 - Remaining schema evolution, model fixtures, temporal replay, dependency
   alignment, native full suite and provider requalification remain open.
+
+* v3647 — prepare backlog and principal journal slot fixtures
+
+- Baseline: v3646, tree 3c5c0dcce9a079919b9570ece77e87df344e06d0.
+  Use the existing owned-schema fixture for bounded backlog and durable
+  principal/operation slot contention. Declare request columns only for
+  backlog; the slot probe needs only framework tables. Preserve all
+  original writes, barriers, consumer retirement, rejoin and negative
+  controls, including the unguarded command-ID-only write.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: both complete namespaces, 3 tests,
+  62 assertions, zero failures/errors, exit 0.
+- Remaining physical fixtures, receipt-column evolution, temporal replay,
+  dependency alignment, native full suite and provider requalification
+  remain open. No production edits or assurance duty discharge.

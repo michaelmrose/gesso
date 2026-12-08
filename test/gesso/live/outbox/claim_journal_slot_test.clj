@@ -6,7 +6,7 @@
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.model-publication :as publication]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (defn- binding-for [id helper operation]
@@ -24,7 +24,7 @@
              :xtdb/assert-failed (throw e))))))
 
 (deftest distinct-command-ids-contend-for-one-durable-principal-operation-slot
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {})]
     (let [a (binding-for "a" "helper-1" :request/claim)
           b (binding-for "b" "helper-1" :request/claim)
           gate (CountDownLatch. 2)
