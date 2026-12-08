@@ -2,7 +2,9 @@
   "XTDB 2.2.1 declarations of the Live infrastructure physical columns.
    Declare before the first guarded write or discovery read, at the host's
    schema-initialization boundary. This is not seed or migration evidence."
-  (:require [clojure.string :as str]
+  (:require [clojure.set :as set]
+            [clojure.string :as str]
+            [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.consistency.xtdb :as xtdb]))
 
 (def ^:private columns
@@ -64,3 +66,59 @@
    Does not grant permission to bypass an existing submission policy."
   [node]
   (xtdb/execute-tx! node (infrastructure-declaration-ops)))
+
+(defn infrastructure-table-columns
+  "Fixed physical columns, keyed by normalized public table name."
+  []
+  (into (sorted-map "gesso_live_outbox" columns) infrastructure-columns))
+
+(defn ensure-owned-schema!
+  "Prepare the declared public schema before installing the writer policy.
+   Only absent tables are created. A partial existing layout requires an
+   explicit migration; never silently extend it or write dummy documents.
+   A matching restart performs no schema transaction. The caller owns the
+   node and must still establish all initialization and history obligations."
+  [node model-columns]
+  (when-not (or (nil? model-columns)
+                (and (map? model-columns)
+                     (every? (fn [[table fields]]
+                               (and (simple-keyword? table)
+                                    (re-matches #"[a-z][a-z0-9_]*" (name table))
+                                    (not (contains? (infrastructure-table-columns) (name table)))
+                                    (vector? fields) (some #{"_id"} fields)
+                                    (= (count fields) (count (set fields)))
+                                    (every? #(and (string? %)
+                                                  (or (= "_id" %)
+                                                      (re-matches #"[a-z][a-z0-9_$]*" %))) fields)))
+                             model-columns)))
+    (throw (ex-info "Invalid owned model schema." {:reason :invalid-owned-model-schema})))
+  (let [required (into (infrastructure-table-columns)
+                       (map (fn [[table fields]] [(name table) fields]))
+                       model-columns)
+        observe! (fn []
+                   (reduce (fn [m {:keys [table-name column-name]}]
+                             (update m table-name (fnil conj #{}) column-name))
+                           {} (frontier/q-from! node
+                                ["SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'"])))
+        check! (fn [observed]
+                 (doseq [[table fields] required
+                         :let [actual (get observed table)]
+                         :when (and actual (not (set/subset? (set fields) actual)))]
+                   (throw (ex-info "Existing table requires explicit schema migration."
+                                   {:reason :existing-schema-incomplete :table table
+                                    :missing-columns (set/difference (set fields) actual)}))))
+        observed (observe!)
+        _ (check! observed)
+        missing (remove #(contains? observed (key %)) required)]
+    (when (seq missing)
+      (xtdb/execute-tx! node
+        (mapv (fn [[table fields]]
+                [(str "CREATE TABLE \"public\".\"" table "\" ("
+                      (str/join ", " (map #(str "\"" % "\"") fields)) ")")])
+              missing))
+      (let [after (observe!)]
+        (check! after)
+        (when-not (every? #(contains? after %) (keys required))
+          (throw (ex-info "Declared schema was not observed."
+                          {:reason :schema-readback-missing})))))
+    nil))

@@ -31995,3 +31995,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   not executed. New provider review, startup/schema adoption, temporal
   replay, native full suite and independent qualification remain open.
   No provider pins changed; no authority, proof or certificate issued.
+
+* v3634 — prepare owned infrastructure and mapped model schemas
+
+- Baseline: v3633, tree 0ac240ed7abc973c1290f5d35a4dc585f294b483.
+  Derive mapped model columns from the original registered admission and
+  selected initializer before node acquisition. Prepare fixed infrastructure
+  and mapped tables after owned acquisition/custody checks, before policy
+  installation, manifest reads, seed writes or traffic/worker admission.
+  Inspect the submitted-frontier catalog, declare absent tables together,
+  and check the result. Refuse incomplete existing layouts without writing;
+  matching restarts need no DDL. Do not use dummy rows or grant a policy bypass.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM classpath with repository
+  flags: ten tests, 55 assertions, zero failures/errors, exit 0. Generic
+  owned host with actual schema visible to its writer-policy factory and
+  live handler, registered mapped schema derivation and persistent restart,
+  no redundant submission, incomplete layout and invalid identifier/reserved
+  table refusal, plus existing mapped and descriptor derivation regressions.
+- Complete mapped host activation and retained-history accounting for the
+  new DDL transaction are not established. Conventional descriptor startup,
+  explicit existing-store migration, Biff KV, temporal replay, native suite
+  and provider qualification remain open. No trust pins changed.

@@ -50,6 +50,7 @@
             [gesso.live.outbox.model-publication :as publication]
             [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.writer-policy :as writer-policy]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.worker-capture :as worker-capture]
             [gesso.model.inductive-plan :as inductive]
             [xtdb.node :as xtn]))
@@ -451,6 +452,8 @@
                              (get system managed/managed-lineage-key))))
     (reject! :missing-managed-worker-lineage {}))
   (let [config (get system config-key)
+        model-columns (when-let [{:keys [admission initializer]} (:mapped-writer-policy config)]
+                        (inductive/mapped-table-columns! admission initializer))
         node-config (if (or (:mapped-writer-policy config) (contains? config :local-custody))
                       (cond-> (mapped-provider-config! (:xtdb-config config))
                         (contains? config :local-custody)
@@ -489,6 +492,9 @@
               close!)]
     (when-let [custody (:local-custody config)]
       (local-custody/require-store! node-config custody))
+    ;; This is the private schema boundary, before any writer policy, manifest
+    ;; read, seed transaction or application/worker admission.
+    (schema/ensure-owned-schema! node model-columns)
     (let [config (get system config-key)
           infrastructure {:source-id (:source-id config)
                           :worker-id (get-in config [:worker-options :worker-id])

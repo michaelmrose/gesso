@@ -35,6 +35,7 @@
             [gesso.model.command-resolution :as resolution]
             [gesso.model.mapped-preparation :as preparation]
             [gesso.model.mapped-frame :as frame]
+            [gesso.model.mapped-schema :as mapped-schema]
             [gesso.model.mapped-residual :as residual]
             [gesso.model.mapped-projection :as projection]
             [xtdb.util :as xt-util])
@@ -592,6 +593,14 @@
 
 (defn describe-mapped-admission [admission]
   (:description (registered-mapped! admission)))
+
+(defn mapped-table-columns!
+  "Derive the owned schema from the original issued admission, not a
+   caller-provided copy of its description. Does not grant writer authority."
+  [admission seed]
+  (let [{:keys [source]} (registered-mapped! admission)]
+    (mapped-schema/table-columns!
+     (assoc source :catalog (get-in source [:inductive-source :catalog])) seed)))
 
 (def ^:private original-initial-constructor constructor/check-initial-constructor!)
 (def ^:private original-initial-projection projection/project-state!)
