@@ -32865,3 +32865,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   next revision. Historical Arrow/guard profiles are not globally
   renamed. Other consumers, PGWire, native and hosted qualification,
   and dependency compatibility remain open. No duty discharge.
+
+* v3679 — characterize equal-time refusal and physical visibility
+
+- Baseline: v3678, fe363bdb7e8ed7a501c39d6f00bd70dacb4423be.
+  Migrate synthetic merge vectors and the event-pointer comparator to
+  the actual 2.2.1 API; preserve all eight original merge assertions.
+  Synthetic equal-time rows do not establish provider clock admission.
+- Replace obsolete equal-time transaction visibility expectations with
+  explicit clock-rejection and strictly increasing-time experiments.
+  Preserve all ten interval and seven multi-write input cases, exact
+  assertion-failure indices, rollback checks, historical cuts and
+  restart observations. A fixed log clock and explicit microsecond
+  schedule distinguish the assigned rejection time from requested time.
+  Equal-time attempts must refuse before evaluating the submitted
+  operations, including a deliberately false assertion.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: reference-equal-time-merge-test,
+  reference-equal-time-visibility-test and reference-clocked-221-replay-test:
+  final 12 tests, 1945 assertions, zero failures/errors. No production
+  code changed; no legacy replay profile was relabelled. The physical
+  tests remain bounded observations, not universal provider proofs.
+- Full native and hosted gates, PGWire and dependency qualification
+  remain open. No duty discharge.

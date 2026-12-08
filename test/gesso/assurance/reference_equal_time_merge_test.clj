@@ -1,7 +1,8 @@
 (ns gesso.assurance.reference-equal-time-merge-test
-  "Characterize the pinned physical merge primitives, not a replay model."
+  "Characterize synthetic equal-time physical merge primitives on 2.2.1.
+   Not a claim that the provider admits equal-time transactions."
   (:require [clojure.test :refer [deftest is]])
-  (:import (java.util Comparator PriorityQueue)
+  (:import (java.util Comparator LinkedHashMap PriorityQueue)
            (org.apache.arrow.memory RootAllocator)
            (org.apache.arrow.vector.types.pojo ArrowType$Int)
            (xtdb.arrow DenseUnionVector FixedSizeBinaryVector LongVector Relation)
@@ -10,12 +11,13 @@
            (xtdb.util TemporalBounds TemporalDimension)))
 
 (defn- leaf [allocator rows]
-  (let [iid (FixedSizeBinaryVector. allocator "_iid" false 16)
-        system (LongVector. allocator "_system_from" false)
-        from (LongVector. allocator "_valid_from" false)
-        to (LongVector. allocator "_valid_to" false)
-        op (DenseUnionVector. allocator "op")
-        rel (Relation. allocator [iid system from to op] 0)]
+  (let [iid (FixedSizeBinaryVector. allocator false 16)
+        system (LongVector. allocator false)
+        from (LongVector. allocator false)
+        to (LongVector. allocator false)
+        op (DenseUnionVector. allocator)
+        rel (Relation. allocator (LinkedHashMap. {"_iid" iid "_system_from" system
+                                                "_valid_from" from "_valid_to" to "op" op}) 0)]
     (try
       (doseq [[id s f t value] rows]
         (let [bytes (byte-array 16)]
@@ -32,7 +34,9 @@
       (catch Throwable e (.close rel) (throw e)))))
 
 (defn- pointer [rel] (EventRowPointer. rel (byte-array 0)))
-(defn- comparator* [] (.comparator EventRowPointer/Companion))
+(defn- comparator* []
+  (reify Comparator
+    (compare [_ a b] (EventRowPointer/compare a b))))
 
 (defn- scan-point [leaves]
   (let [bounds (TemporalBounds. (TemporalDimension/at 0) (TemporalDimension/at 10))
