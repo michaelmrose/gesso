@@ -26,8 +26,8 @@
    #'worker/compare-issued-selection! worker/compare-issued-selection!
    #'worker/boundaries-current? worker/boundaries-current?
    #'acquisition/read-acquisition! acquisition/read-acquisition!
-   #'coverage/observe-local-processed-retained-replay-inputs! coverage/observe-local-processed-retained-replay-inputs!
-   #'temporal/replay temporal/replay
+   #'coverage/observe-local-processed-retained-clocked-inputs! coverage/observe-local-processed-retained-clocked-inputs!
+   #'temporal/replay-clocked temporal/replay-clocked
    #'temporal/visible-at temporal/visible-at
    #'refinement/check-step! refinement/check-step!
    #'poststate/project-visible! poststate/project-visible!
@@ -260,14 +260,17 @@
   [node tables admission source declarations steps handle worker-scope]
   (try
     (boundaries!)
-    (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
-          inputs (:replay-inputs sample)
+    (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+          clocked (:clocked-replay-inputs sample)
+          inputs (mapv :transaction clocked)
           ids (mapv #(get-in % [:expectation :tx-id]) steps)
           positions (mapv (fn [id] (first (keep-indexed #(when (= id (:tx-id %2)) %1) inputs))) ids)
           mapped-tables (conj (into #{} (keep (fn [[kind table]]
                                                 (when (#{:document :nullable-document} kind) table)))
                                           (vals (:target-map source))) :gesso_commands)]
-      (require! (and (= :observed (:status sample)) (vector? inputs)
+      (require! (and (= :observed (:status sample)) (vector? clocked)
+                     (= coverage/processed-retained-clocked-inputs-profile
+                        (:processed-retained-clocked-inputs-profile sample))
                      (= (:transaction-ids sample) (mapv :tx-id inputs))
                      (= 3 (count positions)) (every? pos-int? positions)
                      (if worker-scope
@@ -284,7 +287,7 @@
       (let [local (issued/compare-recovery! node admission source declarations steps handle)
             retained ((if worker-scope recovery/compare-worker-interleaved! recovery/compare-selected!)
                       node tables admission source declarations steps handle)
-            replay (temporal/replay (mapv #(dissoc % :tx-id) inputs))
+            replay (temporal/replay-clocked clocked)
             selected (mapv #(nth inputs %) positions)
             priors (mapv #(nth inputs (dec %)) positions)
             token (token! (xt/q node "SHOW SNAPSHOT_TOKEN"))
@@ -298,6 +301,7 @@
                        (= ids (:selected-tx-ids retained))
                        (= [:committed :aborted :committed] (:selected-commitments retained))
                        (= :predicted (:status replay))
+                       (every? #(= :execute (get-in replay [:history % :clock-decision])) positions)
                        (= #{"xtdb"} (set (keys decoded))) (= 1 (count times))
                        (instance? Instant point) (every? #(instance? Instant (:system-time %)) inputs)
                        (not (.isBefore ^Instant point ^Instant (:system-time (peek inputs)))))
@@ -332,7 +336,7 @@
                 projected (checked-projections! source local steps selected images)
                 general (general-correspondence! admission source declarations local projected)]
             (require! (= token (token! (xt/q node "SHOW SNAPSHOT_TOKEN" opts))) :physical-envelope-token-mismatch)
-          (require! (= sample (coverage/observe-local-processed-retained-replay-inputs! node))
+          (require! (= sample (coverage/observe-local-processed-retained-clocked-inputs! node))
                     :physical-envelope-history-changed)
           (boundaries!)
           (assoc base :status :conditional-physical-source-envelope-recovery

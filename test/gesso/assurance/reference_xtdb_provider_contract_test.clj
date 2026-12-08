@@ -18,6 +18,8 @@
         premises (:premises report)]
     (is (= :open-provider-contract (:status report)) (pr-str (dissoc report :original-inventory :premises)))
     (is (= contract/reviewed-provider (get-in report [:scope :provider])))
+    (is (= "2.2.1" (get-in report [:scope :provider :version])))
+    (is (= :unsupported-provider-target (:reason (apply contract/derive! (assoc-in args [5 :version] "2.2.0-beta1")))))
     (is (= (:catalog-fingerprint description) (get-in report [:scope :catalog-fingerprint])))
     (is (= (:induction-fingerprint description) (get-in report [:scope :induction-fingerprint])))
     (is (= 8 (count premises)))

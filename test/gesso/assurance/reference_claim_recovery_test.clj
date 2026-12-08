@@ -5,6 +5,7 @@
             [gesso.assurance.reference-mapped-evidence :as evidence]
             [gesso.assurance.reference-mapped-outcome :as outcome]
             [gesso.assurance.reference-mapped-submission :as submission]
+            [gesso.assurance.reference-mapped-worker-envelope :as worker-envelope]
             [gesso.assurance.reference-issued-envelope-argument :as issued-envelope]
             [gesso.assurance.reference-physical-envelope-argument :as physical-envelope]
             [gesso.assurance.reference-recovery-invariant :as invariant]
@@ -14,6 +15,8 @@
             [gesso.assurance.reference-provider :as provider]
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.assurance.reference-temporal :as temporal]
+            [gesso.assurance.reference-schema :as reference-schema]
+            [gesso.live.outbox.schema :as schema]
             [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.choreo.identity :as identity]
             [gesso.live.consistency.xtdb :as live-xtdb]
@@ -34,7 +37,7 @@
             [xtdb.node :as xtn])
   (:import (java.nio.file Files)
            (java.nio.file.attribute FileAttribute)
-           (java.time Duration)))
+           (java.time Duration Instant)))
 
 (deftest prepared-competing-claim-aborts-and-recovers
   (let [root (Files/createTempDirectory "gesso-claim-recovery-" (make-array FileAttribute 0))
@@ -143,9 +146,11 @@
                                 [3 loser :accept (accepted "helper-2") "t1"]
                                 [4 loser :refuse refused "t2"]]))
         check! (fn [node history original-node?]
-                 (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
-                       actual (:replay-inputs sample)
-                       prediction (temporal/replay (mapv #(dissoc % :tx-id) actual))
+                 (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+                       clocked (:clocked-replay-inputs sample)
+                       [ddl data] (split-with #(reference-schema/declarations (get-in % [:transaction :ops])) clocked)
+                       actual (mapv :transaction data)
+                       prediction (update (temporal/replay-clocked clocked) :history #(vec (drop (count ddl) %)))
                        steps (recovery-steps history)
                        trajectory! #(evidence/compare-local-processed-retained-mapped-executor-outcome-recovery! node %1 mapped-source outcome-declarations %2)
                        issued! #(evidence/compare-local-processed-retained-issued-executor-recovery! node tables admit mapped-source outcome-declarations %)
@@ -349,6 +354,7 @@
                      (is (= reason (:reason r)))
                      (is (not-any? #(contains? r %) [:framed-handoffs :adapter-payloads :returned-transaction-keys])))
                    (is (= :observed (:status sample)))
+                   (is (= 1 (count ddl)))
                    (is (= history actual))
                    (is (= :predicted (:status prediction)))
                    (is (= [true true true false true] (mapv :committed? (:history prediction))))
@@ -452,7 +458,7 @@
                                                             (apply query n sql args)))]
                                        (abort! tx tables))]
                                (is (= :mismatch (:status r)))
-                               (is (= :selected-retained-abort-error-mismatch (:reason r)))
+                               (is (= :clocked-outcome-mismatch (:reason r)))
                                (is (not (contains? r :candidate-envelope))))
                              (let [ops (:ops tx) altered (envelope/bind-transition-envelope!
                                                          (-> ops (assoc-in [(dec (count ops)) 2 :poststate-fingerprint] "bad")
@@ -486,9 +492,10 @@
                              (is (= :unsupported (:status (commit! tx (disj tables :gesso_live_outbox)))))
                              (let [query xt/q
                                    sql ["SELECT committed, error FROM xt.txs FOR VALID_TIME ALL FOR SYSTEM_TIME ALL WHERE _id = ? LIMIT 2" (:tx-id tx)]]
-                               (doseq [[rows status reason] [[[] :unavailable :invalid-retained-commitment-outcome]
-                                                           [[{:committed false}] :mismatch :selected-retained-commitment-outcome-mismatch]
-                                                           [[{:committed true :error (ex-info "Unexpected error" {})}] :mismatch :selected-retained-commitment-outcome-mismatch]]]
+                               (doseq [[rows status reason] [[[] :unsupported :invalid-clocked-outcome-row]
+                                                           [[{:committed false}] :unsupported :invalid-clocked-outcome-row]
+                                                           [[{:committed true :error (ex-info "Unexpected error" {})}] :unsupported :invalid-clocked-outcome-row]
+                                                           [[{:committed false :error (ex-info "Unexpected abort" {:xtdb.error/code :xtdb/assert-failed :tx-op-idx 0})}] :mismatch :clocked-outcome-mismatch]]]
                                  (let [r (with-redefs [xt/q (fn [n q & args]
                                                             (if (= sql q) rows (apply query n q args)))]
                                            (commit! tx tables))]
@@ -501,7 +508,11 @@
                              (is (not (contains? abort :candidate-envelope)))))))))]
     (try
       (let [history (with-open [node (xtn/start-node config)]
-                      (let [writer (writer-policy/build-policy!
+                      (let [_ (schema/ensure-owned-schema!
+                                node {:memberships ["_id" "active" "created_at" "revision" "updated_at"]
+                                      :requests ["_id" "created_at" "request$location_id" "revision" "status" "updated_at"]
+                                      :request_assignments ["_id" "created_at" "helper" "request$location_id" "request_id" "revision" "updated_at"]})
+                            writer (writer-policy/build-policy!
                                     node {:admission admit :initializer seed
                                           :observe! (fn [{:keys [kind] :as event}]
                                                       (swap! policy-events conj kind)
@@ -569,7 +580,9 @@
                             (is (= #{"claim-1" "claim-2"} (set (map :xt/id (xt/q node "SELECT * FROM gesso_transition_evidence")))))
                             (is (= #{"claim-1"} (set (map :gesso.live.outbox/command-id (xt/q node "SELECT * FROM gesso_live_outbox")))))
                             (.awaitSourceBlocking (db/primary-db node) (live-xtdb/basis-tx-id basis) (Duration/ofSeconds 30))
-                            (let [history (:replay-inputs (coverage/observe-local-processed-retained-replay-inputs! node))]
+                            (let [history (->> (:clocked-replay-inputs (coverage/observe-local-processed-retained-clocked-inputs! node))
+                                               (map :transaction)
+                                               (drop-while #(reference-schema/declarations (:ops %))) vec)]
                               (is (= 5 (count history)))
                               (is (= (mapv :ops @attempts) (mapv :ops (subvec history 2))))
                               (doseq [idx [2 4]]
@@ -582,4 +595,52 @@
         (with-open [node (xtn/start-node config)]
           (.awaitSourceBlocking (db/primary-db node) (:tx-id (peek history)) (Duration/ofSeconds 30))
           (check! node history false)))
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
+
+(deftest worker-receipt-matches-clocked-retained-attempt
+  ;; Exercise the call comparator with a real provider receipt and retained
+  ;; envelope, not a claim that this supplied call was issued by a host.
+  (let [root (Files/createTempDirectory "gesso-clocked-worker-" (make-array FileAttribute 0))
+        config {:log [:local {:path (str root "/log")}]
+                :storage [:local {:path (str root "/storage")}]}
+        id (random-uuid) lease (random-uuid)
+        pending {:xt/id id :gesso.live.outbox/source-id "s"
+                 :gesso.live.outbox/status :pending :gesso.live.outbox/command-id "c"}
+        deadline (.plusSeconds (Instant/now) 90)]
+    (try
+      (with-open [node (xtn/start-node config)]
+        (schema/declare! node)
+        (let [seed (live-xtdb/execute-tx! node [[:put-docs :gesso_live_outbox pending]])
+              leased (assoc pending :gesso.live.outbox/status :leased
+                            :gesso.live.outbox/lease-id lease :gesso.live.outbox/lease-owner "w"
+                            :gesso.live.outbox/lease-until deadline)
+              ops [["ASSERT 1 = (SELECT COUNT(*) FROM gesso_live_outbox WHERE _id = ? AND _system_from = ?)"
+                    id (get-in seed [:consistency :system-time])]
+                   ["ASSERT CURRENT_TIMESTAMP < ?" deadline]
+                   ["ASSERT CURRENT_TIMESTAMP + INTERVAL '5' MINUTE >= ?" deadline]
+                   [:put-docs :gesso_live_outbox leased]]
+              receipt (live-xtdb/execute-tx! node ops)
+              tx-id (get-in receipt [:consistency :tx-id])
+              _ (.awaitSourceBlocking (db/primary-db node) tx-id (Duration/ofSeconds 30))
+              sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+              selected [{:tx-id tx-id :intent-id id :maintenance :lease-acquisition}]
+              call {:api :execute-tx :outcome :returned :tx-options {} :tx-ops ops :tx-result (:tx-result receipt)
+                    :admission {:kind :worker :intent-id id :command-id "c" :status :leased
+                                :worker-origin {:source-id "s" :worker-id "w" :maintenance :lease-acquisition
+                                                :call-chain :matched-scheduled-maintenance :origin :scheduled-local-cycle
+                                                :authentication :not-established :lifecycle-ref (random-uuid) :cycle-number 1}}}
+              compare! #(#'worker-envelope/compare-calls! node "s" "instance" % selected [call])
+              matched (compare! sample)]
+          (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs)))
+          (is (= :matched (:status matched)) (pr-str matched))
+          (is (= (get-in receipt [:consistency :system-time])
+                 (get-in matched [:selected-maintenance 0 :system-time])))
+          (is (= :none (:authority matched)))
+          (doseq [bad [(assoc sample :clocked-replay-inputs [] :replay-inputs (mapv :transaction (:clocked-replay-inputs sample)))
+                       (update sample :clocked-replay-inputs
+                               (fn [inputs] (mapv #(if (= tx-id (get-in % [:transaction :tx-id]))
+                                                     (assoc-in % [:clock :decision] :reject-before-execution) %) inputs)))]]
+            (let [r (compare! bad)]
+              (is (= :worker-capture-call-mismatch (:reason r)) (pr-str r))
+              (is (not (contains? r :selected-maintenance)))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))

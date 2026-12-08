@@ -32756,3 +32756,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   existing JVM Netty flags. Remaining physical-envelope legacy readers,
   provider pins, PGWire, native/hosted qualification and dependency shims
   remain open. No assurance duty discharge.
+
+* v3674 — migrate physical Claim recovery to clocked history
+
+- Baseline: v3673, d9d676e62320fd8b481f1b23c06e67e9826749ff.
+  Bind the physical envelope and worker comparisons to the complete
+  clock-qualified sample. Require executed selected attempts, preserve
+  schema prefix and snapshot/row comparisons, and recheck the sample.
+- Review the changed envelope decoder, host schema initialization and
+  provider consistency source before updating their exact fingerprints.
+  Pin the open provider contract to the supplied 2.2.1 API/core artifacts
+  and replace the removed TxIndexer origin marker with Database. Retain
+  the eight open premises and distinguish clock rejection from abort.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: reference-claim-recovery-test,
+  reference-source-envelope-argument-test, reference-xtdb-provider-contract-test
+  and reference-xtdb-artifact-origin-test: final candidate 9 tests,
+  800 assertions, zero failures/errors, exit 0. Physical Claim recovery
+  passes across restart. The worker diagnostic uses a real receipt and
+  retained envelope with supplied capture metadata, not a complete issued
+  host capture. Initial Claim runs had 49 and 21 failures; the final run
+  resolves the observed source binding and refusal expectation mismatches.
+- Remaining operational provider profile, other legacy readers, PGWire,
+  dependency shims and native/hosted qualification remain open. No formal
+  duty discharge or provider internal correctness proof.

@@ -44,7 +44,9 @@
    ;; v3594 refuses owner-local retirement during the selected exercise.
    ;; The callback still uses the existing admitted HTTP/transaction paths;
    ;; no new policy branch or transaction authority is introduced.
-   "gesso/live/outbox/host.clj" "e2afece5d6613468d3d72c17c52b68e231023883552f31f06347dd10b6e4441d"
+   ;; The 2.2.1 host declares schema privately before installing any policy;
+   ;; this precedes the initialization root and is not a post-root branch.
+   "gesso/live/outbox/host.clj" "1a28d8872a7499cd911a873bc5ebc0159baba637f90b8e40d1394787d50a3175"
    "gesso/live/outbox/local_store_owner.clj" "fb2b60af3fb1fabe79e763a86bb0963f5470fffd939b5c7311d3b1311cb95515"
    "gesso/live/outbox/local_custody.clj" "00e765f3e382a954fb6faf1609cd70851cca54cf744c7f66e445f59fcec41bf5"
    "gesso/live/outbox/lifecycle.clj" "93390e2548f7a6b1836f61e888b9644bab20ea432f8c58ad75e7f73a7dd36d93"
@@ -57,7 +59,8 @@
    "gesso/live/outbox/http_listener.clj" "a83df61e56eb2b89dc7a5d5af1e4166082dc00786864a82209659e6942e5e750"
    "gesso/live/outbox/worker_capture.clj" "d521ae73e94a40260e566b80224d5d89713d6c765d40a5a3967ee162612d0f66"
    "gesso/live/outbox/biff.clj" "0b55fd108f787a14ad6373fe1aeaaee70902a0912b297bbb676f4153201ad111"
-   "gesso/live/consistency/xtdb.clj" "914eca103fbfa1750d746772e80dabe94eca0cec69308647bc9ddf58aedde526"})
+   ;; The exception capture now recognizes xtdb.api.error.Anomaly.
+   "gesso/live/consistency/xtdb.clj" "86aacba921ba76f77d23b9eb342b92b75f6c35089ce9a61e8c40df16c8a99de4"})
 
 (defn- reject! [reason]
   (throw (ex-info "Unqualified declared writer classification" {:reason reason})))

@@ -7,10 +7,10 @@
 
 (def profile :open-xtdb-provider-contract-v1)
 (def reviewed-provider
-  ;; Reviewed local dependency artifacts; not executing-code attestation.
-  {:version "2.2.0-beta1"
-   :artifacts {"com.xtdb/xtdb-api" "0d9a36af73d52041fdf182d9d1da6bf5369cc954b58000c8c77f63cbc58775b9"
-               "com.xtdb/xtdb-core" "e81b66a71af40ebf921cfcacfc52906ca9550734adfd1d34cf7870e5d1a24804"}
+  ;; Reviewed supplied 2.2.1 dependency artifacts; not executing-code attestation.
+  {:version "2.2.1"
+   :artifacts {"com.xtdb/xtdb-api" "746cd9c9bf1ee3f93e8b4221e736801fa72d65b66272209920662d8183be295a"
+               "com.xtdb/xtdb-core" "d6f36e4e3a25e603edbe24807b0824ed42e82248a8fcff97822bb093b9ab19ef"}
    :scope :embedded-single-node-mapped-claim-fragment})
 (def ^:private original-inventory inventory/derive!)
 (def ^:private original-describe assumption/describe-assumption)
@@ -31,8 +31,8 @@
     :fragment #{:ordinary-put-docs :default-valid-interval :decoded-document-replacement}
     :dependencies #{::ordered-transaction-basis}}
    ::commit-abort
-   {:property "A definitive committed result publishes the entire ordered working-state effect atomically; assertion failure or definitive abort publishes none of the attempted document effects, including an executed prefix of puts. Assertions have no application-document write effect. Ambiguous transport outcomes are not definitive aborts."
-    :fragment #{:definitive-commit :definitive-abort :assertions :rollback-after-put-prefix}
+   {:property "A definitive committed result publishes the entire ordered working-state effect atomically; assertion failure or definitive abort publishes none of the attempted document effects, including an executed prefix of puts. Clock rejection before execution publishes none of the attempted operations and is distinct from an executed assertion abort. Assertions have no application-document write effect. Ambiguous transport outcomes are not definitive aborts."
+    :fragment #{:definitive-commit :definitive-abort :assertions :rollback-after-put-prefix :clock-rejection-before-execution}
     :dependencies #{::decoded-assertions ::ordered-transaction-basis ::put-replacement}}
    ::worker-clock
    {:property "CURRENT_TIMESTAMP in the admitted worker assertions denotes the transaction clock, with exact comparison and five-minute interval arithmetic. _system_from identifies the actual visible row version at that basis. The clock and valid-time interpretation agree with the transaction's recorded system time."
@@ -43,8 +43,8 @@
     :fragment #{:snapshot-token :current-time :explicit-system-time :explicit-valid-time :complete-mapped-row-readback}
     :dependencies #{::put-replacement}}
    ::retained-history
-   {:property "The selected retained log decoder and xt.txs observations faithfully identify every transaction in the requested complete prefix, with exact order, IDs, envelope operations, system times and definitive commitment. Missing, pruned or unsupported input is not evidence of completeness."
-    :fragment #{:retained-source-log :xt-txs :transaction-order :definitive-outcome :processed-frontier}
+   {:property "The selected retained log decoder and xt.txs observations faithfully identify every transaction in the requested complete prefix, with exact order, IDs, envelope operations, frame and requested clock coordinates, assigned system times, clock decisions and definitive commitment. Missing, pruned or unsupported input is not evidence of completeness."
+    :fragment #{:retained-source-log :xt-txs :transaction-order :definitive-outcome :processed-frontier :clock-qualified-history}
     :dependencies #{::commit-abort}}
    ::valid-time-boundaries
    {:property "Supported all-time rows faithfully describe system and valid intervals, including open-ended intervals, with start-inclusive/end-exclusive valid-time membership. Complete retained segments expose every protected boundary between selected diagonal coordinates, including transient changes with equal endpoints."

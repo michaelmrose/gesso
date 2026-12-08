@@ -93,7 +93,9 @@
   (envelope/project-worker-attempt-ops maintenance ops))
 
 (defn- compare-calls! [node source-id instance-id sample selected calls]
-  (let [by-id (into {} (map (juxt :tx-id identity)) (:replay-inputs sample))]
+  (let [by-id (into {} (comp (filter #(= :execute (get-in % [:clock :decision])))
+                             (map :transaction) (map (juxt :tx-id identity)))
+                    (:clocked-replay-inputs sample))]
     (if-not (and (vector? selected) (seq selected) (vector? calls)
                  (= (count selected) (count calls)))
       (report :mismatch :worker-capture-selection-mismatch)

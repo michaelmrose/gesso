@@ -19,7 +19,7 @@
   ;; An incompatible installed provider must not prevent namespace loading.
   {"com.xtdb/xtdb-api" {:classes ["xtdb.api.DataSource" "xtdb.api.TransactionResult"]
                        :resources ["xtdb/api.clj"]}
-   "com.xtdb/xtdb-core" {:classes ["xtdb.indexer.TxIndexer"]
+   "com.xtdb/xtdb-core" {:classes ["xtdb.database.Database"]
                         :resources ["xtdb/node.clj"]}})
 
 (defn- reject! [reason]
