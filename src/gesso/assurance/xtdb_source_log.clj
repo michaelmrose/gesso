@@ -1,16 +1,17 @@
 (ns gesso.assurance.xtdb-source-log
-  "Read-only, bounded observations of the installed XTDB 2.2.0-beta1
+  "Read-only, bounded observations of the installed XTDB 2.2.1
    embedded primary source log. Internal provider interface, not a receipt.
    Results contain sensitive transaction data; never publish them directly.
    No history classifier or certification authority is implied."
   (:require [xtdb.db-catalog :as db])
-  (:import (java.time Instant ZonedDateTime)
+  (:import (com.google.protobuf ByteString)
+           (java.time Instant ZonedDateTime)
            (java.util Arrays HexFormat)
            (org.apache.arrow.memory BufferAllocator)
            (xtdb TaggedValue)
-           (xtdb.api.log Log Log$Record SourceMessage$Tx)
+           (xtdb.api.log InMemoryLog LocalLog Log Log$Record SourceMessage$Tx)
            (xtdb.api.query IKeyFn$KeyFn)
-           (xtdb.arrow Relation VectorReader)
+           (xtdb.arrow Relation)
            (xtdb.database Database)
            (xtdb.util Iid MsgIdUtil)))
 
@@ -58,10 +59,10 @@
       (when-not (bytes? bytes) (reject! :unsupported-argument-bytes))
       (one-batch! al bytes
                   (fn [^Relation rel]
-                    (let [columns (mapv (fn [i] (str "?_" i)) (range (count (.getVectors rel))))
+                    (let [columns (mapv (fn [i] (str "?_" i)) (range (count (.getVecs rel))))
                           n (.getRowCount rel)]
                       (when-not (and (pos? n)
-                                     (= (set columns) (set (map #(.getName ^VectorReader %) (.getVectors rel)))))
+                                     (= (set columns) (set (keys (.getVecs rel)))))
                         (reject! :unsupported-argument-relation))
                       ;; PGWire coalesces adjacent equal statements, including
                       ;; parameterless statements. Preserve every row in order.
@@ -112,10 +113,11 @@
   (let [al (.getAllocator database)
         groups (one-batch! al bytes
                         (fn [^Relation rel]
-                          (when-not (= ["tx-ops"] (mapv #(.getName ^VectorReader %) (.getVectors rel)))
+                          (when-not (= ["tx-ops"] (vec (keys (.getVecs rel))))
                             (reject! :unexpected-transaction-relation))
-                          (mapv (fn [row]
-                                  (let [^TaggedValue op (:tx-ops row)]
+                          (mapv (fn [i]
+                                  (let [^TaggedValue op (.getObject (.vectorFor rel "tx-ops") i
+                                                                     IKeyFn$KeyFn/KEBAB_CASE_KEYWORD)]
                                     (when-not (instance? TaggedValue op) (reject! :unexpected-operation))
                                     (case (.getTag op)
                                       :sql (let [{:keys [query args] :as payload} (.getValue op)]
@@ -126,18 +128,29 @@
                                                    (sql-argument-rows! al args)))
                                       :put-docs [(put-documents! (.getValue op))]
                                       (reject! :unsupported-operation-kind))))
-                                (.toMaps rel IKeyFn$KeyFn/KEBAB_CASE_KEYWORD))))]
+                                (range (.getRowCount rel)))))]
     {:operations (into [] cat groups)
      :logged-operation-spans (mapv count groups)}))
+
+(def source-message-profile :xtdb-2.2.1/decoded-source-log-v1)
+
+(defn- single-partition? [log]
+  (cond
+    (instance? InMemoryLog log) (= 1 (.getPartitions ^InMemoryLog log))
+    (instance? LocalLog log) (= 1 (.getPartitions ^LocalLog log))
+    :else false))
 
 (defn- observe! [node tx-id]
   (let [^Database database (db/primary-db node)
         ^Log log (.getSourceLog database)]
-    (if-not (and (integer? tx-id) (<= 0 tx-id) (< tx-id Long/MAX_VALUE)
+    (if-not (and (single-partition? log)
+                 (integer? tx-id) (<= 0 tx-id) (< tx-id Long/MAX_VALUE)
                  (= (.getEpoch log) (MsgIdUtil/msgIdToEpoch tx-id)
                     (MsgIdUtil/msgIdToEpoch (inc tx-id))))
       {:status :unsupported :reason :unsupported-log-identity}
-      (let [records (into [] (take 2) (iterator-seq (.iterator (.readRecords log tx-id (inc tx-id)))))]
+      (let [offset (MsgIdUtil/msgIdToOffset tx-id)
+            records (into [] (take 2)
+                          (iterator-seq (.iterator (.readRecords log 0 offset (inc offset)))))]
         (cond
           (empty? records) {:status :unavailable :reason :source-message-not-retained}
           (not= 1 (count records)) (reject! :ambiguous-source-message)
@@ -147,11 +160,14 @@
             (when-not (= tx-id (.getMsgId record)) (reject! :source-message-identity-mismatch))
             (if-not (instance? SourceMessage$Tx message)
               {:status :unsupported :reason :not-a-transaction-message}
-              (merge (operation-bytes! database (.getTxOps ^SourceMessage$Tx message))
-                     {:status :source-message-observed :tx-id tx-id
-                      :scope :retained-primary-source-log-decoded-sql-and-document-puts
-                      :provider-profile :xtdb-2.2.0-beta1/decoded-source-log-v1
-                      :authority :none :certificate :not-issued}))))))))
+              (let [^ByteString data (.getTxOps ^SourceMessage$Tx message)]
+                (when (or (nil? data) (> (.size data) (:max-message-bytes *limits*)))
+                  (reject! :message-byte-limit))
+                (merge (operation-bytes! database (.toByteArray data))
+                       {:status :source-message-observed :tx-id tx-id
+                        :scope :retained-primary-source-log-decoded-sql-and-document-puts
+                        :provider-profile source-message-profile
+                        :authority :none :certificate :not-issued})))))))))
 
 (defn observe-source-message!
   "Read exactly one retained primary source message by epoch-qualified id.
@@ -159,7 +175,8 @@
    partial operation sequence. Optional limits may only lower the fixed
    ceilings. Limits bound decoding work after provider record acquisition;
    they do not sandbox Arrow parsing or bound provider IO latency/memory.
-   Only embedded nodes with a primary source log are supported. No commit,
+   Only embedded nodes with a single-partition local or in-memory
+   primary source log are supported. No commit,
    execution, writer identity, trusted acquisition or retention guarantee."
   ([node tx-id] (observe-source-message! node tx-id {}))
   ([node tx-id limits]
@@ -187,7 +204,7 @@
            (catch Exception _
              {:status :unavailable :reason :provider-read-failed})))))))
 
-(def operation-bytes-profile :xtdb-2.2.0-beta1/decoded-operation-bytes-v1)
+(def operation-bytes-profile :xtdb-2.2.1/decoded-operation-bytes-v1)
 
 (defn observe-operation-bytes!
   "Decode supplied operation IPC bytes using the installed provider reader.

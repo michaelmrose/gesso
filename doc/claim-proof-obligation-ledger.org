@@ -31905,3 +31905,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   native qualification and all provider identity pins remain open/unchanged.
   Do not treat this selected observer repair as a retained-history migration
   or provider requalification.
+
+* v3630 — migrate retained single-message and operation decoding
+
+- Baseline: v3629, tree adef319f377e2f0e70739fc80c5b0f03b9aa2830.
+  Read the exact epoch-qualified source identity via partition zero and
+  its decoded offset, only on single-partition InMemoryLog or LocalLog.
+  Bound the protobuf ByteString before copying; use the 2.2.1 Arrow
+  relation's named vectors and per-row access. Keep exact operation
+  order, argument values, document IIDs and unsupported-record refusal.
+- Give these diagnostic observations explicit 2.2.1 profile identities;
+  do not claim the old provider qualification. Native parameterized SQL
+  now retains question marks rather than numbered placeholders in the
+  observed fixture. Preserve actual log text; the older envelope consumer
+  intentionally refuses the new source profile until separately migrated.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM classpath with repository
+  flags: five tests, 60 assertions, zero failures/errors, exit 0, including
+  v3629 coverage regressions. Real retained committed and aborted SQL,
+  local restart, argument and document put decoding, direct IPC decoding,
+  byte-limit, wrong epoch, missing and maintenance message refusal.
+- This is not local independent framing or wire decoding, general replay,
+  envelope correspondence, a full suite run or provider requalification.
+  No authority or certificate issued. Biff versions unchanged.
