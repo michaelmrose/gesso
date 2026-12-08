@@ -32928,3 +32928,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   accounting and pinned snapshot regressions run. No production change.
   Browser, optional source-log observer, Aleph and full native/hosted
   qualification remain unrun in this revision. No duty discharge.
+
+* v3682 — migrate admitted Claim handoff history comparisons
+
+- Baseline: v3681, e33eb3ef4c031d548ece978fdb8efd52f3eb7fcc.
+  The successor handoff and interrupted activation tests still acquire
+  the legacy beta1 replay sample. Replace both collectors with the
+  complete clock-qualified retained sample; compare exact prefixes and
+  worker transaction identities without losing clock decisions. Require
+  a successful final observation and executed successor suffix entries.
+  Preserve fencing, cleanup, worker attribution and row comparisons.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: partial baseline recorded seven
+  assertion failures before stopping the broader run. Selected test vars
+  pending-work-waits-for-qualified-successor,
+  interrupted-admitted-activation-retires-and-retries and
+  interrupted-admitted-cleanup-fences-successor-until-drained:
+  three tests, 181 assertions, zero failures/errors, exit 0.
+- Fixture-only change. Full release-admission namespace, Reservation
+  initialization and host activation failure jobs not requalified.
+  Native/hosted gates, dependency compatibility and all outstanding
+  formal duties remain open.

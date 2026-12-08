@@ -531,7 +531,7 @@
         old (boot/start! (assoc options :worker-options {:worker-id "pending-predecessor" :poll-ms 60000}))
         old-system (:system old) old-node (:xtdb/connectable old-system)
         old-worker (get old-system managed/handle-key)
-        history coverage/observe-local-processed-retained-replay-inputs!
+        history coverage/observe-local-processed-retained-clocked-inputs!
         {:keys [before cut]} (try
                               (#'recovery/await-worker-state! old-worker #(and (= :idle (:status %)) (= 1 (:cycles %))))
                               (is (= 1 (get-in ((completion/exercise! old-system
@@ -602,13 +602,15 @@
               after (retained-rows owner)
               terminal (into {} (map (juxt :xt/id identity)) (get after "gesso_live_outbox"))
               full (history node)
-              suffix (drop (count (:replay-inputs cut)) (:replay-inputs full))]
+              suffix (drop (count (:clocked-replay-inputs cut)) (:clocked-replay-inputs full))]
           (is (host/worker-outcome-capture-matches? system window))
           (is (not (host/worker-outcome-capture-matches? blocked-system window)))
           (is (= :matched-installed-synchronous-source (:correspondence binding)))
           (is (= (* 2 (count ids)) (count steps) (count suffix)))
-          (is (= (:replay-inputs cut) (vec (take (count (:replay-inputs cut)) (:replay-inputs full)))))
-          (is (= (mapv :tx-id steps) (mapv :tx-id suffix)))
+          (is (= (:clocked-replay-inputs cut) (vec (take (count (:clocked-replay-inputs cut)) (:clocked-replay-inputs full)))))
+          (is (= :observed (:status full)))
+          (is (every? #(= :execute (get-in % [:clock :decision])) suffix))
+          (is (= (mapv :tx-id steps) (mapv #(get-in % [:transaction :tx-id]) suffix)))
           (is (= ids (set (keys terminal)) (set (map :intent-id steps))))
           (doseq [[lease ack] (partition 2 steps)]
             (let [row (terminal (:intent-id lease))
@@ -639,7 +641,7 @@
         predecessor (boot/start! (assoc options :worker-options {:worker-id "interrupted-predecessor" :poll-ms 60000}))
         old-system (:system predecessor)
         old-worker (get old-system managed/handle-key)
-        history coverage/observe-local-processed-retained-replay-inputs!
+        history coverage/observe-local-processed-retained-clocked-inputs!
         [before cut] (try
                        (#'recovery/await-worker-state! old-worker #(and (= :idle (:status %)) (= 1 (:cycles %))))
                        (is (= 1 (get-in ((completion/exercise! old-system
@@ -792,8 +794,11 @@
                 (is (= (set (map :xt/id pending)) (set (map :xt/id rows))))
                 (is (every? #(and (= :dispatch-accepted (:gesso.live.outbox/status %))
                                   (= "activation-retry" (:gesso.live.outbox/lease-owner %))) rows))
-                (is (= (:replay-inputs cut) (vec (take (count (:replay-inputs cut)) (:replay-inputs full)))))
-                (is (= (* 2 (count pending)) (- (count (:replay-inputs full)) (count (:replay-inputs cut)))))
+                (is (= (:clocked-replay-inputs cut) (vec (take (count (:clocked-replay-inputs cut)) (:clocked-replay-inputs full)))))
+                (is (= :observed (:status full)))
+                (is (= (* 2 (count pending)) (- (count (:clocked-replay-inputs full)) (count (:clocked-replay-inputs cut)))))
+                (is (every? #(= :execute (get-in % [:clock :decision]))
+                            (drop (count (:clocked-replay-inputs cut)) (:clocked-replay-inputs full))))
                 (is (= :invalid-adapter-connectable
                        (:reason (refusal #(xtdb/execute-tx! adapter [[:put-docs :requests {:xt/id "late"}]])))))
                 (is (= :private-activation-owner-not-current (:reason (refusal #(activate! owner)))))
