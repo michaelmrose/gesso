@@ -23,6 +23,7 @@
             [gesso.live.outbox.worker-capture :as workers]
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.live.outbox.http-operation :as transport]
+            [gesso.live.outbox.claim-semantic-fixture :as semantics]
             [ring.util.codec :as codec])
   (:import [java.io ByteArrayInputStream]
            [java.nio.charset StandardCharsets]
@@ -120,7 +121,7 @@
         calls (:calls window) mapped (first calls) maintenance (subvec calls 1)
         origins (mapv #(get-in % [:admission :worker-origin]) maintenance)
         binding (workers/qualify-installed-worker! system origins)
-        history (coverage/observe-local-processed-retained-replay-inputs! node)
+        history (coverage/observe-local-processed-retained-clocked-inputs! node)
         outbox (xtdb/q-from node "SELECT * FROM gesso_live_outbox")]
     (is (= :matched-local-policy-outcome-window (:policy-window window)))
     (is (xtdb/policy-capture-origin-matches? window node))
@@ -150,6 +151,9 @@
         (is (= #{:gesso_live_outbox} (write-tables call)))
         (is (= (lifecycle/lifecycle-reference worker) (get-in call [:admission :worker-origin :lifecycle-ref])))))
     (is (= :observed (:status history)))
+    (is (= (:transaction-ids history)
+           (mapv #(get-in % [:transaction :tx-id]) (:clocked-replay-inputs history))))
+    (is (every? #(= :execute (get-in % [:clock :decision])) (:clocked-replay-inputs history)))
     (is (= (into (mapv tx-id (filter #(= :returned (:phase %)) root-events)) (map tx-id calls))
            (:transaction-ids history)))
     (doseq [id (:transaction-ids history)]
@@ -162,7 +166,7 @@
       (is (= :matched-local-policy-outcome-window (:policy-window denied)))
       (is (= [:not-invoked :not-invoked] (mapv :outcome (:calls denied))))
       (is (= before @observed))
-      (is (= history (coverage/observe-local-processed-retained-replay-inputs! node))))
+      (is (= history (coverage/observe-local-processed-retained-clocked-inputs! node))))
     {:history history :ops (:tx-ops mapped)}))
 
 (defn- check-outstanding-read! [client request get! system sessions reader page fragment stream]
@@ -171,7 +175,8 @@
         original frontier/q-with-basis!
         before (rows node)
         submitted (frontier/query-options! node)
-        history (coverage/observe-local-processed-retained-replay-inputs! node)]
+        history (coverage/observe-local-processed-retained-clocked-inputs! node)]
+    (is (= :observed (:status history)))
     (doseq [[path uri body] [[page "/claim-observer" "Denied"]
                              [fragment "/fragments/request-list" "Fragment request not admitted."]]]
       (swap! sessions assoc "session-c" reader)
@@ -212,7 +217,7 @@
       (is (= 200 (.statusCode (get! path "session-b")))))
     (is (= before (rows node)))
     (is (= submitted (frontier/query-options! node)))
-    (is (= history (coverage/observe-local-processed-retained-replay-inputs! node)))))
+    (is (= history (coverage/observe-local-processed-retained-clocked-inputs! node)))))
 
 (defn- exercise! [options invocations submission-mode]
   (let [helper (identity/principal "helper-1")
@@ -246,8 +251,11 @@
         stream "/streams/request-list?scope=l1"]
     (try
       (is (= [:manifest :initializer] (mapv :kind @observed)))
-      (is (= [#{:gesso_publication_manifests} #{:requests :memberships :gesso_initializations}]
-             (mapv write-tables (filter #(= :invoked (:phase %)) (:events startup)))))
+      (let [invoked (filterv #(= :invoked (:phase %)) (:events startup))]
+        ;; Private schema declaration precedes the policy-governed writes.
+        (is (= (semantics/schema-ops) (:tx-ops (first invoked))))
+        (is (= [#{} #{:gesso_publication_manifests} #{:requests :memberships :gesso_initializations}]
+               (mapv write-tables invoked))))
       (is (= policy (:policy binding)))
       (is (= binding (get-in (boot/read-private-installation! owner) [:installation :command-authority :binding])))
       (is (= :not-established (get-in owner [:installation :command-authority :qualification])))
@@ -371,7 +379,7 @@
                 (is (empty? (:calls window))))
               (is (= before (rows node)))
               (is (= policy-before @observed))
-              (is (= (:history @writer-account) (coverage/observe-local-processed-retained-replay-inputs! node)))
+              (is (= (:history @writer-account) (coverage/observe-local-processed-retained-clocked-inputs! node)))
               (is (= 1 (count @invocations)))
               ;; Retain the actual selected fragment observation under the same
               ;; admitted session, not an independently fabricated basis.
@@ -420,8 +428,10 @@
       (is (= :invalid-adapter-connectable (reason #(submit! adapter (:ops @writer-account))))))
     (let [reopened (boot/start! options)]
       (try
-        (is (= (:history @writer-account)
-               (coverage/observe-local-processed-retained-replay-inputs! (get-in reopened [:system :xtdb/connectable]))))
+        (let [history (coverage/observe-local-processed-retained-clocked-inputs!
+                       (get-in reopened [:system :xtdb/connectable]))]
+          (is (= :observed (:status history)))
+          (is (= (:history @writer-account) history)))
         (finally (boot/stop! reopened))))))
 
 (deftest installed-principal-issuer-governs-command-and-private-acquisition

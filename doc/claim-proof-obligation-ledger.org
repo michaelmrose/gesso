@@ -32949,3 +32949,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   initialization and host activation failure jobs not requalified.
   Native/hosted gates, dependency compatibility and all outstanding
   formal duties remain open.
+
+* v3683 — migrate Claim deployment-principal history
+
+- Baseline: v3682, aa00e3880acbe9027f2e255980ebf779310abea2.
+  The installed principal fixture expected two bootstrap writes and
+  used six legacy replay acquisitions. Require the independent exact
+  eight-table private declaration before manifest and initialization.
+  Compare complete clock-qualified histories across denied writes,
+  recovery, revoked reads and reopening. Check the executed clock
+  decisions and exact captured transaction identities, including DDL;
+  retain each transaction's committed-status query.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: full
+  claim-deployment-principal-test baseline one test, 186 assertions,
+  three failures, zero errors; candidate one test, 199 assertions,
+  zero failures/errors, exit 0. Eight committed-status checks again
+  execute after successful history acquisition. The JVM artifact is
+  opaque fixture data, not a browser build.
+- Fixture-only change. Reservation bootstrap and host activation
+  failure jobs, full native/hosted gates and dependency qualification
+  remain open. No duty discharge.
