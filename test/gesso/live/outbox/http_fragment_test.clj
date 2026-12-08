@@ -29,6 +29,7 @@
             [gesso.live.source :as source]
             [xtdb.api :as xt]
             [xtdb.basis :as basis]
+            [xtdb.node :as xtn]
             [gesso.live.outbox.physical-fixture :as physical]
             [gesso.live.outbox.http-fragment :as fragment]
             [gesso.live.progression.http :as progression-http])
@@ -454,7 +455,7 @@
       (with-assembly
         (fn [assembly]
           (let [started (host/start! assembly (fn [_] (swap! fallback inc) {:status 418})
-                                     (assoc (config)
+                                     (assoc (request-config)
                                             :assembled-fragments {:resolve-id resolve-id}
                                             :assembled-sse {:resolve-id resolve-id
                                                             :session-authorized? (fn [ctx] (swap! sessions conj (:path-params ctx)) true)
@@ -466,20 +467,48 @@
                 status (get started host/sse-status-key)
                 src (:source (:gesso.live/system started))]
             (try
-              (is (nil? (xtdb/latest-completed-basis node)))
-              (is (= 400 (:status (handler request))))
-              (let [response (handler stream-request)]
-                (try (is (= 403 (:status response)))
-                     (finally (when (= 200 (:status response)) (stream/close! (:body response))))))
-              (is (empty? @resolutions))
-              (is (empty? @sessions))
-              (is (empty? @observations))
-              (is (empty? @queries))
-              (is (zero? @fallback))
-              (is (zero? ((:occupied-count status))))
-              (is (zero? ((:pending-authorization-count status))))
-              (is (zero? (:subscription-count (source/stats src))))
-              (is (nil? (xtdb/latest-completed-basis node)) "Refusal must not create a bootstrap transaction.")
+              (let [startup-basis (xtdb/latest-completed-basis node)]
+                (is (xtdb/xtdb-basis? startup-basis))
+                (is (empty? (xtdb/q-from node ["SELECT _id FROM requests"])))
+                ;; The installed 2.2.1 host necessarily has a schema frontier.
+                ;; Exercise the absent-frontier route refusal using a real
+                ;; empty-node status at the thread-local status observation seam.
+                (with-open [empty-node (xtn/start-node {})]
+                  (is (nil? (xtdb/latest-completed-basis empty-node)))
+                  (let [empty-status (xt/status empty-node)]
+                    (with-bindings {(ns-resolve 'gesso.live.consistency.xtdb '*status*)
+                                    (fn [observed-node]
+                                      (is (identical? node observed-node))
+                                      empty-status)}
+                      (is (= 400 (:status (handler request))))
+                      (let [response (handler stream-request)]
+                        (try (is (= 403 (:status response)))
+                             (finally (when (= 200 (:status response)) (stream/close! (:body response)))))))))
+                (is (empty? @resolutions))
+                (is (empty? @sessions))
+                (is (empty? @observations))
+                (is (empty? @queries))
+                (is (zero? @fallback))
+                (is (zero? ((:occupied-count status))))
+                (is (zero? ((:pending-authorization-count status))))
+                (is (zero? (:subscription-count (source/stats src))))
+                (is (= startup-basis (xtdb/latest-completed-basis node))
+                    "Refusal must not create a bootstrap transaction.")
+                ;; A real schema-only basis is a completed provider snapshot,
+                ;; not evidence that an application row exists.
+                (is (= 200 (:status (handler request))))
+                (is (= 2 (count @observations)))
+                (is (= 1 (count @queries)))
+                (is (= [(first @observations)] @queries))
+                (doseq [{:keys [clock sql plan override plan-override progression]} @observations]
+                  (is (instance? java.time.Instant clock))
+                  (is (= sql plan))
+                  (is (= :conflicting-selected-read-clock override plan-override))
+                  (is (= startup-basis (xtdb/strongest-required-basis progression))))
+                (is (= startup-basis (xtdb/latest-completed-basis node)))
+                (reset! observations [])
+                (reset! queries [])
+                (reset! resolutions []))
               (xtdb/execute-tx! node [[:put-docs :requests {:xt/id "r1" :allowed true}]])
               (is (= 200 (:status (handler request))))
               (is (= 200 (:status (handler request))))

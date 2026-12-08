@@ -32297,3 +32297,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   namespace, schema evolution, dependency alignment, native suite and
   provider requalification remain open. No production edits or duty
   discharge.
+
+* v3652 — distinguish schema-only and absent read frontiers
+
+- Baseline: v3651, tree 126e861a07b02ce6edbbb95551b280c11416878e.
+  The original contract selects a completed provider transaction, not an
+  application row. Explicit startup DDL supplies a real completed basis.
+  Prepare the request descriptor and exercise the schema-only host read:
+  no request rows, matching authority/query clocks and basis, no new write.
+- Retain the original HTTP/SSE refusal and no-callback assertions by
+  binding the private status observation seam to a genuine empty-node
+  status on the request thread. The installed host itself is not empty;
+  compare its actual frontier before and after refusal to exclude bootstrap
+  writes. The adjacent raw-node projection test still observes physical
+  empty-node refusal without injection. Preserve the post-seed clock,
+  authority/query and SSE assertions. No production semantics changed.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: two selected tests, 63 assertions,
+  zero failures/errors, exit 0. Complete HTTP namespace, schema evolution,
+  dependency alignment, native suite and provider requalification remain
+  open. No assurance duty discharge.
