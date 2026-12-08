@@ -32139,3 +32139,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   adapter and temporary Netty pair: 3 selected tests, 165 assertions,
   zero failures/errors. Cross-schema alias probe and complete namespace
   remain unqualified; provider and native suite duties remain open.
+
+* v3642 — prepare the physical cross-schema alias probe
+
+- Baseline: v3641, tree 2f1cf8773243c13e9358d56a006c81545dac1ec4.
+  Declare public.request_items and other.request_items on the raw test
+  node before the original provider alias writes. Preserve all 24 alias
+  assertions, including pre-start refusal and cross-schema separation.
+  No production edits or seed documents.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: all 10 command-race test vars,
+  302 assertions, zero failures/errors, exit 0. The initial invocation
+  hit the tool execution timeout; the complete per-var rerun passed.
+- Remaining physical fixtures, temporal replay, native full suite,
+  dependency alignment and provider requalification remain open.
+  No assurance duty is discharged.

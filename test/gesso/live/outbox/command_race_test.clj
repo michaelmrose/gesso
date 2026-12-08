@@ -421,6 +421,9 @@
     ;; Establish the actual provider alias rather than relying only on
     ;; a string normalization assumption in the admission checker.
     (with-open [node (xtn/start-node {})]
+      ;; Declare both physical targets, not a separate table for each alias.
+      (xtdb/execute-tx! node [["CREATE TABLE public.request_items (_id, status)"]
+                             ["CREATE TABLE other.request_items (_id, status)"]])
       (xt/execute-tx node [[:put-docs :request-items {:xt/id "r1" :status :open}]])
       (xt/execute-tx node [[:put-docs :public/request_items {:xt/id "r1" :status :claimed}]])
       (is (= [{:xt/id "r1" :status :claimed}]
