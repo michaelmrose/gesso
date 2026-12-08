@@ -32168,3 +32168,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - No production edits or assurance duty discharge. Remaining lifecycle,
   restart, model and temporal fixtures, dependency alignment, native suite
   and provider requalification remain open.
+
+* v3644 — prepare lifecycle and frontier recovery fixtures
+
+- Baseline: v3643, tree 689b1c04993bc2f5bfd3d60d60a3e025f0100ac2.
+  Prepare eleven physical lifecycle nodes with explicit request columns
+  and owned infrastructure, and one frontier recovery node with the
+  outbox schema. Preserve seed writes, worker fencing, interrupted
+  acknowledgment, rescan, and restart assertions.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: 25 lifecycle test vars and the full
+  frontier recovery namespace, 26 tests, 342 assertions, zero failures
+  or errors, exit 0.
+- Leave the receipt-column appearance probe unchanged and unrun: eager
+  declaration would remove the schema evolution it observes. Read
+  frontier fixtures, full native suite, dependency alignment and
+  provider requalification remain open. No production edits or duty
+  discharge.

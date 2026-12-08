@@ -13,6 +13,7 @@
             [gesso.live.outbox.delivery :as delivery]
             [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.live.outbox.row-observation :as observation]
             [gesso.live.source :as source]
             [manifold.stream :as s]
@@ -84,7 +85,7 @@
                                                :unused sys {} " " {:worker-id "w"}))))))
 
 (deftest physical-start-schedules-real-xtdb-and-live-cycle-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [sys (system)
           id (intent-id 801)
           out (atom nil)]
@@ -303,7 +304,7 @@
         (is (= accepted (row conn id)))))))
 
 (deftest physical-worker-finds-new-work-after-empty-cycle-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [sys (system) id (intent-id 802)
           handle (lifecycle/start! node sys {} source-id
                                    {:worker-id "late-arrival" :poll-ms 20})]
@@ -319,7 +320,7 @@
           (live/close! sys))))))
 
 (deftest source-scoped-lifecycle-does-not-lease-foreign-work-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [sys (system) id (intent-id 803)]
       (try
         (seed! node id)
@@ -465,7 +466,7 @@
   ;; one publication. The adapter loses its post-ack result. The lifecycle
   ;; halts, preserving that *unverified* receipt; inspection uses the exact
   ;; XTDB node/source owned by the failed lifecycle, not host-supplied IDs.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [id (intent-id 844)
           receipt-id (random-uuid)
           calls (atom 0)
@@ -517,7 +518,7 @@
             (finally (lifecycle/stop! handle 3000))))))))
 
 (deftest recorded-ack-restart-requires-complete-physical-qualification-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [id (intent-id 860)
           _ (seed! node id)
           entered (CountDownLatch. 1)
@@ -574,7 +575,7 @@
           (finally (is (= :drained (:outcome (lifecycle/stop! handle 3000))))))))))
 
 (deftest recorded-restart-refuses-pending-uncertain-physical-work-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [id (intent-id 861)
           _ (seed! node id)
           old (with-redefs [delivery/dispatch-acquired!
@@ -623,7 +624,7 @@
   ;; The failed worker physically acknowledged its old intent but lost the
   ;; response. Explicit recovery must preserve its real Live source and
   ;; acquire/deliver *new* work after a full rescan, not merely create a thread.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [sys (system)
           first-id (intent-id 870)
           next-id (intent-id 871)
@@ -677,7 +678,7 @@
         (finally (live/close! sys))))))
 
 (deftest restart-rejects-divergent-completed-prefix-and-remains-retryable-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [first-id (intent-id 862)
           second-id (intent-id 863)
           _ (doseq [id [first-id second-id]] (seed! node id))
@@ -766,7 +767,7 @@
   ;; acknowledgment threw. The failed worker must stop; deliberate opt-in
   ;; recovery waits for provider-time lease expiry and sends an ADVISORY
   ;; duplicate before acknowledging the intent through its new guarded lease.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [sys (system)
           id (intent-id 880)
           sub (source/subscribe (:source sys)
@@ -829,7 +830,7 @@
 (deftest redelivery-restart-refuses-physically-recorded-ack-test
   ;; A completed physical acknowledgment must use restart-recorded!, never
   ;; the duplicate-send path. This check is independent of receipt reporting.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [id (intent-id 881)
           _ (seed! node id)
           receipt (random-uuid)
@@ -911,7 +912,7 @@
               (finally (lifecycle/stop! handle 3000)))))))))
 
 (deftest exact-maintenance-handoffs-within-real-scheduled-cycle
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [sys (system)
           direct-id (intent-id 811)
           scheduled-id (intent-id 812)

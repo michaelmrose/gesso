@@ -5,12 +5,12 @@
             [gesso.live.core :as live]
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.cycle :as cycle]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.live.outbox.reconciliation :as reconciliation]
             [gesso.live.outbox.recovery-audit :as audit]
             [gesso.live.source :as source]
             [manifold.stream :as stream]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [xtdb.api :as xt])
   (:import [java.util UUID]))
 
 (def ^:private source-id "gesso/test-frontier-recovery")
@@ -26,7 +26,7 @@
         ops))
 
 (deftest submitted-receipt-survives-cycle-interruption-and-rescan-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [a (UUID/fromString "00000000-0000-0000-0000-000000000001")
           b (UUID/fromString "00000000-0000-0000-0000-000000000002")
           ids [a b]
