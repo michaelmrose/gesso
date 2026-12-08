@@ -32488,3 +32488,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   full retained operation correspondence are migrated. Native suite,
   PGWire, Netty alignment and provider requalification remain open.
   No assurance duty discharge.
+
+* v3661 — interpret selected retained schema prefixes
+
+- Baseline: v3660, commit 16a070d8825f34df91f0c540f3ee9259299e601f.
+  Extend the versioned clocked projection and interpreter with bounded
+  schema-only declarations before document attempts. Track committed
+  declared columns separately from document rectangles. A clock-rejected
+  declaration advances the clock without installing its tables. Refuse
+  mixed DDL/data, duplicate declarations, DDL after data, unsupported
+  declaration syntax and executing writes to undeclared tables when a
+  schema prefix is present. This is not complete schema evolution or a
+  prediction of every provider DDL error.
+- Replay actual retained bytes for all five infrastructure declarations,
+  quoted model declarations, a clock-rejected declaration, document commit
+  and assertion abort. Compare public table and declared column readback,
+  ledger times/outcomes and document rectangles before and after restart.
+  Preserve the selected suffix diagnostic and the whole-source refusal.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: three complete namespaces, 22 tests,
+  3625 assertions, zero failures/errors, exit 0.
+- Whole-source coverage, unclocked retained operations, broader schema
+  semantics, PGWire, native suite, Netty alignment and provider
+  requalification remain open. No assurance duty discharge.

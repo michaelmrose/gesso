@@ -4,6 +4,7 @@
             [gesso.assurance.reference-arrow-operations :as arrow]
             [gesso.assurance.reference-clock :as clock]
             [gesso.assurance.reference-source-payload :as payload]
+            [gesso.assurance.reference-schema :as schema]
             [gesso.assurance.reference-temporal :as temporal]
             [gesso.assurance.reference-transaction :as current])
   (:import (java.time Instant ZoneId ZonedDateTime)))
@@ -176,6 +177,7 @@
              (and (#{"ASSERT TRUE" "ASSERT FALSE"} query) (empty? args)) [query]
              (and (= (if clocked? "ASSERT ? = ?" "ASSERT $1 = $2") query)
                   (= 2 (count args))) (into ["ASSERT ? = ?"] args)
+             (and clocked? (empty? args) (schema/declaration [query])) [query]
              (not clocked?) (or (project-state-assertion query args)
                                 (project-mapped-absence query args)
                                 (project-writer-absence query args)
@@ -235,7 +237,8 @@
                     (if (and (every? some? projected)
                              ;; Validate all attempted operation shapes together,
                              ;; including partial journal groups before any abort.
-                             (= :predicted (:status (temporal/replay [tx]))))
+                             (or (and clocked? (schema/declarations projected))
+                                 (= :predicted (:status (temporal/replay [tx])))))
                       (cond-> (assoc report :status :decoded :transaction (assoc tx :tx-id tx-id))
                         clocked? (assoc :clock clock :requested-system-time system-time
                                         :frame-micros frame-micros))

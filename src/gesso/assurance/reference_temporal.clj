@@ -3,7 +3,8 @@
    System times are supplied as inputs, never inferred from provider results."
   (:require [clojure.string :as str]
             [gesso.assurance.reference-transaction :as current]
-            [gesso.assurance.reference-clock :as clock])
+            [gesso.assurance.reference-clock :as clock]
+            [gesso.assurance.reference-schema :as schema])
   (:import (java.time Instant ZonedDateTime)))
 
 (def profile :selected-bitemporal-transaction-v16)
@@ -255,7 +256,7 @@
 
 (def equal-time-profile :selected-bitemporal-equal-time-transaction-v2)
 
-(def clocked-profile :xtdb-2.2.1/selected-bitemporal-clocked-transaction-v3)
+(def clocked-profile :xtdb-2.2.1/selected-bitemporal-clocked-transaction-v4)
 
 (defn- clocked-transactions! [inputs]
   (when-not (and (vector? inputs) (nil? (meta inputs)) (<= 1 (count inputs) 256))
@@ -288,7 +289,7 @@
 (defn- replay*
   "Replay from empty state. Each transaction is {:system-time Instant :ops
    vector}. System times increase, with ties admitted only by the
-   equal-time diagnostic only. Valid intervals are
+   equal-time diagnostic. Valid intervals are
    half-open and microsecond-aligned, with omitted starts at the supplied
    system time and omitted ends unbounded. Abort retains the prior snapshot.
    Selected assertions read tentative documents at the transaction system
@@ -316,18 +317,35 @@
                                (or (before? prior system-time) (and equal-time? (= prior system-time)))))
                          (vector? ops) (nil? (meta ops)) (<= 1 (count ops) 256))
             (reject! :unsupported-temporal-transaction)))
-        (let [normalized (mapv normalize-transaction! transactions)]
+        (let [normalized (mapv (fn [tx]
+                                 (if-let [ds (and clocked? (schema/declarations (:ops tx)))]
+                                   (assoc tx :declarations ds :groups [] :tables (set (keys ds)))
+                                   (normalize-transaction! tx))) transactions)
+              schema-aware? (boolean (some :declarations normalized))]
           (when (and (or equal-time? clocked?)
                      (some (fn [op] (and (string? (first op))
                                          (not (#{"ASSERT TRUE" "ASSERT FALSE" "ASSERT ? = ?"} (first op)))))
-                           (mapcat :ops normalized)))
+                           (mapcat :ops (remove :declarations normalized))))
             (reject! :unsupported-equal-time-assertion))
-          (let [{:keys [history segments closed]}
-                (reduce (fn [{:keys [history] :as prior} {:keys [system-time groups clock-decision] :as tx}]
+          (let [{:keys [history segments closed] :as result}
+                (reduce (fn [{:keys [history] :as prior} {:keys [system-time groups clock-decision declarations tables] :as tx}]
                           (let [clock-rejected? (= :reject-before-execution clock-decision)
+                                declared (:declared-schema prior)
+                                _ (when (and schema-aware? declarations (:data-started? prior))
+                                    (reject! :unsupported-schema-after-data))
+                                _ (when (and declarations (not clock-rejected?)
+                                             (some #(contains? declared %) (keys declarations)))
+                                    (reject! :unsupported-schema-redeclaration))
+                                _ (when (and schema-aware? (not declarations) (not clock-rejected?)
+                                             (not (every? #(contains? declared %) tables)))
+                                    (reject! :unsupported-undeclared-table))
                                 {:keys [state committed? failed-assertion-index]}
-                                (if clock-rejected? {:state prior :committed? false}
-                                    (execute-transaction! prior system-time groups))]
+                                (cond clock-rejected? {:state prior :committed? false}
+                                      declarations {:state (update prior :declared-schema merge declarations)
+                                                    :committed? true}
+                                      :else (execute-transaction! prior system-time groups))
+                                state (cond-> state (and schema-aware? (not declarations))
+                                        (assoc :data-started? true))]
                             (assoc state :history
                                    (conj history (cond-> {:system-time system-time
                                                           :committed? committed?
@@ -339,8 +357,9 @@
                                                    (and (not committed?) (not clock-rejected?))
                                                    (assoc :failed-assertion-index failed-assertion-index))))))
                         {:history [] :segments {} :closed []} normalized)]
-            (assoc report :status :predicted :history history
-                   :rectangles (into closed (active-rectangles segments))))))
+            (cond-> (assoc report :status :predicted :history history
+                           :rectangles (into closed (active-rectangles segments)))
+              schema-aware? (assoc :declared-schema (:declared-schema result {}))))))
       (catch clojure.lang.ExceptionInfo e
         (if (::unsupported (ex-data e))
           (assoc report :status :unsupported :reason (:reason (ex-data e)))
@@ -367,7 +386,9 @@
    A clock-rejected attempt advances history time but never applies its
    operations or evaluates assertions against the running state. Validate
    its operation grammar too. Only the selected literal/equality assertions
-   are admitted by this clocked profile. Input provenance is not established by this API."
+   are admitted by this clocked profile. Selected schema-only declarations
+   may precede document transactions; no arbitrary DDL or schema evolution.
+   Input provenance is not established by this API."
   [inputs]
   (replay* inputs :clocked))
 

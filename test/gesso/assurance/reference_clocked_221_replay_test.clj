@@ -6,6 +6,8 @@
             [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.assurance.reference-arrow-operations :as arrow]
             [gesso.assurance.reference-temporal :as temporal]
+            [gesso.assurance.reference-schema :as schema]
+            [gesso.live.outbox.schema :as owned-schema]
             [gesso.assurance.reference-provider :as reference]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
@@ -63,7 +65,7 @@
                        (fn [prior time groups] (swap! calls conj time) (execute! prior time groups))}
         #(is (= prediction (temporal/replay-clocked inputs))))
       (is (= (mapv expected-times [0 3 4]) @calls)))
-    (doseq [bad [(assoc-in inputs [1 :profile] :selected-retained-clocked-replay-input-v3)
+    (doseq [bad [(assoc-in inputs [1 :profile] :xtdb-2.2.1/selected-retained-clocked-replay-input-v4)
                  (assoc-in inputs [1 :clock :profile] clock/clock-profile)
                  (assoc-in inputs [1 :clock :decision] :execute)
                  (assoc-in inputs [1 :transaction :system-time] t)
@@ -107,3 +109,79 @@
           (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
           (check-history! node ids t)))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
+
+(defn- check-schema-prefix! [node ids]
+  (let [samples (samples! node)
+        inputs (reduce (fn [rs id]
+                         (let [[micros body] (get samples id)]
+                           (conj rs (input/decode-clocked-replay-input id body micros
+                                      (get-in (peek rs) [:transaction :system-time]))))) [] ids)
+        prediction (temporal/replay-clocked inputs)
+        history (:history prediction)
+        declared (into {:probe ["_id" "value"] :other ["_id"]}
+                       (map (fn [[table cols]] [(keyword table) cols]))
+                       (owned-schema/infrastructure-table-columns))
+        observed (reduce (fn [m {:keys [table-name column-name]}]
+                           (update m (keyword table-name) (fnil conj #{}) column-name))
+                         {} (xt/q node ["SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'"]))]
+    (is (every? #(= :decoded (:status %)) inputs) (pr-str inputs))
+    (is (= :predicted (:status prediction)) (pr-str prediction))
+    (is (= declared (:declared-schema prediction)))
+    (is (= [true false true true false] (mapv :committed? history)))
+    (is (= [nil :invalid-system-time nil nil nil] (mapv :rejection history)))
+    (is (= [nil nil nil nil 1] (mapv :failed-assertion-index history)))
+    (is (= (set (keys declared)) (set (keys observed))))
+    (doseq [[table columns] declared]
+      (is (every? (get observed table) columns)))
+    (is (= (filterv #(contains? (set ids) (:tx-id %)) (#'reference/read-ledger! node))
+           (mapv #(select-keys % [:tx-id :system-time :committed?]) history)))
+    (is (= (#'reference/canonical-rectangles (:rectangles prediction))
+           (#'reference/canonical-rectangles (#'reference/read-rectangles! node (set (keys declared))))))
+    (doseq [bad [(assoc-in inputs [2 :transaction :ops] (owned-schema/infrastructure-declaration-ops))
+                 (assoc-in inputs [4 :transaction :ops] [["CREATE TABLE \"public\".\"later\" (\"_id\")"]])
+                 (assoc-in inputs [3 :transaction :ops] [[:put-docs :rejected {:xt/id "a"}]])
+                 (update-in inputs [2 :transaction :ops] conj ["ASSERT TRUE"])
+                 (assoc-in inputs [2 :transaction :ops] [["CREATE TABLE \"public\".\"x\" (\"_id\", \"_id\")"]])
+                 (assoc-in inputs [2 :transaction :ops] [["DROP TABLE probe"]])]]
+      (let [r (temporal/replay-clocked bad)]
+        (is (= :unsupported (:status r)) (pr-str r))
+        (is (not-any? #(contains? r %) [:history :rectangles :declared-schema]))))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))
+
+(deftest retained-221-schema-prefix-across-restart
+  (let [root (Files/createTempDirectory "gesso-schema-221-" (make-array FileAttribute 0))
+        frame (Instant/parse "2026-01-01T00:00:00Z")
+        t (.plusSeconds frame 86400)
+        config {:log [:local {:path (str root "/log") :instant-src (Clock/fixed frame ZoneOffset/UTC)}]
+                :storage [:local {:path (str root "/storage")}]}]
+    (try
+      (let [ids (with-open [node (xtn/start-node config)]
+                  (let [ids (mapv (fn [[ops time]]
+                                    (let [id (:tx-id (xt/submit-tx node ops (cond-> {} time (assoc :system-time time))))]
+                                      (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
+                                      id))
+                                  [[(owned-schema/infrastructure-declaration-ops) t]
+                                   [[["CREATE TABLE \"public\".\"rejected\" (\"_id\")"]] t]
+                                   [[["CREATE TABLE \"public\".\"probe\" (\"_id\", \"value\")"]
+                                     ["CREATE TABLE \"public\".\"other\" (\"_id\")"]] nil]
+                                   [[[:put-docs :probe {:xt/id "a" :value 1}]] nil]
+                                   [[[:put-docs :probe {:xt/id "a" :value 2}] ["ASSERT FALSE"]] nil]])]
+                    (check-schema-prefix! node ids)
+                    ids))]
+        (with-open [node (xtn/start-node config)]
+          (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
+          (check-schema-prefix! node ids)))
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
+
+(deftest selected-declaration-grammar
+  (is (= [:probe ["_id" "value"]]
+         (schema/declaration ["CREATE TABLE \"public\".\"probe\" (\"_id\", \"value\")"])))
+  (doseq [op [["CREATE TABLE select (_id)"]
+              ["CREATE TABLE gesso_commands (_id, select)"]
+              ["CREATE TABLE \"private\".\"probe\" (\"_id\")"]
+              ["CREATE TABLE \"public\".\"probe\" (\"_id\", \"_system_from\")"]
+              ["CREATE TABLE \"public\".\"probe\" (\"value\")"]
+              ["CREATE TABLE \"public\".\"probe\" (\"_id\")" 1]
+              ["CREATE TABLE IF NOT EXISTS gesso_commands (_id)"]]]
+    (is (nil? (schema/declaration op)) (pr-str op))))
