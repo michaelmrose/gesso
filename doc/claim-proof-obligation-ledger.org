@@ -32098,3 +32098,17 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   replay, native full suite and provider qualification remain open.
   This is test preparation, not a new production initialization or
   history contract. No provider pins or production source changed.
+
+* v3639 — prepare delivery and recovery physical fixtures
+
+- Baseline: v3638, tree 0a4ac67a9481b1f35af624c3184b188f499a6a7f.
+  Reuse the existing production-declaration-backed outbox fixture in
+  delivery, reclaim/send race, recovery audit and resource pressure.
+  Replace 31 raw node acquisitions; retain the original writes, assertions,
+  race barriers, failure injections and cleanup. No production edits.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM classpath with the v3637
+  Netty pair and vendored Biff adapter: 34 tests, 718 assertions, zero
+  failures/errors, exit 0, across all four complete namespaces.
+- Command/model fixture preparation, remaining outbox suites, temporal
+  replay, coherent Netty resolution, native full suite and provider
+  requalification remain open. No assurance requirement is discharged.

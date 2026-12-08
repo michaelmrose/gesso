@@ -16,7 +16,7 @@
             [gesso.live.outbox.read-frontier :as frontier]
             [xtdb.api :as xt]
             [xtdb.basis :as basis]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.time Instant]))
 
 (def ^:private source-id "gesso/test-delivery")
@@ -56,7 +56,7 @@
        (catch clojure.lang.ExceptionInfo e (ex-data e))))
 
 (deftest acquired-outbox-emits-real-invalidation-with-lease-basis-and-acks-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)
           id (random-uuid)]
       (try
@@ -86,7 +86,7 @@
         (finally (live/close! system))))))
 
 (deftest worker-acquisition-result-can-feed-delivery-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system) id (random-uuid)]
       (try
         (seed! node id)
@@ -101,7 +101,7 @@
         (finally (live/close! system))))))
 
 (deftest closed-source-failure-never-acks-outbox-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system) id (random-uuid)]
       (try
         (seed! node id)
@@ -114,7 +114,7 @@
         (finally (live/close! system))))))
 
 (deftest unmatched-rule-does-not-silently-ack-without-notices-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system false) id (random-uuid)]
       (try
         (seed! node id)
@@ -126,7 +126,7 @@
         (finally (live/close! system))))))
 
 (deftest invalid-identity-source-and-basis-reject-before-source-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system) id (random-uuid)]
       (try
         (seed! node id)
@@ -149,7 +149,7 @@
         (finally (live/close! system))))))
 
 (deftest stale-physical-version-refuses-a-previously-valid-claim-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system) id (random-uuid)]
       (try
         (seed! node id)
@@ -165,7 +165,7 @@
         (finally (live/close! system))))))
 
 (deftest async-queue-acceptance-is-not-acknowledged-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system) id (random-uuid)]
       (try
         (seed! node id)
@@ -179,7 +179,7 @@
         (finally (live/close! system))))))
 
 (deftest acceptance-but-competing-terminal-update-is-not-reported-as-ack-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system) id (random-uuid)]
       (try
         (seed! node id)
@@ -203,7 +203,7 @@
   ;; An interrupted physical ack is unknowable: neither reinterpret it as a
   ;; rejected dispatch nor erase the caller's JVM cancellation signal while
   ;; wrapping the exact failure in the post-dispatch-unknown envelope.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system) id (random-uuid)]
       (try
         (seed! node id)
@@ -247,7 +247,7 @@
   ;; read is NOT proof that a lease is missing, present, or still current.
   ;; Preserve the original InterruptedException and JVM cancellation signal,
   ;; without emitting any invalidation or attempting an acknowledgment.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)]
       (try
         (doseq [phase [:current :stale]]
@@ -307,7 +307,7 @@
           (live/close! system))))))
 
 (deftest unknown-post-acceptance-ack-outcome-has-explicit-classification-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system) id (random-uuid)]
       (try
         (seed! node id)
@@ -327,7 +327,7 @@
   ;; returned intent, lease or receipt differs from the guarded submission.
   ;; The source has already emitted by this point: never classify these
   ;; contradictions as safe pre-dispatch rejection or completed delivery.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)]
       (try
         (doseq [[label distort]
@@ -392,7 +392,7 @@
   ;; A real acknowledgment adapter can fail after submitting its XTDB CAS.
   ;; Retain the receipt and lease identities even when the callback throws,
   ;; because physical commit is then uncertain and the source already sent.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)
           id (random-uuid)
           attempted (atom nil)
@@ -435,7 +435,7 @@
   ;; This is an actual leased XTDB row. Even a non-vector *containing that
   ;; valid row* is not an XTDB q result and must not authorize emission.
   ;; Nil, empty maps/seqs and bad vector entries are not safe missing rows.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)
           id (random-uuid)]
       (try
@@ -493,7 +493,7 @@
 (deftest vector-delivery-current-page-has-explicit-missing-row-behavior-test
   ;; Only a legitimate XTDB vector can represent observed absence. An empty
   ;; vector does not authorize an emission; a genuine leased row vector does.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)
           id (random-uuid)]
       (try
@@ -522,7 +522,7 @@
   ;; :contended and :unavailable can be trusted only with their exact
   ;; returned shapes. Conflicting receipt/lease credentials or a fictional
   ;; reason cannot establish a known negative after Live already emitted.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)
           invalid [[:contended-with-reason
                     {:status :contended :reason :not-leased}]
@@ -591,7 +591,7 @@
   ;; or :unavailable with either :missing or :not-leased. These still mean
   ;; accepted source emission followed by an acknowledged rejection of the
   ;; terminal state transition, NOT a successful delivery receipt.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)]
       (try
         (doseq [[status reason] [[:contended nil]
@@ -625,7 +625,7 @@
   ;; lease/receipt with no committed transaction result cannot establish a
   ;; durable terminal update, even when the trusted adapter claims success.
   ;; Equally, reusing the acquisition's earlier transaction is not a new ack.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)
           id (random-uuid)]
       (try
@@ -694,7 +694,7 @@
 (deftest real-ack-transaction-advances-acquisition-transaction-test
   ;; The native XTDB acknowledgment supplies complete committed coordinates,
   ;; and its transaction must be later than the physical lease acquisition.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)
           id (random-uuid)]
       (try
@@ -722,7 +722,7 @@
   ;; source/emit-many! is explicitly non-atomic with source shutdown. One
   ;; invalidation may have reached the source before the next emit fails. A
   ;; raw exception with no physical lease identity loses reconciliation data.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)]
       (try
         (doseq [interrupt? [false true]]
@@ -786,7 +786,7 @@
           (live/close! system))))))
 
 (deftest plausible-source-report-without-exact-callback-return-is-not-acknowledged
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)
           id (random-uuid)]
       (try
@@ -817,7 +817,7 @@
   ;; A trusted dispatch adapter may report an incomplete/contradictory
   ;; :emitted-many outcome after actual physical source acceptance. It cannot
   ;; be classified as a known pre-dispatch validation error or acknowledged.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system)
           id (random-uuid)
           acknowledgments (atom 0)]
@@ -862,7 +862,7 @@
           (live/close! system))))))
 
 (deftest delivery-awaits-selected-node-frontier-before-emission-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system) id (random-uuid)]
       (try
         (seed! node id)
@@ -891,7 +891,7 @@
         (finally (live/close! system))))))
 
 (deftest delivery-observes-submitted-lease-change-before-emission-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (create-system) id (random-uuid)]
       (try
         (seed! node id)

@@ -11,7 +11,7 @@
             [gesso.live.source :as source]
             [manifold.stream :as stream]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.net URI]
            [java.net.http HttpClient HttpRequest HttpResponse$BodyHandlers]
            [java.time Duration]
@@ -141,7 +141,7 @@
                                            :max-pending-puts-per-consumer 1}
                           :dispatch-options {:threads 1 :queue-size 2 :on-overflow :throw}})]
     (try
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-outbox-node!)]
         (let [plan (outbox/prepare! {:intent-ids [id] :source-id source-id
                                      :operation :request/claim :purpose :gesso.live/refresh}
                                     [(change "durable")])

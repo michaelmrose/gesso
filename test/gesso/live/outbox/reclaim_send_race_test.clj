@@ -16,7 +16,7 @@
             [gesso.live.source :as source]
             [manifold.stream :as stream]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.time Instant]
            [java.util.concurrent CountDownLatch TimeUnit]))
 
@@ -71,7 +71,7 @@
     result))
 
 (deftest reclaimed-terminal-owner-blocks-late-original-ack-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (system!)
           id (random-uuid)
           pause (CountDownLatch. 1)
@@ -150,7 +150,7 @@
   ;; notice or recorded an acknowledgment. The old worker's delayed source
   ;; emission may still occur, yet its acknowledgment must fail with an
   ;; explicit post-dispatch unknown result, never overwriting the new lease.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (system!)
           id (random-uuid)
           pause (CountDownLatch. 1)

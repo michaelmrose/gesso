@@ -10,7 +10,7 @@
             [gesso.live.outbox.discovery :as discovery]
             [xtdb.api :as xt]
             [xtdb.basis :as basis]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.time Instant]))
 
 (def source-id "gesso/cold-host-audit")
@@ -43,7 +43,7 @@
            (:reason (ex-data error))))))
 
 (deftest cold-host-audit-covers-all-durable-states-without-replay-authority-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [[p a e t foreign] (map id [1 2 3 4 5])]
       (doseq [intent [p a e t]] (seed! node intent source-id))
       (seed! node foreign other-source)
@@ -89,7 +89,7 @@
                                      node {:source-id source-id}))))))))))
 
 (deftest cold-host-audit-remains-advisory-after-guarded-reclaim-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [intent (id 60)]
       (seed! node intent source-id)
       (let [old (acquire! node intent "lost-host" 650)]
@@ -126,7 +126,7 @@
       (is (= expected (reason :no-node opts))))))
 
 (deftest cold-host-audit-rejects-malformed-provider-pages-including-lookahead-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [first-id (id 30)
           second-id (id 31)]
       (seed! node first-id source-id)
@@ -185,7 +185,7 @@
         (finally (Thread/interrupted))))))
 
 (deftest audit-sees-a-submitted-intent-without-a-separate-client-await-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [intent (id 90)
           plan (outbox/prepare!
                 {:intent-ids [intent] :source-id source-id
