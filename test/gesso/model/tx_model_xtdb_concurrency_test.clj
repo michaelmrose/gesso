@@ -22,8 +22,8 @@
    [gesso.model.command :as command]
    [gesso.model.tx :as tx]
    [gesso.model.tx-model :as model]
-   [xtdb.api :as xt]
-   [xtdb.node :as xtn])
+   [gesso.live.outbox.physical-fixture :as physical]
+   [xtdb.api :as xt])
   (:import
    [java.util.concurrent CountDownLatch TimeUnit]))
 
@@ -39,7 +39,9 @@
       (throw (ex-info "Real XTDB fixture was not started." {}))))
 
 (defn- with-real-xtdb [f]
-  (with-open [database (xtn/start-node {})]
+  (with-open [database (physical/start-model-node!
+                             {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                              :memberships ["_id" "revision" "created_at" "updated_at" "active"]})]
     (reset! !node database)
     (try
       (f)

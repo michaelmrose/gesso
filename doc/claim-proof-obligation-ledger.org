@@ -32369,3 +32369,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native retry, other physical fixtures, schema evolution, Netty
   alignment and provider requalification remain open. No assurance
   duty discharge.
+
+* v3656 — prepare mapped frame and transaction refinement schemas
+
+- Baseline: v3655, commit aeb8476e2d569ae92b9d1394a39b59304226bd2b.
+  Reuse owned-schema preparation for mapped frame, reference transaction
+  correspondence, refinement and overlapping conditional writes. Declare
+  the qualified, optional and adverse-control columns before the original
+  seed operations. Preserve the original row changes, empty-slot guards,
+  nil/absence comparisons and concurrent serial-history assertions.
+  No production semantics changed.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff
+  and temporary Netty 4.2.9 Common/Buffer: six complete namespaces,
+  58 tests, 1075 assertions, zero failures/errors, exit 0.
+  An initial incomplete broader run still failed; the large mapped
+  projection namespace was left unchanged for separate migration.
+- Native retry, remaining physical fixtures, schema evolution, Netty
+  alignment and provider requalification remain open. No assurance
+  duty discharge.

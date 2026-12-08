@@ -3,8 +3,8 @@
             [gesso.model.mapped-frame :as frame]
             [gesso.model.certified-plan :as plan]
             [gesso.model.tx :as tx]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical]
+            [xtdb.api :as xt]))
 
 (def ^:private mapping
   (plan/check-target-mapping!
@@ -57,8 +57,9 @@
            :assert-failed (throw e)))))
 
 (deftest complete-frame-guards-refuse-intervening-physical-changes
-  (with-open [node (xtn/start-node {})]
-    (xt/execute-tx node [["CREATE TABLE assignments (_id, helper)"]])
+  (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "status" "revision" "request$location_id" "hidden" "enabled" "late"]
+                          :assignments ["_id" "helper"]})]
     (let [after (assoc before :status :request/claimed :revision 1)
           assignment {:xt/id "a1" :helper "p1"}
           candidate (into (guards rows) [[:put-docs :requests after]
@@ -107,8 +108,10 @@
     (is (= 5 (count prefix)))
     (is (= :missing-required-frame-row
            (reason #(frame/prestate-assertions! mapping (assoc docs :memberships [])))))
-    (with-open [node (xtn/start-node {})]
-      (xt/execute-tx node [["CREATE TABLE assignments (_id, helper)"]])
+    (with-open [node (physical/start-model-node!
+                           {:requests ["_id" "status"]
+                            :memberships ["_id" "active" "revision"]
+                            :assignments ["_id" "helper"]})]
       (xt/execute-tx node [[:put-docs :requests request] [:put-docs :memberships member]])
       (doseq [changed [(assoc member :active false) (assoc member :revision 1)]]
         (xt/execute-tx node [[:put-docs :memberships changed]])

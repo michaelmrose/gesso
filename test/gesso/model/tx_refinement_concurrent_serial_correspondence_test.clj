@@ -17,8 +17,8 @@
    [gesso.model.command :as command]
    [gesso.model.tx-model :as model]
    [gesso.model.tx-refinement-concurrent-replay-fixture :as replay]
-   [xtdb.api :as xt]
-   [xtdb.node :as xtn]))
+   [gesso.live.outbox.physical-fixture :as physical]
+   [xtdb.api :as xt]))
 
 (def ^:private version
   {:revision-key :revision
@@ -31,7 +31,9 @@
 (defonce ^:private !node (atom nil))
 
 (defn- with-node [run]
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-model-node!
+                             {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                              :memberships ["_id" "revision" "created_at" "updated_at" "active"]})]
     (reset! !node db)
     (try (run)
          (finally (reset! !node nil)))))

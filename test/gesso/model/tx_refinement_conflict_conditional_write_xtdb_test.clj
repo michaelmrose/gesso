@@ -15,8 +15,8 @@
    [gesso.model.command :as command]
    [gesso.model.tx :as tx]
    [gesso.model.tx-model :as model]
-   [xtdb.api :as xt]
-   [xtdb.node :as xtn])
+   [gesso.live.outbox.physical-fixture :as physical]
+   [xtdb.api :as xt])
   (:import
    [java.util.concurrent CountDownLatch TimeUnit]))
 
@@ -28,7 +28,9 @@
 (defonce ^:private !node (atom nil))
 
 (defn- with-node [f]
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-model-node!
+                             {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                              :memberships ["_id" "revision" "created_at" "updated_at" "active"]})]
     (reset! !node db)
     (try (f)
          (finally (reset! !node nil)))))
