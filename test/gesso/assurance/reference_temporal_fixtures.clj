@@ -6,6 +6,14 @@
 
 (defn day [n] (.plusSeconds (Instant/parse "2020-01-01T00:00:00Z") (* 86400 n)))
 (defn sys [n] (.plusSeconds (Instant/parse "2025-01-01T00:00:00Z") (* 86400 n)))
+(defn declare-temporal-probes!
+  "Declare the empty physical tables before the selected historical interval.
+   The schema transaction is not a document transition in the replay."
+  [node]
+  (xt/execute-tx node [["CREATE TABLE temporalprobe (_id, value, old)"]
+                       ["CREATE TABLE temporalother (_id, value, old)"]]
+                 {:system-time (sys -1)}))
+
 (defn put [table a b & docs]
   (into [:put-docs {:into table :valid-from (day a) :valid-to (day b)}] docs))
 (def a {:xt/id "a" :value 1 :old true})

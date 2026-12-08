@@ -32433,3 +32433,31 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   progression semantics. Retained replay and PGWire remain unqualified.
 - Native suite, schema evolution, Netty alignment and provider
   requalification remain open. No assurance duty discharge.
+
+* v3659 — distinguish the XTDB 2.2.1 clock contract
+
+- Baseline: v3658, commit 787c9cacb4d3e1c57f902e89f9aedc313e58ff6f.
+  Inspect the installed 2.2.1 TxResolver bytecode: requested explicit
+  system time must exceed the preceding completed transaction time.
+  Equal or older requests reject before operation execution and receive
+  max(frame time, preceding completed time plus one microsecond).
+  Expose a separately identified selected 2.2.1 clock decision using
+  the shared resolver; preserve the legacy beta1 equal-time diagnostic.
+- Prepare empty temporal tables before the original historical interval.
+  Retain the old equal-time algebra checks as abstract diagnostics; replace
+  their obsolete physical premise with the original six attempted
+  transactions under two fixed log clocks, plus implicit assertion abort
+  and subsequent commit. Recompute assigned times from retained source
+  records and original requests, compare exact outcomes and error codes,
+  historical points and rectangle multiplicities, before and after restart.
+  The later frame can cause a subsequent formerly valid explicit time to
+  reject. Clock admission is not transaction success.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: three complete temporal namespaces,
+  17 tests, 3565 assertions, zero failures/errors, exit 0. The initial
+  exploratory execute-tx probe threw the expected invalid-system-time
+  error; final tests use submit-tx and independently observe the ledger.
+- The beta1 retained replay decoder and clocked qualification consumers
+  have not been migrated to the new profile. Equal-time visibility and
+  merge characterizations, PGWire, native suite, schema evolution, Netty
+  alignment and provider requalification remain open. No duty discharge.

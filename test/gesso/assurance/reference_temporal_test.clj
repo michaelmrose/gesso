@@ -2,12 +2,16 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-temporal :as temporal]
+            [gesso.assurance.reference-clock :as clock]
             [gesso.assurance.reference-temporal-fixtures
-             :refer [day sys put a b c d provider-at rectangle provider-rectangles coalesce-valid]]
+             :refer [day sys put a b c d provider-at rectangle provider-rectangles coalesce-valid
+                     declare-temporal-probes!]]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
-  (:import (java.time Duration Instant)))
+  (:import (java.time Clock Duration Instant ZoneOffset)
+           (xtdb.api.log SourceMessage$Tx)
+           (xtdb.util MsgIdUtil)))
 
 (def ^:private transactions
   (mapv (fn [n ops] {:system-time (sys n) :ops ops}) (range 1 8)
@@ -65,6 +69,7 @@
   (let [r (temporal/replay transactions)]
     (is (= :predicted (:status r)))
     (with-open [node (xtn/start-node {})]
+      (declare-temporal-probes! node)
       (doseq [[tx expected] (map vector transactions (:history r))]
         (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
           (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 10))
@@ -135,6 +140,7 @@
   (let [r (temporal/replay open-transactions)]
     (is (= :predicted (:status r)))
     (with-open [node (xtn/start-node {})]
+      (declare-temporal-probes! node)
       (doseq [[tx expected] (map vector open-transactions (:history r))]
         (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
           (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 10))
@@ -173,6 +179,7 @@
     (let [r (temporal/replay txs)]
       (is (= :predicted (:status r)))
       (with-open [node (xtn/start-node {})]
+        (declare-temporal-probes! node)
         (doseq [[tx expected] (map vector txs (:history r))]
           (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
             (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 10))
@@ -238,6 +245,7 @@
   (let [r (temporal/replay guarded-transactions)]
     (is (= :predicted (:status r)))
     (with-open [node (xtn/start-node {})]
+      (declare-temporal-probes! node)
       (doseq [[tx expected] (map vector guarded-transactions (:history r))]
         (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
           (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 10))
@@ -258,25 +266,13 @@
    {:system-time (sys 2) :ops [["ASSERT TRUE"] (put :temporalother 1 3 d)]}
    {:system-time (sys 3) :ops [(put :temporalprobe 3 5 a)]}])
 
-(defn- check-equal-time-history! [node r ids]
-  (is (= [true true true false true true]
-         (mapv :committed? (:history r))
-         (mapv (fn [id] (:committed (first (xt/q node ["SELECT committed FROM xt.txs FOR VALID_TIME ALL FOR SYSTEM_TIME ALL WHERE _id = ?" id])))) ids)))
-  (doseq [s (range 0 4) v (concat (map day (range -1 11)) (map sys (range 1 5)))]
-    (is (= (temporal/visible-at r (sys s) v) (provider-at node (sys s) v))
-        (str "system " s " valid " v)))
-  (let [actual (mapcat #(provider-rectangles node %) [:temporalprobe :temporalother])]
-    (is (= (frequencies (coalesce-valid (:rectangles r)))
-           (frequencies (coalesce-valid actual))))))
-
-(deftest independently-predicted-equal-system-time-history
+(deftest legacy-equal-system-time-algebra
   (let [txs equal-time-transactions
         r (temporal/replay-equal-time txs)
-        root (java.nio.file.Files/createTempDirectory "gesso-equal-system-time-" (make-array java.nio.file.attribute.FileAttribute 0))
-        config {:log [:local {:path (str root "/log")}] :storage [:local {:path (str root "/storage")}]}
         at #(get-in (temporal/visible-at r (sys %1) (day %2)) [:temporalprobe "a"])]
     (is (= :predicted (:status r)))
     (is (= temporal/equal-time-profile (:profile r)))
+    (is (= [true true true false true true] (mapv :committed? (:history r))))
     (is (= :none (:authority r)))
     (is (= :not-issued (:certificate r)))
     (is (= :unsupported (:status (temporal/replay txs))))
@@ -295,19 +291,112 @@
     (is (= a (at 3 4)))
     (is (= 2 (:failed-assertion-index (nth (:history r) 3))))
     (is (= (get-in r [:history 2 :segments]) (get-in r [:history 3 :segments])))
-    (is (every? #(or (nil? (:system-to %)) (.isBefore ^Instant (:system-from %) ^Instant (:system-to %))) (:rectangles r)))
-    (try
-      (let [ids (with-open [node (xtn/start-node config)]
-                  (let [database (db/primary-db node)
-                        ids (mapv (fn [tx]
-                                    (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
-                                      (.awaitTxBlocking database id (Duration/ofSeconds 15)) id)) txs)]
-                    (check-equal-time-history! node r ids)
-                    ids))]
-        (with-open [node (xtn/start-node config)]
-          (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
-          (check-equal-time-history! node r ids)))
-      (finally (doseq [file (reverse (file-seq (.toFile root)))] (io/delete-file file true))))))
+    (is (every? #(or (nil? (:system-to %)) (.isBefore ^Instant (:system-from %) ^Instant (:system-to %))) (:rectangles r)))))
+
+(defn- retained-clock-input! [node id]
+  (let [log (.getSourceLog (db/primary-db node))
+        offset (MsgIdUtil/msgIdToOffset id)
+        records (vec (iterator-seq (.iterator (.readRecords log 0 offset (inc offset)))))
+        record (first records)
+        ^SourceMessage$Tx message (.getMessage record)
+        ^Instant stamp (.getLogTimestamp record)]
+    (is (= 1 (count records)))
+    (is (= id (.getMsgId record)))
+    (is (instance? SourceMessage$Tx message))
+    (is (zero? (mod (.getNano stamp) 1000)))
+    {:frame-micros (+ (* 1000000 (.getEpochSecond stamp)) (quot (.getNano stamp) 1000))
+     :requested (.getSystemTime message)}))
+
+(defn- check-221-history! [node txs ids frame late?]
+  ;; Predict from retained source timestamps and the original attempted
+  ;; operations, never from assigned ledger times or committed rows.
+  (let [clocks (reduce (fn [rs [tx id]]
+                         (let [{:keys [frame-micros requested]} (retained-clock-input! node id)
+                               prior (or (:system-time (peek rs)) (sys -1))]
+                           (is (= (:system-time tx) requested))
+                           (is (= (+ (* 1000000 (.getEpochSecond frame))
+                                     (quot (.getNano frame) 1000)) frame-micros))
+                           (conj rs (clock/resolve-retained-clock-221 frame-micros requested prior))))
+                       [] (map vector txs ids))
+        admitted (keep (fn [[tx decision]]
+                         (when (= :execute (:decision decision))
+                           (assoc tx :system-time (:system-time decision))))
+                       (map vector txs clocks))
+        prediction (temporal/replay (vec admitted))
+        by-time (into {} (map (juxt :system-time identity)) (:history prediction))
+        outcomes (mapv (fn [decision]
+                         (if (= :reject-before-execution (:decision decision))
+                           {:committed false :code :invalid-system-time}
+                           (let [entry (get by-time (:system-time decision))]
+                             (if (:committed? entry) {:committed true :code nil}
+                                 {:committed false :code :xtdb/assert-failed
+                                  :index (:failed-assertion-index entry)})))) clocks)]
+    (is (every? #(= :resolved (:status %)) clocks))
+    (is (every? #(= clock/clock-221-profile (:profile %)) clocks))
+    (is (every? #(= [:none :not-issued] ((juxt :authority :certificate) %)) clocks))
+    (is (= :predicted (:status prediction)))
+    (is (= (if late? [true true false false false false false true]
+                    [true true false false false true false true])
+           (mapv :committed outcomes)))
+    (is (= (if late? :frame :smoothed) (:time-source (nth clocks 2))))
+    (doseq [[id decision expected] (map vector ids clocks outcomes)]
+      (let [rows (xt/q node ["SELECT committed, system_time, error FROM xt.txs FOR VALID_TIME ALL FOR SYSTEM_TIME ALL WHERE _id = ?" id])
+            {:keys [committed system-time error]} (first rows)
+            data (ex-data error)]
+        (is (= 1 (count rows)))
+        (is (= (:system-time decision) (.toInstant ^java.time.ZonedDateTime system-time)))
+        (is (= expected (cond-> {:committed committed :code (:xtdb.error/code data)}
+                          (= :xtdb/assert-failed (:xtdb.error/code data))
+                          (assoc :index (:tx-op-idx data)))))
+        (when committed (is (nil? error)))))
+    (doseq [s (distinct (concat (map sys (range 0 4)) (map :system-time clocks)))
+            v (concat (map day (range -1 11)) (map sys (range 1 5)))]
+      (is (= (temporal/visible-at prediction s v) (provider-at node s v))
+          (str "system " s " valid " v)))
+    (let [actual (mapcat #(provider-rectangles node %) [:temporalprobe :temporalother])]
+      (is (= (frequencies (coalesce-valid (:rectangles prediction)))
+             (frequencies (coalesce-valid actual)))))))
+
+(deftest xtdb-221-strict-clock-history-and-restart
+  (let [txs (into equal-time-transactions
+                  [{:system-time nil :ops [[:put-docs :temporalprobe c] ["ASSERT FALSE"]]}
+                   {:system-time nil :ops [[:put-docs :temporalother d]]}])]
+    (doseq [[frame late?] [[(sys 0) false] [(sys 20) true]]]
+      (let [root (java.nio.file.Files/createTempDirectory "gesso-221-clock-" (make-array java.nio.file.attribute.FileAttribute 0))
+            config {:log [:local {:path (str root "/log") :instant-src (Clock/fixed frame ZoneOffset/UTC)}]
+                    :storage [:local {:path (str root "/storage")}]}]
+        (try
+          (let [ids (with-open [node (xtn/start-node config)]
+                      (declare-temporal-probes! node)
+                      (let [ids (mapv (fn [{:keys [ops system-time]}]
+                                        (let [id (:tx-id (xt/submit-tx node ops (cond-> {} system-time (assoc :system-time system-time))))]
+                                          (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
+                                          id)) txs)]
+                        (check-221-history! node txs ids frame late?)
+                        ids))]
+            (with-open [node (xtn/start-node config)]
+              (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
+              (check-221-history! node txs ids frame late?)))
+          (finally (doseq [file (reverse (file-seq (.toFile root)))] (io/delete-file file true))))))))
+
+(deftest strict-221-clock-boundaries
+  (let [epoch Instant/EPOCH
+        after (.plusNanos epoch 1000)
+        resolve! clock/resolve-retained-clock-221]
+    (doseq [[micros requested prior time decision source]
+            [[0 epoch nil epoch :execute :explicit]
+             [0 epoch epoch after :reject-before-execution :smoothed]
+             [2 epoch epoch (.plusNanos epoch 2000) :reject-before-execution :frame]
+             [0 (.minusNanos epoch 1000) epoch after :reject-before-execution :smoothed]
+             [0 after epoch after :execute :explicit]
+             [0 nil epoch after :execute :smoothed]]]
+      (let [r (resolve! micros requested prior)]
+        (is (= :resolved (:status r)))
+        (is (= [time decision source] ((juxt :system-time :decision :time-source) r)))))
+    (is (= :execute (:decision (clock/resolve-retained-clock 0 epoch epoch))))
+    (is (= :retained-clock-overflow
+           (:reason (resolve! 0 (Instant/ofEpochSecond 9223372036854 775807000)
+                             (Instant/ofEpochSecond 9223372036854 775807000)))))))
 
 (deftest required-temporal-observation-scope
   (let [id #uuid "00000000-0000-0000-0000-000000000001"
