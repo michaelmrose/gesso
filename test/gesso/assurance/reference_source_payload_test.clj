@@ -220,10 +220,20 @@
                     (assert-payload-coverage! node ids)
                     (assert-payload-rejections! node ids)
                     (assert-corrupt-copy-refused! node)
-                    (let [r (coverage/observe-local-retained-operation! node (nth ids 1))]
-                      (is (= :unsupported (:status r)))
-                      (is (= :retained-operation-provider-not-migrated (:reason r)))
-                      (is (not (contains? r :operation-correspondence))))
+                    (doseq [observe! [coverage/observe-local-processed-retained-replay-inputs!
+                                      coverage/observe-local-processed-retained-clocked-inputs!]]
+                      (let [r (observe! node)]
+                        (is (= :unsupported (:status r)))
+                        (is (= :retained-replay-provider-not-migrated (:reason r)))
+                        (is (not-any? #(contains? r %) [:operation-correspondence :replay-inputs
+                                                       :clocked-replay-inputs :payload-fingerprint]))))
+                    (let [r (coverage/observe-local-processed-retained-history-bound! node)]
+                      (is (= :observed (:status r)) (pr-str r))
+                      (is (= :matched (:operation-correspondence r)))
+                      (is (= (subvec ids 1 3) (:operation-message-ids r)))
+                      (is (= :xtdb-2.2.1/selected-processed-retained-history-binding-v1
+                             (:processed-retained-history-binding-profile r)))
+                      (is (= (:payload-fingerprint r) (assert-processed-binding! node ids))))
                     [ids (assert-processed-binding! node ids)]))]
         (with-open [node (xtn/start-node config)]
           (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 10))

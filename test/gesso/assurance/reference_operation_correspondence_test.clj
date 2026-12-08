@@ -41,7 +41,7 @@
     (doseq [[field change] [[:operations #(assoc-in % [1 :args 0] [99])]
                             [:operations #(assoc-in % [0 :iids 0] "wrong")]
                             [:operations #(vec (reverse %))]
-                            [:logged-operation-spans #(vec (repeat (count %) 1))]]]
+                            [:logged-operation-spans #(update % 0 inc)]]]
       (with-redefs [provider/observe-operation-bytes!
                     (fn [node bytes] (update (read! node bytes) field change))]
         (let [r (compare! bytes)]
@@ -50,6 +50,13 @@
           (is (= :operation-correspondence-mismatch (:reason r)))
           (is (not (contains? r :operation-correspondence)))
           (is (not-any? #(contains? r %) [:operations :logged-operation-spans :bytes])))))
+    (with-redefs [provider/observe-operation-bytes!
+                  (fn [node bytes] (assoc (read! node bytes) :provider-profile
+                                         :xtdb-2.2.0-beta1/decoded-operation-bytes-v1))]
+      (let [r (compare! bytes)]
+        (is (= :unsupported (:status r)))
+        (is (= :unexpected-provider-profile (:reason r)))
+        (is (not (contains? r :operation-correspondence)))))
     (with-redefs [provider/observe-operation-bytes! (fn [& _] {:status :unavailable :reason :provider-read-failed})]
       (is (= :unavailable (:status (compare! bytes)))))
     (is (= r (compare! bytes)))))
@@ -65,9 +72,11 @@
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitSourceBlocking database id (Duration/ofSeconds 15)) id))
+                    _ (xt/execute-tx node [["CREATE TABLE foo (_id, name)"]])
                     id (submit! [put ["ASSERT ? IS NOT NULL" [[1 2] []]]
                                  ["ASSERT ? IS NOT NULL" [[3]]] ["ASSERT TRUE"]])
                     nullable-id (submit! [put ["ASSERT ? IS NULL" nil]])]
+                (is (= [{:xt/id 1 :name "a"}] (xt/q node "SELECT * FROM foo")))
                 (check! node id nullable-id)
                 [id nullable-id]))]
         (with-open [node (xtn/start-node config)]
@@ -79,7 +88,7 @@
   (let [decode arrow/decode-bounded-operations
         compare! #(correspondence/compare-operation-bytes! node %)
         read! #(#'fixture/retained-operation-bytes node %)]
-    (doseq [[id kind iid-status spans] [[sql-id :sql :not-applicable [2 1]]
+    (doseq [[id kind iid-status spans] [[sql-id :sql :not-applicable [1 1 1]]
                                        [put-id :put-docs :matched [1 1]]]]
       (let [bytes (read! id)
             r (decode bytes)

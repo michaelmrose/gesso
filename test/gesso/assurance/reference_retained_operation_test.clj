@@ -171,7 +171,7 @@
       (let [ids (with-open [node (xtn/start-node config)]
                   (let [database (db/primary-db node)
                         ^Log log (.getSourceLog database)
-                        flush-id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE)))
+                        flush-id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE) 0))
                         tx-id (:tx-id (xt/submit-tx node [put ["ASSERT ? IS NOT NULL" [[1 2] []]]]))
                         other-id (:tx-id (xt/submit-tx node [["ASSERT TRUE"]]))
                         ids [flush-id tx-id other-id]]
@@ -257,7 +257,7 @@
       (let [ids (with-open [node (xtn/start-node config)]
                   (let [database (db/primary-db node)
                         ^Log log (.getSourceLog database)
-                        flush-id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE)))
+                        flush-id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE) 0))
                         _ (.awaitSourceBlocking database flush-id (Duration/ofSeconds 15))
                         _ (check-history! node [])
                         ids (mapv #(:tx-id (xt/submit-tx node %))

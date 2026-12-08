@@ -314,9 +314,8 @@
         all? (or replay? clocked? (= :all target))]
     (cond
       (not= :observed (:status report)) report
-      ;; Operation IPC and temporal replay still carry beta-era contracts.
-      ;; Refuse even an empty history rather than issue a stale profile.
-      (some? target) (local-result :unsupported :retained-operation-provider-not-migrated)
+      ;; Temporal replay still carries beta-era contracts.
+      (or replay? clocked?) (local-result :unsupported :retained-replay-provider-not-migrated)
       (not= (count frames) (count bytes) (count records))
       (local-result :unavailable :source-payload-coverage-gap)
       (and (or replay? clocked?) (> (count (:transaction-ids report)) max-replay-transactions))
@@ -470,7 +469,7 @@
   (assoc (observe-local* node true true nil) :payload-profile local-payload-profile
          :decoder-profile payload/profile :payload-binding-profile payload-binding-profile))
 
-(def retained-operation-profile :xtdb-2.2.0-beta1/selected-retained-operation-correspondence-v2)
+(def retained-operation-profile :xtdb-2.2.1/selected-retained-operation-correspondence-v2)
 
 (defn observe-local-retained-operation!
   "Compare selected envelopes across the framed local log and independently
@@ -531,7 +530,7 @@
            :payload-binding-profile payload-binding-profile)))
 
 (def local-processed-retained-operation-profile
-  :xtdb-2.2.0-beta1/selected-local-processed-retained-operation-v2)
+  :xtdb-2.2.1/selected-local-processed-retained-operation-v2)
 
 (defn observe-local-processed-retained-operation!
   "Require selected retained operation correspondence bracketed by stable,
@@ -563,7 +562,7 @@
            :payload-profile local-payload-profile :decoder-profile payload/profile)))
 
 (def retained-history-profile
-  :xtdb-2.2.0-beta1/selected-retained-operation-history-v1)
+  :xtdb-2.2.1/selected-retained-operation-history-v1)
 
 (defn observe-local-retained-history!
   "Compare every framed transaction's operations within one bounded local
@@ -576,7 +575,7 @@
          :payload-profile local-payload-profile :decoder-profile payload/profile))
 
 (def local-processed-retained-history-profile
-  :xtdb-2.2.0-beta1/selected-local-processed-retained-history-v1)
+  :xtdb-2.2.1/selected-local-processed-retained-history-v1)
 
 (defn- observe-processed-retained-history* [node observe!]
   (let [sample (observe-local-processed* node observe!)
@@ -610,7 +609,7 @@
   (observe-processed-retained-history* node observe-local-retained-history!))
 
 (def processed-retained-history-binding-profile
-  :xtdb-2.2.0-beta1/selected-processed-retained-history-binding-v1)
+  :xtdb-2.2.1/selected-processed-retained-history-binding-v1)
 
 (defn observe-local-processed-retained-history-bound!
   "Internal equality sample: bind all qualified operation comparisons to

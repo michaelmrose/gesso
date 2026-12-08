@@ -31949,3 +31949,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   No general retention, historical database upgrade, provider trust,
   native full suite, authority or certificate is established. Biff
   versions and qualification pins remain unchanged.
+
+* v3632 — migrate bounded independent operation correspondence
+
+- Baseline: v3631, tree a11caa4858a64d4e71a6a8e01d0c44f7b3444712.
+  The selected bounded independent Arrow reader matches 2.2.1 provider
+  decoding without changes to its buffer interpretation. Repeated SQL
+  invocations in the direct submission fixture now retain separate spans;
+  preserve observed grouping, not the beta expectation. Identify the
+  bounded reader, comparison and retained-history diagnostics as 2.2.1.
+  Restore selected local operation and complete bounded history comparisons
+  with stable processed frontiers and payload binding. Temporal replay
+  and clocked projection remain explicitly unsupported pending migration.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM classpath with repository
+  flags: 15 tests, 982 assertions, zero failures/errors, exit 0, across
+  operation correspondence, retained history, payload and prior source
+  readers. Real committed mixed write, SQL-only and put-only layouts,
+  int32 and wide arguments, restart, missing and unsupported observations,
+  mismatched operations and spans, stale profile refusal, corrupted frames
+  and binding checks. Span mutation now necessarily changes its subject.
+  Some put fixtures exercise retained attempts, not committed writes.
+- Specialized legacy Arrow fixture profiles/tests, temporal replay,
+  artifact origin, schema initialization, historical database upgrade,
+  native full suite and provider qualification remain open. No authority
+  or certificate issued; Biff versions and trust pins unchanged.

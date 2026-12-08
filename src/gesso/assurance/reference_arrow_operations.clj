@@ -1055,7 +1055,7 @@
   (with-value-budget
     #(decode-mixed-sql-put* bytes mixed-bounded-sql-put-profile positional-sql-rows!)))
 
-(def bounded-operation-profile :xtdb-2.2.0-beta1/selected-bounded-sql-put-operations-arrow-v4)
+(def bounded-operation-profile :xtdb-2.2.1/selected-bounded-sql-put-operations-arrow-v4)
 
 (defn decode-bounded-operations
   "Interpret selected SQL-only, put-only or mixed streams with one shared
