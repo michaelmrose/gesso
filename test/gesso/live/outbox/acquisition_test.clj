@@ -2,13 +2,12 @@
   "v2090-v2092: physical pending-intent acquisition and provider-time guards."
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.live.outbox :as outbox]
-            [gesso.live.outbox.schema :as schema]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.live.consistency.xtdb :as live.xtdb]
             [gesso.live.outbox.acquisition :as acquisition]
             [gesso.live.outbox.read-frontier :as frontier]
             [xtdb.api :as xt]
-            [xtdb.basis :as basis]
-            [xtdb.node :as xtn])
+            [xtdb.basis :as basis])
   (:import [java.time Instant]))
 
 (defn- claim
@@ -48,8 +47,7 @@
         (is (= reason (:reason (ex-data e))))))))
 
 (deftest physical-claim-stays-durable-and-preserves-original-intent-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           c (claim id "worker-a")]
       (pending! node id)
@@ -72,8 +70,7 @@
                (acquisition/acquire-pending! node (claim id "worker-b"))))))))
 
 (deftest physical-two-claimants-do-not-both-acquire-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           a (claim id "worker-a")
           b (claim id "worker-b")]
@@ -92,8 +89,7 @@
         (is (= :leased (:gesso.live.outbox/status after)))))))
 
 (deftest physical-missing-and-bogus-intent-rejected-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)]
       ;; Prepare the table without inserting a current row matching id.
       (pending! node (random-uuid))
@@ -111,8 +107,7 @@
   ;; Both claims have a valid host-relative 60s duration. But one already
   ;; expired in provider time and the other lasts far beyond five minutes.
   ;; The XTDB transaction must reject either one without modifying the row.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (doseq [[label offset] [[:already-expired -180]
                             [:excessive-future 900]]]
       (let [id (random-uuid)
@@ -130,8 +125,7 @@
             (name label))))))
 
 (deftest source-scoped-physical-claim-rejects-foreign-row-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (pending! node id)
           before (read-intent node id)
@@ -146,8 +140,7 @@
 (deftest physical-source-change-after-read-is-stopped-by-cas-test
   ;; Even if the row matches our source when acquisition reads it, an
   ;; independent writer may reassign it before the claim's physical commit.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (pending! node id)
           original-execute xt/execute-tx
@@ -178,8 +171,7 @@
   ;; from an interruptible physical XTDB call. That exception's identity is
   ;; authoritative; a failed transaction is neither a safe :contended result
   ;; nor permission to publish an invalidation. Preserve cancellation too.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (doseq [phase [:acquire :reclaim]]
       (let [id (random-uuid)
             _ (pending! node id)
@@ -221,8 +213,7 @@
   ;; The same physical read gates pending acquisition, expired reclaim and
   ;; construction of the active-lease transaction guard. An interrupted query
   ;; is neither an observed missing row nor permission to issue a new lease.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (doseq [phase [:acquire :reclaim :fence]]
       (let [id (random-uuid)
             _ (pending! node id)
@@ -266,8 +257,7 @@
   ;; absent. Nil, a map or a sequence is a provider-contract failure, not a
   ;; safe :unavailable/:missing or :missing-lease observation. This is shared
   ;; by pending acquisition, expiration reclaim and lease guard construction.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (doseq [phase [:acquire :reclaim :fence]
             response [nil {} '() (java.util.ArrayList.) [nil] [false]]]
       (let [id (random-uuid)
@@ -308,8 +298,7 @@
 
 (deftest current-row-query-accepts-real-xtdb-empty-vector-test
   ;; A genuine empty query is still a safe missing-intent observation.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (pending! node (random-uuid))
           rows (xt/q node ["SELECT *, _system_from FROM gesso_live_outbox WHERE _id = ?" id])
@@ -365,8 +354,7 @@
         (is (empty? @calls))))))
 
 (deftest acquisition-observes-submitted-intent-without-client-await-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           request (claim id "worker-a")
           plan (outbox/prepare!

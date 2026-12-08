@@ -32233,3 +32233,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Remaining physical fixtures, receipt-column evolution, temporal replay,
   dependency alignment, native full suite and provider requalification
   remain open. No production edits or assurance duty discharge.
+
+* v3648 — prepare acquisition and cycle fixtures
+
+- Baseline: v3647, tree 79fec90d9ee5fc0dfe8909517b09bbb56f9c4af3.
+  Reuse the shared fixture for eleven acquisition nodes and twelve cycle
+  acquisition sites. Acquisition already declared the outbox schema;
+  cycle fixtures now declare request columns and owned infrastructure.
+  The empty cycle uses a declared but unseeded outbox table. Preserve
+  original writes, contention, lease fencing, receipt uncertainty and
+  foreign-owner refusal assertions.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: both complete namespaces, 43 tests,
+  757 assertions, zero failures/errors, exit 0.
+- Remaining physical fixtures, receipt-column evolution, temporal replay,
+  dependency alignment, native full suite and provider requalification
+  remain open. No production edits or assurance duty discharge.

@@ -13,7 +13,7 @@
             [gesso.live.source :as source]
             [manifold.stream :as s]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.util UUID]))
 
 (def ^:private source-id "gesso/test-cycle")
@@ -166,7 +166,7 @@
       (finally (live/close! system)))))
 
 (deftest physical-cycle-delivers-and-acknowledges-two-intents-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [system (make-system)
           ids [(intent-id 11) (intent-id 12)]]
       (try
@@ -202,7 +202,7 @@
         (finally (live/close! system))))))
 
 (deftest physical-budget-and-resume-do-not-leak-unprocessed-leases-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [system (make-system)
           ids [(intent-id 21) (intent-id 22) (intent-id 23)]]
       (try
@@ -228,7 +228,7 @@
         (finally (live/close! system))))))
 
 (deftest physical-contention-continues-but-requires-fresh-sweep-for-leftovers-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [system (make-system)
           ids [(intent-id 31) (intent-id 32)]
           original acquisition/acquire-pending!]
@@ -252,7 +252,7 @@
         (finally (live/close! system))))))
 
 (deftest failed-second-delivery-retains-completion-and-current-lease-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [system (make-system)
           ids [(intent-id 41) (intent-id 42) (intent-id 43)]
           calls (atom 0)
@@ -291,7 +291,7 @@
         (finally (live/close! system))))))
 
 (deftest post-send-unacknowledged-result-interrupts-cycle-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [system (make-system)
           id (intent-id 51)]
       (try
@@ -315,7 +315,7 @@
         (finally (live/close! system))))))
 
 (deftest unknown-acquisition-error-preserves-earlier-completion-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [system (make-system)
           ids [(intent-id 61) (intent-id 62)]
           calls (atom 0)
@@ -345,7 +345,7 @@
         (finally (live/close! system))))))
 
 (deftest physical-empty-cycle-is-bounded-and-does-not-claim-work-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (make-system)]
       (try
         (let [out (cycle/process-cycle! node system {} source-id
@@ -359,7 +359,7 @@
 (deftest physical-accepted-source-with-unknown-ack-propagates-with-context-test
   ;; The v2096 adapter has emitted to the actual Live source before the
   ;; injected acknowledgment uncertainty. Preserve that distinction.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [system (make-system)
           id (intent-id 71)]
       (try
@@ -384,7 +384,7 @@
         (finally (live/close! system))))))
 
 (deftest physical-cycle-skips-interleaved-foreign-source-before-lease-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [system (make-system)
           foreign-id (intent-id 88)
           own-id (intent-id 89)]
@@ -816,7 +816,7 @@
   ;; must keep the attempted receipt for reconciliation without certifying a
   ;; committed receipt or automatically retrying a possibly emitted event.
   (doseq [interrupted? [false true]]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
       (let [system (make-system)
             id (intent-id (if interrupted? 22081 22080))
             physical-cause (if interrupted?
@@ -881,7 +881,7 @@
   ;; cycle stops, but the exact receipt submitted to XTDB remains relevant
   ;; to reconciliation and must not be silently lost.
   (doseq [[status reason] [[:contended nil] [:unavailable :missing]]]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
       (let [system (make-system)
             id (intent-id (if (= status :contended) 22082 22083))
             submitted (atom [])]
@@ -1114,7 +1114,7 @@
   ;; claims it was acquired by someone OTHER than this installed cycle.
   ;; Even if the lease/receipt could subsequently pass lower-level guards,
   ;; a framework mismatch must not initiate an externally visible send.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status"]})]
     (let [id (intent-id 960)
           lease-id (random-uuid)
           system (make-system)
