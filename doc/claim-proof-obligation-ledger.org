@@ -31973,3 +31973,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   artifact origin, schema initialization, historical database upgrade,
   native full suite and provider qualification remain open. No authority
   or certificate issued; Biff versions and trust pins unchanged.
+
+* v3633 — defer reviewed provider class-marker resolution
+
+- Baseline: v3632, tree 6c9fd10eddf45e784bba7454e2bf16c9502638ab.
+  XTDB 2.2.1 removes the reviewed beta TxIndexer class. Resolve the
+  original version-specific class names only after verifying unique
+  local source resource origins against the original reviewed digests.
+  Retain the original class/resource agreement and final digest checks;
+  missing or unlinkable reviewed markers explicitly refuse observation.
+  SourceLogTxIndexer in the new core JAR is observed only in a regression,
+  not substituted for the old reviewed marker or used to confer trust.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM classpath with repository
+  flags: three selected tests, 25 assertions, zero failures/errors,
+  exit 0. Actual new artifact digests differ from both reviewed digests;
+  origin, contract derivation and trust preparation refuse them. Missing
+  marker, lazy resolution, replaced boundaries, ambiguous resources and
+  split origin refusals checked. The operational writer inventory test
+  namespace now loads; its physical test was not executed.
+- Original positive beta origin/trust tests remain unchanged and were
+  not executed. New provider review, startup/schema adoption, temporal
+  replay, native full suite and independent qualification remain open.
+  No provider pins changed; no authority, proof or certificate issued.

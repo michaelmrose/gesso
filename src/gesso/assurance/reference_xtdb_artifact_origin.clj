@@ -15,9 +15,11 @@
 (def ^:private api-roots {#'xt/execute-tx xt/execute-tx #'xt/submit-tx xt/submit-tx
                           #'xt/q xt/q #'xtn/start-node xtn/start-node})
 (def ^:private markers
-  {"com.xtdb/xtdb-api" {:classes [xtdb.api.DataSource xtdb.api.TransactionResult]
+  ;; Resolve version-specific markers only when inspecting reviewed JARs.
+  ;; An incompatible installed provider must not prevent namespace loading.
+  {"com.xtdb/xtdb-api" {:classes ["xtdb.api.DataSource" "xtdb.api.TransactionResult"]
                        :resources ["xtdb/api.clj"]}
-   "com.xtdb/xtdb-core" {:classes [xtdb.indexer.TxIndexer]
+   "com.xtdb/xtdb-core" {:classes ["xtdb.indexer.TxIndexer"]
                         :resources ["xtdb/node.clj"]}})
 
 (defn- reject! [reason]
@@ -44,6 +46,14 @@
 
 (defn- class-origin! [^Class c]
   (local-file! (some-> c .getProtectionDomain .getCodeSource .getLocation)))
+
+(defn- marker-class! [^String name]
+  (try
+    (Class/forName name false (clojure.lang.RT/baseLoader))
+    (catch ClassNotFoundException _
+      (reject! :reviewed-provider-marker-unavailable))
+    (catch LinkageError _
+      (reject! :reviewed-provider-marker-unavailable))))
 
 (defn- digest [^File f]
   (with-open [in (Files/newInputStream (.toPath f) (make-array java.nio.file.OpenOption 0))]
@@ -76,11 +86,13 @@
     (try
       (boundaries!)
       (let [artifacts (into {} (map (fn [[id {:keys [classes resources]}]]
-                                    (let [class-files (mapv class-origin! classes)
-                                          resource-files (mapv resource-origin! resources)]
-                                      [id {:sha256 (check-artifact! (get-in target [:artifacts id])
-                                                                   (into class-files resource-files))
-                                           :classes (mapv #(.getName ^Class %) classes)
+                                    (let [expected (get-in target [:artifacts id])
+                                          resource-files (mapv resource-origin! resources)
+                                          _ (check-artifact! expected resource-files)
+                                          resolved (mapv marker-class! classes)
+                                          class-files (mapv class-origin! resolved)]
+                                      [id {:sha256 (check-artifact! expected (into class-files resource-files))
+                                           :classes (mapv #(.getName ^Class %) resolved)
                                            :resources resources}])) markers))]
         (boundaries!)
         (merge base {:status :matched-selected-local-artifact-origins :provider target
