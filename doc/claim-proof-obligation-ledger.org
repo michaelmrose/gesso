@@ -32185,3 +32185,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   frontier fixtures, full native suite, dependency alignment and
   provider requalification remain open. No production edits or duty
   discharge.
+
+* v3645 — prepare physical selected read frontiers
+
+- Baseline: v3644, tree 000cda94d9ff06fafecf4fbe8dad3d94b6810dc2.
+  Declare the request table in the three physical read-frontier tests.
+  Preserve the empty-node refusal before any schema transaction, the
+  later-commit snapshot separation and the selected-read negative controls.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: complete read-frontier namespace,
+  4 tests, 27 assertions, zero failures/errors, exit 0.
+- Separate physical probe: CREATE TABLE with the initial receipt-free
+  layout succeeded; ALTER TABLE ADD COLUMN was rejected by the 2.2.1
+  SQL parser with :xtdb/sql-error. The original schema-evolution tests
+  remain unchanged and unqualified; this does not establish that all
+  possible schema changes are unsupported. Restart fixtures, temporal
+  replay, native suite and provider requalification remain open.
+  No production edits or assurance duty discharge.

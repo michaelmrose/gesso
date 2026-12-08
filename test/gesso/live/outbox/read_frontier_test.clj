@@ -51,6 +51,7 @@
 
 (deftest physical-projection-is-pinned-despite-a-later-commit
   (with-open [node (xtn/start-node {})]
+    (xtdb/execute-tx! node [["CREATE TABLE requests (_id, status)"]])
     (xt/submit-tx node [[:put-docs :requests {:xt/id "r1" :status :claimed}]])
     (let [observe xtdb/latest-completed-basis
           seen (atom nil)
@@ -75,6 +76,7 @@
     (let [request {:xtdb/node node :xtdb/connectable node}
           query ["SELECT status FROM requests WHERE _id = ?" "r1"]]
       (is (nil? (frontier/bind-selected-context request)))
+      (xtdb/execute-tx! node [["CREATE TABLE requests (_id, status)"]])
       (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :status :open}]])
       (let [selected (frontier/bind-selected-context request)
             admitted (xtdb/strongest-required-basis (xtdb/progression-from selected))
@@ -106,6 +108,7 @@
 
 (deftest response-observation-requires-one-selected-physical-read
   (with-open [node (xtn/start-node {})]
+    (xtdb/execute-tx! node [["CREATE TABLE requests (_id, status)"]])
     (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :status :open}]])
     (let [request {:xtdb/node node :xtdb/connectable node}
           selected (frontier/bind-selected-context request)
