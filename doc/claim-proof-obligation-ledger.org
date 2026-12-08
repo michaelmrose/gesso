@@ -32334,3 +32334,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - The remaining observation/formal fixtures, full native suite, schema
   evolution, Netty alignment and provider requalification remain open.
   No assurance duty discharge.
+
+* v3654 — prepare command resolution observation schemas
+
+- Baseline: v3653, commit 7ee9045109bd71de304ef40da87e7c0d88185501.
+  Use the existing owned-schema node fixture for active, passive, event,
+  evidence and family observations, including the isolated submission
+  policy case. Prepare the formal-units schema for the Recife lane.
+  Keep original rows, collector independence, adversarial observations,
+  refusal, replay and bounded correspondence assertions unchanged.
+  No production semantics changed.
+- Java 25.0.2, XTDB 2.2.1, direct offline lanes with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: five complete JVM namespaces,
+  95 tests and 665 assertions; one complete Recife/TLC namespace,
+  4 tests and 69 assertions. Both exits 0, zero failures/errors.
+  Bounded correspondence is not universal provider refinement.
+- Remaining physical fixtures, full native suite, schema evolution,
+  Netty alignment and provider requalification remain open.
+  No assurance duty discharge.

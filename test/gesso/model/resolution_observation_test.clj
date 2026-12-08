@@ -11,13 +11,13 @@
    [clojure.string :as str]
    [clojure.test :refer [deftest is use-fixtures]]
    [gesso.choreo.identity :as identity]
+   [gesso.live.outbox.physical-fixture :as physical]
    [gesso.live.consistency.xtdb :as adapter]
    [gesso.model.command :as command]
    [gesso.model.command-resolution :as resolution]
    [gesso.model.resolution-observation :as observation]
    [gesso.model.tx :as tx]
-   [xtdb.api :as xt]
-   [xtdb.node :as xtn]))
+   [xtdb.api :as xt]))
 
 (def ^:private document-version
   {:revision-key :revision
@@ -27,7 +27,9 @@
 (defonce ^:private !node (atom nil))
 
 (defn- with-embedded-xtdb [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                          :memberships ["_id" "revision" "created_at" "updated_at" "active"]})]
     (reset! !node node)
     (try (f)
          (finally (reset! !node nil)))))
@@ -351,7 +353,9 @@
   ;; The isolated provider must close before releasing its registration.
   (let [release (atom nil)]
     (try
-      (with-open [isolated (xtn/start-node {})]
+      (with-open [isolated (physical/start-model-node!
+                         {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                          :memberships ["_id" "revision" "created_at" "updated_at" "active"]})]
         (with-redefs [node (constantly isolated)]
           (let [{:keys [request membership]} (fixture)
                 inc (incorporation request membership "mediated" "helper-a")

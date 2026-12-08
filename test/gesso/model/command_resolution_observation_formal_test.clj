@@ -14,14 +14,14 @@
    [clojure.set :as set]
    [clojure.test :refer [deftest is testing use-fixtures]]
    [gesso.choreo.identity :as identity]
+   [gesso.live.outbox.physical-fixture :as physical]
    [gesso.model.command :as command]
    [gesso.model.command-resolution :as resolution]
    [gesso.model.formal-observation :as formal-observation]
    [gesso.model.resolution-observation :as observation]
    [recife.core :as recife]
    [recife.helpers :as helpers]
-   [xtdb.api :as xt]
-   [xtdb.node :as xtn]))
+   [xtdb.api :as xt]))
 
 (def ^:private table :formal_units)
 (def ^:private version
@@ -35,7 +35,8 @@
 (defonce ^:private !case (atom nil))
 
 (defn- with-xtdb [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node!
+                         {:formal_units ["_id" "revision" "created_at" "updated_at" "value"]})]
     (reset! !node node)
     (try
       (f)

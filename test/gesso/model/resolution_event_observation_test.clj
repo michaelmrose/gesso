@@ -5,6 +5,7 @@
    transaction history, proof of policy guards, or formal refinement."
   (:require [clojure.test :refer [deftest is use-fixtures]]
             [gesso.choreo.identity :as identity]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.model.command :as command]
             [gesso.model.command-resolution :as cr]
             [gesso.model.resolved-operation :as ro]
@@ -12,13 +13,14 @@
             [gesso.model.resolution-passive-observation :as passive]
             [gesso.live.core :as live]
             [gesso.model.tx :as tx]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [xtdb.api :as xt]))
 
 (defonce ^:private !node (atom nil))
 (defn- db [] @!node)
 (defn- db-fixture [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                          :memberships ["_id" "revision" "created_at" "updated_at" "active"]})]
     (reset! !node node)
     (try
       (f)
