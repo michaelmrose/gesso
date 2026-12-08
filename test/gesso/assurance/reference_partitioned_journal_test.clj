@@ -5,6 +5,7 @@
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.mapped-frame :as frame]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.api :as xt]
             [xtdb.node :as xtn]))
 
@@ -60,6 +61,8 @@
         (is (= :unsupported (:status r)) (pr-str r))
         (is (not (contains? r :state)))))
     (with-open [node (xtn/start-node {})]
+      (schema/declare-infrastructure! node)
+      (xt/execute-tx node [["CREATE TABLE guard_probe (_id, written)"]])
       (is (= :committed (attempt! node [(put row)])))
       (is (= :committed (attempt! node prefix)))
       (let [indices

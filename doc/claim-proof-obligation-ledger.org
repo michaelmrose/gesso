@@ -32566,3 +32566,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   failures/errors, exit 0. Native and hosted lanes not rerun. Journal
   and worker guards, whole-source replay, PGWire, provider requalification
   and dependency shims remain open. No assurance duty discharge.
+
+* v3665 — migrate retained journal slot and value guards
+
+- Baseline: v3664, afd930c6242cac7993001a80a10f7be753d5dfa8.
+  Admit the existing slot, recursive value and contiguous wide journal
+  grammar in clocked replay. Treat individual partial journal chunks as
+  projection candidates only; the existing complete sequence validator
+  still rejects missing, malformed and foreign-slot groups before abort.
+- Compare physical narrow and wide journal guards, slot absence,
+  changed vector elements, rollback, assertion indexes and rectangles
+  across restart. Declare missing tables in the existing partitioned
+  journal execution fixture. Preserve whole-source qualification refusal.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: reference-clocked-221-replay-test,
+  reference-partitioned-journal-test, reference-temporal-test and
+  xtdb-221-retained-message-test: 27 tests, 3813 assertions, zero
+  failures/errors, exit 0. Native and hosted lanes not rerun. Worker
+  guards, whole-source replay, PGWire, provider requalification and
+  dependency shims remain open. No assurance duty discharge.

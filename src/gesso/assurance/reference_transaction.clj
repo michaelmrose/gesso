@@ -639,14 +639,19 @@
     nil))
 
 (defn clocked-state-assertion?
-  "Structurally admitted state guards migrated to the clocked profile."
+  "Candidate state guard for retained projection. Journal value chunks are
+   provisional until the complete sequence passes check-ops!."
   [op]
-  (try
-    (contains? #{:assert-row-count :assert-read :assert-publication-absence
-                 :assert-source-absence :assert-field-count :assert-mapped
-                 :assert-residual} (:kind (check-op! op)))
-    (catch clojure.lang.ExceptionInfo e
-      (if (::unsupported (ex-data e)) false (throw e)))))
+  (or (and (vector? op) (string? (first op))
+           (<= 4 (count op) 15)
+           (re-matches journal-value-pattern (first op)))
+      (try
+        (contains? #{:assert-row-count :assert-read :assert-publication-absence
+                     :assert-source-absence :assert-field-count :assert-mapped
+                     :assert-residual :assert-journal-slot :assert-journal-value}
+                   (:kind (check-op! op)))
+        (catch clojure.lang.ExceptionInfo e
+          (if (::unsupported (ex-data e)) false (throw e))))))
 
 (defn operation-tables
   "Return the table dependency set of one structurally admitted operation.

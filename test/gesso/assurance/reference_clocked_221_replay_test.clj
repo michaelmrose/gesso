@@ -10,6 +10,9 @@
             [gesso.live.outbox.schema :as owned-schema]
             [gesso.assurance.reference-provider :as reference]
             [gesso.model.tx :as tx]
+            [gesso.choreo.identity :as identity]
+            [gesso.model.command-resolution :as resolution]
+            [gesso.model.mapped-frame :as frame]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -366,6 +369,65 @@
                                                   (assoc-in inputs [2 :profile] :xtdb-2.2.1/selected-retained-clocked-replay-input-v7)))))
                    (is (= :retained-replay-provider-not-migrated
                           (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))]
+    (try
+      (let [ids (with-open [node (xtn/start-node config)]
+                  (let [ids (mapv (fn [ops]
+                                    (let [id (:tx-id (xt/submit-tx node ops))]
+                                      (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
+                                      id)) txs)]
+                    (check! node ids)
+                    ids))]
+        (with-open [node (xtn/start-node config)]
+          (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
+          (check! node ids)))
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
+
+(deftest retained-221-journal-groups-across-restart
+  (let [root (Files/createTempDirectory "gesso-journal-221-" (make-array FileAttribute 0))
+        config {:log [:local {:path (str root "/log")}]
+                :storage [:local {:path (str root "/storage")}]}
+        binding {:command-id (identity/command-id "c1")
+                 :principal (identity/principal "helper-a")
+                 :operation :request/claim :arguments {:request-id "r"}}
+        row (resolution/command-record binding {:status :claimed :details {:empty {} :items (into [1 :claim/open "open"] (range 3 32))}} "t1")
+        narrow-row (assoc-in row [:gesso.command/outcome :details :items] [1 :claim/open])
+        guards #(frame/formatted-prestate-assertions!
+                 {:target-map {:outcome [:journal-slot "helper-a" :request/claim]}} {} [%])
+        wide (guards row) narrow (guards narrow-row)
+        put (fn [r] [:put-docs :gesso_commands r])
+        absent (resolution/principal-operation-slot-assertion binding)
+        changed (assoc-in row [:gesso.command/outcome :details :items 16] 999)
+        txs [(owned-schema/infrastructure-declaration-ops)
+             [absent (put narrow-row)] narrow
+             [(put row)] wide
+             (into [(put changed)] wide)
+             [absent]]
+        check! (fn [node ids]
+                 (let [samples (samples! node)
+                       inputs (reduce (fn [rs id]
+                                        (let [[micros body] (get samples id)]
+                                          (conj rs (input/decode-clocked-replay-input id body micros
+                                                     (get-in (peek rs) [:transaction :system-time]))))) [] ids)
+                       prediction (temporal/replay-clocked inputs)
+                       history (:history prediction)]
+                   (is (every? #(= :decoded (:status %)) inputs) (pr-str (mapv #(select-keys % [:status :reason]) inputs)))
+                   (is (= :predicted (:status prediction)) (pr-str (select-keys prediction [:status :reason])))
+                   (is (= [true true true true true false false] (mapv :committed? history)))
+                   (is (= (#'reference/predicted-clocked-outcomes history)
+                          (#'reference/read-clocked-outcomes! node ids)))
+                   (is (= (filterv #(contains? (set ids) (:tx-id %)) (#'reference/read-ledger! node))
+                          (mapv #(select-keys % [:tx-id :system-time :committed?]) history)))
+                   (is (= (#'reference/canonical-rectangles (:rectangles prediction))
+                          (#'reference/canonical-rectangles (#'reference/read-rectangles! node #{:gesso_commands}))))
+                   (doseq [bad [(subvec wide 2)
+                                (assoc wide 3 (pop (nth wide 3)))
+                                (assoc wide 3 (assoc (nth wide 3) 1 "foreign"))]]
+                     (is (= :unsupported (:status (temporal/replay-clocked
+                                                    (assoc-in inputs [4 :transaction :ops] (into [["ASSERT FALSE"]] bad)))))))
+                   (is (= :retained-replay-provider-not-migrated
+                          (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))]
+    (is (> (count wide) 9))
+    (is (= 3 (count narrow)))
     (try
       (let [ids (with-open [node (xtn/start-node config)]
                   (let [ids (mapv (fn [ops]
