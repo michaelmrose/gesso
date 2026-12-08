@@ -3,6 +3,10 @@
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.schema :as schema]
+            [gesso.live.outbox.initialization :as init]
+            [gesso.live.outbox.publication-manifest :as manifest]
+            [gesso.model.command-resolution :as resolution]
+            [gesso.choreo.identity :as identity]
             [xtdb.api :as xt]
             [xtdb.node :as xtn]))
 
@@ -42,3 +46,56 @@
         (is (= before (rows)))
         (schema/declare! node)
         (is (= before (rows)))))))
+
+(deftest infrastructure-declaration-supports-empty-guards-and-initialization
+  (with-open [node (xtn/start-node {})]
+    (let [checked (zipmap [:catalog-fingerprint :case-fingerprint :initialization-fingerprint]
+                          (repeat (str "sha256:" (apply str (repeat 64 "a")))))
+          source "schema-infrastructure"
+          binding {:command-id (identity/command-id "command-1")
+                   :principal (identity/principal "principal-1")
+                   :operation :request/claim :arguments {}}
+          slot (resolution/principal-operation-slot-assertion binding)
+          record (resolution/command-record binding {:status :claimed} "t1")
+          queries ["SELECT gesso$live$outbox$source_id FROM gesso_live_outbox"
+                   "SELECT gesso$command$binding, gesso$command$status FROM gesso_commands"
+                   "SELECT profile_version, catalog_fingerprint, case_fingerprint, initialization_fingerprint FROM gesso_initializations"
+                   "SELECT profile_version, descriptor FROM gesso_publication_manifests"
+                   "SELECT envelope_profile, envelope_fingerprint, poststate_fingerprint FROM gesso_transition_evidence"]]
+      (is (= 5 (count (schema/infrastructure-declaration-ops))))
+      (is (integer? (get-in (schema/declare-infrastructure! node) [:consistency :tx-id])))
+      (doseq [query queries] (is (= [] (xt/q node query)) query))
+      (is (false? (init/initialized? node source checked)))
+      (is (nil? (manifest/require-compatible! node source "descriptor")))
+      (let [observed (init/initialize-and-readback! node source [] #{} checked)]
+        (is (integer? (:receipt-tx-id observed)))
+        (is (= {} (:document-rows observed)))
+        (is (= [] (:journal-rows observed))))
+      (is (true? (init/initialized? node source checked)))
+      (xtdb/execute-tx! node [slot [:put-docs resolution/command-entity-type record]])
+      (is (= [record] (xt/q node "SELECT * FROM gesso_commands")))
+      (is (= :xtdb/assert-failed
+             (try (xtdb/execute-tx! node [slot]) nil
+                  (catch xtdb.api.error.Conflict e (:xtdb.error/code (ex-data e))))))
+      (schema/declare-infrastructure! node)
+      (is (= [record] (xt/q node "SELECT * FROM gesso_commands")))
+      (is (= [(init/marker source checked)] (xt/q node "SELECT * FROM gesso_initializations")))
+      (is (nil? (manifest/require-compatible! node source "descriptor")))
+      (is (= :publication-manifest-mismatch
+             (try (manifest/require-compatible! node source "different") nil
+                  (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))))
+
+(deftest infrastructure-declaration-does-not-bypass-submission-policy
+  (with-open [node (xtn/start-node {})]
+    (let [seen (atom [])
+          before (:latest-submitted-msg-ids (xt/status node))
+          release (xtdb/register-submission-policy!
+                   node (fn [envelope] (swap! seen conj envelope) false))]
+      (try
+        (is (= :submission-policy-refused
+               (try (schema/declare-infrastructure! node) nil
+                    (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))
+        (is (= [(schema/infrastructure-declaration-ops)] (mapv :tx-ops @seen)))
+        (is (= [:execute-tx] (mapv :api @seen)))
+        (is (= before (:latest-submitted-msg-ids (xt/status node))))
+        (finally (release))))))

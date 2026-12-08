@@ -1,5 +1,5 @@
 (ns gesso.live.outbox.schema
-  "XTDB 2.2.1 declaration of the Live outbox's physical columns.
+  "XTDB 2.2.1 declarations of the Live infrastructure physical columns.
    Declare before the first guarded write or discovery read, at the host's
    schema-initialization boundary. This is not seed or migration evidence."
   (:require [clojure.string :as str]
@@ -29,3 +29,38 @@
    writer policy; this function does not bypass an installed policy."
   [node]
   (xtdb/execute-tx! node (declaration-ops)))
+
+(def ^:private infrastructure-columns
+  ;; The fixed physical layouts, independent of application model mappings.
+  ;; Transition evidence includes the fields added by envelope binding.
+  [["gesso_commands"
+    ["_id" "gesso$command$revision" "gesso$command$created_at"
+     "gesso$command$updated_at" "gesso$command$binding"
+     "gesso$command$status" "gesso$command$outcome"]]
+   ["gesso_initializations"
+    ["_id" "profile_version" "catalog_fingerprint" "case_fingerprint"
+     "initialization_fingerprint"]]
+   ["gesso_publication_manifests"
+    ["_id" "profile_version" "descriptor"]]
+   ["gesso_transition_evidence"
+    ["_id" "profile_version" "guard_profile" "guard_prefix_fingerprint"
+     "catalog_fingerprint" "induction_fingerprint" "mapping_fingerprint"
+     "transition_fingerprint" "alternative" "input_derivation_fingerprint"
+     "prestate_witness" "input_witness" "witness_fingerprint"
+     "poststate_fingerprint" "envelope_profile" "envelope_fingerprint"]]])
+
+(defn infrastructure-declaration-ops
+  "Fixed DDL for all five framework tables, in deterministic order. No
+   model tables, data initialization or provider-history qualification."
+  []
+  (into (declaration-ops)
+        (map (fn [[table fields]]
+               [(str "CREATE TABLE " table " (" (str/join ", " fields) ")")]))
+        infrastructure-columns))
+
+(defn declare-infrastructure!
+  "Declare all infrastructure tables in one explicit adapter transaction.
+   The host must own this boundary before admitting application writers.
+   Does not grant permission to bypass an existing submission policy."
+  [node]
+  (xtdb/execute-tx! node (infrastructure-declaration-ops)))

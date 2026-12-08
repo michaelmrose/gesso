@@ -31788,3 +31788,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   transaction and snapshot/time semantics; repeat the physical and full
   native gates. Old beta1 pins and evidence remain historical, not proof
   of new provider compatibility. All original duties remain open.
+
+* v3625 — declare fixed XTDB infrastructure tables
+
+- Exact reconstructed v3624 tree 5fd24ee7efd1c0161e292d3d7deb95d6d4ef51e0
+  is the starting point. Extend the outbox declaration with the command
+  journal, initialization marker, publication manifest and transition
+  evidence (including envelope binding fields). All five are submitted
+  together through the existing adapter, not a raw writer or dummy seed.
+- Real 2.2.1 tests exercise empty projections, publication enrollment,
+  existing initialization and pinned readback, the nested principal-slot
+  guard before the first command, and rejection of a duplicate slot.
+  Repeated declarations preserve the command, marker and manifest.
+  A rejecting submission policy receives the exact DDL envelope and
+  leaves the submitted frontier unchanged.
+- Java 25.0.2, supplied 2.2.1 JVM classpath, seven namespaces:
+  199 tests / 2540 assertions, zero failures/errors, exit 0.
+  Includes the v3624 regression set, new infrastructure tests and the
+  publication manifest suite (including local storage reopening).
+- Explicit DDL creates provider history; neither re-execution on every
+  restart nor classification as an initializer or admitted operation
+  follows from these tests. Model-derived declarations, owned startup,
+  schema-history recognition and 2.2.1 provider requalification remain
+  open. No old provider evidence is transferred. Full native Ygg not run.
