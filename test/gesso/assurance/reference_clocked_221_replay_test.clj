@@ -9,6 +9,7 @@
             [gesso.assurance.reference-schema :as schema]
             [gesso.live.outbox.schema :as owned-schema]
             [gesso.assurance.reference-provider :as reference]
+            [gesso.model.tx :as tx]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -304,6 +305,65 @@
                                                     (assoc-in inputs [2 :transaction :ops] [op]))))))
                    (is (= :unsupported (:status (temporal/replay-clocked
                                                   (assoc-in inputs [2 :profile] :xtdb-2.2.1/selected-retained-clocked-replay-input-v6)))))
+                   (is (= :retained-replay-provider-not-migrated
+                          (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))]
+    (try
+      (let [ids (with-open [node (xtn/start-node config)]
+                  (let [ids (mapv (fn [ops]
+                                    (let [id (:tx-id (xt/submit-tx node ops))]
+                                      (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
+                                      id)) txs)]
+                    (check! node ids)
+                    ids))]
+        (with-open [node (xtn/start-node config)]
+          (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
+          (check! node ids)))
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
+
+(deftest retained-221-mapped-and-residual-guards
+  (let [root (Files/createTempDirectory "gesso-mapped-221-" (make-array FileAttribute 0))
+        config {:log [:local {:path (str root "/log")}]
+                :storage [:local {:path (str root "/storage")}]}
+        table :gesso_refmapped
+        put (fn [value amount] [:put-docs table {:xt/id "a" :value value :amount amount}])
+        mapped (fn [value amount]
+                 (tx/format-assertion (tx/assert-document-decoded-current
+                                       table "a" [[:value value] [:amount amount]])))
+        residual (fn [amount] ["ASSERT ? = (SELECT COUNT(*) FROM gesso_refmapped WHERE (_id = ?) AND (amount = ?))" 1 "a" amount])
+        txs [[["CREATE TABLE \"public\".\"gesso_refmapped\" (\"_id\", \"value\", \"amount\")"]]
+             [(put :open 1) (mapped :open 1) (residual 1)]
+             [(put "open" 2) (mapped :open 2)]
+             [(put :open 3) (residual 1)]
+             [(mapped :open 1) (residual 1) (put "café" 4)]
+             [(mapped "cafe\u0301" 4)]
+             [(mapped "café" 4) (residual 4)]]
+        check! (fn [node ids]
+                 (let [samples (samples! node)
+                       inputs (reduce (fn [rs id]
+                                        (let [[micros body] (get samples id)]
+                                          (conj rs (input/decode-clocked-replay-input id body micros
+                                                     (get-in (peek rs) [:transaction :system-time]))))) [] ids)
+                       prediction (temporal/replay-clocked inputs)
+                       history (:history prediction)]
+                   (is (every? #(= :decoded (:status %)) inputs) (pr-str inputs))
+                   (is (= :predicted (:status prediction)) (pr-str prediction))
+                   (is (= [true true false false true false true] (mapv :committed? history)))
+                   (is (= [nil nil 1 1 nil 0 nil] (mapv :failed-assertion-index history)))
+                   (is (= (filterv #(contains? (set ids) (:tx-id %)) (#'reference/read-ledger! node))
+                          (mapv #(select-keys % [:tx-id :system-time :committed?]) history)))
+                   (is (= (#'reference/predicted-clocked-outcomes history)
+                          (#'reference/read-clocked-outcomes! node ids)))
+                   (is (= (#'reference/canonical-rectangles (:rectangles prediction))
+                          (#'reference/canonical-rectangles (#'reference/read-rectangles! node #{table}))))
+                   (doseq [op [(pop (mapped :open 1))
+                               (assoc (mapped :open 1) 5 :closed)
+                               (assoc (residual 1) 1 0)
+                               (assoc (residual 1) 3 [1])
+                               (update (residual 1) 0 str " -- comment")]]
+                     (is (= :unsupported (:status (temporal/replay-clocked
+                                                    (assoc-in inputs [2 :transaction :ops] [op]))))))
+                   (is (= :unsupported (:status (temporal/replay-clocked
+                                                  (assoc-in inputs [2 :profile] :xtdb-2.2.1/selected-retained-clocked-replay-input-v7)))))
                    (is (= :retained-replay-provider-not-migrated
                           (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))]
     (try

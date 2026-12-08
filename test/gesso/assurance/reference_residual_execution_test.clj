@@ -27,6 +27,8 @@
   (is (= :predicted (:status (current/execute state [guard]))))
   (is (true? (:committed? (current/execute state [guard]))))
   (with-open [node (xtn/start-node {})]
+    (xt/execute-tx node [["CREATE TABLE \"public\".\"gesso_requests\" (\"_id\", \"amount\", \"revision\", \"updated_at\", \"enabled\", \"status\", \"owner\", \"request$location_id\")"]
+                         ["CREATE TABLE \"public\".\"guard_probe\" (\"_id\", \"written\")"]])
     (is (= :committed (attempt! node [(put row)])))
     (is (= :committed (attempt! node [guard])))
     (doseq [changed [(assoc row :revision 1) (assoc row :amount 3)

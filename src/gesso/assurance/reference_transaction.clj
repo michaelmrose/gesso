@@ -643,7 +643,8 @@
   [op]
   (try
     (contains? #{:assert-row-count :assert-read :assert-publication-absence
-                 :assert-source-absence :assert-field-count} (:kind (check-op! op)))
+                 :assert-source-absence :assert-field-count :assert-mapped
+                 :assert-residual} (:kind (check-op! op)))
     (catch clojure.lang.ExceptionInfo e
       (if (::unsupported (ex-data e)) false (throw e)))))
 

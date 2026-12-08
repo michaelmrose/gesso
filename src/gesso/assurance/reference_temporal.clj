@@ -256,7 +256,7 @@
 
 (def equal-time-profile :selected-bitemporal-equal-time-transaction-v2)
 
-(def clocked-profile :xtdb-2.2.1/selected-bitemporal-clocked-transaction-v6)
+(def clocked-profile :xtdb-2.2.1/selected-bitemporal-clocked-transaction-v7)
 
 (defn- clocked-transactions! [inputs]
   (when-not (and (vector? inputs) (nil? (meta inputs)) (<= 1 (count inputs) 256))
@@ -387,7 +387,8 @@
    A clock-rejected attempt advances history time but never applies its
    operations or evaluates assertions against the running state. Validate
    its operation grammar too. Selected literal/equality, row-read, count,
-   field-count and publication-absence assertions are admitted. Schema-only declarations
+   field-count, publication-absence, mapped and residual assertions are admitted.
+   Schema-only declarations
    may precede document transactions; no arbitrary DDL or schema evolution.
    Input provenance is not established by this API."
   [inputs]

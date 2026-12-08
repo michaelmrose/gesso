@@ -32548,3 +32548,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Mapped/residual, journal and worker guards, whole-source coverage, PGWire,
   provider requalification and dependency shims remain open. No assurance
   duty discharge.
+
+* v3664 — migrate retained mapped and residual guards
+
+- Baseline: v3663, 65a05a2a71ab1b7716270e70123ce45e2dc75580.
+  Admit the existing mapped triple and ordinary residual equality
+  grammars in clocked replay, preserving their separate semantics and
+  rejecting obsolete clocked profiles. No new provider proof layer.
+- Compare actual retained production mapped guards and selected residual
+  guards, keyword/string distinction, Unicode equality, sequential writes,
+  rollback, failure indexes and historical rectangles across restart.
+  Declare the missing tables in the original residual execution fixture.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: reference-clocked-221-replay-test,
+  reference-temporal-test, xtdb-221-retained-message-test and
+  reference-residual-execution-test: 26 tests, 3818 assertions, zero
+  failures/errors, exit 0. Native and hosted lanes not rerun. Journal
+  and worker guards, whole-source replay, PGWire, provider requalification
+  and dependency shims remain open. No assurance duty discharge.
