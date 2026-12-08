@@ -1591,6 +1591,18 @@
    :fixture/updated-at "t0"
    :fixture/accepted? true})
 
+(defn- declare-physical-tables!
+  "XTDB 2.2.1 must resolve tables and columns before the first ASSERT.
+   Declare empty fixture tables; do not seed rows or bypass the guards."
+  [node declarations]
+  (xt/execute-tx node (mapv vector declarations)))
+
+(defn- declare-guard-fixtures! [node]
+  (declare-physical-tables!
+   node ["CREATE TABLE fixture.subject (_id, fixture$revision, fixture$created_at, fixture$updated_at, \"fixture$active?\")"
+         "CREATE TABLE fixture.outcome (_id, fixture$revision, fixture$created_at, fixture$updated_at, \"fixture$accepted?\")"
+         "CREATE TABLE other.subject (_id, fixture$revision, fixture$created_at, fixture$updated_at, \"fixture$active?\")"]))
+
 (defn- v989-full-guard [observed]
   (command/guard
    :fixture/subject observed
@@ -1672,6 +1684,7 @@
 
 (deftest v989-physical-matching-complete-document-commits-test
   (with-open [node (xtn/start-node {})]
+    (declare-guard-fixtures! node)
     (let [id (str "v989-subject-" (random-uuid))
           out-id (str "v989-out-" (random-uuid))
           original (v989-document id)
@@ -1683,6 +1696,7 @@
 
 (deftest v989-physical-late-field-is-conflict-and-atomic-test
   (with-open [node (xtn/start-node {})]
+    (declare-guard-fixtures! node)
     (let [id (str "v989-subject-" (random-uuid))
           original (v989-document id)
           unprotected-id (str "v989-oldguard-" (random-uuid))
@@ -1705,6 +1719,7 @@
 
 (deftest v989-physical-observed-field-change-is-conflict-and-atomic-test
   (with-open [node (xtn/start-node {})]
+    (declare-guard-fixtures! node)
     (let [id (str "v989-subject-" (random-uuid))
           original (v989-document id)
           protected-id (str "v989-guarded-" (random-uuid))
@@ -1733,6 +1748,7 @@
 
 (deftest v989-physical-assertion-uses-correct-schema-test
   (with-open [node (xtn/start-node {})]
+    (declare-guard-fixtures! node)
     (let [id (str "v989-cross-schema-" (random-uuid))
           original (v989-document id)
           other (assoc original :fixture/extra-field true)
@@ -1760,6 +1776,7 @@
 
 (deftest v989-physical-missing-document-fails-closed-test
   (with-open [node (xtn/start-node {})]
+    (declare-guard-fixtures! node)
     (let [id (str "v989-missing-" (random-uuid))
           out-id (str "v989-absent-out-" (random-uuid))
           plan (:tx-ops
@@ -1822,6 +1839,7 @@
 
 (defn- v994-physical-value-case! [label before after]
   (with-open [node (xtn/start-node {})]
+    (declare-guard-fixtures! node)
     (let [id (str "v994-subject-" (random-uuid))
           accepted-id (str "v994-stable-" (random-uuid))
           rejected-id (str "v994-stale-" (random-uuid))
@@ -1872,6 +1890,8 @@
 
 (deftest canonical-document-identity-is-literal-data-in-physical-assertions
   (with-open [node (xtn/start-node {})]
+    (declare-physical-tables! node ["CREATE TABLE widget (_id, widget$name, widget$revision, widget$created_at, widget$updated_at)"
+                                    "CREATE TABLE outcome (_id, widget$name, widget$revision, widget$created_at, widget$updated_at)"])
     (let [id :fixture/keyword-id
           original (assoc widget-new :xt/id id)
           updated (command/bump-version original version :t3)
@@ -1919,6 +1939,8 @@
       (is (= ::tx/aliased-entity-types
              (error-type #(tx/normalize-guards [(guard left) (guard alias)])))))
     (with-open [node (xtn/start-node {})]
+      (declare-physical-tables! node ["CREATE TABLE widget_items (_id, widget$name, widget$revision, widget$created_at, widget$updated_at)"
+                                      "CREATE TABLE other.widget_items (_id, widget$name, widget$revision, widget$created_at, widget$updated_at)"])
       ;; The actual provider maps these two spellings to one table.
       (xt/execute-tx node [[:put-docs left widget-new]
                            [:put-docs :public/widget_items (assoc widget-new :widget/name "Alias")]])
@@ -1953,6 +1975,7 @@
                                                                       (dissoc :widget/name)
                                                                       (assoc :widget$name "After")))] [])))))
     (with-open [node (xtn/start-node {})]
+      (declare-physical-tables! node ["CREATE TABLE widget (_id, widget$name, widget$revision, widget$created_at, widget$updated_at, payload)"])
       (let [good (create (assoc widget-new :payload {:x-y 1 :z 2}))]
         (xt/execute-tx node (:tx-ops (tx/prepare {} (plan [good] []))))
         (is (= [{:xt/id :widget-2}] (xt/q node ["SELECT _id FROM widget"])))))))

@@ -32801,3 +32801,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   three actual JARs; the Operational issuer fixtures are synthetic.
   The actual Aleph server, native suite, provider behavior and independent
   release custody remain unqualified. No original duty discharged.
+
+* v3676 — declare physical transaction regression tables
+
+- Baseline: v3675, f126b21b16523a69a85622ac2027df6506d092aa.
+  Reproduce the native tx-test result on Java 25.0.2 and XTDB 2.2.1:
+  31 tests, 173 assertions, zero failures, 28 errors. SQL planning
+  rejected missing tables/columns before the original guarded writes
+  and readbacks. Prepare explicitly empty fixture tables before ASSERT;
+  keep the original qualified schemas and all test assertions intact.
+  Do not seed dummy rows, alter production transaction compilation or
+  weaken conflict/rollback requirements.
+- Direct offline JVM with vendored Biff and temporary Netty Common/Buffer
+  4.2.9: tx-test alone 31 tests, 179 assertions, zero failures/errors;
+  final tx-test, mapped-frame-test and mapped-guard-test combined 36
+  tests, 237 assertions, zero failures/errors, exit 0. Late field
+  addition, changed nested values, missing documents, qualified schema
+  identity and atomic rollback still exercise real XTDB operations.
+- Fixture migration only. Other native jobs may share the missing-table
+  cause but are not counted as repaired. Full native/hosted qualification,
+  PGWire and release dependency shims remain open. No duty discharge.
