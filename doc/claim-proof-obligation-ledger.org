@@ -33064,3 +33064,32 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   native qualification, PGWire and release dependencies remain open.
   Selected ledger agreement is not writer exclusion, independent custody,
   formal duty discharge or release authority.
+
+* v3688 — migrate mapped host lifecycle history
+
+- Baseline: v3687, 443bca3a75e28abd2d85a0571682a54f6c655141;
+  exact tree c8c3b69fab2925cb4bad8cc2f80093def0823a57. Hosted Claim
+  and Reservation run 48175627653 passed all three jobs, including the
+  original Operational browser supplement; v3686 outbox Chromium run
+  48173986243 and real Aleph run 48173986278 passed. At v3687 official
+  Lean and Ansatz passed; Typed Clojure was still in progress.
+- Replace four legacy retained-history acquisitions in the mapped host
+  lifecycle test with complete clock-qualified observations. Require
+  successful acquisition, exactly three startup transactions including
+  the independent eight-table schema footprint, matching transaction
+  identities, executed clock decisions and the original manifest and
+  initialization IDs. Preserve equality through restarts, failed
+  activation, traffic fencing and subsequent successful activation.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: full external-writer, mapped host
+  lifecycle and 221 retained-message namespaces. Baseline 9 tests/947
+  assertions, six failures and no errors; candidate 9 tests/960
+  assertions, zero failures/errors, exit 0. Preserve actual loopback
+  listener and raw provider/JDBC/Biff bypass controls; these do not
+  establish writer exclusion.
+- Separate opt-in source-log coalescing pilot reproduced two failures
+  in five assertions: old numbered placeholders and grouped spans vs
+  the current embedded transaction's question marks and seven separate
+  spans. This pilot and distinct PGWire batching characterization remain
+  open. Native sweep, published dependency and independent custody
+  qualification remain open. No production change or duty discharge.

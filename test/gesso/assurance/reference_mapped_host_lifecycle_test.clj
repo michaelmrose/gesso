@@ -176,7 +176,7 @@
                                  ctx (peek @contexts)
                                  adapter (:xtdb/connectable ctx)
                                  observed (publication/read-framed-submission-observation! admission observation)
-                                 history (coverage/observe-local-processed-retained-replay-inputs! node)
+                                 history (coverage/observe-local-processed-retained-clocked-inputs! node)
                                  qualified (classify! node admission)
                                  isolated (isolation/prepare! node admission source declarations fingerprint cases
                                                               {:deployment-id :fixture/owner :database-id :fixture/database
@@ -397,7 +397,14 @@
                              (is (= [{:xt/id source-id :profile-version 1 :descriptor descriptor}]
                                     (xtdb/q node "SELECT * FROM gesso_publication_manifests")))
                              (is (= :observed (:status history)))
-                             (is (= 2 (count (:replay-inputs history))))
+                             (let [inputs (:clocked-replay-inputs history)]
+                               (is (= 3 (count inputs)))
+                               (is (= (:transaction-ids history)
+                                      (mapv #(get-in % [:transaction :tx-id]) inputs)))
+                               (is (= (claim/schema-ops) (get-in (first inputs) [:transaction :ops])))
+                               (is (every? #(= :execute (get-in % [:clock :decision])) inputs))
+                               (is (= [(:manifest-tx-id initial) (:initialization-tx-id initial)]
+                                      (mapv #(get-in % [:transaction :tx-id]) (rest inputs)))))
                              (is (= :submission-policy-refused
                                     (reason #(xtdb/execute-tx! adapter [[:put-docs :requests (assoc request-row :status :claimed)]]))))
                              (is (= [request-row] (xtdb/q adapter "SELECT * FROM requests")))
@@ -621,7 +628,8 @@
                 (let [node (:xtdb/connectable started)
                       worker (get started managed/handle-key)
                       handler (:biff.ring/handler started)
-                      before (coverage/observe-local-processed-retained-replay-inputs! node)]
+                      before (coverage/observe-local-processed-retained-clocked-inputs! node)]
+                  (is (= :observed (:status before)))
                   (is (= 503 (:status (handler {:uri "/"}))))
                   (is (= :writer-code-boundary-changed
                          (reason #(host/activate-private-for-probe! started (constantly true)))))
@@ -630,7 +638,7 @@
                   (is (= 503 (:status (handler {:uri "/"}))))
                   (is (= :waiting-for-activation (:status (lifecycle/status worker))))
                   (is (zero? (:cycles (lifecycle/status worker))))
-                  (is (= before (coverage/observe-local-processed-retained-replay-inputs! node)))
+                  (is (= before (coverage/observe-local-processed-retained-clocked-inputs! node)))
                   (is (= :writer-code-boundary-changed
                          (reason #(host/adopt-writer-isolation! started source declarations))))
                   (System/setProperty "java.class.path" original)
@@ -639,7 +647,7 @@
                   (is (= 2 @checks))
                   (is (host/private-owner-active? started))
                   (is (= 200 (:status (handler {:uri "/"}))))
-                  (is (= before (coverage/observe-local-processed-retained-replay-inputs! node))))
+                  (is (= before (coverage/observe-local-processed-retained-clocked-inputs! node))))
                 (let [node (:xtdb/connectable started)
                       {:keys [adapter]} (inspect! started)
                       checked (induction/check-mapped-initialization! admission seed)
