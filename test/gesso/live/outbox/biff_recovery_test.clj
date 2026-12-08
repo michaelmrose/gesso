@@ -12,8 +12,8 @@
             [gesso.live.outbox.delivery :as delivery]
             [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.live.outbox.lifecycle :as lifecycle]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical]
+            [xtdb.api :as xt])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (def ^:private source-id "gesso/biff-managed-test")
@@ -57,7 +57,7 @@
   ;; The original Biff system owns that failed worker. After explicit recovery
   ;; it MUST also own its successor: a timeout cannot close the provider;
   ;; a repeated native stop drains it; no restart can race past retirement.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [intent (random-uuid)
           receipt (random-uuid)
           plan (outbox/prepare!
@@ -146,7 +146,7 @@
   ;; The actual Biff system owns the provider/worker relationship. A forged
   ;; system map cannot replace its XTDB, Live system, source or rules context
   ;; and then induce a restart. The original Biff stop owns the new worker.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           receipt-id (random-uuid)
           plan (outbox/prepare!
@@ -270,7 +270,7 @@
   ;; fails to acknowledge. Its explicit successor must wait for the guarded
   ;; lease reclaim, then send the same notification again without claiming
   ;; that either copy reached a browser.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           target-id "biff-redelivery"
           lineage (lifecycle/new-managed-lineage)

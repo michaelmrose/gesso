@@ -32249,3 +32249,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Remaining physical fixtures, receipt-column evolution, temporal replay,
   dependency alignment, native full suite and provider requalification
   remain open. No production edits or assurance duty discharge.
+
+* v3649 — prepare Biff worker and recovery fixtures
+
+- Baseline: v3648, tree b4762d24ee86bb9006ea2e969b8ebbad7ff69352.
+  Prepare six physical outbox nodes across native Biff worker startup,
+  teardown and recovery. Keep three raw resource-allocation probes
+  unchanged. Preserve original writes, successor ownership, uncertain
+  acknowledgment, guarded redelivery and provider shutdown controls.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: both complete namespaces, 38 tests,
+  245 assertions, zero failures/errors, exit 0 on corrected rerun.
+  First run had the same passing summary but an incorrect expected test
+  count in the external runner produced exit 1.
+- Remaining command publication and model fixtures, schema evolution,
+  temporal replay, dependency alignment, native suite and provider
+  requalification remain open. No production edits or duty discharge.

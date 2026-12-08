@@ -12,6 +12,7 @@
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.outbox.physical-fixture :as physical]
             [xtdb.api :as xt]
             [xtdb.node :as xtn])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
@@ -118,7 +119,7 @@
                                 assembly (config) modules start-order)))))))
 
 (deftest native-biff-stop-drains-before-provider-shutdown-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [sys (live-system)
           events (atom [])
           xtdb-module {:biff.core/id :fixture/xtdb
@@ -170,7 +171,7 @@
             (is (= 2 @stop-calls))))))))
 
 (deftest native-biff-worker-processes-outbox-using-supplied-providers-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           plan (outbox/prepare!
                 {:intent-ids [id] :source-id source-id
@@ -208,7 +209,7 @@
        [:main (rendered-operation-button render :request/claim
                                          "/operations/request/claim")]}
       (fn [{:keys [assembly]}]
-        (with-open [node (xtn/start-node {})]
+        (with-open [node (physical/start-outbox-node!)]
           (let [sys (live-system)
                 events (atom [])
                 provider {:biff.core/id :fixture/providers
