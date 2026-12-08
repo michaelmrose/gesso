@@ -256,7 +256,7 @@
 
 (def equal-time-profile :selected-bitemporal-equal-time-transaction-v2)
 
-(def clocked-profile :xtdb-2.2.1/selected-bitemporal-clocked-transaction-v4)
+(def clocked-profile :xtdb-2.2.1/selected-bitemporal-clocked-transaction-v5)
 
 (defn- clocked-transactions! [inputs]
   (when-not (and (vector? inputs) (nil? (meta inputs)) (<= 1 (count inputs) 256))
@@ -324,7 +324,8 @@
               schema-aware? (boolean (some :declarations normalized))]
           (when (and (or equal-time? clocked?)
                      (some (fn [op] (and (string? (first op))
-                                         (not (#{"ASSERT TRUE" "ASSERT FALSE" "ASSERT ? = ?"} (first op)))))
+                                         (not (or (#{"ASSERT TRUE" "ASSERT FALSE" "ASSERT ? = ?"} (first op))
+                                                  (and clocked? (current/row-count-assertion? op))))))
                            (mapcat :ops (remove :declarations normalized))))
             (reject! :unsupported-equal-time-assertion))
           (let [{:keys [history segments closed] :as result}
@@ -385,8 +386,8 @@
    Recompute the complete clock chain; reject malformed or unordered inputs.
    A clock-rejected attempt advances history time but never applies its
    operations or evaluates assertions against the running state. Validate
-   its operation grammar too. Only the selected literal/equality assertions
-   are admitted by this clocked profile. Selected schema-only declarations
+   its operation grammar too. Selected literal/equality and row-count
+   assertions are admitted by this clocked profile. Selected schema-only declarations
    may precede document transactions; no arbitrary DDL or schema evolution.
    Input provenance is not established by this API."
   [inputs]

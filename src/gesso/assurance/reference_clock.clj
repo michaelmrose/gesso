@@ -68,5 +68,5 @@
   [frame-micros requested prior]
   (resolve-clock clock-221-profile true frame-micros requested prior))
 
-(def clocked-input-profile :xtdb-2.2.1/selected-retained-clocked-replay-input-v5)
+(def clocked-input-profile :xtdb-2.2.1/selected-retained-clocked-replay-input-v6)
 

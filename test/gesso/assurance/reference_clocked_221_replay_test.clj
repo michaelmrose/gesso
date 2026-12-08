@@ -185,3 +185,75 @@
               ["CREATE TABLE \"public\".\"probe\" (\"_id\")" 1]
               ["CREATE TABLE IF NOT EXISTS gesso_commands (_id)"]]]
     (is (nil? (schema/declaration op)) (pr-str op))))
+
+(defn- check-count-history! [node ids]
+  (let [samples (samples! node)
+        inputs (reduce (fn [rs id]
+                         (let [[micros body] (get samples id)]
+                           (conj rs (input/decode-clocked-replay-input id body micros
+                                      (get-in (peek rs) [:transaction :system-time]))))) [] ids)
+        prediction (temporal/replay-clocked inputs)
+        history (:history prediction)]
+    (is (every? #(= :decoded (:status %)) inputs) (pr-str inputs))
+    (is (= :predicted (:status prediction)) (pr-str prediction))
+    (is (= [true true false false true] (mapv :committed? history)))
+    (is (= [nil nil 1 nil nil] (mapv :failed-assertion-index history)))
+    (is (= [nil nil nil :invalid-system-time nil] (mapv :rejection history)))
+    (is (= (filterv #(contains? (set ids) (:tx-id %)) (#'reference/read-ledger! node))
+           (mapv #(select-keys % [:tx-id :system-time :committed?]) history)))
+    (is (= [{:committed? true} {:committed? true}
+            {:committed? false :error-code :xtdb/assert-failed :failed-assertion-index 1}
+            {:committed? false :error-code :invalid-system-time} {:committed? true}]
+           (#'reference/read-clocked-outcomes! node ids)))
+    (is (= (#'reference/canonical-rectangles (:rectangles prediction))
+           (#'reference/canonical-rectangles (#'reference/read-rectangles! node #{:probe}))))
+    (is (= {"a" {:xt/id "a" :value 1} "b" {:xt/id "b" :value 2}}
+           (:probe (temporal/visible-at prediction (:system-time (peek history))
+                                       (:system-time (peek history))))))
+    (let [id (nth ids 1) [micros body] (get samples id)
+          decode! #(input/decode-clocked-replay-input id body micros
+                     (get-in inputs [0 :transaction :system-time]))
+          arrow! arrow/decode-bounded-operations]
+      (doseq [[query args] [["ASSERT $1 = (SELECT COUNT(*) FROM \"probe\")" [0]]
+                            ["ASSERT ? = (SELECT COUNT(*) FROM \"probe\")" []]
+                            ["ASSERT ? = (SELECT COUNT(*) FROM \"probe\" WHERE _id = ?)" [0 42]]
+                            ["ASSERT ? = (SELECT COUNT(*) FROM \"probe\" WHERE value = ?)" [0 42]]]]
+        (with-redefs [arrow/decode-bounded-operations
+                      (fn [bytes] (assoc-in (arrow! bytes) [:operations 0]
+                                           {:kind :sql :query query :args args}))]
+          (is (= :unsupported-replay-operation (:reason (decode!))) query))))
+    (doseq [bad [(assoc-in inputs [1 :profile] :xtdb-2.2.1/selected-retained-clocked-replay-input-v5)
+                 (assoc-in inputs [3 :transaction :ops] [["ASSERT ? = (SELECT COUNT(*) FROM \"probe\")"]])
+                 (assoc-in inputs [4 :transaction :ops] [["ASSERT 0 = (SELECT COUNT(*) FROM \"unknown\")"]])]]
+      (is (= :unsupported (:status (temporal/replay-clocked bad)))))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))
+
+(deftest retained-221-count-guards-across-restart
+  (let [root (Files/createTempDirectory "gesso-count-221-" (make-array FileAttribute 0))
+        frame (Instant/parse "2026-01-01T00:00:00Z")
+        t (.plusSeconds frame 86400)
+        config {:log [:local {:path (str root "/log") :instant-src (Clock/fixed frame ZoneOffset/UTC)}]
+                :storage [:local {:path (str root "/storage")}]}]
+    (try
+      (let [ids (with-open [node (xtn/start-node config)]
+                  (let [ids (mapv (fn [[ops time]]
+                                    (let [id (:tx-id (xt/submit-tx node ops (cond-> {} time (assoc :system-time time))))]
+                                      (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
+                                      id))
+                                  [[[["CREATE TABLE \"public\".\"probe\" (\"_id\", \"value\")"]] t]
+                                   [[["ASSERT ? = (SELECT COUNT(*) FROM \"probe\")" 0]
+                                     [:put-docs :probe {:xt/id "a" :value 1}]
+                                     ["ASSERT 1 = (SELECT COUNT(*) FROM \"probe\" WHERE _id = ?)" "a"]] nil]
+                                   [[[:put-docs :probe {:xt/id "a" :value 99}]
+                                     ["ASSERT ? = (SELECT COUNT(*) FROM \"probe\" WHERE _id = ?)" 0 "a"]] nil]
+                                   [[["ASSERT 0 = (SELECT COUNT(*) FROM \"probe\")"]] t]
+                                   [[["ASSERT 1 = (SELECT COUNT(*) FROM \"probe\")"]
+                                     ["ASSERT ? = (SELECT COUNT(*) FROM \"probe\" WHERE _id = ?)" 0 "b"]
+                                     [:put-docs :probe {:xt/id "b" :value 2}]] nil]])]
+                    (check-count-history! node ids)
+                    ids))]
+        (with-open [node (xtn/start-node config)]
+          (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
+          (check-count-history! node ids)))
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
