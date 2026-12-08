@@ -3,14 +3,13 @@
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.live.consistency.xtdb :as live.xtdb]
             [gesso.live.outbox :as outbox]
-            [gesso.live.outbox.schema :as schema]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.live.outbox.acquisition :as acquisition]
             [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.live.outbox.discovery :as discovery]
             [gesso.live.outbox.read-frontier :as frontier]
             [xtdb.api :as xt]
-            [xtdb.basis :as basis]
-            [xtdb.node :as xtn])
+            [xtdb.basis :as basis])
   (:import [java.time Instant]))
 
 (defn- submit [intent-id lease-id worker-id]
@@ -77,8 +76,7 @@
           (pr-str candidate)))))
 
 (deftest physical-terminal-ack-preserves-intent-and-receipt-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "worker-a")
@@ -108,8 +106,7 @@
       (is (= after (row node id))))))
 
 (deftest pending-missing-and-stale-lease-cannot-acknowledge-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           absent (random-uuid)
           _ (seed! node id)
@@ -130,8 +127,7 @@
         (is (= before (row node id)))))))
 
 (deftest expired-lease-rejected-by-xtdb-transaction-clock-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (random-uuid)
@@ -150,8 +146,7 @@
       (is (= :leased (:gesso.live.outbox/status (row node id)))))))
 
 (deftest physical-stale-worker-cannot-acknowledge-reclaimed-lease-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node id)
           old-id (random-uuid)
@@ -178,8 +173,7 @@
                        node (submit id (:lease-id reclaimed) "new"))))))))
 
 (deftest physical-race-between-read-and-terminal-write-is-fenced-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "winner")
@@ -208,8 +202,7 @@
       (is (= "new-winner" (:gesso.live.outbox/lease-owner (row node id)))))))
 
 (deftest concurrent-acknowledgers-only-one-can-terminalize-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "worker")
@@ -235,8 +228,7 @@
   ;; original error, not return :contended or fabricate :acknowledged.
   ;; JVM cancellation must remain visible even if the physical operation
   ;; cleared the caller's interrupted bit before throwing.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "worker")
@@ -271,8 +263,7 @@
   ;; Before any guarded write, acknowledgement loads the current lease.
   ;; An interrupted physical query cannot establish a missing or stale lease,
   ;; and must not erase the caller's JVM cancellation signal.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [existing-id (random-uuid)
           missing-id (random-uuid)
           _ (seed! node existing-id)
@@ -316,8 +307,7 @@
               (Thread/interrupted))))))))
 
 (deftest unexpected-provider-errors-are-not-called-safe-rejections-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "worker")
@@ -332,8 +322,7 @@
   ;; A malformed provider response is not evidence of an absent intent.
   ;; Only XTDB's observed empty vector may mean :unavailable/:missing.
   ;; This applies to both an existing physical lease and a missing ID.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [existing-id (random-uuid)
           missing-id (random-uuid)
           _ (seed! node existing-id)
@@ -372,8 +361,7 @@
 
 (deftest genuine-empty-xtdb-acknowledgment-page-remains-safe-missing-test
   ;; Positive control: XTDB returns an empty vector for a missing ID.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node (random-uuid))
           current-rows (xt/q node
@@ -407,8 +395,7 @@
         (is (empty? @calls))))))
 
 (deftest acknowledgment-observes-submitted-terminal-write-before-cas-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "worker-a")

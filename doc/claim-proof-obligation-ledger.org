@@ -32154,3 +32154,17 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Remaining physical fixtures, temporal replay, native full suite,
   dependency alignment and provider requalification remain open.
   No assurance duty is discharged.
+
+* v3643 — unify acknowledgment and acquisition recovery fixtures
+
+- Baseline: v3642, tree 6e9018177be58e2bb5f4b93e8425834dbebd0413.
+  Reuse the shared outbox fixture for 15 acquisitions across acknowledgment
+  and acquisition recovery. Both suites already declared the outbox schema;
+  centralize preparation and cleanup on preparation failure without changing
+  writes, lease clocks, fencing, interruption or recovery assertions.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: both complete namespaces, 18 tests,
+  206 assertions, zero failures/errors, exit 0.
+- No production edits or assurance duty discharge. Remaining lifecycle,
+  restart, model and temporal fixtures, dependency alignment, native suite
+  and provider requalification remain open.

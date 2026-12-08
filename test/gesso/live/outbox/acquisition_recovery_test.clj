@@ -13,12 +13,11 @@
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.cycle :as cycle]
             [gesso.live.outbox.lifecycle :as lifecycle]
-            [gesso.live.outbox.schema :as schema]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.live.outbox.worker :as worker]
             [gesso.live.source :as source]
             [manifold.stream :as stream]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [xtdb.api :as xt])
   (:import [java.time Instant]))
 
 (def ^:private source-id "gesso/test-acquisition-recovery")
@@ -55,8 +54,7 @@
            (:reason (ex-data ex))))))
 
 (deftest physically-committed-acquisition-with-lost-reply-is-reclaimed-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [system (system!)
           intent (random-uuid)
           original-acquire acquisition/acquire-pending!
@@ -123,8 +121,7 @@
   ;; The worker's discovery read failed before selecting any identity. The
   ;; explicitly managed successor must perform a new physical source scan,
   ;; not claim a non-existent lease or replay a delivery.
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node id)
           sys (system!)
@@ -172,8 +169,7 @@
         (finally (live/close! sys))))))
 
 (deftest acquisition-rescan-refuses-delivery-failure-or-contradictory-prefix-test
-  (with-open [node (xtn/start-node {})]
-    (schema/declare! node)
+  (with-open [node (physical/start-outbox-node!)]
     (let [sys (system!)
           id (random-uuid)
           _ (seed! node id)
