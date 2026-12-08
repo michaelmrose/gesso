@@ -33093,3 +33093,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   spans. This pilot and distinct PGWire batching characterization remain
   open. Native sweep, published dependency and independent custody
   qualification remain open. No production change or duty discharge.
+
+* v3689 — distinguish embedded and PGWire retained SQL
+
+- Baseline: v3688, 73226eb0aeb400ca5e1433b487150056d70a0bdd;
+  exact tree 0c49414cb8c4645545d4ac52ca1524608eb253de. Complete opt-in
+  source-log pilot reproduced seven failures and two errors in ten
+  tests/149 assertions, including two missing-schema planning errors.
+- Prepare the actual model and infrastructure tables before guarded
+  fixtures. Expect original question-mark SQL, separate embedded
+  operation spans and operation-level temporal bounds. Preserve full
+  decoded document, identity, order, outcome, restart and refusal checks;
+  numbered assertions remain outside the restricted embedded profile.
+- Real JDBC submission through the node DataSource retains numbered
+  SQL and spans [2 1 1 2] for six selected consecutive assertions:
+  parameterized pairs batch, parameterless assertions remain separate.
+  Require all expanded invocations in order, exact committed identity,
+  and refusal by the embedded envelope comparator. No general transport
+  equivalence, writer exclusion or certification follows.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: complete source-log pilot and
+  221 retained-message namespaces, 15 tests/277 assertions, zero
+  failures/errors, exit 0. Fixture-only change; native sweep, qualified
+  release dependencies and independent custody remain open. No duty
+  discharge.

@@ -1,14 +1,14 @@
 (ns gesso.assurance.xtdb-source-log-pilot
-  "Opt-in probe of the installed XTDB 2.2.0-beta1 source log. Internal
+  "Opt-in probe of the installed XTDB 2.2.1 source log. Internal
    provider interfaces, not a production history classifier or receipt.
    Run with clojure -M:test -m gesso.assurance.xtdb-source-log-pilot."
   (:require [clojure.java.io :as io]
-            [clojure.string :as str]
             [clojure.test :refer [deftest is run-tests]]
             [gesso.assurance.xtdb-source-log :as source-log]
             [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.model.mapped-frame :as frame]
             [gesso.model.certified-plan :as plan]
+            [gesso.live.outbox.schema :as schema]
             [gesso.model.mapped-projection-test]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
@@ -47,10 +47,9 @@
   ;; Only the generated mapped prefix fragment: all question marks are
   ;; bind markers, never quoted literals or identifier characters. This
   ;; is not a normalizer for arbitrary SQL.
-  (let [n (atom 0)
-        query (str/replace sql #"\?" (fn [_] (str "$" (swap! n inc))))]
-    (when-not (= @n (count args)) (reject! :unsupported-placeholder-shape))
-    {:kind :sql :query query :args (vec args)}))
+  (when-not (= (count (re-seq #"\?" sql)) (count args))
+    (reject! :unsupported-placeholder-shape))
+  {:kind :sql :query sql :args (vec args)})
 
 (defn- expected-put [table docs]
   {:kind :put-docs :table table :documents docs
@@ -94,6 +93,8 @@
         marker [:put-docs :guard_probe {:xt/id "probe" :written true}]
         put (expected-put :public/guard_probe [(peek marker)])]
     (with-open [node (xtn/start-node {})]
+      (schema/ensure-owned-schema! node {:requests ["_id" "item_count" "enabled"]
+                                         :assignments ["_id" "owner"]})
       (xt/execute-tx node [[:put-docs :requests (first (:requests docs))]
                            [:put-docs :gesso_commands (first journal)]])
       (let [guarded (xt/execute-tx node (conj prefix marker))
@@ -148,11 +149,11 @@
         end (Instant/parse "2021-01-01T00:00:00Z")
         doc {:xt/id "a" :some/ns-key {:value :open :empty {}}}
         other (assoc doc :xt/id "b")
-        with-bounds #(assoc % :xt/valid-from (.atZone start (ZoneId/of "UTC"))
-                              :xt/valid-to (.atZone end (ZoneId/of "UTC")))
+        bounds {:xt/valid-from (.atZone start (ZoneId/of "UTC"))
+                :xt/valid-to (.atZone end (ZoneId/of "UTC"))}
         puts [[:put-docs {:into :probe :valid-from start :valid-to end} doc other]
               [:put-docs :gesso_commands command]]
-        expected [(expected-put :public/probe (mapv with-bounds [doc other]))
+        expected [(assoc (expected-put :public/probe [doc other]) :bounds bounds)
                   (expected-put :public/gesso_commands [command])]]
     (with-open [node (xtn/start-node {})]
       (let [observe (fn [ops] (observe-source-message! node (:tx-id (xt/execute-tx node ops))))
@@ -173,7 +174,7 @@
         (is (= :none (:authority baseline)))
         (is (= :not-issued (:certificate baseline)))))))
 
-(deftest retained-source-log-expands-consecutive-sql-invocations-in-order
+(deftest embedded-source-log-preserves-consecutive-sql-invocations-in-order
   (with-open [node (xtn/start-node {})]
     (let [ops [["ASSERT ? = ?" 1 1] ["ASSERT ? = ?" 2 2]
                ["ASSERT TRUE"] ["ASSERT TRUE"]
@@ -182,13 +183,41 @@
           tx-id (:tx-id (xt/execute-tx node ops))
           observation (observe-source-message! node tx-id)
           reason (fn [f] (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
-      (is (= [2 2 2 1] (:logged-operation-spans observation)))
+      (is (= :source-message-observed (:status observation)))
+      (is (= [1 1 1 1 1 1 1] (:logged-operation-spans observation)))
       (is (= (mapv expected-claim-operation! ops) (:operations observation)))
       (is (= :checked-decoded-claim-envelope (:status (check-claim-envelope! node tx-id ops true))))
       (is (= :claim-envelope-mismatch
              (reason #(check-claim-envelope! node tx-id (assoc ops 0 (nth ops 1) 1 (first ops)) true))))
       (is (= :claim-envelope-mismatch
              (reason #(check-claim-envelope! node tx-id (vec (rest ops)) true)))))))
+
+(deftest pgwire-source-log-retains-numbered-and-batched-invocations
+  (with-open [node (xtn/start-node {})
+              conn (.getConnection ^javax.sql.DataSource node)]
+    (let [ops [["ASSERT ? = ?" 1 1] ["ASSERT ? = ?" 2 2]
+               ["ASSERT TRUE"] ["ASSERT TRUE"]
+               ["ASSERT ? = ?" :open :open] ["ASSERT ? = ?" "open" "open"]]
+          id (:tx-id (xt/execute-tx conn ops))
+          observed (observe-source-message! node id)
+          expected [{:kind :sql :query "ASSERT $1 = $2" :args [1 1]}
+                    {:kind :sql :query "ASSERT $1 = $2" :args [2 2]}
+                    {:kind :sql :query "ASSERT TRUE" :args []}
+                    {:kind :sql :query "ASSERT TRUE" :args []}
+                    {:kind :sql :query "ASSERT $1 = $2" :args [:open :open]}
+                    {:kind :sql :query "ASSERT $1 = $2" :args ["open" "open"]}]]
+      (is (integer? id))
+      (is (= :source-message-observed (:status observed)))
+      (is (= id (:tx-id observed)))
+      (is (= :xtdb-2.2.1/decoded-source-log-v1 (:provider-profile observed)))
+      (is (= [2 1 1 2] (:logged-operation-spans observed)))
+      (is (= expected (:operations observed)))
+      (is (= [{:committed true}] (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?" id])))
+      ;; The restricted embedded envelope must not silently normalize a
+      ;; different transport's SQL representation into a checked receipt.
+      (is (= :operation-sequence-mismatch (:reason (envelope/check-envelope! node id ops true))))
+      (is (= :none (:authority observed)))
+      (is (= :not-issued (:certificate observed))))))
 
 (deftest retained-local-source-log-survives-node-restart
   (let [root (java.nio.file.Files/createTempDirectory
@@ -253,7 +282,7 @@
           delete-id (:tx-id (xt/execute-tx node [[:delete-docs :probe "a"]]))
           unsupported-id (:tx-id (xt/execute-tx node [[:put-docs :probe {:xt/id "float" :value 2.0}]]))
           observe #(source-log/observe-source-message! node tx-id %)]
-      (is (= :xtdb-2.2.0-beta1/decoded-source-log-v1 (:provider-profile (observe {}))))
+      (is (= :xtdb-2.2.1/decoded-source-log-v1 (:provider-profile (observe {}))))
       (doseq [[limits reason] [[{:max-message-bytes 1} :message-byte-limit]
                                [{:max-rows 1} :arrow-row-limit]
                                [{:max-values 1} :decoded-value-limit]
@@ -264,7 +293,7 @@
         (is (= {:status :unsupported :reason reason} (observe limits))))
       ;; The public API lowers delete-docs into a SQL operation. Observe
       ;; that actual log representation, not the caller operation family.
-      (is (= [{:kind :sql :query "DELETE FROM \"public\".\"probe\"  WHERE _id = $1" :args ["a"]}]
+      (is (= [{:kind :sql :query "DELETE FROM \"public\".\"probe\"  WHERE _id = ?" :args ["a"]}]
              (:operations (source-log/observe-source-message! node delete-id))))
       (is (= {:status :unsupported :reason :unsupported-sql-argument}
              (source-log/observe-source-message! node unsupported-id)))
@@ -389,7 +418,7 @@
         (doseq [[changed reason] [[(assoc observed :tx-id (inc id)) :source-transaction-identity-mismatch]
                                   [(assoc observed :provider-profile :other) :source-profile-mismatch]
                                   [(assoc-in observed [:operations 1 :documents 0 :value] "open") :envelope-fingerprint-mismatch]
-                                  [(assoc-in observed [:operations 0 :query] "ASSERT $2 = $1") :unsupported-observed-envelope]
+                                  [(assoc-in observed [:operations 0 :query] "ASSERT $2 = $1") :unsupported-assertion-text]
                                   [(assoc-in observed [:operations 1 :bounds] {:xt/valid-from (Instant/now)}) :unsupported-observed-envelope]
                                   [(assoc-in observed [:operations 1 :iids 0] "other") :unsupported-observed-envelope]
                                   [(assoc-in observed [:operations 1 :extra] true) :unsupported-observed-envelope]]]
@@ -413,6 +442,7 @@
 
 (deftest retained-residual-assertions-require-complete-prewrite-multiset
   (with-open [node (xtn/start-node {})]
+    (schema/declare-infrastructure! node)
     (let [prefix [["ASSERT ? = ?" 1 1]]
           extra ["ASSERT ? = ?" 2 2]
           other ["ASSERT ? = ?" 3 3]
