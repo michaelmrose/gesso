@@ -546,7 +546,16 @@
               effects (atom nil)
               factory-nodes (atom [])
               seed-capture (atom nil)
+              ;; Declare the persisted layout at private host acquisition,
+              ;; before any policy factory, manifest or guarded seed.
               base-config (cond-> (merge transport-options {:xtdb-config {} :source-id physical/outbox-source-id :rules-context {}
+                      :model-descriptors [{:entity-type physical/table
+                                           :identity {:graph-key :slot/id}
+                                           :version physical/version-keys
+                                           :document-schema [:map {:closed true}
+                                                             [:xt/id :string] [:revision :int]
+                                                             [:created-at :string] [:updated-at :string]
+                                                             [:status :string] [:claims :int] [:audit-tag :string]]}]
                       :worker-options (cond-> {:worker-id "reservation-installed" :poll-ms 20}
                                         *maintenance-reclaim?* (assoc :lease-millis 8000))
                       :live-options {:rules [{:when-topic :gesso-proving-reservation
@@ -720,13 +729,14 @@
                     (is (= 3 (:domain-matched-count report)))
                     (is (= 4 (:worker-matched-count report)))
                     (is (true? (:manifest-matched? report)))
-                    (is (= 8 (count (:matched-transaction-ids report))))
+                    (is (true? (:schema-matched? report)))
+                    (is (= 9 (count (:matched-transaction-ids report))))
                     (is (empty? (:unexplained-committed-ids report)) (pr-str report))
                     (is (= :not-established (:complete-writer-coverage report)))
                     (is (contains? (:unqualified-ingress report) :raw-provider))
                     (record-observation! [(restart-role) :cut]
                       (assoc (select-keys report [:status :domain-matched-count :worker-matched-count
-                                                 :manifest-matched? :complete-writer-coverage :authority])
+                                                 :schema-matched? :manifest-matched? :complete-writer-coverage :authority])
                              :matched-count (count (:matched-transaction-ids report))
                              :unexplained-count (count (:unexplained-committed-ids report))))
                     (let [live (boundary/observe! system assembly delegate slot)
@@ -765,6 +775,17 @@
                       (record-observation! [(restart-role) :raw-bypass]
                         {:unexplained-count (count (:unexplained-committed-ids after))
                          :original-matches-preserved? (= (:matched-transaction-ids report) (:matched-transaction-ids after))})
+                      ;; A second, valid DDL transaction is not a bootstrap
+                      ;; declaration merely because it has the same grammar.
+                      (let [ddl (raw-xt/execute-tx (:xtdb/connectable system)
+                                  [["CREATE TABLE \"public\".\"reservation_unreviewed_schema\" (\"_id\", \"value\")"]])
+                            ddl-id (:tx-id (xtdb/tx-consistency ddl))
+                            observed (observe @captures)]
+                        (is (integer? ddl-id))
+                        (is (= :observed (:status observed)))
+                        (is (true? (:schema-matched? observed)))
+                        (is (= #{id ddl-id} (:unexplained-committed-ids observed)))
+                        (is (= (:matched-transaction-ids report) (:matched-transaction-ids observed))))
                       (is (= :current-release-premises-matched
                              (:status (boundary/match-current-release-premises! system assembly delegate slot @predecessor-premise))))
                       (is (= :raw-provider-exclusion-not-established

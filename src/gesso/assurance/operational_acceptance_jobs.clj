@@ -131,7 +131,7 @@
                          :premise-acceptance :not-performed :proof-discharge :not-performed
                          :authority :none :certificate :not-issued}
         restart-report {:cut {:status :observed :domain-matched-count 3 :worker-matched-count 4
-                                          :manifest-matched? true :matched-count 8 :unexplained-count 0
+                                          :schema-matched? true :manifest-matched? true :matched-count 9 :unexplained-count 0
                                           :complete-writer-coverage :not-established :authority :none}
                                     :raw-bypass {:unexplained-count 1 :original-matches-preserved? true}
                                     :activation {:reason :raw-provider-exclusion-not-established

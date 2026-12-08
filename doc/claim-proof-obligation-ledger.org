@@ -33032,3 +33032,35 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   hosted rerun, PGWire and release dependency qualification remain
   open. This is diagnostic regression evidence, not independent
   deployment custody or duty discharge.
+
+* v3687 — qualify the installed Reservation schema root
+
+- Baseline: v3686, dc75f2883805346e6847db2f97e012c903236689;
+  exact tree be99afb4c21492b2165120382e7aac612015f640. Hosted run
+  48173986286 passed the fresh Claim matrix and all four Claim browser
+  supplement scenarios (843 assertions); installed Reservation and
+  the Reservation browser stage failed before traffic at absent table.
+  Hosted real Aleph run 48173986278 passed. Lean and Ansatz also passed.
+- Reproduce installed Reservation at one test, 21 assertions, one error.
+  Supply its seven persisted fields via the existing host model descriptor
+  boundary, before policy acquisition. First candidate reached 1027
+  assertions, two failures and one error: unmatched schema transaction
+  and stale physical proving source review after v3686.
+- Reconcile only the first committed pre-manifest transaction whose exact
+  six-table declaration envelope and all-time outcome match the selected
+  layout. Keep later DDL and raw documents unexplained, preserve original
+  three domain and four worker matches, manifest, duplicate handling and
+  missing-capture refusals. Require schema match and nine explained IDs
+  in both retained cuts and all three independent report consumers.
+  Review the v3686 diagnostic fresh-bootstrap change and update its pin;
+  no change to admitted operation or retained acquisition guards.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: full installed Reservation,
+  initializer, writer boundary, acceptance jobs, operational review and
+  Reservation writers namespaces, 15 tests/3407 assertions, zero
+  failures/errors, exit 0. Both retained variants exercise an extra raw
+  DDL negative control; issuer refuses missing/false schema evidence.
+- Actual browser rerun on this candidate, native failed-job sweep/full
+  native qualification, PGWire and release dependencies remain open.
+  Selected ledger agreement is not writer exclusion, independent custody,
+  formal duty discharge or release authority.

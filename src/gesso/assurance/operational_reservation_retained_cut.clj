@@ -1,6 +1,7 @@
 (ns gesso.assurance.operational-reservation-retained-cut
   "Selected quiescent local ledger reconciliation, not writer exclusion."
   (:require [clojure.set :as set]
+            [clojure.string :as str]
             [gesso.assurance.example.physical-single-node-proving :as physical]
             [gesso.assurance.example.reservation-assembly :as reservation]
             [gesso.assurance.operational-reservation-writer-inventory :as writers]
@@ -11,7 +12,8 @@
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.maintenance-policy :as maintenance]
             [gesso.live.outbox.publication-manifest :as manifest]
-            [gesso.live.outbox.read-frontier :as frontier])
+            [gesso.live.outbox.read-frontier :as frontier]
+            [gesso.live.outbox.schema :as schema])
   (:import [java.time Instant ZonedDateTime]))
 
 (defn- instant [x]
@@ -59,6 +61,31 @@
                                            node tx-id (envelope/project-worker-attempt-ops (:maintenance reconstructed) tx-ops) true))))
             tx-id))))))
 
+(defn- schema-id
+  "Match the actual first committed transaction, not merely current tables.
+   The fixed model layout and framework column inventory describe the only
+   supported pre-manifest declaration. Later DDL remains unexplained."
+  [node entries manifest-id]
+  (let [entry (first (sort-by :xt/id entries))
+        id (:xt/id entry)
+        required (assoc (schema/infrastructure-table-columns)
+                        "gesso_v1494_reservation_slots"
+                        ["_id" "audit_tag" "claims" "created_at"
+                         "revision" "status" "updated_at"])
+        ops (mapv (fn [[table columns]]
+                    [(str "CREATE TABLE \"public\".\"" table "\" ("
+                          (str/join ", " (map #(str "\"" % "\"") columns)) ")")])
+                  required)]
+    (when (and (integer? id) (integer? manifest-id) (< id manifest-id)
+               (true? (:committed entry)))
+      (let [observed (envelope/check-diagnostic-envelope! node id ops true :schema)]
+        (when (and (= :matched (:status observed))
+                   (= envelope/schema-diagnostic-profile (:profile observed))
+                   (= envelope/diagnostic-outcome-profile (:outcome-observation-profile observed))
+                   (= id (:tx-id observed)) (true? (:committed? observed))
+                   (= (count ops) (:operation-count observed)))
+          id)))))
+
 (defn observe!
   "Reconcile selected evidence at a submitted frontier that must remain
    unchanged across all reads, with ledger and historical row reads pinned
@@ -102,7 +129,8 @@
                   intent-ids (set (map :xt/id (mapcat :intents domains)))
                   worker-calls (filter #(= :worker (get-in % [:admission :kind])) (mapcat :calls valid-captures))
                   worker-ids (mapv #(worker-id node q ledger intent-ids %) worker-calls)
-                  ids (concat mids (map :tx-id domains) (remove nil? worker-ids))
+                  sid (when (seq mids) (schema-id node entries mid))
+                  ids (concat (when (some? sid) [sid]) mids (map :tx-id domains) (remove nil? worker-ids))
                   duplicates (set (keep (fn [[id n]] (when (> n 1) id)) (frequencies ids)))
                   matched (set/difference (set ids) duplicates)
                   committed (set (map :xt/id (filter #(true? (:committed %)) entries)))
@@ -116,6 +144,7 @@
                              :unexplained-committed-ids (set/difference committed matched)
                              :unqualified-other-outcome-ids other
                              :duplicate-evidence-ids duplicates
+                             :schema-matched? (and (some? sid) (contains? matched sid))
                              :manifest-matched? (= 1 (count mids))
                              :domain-matched-count (count domains)
                              :unmatched-domain-count (- (count samples) (count domains))

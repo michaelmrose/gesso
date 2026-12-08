@@ -76,7 +76,7 @@
        (every? (fn [role]
                  (let [{:keys [cut successor]} (get-in report [:lifecycle role])]
                    (and (= {:status :observed :domain-matched-count 3 :worker-matched-count 4
-                            :manifest-matched? true :matched-count 8 :unexplained-count 0
+                            :schema-matched? true :manifest-matched? true :matched-count 9 :unexplained-count 0
                             :complete-writer-coverage :not-established :authority :none} cut)
                         (= {:distinct-generation? true :http-status 200 :resolution :confirmed
                             :retained-intents-preserved? true :intent-count 3

@@ -66,7 +66,9 @@
   ;; existing preparation checks; no new submission branch or callback.
   ;; v3502 checks the complete current selected slot at retained acquisition;
   ;; only a read-side predicate changes, without a new submission branch.
-  {"gesso/assurance/example/physical_single_node_proving.clj" "a7f08c99a7a402a10c92a617d340a47480aa7354fe6b8baf66b1ae9c5814c256"
+  ;; v3686 declares the diagnostic fresh schema before the guarded seed.
+  ;; Retained acquisition and selected admitted write paths are unchanged.
+  {"gesso/assurance/example/physical_single_node_proving.clj" "cad12fa5535039b05b5a2d70b44b25d18cb07b76dbf97755bc5381c92778e83b"
    "gesso/assurance/example/reservation_assembly.clj" "59319ae6a7d55e8aca8a5534bd2fb7f71b02da2e31521679d23c4b0c9b54a07a"
    ;; v3442 binds the original selected verifier; no new writer branch.
    "gesso/assurance/operational_writer_ingress.clj" "5c3d0e1e1ea117fff09b900c969a8faf790277d55591a54ae27ea261eafcb665"

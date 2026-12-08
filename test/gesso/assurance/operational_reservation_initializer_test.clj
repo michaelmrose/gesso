@@ -72,6 +72,8 @@
                      (update-in assessment (into retained-path [:writer :observed-writers]) disj :initializer/bootstrap)
                      (update-in assessment retained-path dissoc :restart)
                      (update-in assessment retained-path dissoc :provisioned)
+                     (assoc-in assessment (into retained-path [:restart :cut :schema-matched?]) false)
+                     (update-in assessment (into retained-path [:provisioned :cut]) dissoc :schema-matched?)
                      (assoc-in assessment (into retained-path [:restart :cut :manifest-matched?]) false)
                      (assoc-in assessment (into retained-path [:provisioned :cut :unexplained-count]) 1)
                      (assoc-in assessment (into retained-path [:restart :successor :distinct-generation?]) false)
