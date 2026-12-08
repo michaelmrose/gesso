@@ -31811,3 +31811,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   follows from these tests. Model-derived declarations, owned startup,
   schema-history recognition and 2.2.1 provider requalification remain
   open. No old provider evidence is transferred. Full native Ygg not run.
+
+* v3626 — derive mapped model table declarations
+
+- Exact v3625 tree 5393edb3b8805b3963b76acb6bb4b5fbde052240 is the
+  tested baseline. Derive the selected mapped model's column union from
+  original checked operation projections, supplemental document effects,
+  residual prestate selectors, publication fields and initializer keys.
+  Keep framework tables separate, reject unknown auxiliary/seed tables,
+  reserved identities and normalized field collisions. Deterministic DDL
+  uses the normal adapter. No callback execution or data seed is implicit.
+- Real XTDB 2.2.1 checks the Claim request, assignment and membership
+  declarations, including the initially absent assignment, successful
+  absence assertion, seed readback and preservation on redeclaration.
+  Declare the empty assignment table explicitly in the adjacent physical
+  frame fixtures, retaining every existing positive and negative control.
+- Java 25.0.2, XTDB 2.2.1: ten namespaces, 207 tests / 2618 assertions,
+  zero failures/errors, exit 0. Includes the previous migration regression
+  set and mapped schema, guard and frame tests. An additional probe with
+  mapped-projection-test included ran 231 tests / 3266 assertions with
+  2 failures and 117 errors, exposing remaining undeclared assignments,
+  guard_probe and framework tables in physical and historical fixtures.
+  These fixtures remain unmigrated; this is not a green full regression.
+- This is the selected mapped model slice only, not completeness for
+  arbitrary callbacks, ordinary Malli descriptor integration, or authority
+  to install a schema. Owned startup, DDL history classification, provider
+  requalification and the remaining physical fixtures are still open.

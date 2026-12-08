@@ -58,6 +58,7 @@
 
 (deftest complete-frame-guards-refuse-intervening-physical-changes
   (with-open [node (xtn/start-node {})]
+    (xt/execute-tx node [["CREATE TABLE assignments (_id, helper)"]])
     (let [after (assoc before :status :request/claimed :revision 1)
           assignment {:xt/id "a1" :helper "p1"}
           candidate (into (guards rows) [[:put-docs :requests after]
@@ -107,6 +108,7 @@
     (is (= :missing-required-frame-row
            (reason #(frame/prestate-assertions! mapping (assoc docs :memberships [])))))
     (with-open [node (xtn/start-node {})]
+      (xt/execute-tx node [["CREATE TABLE assignments (_id, helper)"]])
       (xt/execute-tx node [[:put-docs :requests request] [:put-docs :memberships member]])
       (doseq [changed [(assoc member :active false) (assoc member :revision 1)]]
         (xt/execute-tx node [[:put-docs :memberships changed]])
