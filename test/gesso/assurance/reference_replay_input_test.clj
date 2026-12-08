@@ -545,11 +545,11 @@
         max-time (Instant/ofEpochSecond 9223372036854 775807000)]
     (doseq [[micros requested prior expected decision source]
             [[-1 nil nil before :execute :frame]
-             [0 epoch epoch epoch :execute :explicit]
+             [0 epoch epoch after :reject-before-execution :smoothed]
              [2 before epoch (.plusNanos epoch 2000) :reject-before-execution :frame]
              [0 before epoch after :reject-before-execution :smoothed]
              [0 nil epoch after :execute :smoothed]
-             [0 max-time max-time max-time :execute :explicit]]]
+             [0 max-time nil max-time :execute :explicit]]]
       (let [r (resolve! micros requested prior)]
         (is (= :resolved (:status r)))
         (is (= [expected decision source] ((juxt :system-time :decision :time-source) r)))))
@@ -558,7 +558,8 @@
              [0 (.plusNanos epoch 1) nil :invalid-requested-system-time]
              [0 nil "invalid" :invalid-prior-system-time]
              [0 nil max-time :retained-clock-overflow]
-             [0 epoch max-time :retained-clock-overflow]]]
+             [0 epoch max-time :retained-clock-overflow]
+             [0 max-time max-time :retained-clock-overflow]]]
       (let [r (resolve! micros requested prior)]
         (is (= :unsupported (:status r)))
         (is (= reason (:reason r)))

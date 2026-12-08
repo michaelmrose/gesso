@@ -255,7 +255,7 @@
 
 (def equal-time-profile :selected-bitemporal-equal-time-transaction-v2)
 
-(def clocked-profile :selected-bitemporal-clocked-transaction-v2)
+(def clocked-profile :xtdb-2.2.1/selected-bitemporal-clocked-transaction-v3)
 
 (defn- clocked-transactions! [inputs]
   (when-not (and (vector? inputs) (nil? (meta inputs)) (<= 1 (count inputs) 256))
@@ -267,7 +267,7 @@
             {:keys [transaction frame-micros requested-system-time]} r
             _ (when-not (map? transaction) (reject! :unsupported-clocked-transaction))
             {:keys [tx-id system-time ops]} transaction
-            decision (clock/resolve-retained-clock frame-micros requested-system-time prior)]
+            decision (clock/resolve-retained-clock-221 frame-micros requested-system-time prior)]
         (when-not (and (map? r) (nil? (meta r))
                        (= #{:status :profile :authority :certificate :transaction :clock
                             :requested-system-time :frame-micros} (set (keys r)))
@@ -288,7 +288,7 @@
 (defn- replay*
   "Replay from empty state. Each transaction is {:system-time Instant :ops
    vector}. System times increase, with ties admitted only by the
-   equal-time and clocked profiles. Valid intervals are
+   equal-time diagnostic only. Valid intervals are
    half-open and microsecond-aligned, with omitted starts at the supplied
    system time and omitted ends unbounded. Abort retains the prior snapshot.
    Selected assertions read tentative documents at the transaction system
@@ -298,7 +298,7 @@
    time. No provider observations or authority are admitted."
   [inputs mode]
   (let [clocked? (= :clocked mode)
-        equal-time? (not= :strict mode)
+        equal-time? (= :equal mode)
         report {:profile (case mode :clocked clocked-profile :equal equal-time-profile profile)
                 :authority :none :certificate :not-issued}]
     (try
@@ -317,7 +317,7 @@
                          (vector? ops) (nil? (meta ops)) (<= 1 (count ops) 256))
             (reject! :unsupported-temporal-transaction)))
         (let [normalized (mapv normalize-transaction! transactions)]
-          (when (and equal-time?
+          (when (and (or equal-time? clocked?)
                      (some (fn [op] (and (string? (first op))
                                          (not (#{"ASSERT TRUE" "ASSERT FALSE" "ASSERT ? = ?"} (first op)))))
                            (mapcat :ops normalized)))
@@ -366,8 +366,8 @@
    Recompute the complete clock chain; reject malformed or unordered inputs.
    A clock-rejected attempt advances history time but never applies its
    operations or evaluates assertions against the running state. Validate
-   its operation grammar too. Equal-time state-dependent assertions remain
-   outside this profile. Input provenance is not established by this API."
+   its operation grammar too. Only the selected literal/equality assertions
+   are admitted by this clocked profile. Input provenance is not established by this API."
   [inputs]
   (replay* inputs :clocked))
 

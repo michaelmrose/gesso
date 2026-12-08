@@ -1,0 +1,109 @@
+(ns gesso.assurance.reference-clocked-221-replay-test
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is]]
+            [gesso.assurance.reference-clock :as clock]
+            [gesso.assurance.reference-replay-input :as input]
+            [gesso.assurance.reference-source-coverage :as coverage]
+            [gesso.assurance.reference-arrow-operations :as arrow]
+            [gesso.assurance.reference-temporal :as temporal]
+            [gesso.assurance.reference-provider :as reference]
+            [xtdb.api :as xt]
+            [xtdb.db-catalog :as db]
+            [xtdb.node :as xtn])
+  (:import (java.io RandomAccessFile)
+           (java.nio.file Files)
+           (java.nio.file.attribute FileAttribute)
+           (java.time Clock Duration Instant ZoneOffset)))
+
+(defn- samples! [node]
+  (with-open [f (RandomAccessFile. (.toFile (#'coverage/local-log-path (.getSourceLog (db/primary-db node)))) "r")]
+    (let [framing (#'coverage/local-frames f)
+          frames (:frames framing)]
+      (is (= :framed (:status framing)))
+      (into {} (map (fn [[id micros _] body] [id [micros body]])
+                    frames (#'coverage/read-local-payloads! f frames))))))
+
+(defn- check-history! [node ids t]
+  ;; Selected suffix only: schema is independently created empty, earlier
+  ;; than the first explicit time. This is not whole-log qualification.
+  (let [samples (samples! node)
+        inputs (reduce (fn [rs id]
+                         (let [[micros body] (get samples id)]
+                           (conj rs (input/decode-clocked-replay-input id body micros
+                                      (get-in (peek rs) [:transaction :system-time]))))) [] ids)
+        prediction (temporal/replay-clocked inputs)
+        history (:history prediction)
+        expected-times (mapv #(.plusNanos ^Instant t (* 1000 %)) (range 5))]
+    (is (every? #(= :decoded (:status %)) inputs) (pr-str inputs))
+    (is (every? #(= input/clocked-input-profile (:profile %)) inputs))
+    (is (every? #(= clock/clock-221-profile (get-in % [:clock :profile])) inputs))
+    (is (= :predicted (:status prediction)) (pr-str prediction))
+    (is (= temporal/clocked-profile (:profile prediction)))
+    (is (= [:none :not-issued] ((juxt :authority :certificate) prediction)))
+    (is (= [t t (.minusSeconds t 1) nil nil] (mapv :requested-system-time history)))
+    (is (= expected-times (mapv :system-time history)))
+    (is (= [true false false false true] (mapv :committed? history)))
+    (is (= [:execute :reject-before-execution :reject-before-execution :execute :execute]
+           (mapv :clock-decision history)))
+    (is (= [nil :invalid-system-time :invalid-system-time nil nil] (mapv :rejection history)))
+    (is (= [nil nil nil 1 nil] (mapv :failed-assertion-index history)))
+    (is (= (filterv #(contains? (set ids) (:tx-id %)) (#'reference/read-ledger! node))
+           (mapv #(select-keys % [:tx-id :system-time :committed?]) history)))
+    (is (= [{:committed? true} {:committed? false :error-code :invalid-system-time}
+            {:committed? false :error-code :invalid-system-time}
+            {:committed? false :error-code :xtdb/assert-failed :failed-assertion-index 1}
+            {:committed? true}]
+           (#'reference/read-clocked-outcomes! node ids)))
+    (is (= (#'reference/canonical-rectangles (:rectangles prediction))
+           (#'reference/canonical-rectangles (#'reference/read-rectangles! node #{:probe}))))
+    (is (= {"a" {:xt/id "a" :value 1} "d" {:xt/id "d" :value 5}}
+           (:probe (temporal/visible-at prediction (peek expected-times) (peek expected-times)))))
+    (let [execute! @#'temporal/execute-transaction! calls (atom [])]
+      (with-redefs-fn {#'temporal/execute-transaction!
+                       (fn [prior time groups] (swap! calls conj time) (execute! prior time groups))}
+        #(is (= prediction (temporal/replay-clocked inputs))))
+      (is (= (mapv expected-times [0 3 4]) @calls)))
+    (doseq [bad [(assoc-in inputs [1 :profile] :selected-retained-clocked-replay-input-v3)
+                 (assoc-in inputs [1 :clock :profile] clock/clock-profile)
+                 (assoc-in inputs [1 :clock :decision] :execute)
+                 (assoc-in inputs [1 :transaction :system-time] t)
+                 (assoc-in inputs [1 :transaction :ops] [[:unknown]])
+                 (update-in inputs [1 :transaction :ops] conj ["ASSERT CURRENT_TIMESTAMP < ?" t])]]
+      (let [r (temporal/replay-clocked bad)]
+        (is (= :unsupported (:status r)))
+        (is (not-any? #(contains? r %) [:history :rectangles]))))
+    (let [id (nth ids 4) [micros body] (get samples id)
+          decode! #(input/decode-clocked-replay-input id body micros (nth expected-times 3))
+          arrow! arrow/decode-bounded-operations]
+      (with-redefs [arrow/decode-bounded-operations
+                    (fn [bytes] (assoc-in (arrow! bytes) [:operations 0 :query] "ASSERT $1 = $2"))]
+        (is (= :unsupported-replay-operation (:reason (decode!))))))
+    ;; Do not bypass the whole-source replay provider gate.
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))
+
+(deftest retained-221-clocked-suffix-across-restart
+  (let [root (Files/createTempDirectory "gesso-clocked-221-" (make-array FileAttribute 0))
+        frame (Instant/parse "2026-01-01T00:00:00Z")
+        t (.plusSeconds frame 86400)
+        config {:log [:local {:path (str root "/log") :instant-src (Clock/fixed frame ZoneOffset/UTC)}]
+                :storage [:local {:path (str root "/storage")}]}
+        put (fn [id v] [:put-docs :probe {:xt/id id :value v}])]
+    (try
+      (let [ids (with-open [node (xtn/start-node config)]
+                  (xt/execute-tx node [["CREATE TABLE probe (_id, value)"]] {:system-time frame})
+                  (let [ids (mapv (fn [[ops time]]
+                                    (let [id (:tx-id (xt/submit-tx node ops (cond-> {} time (assoc :system-time time))))]
+                                      (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
+                                      id))
+                                  [[[(put "a" 1)] t]
+                                   [[(put "a" 2) ["ASSERT FALSE"]] t]
+                                   [[(put "c" 3)] (.minusSeconds t 1)]
+                                   [[(put "a" 4) ["ASSERT FALSE"]] nil]
+                                   [[["ASSERT ? = ?" 42 42] (put "d" 5)] nil]])]
+                    (check-history! node ids t)
+                    ids))]
+        (with-open [node (xtn/start-node config)]
+          (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
+          (check-history! node ids t)))
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))

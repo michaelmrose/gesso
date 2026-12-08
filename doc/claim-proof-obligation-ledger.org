@@ -32461,3 +32461,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   have not been migrated to the new profile. Equal-time visibility and
   merge characterizations, PGWire, native suite, schema evolution, Netty
   alignment and provider requalification remain open. No duty discharge.
+
+* v3660 — migrate selected retained clocked replay interpretation
+
+- Baseline: v3659, commit ba2124d03b5b33764938085aa64d0f2f951a8710.
+  Bind the clocked input and temporal interpreter to distinct 2.2.1
+  profiles. Recompute strict clock decisions, reject legacy identities
+  and admit the exact retained question-mark equality form. Keep the
+  selected operation grammar narrow, including for rejected attempts.
+  The standalone beta1 clock and equal-time algebra remain diagnostics;
+  unclocked retained replay has not been migrated.
+- Exercise actual independently framed local-log transaction bytes for
+  a selected suffix after explicitly creating the empty table. Compare
+  assigned timestamps, outcomes, rejection versus assertion-failure
+  codes and rectangle multiplicities, before and after restart. Count
+  actual interpreter executions and refuse forged decisions, profiles,
+  times and unsupported attempted operations. This is a suffix witness,
+  not whole-source coverage or independently qualified deployment custody.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff
+  and temporary Netty 4.2.9 Common/Buffer: three complete namespaces,
+  20 tests, 3557 assertions, plus the selected retained clock boundary
+  test, 30 assertions. Total 21 tests, 3587 assertions, zero failures or
+  errors, exit 0. The full legacy replay-input integration namespace
+  was not run; its whole-source cases remain blocked by the provider gate.
+- Keep the source-coverage refusal in place until schema transaction and
+  full retained operation correspondence are migrated. Native suite,
+  PGWire, Netty alignment and provider requalification remain open.
+  No assurance duty discharge.

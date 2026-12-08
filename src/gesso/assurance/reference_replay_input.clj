@@ -174,7 +174,8 @@
     :sql (when (and (= #{:kind :query :args} (set (keys op))) (vector? args))
            (cond
              (and (#{"ASSERT TRUE" "ASSERT FALSE"} query) (empty? args)) [query]
-             (and (= "ASSERT $1 = $2" query) (= 2 (count args))) (into ["ASSERT ? = ?"] args)
+             (and (= (if clocked? "ASSERT ? = ?" "ASSERT $1 = $2") query)
+                  (= 2 (count args))) (into ["ASSERT ? = ?"] args)
              (not clocked?) (or (project-state-assertion query args)
                                 (project-mapped-absence query args)
                                 (project-writer-absence query args)
@@ -192,9 +193,9 @@
                 (project-put table documents))
     nil))
 
-(def clock-profile clock/clock-profile)
+(def clock-profile clock/clock-221-profile)
 (def clocked-input-profile clock/clocked-input-profile)
-(def resolve-retained-clock clock/resolve-retained-clock)
+(def resolve-retained-clock clock/resolve-retained-clock-221)
 
 (defn- decode-input* [tx-id bytes frame-micros prior-time clocked?]
   (let [report (if clocked? (assoc base :profile clocked-input-profile) base)
@@ -256,7 +257,7 @@
 
 (defn decode-clocked-replay-input
   "Project selected attempted operations and independently resolve their
-   clock decision from framed microseconds and the preceding completed time.
+   XTDB 2.2.1 clock decision from framed microseconds and the preceding completed time.
    Keep the requested time distinct from the assigned time. A clock-rejected
    attempt retains its actual operations; callers must not execute them.
    Even rejected attempts must pass the selected operation grammar at the
