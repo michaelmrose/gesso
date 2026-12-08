@@ -32112,3 +32112,17 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Command/model fixture preparation, remaining outbox suites, temporal
   replay, coherent Netty resolution, native full suite and provider
   requalification remain open. No assurance requirement is discharged.
+
+* v3640 — prepare physical model command fixtures
+
+- Baseline: v3639, tree dc4c9773b6efa86caa5bbe9e69b8411b01f1da39.
+  Extend the existing test node fixture to use the production owned-schema
+  boundary with explicit test model columns and framework tables. Migrate
+  five command-race acquisitions without seeding rows or changing original
+  writes, guard checks, publication scope or alias refusal assertions.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the temporary Netty
+  pair and vendored Biff adapter: five migrated test vars and both resource
+  pressure tests, 7 tests, 168 assertions, zero failures/errors, exit 0.
+- Installed-host command tests and the cross-schema table alias probe
+  remain unmigrated; full namespace, native suite, temporal replay and
+  provider qualification remain open. No assurance duty is discharged.

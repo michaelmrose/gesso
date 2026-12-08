@@ -10,6 +10,7 @@
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.optimistic.protocol :as protocol]
             [gesso.live.outbox.host :as host]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.live.outbox.claim-race-fixture :refer [mapping version command]]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.http-operation :as transport]
@@ -152,10 +153,13 @@
         (doseq [entry (reverse (file-seq (.toFile root)))]
           (io/delete-file entry true))))))
 
+(def ^:private request-columns
+  ["_id" "revision" "created_at" "updated_at" "status" "request$location_id"])
+
 (deftest canonical-model-publication-preserves-version-guards-and-plan-admission
   (with-assembly identity
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests request-columns})]
         (let [bind (:bind-command (publication/profile! assembly mapping))
               ctx (fn [id]
                     {:xtdb/connectable node
@@ -191,7 +195,7 @@
 (deftest derived-model-publication-covers-both-subjects-and-checks-old-scope
   (with-assembly identity
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests request-columns})]
         (let [selected (assoc mapping :model-entity-topics {:requests #{:request}})
               bind (:bind-command (publication/profile! assembly selected))
               context (fn [id]
@@ -232,7 +236,7 @@
 (deftest strict-derived-model-refuses-raw-command-paths
   (with-assembly identity
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests request-columns})]
         (let [selected (assoc mapping :model-entity-topics {:requests #{:request}}
                                       :require-derived-model? true)
               bind (:bind-command (publication/profile! assembly selected))
@@ -352,7 +356,7 @@
               (is (= expected (reason #(host/start! assembly identity
                                        (assoc-in config [:assembled-publication :operation-model-entities] inventory))))))
             (is (zero? @starts))))
-        (with-open [node (xtn/start-node {})]
+        (with-open [node (physical/start-model-node! {:requests request-columns :other_requests request-columns})]
           (let [bind (:bind-command (publication/profile! assembly selected))
                 ctx (fn [operation id]
                       {:xtdb/connectable node publication/preparation-key
@@ -433,7 +437,7 @@
 (deftest derived-model-rejects-ambiguous-physical-document-fields
   (with-assembly identity
     (fn [assembly]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node! {:requests request-columns})]
         (let [bind (:bind-command (publication/profile!
                                   assembly (assoc mapping :model-entity-topics {:requests #{:request}}
                                                           :require-derived-model? true)))

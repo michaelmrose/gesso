@@ -4,14 +4,11 @@
   (:require [gesso.live.outbox.schema :as schema]
             [xtdb.node :as xtn]))
 
-(defn start-outbox-node!
-  "Acquire a fresh node with only the outbox table declared. No seed rows,
-   implicit schema on writes or changes to the production writer policy.
-   The caller owns the returned node and must close it."
-  []
+(defn- start-prepared-node!
+  [prepare!]
   (let [node (xtn/start-node {})]
     (try
-      (schema/declare! node)
+      (prepare! node)
       node
       (catch Throwable failure
         (try
@@ -19,3 +16,17 @@
           (catch Throwable close-error
             (.addSuppressed failure close-error)))
         (throw failure)))))
+
+(defn start-outbox-node!
+  "Acquire a fresh node with only the outbox table declared. No seed rows,
+   implicit schema on writes or changes to the production writer policy.
+   The caller owns the returned node and must close it."
+  []
+  (start-prepared-node! schema/declare!))
+
+(defn start-model-node!
+  "Acquire a fresh node with framework tables and explicitly declared
+   fixture model columns, using the production owned-schema boundary.
+   The caller owns the returned node and must close it."
+  [model-columns]
+  (start-prepared-node! #(schema/ensure-owned-schema! % model-columns)))
