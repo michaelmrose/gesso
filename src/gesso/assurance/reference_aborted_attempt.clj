@@ -4,7 +4,7 @@
   (:import [java.time Instant]
            [java.time.temporal ChronoUnit]))
 
-(def profile :xtdb-2.2.0-beta1/selected-aborted-attempt-association-v1)
+(def profile :xtdb-2.2.1/selected-aborted-attempt-association-v1)
 
 (defn- coordinates? [key]
   (and (map? key) (= #{:tx-id :system-time} (set (keys key)))
@@ -52,7 +52,7 @@
                  :candidate-count (count plausible))
 
           (not (and (coordinates? key) (= #{:tx-key} (:transaction-key-fields anomaly))
-                    (= "xtdb.error.Conflict" (:exception-class finished))
+                    (= "xtdb.api.error.Conflict" (:exception-class finished))
                     (= :xtdb/assert-failed (:code anomaly))
                     (= :cognitect.anomalies/conflict (:category anomaly))
                     (integer? (:failed-operation-index anomaly))

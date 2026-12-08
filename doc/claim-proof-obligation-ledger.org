@@ -32685,3 +32685,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   38 assertions, zero failures/errors. Both exit 0. Remaining legacy
   recovery consumers, PGWire, provider requalification, native and hosted
   gates and dependency shims remain open. No assurance duty discharge.
+
+* v3671 — migrate retained aborted-attempt association
+
+- Baseline: v3670, 06e0d8d2c482f025f9a797a56d145d6bcd82fd5a.
+  Read clock-qualified 2.2.1 retained transactions at the existing
+  mapped submission boundary. Preserve the exception-key, error code,
+  category, failed-operation index and retained row comparisons. Use the
+  actual 2.2.1 xtdb.api.error.Conflict class and versioned diagnostic
+  profile. Refuse a substituted reader or obsolete exception class.
+- Migrate the competing identical stale attempts fixture to explicit
+  schema declarations and issued clocked acquisition. Exercise the
+  production retained row reader and exact-key matcher; retain ambiguity
+  and mismatch controls without claiming an authenticated receipt.
+- Java 25, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: reference-aborted-attempt-test,
+  final candidate 1 test, 51 assertions, zero failures/errors, exit 0.
+  Initial run: 14 failures from the obsolete exception class check.
+  The full issued mapped recovery composition, remaining legacy consumers,
+  PGWire, provider requalification, native and hosted gates and dependency
+  shims remain open. No assurance duty discharge.

@@ -211,7 +211,7 @@
      :aborted-receipt-identity :not-established}))
 
 (def ^:private original-abort-matcher attempt/compare-candidates)
-(def ^:private original-retained-reader coverage/observe-local-processed-retained-replay-inputs!)
+(def ^:private original-retained-reader coverage/observe-local-processed-retained-clocked-inputs!)
 (def ^:private original-row-reader xt/q)
 
 (defn- retained-abort-candidate! [node input]
@@ -239,7 +239,7 @@
         current? #(and (identical? original-observation-reader publication/read-framed-submission-observation!)
                        (identical? original-selected-comparison compare-selected!)
                        (identical? original-abort-matcher attempt/compare-candidates)
-                       (identical? original-retained-reader coverage/observe-local-processed-retained-replay-inputs!)
+                       (identical? original-retained-reader coverage/observe-local-processed-retained-clocked-inputs!)
                        (identical? original-row-reader xt/q))]
     (try
       (if-not (current?)
@@ -251,9 +251,9 @@
               (let [expected (get-in steps [1 :expectation])
                     sample (original-retained-reader node)]
                 (if-not (and (= :observed (:status sample))
-                             (= coverage/processed-retained-replay-inputs-profile (:processed-retained-replay-inputs-profile sample)))
+                             (= coverage/processed-retained-clocked-inputs-profile (:processed-retained-clocked-inputs-profile sample)))
                   (fail :unavailable :aborted-attempt-retained-sample-unavailable)
-                  (let [inputs (filterv #(= (:ops expected) (:ops %)) (:replay-inputs sample))
+                  (let [inputs (filterv #(= (:ops expected) (:ops %)) (mapv :transaction (:clocked-replay-inputs sample)))
                         candidates (mapv #(retained-abort-candidate! node %) inputs)
                         call-id (get-in capture [:events 2 :call-id])
                         result (original-abort-matcher capture call-id candidates)]
