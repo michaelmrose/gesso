@@ -31,6 +31,10 @@
                            :current-time start})
             read! (fn [basis system valid]
                     (#'invariant/read-physical-visible! node basis tables system valid))]
+        (xt/execute-tx node [["CREATE TABLE requests (_id, status, revision)"]
+                             ["CREATE TABLE request_assignments (_id, request_id, helper)"]
+                             ["CREATE TABLE memberships (_id, active)"]]
+                       {:system-time (at -1)})
         (xt/execute-tx node [[:put-docs :requests open]
                              (into [:put-docs :memberships] memberships)] {:system-time t})
         (xt/execute-tx node [(put :requests claimed) (put :request_assignments assignment)]

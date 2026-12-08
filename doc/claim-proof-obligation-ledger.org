@@ -32410,3 +32410,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Other retained-envelope consumers (including PGWire and temporal
   lanes), native suite, schema evolution, Netty alignment and provider
   requalification remain open. No assurance duty discharge.
+
+* v3658 — prepare selected historical schemas and expose equal-time mismatch
+
+- Baseline: v3657, commit 7ef32c61971142846c759241311af781a0e1aede.
+  Declare empty framework/journal and guard-probe tables before the
+  partitioned temporal fixture's historical interval, and empty Claim
+  model tables before its pinned valid-time boundary. Preserve the
+  original transaction timestamps, document histories and observations.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff
+  and temporary Netty 4.2.9 Common/Buffer: two complete namespaces,
+  2 tests, 125 assertions, zero failures/errors, exit 0.
+- A separate exploratory run with predated schema for the full temporal
+  namespace and the two above yielded 15 tests, 1784 assertions,
+  42 failures, zero errors. All failures were in the equal-system-time
+  history case (including restart): expected commitments
+  [true true true false true true], observed [true true false false false false].
+  Provider warnings reported specified system time not later than current
+  transaction. Do not reinterpret equal-time history as qualified or
+  weaken its checks. Leave that namespace and helper unchanged in this
+  commit pending investigation of the provider's rejection and clock
+  progression semantics. Retained replay and PGWire remain unqualified.
+- Native suite, schema evolution, Netty alignment and provider
+  requalification remain open. No assurance duty discharge.

@@ -6,6 +6,7 @@
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.mapped-frame :as frame]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -63,6 +64,9 @@
         (is (= :unsupported (:status r)) (pr-str r))
         (is (not (contains? r :history)))))
     (with-open [node (xtn/start-node {})]
+      (xt/execute-tx node (conj (schema/infrastructure-declaration-ops)
+                                ["CREATE TABLE guard_probe (_id, written)"])
+                     {:system-time (sys -1)})
       (doseq [[tx expected] (map vector transactions (:history prediction))]
         (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
           (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
