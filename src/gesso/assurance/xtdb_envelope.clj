@@ -5,6 +5,7 @@
    an authenticated receipt nor proof of execution or writer identity."
   (:require [clojure.string :as str]
             [gesso.assurance.subject :as subject]
+            [gesso.assurance.reference-schema :as schema]
             [gesso.assurance.xtdb-source-log :as source-log]
             [xtdb.api :as xt])
   (:import (java.time Instant ZoneId ZonedDateTime)
@@ -308,6 +309,13 @@
   [node tx-id ops committed?]
   (check-envelope* node tx-id ops committed? expected-worker-attempt-operations! normalize-worker-operations))
 
+(def schema-diagnostic-profile :xtdb-2.2.1/selected-schema-envelope-v1)
+
+(defn- expected-schema-operations! [ops]
+  (when-not (schema/declarations ops)
+    (reject! :unsupported-schema-envelope))
+  (mapv (fn [[sql]] {:kind :sql :query sql :args []}) ops))
+
 (def diagnostic-outcome-profile
   :xtdb-2.2.1/selected-all-time-envelope-outcome-v1)
 
@@ -318,6 +326,8 @@
   [node tx-id ops committed? kind]
   (let [r (case kind
             :ordinary (check-envelope* node tx-id ops committed? expected-operations! identity true)
+            :schema (assoc (check-envelope* node tx-id ops committed? expected-schema-operations! identity true)
+                           :profile schema-diagnostic-profile)
             :temporal (assoc (check-envelope* node tx-id ops committed? #(expected-operations* % true) identity true)
                              :profile temporal-profile)
             :worker (check-envelope* node tx-id ops committed? expected-worker-attempt-operations!

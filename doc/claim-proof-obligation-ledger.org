@@ -32624,3 +32624,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Both exits 0. This is acquisition only; the downstream execution envelope
   comparator, legacy consumers, PGWire, native and hosted gates, provider
   requalification and dependency shims remain open. No duty discharge.
+
+* v3668 — reconnect whole-source clocked execution comparison
+
+- Baseline: v3667, 00de80a90af78075c0bd89990a2d5fa3737a7852.
+  Reuse the selected schema declaration grammar in the existing diagnostic
+  envelope checker; compare exact attempted SQL and all-time outcomes.
+  Derive observation scope from data operations and committed schema
+  declarations, not rejected schema attempts. Keep nonselected DDL refused.
+- Exercise the public whole-source clocked execution comparator across
+  all seven migrated physical restart fixtures. Reject incomplete scope,
+  reordered schema envelopes and unsupported DDL or mixed schema/guards.
+  This remains bounded diagnostic correspondence, not provider refinement.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: reference-clocked-221-replay-test,
+  reference-source-payload-test, reference-temporal-test and
+  xtdb-221-retained-message-test: final candidate 30 tests, 4268 assertions,
+  zero failures/errors, exit 0. Legacy consumers, PGWire, provider
+  requalification, native and hosted gates, and dependency shims remain
+  open. No assurance duty discharge.

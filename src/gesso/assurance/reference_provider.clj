@@ -2,6 +2,7 @@
   "Bounded comparison of independently expected execution and supplied observations."
   (:require [clojure.string :as str]
             [gesso.assurance.reference-temporal :as temporal]
+            [gesso.assurance.reference-schema :as schema]
             [gesso.assurance.reference-mapped-poststate :as poststate]
             [gesso.assurance.reference-recovery-trajectory :as trajectory]
             [gesso.model.certified-plan :as plan]
@@ -44,7 +45,9 @@
   (some #(and (= :put-docs (first %)) (map? (second %))) (:ops tx)))
 
 (defn- expected-envelope-profile [tx]
-  (if (temporal-put? tx) envelope/temporal-profile envelope/profile))
+  (cond (schema/declarations (:ops tx)) envelope/schema-diagnostic-profile
+        (temporal-put? tx) envelope/temporal-profile
+        :else envelope/profile))
 
 (defn compare-execution
   "Compare a supplied complete bounded transaction sequence with observed
@@ -128,6 +131,7 @@
 
 (defn- read-envelope! [node row tx entry]
   (let [kind (cond
+               (schema/declarations (:ops tx)) :schema
                (some #(contains? worker-assertions (first %)) (:ops tx)) :worker
                (temporal-put? tx) :temporal
                :else :ordinary)
@@ -952,7 +956,7 @@
           (not= :matched (:status result)) (fail (:status result) (:reason result))
           :else result)))))
 
-(def retained-clocked-execution-profile :selected-processed-retained-clocked-execution-v3)
+(def retained-clocked-execution-profile :selected-processed-retained-clocked-execution-v4)
 
 (defn- observe-clocked-history! [node]
   (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
@@ -994,14 +998,18 @@
   (let [prediction (temporal/replay-clocked inputs)
         history (:history prediction)
         transactions (mapv :transaction inputs)
-        ids (mapv :tx-id transactions)]
+        ids (mapv :tx-id transactions)
+        data-transactions (filterv #(not (schema/declarations (:ops %))) transactions)
+        data-tables (if (seq data-transactions)
+                      (temporal/required-observation-tables data-transactions) #{})
+        required (when (set? data-tables)
+                   (into data-tables (keys (:declared-schema prediction))))]
     (if-not (and (= :predicted (:status prediction)) (= temporal/clocked-profile (:profile prediction))
                  (= :none (:authority prediction)) (= :not-issued (:certificate prediction))
                  (= ids (mapv :tx-id history))
                  (set? tables) (<= 1 (count tables) 128) (every? table-name? tables)
                  (every? tables (map :table (:rectangles prediction)))
-                 (let [required (temporal/required-observation-tables transactions)]
-                   (and (set? required) (every? tables required))))
+                 (set? required) (every? tables required))
       (acquisition-result :unsupported :unsupported-clocked-expectation)
       (try
         (let [ledger (read-ledger! node)]

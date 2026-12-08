@@ -13,6 +13,7 @@
             [gesso.live.outbox.acquisition :as acquisition]
             [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.assurance.reference-provider :as reference]
+            [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.model.tx :as tx]
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution]
@@ -45,7 +46,15 @@
     (is (= (:payload-fingerprint (coverage/observe-local-processed-retained-history-bound! node))
            (:payload-fingerprint sample)))
     (is (= :retained-replay-provider-not-migrated
-           (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))))
+           (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
+    (let [prediction (temporal/replay-clocked inputs)
+          tables (set (keys (:declared-schema prediction)))
+          report (reference/compare-local-processed-retained-clocked-execution! node tables)]
+      (is (= :matched (:status report)) (pr-str report))
+      (is (= (count ids) (:transaction-count report)))
+      (is (= {:ledger true :retained-envelopes true :selected-history true :outcome-kind true} (:checks report)))
+      (is (= [:none :not-issued :not-established] ((juxt :authority :certificate :provider-refinement) report)))
+      (is (not-any? #(contains? report %) [:history :rectangles :clocked-replay-inputs :payload-fingerprint])))))
 
 (defn- check-history! [node ids t]
   ;; Selected suffix only: schema is independently created empty, earlier
@@ -172,7 +181,19 @@
       (let [r (temporal/replay-clocked bad)]
         (is (= :unsupported (:status r)) (pr-str r))
         (is (not-any? #(contains? r %) [:history :rectangles :declared-schema]))))
-    (check-whole-clocked-inputs! node ids inputs)))
+    (check-whole-clocked-inputs! node ids inputs)
+    (let [tables (set (keys declared))
+          compare! #(reference/compare-local-processed-retained-clocked-execution! node %)
+          bad-scope (compare! (disj tables :other))
+          tx-id (nth ids 2)
+          ops (get-in inputs [2 :transaction :ops])
+          envelope! #(envelope/check-diagnostic-envelope! node tx-id % true :schema)]
+      (is (= :unsupported-clocked-expectation (:reason bad-scope)))
+      (is (not (contains? bad-scope :checks)))
+      (is (= :matched (:status (envelope! ops))))
+      (is (= :operation-sequence-mismatch (:reason (envelope! (vec (reverse ops))))))
+      (is (= :unsupported-schema-envelope (:reason (envelope! (conj ops ["ASSERT TRUE"])))))
+      (is (= :unsupported-schema-envelope (:reason (envelope! [["DROP TABLE probe"]])))))))
 
 (deftest retained-221-schema-prefix-across-restart
   (let [root (Files/createTempDirectory "gesso-schema-221-" (make-array FileAttribute 0))
