@@ -3,6 +3,7 @@
    One initial epoch and one command per helper; no production writer closure.
    Observations are diagnostic, not certificates or transaction authority."
   (:require [clojure.set :as set]
+            [clojure.string :as str]
             [gesso.assurance.example.claim-model :as model]
             [gesso.model.tx :as model-tx]
             [gesso.model.mapped-guard :as guard]
@@ -181,10 +182,42 @@
     (require-source-lowering! helper alternative binding ops by-table)
     {:alternative (alternative-id helper alternative) :command-id id}))
 
+(defn schema-ops
+  "Independent exact declaration footprint for a fresh Claim fixture.
+   Keep the expected layouts separate from the host's DDL generator."
+  []
+  (mapv (fn [[table columns]]
+          [(str "CREATE TABLE \"public\".\"" table "\" ("
+                (str/join ", " (map #(str "\"" % "\"") columns)) ")")])
+        [["gesso_commands" ["_id" "gesso$command$revision" "gesso$command$created_at"
+                           "gesso$command$updated_at" "gesso$command$binding"
+                           "gesso$command$status" "gesso$command$outcome"]]
+         ["gesso_initializations" ["_id" "profile_version" "catalog_fingerprint"
+                                  "case_fingerprint" "initialization_fingerprint"]]
+         ["gesso_live_outbox" ["_id" "gesso$live$outbox$type" "gesso$live$outbox$version"
+                              "gesso$live$outbox$status" "gesso$live$outbox$source_id"
+                              "gesso$live$outbox$operation" "gesso$live$outbox$purpose"
+                              "gesso$live$outbox$topic" "gesso$live$outbox$subject_id"
+                              "gesso$live$outbox$change_kind" "gesso$live$outbox$command_id"
+                              "gesso$live$outbox$lease_id" "gesso$live$outbox$lease_owner"
+                              "gesso$live$outbox$lease_until" "gesso$live$outbox$dispatch_receipt_id"
+                              "gesso$live$outbox$dispatch_adapter"]]
+         ["gesso_publication_manifests" ["_id" "profile_version" "descriptor"]]
+         ["gesso_transition_evidence" ["_id" "profile_version" "guard_profile" "guard_prefix_fingerprint"
+                                      "catalog_fingerprint" "induction_fingerprint" "mapping_fingerprint"
+                                      "transition_fingerprint" "alternative" "input_derivation_fingerprint"
+                                      "prestate_witness" "input_witness" "witness_fingerprint"
+                                      "poststate_fingerprint" "envelope_profile" "envelope_fingerprint"]]
+         ["memberships" ["_id" "active" "created_at" "revision" "updated_at"]]
+         ["request_assignments" ["_id" "created_at" "helper" "request$location_id"
+                                 "request_id" "revision" "updated_at"]]
+         ["requests" ["_id" "created_at" "request$location_id" "revision" "status" "updated_at"]]]))
+
 (defn writer-kind!
   "Classify synchronous adapter writes in this closed fixture. Background
    writes must be confined to one manifest or outbox document; the seed must
-   match exactly. This is footprint accounting, not SQL or writer closure."
+   match exactly. The schema is an exact, separately accounted footprint.
+   This is footprint accounting, not SQL or writer closure."
   [seed source-id worker-id expected-marker ops]
   (require! (and (vector? ops) (seq ops)))
   (let [puts (filterv #(= :put-docs (first %)) ops)
@@ -192,6 +225,7 @@
         [head table row :as last-op] (peek ops)
         guards (pop ops)]
     (cond
+      (= (schema-ops) ops) {:kind :schema-declaration}
       (= (into [["ASSERT 0 = (SELECT COUNT(*) FROM gesso_initializations WHERE _id = ?)" source-id]
                 ["ASSERT 0 = (SELECT COUNT(*) FROM gesso_commands)"]
                 ["ASSERT 0 = (SELECT COUNT(*) FROM gesso_live_outbox)"]

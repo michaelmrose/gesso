@@ -32909,3 +32909,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   snapshot probe also lacks the empty command table. Preserve those
   failures for the next focused migration. No native rerun, provider
   qualification or formal duty discharge.
+
+* v3681 — account for private Claim schema declaration
+
+- Baseline: v3680, ebd34a45c707efd0e006634da674cd2ab5e1d037.
+  The prior native Claim fixture rejected the fresh host's private DDL
+  and its separate snapshot probe queried an absent command table.
+  Classify the exact eight-table declaration from an independently
+  specified fixture layout, only as the first provider write. Require
+  one committed declaration and keep policy admission accounting over
+  every subsequent observed write. Refuse partial, extended or mixed
+  declaration/data operations, and verify the installed writer policy
+  refuses both synchronous and asynchronous repeat declarations.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: claim-physical-test, three tests,
+  1303 assertions, zero failures/errors. All four default recovery modes,
+  actual HTTP Claim race, durable publication, history checks, writer
+  accounting and pinned snapshot regressions run. No production change.
+  Browser, optional source-log observer, Aleph and full native/hosted
+  qualification remain unrun in this revision. No duty discharge.

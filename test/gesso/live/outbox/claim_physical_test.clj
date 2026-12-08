@@ -331,7 +331,10 @@
     ;; adapter would invalidate the scheduled worker maintenance handoff.
     (with-redefs [xtdb/*execute-tx*
                   (fn [node ops options]
-                    (let [kind (try (classify! seed ops)
+                    (let [kind (try (let [kind (classify! seed ops)]
+                                      (when-not (= (empty? @writers) (= :schema-declaration (:kind kind)))
+                                        (throw (ex-info "Claim schema must precede all admitted writes" {})))
+                                      kind)
                                     (catch Exception e
                                       (swap! writers conj {:kind :unclassified :ops ops})
                                       (throw e)))]
@@ -991,7 +994,10 @@
                        classify #(semantics/writer-kind! seed "v2480-claim" "v2480" expected-marker %)
                        refused? (fn [ops] (try (classify ops) false (catch clojure.lang.ExceptionInfo _ true)))
                        worker-ops (:ops (first workers))]
-                   (is (= #{:initializer :manifest :claim :worker} (set (map :kind entries))))
+                   (is (= #{:schema-declaration :initializer :manifest :claim :worker} (set (map :kind entries))))
+                   (is (= [{:kind :schema-declaration :result :committed :ops (semantics/schema-ops)}]
+                          (filterv #(= :schema-declaration (:kind %)) entries)))
+                   (is (= :schema-declaration (:kind (first entries))))
                    (is (= 1 (count (filter #(= :initializer (:kind %)) entries))))
                    (is (= 1 (count (filter #(= :manifest (:kind %)) entries))))
                    (is (= (count @submissions) (count claims)))
@@ -1007,6 +1013,9 @@
                    (is (refused? (conj worker-ops ["DELETE FROM requests"])))
                    (is (refused? (assoc-in worker-ops [(dec (count worker-ops)) 2 :gesso.live.outbox/source-id] "other")))
                    (is (refused? (assoc-in seed [0 2 :status] :claimed)))
+                   (is (refused? (pop (semantics/schema-ops))))
+                   (is (refused? (conj (semantics/schema-ops) ["CREATE TABLE foreign_table (_id)"])))
+                   (is (refused? (into (semantics/schema-ops) seed)))
                    (let [maintenance (filter #(= :worker (:kind %)) @policy-admissions)]
                      (is (= 4 (count maintenance)))
                      (doseq [{:keys [status worker-origin local-dispatch-receipt local-source-acceptance]} maintenance]
@@ -1023,11 +1032,13 @@
                      (is (= 1 (count (set (map #(get-in % [:worker-origin :lifecycle-ref]) maintenance))))))
                    (is (= (frequencies (map #(dissoc % :worker-origin :local-dispatch-receipt :local-source-acceptance)
                                              @policy-admissions))
-                          (frequencies (map #(dissoc % :result :ops) entries))))
+                          (frequencies (map #(dissoc % :result :ops) (rest entries)))))
                    ;; Direct adapter callers cannot repeat initialization or
                    ;; use the asynchronous API to bypass the installed policy.
                    (let [before (semantics/snapshot-at-frontier! node)
                          denied (fn [f] (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
+                     (is (= :submission-policy-refused (denied #(execute-adapter node (semantics/schema-ops) nil))))
+                     (is (= :submission-policy-refused (denied #(xtdb/submit-tx! node (semantics/schema-ops)))))
                      (is (= :submission-policy-refused (denied #(execute-adapter node seed nil))))
                      (is (= :submission-policy-refused (denied #(xtdb/submit-tx! node seed))))
                      (is (= :submission-policy-refused
@@ -1137,6 +1148,7 @@
 
 (deftest claim-semantic-snapshot-does-not-mix-completed-bases
   (with-open [node (xtn/start-node {})]
+    (xt/execute-tx node (semantics/schema-ops))
     (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :status :open :revision 0}]
                          [:put-docs :memberships {:xt/id "helper-1" :active true}
                           {:xt/id "helper-2" :active true}]])
