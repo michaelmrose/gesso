@@ -10,8 +10,22 @@
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.publication-manifest :as manifest]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.node :as xtn])
   (:import [java.time Instant]))
+
+(defn- start-prepared-node! []
+  (let [node (xtn/start-node {})]
+    (try
+      ;; Match the host's private preparation boundary, before policy
+      ;; registration or any guarded initialization. No seed documents.
+      (schema/ensure-owned-schema! node
+        {physical/table ["_id" "revision" "created_at" "updated_at"
+                         "status" "claims" "audit_tag"]})
+      node
+      (catch Throwable e
+        (.close node)
+        (throw e)))))
 
 (defn- refusal [f]
   (try (f) :unexpected-success
@@ -49,7 +63,7 @@
          "SELECT *, _valid_from, _valid_to, _system_from, _system_to FROM gesso_live_outbox FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"]))
 
 (deftest selected-reservation-footprint-refuses-altered-submission
-  (let [node (xtn/start-node {})
+  (let [node (start-prepared-node!)
         slot "selected-slot"
         policy (physical/selected-submission-policy! node slot)
         owner (xtdb/register-owned-submission-policy! node policy)
@@ -92,7 +106,7 @@
             (refused-before-api! node #(with-altered-submission! alter reserve)))
           (is (= before (row node slot)))
           (is (= cut (retained-cut node)))
-          (is (empty? (xtdb/q node "SELECT * FROM foreign_table")))
+          (is (empty? (xtdb/q node "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'foreign_table'")))
           (is (nil? (row node "extra-slot")))
           (is (empty? (intents node))))
         ;; A conveyed binding is not authority on another thread.
@@ -133,7 +147,7 @@
     (is (= :owned-submission-retired (refusal #(xtdb/execute-tx! node [extra]))))))
 
 (deftest selected-reservation-refuses-equal-but-differently-typed-footprint
-  (let [node (xtn/start-node {})
+  (let [node (start-prepared-node!)
         slot "typed-footprint"
         owner (xtdb/register-owned-submission-policy! node (physical/selected-submission-policy! node slot))
         ctx {:biff.xtdb/node node :xtdb/connectable (xtdb/adapter-connectable! node)}
@@ -179,7 +193,7 @@
         ((:release! owner))))))
 
 (deftest selected-manifest-refuses-inexact-establishment
-  (let [node (xtn/start-node {})
+  (let [node (start-prepared-node!)
         descriptor (reservation/publication-descriptor)
         infrastructure {:source-id physical/outbox-source-id
                         :managed-lineage (lifecycle/new-managed-lineage)
@@ -230,7 +244,7 @@
         ((:release! owner))))))
 
 (deftest retained-seed-must-have-original-guarded-envelope
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (start-prepared-node!)]
     (let [slot "selected-slot"
           descriptor (reservation/publication-descriptor)
           infrastructure {:source-id physical/outbox-source-id
@@ -254,7 +268,7 @@
         (is (nil? (xtdb/current-submission-policy-token node)))))))
 
 (deftest retained-bootstrap-must-have-valid-current-slot
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (start-prepared-node!)]
     (let [slot "selected-slot"
           descriptor (reservation/publication-descriptor)
           infrastructure {:source-id physical/outbox-source-id

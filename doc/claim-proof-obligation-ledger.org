@@ -32970,3 +32970,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Fixture-only change. Reservation bootstrap and host activation
   failure jobs, full native/hosted gates and dependency qualification
   remain open. No duty discharge.
+
+* v3684 — prepare Reservation submission-policy fixtures
+
+- Baseline: v3683, 2831324342b350e7f216689af23ad7498eac3418.
+  Five direct-node tests bypassed the host's private schema boundary.
+  Prepare the fixed Reservation columns and framework tables through
+  ensure-owned-schema! before installing any policy or initializing data.
+  No dummy seed writes or policy bypass. Check foreign-table absence via
+  information_schema rather than querying a nonexistent table.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: complete
+  reservation-submission-policy-test baseline five tests, 43 assertions,
+  zero failures, 12 errors; candidate five tests, 228 assertions,
+  zero failures/errors. Retain original guarded bootstrap, typed
+  footprint, manifest and retained-root refusal assertions.
+- Fixture-only change. Host activation failure, full native/hosted
+  gates and release dependency qualification remain open. No duty
+  discharge.
