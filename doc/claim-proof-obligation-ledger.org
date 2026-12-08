@@ -32079,3 +32079,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   before release. Matching newer JARs are absent from the supplied
   archives and Maven access was unavailable. Full Aleph suite did not
   complete here. No provider trust pins or Biff versions changed.
+
+* v3638 — share physical outbox schema fixtures
+
+- Baseline: v3637, tree dd6859e027d58d8291b342d214990fe14c690075.
+  Reuse the production outbox declaration in a test-only fresh-node
+  fixture. Declare only the required table, before any test writes; no
+  dummy documents, automatic DDL on submission or writer-policy bypass.
+  Close the acquired node if preparation throws. Migrate 37 physical
+  acquisitions across discovery, worker, recovery and reconciliation.
+  Leave raw-node schema and provider-history tests unchanged.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM classpath with the v3637
+  Netty pair and repository flags: 61 tests, 505 assertions, zero
+  failures/errors, exit 0, across all four migrated namespaces. Empty
+  queue discovery and sweep, expired lease recovery, competing work,
+  source isolation and reconciliation retain their original assertions.
+- Other physical fixture families, complete Netty alignment, temporal
+  replay, native full suite and provider qualification remain open.
+  This is test preparation, not a new production initialization or
+  history contract. No provider pins or production source changed.

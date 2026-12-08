@@ -11,7 +11,7 @@
             [gesso.live.outbox.reconciliation :as reconciliation]
             [xtdb.api :as xt]
             [xtdb.basis :as basis]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.time Instant ZoneOffset]))
 
 (def source-id "gesso/test-reconciliation")
@@ -81,7 +81,7 @@
                                     (envelope nil))))))
 
 (deftest physical-recovery-observes-pending-lease-and-terminal-receipt-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           unknown (envelope {:intent-id id
                              :lease-id (random-uuid)
@@ -127,7 +127,7 @@
                (rejection node "foreign/source" reported)))))))
 
 (deftest physical-recovery-never-mistakes-reclaim-for-original-ack-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)]
       (seed! node id)
       (let [old (claim! node id "old-worker")
@@ -148,7 +148,7 @@
         (is (= :leased (:gesso.live.outbox/status (physical-row node id))))))))
 
 (deftest malformed-physical-reconciliation-data-fails-closed-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           claim {:intent-id id :lease-id (random-uuid)
                  :worker-id "worker-a"}
@@ -166,7 +166,7 @@
                (rejection node source-id report)))))))
 
 (deftest real-cycle-interruption-reconciles-physically-recorded-receipt-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           receipt-id (random-uuid)
           _ (seed! node id)
@@ -252,7 +252,7 @@
              (rejection :no-node source-id invalid))))))
 
 (deftest recorded-prefix-requires-matching-physical-receipts-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [a (java.util.UUID/fromString "00000000-0000-0000-0000-000000000011")
           b (java.util.UUID/fromString "00000000-0000-0000-0000-000000000012")
           c (java.util.UUID/fromString "00000000-0000-0000-0000-000000000013")
@@ -323,7 +323,7 @@
         (is (= 2 (count (:completed-observations result))))))))
 
 (deftest completed-prefix-reports-lost-and-nonterminal-physical-rows-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [a (java.util.UUID/fromString "00000000-0000-0000-0000-000000000021")
           b (java.util.UUID/fromString "00000000-0000-0000-0000-000000000022")
           c (java.util.UUID/fromString "00000000-0000-0000-0000-000000000023")
@@ -355,7 +355,7 @@
            (:completed-observations result)))))
 
 (deftest real-cycle-failure-inspects-completed-prefix-and-in-flight-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [a (java.util.UUID/fromString "00000000-0000-0000-0000-000000000041")
           b (java.util.UUID/fromString "00000000-0000-0000-0000-000000000042")
           _ (doseq [id [a b]] (seed! node id))
@@ -447,7 +447,7 @@
           (finally (Thread/interrupted)))))))
 
 (deftest reconciliation-observes-submitted-acknowledgment-without-client-await-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed! node id)
           lease (claim! node id "worker-a")

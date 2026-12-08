@@ -6,7 +6,7 @@
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.acquisition :as acquisition]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.time Instant ZonedDateTime]))
 
 (defn- lease-claim
@@ -58,7 +58,7 @@
         (:reason (ex-data e))))))
 
 (deftest expired-lease-reclaimed-with-new-token-and-original-intent-preserved-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           old (seeded-lease! node id (.minusSeconds (Instant/now) 120))
           before (read-intent node id)
@@ -88,7 +88,7 @@
                         :lease-id (:lease-id old)})))))))
 
 (deftest unexpired-lease-cannot-be-reclaimed-early-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           old (seeded-lease! node id (.plusSeconds (Instant/now) 120))
           before (read-intent node id)
@@ -99,7 +99,7 @@
              (:gesso.live.outbox/lease-id (read-intent node id)))))))
 
 (deftest concurrent-reclaimants-observe-single-winning-lease-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seeded-lease! node id (.minusSeconds (Instant/now) 120))
           a (lease-claim id "a")
@@ -118,7 +118,7 @@
         (is (= (:worker-id winning) (:gesso.live.outbox/lease-owner after)))))))
 
 (deftest physically-reject-invalid-provider-time-new-deadlines-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seeded-lease! node id (.minusSeconds (Instant/now) 120))
           original (read-intent node id)
@@ -135,7 +135,7 @@
       (is (= original (read-intent node id))))))
 
 (deftest active-lease-guard-fences-stale-physical-writes-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           old (seeded-lease! node id (.plusSeconds (Instant/now) 120))
           old-fence {:intent-id id :worker-id (:worker-id old)
@@ -167,7 +167,7 @@
                                :lease-id (:gesso.live.outbox/lease-id after)}))))))))
 
 (deftest expired-lease-cannot-use-active-guard-even-without-reclaim-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           old (seeded-lease! node id (.minusSeconds (Instant/now) 120))
           before (read-intent node id)
@@ -184,7 +184,7 @@
       (is (= before (read-intent node id))))))
 
 (deftest malformed-state-and-missing-intent-rejected-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           other-id (random-uuid)
           _ (seeded-lease! node id (.minusSeconds (Instant/now) 120))
@@ -210,7 +210,7 @@
              (rejection-reason #(acquisition/reclaim-expired! node claim)))))))
 
 (deftest current-lease-guard-permits-one-physical-state-transition-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           current (seeded-lease! node id (.plusSeconds (Instant/now) 120))
           before (read-intent node id)
@@ -230,7 +230,7 @@
                                                   next-row])))))))
 
 (deftest expired-reclaim-respects-source-scope-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seeded-lease! node id (.minusSeconds (Instant/now) 120))
           before (read-intent node id)

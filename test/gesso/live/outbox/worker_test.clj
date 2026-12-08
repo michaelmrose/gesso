@@ -6,7 +6,7 @@
             [gesso.live.outbox.discovery :as discovery]
             [gesso.live.outbox.worker :as worker]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.time Instant]))
 
 (defn- seed!
@@ -57,7 +57,7 @@
         (pr-str opts))))
 
 (deftest physical-worker-acquires-pending-and-reclaims-expired-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [now (Instant/now)
           [pending expired active delivered]
           (seed! node [{:id (random-uuid) :status :pending}
@@ -94,7 +94,7 @@
                                                       {:source-id "gesso/test-worker" :worker-id "process-b"})))))))
 
 (deftest physical-page-budget-exposes-resumable-keyset-cursor-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [ids (seed! node (mapv (fn [_] {:id (random-uuid) :status :pending})
                                 (range 5)))
           options {:source-id "gesso/test-worker" :worker-id "worker-a" :page-size 2 :max-pages 1}
@@ -114,7 +114,7 @@
       (is (zero? (:attempted (worker/acquire-sweep! node options)))))))
 
 (deftest stale-discovery-does-not-grant-a-second-worker-lease-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [[id] (seed! node [{:id (random-uuid) :status :pending}])
           original-discover discovery/discover-eligible!
           hijacked? (atom false)
@@ -285,7 +285,7 @@
 (deftest physical-xtdb-uuid-keyset-crosses-signed-boundary-test
   ;; Regress against the actual XTDB ORDER BY _id and WHERE _id > ? behavior,
   ;; not merely the worker's simulated provider response.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [low (java.util.UUID/fromString "7fffffff-ffff-ffff-ffff-ffffffffffff")
           high (java.util.UUID/fromString "80000000-0000-0000-0000-000000000000")
           _ (seed! node [{:id low :status :pending}
@@ -304,7 +304,7 @@
       (is (= :leased (:gesso.live.outbox/status (row node high)))))))
 
 (deftest unexpected-acquisition-errors-are-not-silently-converted-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [[id] (seed! node [{:id (random-uuid) :status :pending}])]
       (with-redefs [acquisition/acquire-pending!
                     (fn [& _] (throw (ex-info "indeterminate" {:phase :submit})))]
@@ -313,14 +313,14 @@
       (is (= :pending (:gesso.live.outbox/status (row node id)))))))
 
 (deftest physical-empty-worker-sweep-is-bounded-and-read-only-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (is (= {:pages-scanned 1 :attempted 0 :acquired 0 :reclaimed 0
             :contended 0 :unavailable 0 :halt-reason :observed-end
             :next-after nil :results [] :worker-id "worker"}
            (worker/acquire-sweep! node {:source-id "gesso/test-worker" :worker-id "worker"})))))
 
 (deftest physical-worker-skips-other-source-without-leasing-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [owned-id (java.util.UUID/fromString "00000000-0000-0000-0000-000000000002")
           other-id (java.util.UUID/fromString "00000000-0000-0000-0000-000000000001")
           own (seed! node [{:id owned-id :status :pending}])
@@ -340,7 +340,7 @@
 (deftest physical-source-change-after-discovery-cannot-acquire-test
   ;; Advisory discovery sees the original source, then an external writer
   ;; changes the physical row. Worker must skip rather than lease wrong work.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [[id] (seed! node [{:id (random-uuid) :status :pending}])
           original discovery/discover-eligible!
           changed? (atom false)
@@ -644,7 +644,7 @@
 (deftest physical-xtdb-prefix-corresponds-to-actual-leased-row-test
   ;; The completed prefix must reflect an actual physically installed XTDB
   ;; lease rather than merely a mock acknowledgment of acquisition.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [a (keyset-id 4071) b (keyset-id 4072)
           _ (seed! node [{:id a :status :pending} {:id b :status :pending}])
           acquired (atom [])

@@ -9,7 +9,7 @@
             [gesso.live.outbox.worker :as worker]
             [xtdb.api :as xt]
             [xtdb.basis :as basis]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.time Instant]))
 
 (defn- seed-intents!
@@ -59,7 +59,7 @@
         (str opts))))
 
 (deftest physical-discovery-returns-only-current-eligible-intents-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [now (Instant/now)
           ids (vec (repeatedly 6 random-uuid))
           [pending expired active delivered wrong-type wrong-version] ids
@@ -89,7 +89,7 @@
                        (first (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" expired]))))))))
 
 (deftest physical-cursor-pages-exhaust-eligible-work-without-duplicates-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [ids (vec (repeatedly 7 random-uuid))
           _ (seed-intents! node (mapv (fn [id] {:id id :status :pending}) ids))
           pages (loop [after nil, pages [], remaining 10]
@@ -111,7 +111,7 @@
       (is (nil? (:next-after (last pages)))))))
 
 (deftest physical-discovery-finds-newly-recoverable-lease-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed-intents! node [{:id id :status :leased
                                    :lease-until (.plusSeconds (Instant/now) 120)}])
@@ -133,7 +133,7 @@
         (is (empty? (:candidates (discovery/discover-eligible! node {:source-id "gesso/test-discovery"}))))))))
 
 (deftest physical-stale-discovery-does-not-bypass-acquisition-cas-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed-intents! node [{:id id :status :pending}])
           read-only (discovery/discover-eligible! node {:source-id "gesso/test-discovery"})
@@ -151,14 +151,14 @@
 
 (deftest physical-discovery-on-empty-outbox-is-empty-test
   ;; A worker may start before Gesso has ever persisted an outbox document.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (is (= {:candidates [] :has-more? false :next-after nil}
            (discovery/discover-eligible! node {:source-id "gesso/test-discovery"})))))
 
 (deftest physical-discovery-rejects-malformed-current-identity-test
   ;; Do not quietly hand a downstream worker an ID which the CAS acquisition
   ;; refuses to accept. Treat malformed selected rows as an explicit error.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (xt/execute-tx node
                    [[:put-docs outbox/intent-table
                      {:xt/id "not-a-uuid"
@@ -172,7 +172,7 @@
 (deftest physical-source-scoped-discovery-filters-before-cursor-and-limit-test
   ;; Interleaved IDs from a second source cannot fill our page or make a
   ;; cursor skip later owned records; both pending and expired are scoped.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [[a1 b1 a2 b2 a3 b3]
           (mapv #(java.util.UUID/fromString
                    (format "00000000-0000-0000-0000-%012d" %))
@@ -208,7 +208,7 @@
   ;; A failed XTDB read is an indeterminate discovery, not an empty page.
   ;; Cancellation from an interrupted physical query must remain visible
   ;; after the original exception escapes the discovery boundary.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           _ (seed-intents! node [{:id id :status :pending}])
           cause (InterruptedException. "outbox discovery query interrupted")
@@ -240,7 +240,7 @@
   ;; The worker may already have committed one lease before XTDB fails on
   ;; its second page. The failure cannot pretend the whole sweep ended or
   ;; roll back the committed prefix. A fresh scan must find the other row.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [a (java.util.UUID/fromString "00000000-0000-0000-0000-000000000001")
           b (java.util.UUID/fromString "00000000-0000-0000-0000-000000000002")
           _ (seed-intents! node [{:id a :status :pending}
@@ -423,7 +423,7 @@
 
 (deftest physical-discovery-vector-is-required-and-legitimate-empty-vector-valid-test
   ;; Verify against the real provider type, not only a mocked empty vector.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [raw (xt/q node ["SELECT _id FROM gesso_live_outbox LIMIT 1"])
           result (discovery/discover-eligible!
                   node {:source-id "gesso/test-discovery" :limit 1})]
@@ -458,7 +458,7 @@
                   nil (catch clojure.lang.ExceptionInfo e (:error/type (ex-data e)))))))))
 
 (deftest discovery-observes-submitted-intent-without-client-await-test
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-outbox-node!)]
     (let [id (random-uuid)
           plan (outbox/prepare!
                 {:intent-ids [id] :source-id "gesso/test-discovery"
