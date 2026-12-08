@@ -28,7 +28,7 @@
 (defn- sample! [{:keys [node source-fingerprint invocations projections post! settlement!]} original command helper gate]
   (let [id (identity/raw-value (:command-id command))
         rows #(xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?" id])
-        history #(coverage/observe-local-processed-retained-replay-inputs! node)
+        history #(coverage/observe-local-processed-retained-clocked-inputs! node)
         before (rows) history-before (history) calls @invocations projection-count (count @projections)
         response (post! gate helper command)
         request (.request response)
@@ -83,6 +83,8 @@
                    (assoc-in a [:command :arguments] {:request-id "r2"})
                    (assoc a :record-after [])
                    (assoc-in a [:history-after :status] :unavailable)
+                   (-> a (assoc-in [:history-before :processed-retained-clocked-inputs-profile] :obsolete)
+                       (assoc-in [:history-after :processed-retained-clocked-inputs-profile] :obsolete))
                    (update a :invocations-after conj (first (:invocations-before a)))
                    denied]]
         (let [r (inventory/compare-replays! [bad])]

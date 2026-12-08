@@ -2,6 +2,7 @@
   "Selected trusted HTTP replay samples, not authenticated evidence or authority."
   (:require [clojure.set :as set]
             [gesso.assurance.example.claim-model :as model]
+            [gesso.assurance.reference-source-coverage :as coverage]
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution]))
@@ -36,7 +37,9 @@
                  (not= execution (:execution-id original-command))
                  (= [record] record-after)
                  (= :observed (:status history-before) (:status history-after))
-                 (vector? (:replay-inputs history-before))
+                 (= coverage/processed-retained-clocked-inputs-profile
+                    (:processed-retained-clocked-inputs-profile history-before))
+                 (vector? (:clocked-replay-inputs history-before))
                  (= history-before history-after)
                  (vector? invocations-before)
                  (= invocations-before invocations-after)

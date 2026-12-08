@@ -16,24 +16,27 @@
 
 (defn- check-altered-observation! [observe args]
   ;; Mutate a real retained sample at the observer seam, not provider state.
-  (let [sample (coverage/observe-local-processed-retained-replay-inputs! (get (first args) :xtdb/connectable))
+  (let [sample (coverage/observe-local-processed-retained-clocked-inputs! (get (first args) :xtdb/connectable))
         evidence? (fn [[op table]] (and (= :put-docs op) (= :gesso_transition_evidence table)))
-        tx (first (filter #(some evidence? (:ops %)) (:replay-inputs sample)))
+        tx (first (filter #(some evidence? (:ops %)) (mapv :transaction (:clocked-replay-inputs sample))))
         tx-id (:tx-id tx)
-        change (fn [f] (update sample :replay-inputs
-                                #(mapv (fn [row] (if (= tx-id (:tx-id row)) (update row :ops f) row)) %)))
+        change (fn [f] (update sample :clocked-replay-inputs
+                                #(mapv (fn [row] (if (= tx-id (get-in row [:transaction :tx-id])) (update-in row [:transaction :ops] f) row)) %)))
         without (change #(filterv (complement evidence?) %))
         wrong (change #(mapv (fn [op] (if (evidence? op) (assoc-in op [2 :mapping-fingerprint] "wrong") op)) %))]
     (is (= :observed (:status sample)))
     (is (some? tx-id))
     (doseq [altered [without wrong]]
-      (with-redefs [coverage/observe-local-processed-retained-replay-inputs! (constantly altered)]
+      (with-redefs [coverage/observe-local-processed-retained-clocked-inputs! (constantly altered)]
         (let [report (observe args)]
           (is (= #{tx-id} (:unmatched-transactions report)))
           (is (= #{r2} (:committed-alternatives report)))
           (is (= #{a1 a2 r1} (:missing-committed-alternatives report))))))
+    (with-redefs [coverage/observe-local-processed-retained-clocked-inputs!
+                  (constantly (assoc sample :processed-retained-clocked-inputs-profile :obsolete))]
+      (is (= :unavailable (:retained-cut (observe args)))))
     (let [calls (atom 0)]
-      (with-redefs [coverage/observe-local-processed-retained-replay-inputs!
+      (with-redefs [coverage/observe-local-processed-retained-clocked-inputs!
                     (fn [_] (if (= 1 (swap! calls inc)) sample without))]
         (let [report (observe args)]
           (is (= :unavailable (:retained-cut report)))

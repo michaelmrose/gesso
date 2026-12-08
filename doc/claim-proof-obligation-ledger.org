@@ -32664,3 +32664,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Both were corrected before the final run. Other legacy replay consumers,
   PGWire, provider requalification, native and hosted gates and dependency
   shims remain open. No assurance duty discharge.
+
+* v3670 — migrate Operational Claim retained observations
+
+- Baseline: v3669, d61cfa13ea664e501e48b706b5280c917d4f21dc.
+  Migrate writer inventory, HTTP replay inventory and Claim completion
+  to complete clock-qualified 2.2.1 retained samples. Project transaction
+  operations only for the existing attempted-write comparisons; retain
+  full sample and clocked prefix equality. Refuse obsolete inventory
+  profiles without claiming generation correspondence or authority.
+- Migrate the shared source-owned Claim fixture's observations without
+  changing legacy recovery fixtures outside that path. Verify both race
+  orders, accepted and rejected replays, altered evidence, profile refusal,
+  stable history and physical admitted completion/negative HTTP control.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: full operational-writer-inventory-test
+  and operational-replay-inventory-test: 3 tests, 759 assertions, zero
+  failures/errors. Selected independent-completion-requires-current-activated-owner
+  and race-history-observation-retries-only-transient-frontiers: 2 tests,
+  38 assertions, zero failures/errors. Both exit 0. Remaining legacy
+  recovery consumers, PGWire, provider requalification, native and hosted
+  gates and dependency shims remain open. No assurance duty discharge.

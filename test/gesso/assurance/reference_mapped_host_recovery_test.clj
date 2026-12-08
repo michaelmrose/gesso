@@ -992,8 +992,8 @@
 (defn- observe-command-facts! [node prior after action invocations commands settlements puts journal-txs]
   (when *command-control-facts*
     (recovery-store! :capture node *recovery-store-role*)
-    (let [old (:replay-inputs prior)
-          history (:replay-inputs after)]
+    (let [old (mapv :transaction (:clocked-replay-inputs prior))
+          history (mapv :transaction (:clocked-replay-inputs after))]
       (swap! *command-control-facts* merge
              {:commands (mapv #(select-keys % [:command-id :execution-id :operation :arguments]) commands)
               :invocations (set (map #(dissoc % :observed-basis) @invocations))
@@ -1003,7 +1003,7 @@
               :requests (live-xtdb/q-from node "SELECT * FROM requests")
               :assignments (live-xtdb/q-from node "SELECT * FROM request_assignments")
               :history-statuses [(:status prior) (:status after)]
-              :history-prefix? (= old (vec (take (count old) history)))
+              :history-prefix? (= (:clocked-replay-inputs prior) (vec (take (count old) (:clocked-replay-inputs after))))
               :action-matches? (and (every? #(= (select-keys action [:operation :arguments :observed-basis])
                                                 (select-keys % [:operation :arguments :observed-basis])) commands)
                                     (= (count commands) (count @invocations))
@@ -1035,7 +1035,7 @@
         sample))))
 
 (deftest race-history-observation-retries-only-transient-frontiers
-  (let [observed {:status :observed :replay-inputs [:complete]}
+  (let [observed {:status :observed :clocked-replay-inputs [:complete]}
         transient (mapv #(hash-map :status :unavailable :reason %)
                         [:source-processing-incomplete
                          :source-frontier-changed-during-observation
@@ -1050,7 +1050,7 @@
     (is (= [observed [] 3] (run! (conj transient observed) 4)))
     (is (= [(second transient) [(nth transient 2) observed] 1]
            (run! (conj transient observed) 2)))
-    (doseq [terminal [{:status :unsupported :reason :retained-replay-input-not-qualified}
+    (doseq [terminal [{:status :unsupported :reason :retained-clocked-input-not-qualified}
                       {:status :unavailable :reason :source-payload-changed-during-observation}
                       {:status :unavailable :reason :source-ingestion-failed}
                       {:status :unavailable :reason :source-log-read-failed}]]
@@ -1071,9 +1071,9 @@
         request-row (assoc before :status :claimed :revision 1 :updated-at "t1")
         assignment-row {:xt/id "primary-r1" :request-id "r1" :helper winning-helper
                         :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}
-        after (observe-race-history! #(coverage/observe-local-processed-retained-replay-inputs! node)
+        after (observe-race-history! #(coverage/observe-local-processed-retained-clocked-inputs! node)
                                      50 #(Thread/sleep 100))
-        old (:replay-inputs prior) history (:replay-inputs after)
+        old (mapv :transaction (:clocked-replay-inputs prior)) history (mapv :transaction (:clocked-replay-inputs after))
         puts (fn [tx table] (vec (mapcat (fn [[op target & docs]] (when (and (= :put-docs op) (= table target)) docs)) (:ops tx))))
         journal-txs (filterv #(seq (puts % :gesso_commands)) (drop (count old) history))]
     (when *command-control-facts*
@@ -1097,7 +1097,7 @@
     (is (= :observed (:status prior) (:status after))
         (pr-str {:prior (select-keys prior [:status :reason])
                  :after (select-keys after [:status :reason])}))
-    (is (= old (vec (take (count old) history))))
+    (is (= (:clocked-replay-inputs prior) (vec (take (count old) (:clocked-replay-inputs after)))))
     (is (= 3 (count journal-txs)))
     (is (= [true false true]
            (mapv #(-> (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id %)]) first :committed) journal-txs)))
@@ -1116,8 +1116,8 @@
         request-row (assoc before :status :claimed :revision 1 :updated-at "t1")
         assignment-row {:xt/id "primary-r1" :request-id "r1" :helper "helper-1"
                         :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}
-        after (or retained-before-activation (coverage/observe-local-processed-retained-replay-inputs! node))
-        old (:replay-inputs prior) history (:replay-inputs after)
+        after (or retained-before-activation (coverage/observe-local-processed-retained-clocked-inputs! node))
+        old (mapv :transaction (:clocked-replay-inputs prior)) history (mapv :transaction (:clocked-replay-inputs after))
         added (drop (count old) history)
         puts (fn [tx table] (mapcat (fn [[op target & docs]] (when (and (= :put-docs op) (= table target)) docs)) (:ops tx)))
         journal-txs (filter #(seq (puts % :gesso_commands)) added)]
@@ -1135,7 +1135,7 @@
     (is (= [request-row] (live-xtdb/q-from node "SELECT * FROM requests")))
     (is (= [assignment-row] (live-xtdb/q-from node "SELECT * FROM request_assignments")))
     (is (= :observed (:status prior) (:status after)))
-    (is (= old (vec (take (count old) history))))
+    (is (= (:clocked-replay-inputs prior) (vec (take (count old) (:clocked-replay-inputs after)))))
     (is (= 1 (count journal-txs)))
     (when-let [tx (first journal-txs)]
       (is (= [record] (vec (puts tx :gesso_commands))))
@@ -1153,8 +1153,8 @@
         request-row (assoc before :status :claimed :revision 1 :updated-at "t1")
         assignment-row {:xt/id "primary-r1" :request-id "r1" :helper "helper-1"
                         :revision 0 :created-at "t1" :updated-at "t1" :request/location-id "l1"}
-        sample (coverage/observe-local-processed-retained-replay-inputs! node)
-        old (:replay-inputs prior) history (:replay-inputs sample)
+        sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+        old (mapv :transaction (:clocked-replay-inputs prior)) history (mapv :transaction (:clocked-replay-inputs sample))
         puts (fn [tx table] (vec (mapcat (fn [[op target & docs]]
                                           (when (and (= :put-docs op) (= table target)) docs)) (:ops tx))))
         suffix (drop (count old) history)
@@ -1167,7 +1167,7 @@
     (is (= [request-row] (live-xtdb/q-from node "SELECT * FROM requests")))
     (is (= [assignment-row] (live-xtdb/q-from node "SELECT * FROM request_assignments")))
     (is (= :observed (:status prior) (:status sample)))
-    (is (= old (vec (take (count old) history))))
+    (is (= (:clocked-replay-inputs prior) (vec (take (count old) (:clocked-replay-inputs sample)))))
     (is (= 1 (count txs)))
     (is (= [{:tx-id (:tx-id (first txs))
              :writes {:requests 1 :request_assignments 1
@@ -1182,7 +1182,7 @@
      :assignments (live-xtdb/q-from node "SELECT * FROM request_assignments")
      :journals (live-xtdb/q-from node "SELECT * FROM gesso_commands")
      :history-statuses [(:status prior) (:status sample)]
-     :history-prefix? (= old (vec (take (count old) history)))
+     :history-prefix? (= (:clocked-replay-inputs prior) (vec (take (count old) (:clocked-replay-inputs sample))))
      :write-inventory writes
      :transactions (mapv (fn [tx] {:tx-id (:tx-id tx)
                                   :committed (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))
@@ -1191,14 +1191,14 @@
                                   :assignments (puts tx :request_assignments)}) txs)}))
 
 (defn- check-loser-retained-cut! [node prior sample]
-  (let [old (:replay-inputs prior)
-        history (:replay-inputs sample)
+  (let [old (mapv :transaction (:clocked-replay-inputs prior))
+        history (mapv :transaction (:clocked-replay-inputs sample))
         writes (browser-inventory/recovery-write-inventory (drop (count old) history))
         claim-writes {:requests 1 :request_assignments 1
                       :gesso_commands 1 :gesso_transition_evidence 1}
         refusal-writes {:gesso_commands 1 :gesso_transition_evidence 1}]
     (is (= :observed (:status prior) (:status sample)))
-    (is (= old (vec (take (count old) history))))
+    (is (= (:clocked-replay-inputs prior) (vec (take (count old) (:clocked-replay-inputs sample)))))
     ;; Count attempted writes in the aborted stale Claim as well.
     (is (= [claim-writes claim-writes refusal-writes] (mapv :writes writes)))
     (is (= [true false true]
@@ -1209,7 +1209,7 @@
 
 (defn- browser-lost-refusal-hooks [node prior invocations response-gate submission-mode]
   (let [held (atom nil)
-        cut! (fn [] {:history (coverage/observe-local-processed-retained-replay-inputs! node)
+        cut! (fn [] {:history (coverage/observe-local-processed-retained-clocked-inputs! node)
                      :rows (selected-rows node lost-response/protected-tables)
                      :invocations @invocations})]
     {:check-refusal-held! (fn [command]
@@ -1854,8 +1854,8 @@
                   _ (deliver replay-release true)
                   reply (.get response 20 java.util.concurrent.TimeUnit/SECONDS)
                   settlement (settlement! {:status (.statusCode reply) :body (.body reply)})
-                  observed (coverage/observe-local-processed-retained-replay-inputs! node)
-                  old (:replay-inputs committed) current (:replay-inputs observed)
+                  observed (coverage/observe-local-processed-retained-clocked-inputs! node)
+                  old (mapv :transaction (:clocked-replay-inputs committed)) current (mapv :transaction (:clocked-replay-inputs observed))
                   history (mapv (fn [tx]
                                   (assoc tx :committed (:committed (first (live-xtdb/q-from node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))))
                                 (drop (count old) current))
@@ -1867,7 +1867,7 @@
                                                       (:ops (peek old))))
                           :terminal (live-xtdb/q-from node "SELECT * FROM gesso_live_outbox")
                           :history-prefix? (and (= :observed (:status committed) (:status observed))
-                                                (= old (vec (take (count old) current))))
+                                                (= (:clocked-replay-inputs committed) (vec (take (count old) (:clocked-replay-inputs observed)))))
                           :history history :results (get-in done [:last-cycle :results])
                           :invocations (count @invocations)
                           :overlap {:worker-held? worker-held? :recovery-held? recovery-held?
@@ -2046,10 +2046,10 @@
           (when *source-owned-claim-reader-scope-controls*
             (check-installed-reader-scope! client request get! reader system))
           (when *source-owned-claim-browser-observer*
-            (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)]
+            (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)]
               (is (= :observed (:status sample)))
               (*source-owned-claim-browser-observer* base (:artifact-path options) action)
-              (is (= sample (coverage/observe-local-processed-retained-replay-inputs! node)))
+              (is (= sample (coverage/observe-local-processed-retained-clocked-inputs! node)))
               (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
               (is (= [] (live-xtdb/q-from node "SELECT * FROM request_assignments")))))
           (let [tables #{:requests :request_assignments :gesso_commands :gesso_transition_evidence}
@@ -2065,7 +2065,7 @@
           (is (= [] (live-xtdb/q-from node "SELECT * FROM gesso_commands")))
           (is (empty? @invocations))
           (when *source-owned-claim-incompatible-wire* (check-incompatible! command))
-          (let [prior (coverage/observe-local-processed-retained-replay-inputs! node)
+          (let [prior (coverage/observe-local-processed-retained-clocked-inputs! node)
                 submit-http! (fn [principal c]
                                (let [response (post! "yes" principal c)]
                                  {:command c :http-status (.statusCode response)
@@ -2100,7 +2100,7 @@
                                            (is (= 2 (count (live-xtdb/q-from node "SELECT * FROM gesso_commands"))))
                                            (is (= [record] (live-xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?" (:xt/id record)])))
                                            (is (= [{:helper "helper-1"}] (live-xtdb/q-from node "SELECT helper FROM request_assignments")))
-                                           (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)]
+                                           (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)]
                                              (check-loser-retained-cut! node prior sample)
                                              [sample (selected-rows node tables)])))
                                         winning @a
@@ -2116,7 +2116,7 @@
                                           result (lost-response/recover! node reloaded post-wire! "helper-2"
                                                                          other-command recovery-command
                                                                          {:resolution :rejected :outcome :request/not-claimable} settlement!)
-                                          sample (coverage/observe-local-processed-retained-replay-inputs! node)]
+                                          sample (coverage/observe-local-processed-retained-clocked-inputs! node)]
                                       (is (= 200 (:http-status result)))
                                       (is (= rows (selected-rows node tables)))
                                       (is (= committed sample))
@@ -2164,7 +2164,7 @@
                                    check! (fn [c]
                                             (is (= (select-keys action [:operation :arguments :observed-basis])
                                                    (select-keys c [:operation :arguments :observed-basis])))
-                                            (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
+                                            (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
                                                   cut {:invocations @invocations
                                                        :requests (live-xtdb/q-from node "SELECT * FROM requests")
                                                        :assignments (live-xtdb/q-from node "SELECT * FROM request_assignments")
@@ -2224,7 +2224,7 @@
                                        (recover-mode!)
                                        (assert-refused! (recover! "yes" attempt))
                                        (is (= rows (selected-rows node tables)))
-                                       (is (= prior (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                       (is (= prior (coverage/observe-local-processed-retained-clocked-inputs! node)))
                                        (is (empty? @invocations))
                                        (reset! submission-mode :submit))
                                    result (try
@@ -2310,7 +2310,7 @@
                                       (is (= 1 (count @invocations)))
                                       (is (= 1 (count (live-xtdb/q-from node "SELECT * FROM request_assignments"))))
                                       (is (= 1 (count (live-xtdb/q-from node "SELECT * FROM gesso_commands"))))
-                                      (let [committed (coverage/observe-local-processed-retained-replay-inputs! node)
+                                      (let [committed (coverage/observe-local-processed-retained-clocked-inputs! node)
                                             rows (selected-rows node lost-response/protected-tables)]
                                         (is (= :observed (:status committed)))
                                         [committed rows])))
@@ -2327,7 +2327,7 @@
                                        _ (await-worker-state! worker #(and (= :idle (:status %))
                                                                            (pos? (:total-dispatch-accepted %))))
                                        cut (check-boot-unresolved-cut! node prior before action invocations command)
-                                       history (coverage/observe-local-processed-retained-replay-inputs! node)
+                                       history (coverage/observe-local-processed-retained-clocked-inputs! node)
                                        rows (selected-rows node tables)
                                        record (first (:journals cut))
                                        binding (:gesso.command/binding record)
@@ -2336,7 +2336,7 @@
                                        recover! #(post-wire! "yes" "helper-1" (protocol/command->wire recovery-command) false true)
                                        unchanged! (fn []
                                                     (is (= :observed (:status history)))
-                                                    (is (= history (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                                    (is (= history (coverage/observe-local-processed-retained-clocked-inputs! node)))
                                                     (is (= rows (selected-rows node tables)))
                                                     (is (= (:invocations cut) @invocations)))]
                                    (is (= (dissoc command :execution-id) (dissoc recovery-command :execution-id)))
@@ -2399,7 +2399,7 @@
                                                                         {:resolution :already-incorporated :outcome :request/claimed} settlement!)
                                          denied-status (:unauthorized-status result)
                                          same-rows? (= rows (selected-rows node lost-response/protected-tables))
-                                         same-history? (= committed (coverage/observe-local-processed-retained-replay-inputs! node))
+                                         same-history? (= committed (coverage/observe-local-processed-retained-clocked-inputs! node))
                                          invocation-count (count @invocations)]
                                      (is (= 403 denied-status))
                                      (is same-rows?)
@@ -2420,7 +2420,7 @@
                                                  (await-pending-preparation! prepared)
                                                  (let [held {:unreleased? (not (realized? release))
                                                              :invocation-count (count @invocations)
-                                                             :history-unchanged? (= prior (coverage/observe-local-processed-retained-replay-inputs! node))
+                                                             :history-unchanged? (= prior (coverage/observe-local-processed-retained-clocked-inputs! node))
                                                              :requests (live-xtdb/q-from node "SELECT * FROM requests")
                                                              :assignments (live-xtdb/q-from node "SELECT * FROM request_assignments")
                                                              :commands (live-xtdb/q-from node "SELECT * FROM gesso_commands")}]
