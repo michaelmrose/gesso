@@ -1,6 +1,7 @@
 (ns gesso.assurance.reference-xtdb-artifact-origin-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-xtdb-artifact-origin :as origin]
+            [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.reference-xtdb-provider-contract :as contract]
             [gesso.assurance.reference-mapped-outcome :as outcome]
             [gesso.model.inductive-plan :as induction]
@@ -38,3 +39,38 @@
       (is (= :provider-origin-boundary-replaced (:reason (origin/derive! nil nil nil nil nil)))))
     (with-redefs [contract/derive! (constantly {})]
       (is (= :provider-origin-boundary-replaced (:reason (origin/observe!)))))))
+
+(deftest operational-xtdb-pins-match-local-221-artifacts
+  (let [binding {:run-fingerprint "selected-provider-cut"}
+        host (providers/expected-report binding :host)
+        aleph (providers/expected-report binding :aleph)
+        ids [:xtdb-api :xtdb-core :xtdb-aws]
+        reason (fn [f] (try (f) (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+    (doseq [id ids]
+      (is (= "2.2.1" (get-in host [:artifacts id 0])))
+      (is (= (get-in host [:artifacts id]) (get-in aleph [:artifacts id])))
+      ;; Exercise the same artifact check as the actual host observer.
+      (is (nil? (#'providers/check-artifact! id)))
+      (doseq [[index replacement] [[0 "2.2.0-beta1"] [2 "foreign"]]]
+        (is (not (providers/matches? binding :host
+                                     (assoc-in host [:artifacts id index] replacement))))
+        (is (not (providers/matches? binding :aleph
+                                     (assoc-in aleph [:artifacts id index] replacement))))))
+    (is (= (:artifacts contract/reviewed-provider)
+           {"com.xtdb/xtdb-api" (get-in host [:artifacts :xtdb-api 2])
+            "com.xtdb/xtdb-core" (get-in host [:artifacts :xtdb-core 2])}))
+    (is (providers/matches? binding :host host))
+    (is (providers/matches? binding :aleph aleph))
+    (is (not (providers/matches? (assoc binding :run-fingerprint "foreign") :host host)))
+    (with-redefs-fn {#'providers/pins (assoc-in @#'providers/pins [:xtdb-core 2] "foreign")}
+      #(is (= {:reason :artifact-mismatch :provider :xtdb-core}
+              (reason (fn [] (#'providers/check-artifact! :xtdb-core))))))
+    ;; The temporary source adapter is not the reviewed Biff XTDB JAR.
+    ;; The full host lane must fail rather than grant a replacement identity.
+    (is (= ["2.0.0" "com/biffweb/xtdb.clj"
+            "2e494a62b6a32787a07522e72058286cec0960050e6dc545157fa6e8c59b3c53"]
+           (get-in host [:artifacts :biff-xtdb])))
+    (is (= {:reason :nonjar-resource :resource "com/biffweb/xtdb.clj"}
+           (reason (fn [] (#'providers/check-artifact! :biff-xtdb)))))
+    (is (= {:reason :nonjar-resource :resource "com/biffweb/xtdb.clj"}
+           (reason (fn [] (providers/observe! binding :host)))))))

@@ -8,14 +8,16 @@
 
 ;; Reviewed local dependency bundle; XTDB API/core agree with the original
 ;; provider contract. No claim of complete transitive or upstream attestation.
+;; Keep the original Biff XTDB JAR pin: the temporary vendored adapter is
+;; a migration aid, not a qualified replacement. Host observation must refuse it.
 (def ^:private pins
   {:biff-core ["2.0.2" "com/biffweb/core.clj" "bfa22528eb0820943f99fad6510aa79afd613ed3fe8e2378f6fb07d6ab0d178c"]
    :biff-fx ["2.0.2" "com/biffweb/fx.clj" "0478c3e077fe1aacb74b550b5671604b114e6f27f8c8a66dac82b19ebc9317d8"]
    :biff-graph ["2.0.2" "com/biffweb/graph.clj" "6de3630e2d97adcb8add8374213f29197ead2f87d658952673498524c92c6b3a"]
    :biff-xtdb ["2.0.0" "com/biffweb/xtdb.clj" "2e494a62b6a32787a07522e72058286cec0960050e6dc545157fa6e8c59b3c53"]
-   :xtdb-api ["2.2.0-beta1" "xtdb/api.clj" "0d9a36af73d52041fdf182d9d1da6bf5369cc954b58000c8c77f63cbc58775b9"]
-   :xtdb-core ["2.2.0-beta1" "xtdb/node.clj" "e81b66a71af40ebf921cfcacfc52906ca9550734adfd1d34cf7870e5d1a24804"]
-   :xtdb-aws ["2.2.0-beta1" "xtdb/aws.clj" "3c207d062293018be318c698a001bb6893149ef99338276551cff2e6830f1017"]
+   :xtdb-api ["2.2.1" "xtdb/api.clj" "746cd9c9bf1ee3f93e8b4221e736801fa72d65b66272209920662d8183be295a"]
+   :xtdb-core ["2.2.1" "xtdb/node.clj" "d6f36e4e3a25e603edbe24807b0824ed42e82248a8fcff97822bb093b9ab19ef"]
+   :xtdb-aws ["2.2.1" "xtdb/aws.clj" "b774ab454a83571619695535910e3baa7a4cf53eb55ec73d68decb8df6a51d1f"]
    :ring ["1.15.3" "ring/util/response.clj" "4d8d97098898e33e8bb78d3f0f28b0b1c8cede6d88ba3a4ec35ee58e974007bc"]
    :jetty ["0.39.2" "ring/adapter/jetty9.clj" "84cc5ff376e4b647c5f8861020184a8d44fb247cc176b3bff8ec23c667ca0157"]
    :aleph ["0.9.11" "aleph/http.clj" "9ff0418a85cca741c1f07a4883616427643741b320d478de363734dceca42b67"]
@@ -57,13 +59,16 @@
           (when (pos? n) (.update md buf 0 n) (recur))))
       (.formatHex (HexFormat/of) (.digest md)))))
 
+(defn- check-artifact! [id]
+  (let [[_ path expected] (get pins id)]
+    (when-not (= expected (digest (jar-origin! path)))
+      (reject! :artifact-mismatch {:provider id}))))
+
 (defn observe! [binding lane]
   (when-not (and (string? (:run-fingerprint binding)) (= 25 (.feature (Runtime/version)))
                  (= "1.12.5" (clojure-version)))
     (reject! :unsupported-host {}))
-  (doseq [id (ids lane) :let [[_ path expected] (get pins id)]]
-    (when-not (= expected (digest (jar-origin! path)))
-      (reject! :artifact-mismatch {:provider id})))
+  (doseq [id (ids lane)] (check-artifact! id))
   (when (contains? #{:host :aleph} lane)
     (when-not (= :matched-selected-local-artifact-origins
                  (:status ((requiring-resolve 'gesso.assurance.reference-xtdb-artifact-origin/observe!))))

@@ -32780,3 +32780,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Remaining operational provider profile, other legacy readers, PGWire,
   dependency shims and native/hosted qualification remain open. No formal
   duty discharge or provider internal correctness proof.
+
+* v3675 — pin Operational XTDB 2.2.1 artifact origins
+
+- Baseline: v3674, c1437592026fca5b5d82c44e5111f9a97868ec40.
+  Match the supplied XTDB API, core and AWS 2.2.1 JAR bytes at the
+  existing host and Aleph provider-profile boundary. API/core pins
+  agree with the open reference provider contract. Reject stale beta1
+  reports, altered digests and foreign run bindings.
+- Keep the original Biff XTDB 2.0.0 JAR pin. The local source adapter
+  remains a temporary migration dependency, not a qualified substitute.
+  Actual host observation refuses its non-JAR origin. This is an
+  intentional release blocker, not a successful full provider report.
+  No release-basis or transitive dependency identity is requalified.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: reference-xtdb-artifact-origin-test,
+  reference-xtdb-provider-contract-test, operational-live-convergence-qualification-test
+  and operational-release-build-test: 10 tests, 396 assertions, zero
+  failures/errors, exit 0. The production artifact checker reads the
+  three actual JARs; the Operational issuer fixtures are synthetic.
+  The actual Aleph server, native suite, provider behavior and independent
+  release custody remain unqualified. No original duty discharged.
