@@ -6,11 +6,11 @@
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
-  (:import (java.io RandomAccessFile)
+  (:import (com.google.protobuf ByteString)
+           (java.io RandomAccessFile)
            (java.nio.file Files)
            (java.nio.file.attribute FileAttribute)
            (java.time Duration Instant ZoneId)
-           (java.util Arrays)
            (xtdb.api.log Log Log$Record SourceMessage$Tx SourceMessage$FlushBlock)))
 
 (defn- wire [xs] (byte-array (map unchecked-byte xs)))
@@ -74,8 +74,8 @@
 (defn- compare-physical! [node expected-ids]
   (let [database (db/primary-db node)
         ^Log log (.getSourceLog database)
-        end (.getLatestSubmittedOffset log)
-        records (vec (iterator-seq (.iterator (.readRecords log 0 (inc end)))))
+        end (.latestSubmittedOffset log 0)
+        records (vec (iterator-seq (.iterator (.readRecords log 0 0 (inc end)))))
         path (#'coverage/local-log-path log)]
     (with-open [file (RandomAccessFile. (.toFile path) "r")]
       (let [frames (:frames (#'coverage/local-frames file))]
@@ -93,12 +93,13 @@
               (instance? SourceMessage$Tx provider)
               (let [^SourceMessage$Tx p provider]
                 (is (= :transaction (:kind message)))
-                (is (Arrays/equals ^bytes (.getTxOps p) ^bytes (:tx-ops message)))
+                (is (= (.getTxOps p) (ByteString/copyFrom ^bytes (:tx-ops message))))
                 (is (= (.getSystemTime p) (:system-time message)))
                 (is (= (.getDefaultTz p) (:default-tz message)))
                 (is (= (.getUser p) (:user message)))
                 (is (nil? (.getExternalSourceToken p)))
-                (is (Arrays/equals ^bytes (.getUserMetadata p) ^bytes (:user-metadata message))))
+                (is (= (some-> (.getUserMetadata p) .toByteArray vec)
+                       (some-> (:user-metadata message) vec))))
               (instance? SourceMessage$FlushBlock provider)
               (is (= {:kind :flush-block :expected-block-index (.getExpectedBlockIdx ^SourceMessage$FlushBlock provider)} message))
               :else (is false "unexpected provider source variant"))))))))
@@ -116,6 +117,32 @@
     (is (= 2 (:maintenance-count checked)))
     (is (= :none (:authority checked)))
     (is (= :not-issued (:certificate checked)))))
+
+(defn- assert-processed-binding! [node ids]
+  (let [r (coverage/observe-local-processed-payload-bound-coverage! node)]
+    (is (= :observed (:status r)) (pr-str (dissoc r :payload-fingerprint)))
+    (is (= :matched (:payload-correspondence r)))
+    (is (= (peek ids) (:processed-message-id r)))
+    (is (= ids (:record-offsets r)))
+    (is (= :xtdb-2.2.1/selected-local-source-coverage-v1 (:profile r)))
+    (is (= :xtdb-2.2.1/selected-local-processed-payload-v1 (:processed-payload-profile r)))
+    (is (= :xtdb-2.2.1/selected-source-payload-v1 (:decoder-profile r)))
+    (is (re-matches #"[0-9a-f]{64}" (:payload-fingerprint r)))
+    (is (= :none (:authority r)))
+    (is (= :not-issued (:certificate r)))
+    (:payload-fingerprint r)))
+
+(defn- assert-corrupt-copy-refused! [node]
+  (let [path (#'coverage/local-log-path (.getSourceLog (db/primary-db node)))
+        copy (Files/createTempFile "gesso-corrupt-source-" ".log" (make-array FileAttribute 0))]
+    (try
+      (io/copy (.toFile path) (.toFile copy))
+      (with-open [file (RandomAccessFile. (.toFile copy) "rw")]
+        (is (= :framed (:status (#'coverage/local-frames file))))
+        (.seek file (- (.length file) 8))
+        (.writeLong file -1)
+        (is (= :invalid-source-frame (:reason (#'coverage/local-frames file)))))
+      (finally (Files/deleteIfExists copy)))))
 
 (defn- assert-payload-rejections! [node ids]
   (let [decode! payload/decode-payload]
@@ -180,10 +207,10 @@
         config {:log [:local {:path (str root "/log")}]
                 :storage [:local {:path (str root "/storage")}]}]
     (try
-      (let [ids (with-open [node (xtn/start-node config)]
+      (let [[ids fingerprint] (with-open [node (xtn/start-node config)]
                   (let [db (db/primary-db node)
                         ^Log log (.getSourceLog db)
-                        flush! (fn [] (let [id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE)))]
+                        flush! (fn [] (let [id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE) 0))]
                                         (.awaitSourceBlocking db id (Duration/ofSeconds 10)) id))
                         tx! (fn [ops opts] (let [id (:tx-id (xt/submit-tx node ops opts))]
                                              (.awaitTxBlocking db id (Duration/ofSeconds 10)) id))
@@ -192,9 +219,15 @@
                     (compare-physical! node ids)
                     (assert-payload-coverage! node ids)
                     (assert-payload-rejections! node ids)
-                    ids))]
+                    (assert-corrupt-copy-refused! node)
+                    (let [r (coverage/observe-local-retained-operation! node (nth ids 1))]
+                      (is (= :unsupported (:status r)))
+                      (is (= :retained-operation-provider-not-migrated (:reason r)))
+                      (is (not (contains? r :operation-correspondence))))
+                    [ids (assert-processed-binding! node ids)]))]
         (with-open [node (xtn/start-node config)]
           (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 10))
           (compare-physical! node ids)
-          (assert-payload-coverage! node ids)))
+          (assert-payload-coverage! node ids)
+          (is (= fingerprint (assert-processed-binding! node ids)))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))

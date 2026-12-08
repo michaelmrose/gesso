@@ -4,7 +4,8 @@
             [gesso.assurance.reference-source-payload :as payload]
             [gesso.assurance.reference-replay-input :as replay-input]
             [xtdb.db-catalog :as db])
-  (:import (java.io RandomAccessFile)
+  (:import (com.google.protobuf ByteString)
+           (java.io RandomAccessFile)
            (java.lang ReflectiveOperationException)
            (java.nio ByteBuffer)
            (java.nio.file Path)
@@ -130,7 +131,7 @@
       (catch Exception _
         (assoc (result :unavailable :source-frontier-read-failed) :processed-profile processed-profile)))))
 
-(def local-profile :xtdb-2.2.0-beta1/selected-local-source-coverage-v1)
+(def local-profile :xtdb-2.2.1/selected-local-source-coverage-v1)
 (def ^:private max-local-bytes (* 64 1024 1024))
 (def ^:private max-local-message-bytes (* 16 1024 1024))
 (defn- local-result [status reason]
@@ -139,9 +140,15 @@
 (defn- local-log-path [^LocalLog log]
   ;; Version-specific read-only access to the actual log object's path, not
   ;; a caller-supplied path that could identify another database.
-  (let [field (.getDeclaredField LocalLog "logFilePath")]
-    (.setAccessible field true)
-    (.get field log)))
+  (let [field (.getDeclaredField LocalLog "partitionStates")
+        _ (.setAccessible field true)
+        states (.get field log)]
+    (when-not (and (= 1 (.getPartitions log)) (= 1 (count states)))
+      (throw (IllegalArgumentException. "Expected one local log partition")))
+    (let [state (first states)
+          path-field (.getDeclaredField (class state) "logFilePath")]
+      (.setAccessible path-field true)
+      (.get path-field state))))
 
 (defn- local-frames [^RandomAccessFile file]
   ;; Installed LocalLog: separator byte 30, BE int payload length, BE long
@@ -192,7 +199,7 @@
                                         (map vector frames kinds))
                  :maintenance-count (count (remove #{:transaction} kinds))))))))
 
-(def local-payload-profile :xtdb-2.2.0-beta1/selected-local-payload-correspondence-v1)
+(def local-payload-profile :xtdb-2.2.1/selected-local-payload-correspondence-v1)
 
 (defn- read-local-payloads! [^RandomAccessFile file frames]
   ;; The framing scan bounds both total file bytes and individual messages.
@@ -207,6 +214,11 @@
   (and (= (count a) (count b))
        (every? true? (map (fn [^bytes x ^bytes y] (Arrays/equals x y)) a b))))
 
+(defn- same-wire-bytes? [^bytes independent ^ByteString provider]
+  (if (nil? independent)
+    (nil? provider)
+    (= (ByteString/copyFrom independent) provider)))
+
 (defn- payload-mismatch [message provider]
   ;; Compare opaque operation and metadata bytes by content, not identity.
   ;; Do not include either raw payload or decoded values in diagnostics.
@@ -217,11 +229,11 @@
       (let [^SourceMessage$Tx p provider]
         (cond
           (some? (.getExternalSourceToken p)) :external-source-token
-          (not (Arrays/equals ^bytes (:tx-ops message) ^bytes (.getTxOps p))) :tx-ops
+          (not (same-wire-bytes? (:tx-ops message) (.getTxOps p))) :tx-ops
           (not= (:system-time message) (.getSystemTime p)) :system-time
           (not= (:default-tz message) (.getDefaultTz p)) :default-tz
           (not= (:user message) (.getUser p)) :user
-          (not (Arrays/equals ^bytes (:user-metadata message) ^bytes (.getUserMetadata p))) :user-metadata)))
+          (not (same-wire-bytes? (:user-metadata message) (.getUserMetadata p))) :user-metadata)))
     :flush-block
     (cond
       (not (instance? SourceMessage$FlushBlock provider)) :kind
@@ -302,6 +314,9 @@
         all? (or replay? clocked? (= :all target))]
     (cond
       (not= :observed (:status report)) report
+      ;; Operation IPC and temporal replay still carry beta-era contracts.
+      ;; Refuse even an empty history rather than issue a stale profile.
+      (some? target) (local-result :unsupported :retained-operation-provider-not-migrated)
       (not= (count frames) (count bytes) (count records))
       (local-result :unavailable :source-payload-coverage-gap)
       (and (or replay? clocked?) (> (count (:transaction-ids report)) max-replay-transactions))
@@ -352,7 +367,7 @@
                      :operation-message-id target :operation-profile operation/profile)
               :else report)))))))
 
-(def payload-binding-profile :xtdb-2.2.0-beta1/selected-local-payload-binding-v1)
+(def payload-binding-profile :xtdb-2.2.1/selected-local-payload-binding-v1)
 
 (defn- update-frame-digest! [^MessageDigest digest [offset micros length] ^bytes body]
   (let [header (doto (ByteBuffer/allocate 24)
@@ -387,10 +402,11 @@
     (try
       (let [^Database database (db/primary-db node)
             log (.getSourceLog database)]
-        (if-not (and (instance? LocalLog log) (zero? (.getEpoch ^LocalLog log)))
+        (if-not (and (instance? LocalLog log) (= 1 (.getPartitions ^LocalLog log))
+                     (zero? (.getEpoch ^LocalLog log)))
           (local-result :unsupported :unsupported-source-log)
           (let [^LocalLog log log
-                end (.getLatestSubmittedOffset log)
+                end (.latestSubmittedOffset log 0)
                 path (local-log-path log)]
             (with-open [file (RandomAccessFile. (.toFile ^Path path) "r")]
               (let [framing (local-frames file)
@@ -402,7 +418,7 @@
                     (let [bytes (when payload? (read-local-payloads! file frames))
                           records (if (neg? end) []
                                     (into [] (take (inc max-records))
-                                          (iterator-seq (.iterator (.readRecords log 0 (inc end))))))
+                                          (iterator-seq (.iterator (.readRecords log 0 0 (inc end))))))
                           report (classify-local-records framing records end)
                           report (if payload? (compare-local-payloads report frames bytes records node target) report)]
                       (cond
@@ -411,7 +427,7 @@
                         (and payload? (not (same-payloads? bytes (read-local-payloads! file frames))))
                         (local-result :unavailable :source-payload-changed-during-observation)
                         (or (not= framing (local-frames file))
-                            (not= end (.getLatestSubmittedOffset log)))
+                            (not= end (.latestSubmittedOffset log 0)))
                         (local-result :unavailable :source-log-changed-during-observation)
                         :else (cond-> report
                                 (and bind? (= :observed (:status report)))
@@ -469,13 +485,14 @@
     (assoc report :retained-operation-profile retained-operation-profile
            :payload-profile local-payload-profile :decoder-profile payload/profile)))
 
-(def local-processed-profile :xtdb-2.2.0-beta1/selected-local-processed-frontier-v1)
+(def local-processed-profile :xtdb-2.2.1/selected-local-processed-frontier-v1)
 
 (defn- read-local-frontier! [node]
   (let [^Database database (db/primary-db node)
         log (.getSourceLog database)]
-    (when (and (instance? LocalLog log) (zero? (.getEpoch ^LocalLog log)))
-      {:submitted (.getLatestSubmittedOffset ^LocalLog log)
+    (when (and (instance? LocalLog log) (= 1 (.getPartitions ^LocalLog log))
+               (zero? (.getEpoch ^LocalLog log)))
+      {:submitted (.latestSubmittedOffset ^LocalLog log 0)
        :processed (.getLatestProcessedMsgId database)
        :ingestion-failed? (some? (.getIngestionError database))})))
 
@@ -501,7 +518,7 @@
   [node]
   (observe-local-processed* node observe-local-coverage!))
 
-(def local-processed-payload-profile :xtdb-2.2.0-beta1/selected-local-processed-payload-v1)
+(def local-processed-payload-profile :xtdb-2.2.1/selected-local-processed-payload-v1)
 
 (defn observe-local-processed-payload-bound-coverage!
   "Internal sample of independently compared selected payloads bracketed

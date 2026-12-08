@@ -1,12 +1,12 @@
 (ns gesso.assurance.reference-source-payload
-  "Independent bounded wire decoding of selected XTDB 2.2.0-beta1 source
+  "Independent bounded wire decoding of selected XTDB 2.2.1 source
    envelopes. No XTDB or generated protobuf decoder is used. Raw operation
    and metadata bytes are sensitive internal observations, not receipts."
   (:import (java.nio ByteBuffer)
            (java.nio.charset StandardCharsets CharacterCodingException)
            (java.time Instant ZoneId DateTimeException)))
 
-(def profile :xtdb-2.2.0-beta1/selected-source-payload-v1)
+(def profile :xtdb-2.2.1/selected-source-payload-v1)
 (def ^:private max-bytes (* 16 1024 1024))
 (def ^:private base {:profile profile :authority :none :certificate :not-issued})
 

@@ -31927,3 +31927,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - This is not local independent framing or wire decoding, general replay,
   envelope correspondence, a full suite run or provider requalification.
   No authority or certificate issued. Biff versions unchanged.
+
+* v3631 — migrate independent local framing and envelope correspondence
+
+- Baseline: v3630, tree ba587c39c270e0148ee6904a6e469c2ab6d792d2.
+  Resolve the path from the installed LocalLog's sole partition state,
+  require epoch zero, and compare the partition-zero provider traversal
+  with independent frames through EOF. The selected 2.2.1 frame layout
+  and transaction/flush wire tags match the existing bounded decoders.
+  Compare protobuf ByteString values without conflating absent and empty
+  metadata. Give the migrated diagnostics distinct 2.2.1 profiles.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM classpath with repository
+  flags: eight tests, 289 assertions, zero failures/errors, exit 0.
+  Real persistent logs, committed and aborted transactions, maintenance,
+  restart, stable processed frontier and payload fingerprint, fixed wire
+  fixtures, corrupted frame copy, mismatch and changed-payload refusal.
+  Includes the v3629/v3630 source-reader regressions.
+- Selected operation IPC and temporal replay still require migration;
+  explicitly refuse their local correspondence paths (including empty
+  histories) rather than report a beta-era profile on new evidence.
+  No general retention, historical database upgrade, provider trust,
+  native full suite, authority or certificate is established. Biff
+  versions and qualification pins remain unchanged.
