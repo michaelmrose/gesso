@@ -32280,3 +32280,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   namespace, schema evolution, dependency alignment, native suite and
   provider requalification remain open. No production edits or duty
   discharge.
+
+* v3651 — prepare installed HTTP request and bootstrap schemas
+
+- Baseline: v3650, tree 1997cbca91888600f71f5887bbd60baf182f5b6e.
+  Supply a conventional request descriptor to the three selected read
+  hosts and installed Claim helper. Declare the test-only bootstrap
+  table before its original seed write. Preserve domain writes, current
+  authority and frontier checks, SSE capacity and uncertain reply replay.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: eight selected tests, 447 assertions,
+  zero failures/errors, exit 0.
+- Leave the clock-admission test unchanged and unrun: its empty-provider
+  premise conflicts with host startup schema transactions. Preserve the
+  original refusal obligation for explicit investigation. Full HTTP
+  namespace, schema evolution, dependency alignment, native suite and
+  provider requalification remain open. No production edits or duty
+  discharge.

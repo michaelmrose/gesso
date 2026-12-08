@@ -79,6 +79,17 @@
    :rules-context {} :worker-options {:worker-id "v2364" :poll-ms 20}
    :live-options {:rules []}})
 
+(defn- request-config []
+  (assoc (config) :model-descriptors
+         [{:entity-type :requests
+           :identity {:graph-key :request/id}
+           :version {:revision-key :revision :created-at-key :created-at
+                     :updated-at-key :updated-at}
+           :document-schema [:map [:xt/id :string] [:revision :int]
+                             [:created-at :string] [:updated-at :string]
+                             [:status :keyword] [:allowed {:optional true} :boolean]
+                             [:request/location-id {:optional true} :string]]}]))
+
 (def ^:private subject-mapping
   {:subject-keys {:request :request/location-id
                   :request-assignment :request/location-id
@@ -89,6 +100,8 @@
 
 (defn- initialize-read-frontier! [started]
   ;; Explicit test setup, not a framework-generated transaction or domain write.
+  (xtdb/execute-tx! (:xtdb/connectable started)
+                    [["CREATE TABLE fixture_bootstrap (_id)"]])
   (xtdb/execute-tx! (:xtdb/connectable started)
                     [[:put-docs :fixture_bootstrap {:xt/id "ready"}]]))
 
@@ -112,7 +125,7 @@
           (is (= :invalid-fragment-options (reason #(fragment/wrap-handler assembly identity {}))))
           (let [started (host/start! assembly
                                      (fn [_] (swap! fallback inc) (g/html-response [:div "fallback"]))
-                                     (assoc (config) :http-jdk {}
+                                     (assoc (request-config) :http-jdk {}
                                             :assembled-fragments {:resolve-id resolve-id}
                                             :assembled-operations {:authorize-request? (constantly false)}))
                 listener (get started host/listener-key)
@@ -358,7 +371,7 @@
       (with-assembly
         (fn [assembly]
           (let [started (host/start! assembly (constantly {:status 418})
-                                     (assoc (config)
+                                     (assoc (request-config)
                                             :assembled-fragments {:resolve-id resolve-id}
                                             :assembled-sse {:resolve-id resolve-id :max-connections 1}))
                 handler (:biff.ring/handler started)
@@ -519,7 +532,7 @@
       (with-assembly
         (fn [assembly]
           (let [started (host/start! assembly (constantly {:status 418})
-                                     (assoc (config)
+                                     (assoc (request-config)
                                             :assembled-fragments {:resolve-id resolve-id}
                                             :assembled-sse {:resolve-id resolve-id :max-connections 1
                                                             :sse-options {:keepalive-ms nil}}))
@@ -851,7 +864,7 @@
         (fn [assembly]
           (let [started (host/start! assembly
                                      (fn [_] (swap! fallback inc) (g/html-response [:div "fallback"]))
-                                     (assoc (config) :http-jdk {}
+                                     (assoc (request-config) :http-jdk {}
                                             :live-options {}
                                             :assembled-publication (assoc subject-mapping
                                                                           :model-entity-topics {:requests #{:request}}
