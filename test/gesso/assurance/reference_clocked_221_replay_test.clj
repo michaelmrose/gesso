@@ -1,5 +1,6 @@
 (ns gesso.assurance.reference-clocked-221-replay-test
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-clock :as clock]
             [gesso.assurance.reference-replay-input :as input]
@@ -8,6 +9,9 @@
             [gesso.assurance.reference-temporal :as temporal]
             [gesso.assurance.reference-schema :as schema]
             [gesso.live.outbox.schema :as owned-schema]
+            [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.acquisition :as acquisition]
+            [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.assurance.reference-provider :as reference]
             [gesso.model.tx :as tx]
             [gesso.choreo.identity :as identity]
@@ -19,7 +23,7 @@
   (:import (java.io RandomAccessFile)
            (java.nio.file Files)
            (java.nio.file.attribute FileAttribute)
-           (java.time Clock Duration Instant ZoneOffset)))
+           (java.time Clock Duration Instant ZoneOffset ZoneId)))
 
 (defn- samples! [node]
   (with-open [f (RandomAccessFile. (.toFile (#'coverage/local-log-path (.getSourceLog (db/primary-db node)))) "r")]
@@ -74,7 +78,7 @@
                  (assoc-in inputs [1 :clock :decision] :execute)
                  (assoc-in inputs [1 :transaction :system-time] t)
                  (assoc-in inputs [1 :transaction :ops] [[:unknown]])
-                 (update-in inputs [1 :transaction :ops] conj ["ASSERT CURRENT_TIMESTAMP < ?" t])]]
+                 (update-in inputs [1 :transaction :ops] conj ["ASSERT CURRENT_TIMESTAMP <= ?" t])]]
       (let [r (temporal/replay-clocked bad)]
         (is (= :unsupported (:status r)))
         (is (not-any? #(contains? r %) [:history :rectangles]))))
@@ -303,7 +307,7 @@
                                (assoc absent 1 "not-uuid")
                                (assoc source-absent 1 uid)
                                (fields 0)
-                               ["ASSERT CURRENT_TIMESTAMP < ?" (Instant/now)]]]
+                               ["ASSERT CURRENT_TIMESTAMP <= ?" (Instant/now)]]]
                      (is (= :unsupported (:status (temporal/replay-clocked
                                                     (assoc-in inputs [2 :transaction :ops] [op]))))))
                    (is (= :unsupported (:status (temporal/replay-clocked
@@ -432,6 +436,98 @@
       (let [ids (with-open [node (xtn/start-node config)]
                   (let [ids (mapv (fn [ops]
                                     (let [id (:tx-id (xt/submit-tx node ops))]
+                                      (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
+                                      id)) txs)]
+                    (check! node ids)
+                    ids))]
+        (with-open [node (xtn/start-node config)]
+          (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
+          (check! node ids)))
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
+
+(deftest retained-221-worker-guards-across-restart
+  (let [root (Files/createTempDirectory "gesso-retained-worker-" (make-array FileAttribute 0))
+        config {:log [:local {:path (str root "/log")}] :storage [:local {:path (str root "/storage")}]}
+        t (Instant/parse "2026-01-01T00:00:00Z")
+        at #(.plusSeconds t %)
+        utc #(.atZone ^Instant (at %) (ZoneId/of "UTC"))
+        id (java.util.UUID. 0 1)
+        pending (first (:intents (outbox/prepare! {:intent-ids [id] :source-id "worker-source"
+                                                 :operation :request/claim :purpose :gesso.live/refresh}
+                                                [{:topic :request :id "r"}])))
+        claim (fn [n deadline] {:intent-id id :lease-id (java.util.UUID. 0 n)
+                               :worker-id (str "worker-" n) :lease-until (at deadline)})
+        acquire (#'acquisition/acquire-ops (assoc pending :xt/system-from (utc 0)) (claim 2 10))
+        leased (peek (peek acquire))
+        reclaim (fn [old version deadline n next-deadline]
+                  (let [{:keys [lease-id worker-id lease-until]} (claim n next-deadline)]
+                    [[@#'acquisition/guard-expired-system-from-sql id (utc version) (utc deadline)]
+                     [@#'acquisition/guard-new-deadline-sql lease-until]
+                     [@#'acquisition/guard-max-new-deadline-sql lease-until]
+                     [:put-docs :gesso_live_outbox (assoc old :gesso.live.outbox/lease-id lease-id
+                                                        :gesso.live.outbox/lease-owner worker-id
+                                                        :gesso.live.outbox/lease-until lease-until)]]))
+        reclaimed (reclaim leased 1 10 3 312)
+        second-lease (peek (peek reclaimed))
+        recovered (reclaim second-lease 12 312 4 320)
+        third-lease (peek (peek recovered))
+        ack (fn [old version deadline]
+              [[@#'acknowledgment/active-lease-guard-sql id (utc version) (utc deadline)]
+               [:put-docs :gesso_live_outbox (assoc old :gesso.live.outbox/status :dispatch-accepted
+                                                  :gesso.live.outbox/dispatch-receipt-id (java.util.UUID. 0 5)
+                                                  :gesso.live.outbox/dispatch-adapter :test/adapter)]])
+        txs (mapv (fn [n ops] {:system-time (at n) :ops ops})
+                  [-1 0 1 2 3 10 11 12 13 312 313 314]
+                  [(owned-schema/declaration-ops) [[:put-docs :gesso_live_outbox pending]] acquire acquire
+                   (reclaim leased 1 10 3 20) (reclaim leased 1 10 3 10)
+                   reclaimed reclaimed (ack leased 1 10) (ack second-lease 12 312)
+                   recovered (ack third-lease 313 320)])
+        check! (fn [node ids]
+                 (let [samples (samples! node)
+                       inputs (reduce (fn [rs id]
+                                        (let [[micros body] (get samples id)]
+                                          (conj rs (input/decode-clocked-replay-input id body micros
+                                                     (get-in (peek rs) [:transaction :system-time]))))) [] ids)
+                       prediction (temporal/replay-clocked inputs)
+                       history (:history prediction)]
+                   (is (every? #(= :decoded (:status %)) inputs) (pr-str (mapv #(select-keys % [:status :reason]) inputs)))
+                   (is (= :predicted (:status prediction)) (pr-str (select-keys prediction [:status :reason])))
+                   (is (= [true true true false false false false true false false true true] (mapv :committed? history)))
+                   (is (= [0 0 1 2 0 0] (mapv :failed-assertion-index (remove :committed? history))))
+                   (is (= (#'reference/predicted-clocked-outcomes history)
+                          (#'reference/read-clocked-outcomes! node ids)))
+                   (is (= (filterv #(contains? (set ids) (:tx-id %)) (#'reference/read-ledger! node))
+                          (mapv #(select-keys % [:tx-id :system-time :committed?]) history)))
+                   (is (= (#'reference/canonical-rectangles (:rectangles prediction))
+                          (#'reference/canonical-rectangles (#'reference/read-rectangles! node #{:gesso_live_outbox}))))
+                   (let [tx-id (nth ids 2) [micros body] (get samples tx-id)
+                         arrow! arrow/decode-bounded-operations]
+                     (doseq [[i mutate] [[0 #(update % :query str " -- comment")]
+                                         [0 #(assoc-in % [:args 0] (str id))]
+                                         [0 #(assoc-in % [:args 1] "2026-01-01")]
+                                         [0 #(update % :args pop)]
+                                         [1 #(assoc % :args [id])]
+                                         [1 #(assoc-in % [:args 0] (.plusNanos (utc 10) 1))]
+                                         [1 #(assoc-in % [:args 0] (.withZoneSameInstant (utc 10) (ZoneId/of "Europe/Paris")))]
+                                         [1 #(update % :query str/replace "<" "<=")]
+                                         [2 #(update % :query str/replace "'5'" "'6'")]]]
+                       (with-redefs [arrow/decode-bounded-operations #(update-in (arrow! %) [:operations i] mutate)]
+                         (let [r (input/decode-clocked-replay-input tx-id body micros (at 0))]
+                           (is (= :unsupported (:status r)))
+                           (is (not (contains? r :transaction)))))))
+                   (doseq [op [["ASSERT CURRENT_TIMESTAMP < ?" nil]
+                               ["ASSERT CURRENT_TIMESTAMP < ?" (.plusNanos (at 10) 1)]
+                               (assoc (first acquire) 1 "not-uuid")]]
+                     (is (= :unsupported (:status (temporal/replay-clocked
+                                                    (assoc-in inputs [2 :transaction :ops] [["ASSERT FALSE"] op]))))))
+                   (is (= :unsupported (:status (temporal/replay-clocked
+                                                  (assoc-in inputs [2 :profile] :xtdb-2.2.1/selected-retained-clocked-replay-input-v9)))))
+                   (is (= :retained-replay-provider-not-migrated
+                          (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))]
+    (try
+      (let [ids (with-open [node (xtn/start-node config)]
+                  (let [ids (mapv (fn [{:keys [ops system-time]}]
+                                    (let [id (:tx-id (xt/submit-tx node ops {:system-time system-time}))]
                                       (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
                                       id)) txs)]
                     (check! node ids)

@@ -114,10 +114,14 @@
    "ASSERT CURRENT_TIMESTAMP < $1" 1
    "ASSERT CURRENT_TIMESTAMP + INTERVAL '5' MINUTE >= $1" 1})
 
-(defn- project-worker-assertion [query args]
+(defn- project-worker-assertion [clocked? query args]
   ;; SQL timestamps have instant semantics. Keep document values unchanged.
   ;; The temporal interpreter checks timestamp precision and range.
-  (when-let [n (get worker-assertion-arities query)]
+  (when-let [n (if clocked?
+                 (some (fn [[sql arity]]
+                         (when (= query (str/replace sql #"\$[123]" "?")) arity))
+                       worker-assertion-arities)
+                 (get worker-assertion-arities query))]
     (let [timestamps (if (= n 1) args (rest args))]
       (when (and (= n (count args))
                  (or (= n 1) (uuid? (first args)))
@@ -180,14 +184,15 @@
              (and clocked? (empty? args) (schema/declaration [query])) [query]
              (and clocked? (current/clocked-state-assertion? (into [query] args)))
              (into [query] args)
-             (not clocked?) (or (project-state-assertion query args)
+             clocked? (project-worker-assertion true query args)
+             :else (or (project-state-assertion query args)
                                 (project-mapped-absence query args)
                                 (project-writer-absence query args)
                                 (project-initialization-absence query args)
                                 (project-document-assertion query args)
                                 (project-field-count-assertion query args)
                                 (project-publication-absence query args)
-                                (project-worker-assertion query args)
+                                (project-worker-assertion false query args)
                                 (project-journal-slot-assertion query args)
                                 (project-journal-value-assertion query args))))
     :put-docs (when (and (= #{:kind :table :documents :iids :bounds} (set (keys op)))

@@ -32585,3 +32585,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   failures/errors, exit 0. Native and hosted lanes not rerun. Worker
   guards, whole-source replay, PGWire, provider requalification and
   dependency shims remain open. No assurance duty discharge.
+
+* v3666 — migrate retained worker clock and version guards
+
+- Baseline: v3665, c9cc472b07bf9bea1c879cea653973acd75a1e7c.
+  Reuse the existing exact worker guard grammar and temporal interpreter
+  for the 2.2.1 question-mark SQL representation. Preserve UTC timestamp,
+  precision, UUID and arity checks and the legacy equal-time restriction.
+- Compare physical retained acquisition, expired reclamation and active
+  acknowledgment guards, deadline boundaries, stale fences, ledger,
+  failure indexes and rectangles before and after restart. Reject malformed
+  guards and obsolete input profiles. Whole-source refusal remains intact.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: reference-clocked-221-replay-test,
+  reference-partitioned-journal-test, reference-temporal-test and
+  xtdb-221-retained-message-test: 28 tests, 3875 assertions, zero
+  failures/errors, exit 0. Native and hosted lanes not rerun. Whole-source
+  replay, remaining legacy consumers, PGWire, provider requalification
+  and dependency shims remain open. No assurance duty discharge.

@@ -256,7 +256,7 @@
 
 (def equal-time-profile :selected-bitemporal-equal-time-transaction-v2)
 
-(def clocked-profile :xtdb-2.2.1/selected-bitemporal-clocked-transaction-v8)
+(def clocked-profile :xtdb-2.2.1/selected-bitemporal-clocked-transaction-v9)
 
 (defn- clocked-transactions! [inputs]
   (when-not (and (vector? inputs) (nil? (meta inputs)) (<= 1 (count inputs) 256))
@@ -325,7 +325,9 @@
           (when (and (or equal-time? clocked?)
                      (some (fn [op] (and (string? (first op))
                                          (not (or (#{"ASSERT TRUE" "ASSERT FALSE" "ASSERT ? = ?"} (first op))
-                                                  (and clocked? (current/clocked-state-assertion? op))))))
+                                                  (and clocked? (or (current/clocked-state-assertion? op)
+                                                                    (contains? clock-guards (first op))
+                                                                    (contains? version-guards (first op))))))))
                            (mapcat :ops (remove :declarations normalized))))
             (reject! :unsupported-equal-time-assertion))
           (let [{:keys [history segments closed] :as result}
@@ -388,7 +390,8 @@
    operations or evaluates assertions against the running state. Validate
    its operation grammar too. Selected literal/equality, row-read, count,
    field-count, publication-absence, mapped, residual and journal assertions
-   are admitted, including complete contiguous wide journal groups.
+   are admitted, including complete contiguous wide journal groups, and
+   the selected worker clock and version guards.
    Schema-only declarations
    may precede document transactions; no arbitrary DDL or schema evolution.
    Input provenance is not established by this API."
