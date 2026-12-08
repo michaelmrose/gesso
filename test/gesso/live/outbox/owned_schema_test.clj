@@ -6,6 +6,8 @@
             [gesso.live.outbox.host-test :as fixture]
             [gesso.live.outbox.schema :as schema]
             [gesso.live.application-preflight.fixture :as application]
+            [gesso.model.descriptor-schema-test :as descriptor-fixture]
+            [gesso.model.tx :as model-tx]
             [gesso.model.inductive-plan :as inductive]
             [gesso.model.mapped-schema :as mapped]
             [xtdb.api :as xt]
@@ -74,3 +76,49 @@
                (try (schema/ensure-owned-schema! node columns) nil
                     (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))))
       (is (= before (:latest-submitted-msg-ids (xtdb/status node)))))))
+
+(deftest conventional-model-schema-before-admission
+  (#'fixture/setup
+   (fn [assembly handler]
+     (let [descriptor @#'descriptor-fixture/descriptor
+           doc @#'descriptor-fixture/doc
+           observed (atom [])
+           config (assoc (#'fixture/config)
+                         :model-descriptors [descriptor]
+                         :owned-submission-policy-factory!
+                         (fn [node _]
+                           (swap! observed conj
+                                  (xt/q node "SELECT widget$note, widget$private FROM widget_item"))
+                           (constantly false))
+                         :pre-traffic-check! (constantly true))
+           system (host/start! assembly handler config)]
+       (try
+         (is (= [[]] @observed))
+         (is (= 200 (:status ((:biff.ring/handler system) {:uri "/"}))))
+         (is (= [] (xt/q (:xtdb/connectable system) "SELECT * FROM widget_item")))
+         (finally (host/stop! system)))
+       (let [system (host/start! assembly handler
+                                 (assoc (#'fixture/config) :model-descriptors [descriptor]))]
+         (try
+           (let [node (:xtdb/connectable system)]
+             (xtdb/execute-tx! node [(model-tx/format-assertion
+                                      (model-tx/assert-document-absent :widget-item "w1"))
+                                     [:put-docs :widget-item doc]])
+             (is (= [doc] (xt/q node "SELECT * FROM widget_item"))))
+           (finally (host/stop! system))))))))
+
+(deftest invalid-conventional-schema-refuses-before-node-acquisition
+  (#'fixture/setup
+   (fn [assembly handler]
+     (let [descriptor @#'descriptor-fixture/descriptor
+           calls (atom 0)]
+       (with-redefs [xtn/start-node (fn [& _] (swap! calls inc)
+                                     (throw (AssertionError. "unexpected node acquisition")))]
+         (doseq [changes [{:model-descriptors []}
+                          {:model-descriptors [descriptor descriptor]}
+                          {:model-descriptors [(assoc descriptor :entity-type :gesso_commands)]}
+                          {:model-descriptors [(dissoc descriptor :identity)]}
+                          {:model-descriptors [descriptor] :mapped-writer-policy {}}]]
+           (is (thrown? clojure.lang.ExceptionInfo
+                        (host/start! assembly handler (merge (#'fixture/config) changes)))))
+         (is (zero? @calls)))))))

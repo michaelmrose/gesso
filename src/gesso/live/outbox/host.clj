@@ -52,6 +52,8 @@
             [gesso.live.outbox.writer-policy :as writer-policy]
             [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.worker-capture :as worker-capture]
+            [gesso.model.core :as model]
+            [gesso.model.descriptor-schema :as descriptor-schema]
             [gesso.model.inductive-plan :as inductive]
             [xtdb.node :as xtn]))
 
@@ -75,7 +77,7 @@
                          :reason reason))))
 
 (def ^:private allowed-config
-  #{:xtdb-config :xtdb-submission-policy! :owned-submission-policy-factory! :mapped-writer-policy :history-audit :live-options :source-id :worker-options :rules-context
+  #{:xtdb-config :xtdb-submission-policy! :owned-submission-policy-factory! :mapped-writer-policy :model-descriptors :history-audit :live-options :source-id :worker-options :rules-context
     :pre-traffic-check! :private-activation-check! :stop-timeout-ms :http-jdk :authorized-sse :sse-recovery :assembled-operations :assembled-fragments :assembled-sse :assembled-publication :storage-trust :writer-isolation :provider-trust :worker-authority :local-custody})
 (def ^:private allowed-live-options
   #{:rules :source-options :dispatch-options})
@@ -312,6 +314,9 @@
     (when-not (and (fn? (:owned-submission-policy-factory! config))
                    (fn? (:pre-traffic-check! config)))
       (reject! :invalid-owned-submission-policy-factory {})))
+  (when (and (contains? config :model-descriptors)
+             (contains? config :mapped-writer-policy))
+    (reject! :conflicting-model-schema-sources {}))
   (when (contains? config :mapped-writer-policy)
     (writer-policy/validate-config! (:mapped-writer-policy config)))
   (when (contains? config :history-audit)
@@ -452,8 +457,9 @@
                              (get system managed/managed-lineage-key))))
     (reject! :missing-managed-worker-lineage {}))
   (let [config (get system config-key)
-        model-columns (when-let [{:keys [admission initializer]} (:mapped-writer-policy config)]
-                        (inductive/mapped-table-columns! admission initializer))
+        model-columns (if-let [{:keys [admission initializer]} (:mapped-writer-policy config)]
+                        (inductive/mapped-table-columns! admission initializer)
+                        (::descriptor-columns system))
         node-config (if (or (:mapped-writer-policy config) (contains? config :local-custody))
                       (cond-> (mapped-provider-config! (:xtdb-config config))
                         (contains? config :local-custody)
@@ -961,7 +967,13 @@
     (reject! :invalid-application-assembly {}))
   (require-unshadowed-sse-path! assembly config)
   (publication/require-host-wiring! assembly config)
-  (let [original-handler handler
+  (let [descriptor-columns
+        (when (contains? config :model-descriptors)
+          (let [descriptors (:model-descriptors config)
+                columns (descriptor-schema/table-columns! descriptors)]
+            (doseq [descriptor descriptors] (model/validate-descriptor descriptor))
+            (into {} (map (fn [[table fields]] [(keyword table) fields])) columns)))
+        original-handler handler
         profile (when (contains? config :assembled-publication)
                   (publication/profile! assembly (:assembled-publication config)))
         config (if profile
@@ -989,6 +1001,7 @@
                      ((or (:handler @route*) handler) request))
                    timeout-ms (:phase activation))
         initial (cond-> {config-key config
+                         ::descriptor-columns descriptor-columns
                          ::publication-manifest (:manifest profile)
                          :biff.ring/handler (:handler admission)
                          managed/source-id-key (:source-id config)
@@ -1208,8 +1221,10 @@
   "Start the canonical host and open its owner-local admission after checks.
    The optional separate trusted check receives the exact assembly, handler
    and raw configuration before acquisition and must return literal true.
-   Ordinary trusted startup, not
-   a qualified production release issuer."
+   Optional :model-descriptors selects conventional persisted model schemas
+   from the same descriptors used by model/build-module. It is mutually
+   exclusive with :mapped-writer-policy; it does not admit model writers.
+   Ordinary trusted startup, not a qualified production release issuer."
   ([assembly handler config]
    (start-owned! assembly handler config true))
   ([assembly handler config check!]

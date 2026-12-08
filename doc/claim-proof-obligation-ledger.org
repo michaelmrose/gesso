@@ -32016,3 +32016,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   new DDL transaction are not established. Conventional descriptor startup,
   explicit existing-store migration, Biff KV, temporal replay, native suite
   and provider qualification remain open. No trust pins changed.
+
+* v3635 — prepare conventional descriptor schemas in the owned host
+
+- Baseline: v3634, tree d22873425405f96479b9e62d24786c72576f146d.
+  Select ordinary persisted model descriptors through :model-descriptors
+  in the owned host configuration. Validate and derive columns before
+  acquisition; reuse the existing schema preparation before writer policy
+  installation. Reject simultaneous mapped and conventional schema sources.
+  The descriptors may be shared with model/build-module; no second SQL
+  declaration is required. This is schema preparation, not writer admission.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM classpath with repository
+  flags: 12 tests, 65 assertions, zero failures/errors, exit 0. Physical
+  owned startup, private and optional columns before policy installation,
+  live handler, guarded first write, invalid descriptor collections and
+  conflicting schema sources refused before acquiring a node; includes
+  prior mapped, restart and descriptor schema regressions.
+- Ordinary standalone Biff lifecycle integration, Biff KV, complete mapped
+  activation, explicit existing-store migration, DDL history accounting,
+  native full suite and provider qualification remain open. No trust pins
+  or Biff versions changed.
