@@ -26,6 +26,7 @@
             [gesso.live.outbox.maintenance-policy :as maintenance]
             [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.read-frontier :as frontier]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.writer-policy :as writer-policy]
             [gesso.model.command :as command]
             [gesso.model.tx :as tx]
@@ -622,7 +623,13 @@
              _ (if (= :reopen (:mode storage-selection))
                  (do (await-reopened-log! node)
                      (checked-current! node slot-id))
-                 (initialize-slot! ctx slot-id))
+                 (do
+                   ;; Prepare the physical layout before the guarded seed.
+                   ;; A reopened diagnostic store must not be silently repaired.
+                   (schema/ensure-owned-schema! node
+                     {table ["_id" "revision" "created_at" "updated_at"
+                             "status" "claims" "audit_tag"]})
+                   (initialize-slot! ctx slot-id)))
              read! (fn [] (checked-current! node slot-id))
              abstract! (fn [] (physical->abstract (read!)))
              execute! (fn [op] (execute-slot! ctx slot-id op publication-selection))

@@ -33008,3 +33008,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   independent custody. Fresh bb test:failed and full native suite,
   hosted CI, PGWire and release dependency qualification remain open.
   No formal duty discharge or release authority.
+
+* v3686 — prepare the diagnostic Reservation bootstrap for Aleph
+
+- Baseline: v3685, faf7e45da70f1c56ecbcc2d810a10aa156e6a7fe;
+  exact tree 16f7ca0bc1566b9a443959b2a48505f24e01d063. Hosted Aleph
+  run 47978976332 at v3637 had passed the 11 transport tests (212
+  assertions) but failed both Biff-backed Reservation tests at SQL
+  planning before traffic. Reproduced the same two errors at v3685.
+- In the older diagnostic physical proving application, prepare the
+  fixed seven Reservation columns and framework tables using the
+  existing private schema helper before the guarded seed. Do not
+  change the reopen path, seed footprint, operation guards, or HTTP
+  tests. No dummy documents or change to the managed host boundary.
+- Java 25.0.2, XTDB 2.2.1, real Aleph 0.9.11, direct offline JVM
+  using vendored Biff and temporary Netty Common/Buffer 4.2.9. Strict
+  Aleph qualification main: 11 transport tests/212 assertions and two
+  Biff/Reservation tests/41 assertions, zero failures/errors, exit 0.
+  Full physical-single-node-initialization-test and
+  physical-single-node-http-test: 37 tests/366 assertions, zero
+  failures/errors, exit 0. Total 50 tests/619 assertions.
+- Native failed-job history unavailable here; fresh native suite,
+  hosted rerun, PGWire and release dependency qualification remain
+  open. This is diagnostic regression evidence, not independent
+  deployment custody or duty discharge.
