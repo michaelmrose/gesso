@@ -2,6 +2,7 @@
   "v2090-v2092: physical pending-intent acquisition and provider-time guards."
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.consistency.xtdb :as live.xtdb]
             [gesso.live.outbox.acquisition :as acquisition]
             [gesso.live.outbox.read-frontier :as frontier]
@@ -48,6 +49,7 @@
 
 (deftest physical-claim-stays-durable-and-preserves-original-intent-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           c (claim id "worker-a")]
       (pending! node id)
@@ -71,6 +73,7 @@
 
 (deftest physical-two-claimants-do-not-both-acquire-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           a (claim id "worker-a")
           b (claim id "worker-b")]
@@ -90,6 +93,7 @@
 
 (deftest physical-missing-and-bogus-intent-rejected-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)]
       ;; Prepare the table without inserting a current row matching id.
       (pending! node (random-uuid))
@@ -108,6 +112,7 @@
   ;; expired in provider time and the other lasts far beyond five minutes.
   ;; The XTDB transaction must reject either one without modifying the row.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (doseq [[label offset] [[:already-expired -180]
                             [:excessive-future 900]]]
       (let [id (random-uuid)
@@ -126,6 +131,7 @@
 
 (deftest source-scoped-physical-claim-rejects-foreign-row-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (pending! node id)
           before (read-intent node id)
@@ -141,6 +147,7 @@
   ;; Even if the row matches our source when acquisition reads it, an
   ;; independent writer may reassign it before the claim's physical commit.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (pending! node id)
           original-execute xt/execute-tx
@@ -172,6 +179,7 @@
   ;; authoritative; a failed transaction is neither a safe :contended result
   ;; nor permission to publish an invalidation. Preserve cancellation too.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (doseq [phase [:acquire :reclaim]]
       (let [id (random-uuid)
             _ (pending! node id)
@@ -214,6 +222,7 @@
   ;; construction of the active-lease transaction guard. An interrupted query
   ;; is neither an observed missing row nor permission to issue a new lease.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (doseq [phase [:acquire :reclaim :fence]]
       (let [id (random-uuid)
             _ (pending! node id)
@@ -258,6 +267,7 @@
   ;; safe :unavailable/:missing or :missing-lease observation. This is shared
   ;; by pending acquisition, expiration reclaim and lease guard construction.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (doseq [phase [:acquire :reclaim :fence]
             response [nil {} '() (java.util.ArrayList.) [nil] [false]]]
       (let [id (random-uuid)
@@ -299,6 +309,7 @@
 (deftest current-row-query-accepts-real-xtdb-empty-vector-test
   ;; A genuine empty query is still a safe missing-intent observation.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (pending! node (random-uuid))
           rows (xt/q node ["SELECT *, _system_from FROM gesso_live_outbox WHERE _id = ?" id])
@@ -355,6 +366,7 @@
 
 (deftest acquisition-observes-submitted-intent-without-client-await-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           request (claim id "worker-a")
           plan (outbox/prepare!

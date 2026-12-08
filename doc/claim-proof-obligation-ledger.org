@@ -31753,3 +31753,38 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   from release. All 45 original duties and 39 general CLM-R2 conditions
   remain open. The native attempt remains primary; next locally
   actionable execution is the original writer-isolation-lifecycle job.
+
+* v3624 — begin XTDB 2.2.1 compatibility migration
+
+- The preceding dependency-only commit 4b2539c9e4982ed62a8e88cfdd474571dea5e859
+  selects XTDB API, core and AWS 2.2.1. Reconstructed its exact tree
+  6fb92183c413cab4aa80014f16f0334e5a4db39e before testing.
+- The public Anomaly and Conflict classes moved to xtdb.api.error.
+  Update the live API capture and active test references, preserving the
+  actual class identity, typed anomaly fields and original exception.
+  The beta1-specific aborted-attempt comparator remains pinned; its
+  retained-history observations are not transferred to 2.2.1.
+- 2.2.1 rejects queries on undeclared tables/columns. Introduce the
+  explicit fixed outbox declaration through the normal XTDB adapter.
+  Declare it in the selected physical test fixtures before guarded DML.
+  No dummy rows, automatic write retries or changes to original guards.
+  Actual provider probes showed CREATE TABLE is additive on repetition;
+  the IF NOT EXISTS spelling is unsupported. Do not infer general DDL
+  migration or concurrency semantics from these bounded observations.
+- Java 25.0.2, supplied 2.2.1 JVM classpath: 194 tests / 2481 assertions,
+  zero failures/errors, exit 0. Includes consistency.xtdb, outbox,
+  acquisition, acknowledgment, acquisition-recovery and schema tests.
+  Original acquisition-recovery SELECT * polling remains unchanged.
+  Single passing run does not establish elimination of intermittent
+  prepared-query invalidation. No native full Ygg run.
+- New local SHA-256 observations (not yet qualified provider pins):
+  API 746cd9c9bf1ee3f93e8b4221e736801fa72d65b66272209920662d8183be295a;
+  core d6f36e4e3a25e603edbe24807b0824ed42e82248a8fcff97822bb093b9ab19ef;
+  AWS b774ab454a83571619695535910e3baa7a4cf53eb55ec73d68decb8df6a51d1f.
+- Remaining: derive complete infrastructure and mapped model declarations;
+  integrate at owned host startup before admission/seed with explicit
+  schema-history handling; migrate remaining physical fixtures; qualify
+  the new artifact origin, retained log decoder, aborted receipt identity,
+  transaction and snapshot/time semantics; repeat the physical and full
+  native gates. Old beta1 pins and evidence remain historical, not proof
+  of new provider compatibility. All original duties remain open.

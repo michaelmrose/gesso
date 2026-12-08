@@ -176,7 +176,7 @@
                 conflicts (atom [])]
             (with-redefs [xt/q (fn [connectable query]
                                  (try (original connectable query {})
-                                      (catch xtdb.error.Conflict e
+                                      (catch xtdb.api.error.Conflict e
                                         (swap! conflicts conj (:xtdb.error/code (ex-data e)))
                                         (throw e))))]
               (is (= accepted (row conn id)))
@@ -190,5 +190,5 @@
             failure (xt-error/conflict code "read failed")]
         (with-redefs [xt/q (fn [& _] (swap! calls inc) (throw failure))]
           (is (identical? failure (try (row nil id)
-                                       (catch xtdb.error.Conflict e e))))
+                                       (catch xtdb.api.error.Conflict e e))))
           (is (= expected-attempts @calls)))))))

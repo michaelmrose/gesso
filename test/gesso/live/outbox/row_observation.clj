@@ -8,7 +8,7 @@
   ;; read-plan conflict; never retry a transaction or fabricate a row.
   (loop [remaining 8]
     (let [attempt (try {:rows (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" id])}
-                       (catch xtdb.error.Conflict e {:error e}))]
+                       (catch xtdb.api.error.Conflict e {:error e}))]
       (if-let [error (:error attempt)]
         (if (and (pos? remaining)
                  (= :prepared-query-out-of-date (:xtdb.error/code (ex-data error))))

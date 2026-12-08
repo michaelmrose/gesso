@@ -330,7 +330,7 @@
                      :slot/reserve plan))))
         (xt/execute-tx (:node app)
                        [[:put-docs physical/table (assoc before :audit-tag "modified")]])
-        (is (thrown? xtdb.error.Conflict
+        (is (thrown? xtdb.api.error.Conflict
                      (tx/transact! (:biff-context app) plan)))
         (is (= "modified" (:audit-tag ((:read! app)))))
         (is (zero? (:revision ((:read! app))))))))

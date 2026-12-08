@@ -10,6 +10,7 @@
    [gesso.live.consistency.xtdb :as xtdb-live]
    [gesso.live.core :as live]
    [gesso.live.outbox :as outbox]
+   [gesso.live.outbox.schema :as schema]
    [xtdb.api :as xt]
    [xtdb.node :as xtn]))
 
@@ -139,6 +140,7 @@
   ;; A controlled embedded node shows a single actual XTDB write carrying
   ;; both documents. It does not establish replay or universal concurrency.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [domain-id (str "outbox-domain-" (random-uuid))
           intent-id (random-uuid)
           result (live/transact-and-notify!
@@ -167,6 +169,7 @@
   ;; even when the new transaction attempts a *different* domain mutation.
   ;; The asserting transaction rolls back the entire submitted write batch.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [first-id (str "outbox-initial-" (random-uuid))
           second-id (str "outbox-should-not-commit-" (random-uuid))
           intent-id (random-uuid)
@@ -194,6 +197,7 @@
   ;; Even with two changes, a collision on the SECOND ID prevents the FIRST
   ;; new intent and ALL associated domain writes from being committed.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [existing-id (random-uuid)
           fresh-id (random-uuid)
           first-id (str "outbox-first-" (random-uuid))

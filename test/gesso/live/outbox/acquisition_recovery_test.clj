@@ -13,6 +13,7 @@
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.cycle :as cycle]
             [gesso.live.outbox.lifecycle :as lifecycle]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.worker :as worker]
             [gesso.live.source :as source]
             [manifold.stream :as stream]
@@ -55,6 +56,7 @@
 
 (deftest physically-committed-acquisition-with-lost-reply-is-reclaimed-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [system (system!)
           intent (random-uuid)
           original-acquire acquisition/acquire-pending!
@@ -122,6 +124,7 @@
   ;; explicitly managed successor must perform a new physical source scan,
   ;; not claim a non-existent lease or replay a delivery.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (seed! node id)
           sys (system!)
@@ -170,6 +173,7 @@
 
 (deftest acquisition-rescan-refuses-delivery-failure-or-contradictory-prefix-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [sys (system!)
           id (random-uuid)
           _ (seed! node id)

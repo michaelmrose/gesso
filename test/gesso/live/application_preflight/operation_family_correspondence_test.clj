@@ -4211,7 +4211,7 @@
                     (let [tx-key (try
                                    (xt/execute-tx @!node tx-ops)
                                    (catch Throwable error
-                                     ;; XTDB2 uses xtdb.error.Conflict, a
+                                     ;; XTDB2 uses xtdb.api.error.Conflict, a
                                      ;; Throwable that is not ExceptionInfo.
                                      ;; Recognize ONLY its typed assert code.
                                      (when (= :xtdb/assert-failed

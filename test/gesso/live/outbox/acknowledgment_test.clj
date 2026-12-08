@@ -3,6 +3,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [gesso.live.consistency.xtdb :as live.xtdb]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.acquisition :as acquisition]
             [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.live.outbox.discovery :as discovery]
@@ -77,6 +78,7 @@
 
 (deftest physical-terminal-ack-preserves-intent-and-receipt-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "worker-a")
@@ -107,6 +109,7 @@
 
 (deftest pending-missing-and-stale-lease-cannot-acknowledge-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           absent (random-uuid)
           _ (seed! node id)
@@ -128,6 +131,7 @@
 
 (deftest expired-lease-rejected-by-xtdb-transaction-clock-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (random-uuid)
@@ -147,6 +151,7 @@
 
 (deftest physical-stale-worker-cannot-acknowledge-reclaimed-lease-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (seed! node id)
           old-id (random-uuid)
@@ -174,6 +179,7 @@
 
 (deftest physical-race-between-read-and-terminal-write-is-fenced-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "winner")
@@ -203,6 +209,7 @@
 
 (deftest concurrent-acknowledgers-only-one-can-terminalize-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "worker")
@@ -229,6 +236,7 @@
   ;; JVM cancellation must remain visible even if the physical operation
   ;; cleared the caller's interrupted bit before throwing.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "worker")
@@ -264,6 +272,7 @@
   ;; An interrupted physical query cannot establish a missing or stale lease,
   ;; and must not erase the caller's JVM cancellation signal.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [existing-id (random-uuid)
           missing-id (random-uuid)
           _ (seed! node existing-id)
@@ -308,6 +317,7 @@
 
 (deftest unexpected-provider-errors-are-not-called-safe-rejections-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "worker")
@@ -323,6 +333,7 @@
   ;; Only XTDB's observed empty vector may mean :unavailable/:missing.
   ;; This applies to both an existing physical lease and a missing ID.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [existing-id (random-uuid)
           missing-id (random-uuid)
           _ (seed! node existing-id)
@@ -362,6 +373,7 @@
 (deftest genuine-empty-xtdb-acknowledgment-page-remains-safe-missing-test
   ;; Positive control: XTDB returns an empty vector for a missing ID.
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (seed! node (random-uuid))
           current-rows (xt/q node
@@ -396,6 +408,7 @@
 
 (deftest acknowledgment-observes-submitted-terminal-write-before-cas-test
   (with-open [node (xtn/start-node {})]
+    (schema/declare! node)
     (let [id (random-uuid)
           _ (seed! node id)
           lease-id (pending->leased! node id "worker-a")

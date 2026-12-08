@@ -520,7 +520,7 @@
   (let [base {:call-id call-id :api api :phase :threw
               :exception-class (.getName (class error))}]
     (try
-      (if (instance? xtdb.error.Anomaly error)
+      (if (instance? xtdb.api.error.Anomaly error)
         (let [data (ex-data error)
               code (:xtdb.error/code data)
               category (:cognitect.anomalies/category data)

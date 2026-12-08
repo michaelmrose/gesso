@@ -71,7 +71,7 @@
          (or (:reason (ex-data e)) (:xtdb.error/code (ex-data e))
              (:error/type (ex-data e)) :unknown-exception-info))
        (catch Throwable e
-         ;; xtdb.error.Conflict is not a Clojure ExceptionInfo, but has
+         ;; xtdb.api.error.Conflict is not a Clojure ExceptionInfo, but has
          ;; structured :xtdb.error/code data. Do not mask other failures.
          (if-let [code (:xtdb.error/code (ex-data e))]
            code

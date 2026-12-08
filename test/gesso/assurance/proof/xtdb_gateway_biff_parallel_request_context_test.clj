@@ -126,7 +126,7 @@
                           (dispatch! c final request)
                           :success
                           (catch Throwable t
-                            (if (= "xtdb.error.Conflict" (.getName (class t)))
+                            (if (= "xtdb.api.error.Conflict" (.getName (class t)))
                               :guard-conflict
                               :unexpected-exception))))
         a (future (attempt!))
@@ -406,7 +406,7 @@
                    (try (dispatch! c final request)
                         :success
                         (catch Throwable t
-                          (if (= "xtdb.error.Conflict" (.getName (class t)))
+                          (if (= "xtdb.api.error.Conflict" (.getName (class t)))
                             :guard-conflict
                             :unexpected-exception))))
         a (future (outcomes))

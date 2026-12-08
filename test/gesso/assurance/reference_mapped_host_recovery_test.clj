@@ -769,7 +769,7 @@
     (is (= #{(:call-id aborted)} (set (keys (:xtdb-anomalies capture)))))
     (is (= #{:call-id :api :phase :exception-class} (set (keys aborted))))
     (is (not (contains? aborted :tx-result)))
-    (is (= "xtdb.error.Conflict" (:exception-class aborted)))
+    (is (= "xtdb.api.error.Conflict" (:exception-class aborted)))
     (is (= :xtdb/assert-failed (:code anomaly) (:xtdb.error/code retained-error)))
     (is (= :cognitect.anomalies/conflict (:category anomaly)))
     (is (= #{:tx-key} (:transaction-key-fields anomaly)))

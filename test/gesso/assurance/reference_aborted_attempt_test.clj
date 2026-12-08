@@ -43,7 +43,7 @@
                          (live/execute-tx! node winner)
                          (doseq [_ (range 2)]
                            (try (live/execute-tx! node stale)
-                                (catch xtdb.error.Conflict e
+                                (catch xtdb.api.error.Conflict e
                                   (is (= :xtdb/assert-failed (:xtdb.error/code (ex-data e)))))))
                          (live/execute-tx! node refusal)))
               acquisition (retained/capture! node)
