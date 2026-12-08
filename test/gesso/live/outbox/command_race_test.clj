@@ -64,6 +64,26 @@
       (protocol/wire->settlement
        (edn/read-string (get-in marker [:attrs :data-gesso-live-optimistic-settlement]))))))
 
+(defn- model-descriptor [entity graph-id fields]
+  {:entity-type entity
+   :identity {:graph-key graph-id}
+   :version version
+   :document-schema (into [:map [:xt/id :string] [:revision :int]
+                           [:created-at :string] [:updated-at :string]] fields)})
+
+(def ^:private request-descriptor
+  (model-descriptor :requests :request/id
+                    [[:status :keyword] [:request/location-id :string]
+                     [:winner {:optional true} :string]]))
+
+(def ^:private membership-descriptor
+  (model-descriptor :memberships :membership/id [[:active :boolean]]))
+
+(def ^:private assignment-descriptor
+  (model-descriptor :request_assignments :assignment/id
+                    [[:request-id :string] [:helper :string]
+                     [:request/location-id :string]]))
+
 (deftest concurrent-physical-command-and-persistent-restart-recover-one-outcome
   (let [root (java.nio.file.Files/createTempDirectory
               "gesso-v2379-command-race-" (make-array java.nio.file.attribute.FileAttribute 0))
@@ -105,6 +125,7 @@
         config {:xtdb-config {:log [:local {:path (str root "/log")}]
                               :storage [:local {:path (str root "/storage")}]}
                 :source-id "v2379-race" :rules-context {}
+                :model-descriptors [request-descriptor]
                 :worker-options {:worker-id "v2379" :poll-ms 20}
                 :live-options {} :assembled-publication (assoc mapping :model-entity-topics {:requests #{:request}}
                                                         :require-derived-model? true
@@ -571,6 +592,7 @@
                                               :projection {:request/id "r1" :request/status (:status (first rows))}})}))}
         executor (publication/build-executor opts)
         config {:xtdb-config {} :source-id "v2474-targets" :rules-context {}
+                :model-descriptors [request-descriptor membership-descriptor]
                 :worker-options {:worker-id "v2474" :poll-ms 20}
                 :live-options {} :assembled-publication
                 (assoc mapping :model-entity-topics {:requests #{:request}}
@@ -747,6 +769,7 @@
                                   :authoritative (protocol/authoritative {:presence :present :basis basis :projection (first rows)})}))})
         operation (fixture/trusted-operation :request/claim {:published-change-topics #{:request :request-assignment} :execute! executor})
         config {:xtdb-config {} :source-id "v2479-claim" :rules-context {}
+                :model-descriptors [request-descriptor membership-descriptor assignment-descriptor]
                 :worker-options {:worker-id "v2479" :poll-ms 20} :live-options {}
                 :assembled-publication (assoc mapping :model-entity-topics {:requests #{:request} :request_assignments #{:request-assignment}}
                                               :require-derived-model? true

@@ -32126,3 +32126,16 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Installed-host command tests and the cross-schema table alias probe
   remain unmigrated; full namespace, native suite, temporal replay and
   provider qualification remain open. No assurance duty is discharged.
+
+* v3641 — prepare installed command model schemas
+
+- Baseline: v3640, tree e2b0ef05368644279070a5de7d36e34f3fde55d4.
+  Supply conventional persisted model descriptors to the three installed
+  command-race configurations. Use the existing host schema boundary for
+  requests, memberships and assignments, including persistent restart.
+  Preserve concurrent construction, replay, target and predicate refusal,
+  multi-record rollback and all existing assertions. No production edits.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: 3 selected tests, 165 assertions,
+  zero failures/errors. Cross-schema alias probe and complete namespace
+  remain unqualified; provider and native suite duties remain open.
