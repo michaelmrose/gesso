@@ -257,3 +257,64 @@
           (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
           (check-count-history! node ids)))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
+
+(deftest retained-221-state-and-publication-guards
+  (let [root (Files/createTempDirectory "gesso-state-221-" (make-array FileAttribute 0))
+        config {:log [:local {:path (str root "/log")}]
+                :storage [:local {:path (str root "/storage")}]}
+        uid (java.util.UUID/randomUUID)
+        read-row (fn [v] ["ASSERT EXISTS (SELECT 1 FROM \"probe\" WHERE _id = ? AND \"value\" = ?)" "a" v])
+        fields (fn [n] ["ASSERT ? = (SELECT LENGTH(NEST_ONE (SELECT * FROM \"probe\" WHERE _id = ?)))" n "a"])
+        absent ["ASSERT 0 = (SELECT COUNT(*) FROM gesso_live_outbox WHERE _id = ?)" uid]
+        source-absent ["ASSERT 0 = (SELECT COUNT(*) FROM gesso_live_outbox WHERE gesso$live$outbox$source_id = ?)" "source"]
+        put (fn [v] [:put-docs :probe {:xt/id "a" :value v}])
+        txs [[["CREATE TABLE \"public\".\"probe\" (\"_id\", \"value\", \"extra\")"]
+              ["CREATE TABLE gesso_live_outbox (_id, gesso$live$outbox$source_id)"]]
+             [(put 1) (read-row 1) (fields 2) absent source-absent
+              [:put-docs :gesso_live_outbox {:xt/id uid :gesso.live.outbox/source-id "source"}]]
+             [(put 2) (read-row 1)]
+             [(put 3) absent]
+             [(put 4) source-absent]
+             [(read-row 1) (fields 2)]
+             [(put 5) (fields 3)]]
+        check! (fn [node ids]
+                 (let [samples (samples! node)
+                       inputs (reduce (fn [rs id]
+                                        (let [[micros body] (get samples id)]
+                                          (conj rs (input/decode-clocked-replay-input id body micros
+                                                     (get-in (peek rs) [:transaction :system-time]))))) [] ids)
+                       prediction (temporal/replay-clocked inputs)
+                       history (:history prediction)]
+                   (is (every? #(= :decoded (:status %)) inputs) (pr-str inputs))
+                   (is (= :predicted (:status prediction)) (pr-str prediction))
+                   (is (= [true true false false false true false] (mapv :committed? history)))
+                   (is (= [nil nil 1 1 1 nil 1] (mapv :failed-assertion-index history)))
+                   (is (= (filterv #(contains? (set ids) (:tx-id %)) (#'reference/read-ledger! node))
+                          (mapv #(select-keys % [:tx-id :system-time :committed?]) history)))
+                   (is (= (#'reference/predicted-clocked-outcomes history)
+                          (#'reference/read-clocked-outcomes! node ids)))
+                   (is (= (#'reference/canonical-rectangles (:rectangles prediction))
+                          (#'reference/canonical-rectangles (#'reference/read-rectangles! node #{:probe :gesso_live_outbox}))))
+                   (doseq [op [(assoc (read-row 1) 2 :invalid)
+                               (assoc absent 1 "not-uuid")
+                               (assoc source-absent 1 uid)
+                               (fields 0)
+                               ["ASSERT CURRENT_TIMESTAMP < ?" (Instant/now)]]]
+                     (is (= :unsupported (:status (temporal/replay-clocked
+                                                    (assoc-in inputs [2 :transaction :ops] [op]))))))
+                   (is (= :unsupported (:status (temporal/replay-clocked
+                                                  (assoc-in inputs [2 :profile] :xtdb-2.2.1/selected-retained-clocked-replay-input-v6)))))
+                   (is (= :retained-replay-provider-not-migrated
+                          (:reason (coverage/observe-local-processed-retained-clocked-inputs! node))))))]
+    (try
+      (let [ids (with-open [node (xtn/start-node config)]
+                  (let [ids (mapv (fn [ops]
+                                    (let [id (:tx-id (xt/submit-tx node ops))]
+                                      (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))
+                                      id)) txs)]
+                    (check! node ids)
+                    ids))]
+        (with-open [node (xtn/start-node config)]
+          (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
+          (check! node ids)))
+      (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))

@@ -178,7 +178,7 @@
              (and (= (if clocked? "ASSERT ? = ?" "ASSERT $1 = $2") query)
                   (= 2 (count args))) (into ["ASSERT ? = ?"] args)
              (and clocked? (empty? args) (schema/declaration [query])) [query]
-             (and clocked? (current/row-count-assertion? (into [query] args)))
+             (and clocked? (current/clocked-state-assertion? (into [query] args)))
              (into [query] args)
              (not clocked?) (or (project-state-assertion query args)
                                 (project-mapped-absence query args)

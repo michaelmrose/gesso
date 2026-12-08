@@ -32530,3 +32530,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   not rerun. Other retained guards, whole-source coverage, PGWire,
   provider requalification and dependency shim resolution remain open.
   No assurance duty discharge.
+
+* v3663 — migrate retained state and publication guards
+
+- Baseline: v3662, 738aa3e17aa3ab49fd7177f67d99a3e5c3d6c5a8.
+  Reuse the current-state grammar for selected row reads, field counts,
+  publication UUID absence and source absence in clocked replay. Preserve
+  the older equal-time diagnostic and refuse obsolete clocked profiles.
+- Replay physical retained operations with explicit schema declarations,
+  a sparse document, successful guards, rollback and conflicting outbox
+  identities. Match the ledger, assertion failure indexes and rectangles
+  before and after restart; retain whole-source qualification refusal.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  temporary Netty 4.2.9 Common/Buffer: reference-clocked-221-replay-test,
+  reference-temporal-test and xtdb-221-retained-message-test: 24 tests,
+  3691 assertions, zero failures/errors. Native and hosted lanes not rerun.
+  Mapped/residual, journal and worker guards, whole-source coverage, PGWire,
+  provider requalification and dependency shims remain open. No assurance
+  duty discharge.

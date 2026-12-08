@@ -638,12 +638,12 @@
     (:assert-publication-absence :assert-source-absence) #{:gesso_live_outbox}
     nil))
 
-(defn row-count-assertion?
-  "True only for a structurally admitted row-count guard. Excludes
-   field counts, special publication guards and other predicates."
+(defn clocked-state-assertion?
+  "Structurally admitted state guards migrated to the clocked profile."
   [op]
   (try
-    (= :assert-row-count (:kind (check-op! op)))
+    (contains? #{:assert-row-count :assert-read :assert-publication-absence
+                 :assert-source-absence :assert-field-count} (:kind (check-op! op)))
     (catch clojure.lang.ExceptionInfo e
       (if (::unsupported (ex-data e)) false (throw e)))))
 
