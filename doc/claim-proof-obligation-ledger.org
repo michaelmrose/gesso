@@ -32317,3 +32317,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   zero failures/errors, exit 0. Complete HTTP namespace, schema evolution,
   dependency alignment, native suite and provider requalification remain
   open. No assurance duty discharge.
+
+* v3653 — prepare command resolution and concurrency schemas
+
+- Baseline: v3652, commit 823170b59f4c06289de322eeb482218c60b53bfa.
+  The Ygg retry recorded failures in both command-resolution namespaces.
+  Replace their raw node allocation with the existing owned-schema fixture,
+  declaring request and membership version columns and framework tables.
+  Preserve seed rows, journal absence, atomic rejection, disclosure and
+  concurrent winner/replay assertions. No production semantics changed.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff and
+  Netty 4.2.9 Common/Buffer: both complete namespaces, 20 tests,
+  327 assertions, zero failures/errors, exit 0. Initial runner omitted
+  Netty reflection options and failed at Arrow allocation before tests;
+  corrected runner completed. Common 4.2.9 came from the older bundle.
+- The remaining observation/formal fixtures, full native suite, schema
+  evolution, Netty alignment and provider requalification remain open.
+  No assurance duty discharge.
