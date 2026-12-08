@@ -12,12 +12,12 @@
   (:require
    [clojure.test :refer [deftest is testing use-fixtures]]
    [gesso.choreo.identity :as identity]
+   [gesso.live.outbox.physical-fixture :as physical]
    [gesso.model.command :as command]
    [gesso.model.command-resolution :as resolution]
    [gesso.model.resolved-operation :as operation]
    [gesso.model.tx :as tx]
-   [xtdb.api :as xt]
-   [xtdb.node :as xtn]))
+   [xtdb.api :as xt]))
 
 (def ^:private version
   {:revision-key :revision
@@ -341,7 +341,9 @@
   (or @!node (throw (ex-info "Embedded XTDB fixture not started." {}))))
 
 (defn- with-real-xtdb [f]
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-model-node!
+                         {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                          :memberships ["_id" "revision" "created_at" "updated_at" "active"]})]
     (reset! !node db)
     (try (f) (finally (reset! !node nil)))))
 

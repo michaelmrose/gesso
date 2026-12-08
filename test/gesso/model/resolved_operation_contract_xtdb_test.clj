@@ -10,15 +10,17 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is use-fixtures testing]]
             [gesso.choreo.identity :as identity]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.model.command :as command]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.resolved-operation :as resolved]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [xtdb.api :as xt]))
 
 (defonce ^:private !node (atom nil))
 (defn- with-real-xtdb [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                          :memberships ["_id" "revision" "created_at" "updated_at" "active"]})]
     (reset! !node node)
     (try (f) (finally (reset! !node nil)))))
 (use-fixtures :once with-real-xtdb)

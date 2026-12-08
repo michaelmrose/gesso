@@ -9,17 +9,20 @@
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [gesso.assurance.proof.transition :as abstract]
             [gesso.choreo.identity :as identity]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.model.command :as command]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.transition-conformance :as conformance]
             [gesso.model.transition-observation :as observation]
             [gesso.model.tx :as tx]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [xtdb.api :as xt]))
 
 (defonce ^:private !node (atom nil))
 (defn- with-xtdb [f]
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-model-node!
+                         {:requests ["_id" "request$status" "request$version"
+                                     "request$score" "request$created_at"
+                                     "request$updated_at" "request$note"]})]
     (reset! !node db)
     (try (f)
          (finally (reset! !node nil)))))

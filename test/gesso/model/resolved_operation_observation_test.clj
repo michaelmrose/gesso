@@ -11,13 +11,13 @@
   (:require
    [clojure.test :refer [deftest is testing use-fixtures]]
    [gesso.choreo.identity :as identity]
+   [gesso.live.outbox.physical-fixture :as physical]
    [gesso.live.core :as live]
    [gesso.model.command :as command]
    [gesso.model.command-resolution :as resolution]
    [gesso.model.resolved-operation :as resolved]
    [gesso.model.tx :as tx]
-   [xtdb.api :as xt]
-   [xtdb.node :as xtn]))
+   [xtdb.api :as xt]))
 
 (def ^:private version
   {:revision-key :revision
@@ -386,7 +386,9 @@
 (defonce ^:private !node (atom nil))
 (defn- database [] (or @!node (throw (ex-info "No test XTDB node" {}))))
 (defn- xtdb-fixture [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                          :memberships ["_id" "revision" "created_at" "updated_at" "active"]})]
     (reset! !node node)
     (try (f) (finally (reset! !node nil)))))
 (use-fixtures :once xtdb-fixture)

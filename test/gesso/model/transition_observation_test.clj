@@ -11,12 +11,12 @@
    evidence to ensure those distinctions remain visible."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [gesso.choreo.identity :as identity]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.model.command :as command]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.transition-observation :as observation]
             [gesso.model.tx :as tx]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [xtdb.api :as xt])
   (:import [java.time Instant ZonedDateTime]))
 
 (def ^:private version
@@ -31,7 +31,9 @@
       (throw (ex-info "Embedded XTDB fixture unavailable." {}))))
 
 (defn- with-embedded-xtdb [f]
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-model-node!
+                         {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                          :unrelated ["_id"]})]
     (reset! current-node db)
     (try (f)
          (finally (reset! current-node nil)))))

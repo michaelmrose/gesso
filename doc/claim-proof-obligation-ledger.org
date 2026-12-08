@@ -32352,3 +32352,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Remaining physical fixtures, full native suite, schema evolution,
   Netty alignment and provider requalification remain open.
   No assurance duty discharge.
+
+* v3655 — prepare resolved operation and transition schemas
+
+- Baseline: v3654, commit edca8537c45e60a2251fa1396cb4fcbf149f0180.
+  Reuse owned-schema preparation for resolved operation execution,
+  contract enforcement and observation, and transition conformance and
+  observation. Declare the fixture's qualified request columns and the
+  unrelated-write control table explicitly. Preserve the original seed,
+  guarded-write, replay, refusal and adverse witness assertions.
+  No production semantics changed.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff
+  and temporary Netty 4.2.9 Common/Buffer: five complete namespaces,
+  99 tests, 700 assertions, zero failures/errors, exit 0. Three of the
+  five are confirmed failed jobs in the supplied partial Ygg retry.
+- Native retry, other physical fixtures, schema evolution, Netty
+  alignment and provider requalification remain open. No assurance
+  duty discharge.
