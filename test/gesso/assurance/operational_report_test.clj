@@ -193,7 +193,7 @@
     (is (= :not-established (:status refinement)))
     (is (= :none (:authority refinement)))
     (is (= :not-issued (:certificate refinement)))
-    (is (= :xtdb-2.2.0-beta1/restricted-envelope-v1 (:envelope-profile refinement)))
+    (is (= :xtdb-2.2.1/restricted-envelope-v1 (:envelope-profile refinement)))
     (is (true? (:observed-prefix? refinement)))
     (is (= (get-in joined [:physical-induction :through]) (:through refinement)))
     (is (= #{:initialization :manifest :mapped-transition :worker-transition :committed-stutter :aborted-stutter}

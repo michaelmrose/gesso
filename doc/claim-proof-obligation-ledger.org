@@ -32387,3 +32387,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native retry, remaining physical fixtures, schema evolution, Netty
   alignment and provider requalification remain open. No assurance
   duty discharge.
+
+* v3657 — migrate mapped projection and retained envelope identity
+
+- Baseline: v3656, commit e368c81b3c41820c56292b9e4b64cdb84447e3f7.
+  Prepare all seven mapped-projection fixture acquisition sites, including
+  explicit guard-probe and adverse-write tables. Retain the original row
+  mutations, nested schema evolution and historical corruption controls.
+- Initial complete mapped projection run: 24 tests, 781 assertions,
+  zero failures, one error at retained initialization correspondence.
+  The envelope checker still required the beta1 decoder profile and
+  numbered SQL placeholders. XTDB 2.2.1 retains question-mark SQL.
+  Compare exact retained text and ordered arguments under new versioned
+  envelope and binding identities; reject obsolete identities and
+  numbered caller placeholders. Do not promote old evidence or change
+  transaction admission, operation ordering or comparison strength.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with vendored Biff
+  and temporary Netty 4.2.9 Common/Buffer: mapped projection, retained
+  message and operational report, three complete namespaces, 33 tests,
+  1831 assertions, zero failures/errors, exit 0. Includes the original
+  historical audit matrix and new profile and parameter refusal checks.
+- Other retained-envelope consumers (including PGWire and temporal
+  lanes), native suite, schema evolution, Netty alignment and provider
+  requalification remain open. No assurance duty discharge.

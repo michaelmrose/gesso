@@ -12,13 +12,13 @@
            (java.util HexFormat)
            (xtdb.util Iid)))
 
-(def profile :xtdb-2.2.0-beta1/restricted-envelope-v1)
-(def ^:private log-profile :xtdb-2.2.0-beta1/decoded-source-log-v1)
+(def profile :xtdb-2.2.1/restricted-envelope-v1)
+(def ^:private log-profile :xtdb-2.2.1/decoded-source-log-v1)
 
 (defn- reject! [reason]
   (throw (ex-info "Unsupported expected envelope." {::unsupported true :reason reason})))
 
-(def temporal-profile :xtdb-2.2.0-beta1/restricted-temporal-envelope-v2)
+(def temporal-profile :xtdb-2.2.1/restricted-temporal-envelope-v2)
 
 (defn- temporal-put-options! [opts]
   (when-not (and (map? opts) (nil? (meta opts)) (contains? opts :into)
@@ -68,10 +68,10 @@
                                (not (re-find #"(?<![a-zA-Z0-9_$])\$" unquoted))
                                (not (str/includes? unquoted "--")))
                   (reject! :unsupported-assertion-text)))
-              (let [n (volatile! 0)
-                    query (str/replace sql #"\?" (fn [_] (str "$" (vswap! n inc))))]
-                (when-not (= @n (count args)) (reject! :unsupported-placeholder-shape))
-                {:kind :sql :query query :args (mapv #(value! % 0 false) args)}))
+              (do
+                (when-not (= (count (re-seq #"\?" sql)) (count args))
+                  (reject! :unsupported-placeholder-shape))
+                {:kind :sql :query sql :args (mapv #(value! % 0 false) args)}))
             (put! [op]
               (let [opts (second op)
                     row? (and temporal? (map? opts) (contains? opts :row-valid-time?))
@@ -109,7 +109,7 @@
 
 (defn- expected-operations! [ops] (expected-operations* ops false))
 
-(def binding-profile :xtdb-2.2.0-beta1/expected-transition-envelope-v1)
+(def binding-profile :xtdb-2.2.1/expected-transition-envelope-v1)
 (def binding-keys [:envelope-profile :envelope-fingerprint])
 
 (defn binding-status
@@ -258,8 +258,7 @@
                                           (instance? Instant (first args))
                                           (and (uuid? (first args)) (every? #(instance? Instant %) (rest args)))))
                            (reject! :invalid-worker-guard))
-                         (let [i (volatile! 0)]
-                           {:kind :sql :query (str/replace sql #"\?" (fn [_] (str "$" (vswap! i inc)))) :args args})))
+                         {:kind :sql :query sql :args args}))
                      (pop ops))]
     (into guards (expected-operations! [(peek ops)]))))
 
@@ -310,7 +309,7 @@
   (check-envelope* node tx-id ops committed? expected-worker-attempt-operations! normalize-worker-operations))
 
 (def diagnostic-outcome-profile
-  :xtdb-2.2.0-beta1/selected-all-time-envelope-outcome-v1)
+  :xtdb-2.2.1/selected-all-time-envelope-outcome-v1)
 
 (defn check-diagnostic-envelope!
   "Use the selected envelope grammar but observe the ledger outcome across
@@ -337,7 +336,7 @@
                       :sql (do
                              (when-not (and (string? query) (vector? args))
                                (reject! :unsupported-observed-sql))
-                             (into [(str/replace query #"(?<![a-zA-Z0-9_$])\$[0-9]+" "?")] args))
+                             (into [query] args))
                       :put-docs (do
                                   (when-not (and (keyword? table) (= "public" (namespace table))
                                                  (vector? documents))

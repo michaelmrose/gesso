@@ -25,8 +25,8 @@
             [gesso.live.consistency.xtdb :as live-xtdb]
             [gesso.live.outbox.model-publication :as publication]
             [gesso.live.optimistic.resolved-operation :as adapter]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical]
+            [xtdb.api :as xt]))
 
 (def ^:private source
   {:subject {:kind :operation :id :example/projection :interface {:operation :example/projection}}
@@ -424,7 +424,9 @@
         reason (fn [f] (try (f) nil (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))]
     (let [release-policy (atom nil)]
       (try
-        (with-open [node (xtn/start-node {})]
+        (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "item_count" "enabled" "revision" "created_at" "updated_at" "hidden"]
+                          :assignments ["_id" "owner" "revision" "created_at" "updated_at"]})]
       (let [call (fn [command-id]
                    (let [binding {:command-id (identity/command-id command-id) :principal (identity/principal "p1")
                                   :operation operation :arguments {:allowed true}}
@@ -726,7 +728,9 @@
            (reason #(frame/formatted-prestate-assertions! mapping rows [occupied (record "duplicate" "p2")]))))
     (is (= :unsupported-journal-frame-value
            (reason #(frame/formatted-prestate-assertions! mapping rows [(assoc-in occupied [:gesso.command/outcome :extra] nil)]))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "item_count" "enabled"]
+                          :assignments ["_id" "owner"]})]
       (xt/execute-tx node [[:put-docs :requests (first (:requests rows))]])
       (let [clear! #(xt/execute-tx node [[:delete-docs :gesso_commands "old" "duplicate" "intruder"]])
             fresh #(xt/q node ["SELECT * FROM gesso_commands WHERE _id = ?" "fresh"])
@@ -990,7 +994,10 @@
         intruder (record "intruder" "p1" {:nested {:value "intruder"}})
         marker {:xt/id "probe" :written true}
         mapping (plan/check-target-mapping! source targets)]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "item_count" "enabled"]
+                          :assignments ["_id" "owner"]
+                          :guard_probe ["_id" "written"]})]
       (xt/execute-tx node [[:put-docs {:into :requests :valid-from start} request]
                            [:put-docs {:into :gesso_commands :valid-from start} occupied]])
       (xt/execute-tx node [[:put-docs {:into :requests :valid-from boundary} changed-request]
@@ -1059,7 +1066,10 @@
     (is (= :checked-exact-prefix
            (:status (lowering/check-prefix! source targets rows journal prefix))))
     (is (= 5 (:version (lowering/check-prefix! source targets rows journal prefix))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "item_count" "enabled"]
+                          :assignments ["_id" "owner"]
+                          :guard_probe ["_id" "written"]})]
       (xt/execute-tx node [[:put-docs :requests (first (:requests rows))]
                            [:put-docs :gesso_commands empty-args nested-empty]])
       (let [actual #(xt/q node "SELECT * FROM gesso_commands ORDER BY _id")
@@ -1107,7 +1117,10 @@
                           (if (= :xtdb/assert-failed (:xtdb.error/code (ex-data e)))
                             :assert-failed (throw e)))))]
     (is (= :checked-exact-prefix (:status (lowering/check-prefix! source targets docs journal prefix))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "item_count" "enabled" "status" "label"]
+                          :assignments ["_id" "owner"]
+                          :guard_probe ["_id" "written"]})]
       (let [restore [[:put-docs :requests request] [:put-docs :gesso_commands occupied]]
             ops (conj prefix [:put-docs :guard_probe marker])
             written #(xt/q node ["SELECT * FROM guard_probe WHERE _id = ?" "probe"])
@@ -1167,7 +1180,10 @@
     (let [docs (update-in rows [:requests 0] #(-> % (dissoc :item-count) (assoc :item_count 2)))]
       (is (= :noncanonical-decoded-field (reason #(frame/formatted-prestate-assertions! mapping docs journal))))
       (is (= :noncanonical-decoded-field (reason #(lowering/check-prefix! source targets docs journal prefix)))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "item_count" "enabled"]
+                          :assignments ["_id" "owner"]
+                          :guard_probe ["_id" "written"]})]
       (let [restore [[:put-docs :requests (first (:requests rows))] [:put-docs :gesso_commands occupied]]
             ops (conj prefix [:put-docs :guard_probe marker])
             written #(xt/q node ["SELECT * FROM guard_probe WHERE _id = ?" "probe"])
@@ -1270,7 +1286,10 @@
                            [:other-prestate :historical-guard-prefix-mismatch]
                            [:legacy :invalid-historical-mapped-evidence]
                            [:wrong-profile :invalid-historical-mapped-evidence]]]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "item_count" "enabled" "hidden"]
+                          :assignments ["_id" "owner"]
+                          :unselected ["_id" "value"]})]
         (let [declared? (.startsWith ^String (name mode) "declared-")
               admission (if declared?
                           (inductive/build-inductive-mapped-admission!

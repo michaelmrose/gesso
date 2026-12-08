@@ -2,6 +2,7 @@
   (:require [clojure.test :refer [deftest is]]
             [clojure.java.io :as io]
             [gesso.assurance.xtdb-source-log :as source]
+            [gesso.assurance.xtdb-envelope :as envelope]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -76,3 +77,19 @@
              (:operations r)))
       (is (= [1 1] (:logged-operation-spans r)))
       (is (= [{:xt/id "probe" :label "a"}] (xt/q node "SELECT * FROM probe"))))))
+
+(deftest retained-envelope-preserves-221-placeholder-text
+  (with-open [node (xtn/start-node {})]
+    (xt/execute-tx node [["CREATE TABLE probe (_id, label)"]])
+    (let [ops [["ASSERT ? = ?" 42 42] [:put-docs :probe {:xt/id "probe" :label "a"}]]
+          id (:tx-id (xt/execute-tx node ops))
+          observed (source/observe-source-message! node id)
+          check #(envelope/check-envelope! node id % true)]
+      (is (= :matched (:status (check ops))))
+      (is (= :xtdb-2.2.1/restricted-envelope-v1 (:profile (check ops))))
+      (is (= :operation-sequence-mismatch (:reason (check (assoc-in ops [0 1] 43)))))
+      (is (= :unsupported-assertion-text (:reason (check (assoc-in ops [0 0] "ASSERT $1 = $2")))))
+      (with-redefs [source/observe-source-message! (constantly (assoc observed :provider-profile :xtdb-2.2.0-beta1/decoded-source-log-v1))]
+        (is (= :source-profile-mismatch (:reason (check ops)))))
+      (is (= :invalid (envelope/binding-status {:envelope-profile :xtdb-2.2.0-beta1/expected-transition-envelope-v1
+                                                :envelope-fingerprint (str "sha256:" (apply str (repeat 64 "a")))}))))))
