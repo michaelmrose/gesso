@@ -15,6 +15,7 @@
             [gesso.live.outbox.discovery :as discovery]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.row-observation :as observation]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.source :as source]
             [manifold.stream :as s]
             [xtdb.api :as xt]
@@ -42,6 +43,8 @@
   (when-not pred (throw (ex-info reason info))))
 
 (defn- seed! [node]
+  ;; Prepare only in the initial writer; recovery must use persisted schema.
+  (schema/ensure-owned-schema! node {:requests ["_id" "status"]})
   (let [plan (outbox/prepare!
               {:intent-ids own-ids :source-id own-source
                :operation :request/claim :purpose :gesso.live/refresh}
@@ -212,6 +215,7 @@
     :dispatch-options {:threads 1 :queue-size 8 :on-overflow :throw}}))
 
 (defn- post-dispatch-crash! [node output]
+  (schema/ensure-owned-schema! node {:requests ["_id" "status"]})
   ;; We intentionally crash in the callback that dispatch-acquired! calls
   ;; AFTER synchronous Live emission has returned and BEFORE acknowledgment
   ;; can execute. This tests an actual process-loss window rather than an

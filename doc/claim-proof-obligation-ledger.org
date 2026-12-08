@@ -32202,3 +32202,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   possible schema changes are unsupported. Restart fixtures, temporal
   replay, native suite and provider requalification remain open.
   No production edits or assurance duty discharge.
+
+* v3646 — prepare persistent cross-process restart fixtures
+
+- Baseline: v3645, tree cfd6ae8437dc3d43f24f41bc4a067c540c53a28e.
+  Prepare owned infrastructure and request columns only in the two
+  initial writer processes. Recovery and verification open the persisted
+  local log and storage without schema preparation. Preserve abrupt JVM
+  halt, lease expiry, source acceptance before acknowledgment, cross-zone
+  recovery, terminal durability, and every original assertion.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM lane with the vendored Biff
+  adapter and temporary Netty pair: two three-process restart scenarios
+  and bounded observation retry controls, 3 tests, 48 assertions, zero
+  failures/errors, exit 0. The physical receipt-column evolution test
+  remains unchanged and unrun. No production edits or duty discharge.
+- Remaining schema evolution, model fixtures, temporal replay, dependency
+  alignment, native full suite and provider requalification remain open.
