@@ -723,9 +723,11 @@
     (is (not (identical? admit other-admission)))
     (is (= (induction/describe-mapped-admission admit)
            (induction/describe-mapped-admission other-admission)))
-    (is (= 5 (count (:transaction-ids required))))
-    (is (= 9 (count (:transaction-ids extended))))
-    (is (= (:transaction-ids required) (subvec (:transaction-ids extended) 0 5)))
+    ;; Both physical cuts include the committed schema declaration before
+    ;; the original five and nine application transactions.
+    (is (= 6 (count (:transaction-ids required))))
+    (is (= 10 (count (:transaction-ids extended))))
+    (is (= (:transaction-ids required) (subvec (:transaction-ids extended) 0 6)))
     (is (not= (:payload-fingerprint required) (:payload-fingerprint extended)))
     (is (= :prefix-content (:cut-correspondence (cut/compare-prefix-cut! required node target))))
     (doseq [[[relation kind] {:keys [handle]}] selections

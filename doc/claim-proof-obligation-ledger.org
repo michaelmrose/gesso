@@ -33649,3 +33649,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Worker-lineage/successor and native inventory reconciliation remain
   unrun here. Preserve original assurance obligations and open premises;
   no provider qualification, Operational release or formal discharge.
+
+* v3719 — correct retained recovery-cut expectations
+
+- Baseline: Gesso v3718, 959070d2641854201b2cc199eda97c8853d7d8ed;
+  exact tree 1e84d08623c29d8be17de1a189325eb8a466673e.
+- Update the original and extended physical cut lengths from five and
+  nine to six and ten, retaining the exact six-transaction prefix.
+  The committed schema declaration belongs to both cuts; retain all
+  original fingerprint, identity, invariant and lineage assertions.
+  No production source change.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: complete worker-recovery namespace,
+  2 tests / 1992 assertions, zero failures/errors, exit 0. Both observed
+  recovery and reopen/copy pass. Count one additional locally repaired
+  namespace, subject to original native failed-job inventory reconciliation.
+- Adjacent worker-lineage and successor not rerun here. Installed writer
+  history still expects a manifest-first partition and passes legacy replay
+  inputs to temporal coverage; these are separate migration defects.
+  No provider qualification, Operational release or formal duty discharge.
