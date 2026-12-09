@@ -33867,3 +33867,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native v3726 retry confirmed 15 failed jobs. With v3727 this accounts
   for two locally repaired jobs, leaving 13 outstanding. No fresh native
   run, release qualification or formal obligation discharge.
+
+* v3729 — migrate retained Arrow struct fixtures
+
+- Baseline: v3728, 5591f97f581a9dba6bdd4e62e7ca1ed8e7ee2d5f;
+  reconstructed exact tree dbda207b362bc66f32df3d427186bc8c0f9f4513.
+- Preserve question-mark SQL and explicit multirow argument batches for
+  ordinary, document-key, empty, nullable scalar, null-only, nullable
+  list and nullable map structures. Batch adverse controls as well so
+  that the intended nullable schema reaches the independent decoder.
+  Preserve all original row, span, byte mutation, rejection and reopen
+  assertions. No production changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: original struct namespace
+  8 tests / 487 assertions, 142 failures, zero errors; candidate
+  8 tests / 487 assertions, zero failures/errors, exit 0.
+- Native v3726 retry confirmed 15 failed jobs. Three of those jobs
+  now pass locally, leaving 12 outstanding. No fresh native run,
+  provider qualification or formal duty discharge.

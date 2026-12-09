@@ -16,7 +16,7 @@
 (defn- check-retained! [node id unsupported rows]
   (let [data (#'fixture/retained-operation-bytes node id)
         decoded (arrow/decode-struct-map-operations data)
-        expected (mapv #(hash-map :kind :sql :query "ASSERT ($1 IS NOT NULL AND ($2 = 0))" :args %) rows)
+        expected (mapv #(hash-map :kind :sql :query "ASSERT (? IS NOT NULL AND (? = 0))" :args %) rows)
         args (:argument-bytes (first (:groups (arrow/decode-operations data))))
         [_ _ _ values _ counts] (#'fixture/buffer-starts args)
         key-offset (#'fixture/find-byte-sequence args "status")]
@@ -58,7 +58,7 @@
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitTxBlocking database id (Duration/ofSeconds 10)) id))
-                    id (submit! (mapv #(into ["ASSERT (? IS NOT NULL AND (? = 0))"] %) rows))
+                    id (submit! [(into [:sql "ASSERT (? IS NOT NULL AND (? = 0))"] rows)])
                     bad-key (submit! [["ASSERT ? IS NOT NULL" {:claim/status :open}]])
                     deep (submit! [["ASSERT ? IS NOT NULL" (nth (iterate #(hash-map :child %) 1) 9)]])
                     unsupported [[bad-key :unsupported-arrow-struct-key] [deep :arrow-struct-depth-limit]]]
@@ -72,7 +72,7 @@
 (defn- check-document-keys! [node id rows]
   (let [data (#'fixture/retained-operation-bytes node id)
         decoded (arrow/decode-document-key-operations data)
-        expected (mapv #(hash-map :kind :sql :query "ASSERT $1 IS NOT NULL" :args %) rows)
+        expected (mapv #(hash-map :kind :sql :query "ASSERT ? IS NOT NULL" :args %) rows)
         args (:argument-bytes (first (:groups (arrow/decode-operations data))))
         request (#'fixture/find-byte-sequence args "request_id")
         other (#'fixture/find-byte-sequence args "request_ix")
@@ -127,7 +127,7 @@
     (try
       (let [id (with-open [node (xtn/start-node config)]
                  (let [database (db/primary-db node)
-                       id (:tx-id (xt/submit-tx node (mapv #(into ["ASSERT ? IS NOT NULL"] %) rows)))]
+                       id (:tx-id (xt/submit-tx node [(into [:sql "ASSERT ? IS NOT NULL"] rows)]))]
                    (.awaitTxBlocking database id (Duration/ofSeconds 10))
                    (check-document-keys! node id rows)
                    id))]
@@ -139,7 +139,7 @@
 (defn- check-empty-structs! [node id empty-id nullable-id rows]
   (let [data (#'fixture/retained-operation-bytes node id)
         decoded (arrow/decode-empty-struct-operations data)
-        expected (mapv #(hash-map :kind :sql :query "ASSERT ($1 IS NOT NULL AND ($2 = 0) AND $3 IS NOT NULL)" :args %) rows)
+        expected (mapv #(hash-map :kind :sql :query "ASSERT (? IS NOT NULL AND (? = 0) AND ? IS NOT NULL)" :args %) rows)
         args (:argument-bytes (first (:groups (arrow/decode-operations data))))
         [_ _ values] (#'fixture/buffer-starts args)]
     (is (= :decoded (:status decoded)) (pr-str (dissoc decoded :operations)))
@@ -165,7 +165,7 @@
           args (:argument-bytes (first (:groups (arrow/decode-operations data))))]
       (is (= :decoded (:status r)))
       (is (= [3] (:logged-operation-spans r)))
-      (is (= (vec (repeat 3 {:kind :sql :query "ASSERT $1 IS NOT NULL" :args [{}]})) (:operations r)))
+      (is (= (vec (repeat 3 {:kind :sql :query "ASSERT ? IS NOT NULL" :args [{}]})) (:operations r)))
       (is (= [[{}] [{}] [{}]] (:rows (arrow/decode-empty-struct-arguments args)))))
     (let [r (arrow/decode-empty-struct-operations (#'fixture/retained-operation-bytes node nullable-id))]
       (is (= :unsupported (:status r)))
@@ -184,10 +184,9 @@
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitTxBlocking database id (Duration/ofSeconds 10)) id))
-                    id (submit! (mapv #(into ["ASSERT (? IS NOT NULL AND (? = 0) AND ? IS NOT NULL)"] %) rows))
-                    empty-id (submit! (vec (repeat 3 ["ASSERT ? IS NOT NULL" {}])))
-                    nullable-id (submit! [["ASSERT ? IS NOT NULL" {:nested {}}]
-                                          ["ASSERT ? IS NOT NULL" {:nested nil}]])]
+                    id (submit! [(into [:sql "ASSERT (? IS NOT NULL AND (? = 0) AND ? IS NOT NULL)"] rows)])
+                    empty-id (submit! [[:sql "ASSERT ? IS NOT NULL" [{}] [{}] [{}]]])
+                    nullable-id (submit! [[:sql "ASSERT ? IS NOT NULL" [{:nested {}}] [{:nested nil}]]])]
                 (check-empty-structs! node id empty-id nullable-id rows)
                 [id empty-id nullable-id]))]
         (with-open [node (xtn/start-node config)]
@@ -198,7 +197,7 @@
 (defn- check-nullable-fields! [node id rejected rows]
   (let [data (#'fixture/retained-operation-bytes node id)
         decoded (arrow/decode-nullable-struct-operations data)
-        expected (mapv #(hash-map :kind :sql :query "ASSERT $1 IS NOT NULL" :args %) rows)
+        expected (mapv #(hash-map :kind :sql :query "ASSERT ? IS NOT NULL" :args %) rows)
         args (:argument-bytes (first (:groups (arrow/decode-operations data))))
         [_ a-valid a-values b-valid _ b-values c-valid _ d-valid] (#'fixture/buffer-starts args)]
     (is (= :decoded (:status decoded)) (pr-str (dissoc decoded :operations)))
@@ -252,13 +251,11 @@
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitTxBlocking database id (Duration/ofSeconds 10)) id))
-                    id (submit! (mapv #(vector "ASSERT ? IS NOT NULL" %) input))
-                    nullable-id (submit! [["ASSERT ? IS NOT NULL" {:xt/id "x"}]
-                                          ["ASSERT ? IS NOT NULL" {}]])
-                    nullable-list (submit! [["ASSERT ? IS NOT NULL" {:items [1]}]
-                                            ["ASSERT ? IS NOT NULL" {}]])
+                    id (submit! [(into [:sql "ASSERT ? IS NOT NULL"] (mapv vector input))])
+                    nullable-id (submit! [[:sql "ASSERT ? IS NOT NULL" [{:xt/id "x"}] [{}]]])
+                    nullable-list (submit! [[:sql "ASSERT ? IS NOT NULL" [{:items [1]}] [{}]]])
                     null-only (submit! [["ASSERT ? IS NOT NULL" {:a nil}]])
-                    nullable-arg (submit! [["ASSERT ? IS NOT NULL" 1] ["ASSERT ? IS NOT NULL" nil]])
+                    nullable-arg (submit! [[:sql "ASSERT ? IS NOT NULL" [1] [nil]]])
                     rejected [[nullable-id :unsupported-arrow-field]
                               [nullable-list :unsupported-arrow-nullable-field]
                               [null-only :unsupported-arrow-field]
@@ -283,7 +280,7 @@
 (defn- check-null-only-fields! [node id rejected rows]
   (let [data (#'fixture/retained-operation-bytes node id)
         decoded (arrow/decode-null-only-struct-operations data)
-        expected (mapv #(hash-map :kind :sql :query "ASSERT $1 IS NOT NULL" :args %) rows)
+        expected (mapv #(hash-map :kind :sql :query "ASSERT ? IS NOT NULL" :args %) rows)
         args (:argument-bytes (first (:groups (arrow/decode-operations data))))
         [_ _ _ values] (#'fixture/buffer-starts args)
         a-node (node-position args 1)
@@ -325,7 +322,7 @@
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitTxBlocking database id (Duration/ofSeconds 10)) id))
-                    id (submit! (mapv #(vector "ASSERT ? IS NOT NULL" %) input))
+                    id (submit! [(into [:sql "ASSERT ? IS NOT NULL"] (mapv vector input))])
                     rejected [(submit! [["ASSERT ? IS NULL" nil]])
                               (submit! [["ASSERT ? IS NOT NULL" {:xt/id nil}]])
                               (submit! [["ASSERT ? IS NOT NULL" {:items [nil]}]])]]
@@ -339,7 +336,7 @@
 (defn- check-nullable-lists! [node id rejected rows]
   (let [data (#'fixture/retained-operation-bytes node id)
         decoded (arrow/decode-nullable-list-struct-operations data)
-        expected (mapv #(hash-map :kind :sql :query "ASSERT $1 IS NOT NULL" :args %) rows)
+        expected (mapv #(hash-map :kind :sql :query "ASSERT ? IS NOT NULL" :args %) rows)
         args (:argument-bytes (first (:groups (arrow/decode-operations data))))
         [_ validity offsets _ values] (#'fixture/buffer-starts args)
         list-node (node-position args 1)]
@@ -388,11 +385,10 @@
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitTxBlocking database id (Duration/ofSeconds 10)) id))
-                    id (submit! (mapv #(vector "ASSERT ? IS NOT NULL" %) input))
-                    rejected [(submit! [["ASSERT ? IS NOT NULL" {:nested {:a 1}}]
-                                        ["ASSERT ? IS NOT NULL" {}]])
+                    id (submit! [(into [:sql "ASSERT ? IS NOT NULL"] (mapv vector input))])
+                    rejected [(submit! [[:sql "ASSERT ? IS NOT NULL" [{:nested {:a 1}}] [{}]]])
                               (submit! [["ASSERT ? IS NOT NULL" {:items [nil]}]])
-                              (submit! [["ASSERT ? IS NOT NULL" [1]] ["ASSERT ? IS NOT NULL" nil]])]]
+                              (submit! [[:sql "ASSERT ? IS NOT NULL" [[1]] [nil]]])]]
                 (check-nullable-lists! node id rejected rows)
                 [id rejected]))]
         (with-open [node (xtn/start-node config)]
@@ -403,7 +399,7 @@
 (defn- check-nullable-maps! [node id rejected rows]
   (let [data (#'fixture/retained-operation-bytes node id)
         decoded (arrow/decode-nullable-map-struct-operations data)
-        expected (mapv #(hash-map :kind :sql :query "ASSERT $1 IS NOT NULL" :args %) rows)
+        expected (mapv #(hash-map :kind :sql :query "ASSERT ? IS NOT NULL" :args %) rows)
         args (:argument-bytes (first (:groups (arrow/decode-operations data))))
         [_ validity _ values _ _ _ _ _ _ _ deep-validity _ deep-values empty-validity]
         (#'fixture/buffer-starts args)
@@ -451,9 +447,9 @@
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitTxBlocking database id (Duration/ofSeconds 10)) id))
-                    id (submit! (mapv #(vector "ASSERT ? IS NOT NULL" %) input))
-                    rejected [(submit! [["ASSERT ? IS NOT NULL" {:a 1}] ["ASSERT ? IS NOT NULL" nil]])
-                              (submit! [["ASSERT ? IS NOT NULL" {:xt/id {:a 1}}] ["ASSERT ? IS NOT NULL" {}]])]]
+                    id (submit! [(into [:sql "ASSERT ? IS NOT NULL"] (mapv vector input))])
+                    rejected [(submit! [[:sql "ASSERT ? IS NOT NULL" [{:a 1}] [nil]]])
+                              (submit! [[:sql "ASSERT ? IS NOT NULL" [{:xt/id {:a 1}}] [{}]]])]]
                 (check-nullable-maps! node id rejected rows)
                 [id rejected]))]
         (with-open [node (xtn/start-node config)]
