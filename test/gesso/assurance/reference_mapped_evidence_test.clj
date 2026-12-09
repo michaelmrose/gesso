@@ -127,6 +127,7 @@
     (try
       (let [history (with-open [node (xtn/start-node config)]
                       (let [database (db/primary-db node)
+                            _ (#'fixture/declare-mapped-tables! node t #{"gesso_transition_evidence"})
                             history (mapv (fn [i ops]
                                             (let [time (.plusSeconds t i)
                                                   id (:tx-id (xt/submit-tx node ops {:system-time time}))]

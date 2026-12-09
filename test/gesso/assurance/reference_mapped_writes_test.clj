@@ -34,13 +34,18 @@
    :example/owner [:nullable-document :gesso_assignments "a1" :owner]
    :example/outcome [:journal-slot "helper-a" :example/claim]})
 
-(defn- declare-mapped-tables! [node t]
-  (let [ddl [(nth (schema/infrastructure-declaration-ops) 1)
-             ["CREATE TABLE \"public\".\"gesso_requests\" (\"_id\", \"amount\", \"enabled\", \"revision\", \"extra\")"]
-             ["CREATE TABLE \"public\".\"gesso_assignments\" (\"_id\", \"owner\", \"revision\")"]]
-        id (:tx-id (xt/submit-tx node ddl {:system-time (.minusSeconds t 1)}))]
-    (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 30))
-    (is (= [{:committed true}] (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?" id])))))
+(defn- declare-mapped-tables!
+  ([node t] (declare-mapped-tables! node t #{}))
+  ([node t additional-tables]
+   (let [tables (conj additional-tables "gesso_commands")
+         framework (filterv #(contains? tables (second (re-find #"^CREATE TABLE ([^ ]+) " (first %))))
+                            (schema/infrastructure-declaration-ops))
+         ddl (into framework
+                   [["CREATE TABLE \"public\".\"gesso_requests\" (\"_id\", \"amount\", \"enabled\", \"revision\", \"extra\")"]
+                    ["CREATE TABLE \"public\".\"gesso_assignments\" (\"_id\", \"owner\", \"revision\")"]])
+         id (:tx-id (xt/submit-tx node ddl {:system-time (.minusSeconds t 1)}))]
+     (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 30))
+     (is (= [{:committed true}] (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?" id]))))))
 
 (deftest forward-write-derivation-bound-to-retained-prestate
   (let [root (Files/createTempDirectory "gesso-retained-writes-" (make-array FileAttribute 0))

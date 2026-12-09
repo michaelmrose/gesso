@@ -156,6 +156,7 @@
     (try
       (let [[collision committed]
             (with-open [node (xtn/start-node config)]
+              (#'fixture/declare-mapped-tables! node t #{"gesso_transition_evidence" "gesso_live_outbox"})
               (submit! node 0 seed)
               (let [collision (submit! node 1 a) committed (submit! node 2 b)
                     guard-index (inc (count prefix)) put-index (- (count b) 2)]
@@ -180,6 +181,7 @@
           (rejected! (check! node collision spec declarations tables) :mismatch :selected-retained-publication-id-present)))
       (with-open [node (xtn/start-node {:log [:local {:path (str root "/empty-log")}]
                                        :storage [:local {:path (str root "/empty-storage")}]})]
+        (#'fixture/declare-mapped-tables! node t #{"gesso_transition_evidence" "gesso_live_outbox"})
         (submit! node 0 seed)
         (let [tx (submit! node 1 empty-ops)]
           (matched! (check! node tx fresh {:example/claim nil} tables))

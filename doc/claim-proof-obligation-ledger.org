@@ -33548,3 +33548,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   7 tests, 157 assertions, zero failures/errors, exit 0. Native inventory
   reconciliation, remaining replay migration, dependency qualification
   and release remain open. No formal duty discharge.
+
+* v3714 — prepare retained mapped-evidence and publication schemas
+
+- Baseline: v3713, 1a62b21da85ae1d77ab92fa9e2feb83e7b119b98;
+  exact tree 1b1c4c43fe8f86654a24e9a3e24695ca32a471f0.
+- Extend the existing mapped-write test fixture to select additional
+  framework declarations by table name, keeping the original command,
+  request and assignment declarations. Prepare evidence and publication
+  tables in the respective fresh histories at t minus one second and
+  verify declaration commitment. Preserve all original transaction times,
+  orphan evidence and publication collision controls, exact substituted
+  envelope rejection, explicit no-publication case and restart checks.
+  No production source or original assertion changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline mapped-evidence and mapped-publication,
+  4 tests, 199 assertions, 36 failures, one error, exit 1. Repaired and
+  adjacent mapped-write and mapped-envelope namespaces: 8 tests, 352
+  assertions, zero failures/errors, exit 0. Native inventory reconciliation,
+  remaining replay migration, dependency qualification and release remain
+  open. No formal duty discharge.
