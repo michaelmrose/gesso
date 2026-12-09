@@ -27,8 +27,7 @@
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.resolved-operation :as resolved]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [xtdb.api :as xt])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (defonce ^:private !db (atom nil))
@@ -38,7 +37,7 @@
   (or @!db (throw (ex-info "Embedded XTDB fixture not started" {}))))
 
 (defn- with-real-xtdb [f]
-  (with-open [database (xtn/start-node {})]
+  (with-open [database (claim/start-physical-node!)]
     (reset! !db database)
     (try (f)
          (finally (reset! !db nil)))))

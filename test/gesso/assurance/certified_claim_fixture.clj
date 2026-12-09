@@ -37,13 +37,22 @@
             [gesso.assurance.proof.obligation :as obligation]
             [gesso.assurance.subject :as subject]
             [gesso.assurance.transition :as transition]
-            [gesso.model.certified-plan :as certified-plan]))
+            [gesso.model.certified-plan :as certified-plan]
+            [gesso.live.outbox.physical-fixture :as physical]))
 
 (def claim-operation :example/claim)
 (def authorization-id :example/claim-authorization)
 (def invariant-id :example/claim-invariants)
 (def physical-table :requests)
 (def command-operation :claim)
+
+(defn start-physical-node!
+  "Prepare the actual Claim fixture schema before observing or submitting
+   commands. No seed rows are written; the caller owns the node."
+  []
+  (physical/start-model-node!
+    {:requests ["_id" "request$status" "request$owner" "request$revision"
+                "request$organization" "request$description"]}))
 
 (def claim-subject
   {:kind :operation :id claim-operation

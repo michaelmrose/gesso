@@ -12,8 +12,7 @@
             [gesso.model.tx :as tx]
             [gesso.assurance.certified-claim-fixture :as claim]
             [gesso.model.command-resolution :as resolution]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [xtdb.api :as xt]))
 
 (use-fixtures :once
   (first (:clojure.test/once-fixtures
@@ -501,7 +500,7 @@
 ;; This does not authenticate an uninstrumented deployed application or prove
 ;; the absence of an intervening writer / missing transaction dependencies.
 (deftest embedded-xtdb-actual-low-level-call-ops-agree
-  (with-open [database (xtn/start-node {})]
+  (with-open [database (claim/start-physical-node!)]
     (let [id (+ 1375000 (rand-int 1000000))
           before {:xt/id id :request/status :open :request/owner nil
                   :request/revision 0 :request/organization :organization/one

@@ -6,8 +6,7 @@
             [gesso.assurance.proof.executable-writer-correspondence-obligations :as writers]
             [gesso.assurance.certified-claim-fixture :as claim]
             [gesso.model.command-resolution :as resolution]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [xtdb.api :as xt]))
 
 ;; v1374 permanent tests. The v1372 once-fixture issues a real application
 ;; executor and captures real handler/source identities. Most cases deliberately
@@ -435,7 +434,7 @@
 ;; This one run does not discharge universal refinement, writer enumeration,
 ;; deployment provenance, or transaction-internal pre-state correspondence.
 (deftest embedded-xtdb-hook-observes-real-claim-submission
-  (with-open [database (xtn/start-node {})]
+  (with-open [database (claim/start-physical-node!)]
     (let [id (+ 1374000 (rand-int 1000000))
           before {:xt/id id :request/status :open :request/owner nil
                   :request/revision 0 :request/organization :organization/one

@@ -33141,3 +33141,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   resolve and exercise the patched Nippy graph, qualify exact artifact
   origins and rerun native/hosted lanes before release. No dependency
   pins changed, no publication or formal duty discharge.
+
+* v3691 — prepare shared physical Claim fixtures
+
+- Baseline: v3690, 2631bff6e1fcc9896766349ddc74cc95d8733b3c;
+  exact tree 26aac117b648f4e6eb9acf683d4e1e6a7b12df54. The supplied
+  native run has 100 unsuccessful jobs; four Claim fixture consumers
+  were among them.
+- Prepare the actual request columns and framework tables via the
+  existing owned-schema physical fixture before executing any Claim
+  operations. Share the preparation across the certified Claim,
+  transaction submission, acquisition and outcome provenance tests.
+  No dummy documents, altered assertions or production policy changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff,
+  Nippy 3.6.2 and temporary Netty Common/Buffer 4.2.9: all four
+  complete namespaces, 117 tests/984 assertions, zero failures/errors,
+  exit 0. Native rerun and remaining provider migration still open.
+  No release qualification or formal duty discharge.

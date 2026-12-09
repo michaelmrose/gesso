@@ -19,8 +19,7 @@
             [gesso.model.resolved-operation :as resolved]
             [gesso.model.tx :as tx]
             [gesso.model.tx-model :as tx-model]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [xtdb.api :as xt])
   (:import [java.time Instant ZoneId ZonedDateTime]))
 
 ;; The real v1368 writer/source fixture is required; synthetic events alone
@@ -385,7 +384,7 @@
     (is (true? (equals? "now" "now")))))
 
 (deftest controlled-xtdb-readback-does-not-attest-its-caller-node
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (claim/start-physical-node!)]
     (let [id (+ 1379000 (rand-int 100000))
           initial {:xt/id id :request/status :open :request/owner nil
                    :request/revision 0 :request/organization :organization/one
