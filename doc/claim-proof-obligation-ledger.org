@@ -33908,3 +33908,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native v3726 retry confirmed 15 failed jobs. Four now pass locally,
   leaving 11 outstanding. No fresh native run, provider qualification
   or formal duty discharge.
+
+* v3731 — distinguish temporal PUT document and operation bounds
+
+- Baseline: v3730, 6ba1f441c91e42536d5fd0777e9ac1bf4c3535a9;
+  reconstructed exact tree d515422790a04cfdd754540742dbb6ab138a6830.
+- XTDB 2.2.1 retains PUT option bounds outside the document rows.
+  Submit explicit document timestamps for the existing narrow profile
+  and relocate the timestamp mutations to the observed buffer layout.
+  Preserve the original submission with operation options as a separate
+  positive bounded-decoder/provider comparison and negative narrow-profile
+  control, including both bounds, each single bound and persistent reopen.
+  No production changes or removed assertions.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: original PUT namespace 16 tests /
+  1151 assertions, 16 failures and one error; candidate 16 tests / 1298
+  assertions, zero failures/errors, exit 0.
+- Native v3726 retry confirmed 15 failed jobs. Five now pass locally,
+  leaving 10 outstanding. No fresh native run, provider qualification
+  or formal duty discharge.

@@ -588,7 +588,7 @@
           (is (= (:groups r) (:groups (arrow/decode-nullable-document-put data)))))))
     (let [data (#'fixture/retained-operation-bytes node (first ids))
           group (first expected)
-          [_ _ _ _ _ _ iids _ _ _ _ _ _ from _ to _ _ _ _ _ outer-valid]
+          [_ _ _ _ _ _ iids _ _ _ _ _ _ _ _ _ _ _ from _ to outer-valid]
           (#'fixture/buffer-starts data)
           utc (java.time.ZoneId/of "UTC")
           epoch (.atZone Instant/EPOCH utc)
@@ -616,6 +616,26 @@
           (is (not (contains? r :groups)))
           (is (not (contains? r :iid-correspondence))))))))
 
+(defn- check-operation-bounds! [node ids docs document-groups]
+  ;; XTDB 2.2.1 retains operation options outside individual documents.
+  ;; Keep the old narrow profile closed and compare the current bounded
+  ;; decoder against both the expected operation and the provider reader.
+  (doseq [[id document-group] (map vector ids document-groups)]
+    (let [data (#'fixture/retained-operation-bytes node id)
+          group (assoc document-group :documents docs
+                       :bounds (select-keys (first (:documents document-group))
+                                            [:xt/valid-from :xt/valid-to]))
+          r (arrow/decode-bounded-operations data)]
+      (is (= :decoded (:status r)) (pr-str r))
+      (is (= :none (:authority r)))
+      (is (= :not-issued (:certificate r)))
+      (is (= [group] (:operations r) (:operations (provider/observe-source-message! node id))))
+      (doseq [decode [arrow/decode-temporal-document-put arrow/decode-nullable-document-put]]
+        (let [narrow (decode data)]
+          (is (= :unsupported (:status narrow)))
+          (is (= :unsupported-arrow-put-bounds (:reason narrow)))
+          (is (not (contains? narrow :groups))))))))
+
 (deftest selected-temporal-documents-from-persistent-source-bytes
   (let [root (Files/createTempDirectory "gesso-arrow-temporal-put-" (make-array FileAttribute 0))
         config {:log [:local {:path (str root "/log")}]
@@ -627,22 +647,31 @@
         utc (java.time.ZoneId/of "UTC")
         docs [{:xt/id 1 :name "a"} {:xt/id 2 :name "b"}]
         options [{:valid-from from :valid-to to} {:valid-from negative} {:valid-to future} {}]
+        document-bounds (fn [opts]
+                          (into {} (map (fn [[k v]] [(keyword "xt" (name k)) v])) opts))
         expected (mapv (fn [opts]
                          {:kind :put-docs :table :public/foo :bounds {}
                           :iids ["4cd9b7672d7fbee8fb51fb1e049f6903" "420fce314175df402adbeae3cfbbb856"]
                           :documents (mapv #(merge % (into {} (map (fn [[k v]] [(keyword "xt" (name k)) (.atZone ^Instant v utc)]) opts))) docs)})
                        options)]
     (try
-      (let [ids (with-open [node (xtn/start-node config)]
+      (let [[ids outer-ids] (with-open [node (xtn/start-node config)]
                   (let [database (db/primary-db node)
                         ids (mapv (fn [opts]
-                                    (let [id (:tx-id (xt/submit-tx node [(into [:put-docs (assoc opts :into :foo)] docs)]))]
-                                      (.awaitSourceBlocking database id (Duration/ofSeconds 10)) id)) options)]
+                                    (let [id (:tx-id (xt/submit-tx node [(into [:put-docs :foo]
+                                                                           (map #(merge % (document-bounds opts)) docs))]))]
+                                      (.awaitSourceBlocking database id (Duration/ofSeconds 10)) id)) options)
+                        outer-ids (mapv (fn [opts]
+                                          (let [id (:tx-id (xt/submit-tx node [(into [:put-docs (assoc opts :into :foo)] docs)]))]
+                                            (.awaitSourceBlocking database id (Duration/ofSeconds 10)) id))
+                                        (butlast options))]
                     (check-temporal-documents! node ids expected)
-                    ids))]
+                    (check-operation-bounds! node outer-ids docs expected)
+                    [ids outer-ids]))]
         (with-open [node (xtn/start-node config)]
-          (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 10))
-          (check-temporal-documents! node ids expected)))
+          (.awaitSourceBlocking (db/primary-db node) (peek outer-ids) (Duration/ofSeconds 10))
+          (check-temporal-documents! node ids expected)
+          (check-operation-bounds! node outer-ids docs expected)))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
 
 (defn- check-nullable-temporal-documents! [node id plain-id group]
