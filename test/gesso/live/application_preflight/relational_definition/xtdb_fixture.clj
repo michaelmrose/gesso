@@ -12,8 +12,8 @@
    [gesso.live.optimistic.resolution-assurance :as resolution-assurance]
    [gesso.live.optimistic.server :as optimistic-server]
    [gesso.model.resolved-operation :as resolved-model]
+   [gesso.live.outbox.physical-fixture :as physical]
    [xtdb.api :as xt]
-   [xtdb.node :as xtn]
    [gesso.live.application-preflight.relational-definition.support :refer [version-keys initial-state relational-model]]))
 
 (defn with-real-xtdb-root-step
@@ -21,7 +21,11 @@
    path as the operation-family-correspondence test, but submit the genuine
    evidence to a relational-definition handle. Each invocation owns its node."
   [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "revision" "created_at" "updated_at"
+                                     "owner" "membership_id"]
+                          :memberships ["_id" "revision" "created_at"
+                                        "updated_at" "active"]})]
     (let [suffix (str (random-uuid))
           request-id (str "v868-request-" suffix)
           member-id (str "v868-member-" suffix)

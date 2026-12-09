@@ -33366,3 +33366,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   available in this session; no additional native closure count claimed.
   Native confirmation and release qualification open. No formal duty
   discharge.
+
+* v3705 — prepare relational correspondence fixtures
+
+- Baseline: v3704, 0909ff9dfd9248f924389125f676a4bcc1680b32;
+  exact tree 19c657e738aec85d38539025d351eba9e10e63f0.
+- Prepare framework, request and membership tables in the existing
+  relational-rule and relational-definition physical fixtures. Retain
+  their distinct member-id and membership-id fields, existing node
+  ownership, real transaction and evidence acquisition. No seed rows,
+  assertion changes or production policy changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline three namespaces, 57 tests, 228
+  assertions, nine errors (missing command table); repaired same three,
+  57 tests, 275 assertions, zero failures/errors, exit 0. Three additional
+  shared-fixture consumers (captured history, predecessor witness and
+  sequence) pass 58 tests, 350 assertions, zero failures/errors, exit 0.
+  Operation-family correspondence still requires separate preparation
+  of multiple physical schemas. Original native job inventory unavailable;
+  no new native closure count claimed. Native confirmation, release
+  qualification and all outstanding formal duties remain open.

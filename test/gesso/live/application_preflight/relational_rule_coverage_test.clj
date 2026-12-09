@@ -20,8 +20,8 @@
    [gesso.live.optimistic.server :as server]
    [gesso.model.command :as command]
    [gesso.model.resolved-operation :as resolved]
-   [xtdb.api :as xt]
-   [xtdb.node :as xtn]))
+   [gesso.live.outbox.physical-fixture :as physical]
+   [xtdb.api :as xt]))
 
 (def ^:private version
   {:revision-key :revision
@@ -249,7 +249,11 @@
 (def ^:private principal (identity/principal "v833-helper"))
 
 (defn- with-node [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node!
+                         {:requests ["_id" "revision" "created_at" "updated_at"
+                                     "owner" "member_id"]
+                          :memberships ["_id" "revision" "created_at"
+                                        "updated_at" "active"]})]
     (reset! !node node)
     (try (f)
          (finally (reset! !node nil)))))
