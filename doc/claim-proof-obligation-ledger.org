@@ -33203,3 +33203,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   in the supplied v3690 native run; poststate passed and is adjacent
   regression coverage. Native confirmation and release qualification
   remain open. No formal duty discharge.
+
+* v3695 — prepare shared certified-plan gateway fixtures
+
+- Baseline: v3694, 027874a890e7c12c20dcfe07b326f1bd0b2b3695;
+  exact tree b5058587348e232906f39782d1e467bf1ca5763c.
+- Declare the request model, framework tables and the three foreign
+  transaction probe tables at the existing certified-plan fixture.
+  Preserve the original atomic incorporation, request scope, readback,
+  concurrency and foreign-return controls. No seed rows, assertion or
+  production policy changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: nine complete namespaces, 92 tests, 1819
+  assertions, zero failures/errors, exit 0. Seven failed in the native
+  v3690 run; plan-bound guarded prestate and Biff plan-bound prestate
+  were already passing and provide adjacent regression coverage.
+  Native confirmation, remaining migration and release qualification
+  open. No formal duty discharge.

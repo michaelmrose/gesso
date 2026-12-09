@@ -20,7 +20,7 @@
             [gesso.model.certified-plan-test]
             [gesso.model.command :as command]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical-fixture]))
 
 (def ^:private operation :example/claim)
 (def ^:private uri "/operations/example/claim")
@@ -66,7 +66,11 @@
                        {operation {:executor executor :current-source source}}}
              issuance (provenance/issue-certified-plan-bound-literal-route-target-resolver!
                        contract {operation target!})]
-         (with-open [node (xtn/start-node {})]
+         (with-open [node (physical-fixture/start-model-node!
+                          {table ["_id" "revision" "created_at" "updated_at" "owner" "note"]
+                           :gesso_v1617_foreign ["_id" "sentinel"]
+                           :gesso_v1619_foreign ["_id" "type"]
+                           :v1621_outside ["_id" "kind"]})]
            (binding [*case* (assoc c :contract contract :issuance issuance)
                      *node* node]
              (run))))))))
