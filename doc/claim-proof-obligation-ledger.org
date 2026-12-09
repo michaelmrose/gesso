@@ -34228,3 +34228,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   zero failures/errors, exit 0. Four jobs remain without local recovery;
   five remain outstanding until native retry. Full suite and provider
   qualification remain outstanding; no formal duty discharge claimed.
+
+* v3746 — observe unacquired Claim storage without creating schema
+
+- Baseline: v3745, 06a8058d8b894aa5f0aa59c9489e4fb8dfd24e2d;
+  reconstructed tree faa26e0e4beaf5b83ab9ff3809c4502faeeb2eed.
+- Preserve both public-start and private-install substituted-source
+  refusals, pre-acquisition phase and zero provider acquisitions. Reopen
+  each exact fresh persistent store independently; query its actual public
+  schema catalog to require absence of the three original owned tables.
+  Require an empty physical transaction ledger, including aborted writes.
+  Do not create schema, catch arbitrary query errors, or change production
+  behavior to make the refusal test pass.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff,
+  repository JVM options: native v3744 baseline 18 tests / 747 assertions,
+  six errors, zero failures. Complete direct JVM candidate namespace:
+  18 tests / 749 passing assertions, zero failures/errors, exit 0.
+  Three jobs remain without local recovery; five await native retry.
+  Full suite and provider qualification remain outstanding; no formal
+  duty discharge or release authority claimed.

@@ -318,11 +318,17 @@
               (is (= :pre-acquisition (get-in error [:report :phase])))
               (is (zero? @acquired))
               ;; Reopen the exact persistent store independently of the host.
-              ;; Neither source may have acquired a manifest or initialization.
+              ;; A fresh store refused before acquisition must not even have
+              ;; the owned schema. XTDB 2.2.1 rejects queries of absent tables.
+              ;; Query the actual catalog, not a caught missing-table error.
               (with-open [node (start-node store)]
-                (is (empty? (xtdb/q-from node "SELECT * FROM gesso_publication_manifests")))
-                (is (empty? (xtdb/q-from node "SELECT * FROM gesso_initializations")))
-                (is (empty? (xtdb/q-from node "SELECT * FROM requests")))))))))}
+                (let [tables (set (map :table-name
+                                       (xtdb/q-from node "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")))]
+                  (doseq [table ["gesso_publication_manifests" "gesso_initializations" "requests"]]
+                    (is (not (contains? tables table)) table)))
+                ;; Include aborted submissions: no application transaction
+                ;; should have reached this freshly reopened store at all.
+                (is (empty? (xtdb/q-from node "SELECT _id FROM xt.txs")))))))))}
     fixture/check-source-owned-claim-startup-with-recorded-artifact!))
 
 (deftest selected-source-id-comparison-rejects-missing-or-foreign-identities
