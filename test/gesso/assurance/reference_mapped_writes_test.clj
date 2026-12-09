@@ -4,6 +4,7 @@
             [gesso.assurance.reference-mapped-writes :as writes]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.choreo.identity :as identity]
+            [gesso.live.outbox.schema :as schema]
             [gesso.model.certified-plan :as plan]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.mapped-frame :as frame]
@@ -32,6 +33,14 @@
    :example/enabled [:document :gesso_requests "r1" :enabled]
    :example/owner [:nullable-document :gesso_assignments "a1" :owner]
    :example/outcome [:journal-slot "helper-a" :example/claim]})
+
+(defn- declare-mapped-tables! [node t]
+  (let [ddl [(nth (schema/infrastructure-declaration-ops) 1)
+             ["CREATE TABLE \"public\".\"gesso_requests\" (\"_id\", \"amount\", \"enabled\", \"revision\", \"extra\")"]
+             ["CREATE TABLE \"public\".\"gesso_assignments\" (\"_id\", \"owner\", \"revision\")"]]
+        id (:tx-id (xt/submit-tx node ddl {:system-time (.minusSeconds t 1)}))]
+    (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 30))
+    (is (= [{:committed true}] (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?" id])))))
 
 (deftest forward-write-derivation-bound-to-retained-prestate
   (let [root (Files/createTempDirectory "gesso-retained-writes-" (make-array FileAttribute 0))
@@ -64,6 +73,7 @@
     (try
       (with-open [node (xtn/start-node config)]
         (let [database (db/primary-db node)
+              _ (declare-mapped-tables! node t)
               history (mapv (fn [i ops]
                               (let [time (.plusSeconds t i)
                                     id (:tx-id (xt/submit-tx node ops {:system-time time}))]
@@ -132,6 +142,7 @@
     (try
       (let [history (with-open [node (xtn/start-node config)]
                       (let [database (db/primary-db node)
+                            _ (declare-mapped-tables! node t)
                             history (mapv (fn [i ops]
                                             (let [time (.plusSeconds t i)
                                                   id (:tx-id (xt/submit-tx node ops {:system-time time}))]

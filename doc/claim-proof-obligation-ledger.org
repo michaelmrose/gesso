@@ -33513,3 +33513,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Count the final replay only, excluding its intermediate passing run.
   Native inventory reconciliation, other replay consumers, dependency
   qualification and release remain open. No formal duty discharge.
+
+* v3712 — prepare retained mapped-write schemas
+
+- Baseline: v3711, f3ed10ab2497789203368a11d8a8216136f3ddf3;
+  exact tree f870f8b6b725078288c605f0661163c008c125d4.
+- Declare the three required empty tables at t minus one second in both
+  physical mapped-write fixtures and verify declaration commitment.
+  Preserve original transaction times, independently derived writes,
+  protected document frames, command-ID collision refusal and restart
+  correspondence. No seed rows, removed assertions or production changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline 3 tests, 79 assertions, 14 failures,
+  zero errors, exit 1. Repaired 3 tests, 81 assertions, zero failures
+  or errors, exit 0. Adjacent retained-prestate and retained-execution
+  namespaces pass 2 tests, 138 assertions, zero failures/errors, exit 0.
+  Native inventory reconciliation, remaining replay migration, dependency
+  qualification and release remain open. No formal duty discharge.
