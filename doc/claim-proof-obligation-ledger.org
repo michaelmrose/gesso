@@ -34265,3 +34265,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   zero failures/errors, exit 0. One original failed job remains without
   local recovery; five await native retry. Full suite and provider
   qualification remain outstanding; no formal duty discharge claimed.
+
+* v3748 — migrate retained rollback observations
+
+- Baseline: v3747, 1091a8d3282466aa462c126cdb871c7af01d045a;
+  reconstructed tree 6629f46b8e0e4c67345c564458a4c5b149141172.
+- Replace nine obsolete rollback observations with the selected 2.2.1
+  clock-qualified reader. Compare complete clock-qualified prefix records;
+  extract nested transactions only for the existing suffix maintenance
+  identity and correspondence checks. Preserve original failed-candidate
+  refusal, retained state equality, restored dispatch, old writer fencing,
+  stale lease rejection and exact repeated HTTP recovery checks.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff,
+  repository JVM options: direct JVM selected two rollback test vars in
+  reference-mapped-host-claim-command-test, 927 passing assertions, zero
+  failures/errors, exit 0. No production change. Retirement fixture and
+  complete namespace remain unverified; one original job remains without
+  local recovery and five await native retry. Full suite and provider
+  qualification remain outstanding; no formal duty discharge claimed.

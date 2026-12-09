@@ -97,7 +97,7 @@
                   (binding [t/*report-counters* counters t/*testing-vars* testing-vars]
                     (let [{old-node :node old-adapter :adapter old-ops :ops old :submission} @captured
                           before (outbox node)
-                          history (coverage/observe-local-processed-retained-replay-inputs! node)
+                          history (coverage/observe-local-processed-retained-clocked-inputs! node)
                           leased (first (filter #(= (:intent-id old) (:xt/id %)) before))]
                       (is (not (identical? node old-node)))
                       (is (= :dispatch-acknowledgment maintenance))
@@ -119,7 +119,7 @@
                       (is (= :submission-policy-refused
                              (:reason (fixture/error-data #(xtdb/execute-tx! (xtdb/adapter-connectable! node) old-ops)))))
                       (is (= before (outbox node)))
-                      (is (= history (coverage/observe-local-processed-retained-replay-inputs! node)))
+                      (is (= history (coverage/observe-local-processed-retained-clocked-inputs! node)))
                       (let [result (original node maintenance ops submission)]
                         (deliver checked {:old old :successor submission :result result})
                         result)))
@@ -191,7 +191,7 @@
                                                     (is (true? (qualify! system)))
                                                     (is (= before (snapshot node tables)))
                                                     (is (= pending (outbox node)))
-                                                    (is (= original-cut (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                                    (is (= original-cut (coverage/observe-local-processed-retained-clocked-inputs! node)))
                                                     (is (= :waiting-for-activation (:status (lifecycle/status worker))))
                                                     (is (zero? (:cycles (lifecycle/status worker))))
                                                     (with-open [client (HttpClient/newHttpClient)]
@@ -234,7 +234,7 @@
         before (snapshot node tables)
         pending (outbox node)
         ids (set (map :xt/id pending))
-        original-cut (coverage/observe-local-processed-retained-replay-inputs! node)
+        original-cut (coverage/observe-local-processed-retained-clocked-inputs! node)
         calls @invocations
         artifact (get-in running [:installation :artifact])
         root (get-in running [:installation :initialization-root])
@@ -340,7 +340,7 @@
                                                        (is (= pending (outbox new-node)))
                                                        (is (zero? (:cycles (lifecycle/status (get system managed/handle-key)))))
                                                        (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
-                                                       (let [history (coverage/observe-local-processed-retained-replay-inputs! new-node)]
+                                                       (let [history (coverage/observe-local-processed-retained-clocked-inputs! new-node)]
                                                          (is (= :observed (:status history)) (pr-str (select-keys history [:status :reason])))
                                                          (is (= original-cut history))
                                                          (reset! retained history))
@@ -366,10 +366,10 @@
         (let [worker (get-in restored [:system managed/handle-key])
               done (await-initial-cycle! worker)
               terminal (outbox new-node)
-              after (coverage/observe-local-processed-retained-replay-inputs! new-node)
-              prefix (:replay-inputs @retained)
-              history (:replay-inputs after)
-              suffix (vec (drop (count prefix) history))
+              after (coverage/observe-local-processed-retained-clocked-inputs! new-node)
+              prefix (:clocked-replay-inputs @retained)
+              history (:clocked-replay-inputs after)
+              suffix (mapv :transaction (drop (count prefix) history))
               checked (audit/audit! new-node (:admission options) 128)
               maintenance (filterv #(contains? (set (map :tx-id suffix)) (:tx-id %)) (:steps checked))]
           (is (= :observed (:status after)))
@@ -413,7 +413,7 @@
           ;; has actually processed the retained work, not only before restart.
           (check-retired! old old-adapter (when late :failed))
           (check-retired! candidate candidate-adapter)
-          (is (= after (coverage/observe-local-processed-retained-replay-inputs! new-node))))
+          (is (= after (coverage/observe-local-processed-retained-clocked-inputs! new-node))))
         (is (zero? (:cycles (lifecycle/status (get candidate managed/handle-key)))))
         (is (= before (snapshot new-node tables)))
         (with-open [client (HttpClient/newHttpClient)]
@@ -423,13 +423,13 @@
             (is (Arrays/equals ^bytes bytes ^bytes (.body asset)))
             (is (.contains (.body page) "data-field=\"status\">claimed<"))
             (is (not (.contains (.body page) "id=\"claim-request\""))))
-          (let [stable-history (coverage/observe-local-processed-retained-replay-inputs! new-node)
+          (let [stable-history (coverage/observe-local-processed-retained-clocked-inputs! new-node)
                 stable-outbox (outbox new-node)
                 unchanged! (fn []
                              (is (= calls @invocations))
                              (is (= before (snapshot new-node tables)))
                              (is (= stable-outbox (outbox new-node)))
-                             (is (= stable-history (coverage/observe-local-processed-retained-replay-inputs! new-node))))
+                             (is (= stable-history (coverage/observe-local-processed-retained-clocked-inputs! new-node))))
                 retry! (fn [wire mode recovery?]
                          (reset! submission-mode mode)
                          (let [result (post-wire! client base wire "yes" recovery?)]
