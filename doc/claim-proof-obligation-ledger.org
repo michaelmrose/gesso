@@ -33471,3 +33471,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   exit 0. No production change or formal duty discharge. Native inventory
   reconciliation, remaining replay migration, dependency qualification
   and release remain open.
+
+* v3710 — migrate retained transition-evidence replay
+
+- Baseline: v3709, 8174b2fc292f0f2f40c90a82d04edcfe986c15fb;
+  exact tree 2c9f30ae40782917a9823ecad083a8129a3485c5.
+- Retain the three original attempts at their original times after a
+  predecessor transaction declaring only the three required empty tables.
+  Use the clock-qualified reader, temporal interpreter and physical
+  comparator; verify exact operation IDs, clocks, original guard abort,
+  probe rollback, selected committed transaction and substituted witness
+  refusal before and after restart. Require effective mutations for all
+  nine malformed-operation controls; keep legacy and insufficient-scope
+  refusals. Fixture premises do not certify an admitted application.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline 1 test, 70 assertions, eight failures,
+  four errors, exit 1. Repaired namespace: 1 test, 104 assertions,
+  zero failures/errors, exit 0. Adjacent clocked replay and source-payload
+  namespaces: 11 tests, 777 assertions, zero failures/errors, exit 0.
+  No production change or formal duty discharge. Native inventory
+  reconciliation, other replay consumers, dependency qualification and
+  release remain open.
