@@ -16,10 +16,10 @@
             [gesso.assurance.proof.xtdb-gateway-unknown-command-reconciliation
              :as sut]
             [gesso.choreo.identity :as identity]
+            [gesso.live.outbox.physical-fixture :as physical]
             [gesso.model.command-resolution :as resolution]
             [xtdb.api :as xt]
-            [xtdb.basis :as basis]
-            [xtdb.node :as xtn]))
+            [xtdb.basis :as basis]))
 
 (def ^:private secret "PRIVATE_V1599_COMMAND_OUTCOME")
 (def ^:private secret-id "PRIVATE_V1599_COMMAND_ID")
@@ -43,7 +43,7 @@
 (def ^:dynamic *node* nil)
 
 (defn- with-real-xtdb [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node! {:requests ["_id" "status" "note"]})]
     (binding [*node* node]
       (f))))
 

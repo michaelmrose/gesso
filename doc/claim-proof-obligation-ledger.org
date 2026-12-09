@@ -33348,3 +33348,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   run; the ordinary refinement executor provides adjacent regression
   coverage. Native confirmation and release qualification remain open.
   No formal duty discharge.
+
+* v3704 — prepare command-record observation fixtures
+
+- Baseline: v3703, b93f1f24e4296093eb59f064142dec94aa011a4c;
+  exact tree ab134222ee3be1278a9a62960ef93de558547d2b.
+- Prepare the reconciliation probe's request and framework tables before
+  observing absent command records; reuse the certified Claim physical
+  fixture for the assurance report. Keep independent domain writes,
+  disclosure and substitution controls and the physical Claim receipt.
+  No seed rows, changed assertions or production policy changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline two namespaces, 47 tests, 948 assertions,
+  two errors; repaired same namespaces, 47 tests, 1011 assertions, zero
+  failures/errors, exit 0. Six adjacent unchanged namespaces passed
+  89 tests, 1287 assertions. Original native failed-job inventory not
+  available in this session; no additional native closure count claimed.
+  Native confirmation and release qualification open. No formal duty
+  discharge.

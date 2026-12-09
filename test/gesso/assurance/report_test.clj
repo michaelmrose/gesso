@@ -18,8 +18,7 @@
             [gesso.live.application-preflight.fixture :as application-fixture]
             [gesso.model.certified-plan :as plan]
             [gesso.model.command-resolution :as resolution]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [xtdb.api :as xt]))
 
 (def ^:private report-error :gesso.assurance.report/invalid-report)
 (def ^:private plan-error :gesso.model.certified-plan/invalid-certified-plan)
@@ -484,7 +483,7 @@
 (deftest live-XTDB-claim-is-physical-evidence-not-a-proof
   ;; A real node and actual resolved-operation -> tx/transact! submission.
   ;; This test is intentionally NOT an entire concurrency/state-space proof.
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (claim/start-physical-node!)]
     (let [id 12580001
           original {:xt/id id
                     :request/status :open
