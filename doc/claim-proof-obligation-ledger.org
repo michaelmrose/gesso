@@ -34302,3 +34302,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   five await native retry. Fresh full suite, dependency compatibility
   cleanup and provider qualification remain outstanding. No production
   change, formal duty discharge or release authority claimed.
+
+* v3750 — retain independent migration packaging exclusions
+
+- Baseline: v3749, 342d0508a98a4cd3b105f6919b86111e0505aecc;
+  reconstructed tree 1957191135792395407155fd0a55fb7f3578078c.
+- Audit the actual build entry and resolved migration classpath. The
+  existing packaging guard rejected the vendored Biff source adapter,
+  but did not independently reject either temporary Netty 4.2.9 override.
+  Use a shared exclusion policy in jar-opts for CI packaging, local
+  installation and deployment; include src explicitly in the build tool
+  alias. Preserve the original Biff refusal and
+  reject either remaining Netty override after hypothetical Biff replacement.
+  Passing exclusions does not constitute dependency qualification.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff:
+  new policy and both XTDB artifact-origin namespaces, six tests / 77
+  passing assertions, zero failures/errors, exit 0. Actual packaging not
+  exercised: supplied offline classpath lacks tools.build and deps-deploy.
+  No dependency change or provider trust grant. Acquire a compatible
+  published Biff adapter (including review of Biff 2.0.7 security fixes)
+  and coherent current Netty artifacts before qualification. Five jobs
+  still await native retry; fresh full suite and all original provider
+  and release obligations remain outstanding.

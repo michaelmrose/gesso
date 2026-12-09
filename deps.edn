@@ -168,7 +168,8 @@
     "-Dio.netty.noUnsafe=false"]}
 
   :build
-  {:deps
+  {:extra-paths ["src"]
+   :deps
    {io.github.clojure/tools.build
     {:mvn/version "0.10.11"}
 

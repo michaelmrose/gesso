@@ -1,6 +1,8 @@
 (ns build
   (:refer-clojure :exclude [test])
-  (:require [clojure.tools.build.api :as b]
+  (:require [clojure.edn :as edn]
+            [gesso.assurance.release-dependency-policy :as dependency-policy]
+            [clojure.tools.build.api :as b]
             [deps-deploy.deps-deploy :as dd]))
 
 (def lib 'net.clojars.gesso/gesso)
@@ -36,12 +38,7 @@
     [:tag (str "v" version)]]])
 
 (defn- jar-opts [opts]
-  ;; A source-only compatibility dependency cannot be represented by a
-  ;; released Maven coordinate. Refuse to package a broken dependency graph.
-  (when (get-in (read-string (slurp "deps.edn"))
-                [:deps 'com.biffweb/xtdb :local/root])
-    (throw (ex-info "Publish and qualify the Biff XTDB adapter before packaging Gesso."
-                    {:reason :unpublished-biff-xtdb-adapter})))
+  (dependency-policy/require-packageable! (edn/read-string (slurp "deps.edn")))
   (assoc opts
           :lib lib   :version version
           :jar-file  (format "target/%s-%s.jar" lib version)
