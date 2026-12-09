@@ -33283,3 +33283,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   provides adjacent regression coverage. Initialization and retained
   replay migration, native confirmation and release qualification
   remain open. No formal duty discharge.
+
+* v3700 — prepare physical initialization and history fixtures
+
+- Baseline: v3699, 0692c6b80574b9893422bfc1b1f602d48d1c0dc0;
+  exact tree d6d2a2445b3278dc36de47a0c7bc519cf71c2819.
+- Declare the initializer fixture's model and framework tables through
+  the owned-schema boundary before writer installation or historical
+  observation. Preserve the original persistent and fixed-clock node
+  configurations; reopening checks rather than reseeds the schema.
+  Keep the deliberate schema-expansion probe on a raw node. No seed
+  rows, assertion changes or production policy changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: three complete namespaces, 48 tests, 937
+  assertions, zero failures/errors, exit 0. Outbox initialization failed
+  in the native v3690 run; physical single-node initialization and
+  operational Reservation initializer are adjacent regression coverage.
+  Separate retained replay, native confirmation and release qualification
+  remain open. No formal duty discharge.

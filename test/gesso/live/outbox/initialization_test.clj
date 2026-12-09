@@ -7,6 +7,7 @@
             [gesso.assurance.xtdb-source-log :as source-log]
             [gesso.live.consistency.xtdb :as xtdb]
             [gesso.live.outbox.initialization :as init]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.acquisition :as acquisition]
             [gesso.live.outbox.lifecycle :as lifecycle]
@@ -28,6 +29,26 @@
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn]))
+
+(defn- start-initialization-node!
+  "Declare the fixture's schema before installing a writer or observing a
+   historical interval. Reopening the same local store adds no transaction."
+  [config]
+  (let [node (xtn/start-node config)]
+    (try
+      (schema/ensure-owned-schema!
+       node {:requests ["_id" "item_count" "status" "hidden"]
+             :assignments ["_id" "helper"]
+             :request_assignments ["_id" "helper"]
+             :other_assignments ["_id" "helper"]
+             :memberships ["_id" "active"]
+             :unmapped ["_id" "value"]
+             :unselected ["_id" "value"]})
+      node
+      (catch Throwable failure
+        (try (.close ^java.lang.AutoCloseable node)
+             (catch Throwable close-error (.addSuppressed failure close-error)))
+        (throw failure)))))
 
 (defn- admission!
   ([] (admission! :requests #{}))
@@ -89,7 +110,7 @@
         read-requests #(xt/q % ["SELECT * FROM requests"])
         read-marker #(xt/q % ["SELECT * FROM gesso_initializations"])]
     (try
-      (with-open [node (xtn/start-node config)]
+      (with-open [node (start-initialization-node! config)]
         (let [release (install! node seed)]
           (try
             (is (false? (init/initialized? node source checked)))
@@ -106,7 +127,7 @@
             ;; This deliberately bypasses the adapter, not a writer-closure test.
             (xt/execute-tx node [[:delete-docs :requests "r1"]])
             (finally (release)))))
-      (with-open [node (xtn/start-node config)]
+      (with-open [node (start-initialization-node! config)]
         (let [release (install! node changed)]
           (try
             (is (true? (init/initialized? node source checked)))
@@ -125,7 +146,7 @@
             (finally (release)))))
       (finally
         (doseq [entry (reverse (file-seq (.toFile root)))] (io/delete-file entry true))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       ;; A legacy/unmarked database with an unrelated row in a seed table
       ;; must not be adopted or partially initialized.
       (xt/execute-tx node [[:put-docs :requests {:xt/id "other" :item-count 42}]])
@@ -179,7 +200,7 @@
     (is (= :unexpected-row (check (conj seed [:put-docs :requests {:xt/id "other" :item-count 0}]))))
     (is (= :unsupported-null-initial-field
            (check (conj seed [:put-docs :assignments {:xt/id "a1" :helper nil}]))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (xt/execute-tx node [[:put-docs :assignments {:xt/id "a1" :helper "old"}]])
       (let [release (xtdb/register-submission-policy! node (policy/build-policy! node (config seed) scope))]
         (try
@@ -204,7 +225,7 @@
     (doseq [other [(check different-catalog seed) (check different-map seed) (check admission altered)]]
       (is (= (:state baseline) (:state other)))
       (is (not= (:initialization-fingerprint baseline) (:initialization-fingerprint other))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [cfg {:admission admission :initializer seed :observe! identity}
             release (xtdb/register-submission-policy!
                      node (policy/build-policy! node cfg {:source-id "s"}))]
@@ -227,7 +248,7 @@
         checked (inductive/check-mapped-initialization! admission seed)
         changed [[:put-docs :requests {:xt/id "r1" :item-count 9}]]
         execute xtdb/execute-tx!]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [release (xtdb/register-submission-policy! node (policy/build-policy! node config scope))]
         (try
           ;; An intervening later commit must not replace the actual receipt's
@@ -240,7 +261,7 @@
           (is (= [{:xt/id "r1" :item-count 9}] (xt/q node ["SELECT * FROM requests"])))
           (is (nil? (policy/initialize! node "s" config)))
           (finally (release)))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       ;; Simulate a marker from an incompatible physical execution. Even if
       ;; current rows are repaired, the original historical state must fail.
       ;; Raw XTDB is used deliberately to simulate missing correspondence.
@@ -289,7 +310,7 @@
     (is (= :constructor-outside-initial-condition
            (reason #(policy/validate-config!
                      (assoc config :initializer [[:put-docs :requests {:xt/id "r1" :status :claimed}]])))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (is (= :missing-mapped-initializer (reason #(policy/build-policy! node omitted scope))))
       (is (= :missing-mapped-initializer (reason #(policy/initialize! node "s" omitted))))
       (is (empty? (xt/q node ["SELECT * FROM gesso_initializations"])))
@@ -300,7 +321,7 @@
           (is (empty? (xt/q node ["SELECT * FROM requests"])))
           (is (nil? (policy/initialize! node "s" config)))
           (finally (release)))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :status :claimed}]])
       (let [release (xtdb/register-submission-policy! node (policy/build-policy! node config scope))]
         (try
@@ -323,7 +344,7 @@
                 (swap! handoffs inc)
                 {:identity {:alternative :example/initialize}
                  :candidate {:authority :none}})]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config scope)
             another (policy/build-policy! node config scope)]
         (is (= :uninstalled-mapped-writer-policy (reason #(policy/activate-policy! writer))))
@@ -367,7 +388,7 @@
               (is (true? (another envelope)))
               (is (= 2 @handoffs)))
             (finally (release))))))
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (xt/execute-tx node (conj (assoc-in seed [0 2 :item-count] 9)
                                [:put-docs init/table (init/marker "s" checked)]))
       (let [writer (policy/build-policy! node config scope)
@@ -386,7 +407,7 @@
   (let [admission (admission!)
         seed [[:put-docs :requests {:xt/id "r1" :item-count 0}]]
         config {:admission admission :initializer seed :observe! identity}]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -423,7 +444,7 @@
   (let [admission (admission!)
         seed [[:put-docs :requests {:xt/id "r1" :item-count 0}]]
         config {:admission admission :initializer seed :observe! identity}]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)
             checkpoint (atom nil)]
@@ -491,7 +512,7 @@
                      (policy/activate-policy! writer)
                      release))]
     (try
-      (with-open [node (xtn/start-node config)]
+      (with-open [node (start-initialization-node! config)]
         (let [admission (admission!) release (install! node admission)]
           (try
             (xt/execute-tx node [[:put-docs :requests {:xt/id "r1" :item-count 99}]])
@@ -503,7 +524,7 @@
                      (reason #(history/seal-checkpoint! node admission report key "db/audit-v1"))))
               (spit file (pr-str sealed)))
             (finally (release)))))
-      (with-open [node (xtn/start-node config)]
+      (with-open [node (start-initialization-node! config)]
         (let [admission (admission!) release (install! node admission)
               sealed (edn/read-string (slurp file))
               restore #(history/restore-checkpoint! node admission %1 %2 %3)]
@@ -543,7 +564,7 @@
                        (when @fail? (throw (ex-info "Storage unavailable" {:reason :test-save-failed})))
                        (when @block? (deliver entered true) @proceed)
                        (reset! sealed value))}]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -606,7 +627,7 @@
               :save! (fn [value] (reset! sealed value)
                        (when (= 2 (swap! saves inc)) (deliver saved true)))
               :schedule {:catch-up-ms 10 :idle-ms 1000 :failure-ms 100 :max-failure-ms 400}}]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -654,7 +675,7 @@
         config {:admission admission :initializer seed :observe! identity}
         t (java.time.Instant/parse "2026-01-01T00:00:00Z")
         clock (java.time.Clock/fixed t java.time.ZoneOffset/UTC)]
-    (with-open [node (xtn/start-node {:log [:in-memory {:instant-src clock}]})]
+    (with-open [node (start-initialization-node! {:log [:in-memory {:instant-src clock}]})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -696,7 +717,7 @@
         config {:admission admission :initializer seed :observe! identity}
         t (java.time.Instant/parse "2026-01-01T00:00:00Z")
         clock (java.time.Clock/fixed t java.time.ZoneOffset/UTC)]
-    (with-open [node (xtn/start-node {:log [:in-memory {:instant-src clock}]})]
+    (with-open [node (start-initialization-node! {:log [:in-memory {:instant-src clock}]})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -730,7 +751,7 @@
         source (select-keys (inductive/describe-mapped-admission admission)
                             [:catalog-fingerprint :induction-fingerprint])
         abstract (inductive/recheck-mapped-induction! admission)]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -765,7 +786,7 @@
                [:put-docs :gesso_commands {:xt/id id}]
                [:put-docs :gesso_transition_evidence
                 {:xt/id id :profile-version 4 :guard-prefix-fingerprint "guard"}]])]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -819,7 +840,7 @@
         candidate (atom {})
         claim (fn [& _] {:identity {:alternative :example/initialize}
                          :candidate @candidate})]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -854,7 +875,7 @@
                            :candidate @candidate})
           valid-publication {:publication-expectation :matched :publication-source-id "s"}
           valid-residual {:residual-assertion-expectation :matched}]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (start-initialization-node! {})]
         (let [writer (policy/build-policy! node config {:source-id "s"})
               release (xtdb/register-submission-policy! node writer)]
           (try
@@ -882,7 +903,7 @@
   (let [admission (admission!)
         seed [[:put-docs :requests {:xt/id "r1" :item-count 0}]]
         config {:admission admission :initializer seed :observe! identity}]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -913,7 +934,7 @@
   (let [admission (admission!)
         seed [[:put-docs :requests {:xt/id "r1" :item-count 0}]]
         config {:admission admission :initializer seed :observe! identity}]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -960,7 +981,7 @@
                                        [:unguarded (subvec ops (- (count ops) 2)) :initialization-envelope-mismatch]
                                        [:extra (conj ops [:put-docs :unselected {:xt/id "hidden" :value 1}]) :initialization-envelope-mismatch]
                                        [:duplicate (conj ops (first seed)) :initialization-envelope-mismatch]]]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (start-initialization-node! {})]
         (let [id (:tx-id (xt/execute-tx node submitted))
               writer (policy/build-policy! node config {:source-id "s"})
               release (xtdb/register-submission-policy! node writer)]
@@ -990,7 +1011,7 @@
                                        [:missing nil :publication-manifest-mismatch]
                                        [:wrong-descriptor (assoc-in ops [2 2 :descriptor] "other") :publication-manifest-mismatch]
                                        [:after-initialization ops :manifest-initialization-root-mismatch]]]
-      (with-open [node (xtn/start-node {})]
+      (with-open [node (start-initialization-node! {})]
         (when (= :after-initialization mode)
           (policy/initialize! node "s" config))
         (let [id (when submitted (:tx-id (xt/execute-tx node submitted)))
@@ -1032,7 +1053,7 @@
                   [:reordered (assoc acquire 1 (nth acquire 2) 2 (nth acquire 1)) false]
                   [:interval (assoc-in acquire [2 0] "ASSERT CURRENT_TIMESTAMP + INTERVAL '6' MINUTE >= ?") false]
                   [:assertion-only [["ASSERT CURRENT_TIMESTAMP < ?" deadline]] false]]]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config {:source-id "s"})
             release (xtdb/register-submission-policy! node writer)]
         (try
@@ -1069,7 +1090,7 @@
         claim (fn [] (let [now (java.time.Instant/now)]
                       {:intent-id id :source-id "s" :worker-id "w" :lease-id (random-uuid)
                        :now now :lease-until (.plusSeconds now 60)}))]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (start-initialization-node! {})]
       (let [writer (policy/build-policy! node config scope)
             release (xtdb/register-submission-policy! node writer)
             acquire! #(acquisition/acquire-pending! node (claim))
@@ -1128,7 +1149,7 @@
         lineage (lifecycle/new-managed-lineage)
         register! @#'capture/register-worker-capture-host!]
     (try
-      (with-open [node (xtn/start-node provider-config)]
+      (with-open [node (start-initialization-node! provider-config)]
         (let [_ (.awaitSourceBlocking (db/primary-db node) (:processed-message-id historical-cut)
                                       (java.time.Duration/ofSeconds 30))
               acquisition (retained/capture! node)
@@ -1212,7 +1233,7 @@
         sys (live/create {:rules [{:when-topic :request
                                   :expand (fn [_ change] [(select-keys change [:topic :id :change/kind])])}]})]
     (try
-      (with-open [node (xtn/start-node provider-config)]
+      (with-open [node (start-initialization-node! provider-config)]
         (let [writer (policy/build-policy! node config scope)
               release (xtdb/register-submission-policy! node writer)
               acquire! #(let [now (java.time.Instant/now)]
