@@ -18,9 +18,17 @@
   com.biffweb/graph
   {:mvn/version "2.0.7"}
 
-  ;; Keep the Biff 2.0.7 security-update dependency explicit across providers.
+  ;; Nippy 3.10.0 requires Encore 3.173.1 (including threadlocal);
+  ;; Encore in turn requires Truss 2.5.1. Keep the companion libraries
+  ;; aligned explicitly across the ordinary and optional runtime lanes.
   com.taoensso/nippy
   {:mvn/version "3.10.0"}
+
+  com.taoensso/encore
+  {:mvn/version "3.173.1"}
+
+  com.taoensso/truss
+  {:mvn/version "2.5.1"}
 
   ;; Temporary source-pinned compatibility adapter; see vendor/biff-xtdb.
   com.biffweb/xtdb
