@@ -34,12 +34,12 @@
    [gesso.model.formal-observation :as formal-observation]
    [gesso.model.resolved-operation :as resolved]
    [xtdb.api :as xt]
-   [xtdb.node :as xtn]))
+   [gesso.live.outbox.physical-fixture :as physical-fixture]))
 
 (defonce ^:private !node (atom nil))
 
 (defn- with-node [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-optimistic-claim-node!)]
     (reset! !node node)
     (try (f)
          (finally (reset! !node nil)))))

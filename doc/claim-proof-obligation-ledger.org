@@ -33332,3 +33332,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   in the native v3690 run. Application-preflight consumers, native
   confirmation and release qualification remain open. No formal duty
   discharge.
+
+* v3703 — prepare application-preflight execution fixtures
+
+- Baseline: v3702, a8016ab57066f2d959b60c62c532cf01fd6ca077;
+  exact tree a21e11034fb643604c64c561a699a0c6e3020a49.
+- Reuse the prepared optimistic Claim fixture for physical execution
+  evidence and executor-bound refinement candidates. Preserve original
+  assertions, executor identity, stale assembly, forged evidence and
+  formal-checker controls. No production policy changes.
+- Java 25.0.2, XTDB 2.2.1, Recife 0.22.0/TLC, direct offline JVM with
+  temporary Biff and Netty configuration: three complete namespaces,
+  34 tests, 426 assertions, zero failures/errors, exit 0. Execution
+  evidence and physical refinement executor failed in the native v3690
+  run; the ordinary refinement executor provides adjacent regression
+  coverage. Native confirmation and release qualification remain open.
+  No formal duty discharge.
