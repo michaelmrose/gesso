@@ -34084,3 +34084,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   decisions, clock boundaries and rejection versus assertion abort.
 - Nine native failed jobs remain outstanding. No whole-namespace pass,
   provider qualification or formal duty discharge established here.
+
+* v3739 — migrate retained state assertion fixtures
+
+- Baseline: v3738, cf2726299f45ac898418c0794780fbeea0801fbf;
+  reconstructed tree f7bb7ef65a6172573f023202528f15ea73740ab3.
+- Migrate state-dependent assertion and assertion-only table coverage
+  fixtures to clock-qualified acquisition and comparison. Preserve the
+  independently supplied expectations, assertion failure index, aborted
+  transaction, malformed SQL controls and persistent reopening. Exercise
+  question-mark argument mutations under the current provider grammar;
+  retain invalid numbered-placeholder controls. Legacy acquisition remains
+  closed.
+- Declare all three observation tables in a genuine initial schema
+  transaction, include it in the history and check the expected three
+  outcomes. Preserve refusal of omitted written, assertion-only and
+  unreachable assertion tables before observation. No production changes.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff,
+  repository JVM options: two focused tests / 96 passing assertions,
+  zero failures/errors, exit 0. No whole-namespace pass claimed.
+- Nine native failed jobs remain outstanding; no provider qualification
+  or formal duty discharge established here.

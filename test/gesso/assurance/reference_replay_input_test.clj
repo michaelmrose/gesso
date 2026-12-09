@@ -643,15 +643,16 @@
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
 
 (defn- check-state-assertion-inputs! [node expected]
-  (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
+  (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
         prediction (temporal/replay (mapv #(dissoc % :tx-id) expected))
-        compare! #(reference/compare-local-processed-retained-replay-execution! node #{:probe})
+        compare! #(reference/compare-local-processed-retained-clocked-execution! node #{:probe})
         report (compare!)
         id (:tx-id (second expected))
         body (get (read-bytes node) id)
         arrow! arrow/decode-bounded-operations]
-    (is (= :observed (:status sample)) (pr-str (dissoc sample :replay-inputs :payload-fingerprint)))
-    (is (= expected (:replay-inputs sample)))
+    (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs :payload-fingerprint)))
+    (is (= expected (mapv :transaction (:clocked-replay-inputs sample))))
+    (is (= :predicted (:status (temporal/replay-clocked (:clocked-replay-inputs sample)))))
     (is (= :predicted (:status prediction)))
     (is (= [true true false true] (mapv :committed? (:history prediction))))
     (is (= 1 (:failed-assertion-index (nth (:history prediction) 2))))
@@ -660,17 +661,19 @@
     (is (= 4 (:transaction-count report)))
     (is (= :none (:authority report)))
     (is (= :not-issued (:certificate report)))
-    (is (= :unsupported (:status (coverage/observe-local-processed-retained-clocked-inputs! node))))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
     (doseq [bad [{:kind :sql :query "ASSERT EXISTS (SELECT 1 FROM \"probe\" WHERE _id = $2 AND \"value\" = $1)" :args ["a" 1]}
                  {:kind :sql :query "ASSERT EXISTS (SELECT 1 FROM \"probe\" WHERE _id = $1 AND \"value\" = $1)" :args ["a" 1]}
-                 {:kind :sql :query "ASSERT EXISTS (SELECT 1 FROM \"probe\" WHERE _id = $1 AND \"value\" = $2)" :args [1 1]}
-                 {:kind :sql :query "ASSERT EXISTS (SELECT 1 FROM \"probe\" WHERE _id = $1 AND \"value\" = $2)" :args ["a" :other]}
-                 {:kind :sql :query "ASSERT $1 = (SELECT COUNT(*) FROM \"probe\" WHERE _id = $2)" :args [1]}
-                 {:kind :sql :query "ASSERT $1 = (SELECT COUNT(*) FROM \"probe\")" :args [16385]}
+                 {:kind :sql :query "ASSERT EXISTS (SELECT 1 FROM \"probe\" WHERE _id = ? AND \"value\" = ?)" :args [1 1]}
+                 {:kind :sql :query "ASSERT EXISTS (SELECT 1 FROM \"probe\" WHERE _id = ? AND \"value\" = ?)" :args ["a" :other]}
+                 {:kind :sql :query "ASSERT ? = (SELECT COUNT(*) FROM \"probe\" WHERE _id = ?)" :args [1]}
+                 {:kind :sql :query "ASSERT ? = (SELECT COUNT(*) FROM \"probe\")" :args [16385]}
                  {:kind :sql :query "ASSERT 0 = (SELECT COUNT(*) FROM \"probe\" WHERE _id = $01)" :args ["a"]}
-                 {:kind :sql :query "ASSERT 0 = (SELECT COUNT(*) FROM \"probe\" WHERE _id = $1) -- comment" :args ["a"]}]]
+                 {:kind :sql :query "ASSERT 0 = (SELECT COUNT(*) FROM \"probe\" WHERE _id = ?) -- comment" :args ["a"]}]]
       (with-redefs [arrow/decode-bounded-operations #(assoc-in (arrow! %) [:operations 0] bad)]
-        (let [r (input/decode-replay-input id body)]
+        (let [r (input/decode-clocked-replay-input id body (get (read-frame-micros node) id)
+                                                  (:system-time (first expected)))]
           (is (= :unsupported (:status r)) (pr-str bad))
           (is (not (contains? r :transaction))))))
     (is (= report (compare!)))))
@@ -712,21 +715,27 @@
              {:system-time (.plusSeconds t 1) :ops [["ASSERT FALSE"]
                                   ["ASSERT 0 = (SELECT COUNT(*) FROM \"unreached\" WHERE _id = ?)" "a"]]}]
         tables #{:probe :unwritten :unreached}
+        declared (into [{:system-time (.minusSeconds t 1)
+                         :ops [["CREATE TABLE \"public\".\"probe\" (\"_id\", \"value\")"]
+                               ["CREATE TABLE \"public\".\"unwritten\" (\"_id\")"]
+                               ["CREATE TABLE \"public\".\"unreached\" (\"_id\")"]]}] txs)
         check! (fn [node bound]
-                 (let [compare! #(reference/compare-local-processed-retained-replay-execution! node %)
+                 (let [compare! #(reference/compare-local-processed-retained-clocked-execution! node %)
                        r (compare! tables)
                        read! @#'reference/read-rectangles!
                        scanned (atom [])]
                    (is (= tables (temporal/required-observation-tables txs)))
                    (is (= :matched (:status r)) (pr-str r))
-                   (is (= 2 (:transaction-count r)))
+                   (is (= 3 (:transaction-count r)))
+                   (is (= [true true false] (mapv :committed?
+                                                  (:history (temporal/replay-declared declared)))))
                    (doseq [omitted [:unwritten :unreached :probe]]
                      (let [selected (disj tables omitted)]
                        (is (= :unsupported (:status (compare! selected))))
                        (with-redefs [xt/q (fn [& _] (throw (AssertionError. "incomplete scope must not query")))]
-                         (is (= :unsupported (:status (reference/compare-quiescent-execution! node txs selected))))
+                         (is (= :unsupported (:status (reference/compare-quiescent-execution! node declared selected))))
                          (is (= :unsupported (:status (reference/compare-source-bound-execution! node bound selected)))))
-                       (is (= :unsupported (:status (reference/compare-execution txs selected {}))))))
+                       (is (= :unsupported (:status (reference/compare-execution declared selected {}))))))
                    (with-redefs-fn {#'reference/read-rectangles! (fn [node selected]
                                                                  (swap! scanned conj selected)
                                                                  (read! node selected))}
@@ -740,7 +749,7 @@
       (let [bound (with-open [node (xtn/start-node config)]
                     (let [database (db/primary-db node)
                           bound (mapv (fn [{:keys [system-time ops] :as tx}]
-                                        (assoc tx :tx-id (:tx-id (xt/submit-tx node ops {:system-time system-time})))) txs)]
+                                        (assoc tx :tx-id (:tx-id (xt/submit-tx node ops {:system-time system-time})))) declared)]
                       (.awaitSourceBlocking database (:tx-id (peek bound)) (Duration/ofSeconds 15))
                       (check! node bound)
                       bound))]
