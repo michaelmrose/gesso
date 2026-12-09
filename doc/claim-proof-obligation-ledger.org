@@ -34061,3 +34061,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   required Netty JVM options and was not valid test evidence.
 - Nine native failing jobs remain outstanding. No whole-namespace pass,
   provider qualification or formal duty discharge established here.
+
+* v3738 — migrate retained clock decision fixtures
+
+- Baseline: v3737, 69138ce6d944552cdb06345471fd7ad3c3a5013f;
+  reconstructed tree 9ae836f3b4574ba697c606bcd377847acb945796.
+- Migrate implicit system-time history and maintenance-log submissions
+  to clock-qualified replay and partition zero. Compare requested and
+  assigned times, frame and smoothed provenance, physical outcomes and
+  persistent reopening. Preserve invalid clock, overflow and mutated
+  retained-time refusal; legacy acquisition remains closed.
+- XTDB 2.2.1 rejects both equal and backwards explicit timestamps before
+  execution. Check the two rejected attempts against actual ledger and
+  rectangles, with no writes and only two state transition executions.
+  Replace obsolete negative clock mutations with a future requested time
+  inconsistent with the decision and a sub-microsecond guard argument.
+  Preserve the distinction from an assertion abort. No production changes.
+- Java 25.0.2 / XTDB 2.2.1, pinned Netty and vendored Biff, repository
+  JVM options: first focused run four tests / 441 assertions, 24 failures
+  and zero errors; corrected run four tests / 447 passing assertions,
+  zero failures/errors, exit 0. Includes implicit history, equal/backwards
+  decisions, clock boundaries and rejection versus assertion abort.
+- Nine native failed jobs remain outstanding. No whole-namespace pass,
+  provider qualification or formal duty discharge established here.

@@ -298,12 +298,17 @@
                                      (* 1000 (Math/floorMod (long micros) 1000000)))
         times [stamp future (.plusNanos future 1000) (.plusNanos future 2000)]
         expected (mapv (fn [id time ops] {:tx-id id :system-time time :ops ops}) ids times txs)
-        sample (coverage/observe-local-processed-retained-replay-inputs! node)
-        r (reference/compare-local-processed-retained-replay-execution! node #{:probe})
+        sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+        r (reference/compare-local-processed-retained-clocked-execution! node #{:probe})
         ledger (#'reference/read-ledger! node)
         body (get (read-bytes node) (nth ids 2))]
-    (is (= :observed (:status sample)) (pr-str (dissoc sample :replay-inputs :payload-fingerprint)))
-    (is (= expected (:replay-inputs sample)))
+    (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs :payload-fingerprint)))
+    (is (= expected (mapv :transaction (:clocked-replay-inputs sample))))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
+    (is (= [nil future nil nil] (mapv :requested-system-time (:clocked-replay-inputs sample))))
+    (is (= [:frame :explicit :smoothed :smoothed]
+           (mapv #(get-in % [:clock :time-source]) (:clocked-replay-inputs sample))))
     (is (= times (mapv :system-time ledger)))
     (is (= [true true false true] (mapv :committed? ledger)))
     (is (= :matched (:status r)) (pr-str r))
@@ -312,17 +317,17 @@
     (doseq [[m prior expected-time] [[-1 nil (Instant/parse "1969-12-31T23:59:59.999999Z")]
                                     [0 Instant/EPOCH (.plusNanos Instant/EPOCH 1000)]
                                     [2 Instant/EPOCH (.plusNanos Instant/EPOCH 2000)]]]
-      (is (= expected-time (get-in (input/decode-replay-input (nth ids 2) body m prior) [:transaction :system-time]))))
+      (is (= expected-time (get-in (input/decode-clocked-replay-input (nth ids 2) body m prior) [:transaction :system-time]))))
     (doseq [[m prior] [[nil nil] [(inc (bigint Long/MAX_VALUE)) nil] [0 "invalid"]
                        [0 (Instant/ofEpochSecond 9223372036854 775807000)]]]
-      (is (= :unsupported (:status (input/decode-replay-input (nth ids 2) body m prior)))))
-    (let [decode! input/decode-replay-input]
-      (with-redefs [input/decode-replay-input
+      (is (= :unsupported (:status (input/decode-clocked-replay-input (nth ids 2) body m prior)))))
+    (let [decode! input/decode-clocked-replay-input]
+      (with-redefs [input/decode-clocked-replay-input
                     (fn [id body micros prior]
                       (cond-> (decode! id body micros prior)
                         (= id (peek ids)) (assoc-in [:transaction :system-time] future)))]
-        (let [r (coverage/observe-local-processed-retained-replay-inputs! node)]
-          (is (= :retained-replay-system-time-order (:reason r)))
+        (let [r (coverage/observe-local-processed-retained-clocked-inputs! node)]
+          (is (= :retained-clocked-input-not-qualified (:reason r)))
           (no-replay-sample! r))))))
 
 (deftest implicit-system-time-from-retained-frames
@@ -343,7 +348,7 @@
                         c (:tx-id (xt/submit-tx node (nth txs 2)))
                         _ (.awaitSourceBlocking database c (Duration/ofSeconds 15))
                         log (.getSourceLog database)
-                        _ (.appendMessageBlocking log (xtdb.api.log.SourceMessage$FlushBlock. Long/MAX_VALUE))
+                        _ (.appendMessageBlocking log (xtdb.api.log.SourceMessage$FlushBlock. Long/MAX_VALUE) 0)
                         d (:tx-id (xt/submit-tx node (nth txs 3)))
                         ids [a b c d]]
                     (.awaitSourceBlocking database d (Duration/ofSeconds 15))
@@ -454,7 +459,7 @@
                           (conj rs (input/decode-clocked-replay-input
                                     id (get bodies id) (get micros id)
                                     (get-in (peek rs) [:transaction :system-time])))) [] ids)
-        times [t t (.plusNanos t 1000) (.plusNanos t 2000)]
+        times [t (.plusNanos t 1000) (.plusNanos t 2000) (.plusNanos t 3000)]
         ledger (#'reference/read-ledger! node)]
     (check-clocked-history! node clocked)
     (check-clocked-execution! node)
@@ -468,18 +473,19 @@
       (is (= ledger (mapv #(select-keys % [:tx-id :system-time :committed?]) history)))
       (is (= requests (mapv :requested-system-time history)))
       (is (= (mapv :decision reports) (mapv :clock-decision history)))
-      (is (= :invalid-system-time (:rejection rejected)))
-      (is (not (contains? rejected :failed-assertion-index)))
-      (is (= (:segments (nth history 1)) (:segments rejected)))
+      (doseq [attempt (subvec history 1 3)]
+        (is (= :invalid-system-time (:rejection attempt)))
+        (is (not (contains? attempt :failed-assertion-index)))
+        (is (= (:segments (first history)) (:segments attempt))))
       (is (= (#'reference/canonical-rectangles (:rectangles r))
              (#'reference/canonical-rectangles (#'reference/read-rectangles! node #{:probe}))))
-      (is (= #{"a" "b" "d"} (set (keys (:probe (temporal/visible-at r (peek times) (peek times)))))))
+      (is (= #{"a" "d"} (set (keys (:probe (temporal/visible-at r (peek times) (peek times)))))))
       ;; Count executions of the state transition, not grammar validation.
       (let [execute! @#'temporal/execute-transaction! calls (atom [])]
         (with-redefs-fn {#'temporal/execute-transaction!
                          (fn [prior time ops] (swap! calls conj time) (execute! prior time ops))}
           #(is (= r (temporal/replay-clocked clocked))))
-        (is (= [(first times) (second times) (peek times)] @calls)))
+        (is (= [(first times) (peek times)] @calls)))
       (let [attempts (update-in clocked [3 :transaction :ops] conj ["ASSERT FALSE"])
             result (temporal/replay-clocked attempts)
             abort (peek (:history result))]
@@ -494,11 +500,11 @@
                    (assoc-in clocked [1 :transaction] :invalid)
                    (assoc-in clocked [1 :transaction :tx-id] (first ids))
                    (assoc-in clocked [2 :clock :decision] :execute)
-                   (assoc-in clocked [2 :requested-system-time] t)
+                   (assoc-in clocked [2 :requested-system-time] (.plusSeconds t 1))
                    (assoc-in clocked [2 :frame-micros] nil)
                    (assoc-in clocked [2 :transaction :system-time] t)
                    (assoc-in clocked [2 :transaction :ops] [[:unknown]])
-                   (update-in clocked [1 :transaction :ops] conj ["ASSERT CURRENT_TIMESTAMP < ?" (.plusSeconds t 1)])
+                   (update-in clocked [1 :transaction :ops] conj ["ASSERT CURRENT_TIMESTAMP < ?" (.plusNanos t 1)])
                    []]]
         (let [failure (temporal/replay-clocked bad)]
           (is (= :unsupported (:status failure)) (pr-str failure))
@@ -537,17 +543,18 @@
     (is (every? #(= input/clock-profile (:profile %)) reports))
     (is (every? #(= :none (:authority %)) reports))
     (is (every? #(= :not-issued (:certificate %)) reports))
-    (is (= [:execute :execute :reject-before-execution :execute] (mapv :decision reports)))
-    (is (= [:explicit :explicit :smoothed :smoothed] (mapv :time-source reports)))
+    (is (= [:execute :reject-before-execution :reject-before-execution :execute] (mapv :decision reports)))
+    (is (= [:explicit :smoothed :smoothed :smoothed] (mapv :time-source reports)))
     (is (= times (mapv :system-time reports) (mapv :system-time ledger)))
     (is (= ids (mapv :tx-id ledger)))
-    (is (= [true true false true] (mapv :committed? ledger)))
-    (is (= :invalid-system-time (:reason (nth reports 2))))
-    ;; Equal-time execution is allowed, not a guarantee of commit. A
-    ;; backwards attempted write must leave no persisted document.
-    (is (= #{"a" "b" "d"} (set (map :xt/id (xt/q node ["SELECT _id FROM probe FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"])))))
-    ;; The existing strict temporal replay profile remains unchanged.
-    (is (= :retained-replay-system-time-order
+    (is (= [true false false true] (mapv :committed? ledger)))
+    (is (= [:invalid-system-time :invalid-system-time]
+           (mapv :reason (subvec reports 1 3))))
+    ;; XTDB 2.2.1 rejects equal and backwards explicit system times before
+    ;; execution; neither attempted write may leave a persisted document.
+    (is (= #{"a" "d"} (set (map :xt/id (xt/q node ["SELECT _id FROM probe FOR VALID_TIME ALL FOR SYSTEM_TIME ALL"])))))
+    ;; The retired provider acquisition entry point remains closed.
+    (is (= :retained-replay-provider-not-migrated
            (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))))
 
 (deftest retained-clock-decisions-for-equal-and-backwards-explicit-times
@@ -559,7 +566,7 @@
     (try
       (let [ids (with-open [node (xtn/start-node config)]
                   (let [database (db/primary-db node)
-                        flush-id (.getMsgId (.appendMessageBlocking (.getSourceLog database) (xtdb.api.log.SourceMessage$FlushBlock. Long/MAX_VALUE)))
+                        flush-id (.getMsgId (.appendMessageBlocking (.getSourceLog database) (xtdb.api.log.SourceMessage$FlushBlock. Long/MAX_VALUE) 0))
                         _ (.awaitSourceBlocking database flush-id (Duration/ofSeconds 15))
                         _ (check-clocked-history! node [])
                         ids (mapv (fn [[id requested]]
