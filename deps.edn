@@ -10,13 +10,17 @@
   {:mvn/version "1.12.5"}
 
   com.biffweb/core
-  {:mvn/version "2.0.2"}
+  {:mvn/version "2.0.7"}
 
   com.biffweb/fx
-  {:mvn/version "2.0.2"}
+  {:mvn/version "2.0.7"}
 
   com.biffweb/graph
-  {:mvn/version "2.0.2"}
+  {:mvn/version "2.0.7"}
+
+  ;; Keep the Biff 2.0.7 security-update dependency explicit across providers.
+  com.taoensso/nippy
+  {:mvn/version "3.10.0"}
 
   ;; Temporary source-pinned compatibility adapter; see vendor/biff-xtdb.
   com.biffweb/xtdb
