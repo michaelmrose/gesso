@@ -33927,3 +33927,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native v3726 retry confirmed 15 failed jobs. Five now pass locally,
   leaving 10 outstanding. No fresh native run, provider qualification
   or formal duty discharge.
+
+* v3732 — migrate temporal provider comparisons to clocked replay
+
+- Baseline: v3731, f17cd405c574c4ff231e436df13264bfa4ddfe89;
+  reconstructed exact tree 26de43a88e2ac0a7f5ab071dff33a5ded5e5d6b7.
+- Migrate the uniform operation-bound, heterogeneous row-bound and future
+  ledger tests to the existing clock-qualified retained execution path.
+  Preserve independent predictions, exact row-bound projection, envelope
+  mutations, outcome and history checks, and reopen coverage. Explicitly
+  require clock correspondence and refusal by the closed legacy path.
+  No production changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: three selected tests, 170 assertions,
+  zero failures/errors, exit 0. Full provider namespace baseline 15 tests /
+  280 assertions, 32 failures and seven errors; candidate 15 tests / 292
+  assertions, eight failures and seven errors, exit 1. Remaining failures
+  are pre-existing source binding, maintenance API, missing schema and
+  legacy history cases. Separate replay-input baseline 14 tests / 534
+  assertions, 101 failures and four errors; no edits to that namespace.
+- Native v3726 retry confirmed 15 failed jobs; five subsequent jobs pass
+  locally. Ten remain outstanding; this revision does not close a job.
+  No fresh native run, provider qualification or formal duty discharge.

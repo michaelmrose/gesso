@@ -672,7 +672,7 @@
       (finally (doseq [file (reverse (file-seq (.toFile root)))] (io/delete-file file true))))))
 
 (defn- check-temporal-put-execution! [node bound]
-  (let [compare! reference/compare-local-processed-retained-replay-execution!
+  (let [compare! reference/compare-local-processed-retained-clocked-execution!
         tables #{:providerprobe}
         txs (mapv #(dissoc % :tx-id) bound)
         prediction (temporal/replay txs)
@@ -692,8 +692,11 @@
     (is (= :unsupported (:status (reference/compare-execution txs tables
                                     (assoc-in observed [:envelopes 0 :profile] envelope/profile)))))
     (is (= :matched (:status r)) (pr-str r))
+    (is (= :matched (:clock-correspondence r)))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (reference/compare-local-processed-retained-replay-execution! node #{:providerprobe}))))
     (is (= :matched (:outcome-correspondence r) (:operation-correspondence r)))
-    (is (= {:ledger true :retained-envelopes true :selected-history true} (:checks r)))
+    (is (= {:ledger true :retained-envelopes true :selected-history true :outcome-kind true} (:checks r)))
     (is (= 4 (:transaction-count r)))
     (is (= :none (:authority r)))
     (is (= :not-issued (:certificate r)))
@@ -746,18 +749,21 @@
       (finally (doseq [file (reverse (file-seq (.toFile root)))] (io/delete-file file true))))))
 
 (defn- check-row-temporal-execution! [node expected]
-  (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
-        compare! #(reference/compare-local-processed-retained-replay-execution! node #{:providerprobe})
+  (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+        compare! #(reference/compare-local-processed-retained-clocked-execution! node #{:providerprobe})
         prediction (temporal/replay (mapv #(dissoc % :tx-id) expected))
         tx (peek expected)
         ops (:ops tx)
         check #(envelope/check-temporal-envelope! node (:tx-id tx) % false)
         r (compare!)]
     (is (= :observed (:status sample)) (pr-str (dissoc sample :replay-inputs :payload-fingerprint)))
-    (is (= expected (:replay-inputs sample)))
+    (is (= expected (mapv :transaction (:clocked-replay-inputs sample))))
     (is (= [true true false] (mapv :committed? (:history prediction))))
     (is (= 1 (:failed-assertion-index (peek (:history prediction)))))
     (is (= :matched (:status r)) (pr-str r))
+    (is (= :matched (:clock-correspondence r)))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (reference/compare-local-processed-retained-replay-execution! node #{:providerprobe}))))
     (is (= :matched (:outcome-correspondence r) (:operation-correspondence r)))
     (is (= 3 (:transaction-count r)))
     (is (= :none (:authority r)))
@@ -813,7 +819,7 @@
 (defn- check-future-ledger! [node bound]
   (let [ids (mapv :tx-id bound)
         ledger (#'reference/read-ledger! node)
-        compare! #(reference/compare-local-processed-retained-replay-execution! node #{:providerprobe})
+        compare! #(reference/compare-local-processed-retained-clocked-execution! node #{:providerprobe})
         r (compare!)
         q xt/q
         outcome-query "SELECT committed FROM xt.txs FOR VALID_TIME ALL FOR SYSTEM_TIME ALL WHERE _id = ? LIMIT 2"
@@ -826,6 +832,9 @@
     (is (= [(:tx-id (first bound))]
            (mapv :xt/id (xt/q node ["SELECT _id FROM xt.txs ORDER BY _id"]))))
     (is (= :matched (:status r)) (pr-str r))
+    (is (= :matched (:clock-correspondence r)))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (reference/compare-local-processed-retained-replay-execution! node #{:providerprobe}))))
     (is (= :matched (:outcome-correspondence r)))
     (is (= 3 (:transaction-count r)))
     (is (= :none (:authority r)))
