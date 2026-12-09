@@ -13,7 +13,7 @@
             [gesso.assurance.proof.captured-write-domain-correspondence :as captured]
             [gesso.assurance.proof.protected-write-domain :as domain]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical]))
 
 (defn- scenario
   ([] (scenario :all 1))
@@ -81,7 +81,7 @@
     (is (not (re-find #"SENSITIVE_WRITE_1418|SENSITIVE_FRAME_1418|:doc/locked|:doc/free|v1418-frame-|v1418-write-" rendered)))))
 
 (deftest real-xtdb-unchanged-whole-document-frame
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [frame-ids] :as sc} (scenario)
           _ (seed! db (first frame-ids))
           seen-node (atom nil)
@@ -104,7 +104,7 @@
       (assert-no-authority! r))))
 
 (deftest real-xtdb-multiple-targets-including-absent-document
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [frame-ids] :as sc} (scenario :all 3)
           _ (seed! db (first frame-ids))
           _ (seed! db (last frame-ids) {:doc/more {:nested "PRIVATE"}})
@@ -117,7 +117,7 @@
       (assert-no-authority! r))))
 
 (deftest raw-xtdb-write-to-frame-is-visible-without-causal-attribution
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [frame-ids ops] :as sc} (scenario)
           id (first frame-ids)
           _ (seed! db id)
@@ -134,7 +134,7 @@
       (assert-no-authority! r))))
 
 (deftest direct-untracked-write-to-declared-command-document-is-not-writer-closure
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [ops write-id] :as sc} (scenario)
           r (acquire db sc (fn [n]
                              (live/execute-tx! n ops)
@@ -146,7 +146,7 @@
       (assert-no-authority! r))))
 
 (deftest changes-outside-partially-protected-fields-do-not-trigger-frame-change
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [frame-ids ops] :as sc} (scenario #{:doc/locked} 1)
           id (first frame-ids)
           _ (seed! db id)
@@ -161,7 +161,7 @@
       (assert-no-authority! r))))
 
 (deftest changes-to-partially-protected-fields-are-detected
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [frame-ids ops] :as sc} (scenario #{:doc/locked} 1)
           id (first frame-ids)
           _ (seed! db id)
@@ -175,7 +175,7 @@
       (assert-no-authority! r))))
 
 (deftest whole-document-creation-is-frame-change
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [frame-ids ops] :as sc} (scenario)
           id (first frame-ids)
           r (acquire db sc (fn [n]
@@ -186,7 +186,7 @@
       (assert-no-authority! r))))
 
 (deftest callback-throws-after-commit-is-unknown-not-retried
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [write-id ops] :as sc} (scenario)
           attempts (atom 0)
           r (acquire db sc (fn [n]
@@ -201,7 +201,7 @@
       (assert-no-authority! r))))
 
 (deftest failed-physical-submit-call-preserves-uncertainty
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [ops] :as sc} (scenario)
           attempts (atom 0)
           r (acquire db sc (fn [n]
@@ -215,7 +215,7 @@
       (assert-no-authority! r))))
 
 (deftest no-adapter-call-fails-closed-even-if-raw-xtdb-write-committed
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [ops write-id] :as sc} (scenario)
           attempts (atom 0)
           reason (outcome-reason
@@ -226,7 +226,7 @@
       (is (some? (first (xt/q db ["SELECT * FROM document WHERE _id = ?" write-id])))))))
 
 (deftest multiple-adapter-calls-cannot-be-selected-opportunistically
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [ops] :as sc} (scenario)
           attempts (atom 0)
           reason (outcome-reason
@@ -238,7 +238,7 @@
       (is (= :not-exactly-one-observed-adapter-call reason)))))
 
 (deftest wrong-adapter-operations-do-not-produce-agreement
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [ops] :as sc} (scenario)
           r (acquire db sc (fn [n]
                              (live/execute-tx! n (conj ops ["ASSERT TRUE"]))))]
@@ -248,7 +248,7 @@
       (assert-no-authority! r))))
 
 (deftest unsupported-domain-rejected-before-submission
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [source] :as sc} (scenario)
           calls (atom 0)
           trimmed (assoc source :protected-documents [(first (:protected-documents source))])]
@@ -259,7 +259,7 @@
       (is (= 0 @calls)))))
 
 (deftest disallowed-table-identifier-rejected-before-submission
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [source]} (scenario)
           calls (atom 0)
           altered (assoc-in source [:protected-documents 1 :target 0]
@@ -293,7 +293,7 @@
     (is (= 0 @calls))))
 
 (deftest post-read-failure-after-submit-does-not-resubmit
-  (let [db (xtn/start-node {})
+  (let [db (physical/start-controlled-document-node!)
         {:keys [ops] :as sc} (scenario)
         calls (atom 0)]
     (try
@@ -307,7 +307,7 @@
       (finally (.close db)))))
 
 (deftest malformed-recheck-and-forged-authority-are-rejected
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario) nil)
           s (:source r)]
       (doseq [bad [(assoc r :authority :granted)
@@ -323,7 +323,7 @@
                               (assoc s :extra :forged) r)))))))
 
 (deftest nested-frame-or-captured-report-tampering-is-detected
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario) nil)
           s (:source r)]
       (is (= :stale-or-forged-frame-report
@@ -336,7 +336,7 @@
                 (assoc-in s [:captured-report :authority] :granted) r)))))))
 
 (deftest altered-read-documents-cannot-recheck-original-report
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario) nil)
           s (:source r)]
       (is (some? (outcome-reason
@@ -345,7 +345,7 @@
                               {:doc/locked "FORGED"}) r)))))))
 
 (deftest validator-and-query-replacement-fail-closed
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [sc (scenario)
           r (acquire db sc nil)
           cases [[#'xt/q (fn [& _] [])]
@@ -361,7 +361,7 @@
                            (:source r) r))))))))))
 
 (deftest redacted-summary-omits-sensitive-arguments-and-rows
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [frame-ids] :as sc} (scenario)
           _ (seed! db (first frame-ids))
           r (acquire db sc nil)

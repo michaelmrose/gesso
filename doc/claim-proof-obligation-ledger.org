@@ -33173,3 +33173,17 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   unsuccessful in the supplied native v3690 run. Parallel native
   confirmation, remaining migration and release qualification open.
   No formal duty discharge.
+
+* v3693 — prepare controlled XTDB observation fixtures
+
+- Baseline: v3692, ba7b1d56381c67ab91ceaa438f6051a10bfe8fe5;
+  exact tree 7cc7e0da0e230cd8f09c476ed9cb6b3440f33dc6.
+- Declare the shared document model before controlled frame acquisition,
+  read-basis and write accounting. Preserve all original interference,
+  lost-response, single-attempt and forged-observation controls. No seed
+  rows, changed assertions or production policy changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: three complete namespaces, 62 tests, 937
+  assertions, zero failures/errors, exit 0. All three were unsuccessful
+  in the supplied native v3690 run. Native confirmation, remaining
+  migration and release qualification open. No formal duty discharge.

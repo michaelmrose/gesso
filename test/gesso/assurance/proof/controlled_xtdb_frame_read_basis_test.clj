@@ -15,7 +15,7 @@
             [gesso.live.consistency.xtdb :as live]
             [xtdb.api :as xt]
             [xtdb.basis :as basis]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.time Instant]))
 
 (defn- scenario
@@ -96,7 +96,7 @@
   (is (= :not-admitted (:admission report))))
 
 (deftest real-xtdb-pins-both-multi-document-read-phases
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [frame-ids] :as sc} (scenario 3)
           _ (doseq [id (take 2 frame-ids)] (seed! db id))
           report (acquire db sc)
@@ -131,7 +131,7 @@
         (assert-no-physical-authority! summary)))))
 
 (deftest real-submit-tx-has-no-complete-transaction-time
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [domain-source ops]} (scenario)
           attempts (atom 0)
           report (subject/acquire-controlled-xtdb-frame!
@@ -150,7 +150,7 @@
       (assert-no-physical-authority! report))))
 
 (deftest real-intervening-raw-writer-is-visible-but-not-attributed
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [frame-ids ops domain-source]} (scenario)
           id (first frame-ids)
           _ (seed! db id)
@@ -170,7 +170,7 @@
       (assert-no-physical-authority! report))))
 
 (deftest returned-frame-report-does-not-monitor-later-writes
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [frame-ids] :as sc} (scenario)
           id (first frame-ids)
           _ (seed! db id)
@@ -184,7 +184,7 @@
       (assert-no-physical-authority! report))))
 
 (deftest lost-response-after-real-commit-does-not-grant-retry
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [{:keys [domain-source ops write-id]} (scenario)
           attempts (atom 0)
           report (subject/acquire-controlled-xtdb-frame!
@@ -203,7 +203,7 @@
                           "PRIVATE_WRITE_1420"))))))
 
 (deftest regressed-synthetic-read-bases-are-diagnosed-not-certified
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario))
           t (observed-tx-time r)
           original (observation r)
@@ -221,7 +221,7 @@
       (assert-no-physical-authority! altered))))
 
 (deftest pre-read-synthetically-after-reported-transaction-is-contradiction
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario))
           t (observed-tx-time r)
           original (observation r)
@@ -236,7 +236,7 @@
       (assert-no-physical-authority! altered))))
 
 (deftest post-read-synthetically-before-reported-transaction-is-contradiction
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario))
           t (observed-tx-time r)
           original (observation r)
@@ -251,7 +251,7 @@
       (assert-no-physical-authority! altered))))
 
 (deftest equal-phase-bases-do-not-establish-causality
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario))
           t (observed-tx-time r)
           original (observation r)
@@ -264,7 +264,7 @@
       (assert-no-physical-authority! altered))))
 
 (deftest valid-but-multidatabase-synthetic-basis-is-not-comparable
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario))
           original (observation r)
           decoded (basis/<-time-basis-str (:reported-pre-read-basis original))
@@ -280,7 +280,7 @@
       (assert-no-physical-authority! altered))))
 
 (deftest invalid-phase-token-types-rejected-during-recheck
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario))
           source (:source r)]
       (doseq [phase [:reported-pre-read-basis :reported-post-read-basis]
@@ -297,7 +297,7 @@
                                    invalid) r))))))))
 
 (deftest changing-basis-without-updating-dependent-evidence-fails-closed
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario))
           t (observed-tx-time r)
           old (observation r)
@@ -309,7 +309,7 @@
                                   :reported-post-read-basis] changed) r)))))))
 
 (deftest changing-reported-timing-or-authority-is-detected
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario))]
       (doseq [[field value]
               [[:phase-snapshot-time-order :certified]
@@ -327,7 +327,7 @@
                          (:source r) (assoc r field value)))))))))
 
 (deftest unauthorized-substitutions-of-snapshot-code-are-detected
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario))]
       (doseq [[the-var replacement]
               [[#'xt/q (fn [& _] [])]
@@ -340,7 +340,7 @@
                              (:source r) r))))))))))
 
 (deftest malformed-report-and-source-are-rejected
-  (with-open [db (xtn/start-node {})]
+  (with-open [db (physical/start-controlled-document-node!)]
     (let [r (acquire db (scenario))]
       (is (= :invalid-map-shape
              (reason #(subject/require-current-controlled-xtdb-frame!

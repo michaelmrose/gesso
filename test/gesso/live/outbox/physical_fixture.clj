@@ -40,3 +40,13 @@
     {:requests ["_id" "request$status" "request$version"
                 "request$score" "request$note"]
      :unrelated ["_id"]}))
+
+(defn start-controlled-document-node!
+  "Declare the document model shared by the controlled frame and write
+   accounting probes, including their deliberate interference fields.
+   The caller owns the node; no documents are seeded."
+  []
+  (start-model-node!
+    {:document ["_id" "doc$rev" "doc$created" "doc$updated" "doc$value"
+                "doc$locked" "doc$free" "doc$more" "doc$fixed"
+                "doc$lock" "doc$secret" "doc$new"]}))
