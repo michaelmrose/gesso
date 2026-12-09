@@ -5,6 +5,7 @@
             [gesso.assurance.xtdb-source-log :as source-log]
             [gesso.live.outbox.history-coverage :as history]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.physical-fixture :as physical-fixture]
             [gesso.live.outbox.acquisition :as acquisition]
             [gesso.live.outbox.acknowledgment :as ack]
             [gesso.live.outbox.maintenance-policy :as policy]
@@ -14,7 +15,7 @@
   (:import [java.time Instant]))
 
 (deftest exact-maintenance-policy-preserves-physical-payload
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-model-node! {})]
     (let [scope {:source-id "s" :worker-id "w" :descriptor "profile"}
           pending-id (random-uuid)
           expired-id (random-uuid)

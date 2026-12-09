@@ -50,3 +50,15 @@
     {:document ["_id" "doc$rev" "doc$created" "doc$updated" "doc$value"
                 "doc$locked" "doc$free" "doc$more" "doc$fixed"
                 "doc$lock" "doc$secret" "doc$new"]}))
+
+(def request-status-descriptor
+  "Conventional request model used by the trusted HTTP/outbox fixtures.
+   Host startup declares its schema before serving the initial empty view."
+  {:entity-type :requests
+   :identity {:graph-key :request/id}
+   :version {:revision-key :revision :created-at-key :created-at
+             :updated-at-key :updated-at}
+   :document-schema [:map [:xt/id :string] [:status :keyword]
+                     [:revision {:optional true} :int]
+                     [:created-at {:optional true} :string]
+                     [:updated-at {:optional true} :string]]})

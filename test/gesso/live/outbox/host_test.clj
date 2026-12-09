@@ -15,6 +15,7 @@
             [gesso.live.core :as live]
             [gesso.live.flow :as flow]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.physical-fixture :as physical-fixture]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.worker-capture :as worker-capture]
@@ -818,6 +819,7 @@
                          :else (render request))))
            started (host/start! assembly handler
                                 (assoc (config) :http-jdk {}
+                                       :model-descriptors [physical-fixture/request-status-descriptor]
                                        :authorized-sse {:path stream-path
                                                         :authorize-subscription
                                                         #(when (= "allowed" (get-in % [:headers "authorization"])) scope)

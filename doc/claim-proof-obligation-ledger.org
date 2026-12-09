@@ -33266,3 +33266,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   assertions, zero failures/errors, exit 0. All six were unsuccessful
   in the native v3690 run. Native confirmation, remaining migration
   and release qualification open. No formal duty discharge.
+
+* v3699 — prepare HTTP request and maintenance schemas
+
+- Baseline: v3698, 668be2775327fe6f8a2a4d85dfab02413141bf0c;
+  exact tree d6b481224219449b750b97880646b9c63b71caf3.
+- Declare the shared request status model through the host's existing
+  descriptor schema boundary before initial empty HTTP reads. Prepare
+  framework tables before the maintenance-policy manifest observation.
+  Preserve the original HTTP, SSE, refusal and exact payload controls.
+  No seed rows, assertion changes or production policy changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: four complete namespaces, 48 tests, 621
+  assertions, zero failures/errors, exit 0. Host, HTTP operation and
+  maintenance policy failed in the native v3690 run; owned schema
+  provides adjacent regression coverage. Initialization and retained
+  replay migration, native confirmation and release qualification
+  remain open. No formal duty discharge.

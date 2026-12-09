@@ -6,6 +6,7 @@
             [gesso.core :as g]
             [gesso.live.application-preflight.fixture :as fixture]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.physical-fixture :as physical-fixture]
             [gesso.live.outbox.biff :as managed]
             [gesso.live.outbox.host :as host]
             [gesso.live.outbox.http-operation :as transport]
@@ -120,6 +121,7 @@
       (fn [assembly]
         (let [started (host/start! assembly (fn [_] (g/html-response [:div "read"]))
                                    {:xtdb-config {} :source-id "v2362-operation-host"
+                                    :model-descriptors [physical-fixture/request-status-descriptor]
                                     :rules-context {} :worker-options {:worker-id "v2362" :poll-ms 20}
                                     :live-options {:rules [{:when-topic :request
                                                            :expand (fn [_ change] [(select-keys change [:topic :id])])}]}
