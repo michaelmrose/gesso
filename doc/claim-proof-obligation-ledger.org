@@ -34283,3 +34283,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   complete namespace remain unverified; one original job remains without
   local recovery and five await native retry. Full suite and provider
   qualification remain outstanding; no formal duty discharge claimed.
+
+* v3749 — migrate retained retirement observations
+
+- Baseline: v3748, 92425d1477304d5c8f01eaf1ba2e985f41d33c30;
+  reconstructed tree 1f0ae0895242830be47de2b4ed2ebd45cb25e186.
+- Replace five obsolete retirement observations with the selected 2.2.1
+  clock-qualified reader. Preserve complete prefix and sample equality;
+  extract the nested command transaction for its committed receipt and
+  retired-write refusal, and nested suffix transactions for the existing
+  maintenance correspondence. Preserve the original admitted response
+  drainage, timeout fence, worker handoff and authoritative row checks.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff,
+  repository JVM options: native v3744 baseline ten tests / 2420 assertions,
+  57 failures, zero errors. Complete direct JVM candidate namespace:
+  ten tests / 2450 passing assertions, zero failures/errors, exit 0.
+  All original 100 failed jobs now have native or local recovery evidence;
+  five await native retry. Fresh full suite, dependency compatibility
+  cleanup and provider qualification remain outstanding. No production
+  change, formal duty discharge or release authority claimed.
