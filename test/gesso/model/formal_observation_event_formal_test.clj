@@ -14,14 +14,14 @@
             [gesso.live.optimistic.resolved-operation :as adapter]
             [gesso.live.optimistic.resolution-assurance :as assurance]
             [gesso.live.optimistic.server :as server]
+            [gesso.live.outbox.physical-fixture :as physical-fixture]
             [gesso.model.command :as command]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.formal-observation :as formal]
             [gesso.model.resolved-operation :as resolved]
             [recife.core :as recife]
             [recife.helpers :as helpers]
-            [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [xtdb.api :as xt]))
 
 (def ^:private table :formal_event_units)
 (def ^:private operation :formal-event/advance)
@@ -34,7 +34,8 @@
 (defonce ^:private !formal-case (atom nil))
 
 (defn- with-node [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-model-node!
+                   {table ["_id" "revision" "created_at" "updated_at" "value"]})]
     (reset! !node node)
     (try (f) (finally (reset! !node nil)))))
 

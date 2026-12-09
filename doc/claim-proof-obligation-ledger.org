@@ -34166,3 +34166,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   exit 0. Seven jobs remain without local recovery; two of nine native
   failed jobs now pass locally. Native retry/full suite and provider
   qualification remain outstanding; no formal duty discharge claimed.
+
+* v3743 — prepare formal observation event schema
+
+- Baseline: v3742, 752a47046c2bd8e59d281a628f7391da52cc7c43;
+  reconstructed tree 3c2c9e259526874915a5c6c354449f7cfda3c790.
+- Use the existing physical model-node fixture to declare framework
+  tables and the formal event model before the first command lookup.
+  Keep the actual registered executor, observation handle, independent
+  reference step, TLC invariants and all detached/tampered evidence
+  refusals unchanged. No production changes.
+- Java 25.0.2 / XTDB 2.2.1 / Recife 0.22.0, direct offline formal lane
+  with pinned Netty and vendored Biff, repository JVM options. Baseline
+  three tests / three assertions, three errors (undeclared command
+  table), exit 1. Candidate complete namespace three tests / 25 passing
+  assertions, zero failures/errors, exit 0. The positive finite check
+  and negative invariant counterexample both pass their original tests.
+- Six jobs remain without local recovery; three of nine native failed
+  jobs now pass locally. Native retry/full suite and provider
+  qualification remain outstanding; no universal proof or formal duty
+  discharge established here.
