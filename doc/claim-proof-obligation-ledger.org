@@ -34042,3 +34042,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native v3735 retry scheduled 15 jobs: six passed, nine failed. No
   additional whole-job closure, provider qualification or formal duty
   discharge established here.
+
+* v3737 — migrate complete retained history and temporal replay
+
+- Baseline: v3736, 2afe5ba3f538e38a08cf7dcc5fb4005420ac0ad0;
+  reconstructed tree cd85f198efa6506828bb0a6fbce3c9e003fb4b14.
+- Migrate complete retained history and uniform valid-time fixtures to
+  the clock-qualified acquisition and projection path, with partition
+  zero for the maintenance log message. Preserve independent expected
+  transactions and predicted outcomes across physical reopening, exact
+  retained operation coverage and adverse decoder, payload, frontier,
+  clock and transaction-limit controls. Exercise nil, duplicate-scope,
+  equal-bound and wrong-zone temporal mutations against actual outer
+  bounds. Keep legacy acquisition closed; no production changes.
+- Java 25.0.2 / XTDB 2.2.1 with pinned Netty and vendored Biff, using
+  the repository's test JVM options: two focused tests / 175 passing
+  assertions, zero failures/errors, exit 0. Initial launch omitted
+  required Netty JVM options and was not valid test evidence.
+- Nine native failing jobs remain outstanding. No whole-namespace pass,
+  provider qualification or formal duty discharge established here.

@@ -126,45 +126,47 @@
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
 
 (defn- no-replay-sample! [r]
-  (is (not-any? #(contains? r %) [:replay-inputs :payload-fingerprint :operation-correspondence
+  (is (not-any? #(contains? r %) [:replay-inputs :clocked-replay-inputs :payload-fingerprint :operation-correspondence
                                  :operation-message-ids :payload-correspondence]))
   (is (= :none (:authority r)))
   (is (= :not-issued (:certificate r))))
 
 (defn- check-replay-history! [node expected]
-  (let [observe! #(coverage/observe-local-processed-retained-replay-inputs! node)
-        decode! input/decode-replay-input
+  (let [observe! #(coverage/observe-local-processed-retained-clocked-inputs! node)
+        decode! input/decode-clocked-replay-input
         r (observe!)]
-    (is (= :observed (:status r)) (pr-str (dissoc r :replay-inputs :payload-fingerprint)))
-    (is (= coverage/processed-retained-replay-inputs-profile (:processed-retained-replay-inputs-profile r)))
-    (is (= input/profile (:replay-input-profile r)))
-    (is (= expected (:replay-inputs r)))
+    (is (= :observed (:status r)) (pr-str (dissoc r :clocked-replay-inputs :payload-fingerprint)))
+    (is (= coverage/processed-retained-clocked-inputs-profile (:processed-retained-clocked-inputs-profile r)))
+    (is (= input/clocked-input-profile (:clocked-replay-input-profile r)))
+    (is (= expected (mapv :transaction (:clocked-replay-inputs r))))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
     (is (= (mapv :tx-id expected) (:transaction-ids r) (:operation-message-ids r)))
     (is (= (if (seq expected) :matched :not-applicable) (:operation-correspondence r)))
     (is (= :matched (:payload-correspondence r)))
     (is (= :none (:authority r)))
     (is (= :not-issued (:certificate r)))
     (is (= (coverage/observe-local-processed-retained-history-bound! node)
-           (dissoc r :processed-retained-replay-inputs-profile :replay-input-profile :replay-inputs)))
+           (dissoc r :processed-retained-clocked-inputs-profile :clocked-replay-input-profile :clocked-replay-inputs)))
     (when (seq expected)
       (let [last-id (:tx-id (peek expected))
             first-time (:system-time (first expected))]
         (doseq [change [(fn [r] (assoc r :profile :wrong))
                         (fn [r] (update-in r [:transaction :tx-id] inc))
                         (fn [r] (dissoc r :transaction))]]
-          (with-redefs [input/decode-replay-input
+          (with-redefs [input/decode-clocked-replay-input
                         (fn [id bytes & context] (cond-> (apply decode! id bytes context) (= id last-id) change))]
             (let [r (observe!)]
               (is (= :unsupported (:status r)))
-              (is (= :retained-replay-input-not-qualified (:reason r)))
+              (is (= :retained-clocked-input-not-qualified (:reason r)))
               (is (= last-id (:message-id r)))
               (no-replay-sample! r))))
-        (with-redefs [input/decode-replay-input
+        (with-redefs [input/decode-clocked-replay-input
                       (fn [id bytes & context] (cond-> (apply decode! id bytes context)
                                        (= id last-id) (assoc-in [:transaction :system-time] first-time)))]
           (let [r (observe!)]
             (is (= :unsupported (:status r)))
-            (is (= :retained-replay-system-time-order (:reason r)))
+            (is (= :retained-clocked-input-not-qualified (:reason r)))
             (no-replay-sample! r)))
         (with-redefs-fn {#'coverage/max-replay-transactions 2}
           (fn [] (let [r (observe!)]
@@ -185,7 +187,7 @@
                      (is (= :source-processing-incomplete (:reason r)))
                      (no-replay-sample! r)))))
         (is (= [true false true]
-               (mapv :committed? (:history (temporal/replay (mapv #(dissoc % :tx-id) (:replay-inputs r)))))))))
+               (mapv :committed? (:history (temporal/replay-clocked (:clocked-replay-inputs r))))))))
     (is (= r (observe!)))))
 
 (deftest complete-retained-replay-input-history
@@ -199,7 +201,7 @@
       (let [expected (with-open [node (xtn/start-node config)]
                        (let [database (db/primary-db node)
                              log (.getSourceLog database)
-                             flush-id (.getMsgId (.appendMessageBlocking log (xtdb.api.log.SourceMessage$FlushBlock. Long/MAX_VALUE)))
+                             flush-id (.getMsgId (.appendMessageBlocking log (xtdb.api.log.SourceMessage$FlushBlock. Long/MAX_VALUE) 0))
                              _ (.awaitSourceBlocking database flush-id (Duration/ofSeconds 15))
                              _ (check-replay-history! node [])
                              expected (mapv (fn [i ops]
@@ -216,40 +218,42 @@
             (check-replay-history! node expected)
             (let [bad-id (:tx-id (xt/submit-tx node [["ASSERT ? IS NOT NULL" 1]] {:system-time (.plusSeconds t 3)}))]
               (.awaitSourceBlocking database bad-id (Duration/ofSeconds 15))
-              (let [r (coverage/observe-local-processed-retained-replay-inputs! node)]
+              (let [r (coverage/observe-local-processed-retained-clocked-inputs! node)]
                 (is (= :unsupported (:status r)))
                 (is (= bad-id (:message-id r)))
-                (is (= :retained-replay-input-not-qualified (:reason r)))
+                (is (= :retained-clocked-input-not-qualified (:reason r)))
                 (no-replay-sample! r))
               (is (= :observed (:status (coverage/observe-local-processed-retained-history! node))))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
 
 (defn- check-valid-time-inputs! [node expected]
-  (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
+  (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
         bytes (read-bytes node)
         id (:tx-id (first expected))
         body (get bytes id)
-        decode! #(input/decode-replay-input id body)
+        micros (read-frame-micros node)
+        decode! #(input/decode-clocked-replay-input id body (get micros id) nil)
         arrow! arrow/decode-bounded-operations
         prediction (temporal/replay (mapv #(dissoc % :tx-id) expected))]
-    (is (= :observed (:status sample)) (pr-str (dissoc sample :replay-inputs :payload-fingerprint)))
-    (is (= expected (:replay-inputs sample)))
+    (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs :payload-fingerprint)))
+    (is (= expected (mapv :transaction (:clocked-replay-inputs sample))))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
     (is (= :matched (:operation-correspondence sample)))
     (is (= :predicted (:status prediction)))
     (is (= [true true true false] (mapv :committed? (:history prediction))))
-    (doseq [tx expected]
-      (let [r (input/decode-replay-input (:tx-id tx) (get bytes (:tx-id tx)))]
-        (is (= :decoded (:status r)))
-        (is (= input/profile (:profile r)))
-        (is (= tx (:transaction r)))))
+    (doseq [[tx r] (map vector expected (decode-clocked-sequence node (mapv :tx-id expected)))]
+      (is (= :decoded (:status r)))
+      (is (= input/clocked-input-profile (:profile r)))
+      (is (= tx (:transaction r))))
     ;; Invalid retained facts are not silently coalesced.
-    (doseq [alter [(fn [r] (assoc-in r [:operations 0 :documents 0 :xt/valid-from] nil))
-                   (fn [r] (assoc-in r [:operations 0 :bounds] {:xt/valid-from Instant/EPOCH}))
-                   (fn [r] (update-in r [:operations 0 :documents]
-                                     #(mapv (fn [d] (assoc d :xt/valid-to (:xt/valid-from d))) %)))
-                   (fn [r] (update-in r [:operations 0 :documents]
-                                     #(mapv (fn [d] (update d :xt/valid-from
-                                                          (fn [v] (.withZoneSameInstant v (ZoneId/of "Asia/Tokyo"))))) %)))]]
+    (doseq [alter [(fn [r] (assoc-in r [:operations 0 :bounds :xt/valid-from] nil))
+                   (fn [r] (assoc-in r [:operations 0 :documents 0 :xt/valid-from]
+                                    (get-in r [:operations 0 :bounds :xt/valid-from])))
+                   (fn [r] (assoc-in r [:operations 0 :bounds :xt/valid-to]
+                                    (get-in r [:operations 0 :bounds :xt/valid-from])))
+                   (fn [r] (update-in r [:operations 0 :bounds :xt/valid-from]
+                                      #(.withZoneSameInstant % (ZoneId/of "Asia/Tokyo"))))]]
       (with-redefs [arrow/decode-bounded-operations (comp alter arrow!)]
         (let [r (decode!)]
           (is (= :unsupported (:status r)))
