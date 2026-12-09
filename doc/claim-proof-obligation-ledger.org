@@ -33845,3 +33845,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native v3726 retry reports 15 outstanding jobs; this repairs the
   artifact-origin migration job locally, leaving 14 not yet repaired.
   No fresh native rerun, provider qualification or proof discharge.
+
+* v3728 — migrate retained SQL Arrow operation fixtures
+
+- Baseline: v3727, 5a9bc3eaefeaffa2e0e693b7816c6052edd9a320;
+  reconstructed exact tree 12b31c279c046f8a75fc4ccb2181c507e375995c.
+- XTDB 2.2.1 retains question-mark SQL placeholders, does not implicitly
+  coalesce consecutive submissions, and supports explicit :sql argument
+  batches. Exercise the actual public submission path with explicit batches
+  for multirow controls and distinct parameterless groups. Convert the
+  internal writer's ByteString to bytes in synthetic fixtures. Use explicit
+  Z-zone values for the narrow timestamp profile; UTC/Instant and mixed
+  zones remain exercised by the other temporal controls. Keep the oversized
+  list in a batch to reach the original element-limit rejection.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: original operations namespace
+  17 tests / 961 assertions, 207 failures and one error; candidate
+  17 tests / 998 assertions, zero failures/errors. No production changes.
+  The adjacent struct suite still needs explicit batching and nullable
+  shape qualification; exploratory edits to it were discarded.
+- Native v3726 retry confirmed 15 failed jobs. With v3727 this accounts
+  for two locally repaired jobs, leaving 13 outstanding. No fresh native
+  run, release qualification or formal obligation discharge.
