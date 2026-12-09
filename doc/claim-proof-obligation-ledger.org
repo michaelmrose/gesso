@@ -33220,3 +33220,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   were already passing and provide adjacent regression coverage.
   Native confirmation, remaining migration and release qualification
   open. No formal duty discharge.
+
+* v3696 — prepare independent atomic gateway fixtures
+
+- Baseline: v3695, 9f4914e86dee33e71d3178e6285b19ae627c892b;
+  exact tree f0a9af297090712c4791272b6650d8661131d11c.
+- Declare the three independent atomic gateway model tables through
+  the existing physical fixture, including added-field, replacement
+  and unrelated-transaction probes. Preserve all original assertions,
+  return identity, readback and no-retry controls. No production changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: four complete namespaces, 49 tests, 1005
+  assertions, zero failures/errors, exit 0. Three were unsuccessful
+  in the native v3690 run; atomic readback was already passing and
+  provides adjacent regression coverage. Native confirmation and
+  release qualification remain open. No formal duty discharge.

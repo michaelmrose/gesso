@@ -18,7 +18,7 @@
             [gesso.model.command-resolution :as resolution]
             [gesso.model.tx :as tx]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical-fixture])
   (:import [xtdb.api TransactionKey]))
 
 (def ^:dynamic *node* nil)
@@ -30,7 +30,8 @@
 
 (use-fixtures :once
   (fn [run]
-    (with-open [n (xtn/start-node {})]
+    (with-open [n (physical-fixture/start-model-node!
+                       {domain-table ["_id" "revision" "created_at" "updated_at" "owner" "note" "extra_field" "replacement"]})]
       (binding [*node* n] (run)))))
 
 (defn- before []
