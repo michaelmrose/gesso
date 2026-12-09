@@ -103,6 +103,9 @@
                                            (claim/outcome-declarations)))]
     (doseq [[winner loser] [["helper-1" "helper-2"] ["helper-2" "helper-1"]]]
       (with-open [node (xtn/start-node {})]
+        ;; Declare the empty assignment and journal tables before testing
+        ;; absence; do not manufacture documents to satisfy SQL planning.
+        (xt/execute-tx node (claim/schema-ops))
         (let [initial (seed)
               _ (xt/execute-tx node (into [] (keep (fn [[table rs]]
                                                    (when (seq rs) (into [:put-docs table] (vals rs))))) initial))

@@ -11,6 +11,7 @@
             [gesso.assurance.example.claim-requirements :as requirements]
             [gesso.choreo.identity :as identity]
             [gesso.live.outbox.model-publication :as publication]
+            [gesso.live.outbox.claim-semantic-fixture :as claim]
             [gesso.live.application-preflight.fixture :as fixture]
             [xtdb.api :as xt]
             [xtdb.node :as xtn])
@@ -339,6 +340,8 @@
 
 (deftest physical-page-rechecks-current-authority-without-changing-render-basis
   (with-open [node (xtn/start-node {})]
+    ;; The reader must see an empty assignment table, not a missing table.
+    (xt/execute-tx node (claim/schema-ops))
     (let [gate (atom [])
           reads (atom [])
           intervene? (atom true)

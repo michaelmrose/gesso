@@ -33725,3 +33725,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   SQL and changes operation batching and temporal put bounds; decoder
   and fixture correspondence require dedicated work. No Arrow repair
   claimed. Provider qualification and formal obligations remain open.
+
+* v3722 — declare empty Claim guard and reader schemas
+
+- Baseline: Gesso v3721, 2e654536e1211351f07c5d2fe4a5f9635cc65f12;
+  exact tree 6b4b770f0f49a996c1b217da9bca76c2273cff8e.
+- Use the existing independent Claim schema fixture before the mapped
+  guard atomicity probes and physical page authority-recheck test.
+  Empty assignment and journal relations must exist before SQL planning;
+  no dummy documents, production changes or weakened assertions.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: baseline two namespaces, 8 tests /
+  368 assertions, zero failures and two errors, exit 1. Frozen candidate
+  same two namespaces, 8 tests / 616 assertions, zero failures/errors,
+  exit 0. Both winning helper orders, tentative-write rollback, pinned
+  snapshots and the physical reader authority recheck are exercised.
+- Two more exact v3716 native failed identities have passing local results:
+  mapped-guard-atomicity-test and example.claim-page-surface-test. Nine
+  of the 30 native failures now have local repairs; 21 remain unverified.
+  No fresh native run, provider qualification or formal duty discharge.
