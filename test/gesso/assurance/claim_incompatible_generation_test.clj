@@ -125,16 +125,16 @@
                (let [obsolete (rendered! client base)
                      obsolete-cmd (command obsolete (identity/command-id "obsolete-generation-action") "obsolete-attempt")
                      obsolete-wire (protocol/command->wire obsolete-cmd)
-                     prior (coverage/observe-local-processed-retained-replay-inputs! old-node)
+                     prior (coverage/observe-local-processed-retained-clocked-inputs! old-node)
                      successor (generation/replace-owner! old successor-options)]
                  (try
                    (let [system (:system successor)
                          node (:xtdb/connectable system)
                          current (rendered! client base)
-                         cut (coverage/observe-local-processed-retained-replay-inputs! node)
+                         cut (coverage/observe-local-processed-retained-clocked-inputs! node)
                          current-cmd (command current (:command-id winner) "current-generation-attempt")
                          unchanged! (fn []
-                                      (is (= cut (coverage/observe-local-processed-retained-replay-inputs! node)))
+                                      (is (= cut (coverage/observe-local-processed-retained-clocked-inputs! node)))
                                       (is (= [before] (xtdb/q-from node "SELECT * FROM requests")))
                                       (is (empty? (xtdb/q-from node "SELECT * FROM gesso_commands")))
                                       (is (empty? (xtdb/q-from node "SELECT * FROM request_assignments")))

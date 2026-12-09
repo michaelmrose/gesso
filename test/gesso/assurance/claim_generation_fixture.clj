@@ -170,7 +170,7 @@
           (let [page (.send client (.build (request base "/claim-observer")) (HttpResponse$BodyHandlers/ofString))
                 worker (get system managed/handle-key)
                 cut (await-successor-cycle! worker)
-                retained (coverage/observe-local-processed-retained-replay-inputs! node)
+                retained (coverage/observe-local-processed-retained-clocked-inputs! node)
                 after-cut (lifecycle/status worker)]
             (is (= :idle (:status cut) (:status after-cut)))
             (is (= (:cycles cut) (:cycles after-cut)))
@@ -196,6 +196,6 @@
               (is (= 200 (.statusCode r)))
               (is (= calls @invocations))
               (is (= before (rows node)))
-              (is (= retained (coverage/observe-local-processed-retained-replay-inputs! node)))
+              (is (= retained (coverage/observe-local-processed-retained-clocked-inputs! node)))
               (check! node {:status (.statusCode r) :body (.body r)} retained)))
           (finally (boot/stop! next)))))))

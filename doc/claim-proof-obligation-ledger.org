@@ -34247,3 +34247,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Three jobs remain without local recovery; five await native retry.
   Full suite and provider qualification remain outstanding; no formal
   duty discharge or release authority claimed.
+
+* v3747 — migrate generation recovery observations to the clocked reader
+
+- Baseline: v3746, c5fa25479b21d22ed2f16ff5633bc14d63023e80;
+  reconstructed tree c0ebb86a843e4800f193a0b3f0d148946291b8e2.
+- Replace five obsolete retained-replay observations in compatible and
+  incompatible generation fixtures with the selected 2.2.1 clocked reader.
+  Preserve complete sample equality across refusal/recovery, physical
+  prefix correspondence, exact journal and document checks, successor
+  lifecycle, HTTP settlement and stale-wire/gate refusal assertions. The
+  retired reader still refuses; no production or authority change.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff,
+  repository JVM options: native v3744 baseline three tests / 568
+  assertions, seven failures, zero errors. Complete direct JVM run of
+  both candidate namespaces: three tests / 571 passing assertions,
+  zero failures/errors, exit 0. One original failed job remains without
+  local recovery; five await native retry. Full suite and provider
+  qualification remain outstanding; no formal duty discharge claimed.
