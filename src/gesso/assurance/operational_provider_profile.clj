@@ -11,9 +11,9 @@
 ;; Keep the original Biff XTDB JAR pin: the temporary vendored adapter is
 ;; a migration aid, not a qualified replacement. Host observation must refuse it.
 (def ^:private pins
-  {:biff-core ["2.0.2" "com/biffweb/core.clj" "bfa22528eb0820943f99fad6510aa79afd613ed3fe8e2378f6fb07d6ab0d178c"]
-   :biff-fx ["2.0.2" "com/biffweb/fx.clj" "0478c3e077fe1aacb74b550b5671604b114e6f27f8c8a66dac82b19ebc9317d8"]
-   :biff-graph ["2.0.2" "com/biffweb/graph.clj" "6de3630e2d97adcb8add8374213f29197ead2f87d658952673498524c92c6b3a"]
+  {:biff-core ["2.0.7" "com/biffweb/core.clj" "7afbe5589fd701dfdab488fcbb000df74689a74fae4b1964d68a645cace5a98c"]
+   :biff-fx ["2.0.7" "com/biffweb/fx.clj" "47f51fc6a49c439cce84d575c32aa7f46217e48977383762dc28c1b9e2f2cd14"]
+   :biff-graph ["2.0.7" "com/biffweb/graph.clj" "298533e0535ffb222222e1fb609aa958507292eb345fc3507436dd410dd36067"]
    :biff-xtdb ["2.0.0" "com/biffweb/xtdb.clj" "2e494a62b6a32787a07522e72058286cec0960050e6dc545157fa6e8c59b3c53"]
    :xtdb-api ["2.2.1" "xtdb/api.clj" "746cd9c9bf1ee3f93e8b4221e736801fa72d65b66272209920662d8183be295a"]
    :xtdb-core ["2.2.1" "xtdb/node.clj" "d6f36e4e3a25e603edbe24807b0824ed42e82248a8fcff97822bb093b9ab19ef"]
