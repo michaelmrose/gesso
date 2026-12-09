@@ -597,57 +597,71 @@
     (is (= report (compare! node bound table-set)))))
 
 (defn- check-direct-retained-replay! [node bound]
-  (let [compare! reference/compare-local-processed-retained-replay-execution!
-        observe! coverage/observe-local-processed-retained-replay-inputs!
-        read! reference/compare-source-bound-execution!
+  (let [compare! reference/compare-local-processed-retained-clocked-execution!
+        observe! coverage/observe-local-processed-retained-clocked-inputs!
+        read! @#'reference/compare-clocked-observations!
         tables #{:providerprobe}
         sample (observe! node)
         report (compare! node tables)
         no-match! (fn [r]
                     (is (not-any? #(contains? r %) [:source-coverage :operation-correspondence
                                                    :outcome-correspondence :processed-frontier
-                                                   :payload-correspondence :replay-inputs :payload-fingerprint
-                                                   :checks :operations :transaction-count]))
+                                                   :payload-correspondence :replay-inputs :clocked-replay-inputs :payload-fingerprint
+                                                   :checks :clock-correspondence :operations :transaction-count]))
                     (is (= :none (:authority r)))
                     (is (= :not-issued (:certificate r))))]
-    (is (= bound (:replay-inputs sample)))
+    (is (= :observed (:status sample)))
+    (is (= bound (mapv :transaction (:clocked-replay-inputs sample))))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (reference/compare-local-processed-retained-replay-execution! node tables))))
     (is (= :matched (:status report)) (pr-str report))
-    (is (= reference/retained-replay-execution-profile (:retained-replay-execution-profile report)))
+    (is (= reference/retained-clocked-execution-profile (:retained-clocked-execution-profile report)))
     (is (= :matched (:source-coverage report) (:operation-correspondence report)
-           (:outcome-correspondence report) (:processed-frontier report) (:payload-correspondence report)))
-    (is (= {:ledger true :retained-envelopes true :selected-history true} (:checks report)))
+           (:outcome-correspondence report) (:processed-frontier report) (:payload-correspondence report) (:clock-correspondence report)))
+    (is (= {:ledger true :retained-envelopes true :selected-history true :outcome-kind true} (:checks report)))
     (is (= 3 (:transaction-count report)))
     (is (= :not-established (:provider-refinement report)))
     (is (= :none (:authority report)))
     (is (= :not-issued (:certificate report)))
-    (is (not-any? #(contains? report %) [:replay-inputs :payload-fingerprint :operations :transaction-ids]))
-    (with-redefs [reference/compare-source-bound-execution!
-                  (fn [node inputs tables] (is (= bound inputs)) (read! node inputs tables))]
-      (is (= report (compare! node tables))))
-    (doseq [bad [(dissoc sample :replay-input-profile)
-                 (assoc sample :replay-inputs [])
-                 (update-in sample [:replay-inputs 0 :tx-id] inc)
-                 (assoc-in sample [:replay-inputs 1 :system-time] (:system-time (first bound)))]]
-      (with-redefs [coverage/observe-local-processed-retained-replay-inputs! (constantly bad)
-                    reference/compare-source-bound-execution! (fn [& _] (throw (AssertionError. "must not compare unqualified sample")))]
-        (let [r (compare! node tables)]
-          (is (= :unavailable (:status r)))
-          (is (= :invalid-processed-retained-replay-binding (:reason r)))
-          (no-match! r))))
+    (is (not-any? #(contains? report %) [:replay-inputs :clocked-replay-inputs :payload-fingerprint :operations :transaction-ids]))
+    (with-redefs-fn {#'reference/compare-clocked-observations!
+                     (fn [node inputs tables]
+                       (is (= (:clocked-replay-inputs sample) inputs))
+                       (is (= bound (mapv :transaction inputs)))
+                       (read! node inputs tables))}
+      #(is (= report (compare! node tables))))
+    (doseq [bad [(dissoc sample :clocked-replay-input-profile)
+                 (assoc sample :clocked-replay-inputs [])
+                 (update-in sample [:clocked-replay-inputs 0 :transaction :tx-id] inc)]]
+      (with-redefs-fn {#'coverage/observe-local-processed-retained-clocked-inputs! (constantly bad)
+                       #'reference/compare-clocked-observations! (fn [& _] (throw (AssertionError. "must not compare unqualified sample")))}
+        (fn [] (let [r (compare! node tables)]
+                 (is (= :unavailable (:status r)))
+                 (is (= :invalid-processed-retained-clocked-binding (:reason r)))
+                 (no-match! r)))))
+    ;; A changed assigned time still has the same transaction identity,
+    ;; but cannot satisfy independent clock reconstruction.
+    (with-redefs [coverage/observe-local-processed-retained-clocked-inputs!
+                  (constantly (assoc-in sample [:clocked-replay-inputs 1 :transaction :system-time]
+                                        (:system-time (first bound))))]
+      (let [r (compare! node tables)]
+        (is (= :unsupported (:status r)))
+        (is (= :unsupported-clocked-expectation (:reason r)))
+        (no-match! r)))
     (doseq [[after reason] [[(update sample :payload-fingerprint #(str (if (= \0 (first %)) "1" "0") (subs % 1))) :source-log-changed-during-comparison]
-                            [(assoc-in sample [:replay-inputs 0 :ops 0 2 :value] 99) :source-log-changed-during-comparison]
-                            [{:status :unsupported :reason :retained-replay-input-not-qualified} :retained-replay-input-not-qualified]]]
+                            [(assoc-in sample [:clocked-replay-inputs 0 :transaction :ops 0 2 :value] 99) :source-log-changed-during-comparison]
+                            [{:status :unsupported :reason :retained-clocked-input-not-qualified} :retained-clocked-input-not-qualified]]]
       (let [samples (atom [sample after])]
-        (with-redefs [coverage/observe-local-processed-retained-replay-inputs!
+        (with-redefs [coverage/observe-local-processed-retained-clocked-inputs!
                       (fn [_] (let [s (first @samples)] (swap! samples subvec 1) s))]
           (let [r (compare! node tables)]
             (is (= reason (:reason r)))
             (is (empty? @samples))
             (no-match! r)))))
-    (with-redefs [reference/compare-source-bound-execution! (constantly {:status :matched :replay-inputs bound})]
-      (let [r (compare! node tables)]
-        (is (= :invalid-retained-replay-execution-comparison (:reason r)))
-        (no-match! r)))
+    (with-redefs-fn {#'reference/compare-clocked-observations! (constantly {:status :matched :clocked-replay-inputs (:clocked-replay-inputs sample)})}
+      (fn [] (let [r (compare! node tables)]
+               (is (= :invalid-clocked-execution-comparison (:reason r)))
+               (no-match! r))))
     (let [ledger! @#'reference/read-ledger!]
       (with-redefs-fn {#'reference/read-ledger! (fn [node] (update-in (ledger! node) [1 :committed?] not))}
         (fn [] (let [r (compare! node tables)]
@@ -688,10 +702,10 @@
           (let [bad-id (:tx-id (xt/submit-tx node [["ASSERT ? IS NOT NULL" 1]]
                                             {:system-time (time-at 3)}))]
             (.awaitSourceBlocking (db/primary-db node) bad-id (Duration/ofSeconds 10))
-            (let [r (reference/compare-local-processed-retained-replay-execution! node #{:providerprobe})]
+            (let [r (reference/compare-local-processed-retained-clocked-execution! node #{:providerprobe})]
               (is (= :unsupported (:status r)))
-              (is (= :retained-replay-input-not-qualified (:reason r)))
-              (is (not-any? #(contains? r %) [:outcome-correspondence :replay-inputs :payload-fingerprint]))))))
+              (is (= :retained-clocked-input-not-qualified (:reason r)))
+              (is (not-any? #(contains? r %) [:outcome-correspondence :clock-correspondence :replay-inputs :clocked-replay-inputs :payload-fingerprint]))))))
       (finally (doseq [file (reverse (file-seq (.toFile root)))] (io/delete-file file true))))))
 
 (deftest direct-replay-requires-nonempty-qualified-local-history
