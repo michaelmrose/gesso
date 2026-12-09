@@ -36,9 +36,14 @@
       (require 'taoensso.nippy 'taoensso.encore 'taoensso.truss)
       (is (true? (:macro (meta (ns-resolve 'taoensso.encore 'threadlocal)))))
       (let [freeze (requiring-resolve 'taoensso.nippy/freeze)
-            thaw (requiring-resolve 'taoensso.nippy/thaw)]
+            thaw (requiring-resolve 'taoensso.nippy/thaw)
+            fast-freeze (requiring-resolve 'taoensso.nippy/fast-freeze)
+            fast-thaw (requiring-resolve 'taoensso.nippy/fast-thaw)]
         (doseq [value [nil false true 42 "hello" :hello/world
                        {:a [1 nil 3] :b #{:x :y}}
                        (java.util.UUID/fromString "0d7cc3ec-b6d9-40ac-a557-f9a631ac9f32")
                        (java.util.Date. 1234)]]
-          (is (= value (thaw (freeze value)))))))))
+          (is (= value (thaw (freeze value))))
+          ;; The vendored adapter stores headerless fast-freeze payloads,
+          ;; not the regular Nippy format tested above.
+          (is (= value (fast-thaw (fast-freeze value)))))))))
