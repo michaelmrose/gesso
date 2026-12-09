@@ -15,11 +15,13 @@
             [xtdb.basis :as basis]
             [gesso.model.command :as command]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical-fixture]))
 
 (defonce ^:private !node (atom nil))
 (defn- with-node [f]
-  (with-open [n (xtn/start-node {})]
+  (with-open [n (physical-fixture/start-model-node!
+                    {:gesso_v1540_acquired_probe ["_id" "revision" "created_at" "updated_at"
+                     "owner" "note" "intruder" "replacement_note" "other_note"]})]
     (reset! !node n)
     (try (f) (finally (reset! !node nil)))))
 (use-fixtures :once with-node)
@@ -176,7 +178,9 @@
 
 (deftest foreign-node-does-not-impersonate-the-original-database
   (let [b (before) _ (put! b)]
-    (with-open [foreign (xtn/start-node {})]
+    (with-open [foreign (physical-fixture/start-model-node!
+                    {:gesso_v1540_acquired_probe ["_id" "revision" "created_at" "updated_at"
+                     "owner" "note" "intruder" "replacement_note" "other_note"]})]
       (is (= :missing-or-ambiguous-external-document
              (code #(acquired/prepare-acquired-complete-guard-one-shot!
                      foreign (source b))))))))
@@ -374,7 +378,9 @@
 
 (deftest foreign-node-even-with-matching-document-is-unattested
   (let [b (before) _ (put! b)]
-    (with-open [foreign (xtn/start-node {})]
+    (with-open [foreign (physical-fixture/start-model-node!
+                    {:gesso_v1540_acquired_probe ["_id" "revision" "created_at" "updated_at"
+                     "owner" "note" "intruder" "replacement_note" "other_note"]})]
       (xt/execute-tx foreign [[:put-docs table b]])
       (let [g (acquired/prepare-acquired-complete-guard-one-shot!
                foreign (source b))]

@@ -33235,3 +33235,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   in the native v3690 run; atomic readback was already passing and
   provides adjacent regression coverage. Native confirmation and
   release qualification remain open. No formal duty discharge.
+
+* v3697 — prepare acquired-state gateway fixtures
+
+- Baseline: v3696, d0bcb81e440052d386707afbef5a6c37d1caf576;
+  exact tree 0520a56d99830de1a5f87dd1f848358645804042.
+- Declare the four acquired guard, poststate and monotonic revision
+  probe schemas through the existing physical fixture. Prepare foreign
+  nodes independently, retaining empty-document and foreign-authority
+  controls, deliberate added/replaced fields and closed-node tests.
+  No seed rows, changed assertions or production policy changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: four complete namespaces, 132 tests, 1404
+  assertions, zero failures/errors, exit 0. All four were unsuccessful
+  in the native v3690 run. Native confirmation, remaining migration
+  and release qualification open. No formal duty discharge.

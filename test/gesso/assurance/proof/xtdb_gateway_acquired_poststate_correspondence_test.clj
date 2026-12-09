@@ -17,7 +17,7 @@
             [gesso.assurance.proof.physical-domain-projection :as projection]
             [gesso.model.command :as command]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical-fixture]))
 
 (def ^:private table :gesso_v1541_correspondence_probe)
 (def ^:private versions {:revision-key :revision
@@ -51,7 +51,9 @@
                  :expression [:>= [:read :request/version] [:literal 0]]}}})
 (defonce ^:private !node (atom nil))
 (defn- with-node [f]
-  (with-open [n (xtn/start-node {})]
+  (with-open [n (physical-fixture/start-model-node!
+                    {:gesso_v1541_correspondence_probe ["_id" "revision" "created_at" "updated_at"
+                     "value" "intruder" "other" "extra"]})]
     (reset! !node n)
     (try (f) (finally (reset! !node nil)))))
 (use-fixtures :once with-node)
@@ -133,7 +135,9 @@
     (is (= :not-established (:actual-transaction-caused-poststate report)))
     (is (= :not-established (:outside-gateway-writer-closure report)))))
 (deftest read-failure-after-return-is-not-a-fabricated-commit-result
-  (with-open [foreign (xtn/start-node {})]
+  (with-open [foreign (physical-fixture/start-model-node!
+                    {:gesso_v1541_correspondence_probe ["_id" "revision" "created_at" "updated_at"
+                     "value" "intruder" "other" "extra"]})]
     (let [b (before)
           _ (xt/execute-tx foreign [[:put-docs table b]])
           p (correspondence/prepare-acquired-poststate-one-shot!
@@ -441,7 +445,9 @@
 
 (deftest foreign-node-prestate-is-not-implicitly-acquired-from-original-node
   (let [b (before) _ (put! b) source (projection-source b)]
-    (with-open [foreign (xtn/start-node {})]
+    (with-open [foreign (physical-fixture/start-model-node!
+                    {:gesso_v1541_correspondence_probe ["_id" "revision" "created_at" "updated_at"
+                     "value" "intruder" "other" "extra"]})]
       (is (= :missing-or-ambiguous-external-document
              (rejection #(correspondence/prepare-acquired-poststate-one-shot!
                            foreign source))))
@@ -572,7 +578,9 @@
     (assert-conditional-effect! report :same-basis-matching-committed-key)))
 
 (deftest v1543-unavailable-backend-cannot-supply-commit-evidence
-  (with-open [foreign (xtn/start-node {})]
+  (with-open [foreign (physical-fixture/start-model-node!
+                    {:gesso_v1541_correspondence_probe ["_id" "revision" "created_at" "updated_at"
+                     "value" "intruder" "other" "extra"]})]
     (let [b (before) _ (xt/execute-tx foreign [[:put-docs table b]])
           p (correspondence/prepare-acquired-poststate-one-shot!
              foreign (projection-source b))

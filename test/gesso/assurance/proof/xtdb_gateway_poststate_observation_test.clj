@@ -15,7 +15,7 @@
             [gesso.assurance.proof.xtdb-restricted-submission-gateway :as gateway]
             [gesso.model.command :as command]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical-fixture])
   (:import [xtdb.api TransactionKey]))
 
 (def ^:private table :gesso_v1534_poststate_probe)
@@ -54,7 +54,9 @@
 (defn- node []
   (or @!node (throw (ex-info "XTDB fixture not active" {}))))
 (defn- with-node [f]
-  (with-open [n (xtn/start-node {})]
+  (with-open [n (physical-fixture/start-model-node!
+                    {:gesso_v1534_poststate_probe ["_id" "revision" "created_at" "updated_at"
+                     "value" "injected"]})]
     (reset! !node n)
     (try (f) (finally (reset! !node nil)))))
 (use-fixtures :once with-node)
@@ -254,7 +256,9 @@
 (deftest closed-captured-node-cannot-be-replaced-with-another-node
   (let [id (fresh-id)
         s (projection-source id)
-        observed (with-open [n (xtn/start-node {})]
+        observed (with-open [n (physical-fixture/start-model-node!
+                    {:gesso_v1534_poststate_probe ["_id" "revision" "created_at" "updated_at"
+                     "value" "injected"]})]
                    (let [gate (gateway/prepare-one-shot!
                                n (:protected-domain-source s))
                          result ((:submit! gate))]

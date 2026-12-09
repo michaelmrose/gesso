@@ -19,7 +19,7 @@
              :as gateway]
             [gesso.model.command :as command]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical-fixture])
   (:import [xtdb.api TransactionKey]))
 
 (defonce ^:private !node (atom nil))
@@ -29,7 +29,9 @@
    :updated-at-key :updated-at})
 
 (defn- with-node [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-model-node!
+                    {:gesso_v1548_monotonic_probe ["_id" "revision" "created_at" "updated_at"
+                     "owner" "secret" "sequence" "external_field" "unexpected"]})]
     (reset! !node node)
     (try (f) (finally (reset! !node nil)))))
 (use-fixtures :once with-node)
@@ -429,7 +431,9 @@
 
 (deftest an-unpopulated-foreign-node-cannot-impersonate-acquired-prestate
   (let [b (before) _ (put! b)]
-    (with-open [foreign (xtn/start-node {})]
+    (with-open [foreign (physical-fixture/start-model-node!
+                    {:gesso_v1548_monotonic_probe ["_id" "revision" "created_at" "updated_at"
+                     "owner" "secret" "sequence" "external_field" "unexpected"]})]
       (reject! :missing-or-ambiguous-external-document
                #(monotonic/prepare-monotonic-revision-one-shot!
                  foreign (source b) :revision))
@@ -437,7 +441,9 @@
 
 (deftest a-populated-foreign-node-is-not-automatically-the-deployed-authority
   (let [b (before) _ (put! b)]
-    (with-open [foreign (xtn/start-node {})]
+    (with-open [foreign (physical-fixture/start-model-node!
+                    {:gesso_v1548_monotonic_probe ["_id" "revision" "created_at" "updated_at"
+                     "owner" "secret" "sequence" "external_field" "unexpected"]})]
       (xt/execute-tx foreign [[:put-docs table b]])
       (let [g (monotonic/prepare-monotonic-revision-one-shot!
                foreign (source b) :revision)]
