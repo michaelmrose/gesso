@@ -1778,6 +1778,11 @@
                                    :frontier (frontier/query-options! node)
                                    :ledger (set (frontier/q-from! node "SELECT _id, committed, system_time FROM xt.txs"))})
                before (with-open [node (xtn/start-node store)]
+                        ;; Supply the independent expected schema, not a
+                        ;; legitimate host startup or initialization history.
+                        (let [tx (xt/execute-tx node (claim/schema-ops))]
+                          (is (= [{:committed true}]
+                                 (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)]))))
                         (if (= :manifest mode)
                           (xt/execute-tx node [[:put-docs :gesso_publication_manifests
                                                {:xt/id source-id :profile-version 1 :descriptor descriptor}]])

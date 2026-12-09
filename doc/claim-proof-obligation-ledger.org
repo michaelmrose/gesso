@@ -33568,3 +33568,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   assertions, zero failures/errors, exit 0. Native inventory reconciliation,
   remaining replay migration, dependency qualification and release remain
   open. No formal duty discharge.
+
+* v3715 — prepare foreign-store recovery schema
+
+- Baseline: v3714, 494a1a9ab5034e762f7465c1979aadeb72eea762;
+  exact tree 7462b71b4061ef819f496fce5c2acb76dd75b121.
+- In the existing retained-root substitution controls, declare the
+  independent expected Claim schema before constructing each foreign
+  store. Verify declaration commitment. Preserve the deliberately
+  unguarded manifest or initializer, equivalent current rows, refusal
+  reasons, absence of startup writes and unchanged reopened history.
+  Do not use legitimate host startup to construct the foreign histories.
+  No production source change or original assertion changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline mapped-recovery, mapped-host-lifecycle
+  and mapped-host-recovery, 17 tests, 1568 assertions, zero failures,
+  one error (missing initialization table), exit 1. Final same three
+  namespaces: 17 tests, 1707 assertions, zero failures/errors, exit 0.
+  Ordinary JVM recorded artifact is not a real browser build. Native
+  inventory reconciliation, dependency and release qualification remain
+  open. No formal duty discharge.
