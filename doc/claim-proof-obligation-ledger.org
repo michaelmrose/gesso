@@ -33765,3 +33765,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   reference-lifecycle-test and reference-physical-cycle-test. Eleven
   of the 30 native failures now have local repairs; 19 remain unverified.
   No fresh native run, provider qualification or formal duty discharge.
+
+* v3724 — declare reference-worker schemas
+
+- Baseline: Gesso v3723, 1062d8db22ce2b486fad49ba298d2c200200802e;
+  exact tree 60b6721df1a216b40d2fd02c07041e83601d9122.
+- Declare the infrastructure schema before manifest establishment and
+  the empty temporal probe before active-lease fencing. Both schema
+  transactions precede the selected application clocks. Preserve the
+  independent predictions, rollback and physical readback assertions.
+  No production changes or dummy documents.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: baseline reference-worker-test,
+  26 tests / 1988 assertions, four failures and five errors, exit 1.
+  Frozen candidate same namespace, 26 tests / 2514 assertions, zero
+  failures/errors, exit 0. Manifest establishment and active fencing
+  now exercise the actual provider through every original comparison.
+- Twelve of the 30 native v3716 failed identities now have passing local
+  results, including reference-worker-test; 18 remain unverified.
+  No fresh native run, provider qualification or formal duty discharge.

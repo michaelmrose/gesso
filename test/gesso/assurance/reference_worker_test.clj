@@ -10,6 +10,7 @@
             [gesso.live.outbox.read-frontier :as frontier]
             [gesso.live.consistency.xtdb :as live.xtdb]
             [gesso.live.outbox.publication-manifest :as manifest]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -417,6 +418,9 @@
         tables [outbox/intent-table :gesso_publication_manifests]]
     (is (= :predicted (:status r)))
     (with-open [node (xtn/start-node {})]
+      ;; An absent manifest row must be distinguishable from a missing table.
+      (xt/execute-tx node (schema/infrastructure-declaration-ops)
+                     {:system-time (sys -1)})
       (doseq [[tx expected] (map vector manifest-transactions (:history r))]
         (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
           (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 10))
@@ -663,6 +667,9 @@
 
 (deftest composed-active-fencing-matches-worker-and-xtdb
   (with-open [node (xtn/start-node {})]
+    ;; The first rejected fence must leave an empty, queryable probe table.
+    (xt/execute-tx node [["CREATE TABLE temporalprobe (_id, value)"]]
+                   {:system-time (sys -1)})
     (doseq [tx reclamation-seed]
       (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
         (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 10))
