@@ -33804,3 +33804,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   local results, including reference-transaction-test; 17 remain
   unverified. No fresh native run, provider qualification or formal
   duty discharge.
+
+* v3726 — migrate retained worker and partitioned replay tests
+
+- Baseline: Gesso v3725, 7b3b7481616eb3e6f990f503064fde7ed6e048ec;
+  exact tree 6689e9b5d474239be93619ccff0eb00f2010ba7f.
+- Declare the outbox, journal and independent guard probe before the
+  original application clocks. Compare the entire clock-qualified history
+  with the expected transaction sequence and requested times, including
+  executed clock decisions. Preserve commitment and failed assertion
+  indices, bounded argument checks, physical comparison and reopening.
+  Exercise the actual clocked decoder with question-mark SQL mutations;
+  assert every mutation changes the decoded input. Keep explicit legacy
+  provider refusal and insufficient table-scope checks. No production
+  changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: baseline two namespaces,
+  2 tests / 134 assertions, 26 failures, zero errors, exit 1. Frozen
+  candidate same namespaces, 2 tests / 180 assertions, zero failures
+  or errors, exit 0.
+- Fifteen of the 30 native v3716 failed identities now have passing
+  local results, including reference-worker-replay-test and
+  reference-partitioned-replay-test; 15 remain unverified. No fresh
+  native run, provider qualification or formal duty discharge.

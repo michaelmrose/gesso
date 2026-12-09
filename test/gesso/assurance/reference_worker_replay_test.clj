@@ -7,8 +7,10 @@
             [gesso.assurance.reference-replay-input :as input]
             [gesso.assurance.reference-replay-input-test :as fixture]
             [gesso.assurance.reference-source-coverage :as coverage]
+            [gesso.assurance.reference-source-payload :as payload]
             [gesso.assurance.reference-temporal :as temporal]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.acquisition :as acquisition]
             [gesso.live.outbox.acknowledgment :as acknowledgment]
             [xtdb.api :as xt]
@@ -55,32 +57,38 @@
                [:put-docs :gesso_live_outbox (assoc old :gesso.live.outbox/status :dispatch-accepted
                                                   :gesso.live.outbox/dispatch-receipt-id (java.util.UUID. 0 5)
                                                   :gesso.live.outbox/dispatch-adapter :test/adapter)]])
-        txs (mapv (fn [n ops] {:system-time (at n) :ops ops})
+        txs (into [{:system-time (at -1) :ops (schema/declaration-ops)}]
+                  (mapv (fn [n ops] {:system-time (at n) :ops ops})
                   [0 1 2 3 10 11 12 13 312 313 314]
                   [[[:put-docs :gesso_live_outbox pending]] acquire acquire
                    (reclaim leased 1 10 3 20) (reclaim leased 1 10 3 10)
                    reclaimed reclaimed (ack leased 1 10) (ack second-lease 12 312)
-                   recovered (ack third-lease 313 320)])
+                   recovered (ack third-lease 313 320)]))
         check! (fn [node expected]
-                 (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
-                       prediction (temporal/replay (mapv #(dissoc % :tx-id) expected))
-                       report (reference/compare-local-processed-retained-replay-execution! node #{:gesso_live_outbox})
-                       tx-id (:tx-id (second expected)) body (get (#'fixture/read-bytes node) tx-id)
+                 (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+                       inputs (:clocked-replay-inputs sample)
+                       prediction (temporal/replay-clocked inputs)
+                       report (reference/compare-local-processed-retained-clocked-execution! node #{:gesso_live_outbox})
+                       acquire-input (nth inputs 2)
+                       tx-id (:tx-id (nth expected 2)) body (get (#'fixture/read-bytes node) tx-id)
                        arrow! arrow/decode-bounded-operations]
-                   (is (= :observed (:status sample)) (pr-str (dissoc sample :replay-inputs :payload-fingerprint)))
-                   (is (= expected (:replay-inputs sample)))
+                   (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs :payload-fingerprint)))
+                   (is (= expected (mapv :transaction inputs)))
+                   (is (= (mapv :system-time expected) (mapv :requested-system-time inputs)))
+                   (is (every? #(= :execute (get-in % [:clock :decision])) inputs))
                    (is (= :predicted (:status prediction)))
-                   (is (= [true true false false false false true false false true true] (mapv :committed? (:history prediction))))
+                   (is (= [true true true false false false false true false false true true] (mapv :committed? (:history prediction))))
                    (is (= [0 0 1 2 0 0] (mapv :failed-assertion-index (filter #(not (:committed? %)) (:history prediction)))))
                    (is (= :matched (:status report)) (pr-str report))
-                   (is (= 11 (:transaction-count report)))
+                   (is (= 12 (:transaction-count report)))
                    (is (= :none (:authority report)))
                    (is (= :not-issued (:certificate report)))
                    (is (= :not-established (:provider-refinement report)))
-                   (is (= :unsupported (:status (coverage/observe-local-processed-retained-clocked-inputs! node))))
-                   (is (= :unsupported (:status (reference/compare-local-processed-retained-replay-execution! node #{:probe}))))
-                   (doseq [[i mutate] [[0 #(update % :query str/replace "$2" "$1")]
-                                      [0 #(update % :query str/replace "$2" "$02")]
+                   (is (= :retained-replay-provider-not-migrated
+                          (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
+                   (is (= :unsupported (:status (reference/compare-local-processed-retained-clocked-execution! node #{:probe}))))
+                   (doseq [[i mutate] [[0 #(update % :query str/replace-first "?" "$1")]
+                                      [0 #(update % :query str/replace-first "?" "$02")]
                                       [0 #(assoc-in % [:args 0] (str id))]
                                       [0 #(assoc-in % [:args 1] "2026-01-01")]
                                       [0 #(update % :args pop)]
@@ -90,8 +98,11 @@
                                       [1 #(update % :query str/replace "<" "<=")]
                                       [2 #(update % :query str/replace "'5'" "'6'")]
                                       [2 #(update % :query str " -- comment")]]]
+                     (let [ops (:operations (arrow! (-> body payload/decode-payload :message :tx-ops)))]
+                       (is (not= (nth ops i) (mutate (nth ops i)))))
                      (with-redefs [arrow/decode-bounded-operations #(update-in (arrow! %) [:operations i] mutate)]
-                       (let [r (input/decode-replay-input tx-id body)]
+                       (let [r (input/decode-clocked-replay-input tx-id body (:frame-micros acquire-input)
+                                                                 (:system-time (second expected)))]
                          (is (= :unsupported (:status r)))
                          (is (not (contains? r :transaction))))))))]
     (try
