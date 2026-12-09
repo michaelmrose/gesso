@@ -42,10 +42,11 @@
     :jvm-random-long-width
     :jvm-instant-representation
     :pipeline
-    ;; Biff 2.0.2 includes its injected infinite UUID sequences in state-error
-    ;; metadata before truncation. Walking that data can exhaust the JVM heap,
-    ;; so state-function exception diagnostics are tested browser-locally rather
-    ;; than executed as a differential case.
+    ;; This corpus excludes full platform-specific state-error metadata.
+    ;; Biff 2.0.5 removed the infinite UUID sequences from state-error data.
+    ;; Since the 2.0.7 upgrade, the separate shared regression below checks
+    ;; the portable diagnostic fields without equating the platform-specific
+    ;; UUID seeds, time representation, or full exception metadata.
     :state-function-exception-diagnostics
     :async-handler-completion})
 
@@ -1108,3 +1109,46 @@
              (with-out-str
                (doseq [item divergences]
                  (prn item)))))))
+
+(deftest state-function-exceptions-preserve-portable-diagnostics-test
+  (doseq [failed-state [:start :finish]]
+    (testing (str "State function failure at " failed-state)
+      (let [injected (atom nil)
+            effects (atom [])
+            failure (ex-info "state boom" {:failure :example})
+            fail! (fn [ctx]
+                    (reset! injected (select-keys ctx [:biff.fx/now :biff.fx/seed]))
+                    (throw failure))
+            machine (fx/machine
+                     :conformance/state-exception
+                     :start (fn [ctx]
+                              (if (= :start failed-state)
+                                (fail! ctx)
+                                {:value [:test/record 42]
+                                 :biff.fx/next :finish}))
+                     :finish (fn [ctx _] (fail! ctx)))
+            error (try
+                    (machine {:biff.fx/handlers
+                              {:test/record (fn [_ctx value]
+                                              (swap! effects conj value)
+                                              value)}
+                              :private-context :not-for-diagnostics})
+                    nil
+                    (catch #?(:clj Exception :cljs :default) e e))
+            data (ex-data error)]
+        (is (some? error))
+        (is (= "State function threw an exception" (ex-message error)))
+        (is (identical? failure (ex-cause error)))
+        (is (= {:biff.fx/state failed-state
+                :biff.fx/machine-name :conformance/state-exception
+                :biff.fx/trace (if (= :start failed-state)
+                                 []
+                                 [{:value 42 :biff.fx/next :finish}])}
+               (select-keys data [:biff.fx/state :biff.fx/machine-name :biff.fx/trace])))
+        (is (inst? (:biff.fx/now data)))
+        (is (integer? (:biff.fx/seed data)))
+        (is (= @injected (select-keys data [:biff.fx/now :biff.fx/seed])))
+        (is (not (contains? data :biff.fx/random-uuid4-seq)))
+        (is (not (contains? data :biff.fx/random-uuid7-seq)))
+        (is (not (contains? data :private-context)))
+        (is (= (if (= :start failed-state) [] [42]) @effects))))))
