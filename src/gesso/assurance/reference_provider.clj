@@ -49,6 +49,17 @@
         (temporal-put? tx) envelope/temporal-profile
         :else envelope/profile))
 
+(defn- predict-execution [transactions]
+  (if (and (vector? transactions) (schema/declarations (:ops (first transactions))))
+    (temporal/replay-declared transactions)
+    (temporal/replay transactions)))
+
+(defn- prediction-tables [transactions prediction]
+  (let [declared (:declared-schema prediction)
+        data (if declared (filterv #(not (schema/declarations (:ops %))) transactions) transactions)
+        required (if (and declared (empty? data)) #{} (temporal/required-observation-tables data))]
+    (when (set? required) (into required (keys declared)))))
+
 (defn compare-execution
   "Compare a supplied complete bounded transaction sequence with observed
    ledger rows, per-transaction envelope checks and all-time rectangles for
@@ -56,12 +67,12 @@
    correct envelope-check invocation remain premises. No provider data is
    used to predict the outcome. This is not a live audit or a certificate."
   [transactions tables {:keys [ledger envelopes rectangles] :as observed}]
-  (let [prediction (temporal/replay transactions)
+  (let [prediction (predict-execution transactions)
         history (:history prediction)]
     (if-not (and (= :predicted (:status prediction))
                  (set? tables) (seq tables) (every? simple-keyword? tables)
                  (every? tables (map :table (:rectangles prediction)))
-                 (let [required (temporal/required-observation-tables transactions)]
+                 (let [required (prediction-tables transactions prediction)]
                    (and (set? required) (every? tables required)))
                  (map? observed) (= #{:ledger :envelopes :rectangles} (set (keys observed)))
                  (vector? ledger) (<= (count ledger) 256)
@@ -167,11 +178,11 @@
    unsupported envelope forms stay unsupported. Limits bound returned rows,
    not provider query resource use. No raw evidence or authority is returned."
   [node transactions tables expected-ids]
-  (let [prediction (temporal/replay transactions)
+  (let [prediction (predict-execution transactions)
         history (:history prediction)]
     (if-not (and (= :predicted (:status prediction))
                  (set? tables) (<= 1 (count tables) 128) (every? table-name? tables)
-                 (let [required (temporal/required-observation-tables transactions)]
+                 (let [required (prediction-tables transactions prediction)]
                    (and (set? required) (every? tables required))))
       (acquisition-result :unsupported :unsupported-expectation)
       (try

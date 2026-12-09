@@ -7,6 +7,7 @@
             [gesso.assurance.reference-temporal-fixtures :refer [sys provider-rectangles]]
             [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.assurance.reference-lifecycle :as lifecycle]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -36,13 +37,16 @@
 (defn- transactions []
   (let [p (lifecycle/predict-lifecycle steps)]
     (is (= :predicted (:status p)))
-    (into (:transactions p)
+    (into (into [{:system-time (time-at -1)
+                  :ops (conj (schema/declaration-ops)
+                             ["CREATE TABLE \"public\".\"providerprobe\" (\"_id\", \"value\")"])}]
+                (:transactions p))
           [{:system-time (time-at 11) :ops [["ASSERT TRUE"]]}
            {:system-time (time-at 12) :ops [[:put-docs :providerprobe {:xt/id "a" :value 2}]
                                           ["ASSERT FALSE"]]}])))
 
 (defn- observe! [node txs]
-  (let [predicted (temporal/replay txs)
+  (let [predicted (temporal/replay-declared txs)
         ids (mapv (fn [{:keys [system-time ops]}]
                     (let [id (:tx-id (xt/submit-tx node ops {:system-time system-time}))]
                       (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 10))
@@ -51,41 +55,73 @@
                              :system-time (.toInstant ^ZonedDateTime (:system-time r))})
                      (xt/q node ["SELECT _id, committed, system_time FROM xt.txs ORDER BY _id"]))
         envelopes (mapv (fn [i tx entry]
-                          ((if (#{1 2} i) envelope/check-worker-attempt-envelope! envelope/check-envelope!)
-                           node (nth ids i) (:ops tx) (:committed? entry)))
+                          (if (zero? i)
+                            (envelope/check-diagnostic-envelope! node (nth ids i) (:ops tx) (:committed? entry) :schema)
+                            ((if (#{2 3} i) envelope/check-worker-attempt-envelope! envelope/check-envelope!)
+                             node (nth ids i) (:ops tx) (:committed? entry))))
                         (range) txs (:history predicted))]
     {:ledger ledger :envelopes envelopes
      :rectangles (vec (mapcat #(provider-rectangles node %) tables))}))
+
+(deftest declared-expectations-keep-schema-prefix-and-scope
+  (let [txs (transactions)
+        ddl (first txs)
+        expected (temporal/replay-declared txs)
+        extra (update-in txs [0 :ops] conj
+                         ["CREATE TABLE \"public\".\"unused\" (\"_id\")"])]
+    (is (= temporal/declared-profile (:profile expected)))
+    (is (= :predicted (:status expected)))
+    (is (= tables (set (keys (:declared-schema expected)))))
+    (is (= [true true true false true false] (mapv :committed? (:history expected))))
+    (is (= {} (get-in expected [:history 0 :segments])))
+    (is (= :none (:authority expected)))
+    (is (= :not-issued (:certificate expected)))
+    (is (= :unsupported (:status (temporal/replay txs))))
+    (is (= :unsupported (:status (temporal/replay-equal-time txs))))
+    (doseq [[bad reason] [[(subvec txs 1) :unsupported-schema-prefix]
+                          [(update-in txs [0 :ops] pop) :unsupported-undeclared-table]
+                          [(into [ddl (assoc ddl :system-time (time-at 0))] (subvec txs 2)) :unsupported-schema-redeclaration]
+                          [(conj txs (assoc ddl :system-time (time-at 13))) :unsupported-schema-after-data]]]
+      (let [r (temporal/replay-declared bad)]
+        (is (= :unsupported (:status r)))
+        (is (= reason (:reason r)))
+        (is (not (contains? r :history)))))
+    ;; An unobserved declared table must not disappear just because it has
+    ;; no document rectangles and no attempted data operations.
+    (with-redefs [xt/q (fn [& _] (throw (AssertionError. "incomplete scope queried")))]
+      (is (= :unsupported-expectation
+             (:reason (reference/compare-quiescent-execution! nil extra tables)))))))
 
 (deftest selected-provider-execution-comparison
   (let [txs (transactions)]
     (with-open [node (xtn/start-node {})]
       (let [observed (observe! node txs)
             report (reference/compare-execution txs tables observed)]
-        (is (= [:matched :matched :matched :matched :matched] (mapv :status (:envelopes observed))) (pr-str (:envelopes observed)))
-        (is (= [true true false true false] (mapv :committed? (:ledger observed))))
+        (is (= [:matched :matched :matched :matched :matched :matched] (mapv :status (:envelopes observed))) (pr-str (:envelopes observed)))
+        (is (= [true true true false true false] (mapv :committed? (:ledger observed))))
         (is (= :matched (:status report)) (pr-str report))
         (is (= {:ledger true :retained-envelopes true :selected-history true} (:checks report)))
         (is (= :not-established (:provider-refinement report)))
         (is (= :none (:authority report)))
         (is (= :not-issued (:certificate report)))
-        (let [ops (:ops (nth txs 1)) id (get-in observed [:ledger 1 :tx-id])
+        (let [ops (:ops (nth txs 2)) id (get-in observed [:ledger 2 :tx-id])
               path [(dec (count ops)) 2 :gesso.live.outbox/lease-until]]
           (is (= :mismatch (:status (envelope/check-worker-attempt-envelope!
                                      node id (update-in ops path #(.plusSeconds % 1)) true))))
           (is (= :mismatch (:status (envelope/check-worker-attempt-envelope!
                                      node id (update-in ops path #(.atZone % (java.time.ZoneId/of "Europe/Paris"))) true))))
           (is (= :mismatch (:status (envelope/check-worker-attempt-envelope! node id ops false)))))
-        (doseq [[changed expected] [[(assoc-in observed [:ledger 2 :committed?] true) :mismatch]
-                                    [(update-in observed [:ledger 0 :system-time] #(.plusSeconds % 1)) :mismatch]
-                                    [(assoc-in observed [:envelopes 0 :tx-id] -1) :mismatch]
-                                    [(assoc-in observed [:envelopes 0 :status] :unavailable) :unavailable]
-                                    [(assoc-in observed [:envelopes 0 :status] :unsupported) :unsupported]
-                                    [(assoc-in observed [:envelopes 0 :status] :mismatch) :mismatch]
+        (doseq [[changed expected] [[(assoc-in observed [:ledger 3 :committed?] true) :mismatch]
+                                    [(update-in observed [:ledger 0 :system-time] #(.minusSeconds % 1)) :mismatch]
+                                    [(update-in observed [:ledger 1 :system-time] #(.plusSeconds % 1)) :mismatch]
+                                    [(assoc-in observed [:envelopes 1 :tx-id] -1) :mismatch]
+                                    [(assoc-in observed [:envelopes 1 :status] :unavailable) :unavailable]
+                                    [(assoc-in observed [:envelopes 1 :status] :unsupported) :unsupported]
+                                    [(assoc-in observed [:envelopes 1 :status] :mismatch) :mismatch]
                                     [(update observed :rectangles pop) :mismatch]
                                     [(update observed :rectangles conj (first (:rectangles observed))) :mismatch]
                                     [(update observed :ledger pop) :unsupported]
-                                    [(assoc-in observed [:envelopes 0 :profile] :foreign) :unsupported]]]
+                                    [(assoc-in observed [:envelopes 1 :profile] :foreign) :unsupported]]]
           (is (= expected (:status (reference/compare-execution txs tables changed)))))
         (is (= :unsupported (:status (reference/compare-execution txs #{:providerprobe} observed))))
         (is (= :unsupported (:status (reference/compare-execution [] tables observed))))))))
@@ -101,8 +137,12 @@
         (is (= :not-established (:provider-refinement r)))
         (is (= :none (:authority r)))
         (is (= :not-issued (:certificate r))))
+      (is (= :ledger-sequence-mismatch
+             (:reason (reference/compare-quiescent-execution! node (subvec txs 1) tables))))
+      (is (= :mismatch (:status (reference/compare-quiescent-execution!
+                                node (assoc-in txs [0 :ops 1 0] "CREATE TABLE \"public\".\"providerprobe\" (\"_id\", \"value\", \"other\")") tables))))
       ;; Same abort and history, but different retained attempted write.
-      (let [changed (assoc-in txs [4 :ops 0 2 :value] 3)]
+      (let [changed (assoc-in txs [5 :ops 0 2 :value] 3)]
         (is (= :mismatch (:status (reference/compare-quiescent-execution! node changed tables)))))
       (is (= :ledger-sequence-mismatch (:reason (reference/compare-quiescent-execution! node (pop txs) tables))))
       (is (= :ledger-sequence-mismatch (:reason (reference/compare-quiescent-execution!
@@ -117,7 +157,8 @@
                  (:reason (reference/compare-quiescent-execution! node txs tables))))
           (is (= 2 @calls))))
       (with-redefs [envelope/check-diagnostic-envelope!
-                    (fn [& _] {:status :unavailable :profile envelope/profile})]
+                    (fn [_ _ _ _ kind]
+                      {:status :unavailable :profile (if (= :schema kind) envelope/schema-diagnostic-profile envelope/profile)})]
         (is (= :unavailable (:status (reference/compare-quiescent-execution! node txs tables)))))
       (with-redefs [xt/q (fn [& _] (throw (AssertionError. "invalid expectation must not query")))]
         (doseq [bad [#{:providerprobe} (conj tables (keyword "x;drop")) (conj tables :xt_txs)]]
@@ -152,7 +193,7 @@
             (let [r (reference/compare-source-bound-execution! node wrong tables)]
               (is (= :mismatch (:status r)))
               (is (= :source-identity-sequence-mismatch (:reason r))))))
-        (let [wrong (assoc-in bound [4 :ops 0 2 :value] 3)]
+        (let [wrong (assoc-in bound [5 :ops 0 2 :value] 3)]
           (is (= :mismatch (:status (reference/compare-source-bound-execution! node wrong tables)))))
         (with-redefs [xt/q (fn [& _] (throw (AssertionError. "invalid binding must not query")))]
           (doseq [bad [[] (reverse bound) (mapv #(dissoc % :tx-id) bound)
@@ -190,8 +231,8 @@
         (is (= 0 first-maintenance))
         (is (= :observed (:status observed)) (pr-str observed))
         (is (= (mapv :tx-id bound) (:transaction-ids observed)))
-        (is (= 6 (:maintenance-count observed)))
-        (is (= 10 (:last-message-id observed)))
+        (is (= 7 (:maintenance-count observed)))
+        (is (= 12 (:last-message-id observed)))
         (is (= :matched (:status report)) (pr-str report))
         (is (= :matched (:source-coverage report)))
         (is (= :none (:authority report)))
@@ -399,8 +440,8 @@
                     r (reference/compare-local-source-covered-execution! node bound tables)]
                 (is (= :observed (:status observed)) (pr-str observed))
                 (is (= (mapv :tx-id bound) (:transaction-ids observed)))
-                (is (= 6 (:maintenance-count observed)))
-                (is (= 11 (count (:record-offsets observed))))
+                (is (= 7 (:maintenance-count observed)))
+                (is (= 13 (count (:record-offsets observed))))
                 (is (= 0 (first (:record-offsets observed))))
                 (is (> (second (:record-offsets observed)) 1))
                 (is (> (:file-bytes observed) (:last-message-id observed)))

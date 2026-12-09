@@ -256,6 +256,8 @@
 
 (def equal-time-profile :selected-bitemporal-equal-time-transaction-v2)
 
+(def declared-profile :selected-schema-prefixed-bitemporal-transaction-v1)
+
 (def clocked-profile :xtdb-2.2.1/selected-bitemporal-clocked-transaction-v9)
 
 (defn- clocked-transactions! [inputs]
@@ -300,7 +302,8 @@
   [inputs mode]
   (let [clocked? (= :clocked mode)
         equal-time? (= :equal mode)
-        report {:profile (case mode :clocked clocked-profile :equal equal-time-profile profile)
+        declared? (= :declared mode)
+        report {:profile (case mode :clocked clocked-profile :equal equal-time-profile :declared declared-profile profile)
                 :authority :none :certificate :not-issued}]
     (try
       (let [transactions (if clocked? (clocked-transactions! inputs) inputs)]
@@ -318,10 +321,12 @@
                          (vector? ops) (nil? (meta ops)) (<= 1 (count ops) 256))
             (reject! :unsupported-temporal-transaction)))
         (let [normalized (mapv (fn [tx]
-                                 (if-let [ds (and clocked? (schema/declarations (:ops tx)))]
+                                 (if-let [ds (and (or clocked? declared?) (schema/declarations (:ops tx)))]
                                    (assoc tx :declarations ds :groups [] :tables (set (keys ds)))
                                    (normalize-transaction! tx))) transactions)
               schema-aware? (boolean (some :declarations normalized))]
+          (when (and declared? (not (:declarations (first normalized))))
+            (reject! :unsupported-schema-prefix))
           (when (and (or equal-time? clocked?)
                      (some (fn [op] (and (string? (first op))
                                          (not (or (#{"ASSERT TRUE" "ASSERT FALSE" "ASSERT ? = ?"} (first op))
@@ -372,6 +377,12 @@
   "Replay the selected strictly increasing system-time domain."
   [transactions]
   (replay* transactions :strict))
+
+(defn replay-declared
+  "Replay a strictly increasing supplied history with a selected schema
+   prefix. No retained clock provenance or provider outcome is established."
+  [transactions]
+  (replay* transactions :declared))
 
 (defn replay-equal-time
   "Replay ordered transactions with nondecreasing system times. The last

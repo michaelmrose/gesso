@@ -33973,3 +33973,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native v3726 retry confirmed 15 failed jobs; five subsequent jobs
   pass locally. Ten remain outstanding. No fresh native run, provider
   qualification or formal duty discharge.
+
+* v3734 — preserve schema prefixes in explicit provider diagnostics
+
+- Baseline: v3733, d6ae1492cd03ed67a27bd8562b7e2bae5ac4d4ac;
+  reconstructed exact tree 1073a851d4cd5ba97ed35c10c70fe0435a4b16b3.
+- Explicit provider comparisons recognized schema envelopes but their
+  independent strict predictor could not interpret a declaration prefix.
+  Reuse the existing bounded schema grammar and replay reduction through
+  a distinct strictly increasing supplied-history diagnostic. Keep the
+  original strict, equal-time and clock-qualified profiles distinct;
+  do not reopen legacy retained replay or establish clock provenance.
+  Require observation of all declared tables, even if never populated.
+- Include the actual historical schema transaction before the lifecycle
+  fixture's guarded publication. Retain the five original application
+  outcomes, ledger/envelope comparisons, source identity, payload and
+  frontier checks, local reopening, and adverse controls. Refuse omitted
+  or changed physical schema, incomplete observation scope, absent or
+  late declaration prefix, redeclaration and undeclared data tables.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: provider, temporal and reviewed
+  source inventory namespaces, 32 tests / 4176 assertions, five failures
+  and one error isolated to retained-operation-history-bound-to-independent-
+  outcomes, exit 1. Separate focused rerun excluding only that existing
+  failing test: 31 tests / 4142 assertions, zero failures/errors, exit 0.
+- Native v3726 retry confirmed 15 failed jobs; five subsequent jobs pass
+  locally. Ten remain outstanding; this revision closes no native job.
+  No fresh native run, provider qualification or formal duty discharge.
