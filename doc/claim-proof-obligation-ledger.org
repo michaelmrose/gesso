@@ -33668,3 +33668,34 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   history still expects a manifest-first partition and passes legacy replay
   inputs to temporal coverage; these are separate migration defects.
   No provider qualification, Operational release or formal duty discharge.
+
+* v3720 — migrate installed writer-history verification
+
+- Baseline: Gesso v3719, 94d9725e1ed4f7eb4685a3c6c42a2b33afefa032;
+  exact tree e92ee14dad49226f75f683af5e7d3a89aa350cae.
+- Classify the application suffix after the actual manifest and
+  initialization. Replay the complete clock-qualified prefix, requiring
+  executed clocks and committed schema transactions. Bind schema IDs to
+  the physical ledger in refinement and preserve exact suffix, transition
+  coordinates and temporal coverage checks. Version temporal coverage v2.
+- Review the v3671 retained-abort acquisition change, rebind its specific
+  reviewed source fingerprint, and extend source substitution controls.
+  Reopened and copied storage fixtures compare the entire clocked sample.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: focused five namespaces, 11 tests /
+  387 assertions, zero failures/errors. Frozen final assembled candidate:
+  worker-lineage 1 / 1603 and managed successor 1 / 1611, both exit 0,
+  zero failures/errors. No original checks removed. Earlier integration
+  runs failed at stale source binding and legacy reopened readers; one
+  combined invocation was stopped before completing. Do not count them
+  as successful results.
+- Supplied native v3716 archive, run-20261209-022700-645a6c61, records
+  678 manifest jobs and matching terminal receipts: 648 passed, 30 failed.
+  Four exact failed job identities now have locally passing results:
+  reference-mapped-host-worker-recovery-test (v3719),
+  reference-configured-recovery-inventory-test,
+  reference-mapped-host-worker-lineage-test and
+  reference-mapped-host-worker-successor-test (v3720).
+  26 of the 30 remain without a locally verified repair. This is not a
+  new native result. Provider and full native qualification remain open;
+  no Operational release, universal refinement or formal duty discharge.

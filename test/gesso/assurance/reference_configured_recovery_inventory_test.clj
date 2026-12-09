@@ -307,7 +307,8 @@
       (let [resource io/resource
             paths ["gesso/live/outbox/http_operation.clj"
                    "gesso/live/outbox/model_publication.clj"
-                   "gesso/live/optimistic/resolved_operation.clj"]]
+                   "gesso/live/optimistic/resolved_operation.clj"
+                   "gesso/assurance/reference_mapped_submission.clj"]]
         (is (every? (:reviewed-sources argument) paths))
         (doseq [path paths]
           (with-redefs [io/resource (fn [name & more]

@@ -18,7 +18,7 @@
                           :status :conditional-current-installed-writer-classification)
         id (claim/alternative-id "helper-1" :accept)
         identity (get-in classified [:alternative-identities id])
-        cut {:transaction-ids [1 3 7 9 11] :payload-fingerprint "example"}
+        cut {:transaction-ids [0 1 3 7 9 11] :payload-fingerprint "example"}
         partition [{:tx-id 7 :class :committed-mapped :alternative identity}
                    {:tx-id 9 :class :committed-worker :policy-branch :lease-acquisition}
                    {:tx-id 11 :class :aborted-attempt :alternative identity}]
@@ -26,9 +26,9 @@
         spans (mapv (fn [a b schema] {:from-tx-id a :to-tx-id b :from (at a) :to (at b)
                                       :schema schema :intervening-protected-boundaries :none})
                     [3 7 9] [7 9 11] [:source-bound-committed-transition :maintenance-stutter :aborted-stutter])
-        intervals {:profile :conditional-selected-writer-temporal-coverage-v1
+        intervals {:profile :conditional-selected-writer-temporal-coverage-v2
                    :status :conditional-selected-diagonal-coverage :proof-discharge :not-performed
-                   :protected-tables (:protected-tables classified) :intervals spans
+                   :protected-tables (:protected-tables classified) :schema-tx-ids [0] :intervals spans
                    :remaining-conditions #{:example-clock-condition}}
         points (into [{:tx-id 3 :side :initial :system-time (at 3) :valid-time (at 3)}]
                      (mapcat (fn [{:keys [to-tx-id from to]}]
@@ -45,7 +45,8 @@
                           {:tx-id 11 :alternative-id id :relation :aborted-stutter :checked-row-effect :exact-row-stutter}]}
         checked {:status :checked :catalog-fingerprint fp :historical-cut cut :retained-payload-fingerprint "example"
                  :checked-boundaries (mapv #(hash-map :tx-id %) [3 7 9 11])
-                 :physical-readbacks {:status :matched :checked-coordinates points :transition-correspondence observed}}]
+                 :physical-readbacks {:status :matched :checked-coordinates points :transition-correspondence observed
+                                      :snapshot-correspondence {:schema-ledger [{:tx-id 0 :committed? true}]}}}]
     [source declarations fp cases classified cut partition intervals checked]))
 
 (defn- run [args]
@@ -62,6 +63,9 @@
     (is (every? (:remaining-conditions report) #{:example-clock-condition :example-provider-condition
                                                :complete-admitted-writer-and-temporal-boundary-coverage}))
     (doseq [bad [(assoc-in args [8 :retained-payload-fingerprint] "foreign")
+                 (assoc-in args [7 :schema-tx-ids] [])
+                 (assoc-in args [7 :schema-tx-ids] [1])
+                 (assoc-in args [8 :physical-readbacks :snapshot-correspondence :schema-ledger] [])
                  (assoc-in args [8 :historical-cut :payload-fingerprint] "foreign")
                  (assoc-in args [8 :physical-readbacks :status] :unsupported)
                  (update-in args [8 :physical-readbacks :checked-coordinates] pop)

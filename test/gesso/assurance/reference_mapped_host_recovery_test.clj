@@ -430,7 +430,7 @@
       (is (= :idle (:status (await-empty-cycle! new-worker))))
       (is (= events @policy-events))
       (is (= initial (correspondence/initialization-observation reopened admit)))
-      (is (= sample (coverage/observe-local-processed-retained-replay-inputs! reopened)))
+      (is (= sample (coverage/observe-local-processed-retained-clocked-inputs! reopened)))
       (is (= rows (selected-rows reopened tables)))
       (let [r (observed-recovery/compare-activated-worker-interleaved!
                reopened tables admit mapped-source outcome-declarations steps observation)
@@ -529,7 +529,7 @@
                                [:activation-root :observation])))
         (is (not= :matched (:status bad)))
         (is (not-any? #(contains? bad %) [:activation-root-binding :submission-recovery-linkage :intervening-maintenance])))
-      (is (= sample (coverage/observe-local-processed-retained-replay-inputs! reopened)))
+      (is (= sample (coverage/observe-local-processed-retained-clocked-inputs! reopened)))
       (is (= rows (selected-rows reopened tables)))
       (is (= events @policy-events))
       (finally (host/stop! started)))

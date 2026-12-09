@@ -47,6 +47,8 @@
 (defn- partition! [classified steps compared cut]
   (let [{:keys [manifest-tx-id initialization-tx-id source-id]} (:activation-root classified)
         ids (:transaction-ids cut)
+        data-ids (when (and (vector? ids) (integer? manifest-tx-id) (every? integer? ids))
+                   (vec (drop-while #(< % manifest-tx-id) ids)))
         selected (:selected-tx-ids compared)
         commitments (:selected-commitments compared)
         worker (:worker-correspondence compared)
@@ -73,7 +75,7 @@
                    (= manifest-tx-id (:manifest-tx-id compared))
                    (= initialization-tx-id (:initialization-tx-id compared))
                    (vector? ids) (<= 5 (count ids)) (every? integer? ids) (apply < ids)
-                   (= [manifest-tx-id initialization-tx-id] (subvec ids 0 2)))
+                   (= [manifest-tx-id initialization-tx-id] (vec (take 2 data-ids))))
       (reject! :installed-history-evidence-mismatch))
     (let [commands (mapv (fn [step id commitment]
                            (let [alternative (get-in step [:spec :alternative])
@@ -99,7 +101,7 @@
           all (vec (sort-by :tx-id (concat commands workers)))]
       ;; Exact sequence equality rejects duplicates, gaps and unclassified
       ;; suffixes. Source offsets need not be numerically consecutive.
-      (when-not (= (subvec ids 2) (mapv :tx-id all))
+      (when-not (= (subvec data-ids 2) (mapv :tx-id all))
         (reject! :unclassified-retained-transaction))
       all)))
 
@@ -131,7 +133,7 @@
                 sample (read-acquisition node acquisition)
                 _ (when-not (and sample (= cut (select-keys sample (keys cut))))
                     (reject! :installed-history-temporal-sample-mismatch))
-                temporal-report (check-temporal (:replay-inputs sample) cut partition
+                temporal-report (check-temporal (:clocked-replay-inputs sample) cut partition
                                                 (:protected-tables classified))
                 refinement-report (compose-refinement source declarations fingerprint cases classified cut partition temporal-report
                                                       (read-invariant admission observation (:recovery-cut-observation compared)))]
@@ -212,6 +214,9 @@
         refinement (:selected-physical-refinement history)
         temporal (:selected-temporal-coverage history)
         ids (:transaction-ids cut)
+        schema-ids (:schema-tx-ids temporal)
+        data-ids (when (and (vector? schema-ids) (= schema-ids (vec (take (count schema-ids) ids))))
+                   (vec (drop (count schema-ids) ids)))
         commands (:abstract-steps physical)
         maintenance (get-in physical [:maintenance-correspondence :steps])
         branch-for {:lease-acquisition :lease-acquisition
@@ -233,9 +238,9 @@
                    (= :not-established (:writer-coverage history) (:universal-refinement history) (:temporal-coverage history))
                    (= cut (select-keys sample (keys cut)))
                    (= (:payload-fingerprint cut) (get-in physical [:maintenance-correspondence :retained-payload-fingerprint]))
-                   (= [(:manifest-tx-id root) (:initialization-tx-id root)] (subvec ids 0 2))
+                   (= [(:manifest-tx-id root) (:initialization-tx-id root)] (vec (take 2 data-ids)))
                    (= (:selected-tx-ids physical) (mapv :tx-id commands))
-                   (= (subvec ids 2) (mapv :tx-id expected) (mapv :tx-id partition)
+                   (= (vec (drop 2 data-ids)) (mapv :tx-id expected) (mapv :tx-id partition)
                       (mapv :tx-id (:steps refinement)) (mapv :to-tx-id (:intervals temporal)))
                    (= expected partition (mapv #(dissoc % :schema :relation) (:steps refinement)))
                    (every? :class expected)
@@ -261,6 +266,8 @@
         register (:original-open-obligation-ids-by-operation binding)
         by-operation (:original-obligations-by-operation binding)
         inventory (:obligation-inventory judgment)
+        schema-ids (get-in history [:selected-temporal-coverage :schema-tx-ids])
+        ids (:transaction-ids cut)
         selected (filterv :alternative (:steps refinement))]
     (when-not (and (= :conditional (:status judgment))
                    (= recovery/judgment-profile (:judgment-profile judgment))
@@ -286,7 +293,10 @@
                       (get-in inventory [:abstract :report-fingerprint]))
                    (= register (get-in inventory [:abstract :original-obligations :by-operation]))
                    (= (:abstract-open-assumptions binding) (get-in inventory [:abstract :open]))
-                   (= (subvec (:transaction-ids cut) 2) (mapv :tx-id (:steps refinement)))
+                   (vector? schema-ids)
+                   (= schema-ids (vec (take (count schema-ids) ids))
+                      (mapv :tx-id (get-in checked [:physical-readbacks :snapshot-correspondence :schema-ledger])))
+                   (= (vec (drop (+ 2 (count schema-ids)) ids)) (mapv :tx-id (:steps refinement)))
                    (= (get-in judgment [:original-recovery :selected-tx-ids]) (mapv :tx-id selected))
                    (= (get-in judgment [:original-recovery :selected-commitments])
                       (mapv #(case (:class %) :committed-mapped :committed :aborted-attempt :aborted nil) selected))

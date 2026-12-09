@@ -38,6 +38,8 @@
                                 (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
         result (apply run args)]
     (is (= [7 9 13 17 21] (mapv :tx-id result)))
+    (is (= result (run c s r (assoc cut :transaction-ids [0 1 3 7 9 13 17 21]))))
+    (is (= :installed-history-evidence-mismatch (run c s r (assoc cut :transaction-ids [0 1 2 3 7 9 13 17 21]))))
     (is (= [:committed-mapped :committed-worker :committed-worker :aborted-attempt :committed-mapped] (mapv :class result)))
     (is (= :lease-reclaim (get-in result [1 :policy-branch])))
     (doseq [ids [[1 3 7 9 13 17 21 23] [1 3 7 9 11 13 17 21] [1 3 7 13 17 21]]]

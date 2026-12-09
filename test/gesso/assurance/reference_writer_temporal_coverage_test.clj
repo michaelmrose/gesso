@@ -1,7 +1,8 @@
 (ns gesso.assurance.reference-writer-temporal-coverage-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-writer-temporal-coverage :as coverage]
-            [gesso.assurance.reference-temporal :as temporal])
+            [gesso.assurance.reference-temporal :as temporal]
+            [gesso.assurance.reference-recovery-trajectory-test :as trajectory])
   (:import (java.time Instant)))
 
 (defn- at [seconds] (.plusSeconds (Instant/parse "2026-01-01T00:00:00Z") seconds))
@@ -18,7 +19,7 @@
    #{:requests}])
 
 (defn- check [args]
-  (try (apply coverage/check-selection! args)
+  (try (apply coverage/check-selection! (update args 0 trajectory/clocked-inputs))
        (catch clojure.lang.ExceptionInfo e (:reason (ex-data e)))))
 
 (deftest exact-diagonal-intervals
@@ -34,7 +35,7 @@
     (is (= :temporal-replay-or-commitment-mismatch (check (assoc-in args [2 2 :class] :committed-mapped))))
     (is (= :temporal-replay-or-commitment-mismatch (check (assoc-in args [0 3 :system-time] (at 5)))))
     (is (= :unknown-temporal-step-class (check (assoc-in args [2 0 :class] :foreign))))
-    (with-redefs [temporal/replay (constantly {})]
+    (with-redefs [temporal/replay-clocked (constantly {})]
       (is (= :temporal-replay-boundary-replaced (check args))))))
 
 (deftest reject-hidden-valid-time-boundaries
@@ -47,3 +48,22 @@
              (check (update-in args [0 1 :ops] conj (put :requests from to))))))
     (is (= :conditional-selected-diagonal-coverage
            (:status (check (update-in args [0 1 :ops] conj (put :unprotected 2 3))))))))
+
+(deftest schema-prefix-and-clock-rejections
+  (let [[txs cut steps tables] (fixture)
+        ddl (tx 0 -1 ["CREATE TABLE \"public\".\"manifest\" (\"_id\")"]
+                      ["CREATE TABLE \"public\".\"requests\" (\"_id\", \"status\")"]
+                      ["CREATE TABLE gesso_live_outbox (_id)"])
+        txs (into [ddl] txs)
+        cut (update cut :transaction-ids #(into [0] %))
+        args [txs cut steps tables]
+        result (check args)
+        rejected (trajectory/clocked-inputs txs {11 (at 0)})]
+    (is (= :conditional-selected-diagonal-coverage (:status result)))
+    (is (= [0] (:schema-tx-ids result)))
+    (is (= [[3 7] [7 9] [9 11]] (mapv (juxt :from-tx-id :to-tx-id) (:intervals result))))
+    (is (= :reject-before-execution (get-in rejected [5 :clock :decision])))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Unqualified"
+                          (coverage/check-selection! rejected cut steps tables)))
+    (is (= :temporal-selection-mismatch (check (assoc-in args [0 0 :ops] [["ASSERT TRUE"]]))))
+    (is (= :temporal-replay-or-commitment-mismatch (check (update-in args [0 0 :ops] pop))))))
