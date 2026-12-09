@@ -33450,3 +33450,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Count 13 tests and 737 assertions without the repeated manifest run.
   Native inventory reconciliation, remaining replay migration, dependency
   qualification and release remain open. No formal duty discharge.
+
+* v3709 — qualify clocked initialization replay fixture
+
+- Baseline: v3708, 84a136b38fad9ee523b31e62a50b505347ec8f5a;
+  exact tree 4dcb6246defdc16fe63ce04bcb70abd8722f9b9a.
+- Replace six stale clocked empty-table guard refusals with exact
+  acceptance; preserve legacy projection and malformed-input refusals.
+  Exercise the real schema and initialization writers with test-only
+  marker fingerprints, not a certified application admission. Compare
+  five retained transactions, including duplicate-marker and nonempty
+  table aborts and rollback of an earlier attempted marker write, before
+  and after restart. Bind the exact original initialization envelope,
+  reject omitted guards and insufficient observation scope. Obtain the
+  schema transaction identity from the ledger, not arithmetic on IDs.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline 1 test, 37 assertions, six failures,
+  zero errors, exit 1. Final initialization, clocked replay and manifest
+  replay namespaces: 11 tests, 707 assertions, zero failures/errors,
+  exit 0. No production change or formal duty discharge. Native inventory
+  reconciliation, remaining replay migration, dependency qualification
+  and release remain open.
