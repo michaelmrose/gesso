@@ -34105,3 +34105,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   zero failures/errors, exit 0. No whole-namespace pass claimed.
 - Nine native failed jobs remain outstanding; no provider qualification
   or formal duty discharge established here.
+
+* v3740 — migrate retained mapped assertion fixtures
+
+- Baseline: v3739, 28cb96b687fcda3dc84771ec2addf0ef08d8ba13;
+  reconstructed tree f927ee52009ea26fa66483866b935aa9aa76ead4.
+- Migrate mapped scalar and document field-count assertions to retained
+  clock-qualified acquisition and comparison. Retain the independently
+  supplied operations, exact commitment outcomes, failed assertion indices,
+  physical reopening, and refusal of legacy acquisition. Adapt malformed
+  placeholder, projection and argument mutations to the current question-
+  mark grammar while retaining invalid numbered-placeholder controls.
+  No production changes.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff,
+  repository JVM options: two focused tests / 124 passing assertions,
+  zero failures/errors, exit 0. Twelve individual replay-input tests
+  have now been verified across v3736-v3740; no whole-namespace pass.
+- Nine native failed jobs remain outstanding; no provider qualification
+  or formal duty discharge established here.
