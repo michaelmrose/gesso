@@ -31,15 +31,47 @@
   com.xtdb/xtdb-core
   {:mvn/version "2.2.1"}
 
-  ;; Temporary migration pair: the resolved 4.2.9 Buffer calls an internal
-  ;; allocation method removed from 4.2.19 Common. Keep the tested pair
-  ;; together until a current, coherent Netty set is acquired and tested.
-  ;; Not a release-qualified dependency set (see the obligation ledger).
+  ;; Experimental Netty release alignment: keep all core modules observed
+  ;; in the ordinary runtime on the same release. Native classifier pins
+  ;; for the optional Aleph lane are below. tcnative has its own versions.
   io.netty/netty-common
-  {:mvn/version "4.2.9.Final"}
+  {:mvn/version "4.2.19.Final"}
 
   io.netty/netty-buffer
-  {:mvn/version "4.2.9.Final"}
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-codec
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-codec-base
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-codec-http
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-codec-http2
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-codec-socks
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-handler
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-handler-proxy
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-resolver
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-transport
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-transport-classes-epoll
+  {:mvn/version "4.2.19.Final"}
+
+  io.netty/netty-transport-native-unix-common
+  {:mvn/version "4.2.19.Final"}
 
   metosin/malli
   {:mvn/version "0.20.1"}
@@ -78,6 +110,27 @@
   {:extra-paths ["integration" "test"]
    :extra-deps
    {aleph/aleph {:mvn/version "0.9.11"}
+    ;; Aleph-only core modules and platform classifiers. Preserve the
+    ;; separate tcnative and legacy incubator dependencies; the latter is
+    ;; needed by Aleph 0.9.11 imports, not a qualified io_uring transport.
+    io.netty/netty-codec-dns
+    {:mvn/version "4.2.19.Final"}
+
+    io.netty/netty-resolver-dns
+    {:mvn/version "4.2.19.Final"}
+
+    io.netty/netty-transport-classes-kqueue
+    {:mvn/version "4.2.19.Final"}
+
+    io.netty/netty-transport-native-epoll$linux-aarch_64
+    {:mvn/version "4.2.19.Final"}
+
+    io.netty/netty-transport-native-epoll$linux-x86_64
+    {:mvn/version "4.2.19.Final"}
+
+    io.netty/netty-transport-native-kqueue$osx-x86_64
+    {:mvn/version "4.2.19.Final"}
+
     ;; The actual Biff/Live panel uses the same pinned assets as :test.
     org.webjars.npm/htmx.org {:mvn/version "2.0.7"}
     org.webjars.npm/htmx-ext-sse {:mvn/version "2.2.4"}}}
