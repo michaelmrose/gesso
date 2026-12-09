@@ -4,6 +4,7 @@
             [gesso.assurance.reference-mapped-writes-test :as fixture]
             [gesso.choreo.identity :as identity]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.schema :as schema]
             [gesso.assurance.reference-mapped-evidence :as evidence]
             [gesso.assurance.xtdb-envelope :as envelope]
             [gesso.assurance.subject :as subject]
@@ -83,6 +84,14 @@
                     (.awaitTxBlocking database id (Duration/ofSeconds 30))
                     (.awaitSourceBlocking database id (Duration/ofSeconds 30))
                     {:tx-id id :system-time time :ops ops}))
+        ddl (into (filterv #(re-find #"^CREATE TABLE gesso_(commands|transition_evidence|live_outbox) " (first %))
+                           (schema/infrastructure-declaration-ops))
+                  [["CREATE TABLE \"public\".\"gesso_requests\" (\"_id\", \"amount\", \"enabled\", \"revision\", \"extra\", \"status\", \"updated_at\", \"request$location_id\", \"request$detail$last_kind\", \"location_id\")"]
+                   ["CREATE TABLE \"public\".\"gesso_assignments\" (\"_id\", \"owner\", \"revision\")"]])
+        declare! (fn [node]
+                   (let [tx (submit! node -1 ddl)]
+                     (is (= [{:committed true}]
+                            (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?" (:tx-id tx)])))))
         matched! (fn [r]
                    (is (= :matched (:status r)) (pr-str r))
                    (is (= :matched-source-relative-publication (:publication-fragment r)))
@@ -101,6 +110,7 @@
     (try
       (let [[collision committed]
             (with-open [node (xtn/start-node config)]
+              (declare! node)
               (submit! node 0 seed)
               (let [collision (submit! node 1 a) committed (submit! node 2 b)
                     residual-index (inc (count prefix)) guard-index (+ residual-index 5) put-index (- (count b) 2)]
@@ -133,6 +143,7 @@
           (rejected! (check! node collision spec declarations tables residual-declarations) :mismatch :selected-retained-publication-id-present)))
       (with-open [node (xtn/start-node {:log [:local {:path (str root "/empty-log")}]
                                        :storage [:local {:path (str root "/empty-storage")}]})]
+        (declare! node)
         (submit! node 0 seed)
         (let [tx (submit! node 1 empty-ops)]
           (let [r (check! node tx fresh {:example/claim nil} tables {:example/claim nil})]

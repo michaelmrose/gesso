@@ -33530,3 +33530,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   namespaces pass 2 tests, 138 assertions, zero failures/errors, exit 0.
   Native inventory reconciliation, remaining replay migration, dependency
   qualification and release remain open. No formal duty discharge.
+
+* v3713 — prepare retained mapped-envelope schemas
+
+- Baseline: v3712, 1cb187b11b1cfc1958dc244c4c93bae4af9958ab;
+  exact tree da3c886d8ec142a3c16aa0b34e3c882d81e61345.
+- Declare the five required empty tables at t minus one second in both
+  fresh physical histories; verify declaration commitment. Preserve
+  distinct qualified and unqualified location columns, original seed
+  and attempts, publication collision refusal, residual and envelope
+  substitution controls, absent declarations and restart correspondence.
+  No production change or removed assertions.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline envelope and poststate namespaces,
+  5 tests, 119 assertions, 24 failures, zero errors, exit 1. Corrected
+  envelope and unchanged poststate and abstract-bracket namespaces:
+  7 tests, 157 assertions, zero failures/errors, exit 0. Native inventory
+  reconciliation, remaining replay migration, dependency qualification
+  and release remain open. No formal duty discharge.
