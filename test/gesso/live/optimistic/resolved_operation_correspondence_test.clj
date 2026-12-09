@@ -26,7 +26,7 @@
    [gesso.model.tx-model :as reference]
    [gesso.model.tx :as tx]
    [xtdb.api :as xt]
-   [xtdb.node :as xtn]))
+   [gesso.live.outbox.physical-fixture :as physical-fixture]))
 
 (def ^:private operation-id :request/claim)
 (def ^:private now "2026-10-12T10:00:00Z")
@@ -38,7 +38,7 @@
 (defonce ^:private active-database (atom nil))
 
 (defn- with-database [f]
-  (with-open [database (xtn/start-node {})]
+  (with-open [database (physical-fixture/start-optimistic-claim-node!)]
     (reset! active-database database)
     (try (f)
          (finally (reset! active-database nil)))))

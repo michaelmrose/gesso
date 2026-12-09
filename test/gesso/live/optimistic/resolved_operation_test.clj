@@ -25,7 +25,7 @@
    [gesso.model.resolved-operation :as model-resolved]
    [gesso.model.tx :as tx]
    [xtdb.api :as xt]
-   [xtdb.node :as xtn]))
+   [gesso.live.outbox.physical-fixture :as physical-fixture]))
 
 (def ^:private version-keys
   {:revision-key :revision
@@ -389,7 +389,7 @@
       (is (= 1 (:commit @(:calls env)))))))
 
 (deftest actual-xtdb-submission-replay-and-lost-acknowledgment-through-live
-  (with-open [database (xtn/start-node {})]
+  (with-open [database (physical-fixture/start-optimistic-claim-node!)]
     (let [request (request-document (fresh-id "xt-request"))
           command (browser-command (:xt/id request)
                                    (identity/command-id (fresh-id "xt-command"))

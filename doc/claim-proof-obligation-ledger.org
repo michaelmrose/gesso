@@ -33316,3 +33316,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   assertions, zero failures/errors, exit 0. All four were unsuccessful
   in the native v3690 run. Native confirmation, remaining migration
   and release qualification open. No formal duty discharge.
+
+* v3702 — prepare optimistic resolved-operation fixtures
+
+- Baseline: v3701, 6a62fa62e313b7b4e244c23beaed2b1ca9866bf5;
+  exact tree b3c2646374a82ef78ccbce868c00899713443bb7.
+- Declare the shared request and membership schemas and framework
+  tables before the optimistic resolution probes read command records.
+  Preserve real concurrency, durable replay, lost acknowledgment and
+  construction-input controls. No seed rows, assertion changes or
+  production policy changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: four complete namespaces, 43 tests, 468
+  assertions, zero failures/errors, exit 0. All four were unsuccessful
+  in the native v3690 run. Application-preflight consumers, native
+  confirmation and release qualification remain open. No formal duty
+  discharge.

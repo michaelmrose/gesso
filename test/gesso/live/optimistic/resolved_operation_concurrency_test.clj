@@ -31,7 +31,7 @@
    [gesso.model.resolved-operation :as model-resolved]
    [gesso.model.tx-model :as reference]
    [xtdb.api :as xt]
-   [xtdb.node :as xtn])
+   [gesso.live.outbox.physical-fixture :as physical-fixture])
   (:import
    [java.util.concurrent CountDownLatch TimeUnit]))
 
@@ -45,7 +45,7 @@
 (defonce ^:private active-database (atom nil))
 
 (defn- with-database [f]
-  (with-open [database (xtn/start-node {})]
+  (with-open [database (physical-fixture/start-optimistic-claim-node!)]
     (reset! active-database database)
     (try (f)
          (finally (reset! active-database nil)))))

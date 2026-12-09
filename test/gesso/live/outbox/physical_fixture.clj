@@ -62,3 +62,12 @@
                      [:revision {:optional true} :int]
                      [:created-at {:optional true} :string]
                      [:updated-at {:optional true} :string]]})
+
+(defn start-optimistic-claim-node!
+  "Prepare the request and membership schemas for the resolved-operation
+   settlement and correspondence probes before any command-record read.
+   No domain or command records are seeded."
+  []
+  (start-model-node!
+    {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+     :memberships ["_id" "revision" "created_at" "updated_at" "active"]}))
