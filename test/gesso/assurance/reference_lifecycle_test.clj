@@ -9,6 +9,7 @@
             [gesso.live.outbox.reconciliation :as reconciliation]
             [gesso.assurance.reference-temporal-fixtures :refer [sys provider-rectangles coalesce-valid]]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.acquisition :as acquisition]
             [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.live.outbox.read-frontier :as frontier]
@@ -19,6 +20,14 @@
 
 (defn- id [n] (java.util.UUID. 0 n))
 (defn- time-at [n] (.plusSeconds ^Instant (sys 1) n))
+
+(defn- declare-schema! [node]
+  ;; Declare empty relations before the first historical publication;
+  ;; schema preparation must not advance the selected application clock.
+  (live.xtdb/execute-tx! node
+                        (conj (schema/declaration-ops)
+                              ["CREATE TABLE lifecycleprobe (_id, value)"])
+                        {:system-time (time-at -1)}))
 (defn- publish [n ids value]
   {:kind :publish :system-time (time-at n)
    :spec {:intent-ids ids :source-id "lifecycle" :operation :request/claim
@@ -91,6 +100,7 @@
   (let [prediction (lifecycle/predict-lifecycle steps)]
     (is (= :predicted (:status prediction)))
     (with-open [node (xtn/start-node {})]
+      (declare-schema! node)
       (let [execute! live.xtdb/execute-tx!]
         (doseq [[{:keys [kind system-time observed-system observed-valid claim submission] :as step} predicted]
                 (map vector steps (:trace prediction))]
@@ -150,6 +160,7 @@
                [15 (interruption 3 11 "a" nil) :missing]
                [15 (dissoc (interruption 1 11 "a" nil) :in-flight) :unidentified]]]
     (with-open [node (xtn/start-node {})]
+      (declare-schema! node)
       (submit-history! node (:transactions r))
       (doseq [[n failure expected] cases]
         (let [s (time-at n)
@@ -187,6 +198,7 @@
       (is (= :predicted (:status history)))
       (is (= expected (get-in predicted [:observation :status])))
       (with-open [node (xtn/start-node {})]
+        (declare-schema! node)
         (submit-history! node (:transactions (lifecycle/predict-lifecycle prefix)))
         (let [execute! live.xtdb/execute-tx!
               observed (time-at 2)
@@ -244,6 +256,7 @@
                [(with-completed failure []) [15] [] :matching-acknowledgment-recorded]
                [(with-completed no-flight []) [] [] :unidentified]]]
     (with-open [node (xtn/start-node {})]
+      (declare-schema! node)
       (submit-history! node (:transactions r))
       (doseq [[envelope times expected status] cases]
         (let [points (mapv #(vector (time-at %) (time-at %)) times)
@@ -314,6 +327,7 @@
           expired {:intent-id (id 1) :action :reclaim-expired}]
       (is (= :predicted (:status history)))
       (with-open [node (xtn/start-node {})]
+        (declare-schema! node)
         (submit-history! node (:transactions history))
         (doseq [clock [(.minusNanos (time-at 10) 1000) (time-at 10) (time-at 11)]
                 after [nil (id 1) (id 2)]]
@@ -343,6 +357,7 @@
         clock (time-at 2)]
     (is (= :predicted (:status history)))
     (with-open [node (xtn/start-node {})]
+      (declare-schema! node)
       (submit-history! node (:transactions history))
       (doseq [[request ids more? cursor] [[opts [low] true low]
                                           [(assoc opts :after low) [high] true high]
@@ -393,6 +408,7 @@
       (is (= (if (= :committed mode) :matching-acknowledgment-recorded :same-lease-active)
              (get-in p [:inspection :status])))
       (with-open [node (xtn/start-node {})]
+        (declare-schema! node)
         (submit-history! node prefix)
         (is (= (:inspection p)
                (with-redefs [frontier/q-from! (pinned-read node s clock)]

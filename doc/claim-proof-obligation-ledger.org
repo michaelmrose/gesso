@@ -33744,3 +33744,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   mapped-guard-atomicity-test and example.claim-page-surface-test. Nine
   of the 30 native failures now have local repairs; 21 remain unverified.
   No fresh native run, provider qualification or formal duty discharge.
+
+* v3723 — declare historical worker lifecycle schemas
+
+- Baseline: Gesso v3722, aba5104ca5986f83c223709d019734cd24d9363e;
+  exact tree 3473873ade064c446949b67a2bb3ed34a2560245.
+- Declare the outbox and independent probe relation before the first
+  historical publication in the lifecycle and physical-cycle tests.
+  Use a deterministic earlier system time, preserving all original
+  selected application clocks, predicted transitions and physical
+  readback assertions. No dummy documents or production changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: baseline two namespaces,
+  13 tests / 105 assertions, zero failures and ten errors, exit 1.
+  Frozen candidate same namespaces, 13 tests / 1806 assertions,
+  zero failures/errors, exit 0. Lifecycle publication, acquisition,
+  reconciliation, discovery, interruption and physical worker cycles
+  exercise the actual provider.
+- Two more exact v3716 failed identities have locally passing results:
+  reference-lifecycle-test and reference-physical-cycle-test. Eleven
+  of the 30 native failures now have local repairs; 19 remain unverified.
+  No fresh native run, provider qualification or formal duty discharge.

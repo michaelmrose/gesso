@@ -5,6 +5,7 @@
             [gesso.assurance.reference-discovery :as reference-discovery]
             [gesso.assurance.reference-temporal-fixtures :refer [sys provider-rectangles coalesce-valid]]
             [gesso.live.consistency.xtdb :as live.xtdb]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.acquisition :as acquisition]
             [gesso.live.outbox.acknowledgment :as acknowledgment]
             [gesso.live.outbox.cycle :as cycle]
@@ -19,6 +20,14 @@
 
 (defn- id [n] (java.util.UUID. 0 n))
 (defn- time-at [n] (.plusSeconds ^Instant (sys 1) n))
+
+(defn- declare-schema! [node]
+  ;; Declare empty relations before the first historical publication;
+  ;; schema preparation must not advance the selected application clock.
+  (live.xtdb/execute-tx! node
+                        (conj (schema/declaration-ops)
+                              ["CREATE TABLE cycleprobe (_id, value)"])
+                        {:system-time (time-at -1)}))
 (def ^:private source "physical-cycle")
 (def ^:private opts {:worker-id "cycle-worker" :lease-millis 10000 :max-items 3})
 (defn- publish [n source ids]
@@ -140,6 +149,7 @@
         (is (= processed (or (get-in c [:failure :completed-count]) (get-in c [:result :processed]))))
         (is (= submissions (- (count (:transactions p)) (count prefix))))
         (with-open [node (xtn/start-node {})]
+          (declare-schema! node)
           (doseq [{:keys [system-time ops]} prefix]
             (live.xtdb/execute-tx! node ops {:system-time system-time}))
           (let [actual (run-physical-cycle! node prefix options slots)]
@@ -200,6 +210,7 @@
         (is (= [:matching-acknowledgment-recorded] (mapv :status (get-in inspection [:observation :completed-observations]))))
         (swap! failures conj failure)
         (with-open [node (xtn/start-node {})]
+          (declare-schema! node)
           (doseq [{:keys [system-time ops]} prefix]
             (live.xtdb/execute-tx! node ops {:system-time system-time}))
           (let [actual (run-physical-cycle! node prefix opts slots)
@@ -252,6 +263,7 @@
         (is (= :observed-end (get-in recovery [:cycle :result :halt-reason])))
         (is (= (* 2 (count expected-ids)) (- (count (:transactions p)) (count (:transactions initial)))))
         (with-open [node (xtn/start-node {})]
+          (declare-schema! node)
           (doseq [{:keys [system-time ops]} prefix]
             (live.xtdb/execute-tx! node ops {:system-time system-time}))
           (let [actual (run-physical-cycle! node prefix opts initial-slots)
