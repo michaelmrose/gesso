@@ -33386,3 +33386,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   of multiple physical schemas. Original native job inventory unavailable;
   no new native closure count claimed. Native confirmation, release
   qualification and all outstanding formal duties remain open.
+
+* v3706 — prepare operation-family correspondence schemas
+
+- Baseline: v3705, ba060fecde87489e690553e432f970caee051e12;
+  exact tree 34254be20371e0143d80c0fb517a1d195126a8e0.
+- Declare empty framework and public request, membership, eligibility
+  and resource tables via the existing physical fixture. Separately
+  declare fixture.resource, fixture.outcome, other.resource and other.audit;
+  preserve both resource layouts, late-field interference, qualified
+  absence and competing-write controls. No seed rows, changed assertions
+  or production behavior changes.
+- Java 25.0.2, XTDB 2.2.1, Recife 0.22.0, direct offline JVM with
+  temporary Biff and Netty configuration: baseline 152 tests, 1123
+  assertions, six failures and 60 errors; repaired same namespace,
+  152 tests, 1342 assertions, zero failures/errors, exit 0, including
+  the three existing TLC checks. Two adjacent unchanged namespaces pass
+  42 tests, 182 assertions, zero failures/errors, exit 0. Native job
+  inventory unavailable; no additional native closure count claimed.
+  Native confirmation, release qualification and formal duties remain open.

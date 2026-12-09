@@ -13,6 +13,7 @@
    [gesso.live.application-preflight.formal-family :as formal-family]
    [gesso.model.formal-check :as formal-check]
    [gesso.live.application-preflight.fixture :as fixture]
+   [gesso.live.outbox.physical-fixture :as physical]
    [gesso.live.optimistic.protocol :as protocol]
    [gesso.live.optimistic.resolved-operation :as adapter]
    [gesso.live.optimistic.resolution-assurance :as assurance]
@@ -24,13 +25,26 @@
    [gesso.model.tx-model :as tx-model]
    [gesso.model.resolved-operation :as resolved]
    [gesso.model.resolved-family :as shared-family]
-   [xtdb.api :as xt]
-   [xtdb.node :as xtn]))
+   [xtdb.api :as xt]))
 
 (defonce ^:private !node (atom nil))
 
 (defn- with-node [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node!
+                   {:requests ["_id" "revision" "created_at" "updated_at" "owner"]
+                    :memberships ["_id" "revision" "created_at" "updated_at" "active"]
+                    :eligibility ["_id" "fixture$revision" "fixture$created_at"
+                                  "fixture$updated_at" "fixture$decision"
+                                  "fixture$unmodeled" "fixture$late_policy"]
+                    :resource ["_id" "revision" "created_at" "updated_at" "value"]})]
+    ;; Keep these qualified tables distinct from their public counterparts.
+    ;; Both historical resource layouts share fixture.resource; declaring
+    ;; their columns does not populate fields in any particular document.
+    (gxt/execute-tx!
+     node [["CREATE TABLE fixture.resource (_id, revision, created_at, updated_at, value, fixture$revision, fixture$created_at, fixture$updated_at)"]
+           ["CREATE TABLE fixture.outcome (_id, revision, created_at, updated_at, value)"]
+           ["CREATE TABLE other.resource (_id, revision, created_at, updated_at, value)"]
+           ["CREATE TABLE other.audit (_id, revision, created_at, updated_at, value)"]])
     (reset! !node node)
     (try (f)
          (finally (reset! !node nil)))))
