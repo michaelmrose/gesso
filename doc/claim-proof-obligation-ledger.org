@@ -33827,3 +33827,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   local results, including reference-worker-replay-test and
   reference-partitioned-replay-test; 15 remain unverified. No fresh
   native run, provider qualification or formal duty discharge.
+
+* v3727 — requalify selected artifact-origin regression for XTDB 2.2.1
+
+- Baseline: Gesso v3726, 36a33e43d8c923a86d6524489bfdcd9d0bc5b23b;
+  exact tree c6464a9765bee7c402f7a887253b9d382f4fcc40.
+- The v3674 artifact descriptor migration superseded the beta-only
+  expectations. Check the current local JAR identities and keep the
+  exact v3577 beta descriptor as an adverse control. Exercise digest
+  refusal before marker resolution and preserve refusal of unqualified
+  trust, with no semantic correspondence or authority inferred.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: baseline artifact-origin
+  migration test, 2 tests / 18 assertions, eight failures and one error,
+  exit 1. Candidate with adjacent artifact-origin namespace, 5 tests /
+  70 assertions, zero failures/errors, exit 0. No production changes.
+- Native v3726 retry reports 15 outstanding jobs; this repairs the
+  artifact-origin migration job locally, leaving 14 not yet repaired.
+  No fresh native rerun, provider qualification or proof discharge.
