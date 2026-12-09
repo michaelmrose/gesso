@@ -7,6 +7,7 @@
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.mapped-frame :as frame]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -473,6 +474,15 @@
 
 (deftest reference-predictions-match-selected-real-xtdb-executions
   (with-open [node (xtn/start-node {})]
+    ;; The physical comparison reads every relation even before its first
+    ;; successful write. Declare the actual columns, not dummy documents.
+    (xt/execute-tx node
+                   (into [["CREATE TABLE refprobe (_id, value, old)"]
+                          ["CREATE TABLE refother (_id, value)"]
+                          ["CREATE TABLE gesso_refcard (_id, value, old)"]
+                          ["CREATE TABLE gesso_refmapped (_id, value, active)"]
+                          ["CREATE TABLE gesso_refnested (_id, gesso$command$binding, empty, items, value)"]]
+                         [(nth (schema/infrastructure-declaration-ops) 1)]))
     (let [ops [[:put-docs :refprobe a] [:put-docs :refother (assoc b :xt/id "a")]]
           start (reference/execute {} ops)
           _ (xt/execute-tx node ops)]

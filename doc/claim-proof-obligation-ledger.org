@@ -33784,3 +33784,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Twelve of the 30 native v3716 failed identities now have passing local
   results, including reference-worker-test; 18 remain unverified.
   No fresh native run, provider qualification or formal duty discharge.
+
+* v3725 — declare reference-transaction schemas
+
+- Baseline: Gesso v3724, dfc079cf99b8942b7b18ae847bfdb0aae011788c;
+  exact tree 65abe3776322874aa30d204d4f2697715601839b.
+- Explicitly declare all six relations inspected by the physical
+  transaction comparison, using the existing infrastructure command
+  schema and the fixture's independent physical columns. Preserve
+  empty-table assertions, predicted state, rollback, nested journal
+  guards and envelope comparisons. No dummy documents or production
+  changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: baseline reference-transaction-test,
+  14 tests / 1680 assertions, four failures and 78 errors, exit 1.
+  Candidate same namespace, 14 tests / 1680 assertions, zero failures
+  or errors, exit 0. All original assertions retained.
+- Thirteen of the 30 native v3716 failed identities now have passing
+  local results, including reference-transaction-test; 17 remain
+  unverified. No fresh native run, provider qualification or formal
+  duty discharge.
