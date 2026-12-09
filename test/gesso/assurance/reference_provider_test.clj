@@ -176,7 +176,7 @@
             flush! (fn []
                      ;; A deliberately nonmatching expected block index is a
                      ;; maintenance message, not a request to commit a tx.
-                     (let [id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE)))]
+                     (let [id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE) 0))]
                        (.awaitSourceBlocking database id (Duration/ofSeconds 10))
                        id))
             first-maintenance (flush!)
@@ -230,7 +230,7 @@
                             (.awaitTxBlocking database id (Duration/ofSeconds 10))
                             (assoc tx :tx-id id))) txs)
             flush! (fn []
-                     (let [id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE)))]
+                     (let [id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE) 0))]
                        (.awaitSourceBlocking database id (Duration/ofSeconds 10)) id))
             end (flush!)
             actual (coverage/observe-processed-coverage! node)
@@ -387,7 +387,7 @@
               (let [database (db/primary-db node)
                     ^Log log (.getSourceLog database)
                     flush! (fn []
-                             (let [id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE)))]
+                             (let [id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE) 0))]
                                (.awaitSourceBlocking database id (Duration/ofSeconds 10)) id))
                     _ (flush!)
                     bound (mapv (fn [{:keys [system-time ops] :as tx}]
@@ -465,7 +465,7 @@
                             (fn [& args]
                               (let [r (apply compare! args)
                                     ^Log log (.getSourceLog database)
-                                    id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE)))]
+                                    id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE) 0))]
                                 (.awaitSourceBlocking database id (Duration/ofSeconds 10)) r))]
                 (is (= :source-log-changed-during-comparison
                        (:reason (reference/compare-local-source-covered-execution! node bound tables))))
@@ -654,7 +654,7 @@
       (finally (doseq [file (reverse (file-seq (.toFile root)))] (io/delete-file file true))))))
 
 (deftest direct-replay-requires-nonempty-qualified-local-history
-  (let [compare! reference/compare-local-processed-retained-replay-execution!
+  (let [compare! reference/compare-local-processed-retained-clocked-execution!
         root (Files/createTempDirectory "gesso-empty-replay-" (make-array FileAttribute 0))
         config {:log [:local {:path (str root "/log")}]
                 :storage [:local {:path (str root "/storage")}]}]
@@ -663,11 +663,20 @@
       (with-open [node (xtn/start-node config)]
         (let [database (db/primary-db node)
               log (.getSourceLog database)
-              id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE)))]
+              id (.getMsgId (.appendMessageBlocking log (SourceMessage$FlushBlock. Long/MAX_VALUE) 0))]
           (.awaitSourceBlocking database id (Duration/ofSeconds 15))
-          (let [r (compare! node #{:probe})]
+          (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+                r (compare! node #{:probe})]
+            (is (= :observed (:status sample)) (pr-str sample))
+            (is (= [] (:transaction-ids sample) (:clocked-replay-inputs sample)))
+            (is (= 1 (:maintenance-count sample)))
+            (is (= id (:processed-message-id sample)))
+            (is (= :retained-replay-provider-not-migrated
+                   (:reason (reference/compare-local-processed-retained-replay-execution! node #{:probe}))))
+            (is (= :none (:authority r)))
+            (is (= :not-issued (:certificate r)))
             (is (= :unsupported (:status r)))
-            (is (= :empty-retained-replay-history (:reason r)))
+            (is (= :empty-retained-clocked-history (:reason r)))
             (is (not (contains? r :outcome-correspondence))))))
       (finally (doseq [file (reverse (file-seq (.toFile root)))] (io/delete-file file true))))))
 

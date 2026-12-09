@@ -33949,3 +33949,27 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native v3726 retry confirmed 15 failed jobs; five subsequent jobs pass
   locally. Ten remain outstanding; this revision does not close a job.
   No fresh native run, provider qualification or formal duty discharge.
+
+* v3733 — migrate partition-zero maintenance and empty clocked history
+
+- Baseline: v3732, 68c37138a685f0e5cf1df3e29cb9e147a5654bdd;
+  reconstructed exact tree 0a04458d033172b5e5a0f9eb25f1b7fb94415062.
+- Supply partition zero to all five maintenance-log submissions in
+  the provider fixtures, retaining the physical source/frontier and
+  payload controls. Require the current clock-qualified comparator
+  to refuse a genuinely processed maintenance-only history, verify
+  the empty transaction inventory and retain legacy replay refusal.
+  No production changes or removed original comparison requirements.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: selected empty-history test and
+  adjacent single-partition source coverage namespace, three tests /
+  26 assertions, zero failures/errors, exit 0. Full provider baseline
+  15 tests / 292 assertions, eight failures and seven errors; candidate
+  15 tests / 618 assertions, 18 failures and three errors, exit 1.
+  The recovered execution paths expose ledger-sequence mismatches in
+  the existing lifecycle fixture, which starts with a guarded read
+  of an undeclared outbox table. Keep the original positive comparisons
+  pending schema-aware correspondence; no native job closure claimed.
+- Native v3726 retry confirmed 15 failed jobs; five subsequent jobs
+  pass locally. Ten remain outstanding. No fresh native run, provider
+  qualification or formal duty discharge.
