@@ -26,3 +26,18 @@
     (is (providers/matches? binding :host host))
     (is (providers/matches? binding :aleph aleph))
     (is (not (providers/matches? (assoc binding :run-fingerprint "foreign") :host host)))))
+
+(deftest upgraded-host-origins-retain-the-vendored-adapter-refusal
+  (let [binding {:run-fingerprint "selected-provider-cut"}
+        host (providers/expected-report binding :host)
+        reason (fn [f] (try (f) (catch clojure.lang.ExceptionInfo e (ex-data e))))
+        refusal {:reason :nonjar-resource :resource "com/biffweb/xtdb.clj"}]
+    ;; Verify each other selected artifact rather than relying on the order
+    ;; in which the aggregate observer encounters a refused provider.
+    (doseq [id (disj (set (keys (:artifacts host))) :biff-xtdb)]
+      (is (nil? (#'providers/check-artifact! id)) (str id)))
+    (is (= refusal (reason (fn [] (#'providers/check-artifact! :biff-xtdb)))))
+    ;; The exact previously failing assertion from the original heavy
+    ;; XTDB origin suite. Keep that suite intact; this smaller regression
+    ;; isolates the origin boundary without constructing its Claim fixture.
+    (is (= refusal (reason (fn [] (providers/observe! binding :host)))))))
