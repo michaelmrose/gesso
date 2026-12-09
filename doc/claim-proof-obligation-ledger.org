@@ -33301,3 +33301,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   operational Reservation initializer are adjacent regression coverage.
   Separate retained replay, native confirmation and release qualification
   remain open. No formal duty discharge.
+
+* v3701 — prepare physical observation and ledger join fixtures
+
+- Baseline: v3700, be6933de55dc7ebf0751f2996a082d7676df7d91;
+  exact tree 81e6f70574ea3ad21e2f966ee0700fe4aa2255d3.
+- Declare the physical transition and handler correlation request schema
+  before controlled execution; reuse the original inductive Claim schema
+  for issued executor ledger joins. Preserve original real commit and
+  assertion-reject probes, source binding, no-retry and forged-witness
+  controls. No changed assertions or production policy changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: four complete namespaces, 61 tests, 505
+  assertions, zero failures/errors, exit 0. All four were unsuccessful
+  in the native v3690 run. Native confirmation, remaining migration
+  and release qualification open. No formal duty discharge.

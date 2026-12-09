@@ -17,7 +17,7 @@
             [gesso.assurance.proof.physical-xtdb-transition-observation-mutation-test :as fixture]
             [gesso.model.command :as command]
             [gesso.model.tx-refinement-xtdb :as collector]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical-fixture]))
 
 (defn- base-raw [] ((var-get #'fixture/raw-report)))
 (defn- rejected-raw [] ((var-get #'fixture/raw-report) :rejected true))
@@ -335,7 +335,8 @@
        (is (= 1 @calls))))))
 
 (deftest real-embedded-xtdb-commit-and-rejection-remain-distinct-and-unprivileged
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-model-node!
+                   {:requests ["_id" "revision" "created_at" "updated_at" "owner"]})]
     (let [revision {:revision-key :revision
                     :created-at-key :created-at
                     :updated-at-key :updated-at}

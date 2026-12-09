@@ -9,7 +9,7 @@
             [gesso.model.command :as command]
             [gesso.model.tx-refinement :as refinement]
             [gesso.model.tx-refinement-xtdb :as collector]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical-fixture]))
 
 (defn- raw-report
   ([] (raw-report :committed true))
@@ -302,7 +302,8 @@
   ;; One controlled embedded node; the second identical create triggers a
   ;; real XTDB2 assertion rejection. Neither outcome authenticates a deployed
   ;; production handler or a general physical refinement theorem.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-model-node!
+                   {:requests ["_id" "revision" "created_at" "updated_at" "owner"]})]
     (let [revision {:revision-key :revision
                     :created-at-key :created-at
                     :updated-at-key :updated-at}

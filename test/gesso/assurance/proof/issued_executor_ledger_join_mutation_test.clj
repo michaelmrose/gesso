@@ -16,7 +16,7 @@
             [gesso.model.certified-plan-test]
             [gesso.model.tx :as tx]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical-fixture]))
 
 (defn- fixture [node]
   (let [environment ((var-get (ns-resolve
@@ -79,7 +79,7 @@
     r))
 
 (deftest real-embedded-xtdb-ledger-match-is-source-bound
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-inductive-claim-node!)]
     (with-controlled-tx
       node
       (fn []
@@ -103,7 +103,7 @@
                (:open-obligations report))))))))
 
 (deftest rechecking-does-not-submit-another-transaction
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-inductive-claim-node!)]
     (seed-prestate! node)
     (let [attempts (atom 0)]
       (with-redefs [tx/transact! (fn [ctx plan]
@@ -119,7 +119,7 @@
           (is (= 1 @attempts)))))))
 
 (deftest forged-and-copied-handles-have-no-authority
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-inductive-claim-node!)]
     (with-controlled-tx
       node
       (fn []
@@ -134,7 +134,7 @@
                                 pretender source report))))))))))
 
 (deftest changed-node-and-issued-source-reject-live-witness
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-inductive-claim-node!)]
     (with-controlled-tx
       node
       (fn []
@@ -158,7 +158,7 @@
                               report)))))))))
 
 (deftest changed-evidence-and-upgraded-claims-rejected
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-inductive-claim-node!)]
     (with-controlled-tx
       node
       (fn []
@@ -218,7 +218,7 @@
              (rejection #(run source)))))))
 
 (deftest missing-physical-submission-does-not-prove-ledger-join
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-inductive-claim-node!)]
     (with-redefs [tx/transact! (fn [_ _] {:commit/status :committed})]
       (let [source (fixture node)
             {:keys [handle report]} (run source)]
@@ -230,7 +230,7 @@
         (is (= :none (:authority report)))))))
 
 (deftest mismatched-node-rejected-before-physical-write
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-inductive-claim-node!)]
     (with-redefs [tx/transact! (fn [ctx plan]
                                 ;; The join must reject the WRONG node before
                                 ;; touching the original XTDB execute-tx API.
@@ -247,7 +247,7 @@
                (get-in result [:report :same-physical-execution])))))))
 
 (deftest duplicate-physical-attempt-is-refused-before-second-write
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-inductive-claim-node!)]
     (let [second-rejection (atom nil)]
       (seed-prestate! node)
       (with-redefs [tx/transact! (fn [ctx plan]
@@ -288,7 +288,7 @@
   ;; This is a REAL committed XTDB transaction followed by an exception
   ;; deliberately raised by the TEST wrapper. A post-submit failure does not
   ;; imply rollback, and v1473 must not execute a second transaction.
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-inductive-claim-node!)]
     (seed-prestate! node)
     (let [calls (atom 0)
           exception (ex-info "private post-commit failure"
@@ -311,7 +311,7 @@
                             (pr-str report)))))))))
 
 (deftest public-join-report-never-contains-private-identifiers
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical-fixture/start-inductive-claim-node!)]
     (with-controlled-tx
       node
       (fn []
