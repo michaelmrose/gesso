@@ -33428,3 +33428,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   discharge. Other legacy replay consumers, native confirmation,
   dependency qualification and release remain open. Original native
   failed-job inventory unavailable; no new native closure count claimed.
+
+* v3708 — migrate retained manifest establishment replay
+
+- Baseline: v3707, 6c2d3230ed38f34337e077e58560939956269dd5;
+  exact tree 1f1ddf5b34acb5c1c268a26d95e8f69bf1fd97ae.
+- Declare only the two required empty tables at t minus one second.
+  Retain the actual startup writer and all seven original attempted
+  transactions at their original times, including three aborts, exact
+  source identities, observation scope and restart correspondence.
+  Seven malformed-operation controls now require effective mutations.
+  The eighth (count one instead of zero) is legal generic clocked SQL:
+  predict its abort, reject exact envelope substitution and reject
+  selected retained-transaction mismatch. No production grammar change.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline 1 test, 63 assertions, 19 failures,
+  two errors, exit 1. Repaired manifest 1 test, 101 assertions, exit 0;
+  combined with publication-manifest and publication-replay tests,
+  5 tests, 225 assertions, exit 0. Adjacent clocked replay 8 tests,
+  512 assertions, exit 0. All repaired/adjacent runs zero failures/errors.
+  Count 13 tests and 737 assertions without the repeated manifest run.
+  Native inventory reconciliation, remaining replay migration, dependency
+  qualification and release remain open. No formal duty discharge.
