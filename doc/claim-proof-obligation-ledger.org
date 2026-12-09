@@ -33187,3 +33187,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   assertions, zero failures/errors, exit 0. All three were unsuccessful
   in the supplied native v3690 run. Native confirmation, remaining
   migration and release qualification open. No formal duty discharge.
+
+* v3694 — prepare physical domain and basis fixtures
+
+- Baseline: v3693, e6036359a9db4d08d2b4a16b8ce0bf1b5585da18;
+  exact tree f232f9204143244b605e6f414b1ec100d94cbb65.
+- Declare the domain, guarded prestate and poststate probe schemas
+  before observation, including the qualified-schema target and foreign
+  node. Preserve absent rows, unexpected fields, intervening writes,
+  rollback, read-only acquisition and foreign-key negative controls.
+  No production or assertion changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: three namespaces, 58 tests, 424 assertions,
+  zero failures/errors, exit 0. Domain and guarded prestate jobs failed
+  in the supplied v3690 native run; poststate passed and is adjacent
+  regression coverage. Native confirmation and release qualification
+  remain open. No formal duty discharge.

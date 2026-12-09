@@ -17,7 +17,7 @@
             [gesso.assurance.proof.xtdb-internal-prestate-capability :as cap]
             [gesso.model.command :as command]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (def ^:private table :gesso_v1485_guarded_probe)
@@ -29,7 +29,10 @@
 (defonce ^:private !node (atom nil))
 
 (defn- with-node [f]
-  (with-open [database (xtn/start-node {})]
+  (with-open [database (physical/start-model-node!
+                        {table ["_id" "revision" "owner" "created_at" "updated_at" "rogue_field"]
+                         :gesso_v1485_dependencies ["_id" "revision" "owner" "created_at" "updated_at"]})]
+    (xt/execute-tx database [["CREATE TABLE v1485.subjects (_id, revision, owner, created_at, updated_at)"]])
     (reset! !node database)
     (try (f)
          (finally (reset! !node nil)))))
@@ -132,7 +135,7 @@
       (let [report (acquire! (source before))]
         (is (zero? @writes) "External read and plan construction do not submit DML")
         (is (= :committed (execution-outcome (:guarded-tx-ops report))))
-        ;; XTDB 2.2.0-beta1's execute-tx delegates through its other arity;
+        ;; XTDB's execute-tx delegates through its other arity;
         ;; the wrapper may see both calls for ONE explicit submission.
         (is (pos? @writes))
         (is (= :assert-failed (execution-outcome (:guarded-tx-ops report))))))

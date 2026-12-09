@@ -11,7 +11,7 @@
             [gesso.assurance.proof.xtdb-internal-prestate-capability :as cap]
             [gesso.model.command :as command]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]
+            [gesso.live.outbox.physical-fixture :as physical]
             [xtdb.basis :as basis]))
 
 (def ^:private table :gesso_v1522_poststate_probe)
@@ -49,7 +49,9 @@
 (defonce ^:private !node (atom nil))
 (defn- node [] (or @!node (throw (ex-info "No XTDB fixture" {}))))
 (defn- with-node [f]
-  (with-open [n (xtn/start-node {})]
+  (with-open [n (physical/start-model-node!
+                 {table ["_id" "revision" "created_at" "updated_at" "value"
+                         "injected" "untracked" "free" "frame_note" "outside"]})]
     (reset! !node n)
     (try (f) (finally (reset! !node nil)))))
 (use-fixtures :once with-node)
@@ -217,7 +219,9 @@
 
 (deftest foreign-node-key-is-not-joined
   (let [id (fresh-id) s (source id) _ (put! (document id))]
-    (with-open [other (xtn/start-node {})]
+    (with-open [other (physical/start-model-node!
+                 {table ["_id" "revision" "created_at" "updated_at" "value"
+                         "injected" "untracked" "free" "frame_note" "outside"]})]
       (let [foreign-key (xt/execute-tx other [[:put-docs table (document (fresh-id))]])]
         (is (= [:poststate :no-matching-committed-ledger-row]
                (rejected #(observe! s foreign-key))))))))

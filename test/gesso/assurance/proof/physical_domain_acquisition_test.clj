@@ -10,7 +10,7 @@
             [gesso.model.command :as command]
             [xtdb.api :as xt]
             [xtdb.basis :as xt.basis]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical]))
 
 (def ^:private table :gesso_v1493_domain_probe)
 (def ^:private version-keys
@@ -48,7 +48,10 @@
 
 (defonce ^:private !node (atom nil))
 (defn- with-node [f]
-  (with-open [node (xtn/start-node {})]
+  (with-open [node (physical/start-model-node!
+                    {table ["_id" "revision" "created_at" "updated_at" "value"
+                            "undeclared_value" "note" "free" "unmapped"
+                            "frame_note" "unregistered_write"]})]
     (reset! !node node)
     (try (f) (finally (reset! !node nil)))))
 (use-fixtures :once with-node)
