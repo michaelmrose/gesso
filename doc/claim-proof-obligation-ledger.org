@@ -33250,3 +33250,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   assertions, zero failures/errors, exit 0. All four were unsuccessful
   in the native v3690 run. Native confirmation, remaining migration
   and release qualification open. No formal duty discharge.
+
+* v3698 — prepare guarded write-intent storage fixtures
+
+- Baseline: v3697, 01655b57e97acf558a71ef6b1b82b8390c6445cd;
+  exact tree 74292b1d796cb19809bffddc60a3e55fb9c6ddfa.
+- Prepare the opt-in guarded intent table through the existing owned
+  schema boundary after Reservation initialization and before test
+  observations. Share the fixture across six gateway test namespaces;
+  ordinary Reservation startup and the original gateway are unchanged.
+  Preserve the original intent writes, history, cryptographic and
+  separate-JVM register controls. No seed rows or assertion changes.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: six complete namespaces, 67 tests, 920
+  assertions, zero failures/errors, exit 0. All six were unsuccessful
+  in the native v3690 run. Native confirmation, remaining migration
+  and release qualification open. No formal duty discharge.

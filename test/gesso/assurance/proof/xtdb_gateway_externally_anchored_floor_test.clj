@@ -6,7 +6,7 @@
             [gesso.assurance.proof.xtdb-gateway-signed-policy-checkpoint :as signed]
             [gesso.assurance.proof.xtdb-gateway-local-key-lifecycle :as lifecycle]
             [gesso.assurance.proof.xtdb-gateway-atomic-write-intent :as intent]
-            [gesso.assurance.example.physical-single-node-proving :as physical]
+            [gesso.assurance.proof.xtdb-guarded-intent-fixture :as intent-fixture]
             [gesso.assurance.proof.xtdb-restricted-submission-gateway-test])
   (:import [java.nio.file Files Path]
            [java.security KeyPairGenerator Signature MessageDigest]
@@ -235,7 +235,7 @@
           (is (= :none (:proof-discharge reopened) (:authority reopened))))))))
 
 (deftest v1903-unsigned-local-register-cannot-claim-physical-xtdb-trust
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (with-directory
        (fn [dir]

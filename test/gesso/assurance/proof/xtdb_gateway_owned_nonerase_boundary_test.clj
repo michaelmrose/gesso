@@ -7,6 +7,7 @@
             [gesso.assurance.proof.xtdb-restricted-submission-gateway :as gate]
             [gesso.assurance.proof.xtdb-restricted-submission-gateway-test]
             [gesso.assurance.example.physical-single-node-proving :as physical]
+            [gesso.assurance.proof.xtdb-guarded-intent-fixture :as intent-fixture]
             [xtdb.api :as xt]))
 
 (def ^:private fixture-ns
@@ -89,7 +90,7 @@
   (xt/q node "SELECT * FROM gesso_guarded_write_intents"))
 
 (deftest v1887-intent-document-is-produced-with-same-original-guarded-write
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [before ((:read! app))
            g (intent/prepare-one-shot! (:node app) (source before))]
@@ -124,7 +125,7 @@
          (is (= :not-issued (:certificate local))))))))
 
 (deftest v1887-rejected-protected-write-cannot-create-intent-alone
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [before ((:read! app))
            g (intent/prepare-one-shot! (:node app) (source before))
@@ -142,7 +143,7 @@
          (is (= external ((:read! app)))))))))
 
 (deftest v1887-intent-table-is-not-original-caller-write-scope
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [before ((:read! app))
            base (source before)
@@ -169,7 +170,7 @@
        (is (empty? (intent-rows (:node app)))))))
 
 (deftest v1888-original-generated-intent-and-own-key-share-pinned-readback
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [before ((:read! app))
            g (intent/prepare-one-shot! (:node app) (source before))
@@ -310,7 +311,7 @@
              (is (= :not-issued (:certificate absent))))))))))
 
 (deftest v1888-foreign-valid-gateway-has-no-private-generated-intent
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [before ((:read! app))
            plain (gate/prepare-one-shot! (:node app) (source before))
@@ -323,7 +324,7 @@
   ;; xt.txs entry cannot establish that its current version still began at
   ;; the guarded transaction. A same-value outside PUT leaves those two
   ;; matches intact but creates additional bitemporal row history records.
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [g (intent/prepare-one-shot! (:node app)
                                        (source ((:read! app))))
@@ -370,7 +371,7 @@
   ;; the original generated intent, its single historical version and the
   ;; original committed transaction ledger all continue to match. A report
   ;; that checks ONLY intent/ledger would miss this divergence.
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [before ((:read! app))
            g (intent/prepare-one-shot! (:node app) (source before))
@@ -423,7 +424,7 @@
   ;; a different physical writer can replay the same after-document. All
   ;; current-value and intent/ledger observations may remain positive even
   ;; though the application row received an unregistered second write.
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [g (intent/prepare-one-shot! (:node app)
                                        (source ((:read! app))))
@@ -482,7 +483,7 @@
   ;; The positive baseline is observational only. An OUTSIDE writer can
   ;; ERASE the application row and its visible history, while the generated
   ;; intent and original transaction ledger remain visible and unchanged.
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [before ((:read! app))
            g (intent/prepare-one-shot! (:node app) (source before))
@@ -522,7 +523,7 @@
   ;; XTDB predecessor even though version checks, submitted PUT, intent and
   ;; the original transaction ledger succeed. This correspondence check
   ;; must not certify the invented before-document as physically observed.
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [real-before ((:read! app))
            original-source (source real-before)
@@ -589,7 +590,7 @@
            (check private (dissoc historical :xt/valid-from) tx-time)))))
 
 (deftest v1893-real-xtdb-historical-after-matches-private-expected-write
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [original ((:read! app))
            g (intent/prepare-one-shot! (:node app) (source original))
@@ -712,7 +713,7 @@
              (intent-reason #(frontier! forged)))))))
 
 (deftest v1895-physical-intent-and-ledger-still-leave-all-independent-witnesses-open
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [g (intent/prepare-one-shot! (:node app)
                                        (source ((:read! app))))
@@ -741,7 +742,7 @@
     (.encodeToString (java.util.Base64/getEncoder) (.sign signer))))
 
 (deftest v1896-signed-candidate-is-bound-to-real-gateway-but-not-a-proof
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [issue (requiring-resolve
                   'gesso.assurance.proof.xtdb-gateway-witness-candidate/issue-candidate-challenge!)
@@ -822,7 +823,7 @@
                               :proof-discharge]))))))))
 
 (deftest v1896-genuine-observation-required-to-issue-challenge
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [issue (requiring-resolve
                   'gesso.assurance.proof.xtdb-gateway-witness-candidate/issue-candidate-challenge!)
@@ -876,7 +877,7 @@
            (:pinned-spki-fingerprint (prepare config))))))
 
 (deftest v1897-pinned-verifier-rejects-swapped-and-foreign-challenges
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [prepare (requiring-resolve
                     'gesso.assurance.proof.xtdb-gateway-pinned-candidate-key/prepare-process-pinned-verifier!)
@@ -1050,7 +1051,7 @@
                                                               "not-a-uuid"))))))))
 
 (deftest v1898-delegated-key-candidate-stays-untrusted-on-real-xtdb
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [prepare (requiring-resolve
                     'gesso.assurance.proof.xtdb-gateway-delegated-candidate-key/prepare-delegated-candidate-verifier!)
@@ -1176,7 +1177,7 @@
     (is (= :not-established (:root-provisioning-independence (status!))))))
 
 (deftest v1899-rotation-and-revocation-invalidate-previous-challenges
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [keygen (java.security.KeyPairGenerator/getInstance "Ed25519")
            root-a (.generateKeyPair keygen)
@@ -1327,7 +1328,7 @@
              (:durable-revocation-history revoked-root))))))
 
 (deftest v1900-delegate-transition-consumes-pending-and-retains-real-xtdb-boundary
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [generator (java.security.KeyPairGenerator/getInstance "Ed25519")
            root (.generateKeyPair generator)

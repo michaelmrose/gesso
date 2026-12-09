@@ -3,7 +3,7 @@
             [gesso.assurance.proof.xtdb-gateway-signed-policy-checkpoint :as signed]
             [gesso.assurance.proof.xtdb-gateway-local-key-lifecycle :as lifecycle]
             [gesso.assurance.proof.xtdb-gateway-atomic-write-intent :as intent]
-            [gesso.assurance.example.physical-single-node-proving :as physical]
+            [gesso.assurance.proof.xtdb-guarded-intent-fixture :as intent-fixture]
             [gesso.assurance.proof.xtdb-restricted-submission-gateway-test]
             [xtdb.api :as xt])
   (:import [java.security KeyPairGenerator Signature]
@@ -182,7 +182,7 @@
            (reason #(verifier policy signer :revision 2 :previous "genesis"))))))
 
 (deftest v1901-genuine-xtdb-handshake-does-not-confer-policy-authority
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (let [{:keys [policy a]} (local-policy)
            signer (pair)

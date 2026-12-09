@@ -5,7 +5,7 @@
             [gesso.assurance.proof.xtdb-gateway-signed-policy-checkpoint :as signed]
             [gesso.assurance.proof.xtdb-gateway-local-key-lifecycle :as lifecycle]
             [gesso.assurance.proof.xtdb-gateway-atomic-write-intent :as intent]
-            [gesso.assurance.example.physical-single-node-proving :as physical]
+            [gesso.assurance.proof.xtdb-guarded-intent-fixture :as intent-fixture]
             [gesso.assurance.proof.xtdb-restricted-submission-gateway-test])
   (:import [java.nio.charset StandardCharsets]
            [java.nio.file Files LinkOption Path]
@@ -253,7 +253,7 @@
                   ((:status! (open-store dir fixture one false))))))))))
 
 (deftest v1902-checked-local-file-does-not-prove-real-xtdb-causality
-  (physical/with-proving-application!
+  (intent-fixture/with-proving-application!
    (fn [app]
      (with-temporary-directory
        (fn [dir]
