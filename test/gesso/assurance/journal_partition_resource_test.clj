@@ -10,6 +10,7 @@
             [gesso.choreo.identity :as identity]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.mapped-frame :as frame]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -84,18 +85,20 @@
     (try
       (with-open [node (xtn/start-node config)]
         (let [database (db/primary-db node)
+              declaration (tx 0 [(nth (schema/infrastructure-declaration-ops) 1)])
               expected (mapv (fn [{:keys [system-time ops] :as t}]
                                (let [id (:tx-id (xt/submit-tx node ops {:system-time system-time}))]
                                  (.awaitTxBlocking database id (Duration/ofSeconds 30))
                                  (is (= [{:committed true}] (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?" id])))
-                                 (assoc t :tx-id id))) transactions)
+                                 (assoc t :tx-id id))) (into [declaration] transactions))
               _ (.awaitSourceBlocking database (:tx-id (peek expected)) (Duration/ofSeconds 30))
-              sample (coverage/observe-local-processed-retained-replay-inputs! node)
-              report (reference/compare-local-processed-retained-replay-execution! node tables)]
-          (is (= :observed (:status sample)) (pr-str (dissoc sample :replay-inputs)))
-          (is (= expected (:replay-inputs sample)))
+              sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+              report (reference/compare-local-processed-retained-clocked-execution! node tables)]
+          (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs)))
+          (is (= expected (mapv :transaction (:clocked-replay-inputs sample))))
+          (is (every? #(= :execute (get-in % [:clock :decision])) (:clocked-replay-inputs sample)))
           (is (= :matched (:status report)) (pr-str report))
-          (is (= 3 (:transaction-count report)))
+          (is (= 4 (:transaction-count report)))
           (is (= :not-established (:provider-refinement report)))
           (is (= :none (:authority report)))
           (is (= :not-issued (:certificate report)))))

@@ -33699,3 +33699,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   26 of the 30 remain without a locally verified repair. This is not a
   new native result. Provider and full native qualification remain open;
   no Operational release, universal refinement or formal duty discharge.
+
+* v3721 — migrate partitioned journal guard tests
+
+- Baseline: Gesso v3720, 72a6a10c3910b89d0df6bc8e5b3cccb054b38380;
+  exact tree bd9fb404628ae0bf0ffe8bac1ab89432d9d0e8b1.
+- Explicitly declare the journal and empty guard probe before asserting
+  absence and rollback. Keep the existing predicate mutation checks,
+  resource ceilings and actual guarded transaction execution. Retain the
+  committed journal schema declaration in the full clock-qualified
+  resource replay and verify all four transactions and executed clocks.
+  No production source change.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: baseline three namespaces,
+  4 tests / 172 assertions, 4 failures and 14 errors, exit 1. Candidate
+  same three namespaces, 4 tests / 175 assertions, zero failures/errors,
+  exit 0. The reviewed-source inventory already passed on v3720 after
+  the reviewed fingerprint correction; count it here following verification.
+- The native v3716 failure inventory now has seven exact identities with
+  subsequent passing local results, leaving 23 of 30 unresolved. Newly
+  verified: journal-partition-resource-test, journal-predicate-partition-test,
+  reference-reviewed-source-inventory-test. No fresh native run.
+- Separate Arrow baseline: four namespaces, 47 tests / 2981 assertions,
+  421 failures and two errors, exit 1. Provider preserves question-mark
+  SQL and changes operation batching and temporal put bounds; decoder
+  and fixture correspondence require dedicated work. No Arrow repair
+  claimed. Provider qualification and formal obligations remain open.

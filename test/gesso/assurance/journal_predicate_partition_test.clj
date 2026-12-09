@@ -7,6 +7,7 @@
             [gesso.model.mapped-frame :as frame]
             [gesso.model.certified-plan :as plan]
             [gesso.assurance.proof.mapped-prestate-lowering :as lowering]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.api :as xt]
             [xtdb.node :as xtn]))
 
@@ -79,6 +80,10 @@
     (is (every? #(<= (count (predicate-pairs %)) 12) chunks))
     (is (every? #(= (subvec (first prefix) 1 3) (subvec % 1 3)) chunks))
     (with-open [node (xtn/start-node {})]
+      ;; A missing table is a planning error in XTDB 2.2.1, not an
+      ;; assertion failure. Declare both empty tables before the probes.
+      (is (= :committed (attempt! node [(nth (schema/infrastructure-declaration-ops) 1)
+                                        ["CREATE TABLE guard_probe (_id, written)"]])))
       (let [written #(xt/q node "SELECT * FROM guard_probe")
             journal #(xt/q node "SELECT * FROM gesso_commands")
             checked (into [probe] prefix)]
