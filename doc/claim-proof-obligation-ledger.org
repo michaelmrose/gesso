@@ -33405,3 +33405,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   42 tests, 182 assertions, zero failures/errors, exit 0. Native job
   inventory unavailable; no additional native closure count claimed.
   Native confirmation, release qualification and formal duties remain open.
+
+* v3707 — migrate retained publication-absence replay
+
+- Baseline: v3706, 1c67611b85eafa0198ceb07acfcde7ad663af151;
+  exact tree 52c2e840b56379aff38a89eb6a95a5ff85d6b002.
+- Use the existing 2.2.1 clock-qualified reader, interpreter and physical
+  comparator for the strict publication-absence fixture. Retain the
+  explicit outbox declaration at t minus one second and all nine original
+  attempted transactions at their original times. Check exact input IDs,
+  requested/assigned times, clock admission, four original assertion
+  failures and full execution correspondence before and after restart.
+  Adapt malformed parameter controls to actual question-mark SQL and
+  require every mutation to change its target. Keep the legacy whole-source
+  refusal, insufficient-scope refusal and non-authoritative reports.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline 1 test, 60 assertions, ten failures,
+  zero errors, exit 1. Migrated namespace: 1 test, 88 assertions, zero
+  failures/errors, exit 0. Unchanged reference-clocked-221-replay-test
+  and reference-source-payload-test: 11 tests, 777 assertions, zero
+  failures/errors, exit 0. No production source change or formal duty
+  discharge. Other legacy replay consumers, native confirmation,
+  dependency qualification and release remain open. Original native
+  failed-job inventory unavailable; no new native closure count claimed.

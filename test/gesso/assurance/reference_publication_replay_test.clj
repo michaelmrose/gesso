@@ -11,6 +11,7 @@
             [gesso.assurance.reference-temporal :as temporal]
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.publication-manifest :as manifest]
+            [gesso.live.outbox.schema :as schema]
             [xtdb.api :as xt]
             [xtdb.db-catalog :as db]
             [xtdb.node :as xtn])
@@ -32,7 +33,8 @@
         guard-a (first (:guard-ops pa)) guard-b (first (:guard-ops pb))
         source-guard (fn [source] (second (#'manifest/expected-establishment source "descriptor")))
         source-a (source-guard "source-a") source-b (source-guard "source-b")
-        txs [[guard-a source-a]
+        txs [(schema/declaration-ops)
+             [guard-a source-a]
              [guard-a (:tx-op pa)]
              [guard-a]
              [source-a]
@@ -42,27 +44,36 @@
              [guard-b (:tx-op pb)]
              [source-b]]
         check! (fn [node expected]
-                 (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
-                       prediction (temporal/replay (mapv #(dissoc % :tx-id) expected))
-                       report (reference/compare-local-processed-retained-replay-execution! node #{:gesso_live_outbox})
-                       id (:tx-id (first expected)) body (get (#'fixture/read-bytes node) id)
+                 (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+                       inputs (:clocked-replay-inputs sample)
+                       prediction (temporal/replay-clocked inputs)
+                       report (reference/compare-local-processed-retained-clocked-execution! node #{:gesso_live_outbox})
+                       guard-input (second inputs)
+                       id (:tx-id (second expected)) body (get (#'fixture/read-bytes node) id)
                        arrow! arrow/decode-bounded-operations
                        ops (-> body payload/decode-payload :message :tx-ops arrow! :operations)]
-                   (is (= :observed (:status sample)) (pr-str (dissoc sample :replay-inputs :payload-fingerprint)))
-                   (is (= expected (:replay-inputs sample)))
+                   (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs :payload-fingerprint)))
+                   (is (= expected (mapv :transaction inputs)))
+                   (is (= (mapv :tx-id expected) (:transaction-ids sample) (:operation-message-ids sample)))
+                   (is (= (mapv :system-time expected) (mapv :requested-system-time inputs)))
+                   (is (every? #(= :execute (get-in % [:clock :decision])) inputs))
                    (is (= :predicted (:status prediction)))
-                   (is (= [true true false false true false true true false]
+                   (is (= [true true true false false true false true true false]
                           (mapv :committed? (:history prediction))))
                    (is (= [0 0 1 0] (mapv :failed-assertion-index (filter #(not (:committed? %)) (:history prediction)))))
                    (is (= :matched (:status report)) (pr-str report))
-                   (is (= 9 (:transaction-count report)))
+                   (is (= 10 (:transaction-count report)))
+                   (is (= {:ledger true :retained-envelopes true :selected-history true :outcome-kind true}
+                          (:checks report)))
+                   (is (= :not-established (:provider-refinement report)))
                    (is (= :none (:authority report)))
                    (is (= :not-issued (:certificate report)))
-                   (is (= :unsupported (:status (coverage/observe-local-processed-retained-clocked-inputs! node))))
-                   (is (= :unsupported (:status (reference/compare-local-processed-retained-replay-execution! node #{:probe}))))
+                   (is (= :retained-replay-provider-not-migrated
+                          (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
+                   (is (= :unsupported (:status (reference/compare-local-processed-retained-clocked-execution! node #{:probe}))))
                    (is (= [[a] ["source-a"]] (mapv :args ops)))
-                   (doseq [[i mutate] [[0 #(update % :query str/replace "$1" "$2")]
-                                      [0 #(update % :query str/replace "$1" "$01")]
+                   (doseq [[i mutate] [[0 #(update % :query str/replace "?" "$2")]
+                                      [0 #(update % :query str/replace "?" "$01")]
                                       [0 #(assoc % :args [(str a)])]
                                       [0 #(update % :args conj a)]
                                       [1 #(assoc % :args [a])]
@@ -70,15 +81,17 @@
                                       [1 #(update % :query str/replace "source_id" "source")]
                                       [1 #(update % :query str/replace "ASSERT 0" "ASSERT 1")]
                                       [1 #(update % :query str " -- comment")]]]
+                     (is (not= (nth ops i) (mutate (nth ops i))))
                      (with-redefs [arrow/decode-bounded-operations #(update-in (arrow! %) [:operations i] mutate)]
-                       (let [r (input/decode-replay-input id body)]
+                       (let [r (input/decode-clocked-replay-input id body (:frame-micros guard-input)
+                                                                 (:system-time (first expected)))]
                          (is (= :unsupported (:status r)))
                          (is (not (contains? r :transaction))))))))]
     (try
       (let [expected (with-open [node (xtn/start-node config)]
                        (let [database (db/primary-db node)
                              expected (mapv (fn [i ops]
-                                              (let [time (.plusSeconds t i)
+                                              (let [time (.plusSeconds t (dec i))
                                                     id (:tx-id (xt/submit-tx node ops {:system-time time}))]
                                                 (.awaitTxBlocking database id (Duration/ofSeconds 15))
                                                 {:tx-id id :system-time time :ops ops})) (range) txs)]
