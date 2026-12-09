@@ -1,6 +1,8 @@
 (ns gesso.assurance.reference-recovery-invariant-test
   (:require [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-recovery-invariant :as invariant]
+            [gesso.assurance.reference-recovery-trajectory-test :as trajectory-test]
+            [gesso.assurance.reference-temporal :as temporal]
             [gesso.assurance.proof.independent-transition-semantics :as independent]
             [gesso.assurance.proof.typed-value-semantics :as values]
             [gesso.assurance.proof.typed-presence-semantics :as presence]
@@ -35,14 +37,21 @@
 (defn- t [i] (.plusSeconds (Instant/parse "2026-11-26T20:00:00Z") i))
 (defn- put-value [v] [:put-docs :fixture_rows {:xt/id "row" :value v}])
 (def ^:private inputs
-  (mapv (fn [i ops] {:tx-id i :system-time (t i) :ops ops}) (range)
+  (mapv (fn [i ops] {:tx-id i :system-time (t (dec i)) :ops ops}) (range 1 8)
         [[[:put-docs :manifest {:xt/id "root" :value 1}]]
          [(put-value 0)] [(put-value 1)] [[:put-docs :maintenance {:xt/id "worker" :value 1}]]
          [(put-value 9) ["ASSERT FALSE"]] [(put-value 2)] [(put-value -1)]]))
+(def ^:private ddl
+  {:tx-id 0 :system-time (t -1)
+   :ops [["CREATE TABLE \"public\".\"manifest\" (\"_id\", \"value\")"]
+         ["CREATE TABLE \"public\".\"fixture_rows\" (\"_id\", \"value\")"]
+         ["CREATE TABLE \"public\".\"maintenance\" (\"_id\", \"value\")"]]})
+(defn- clocked [history]
+  (trajectory-test/clocked-inputs (into [ddl] history)))
 (def ^:private comparison
-  {:manifest-tx-id 0 :initialization-tx-id 1 :selected-tx-ids [2 4 5]
+  {:manifest-tx-id 1 :initialization-tx-id 2 :selected-tx-ids [3 5 6]
    :selected-commitments [:committed :aborted :committed]
-   :intervening-maintenance [{:tx-id 3}]})
+   :intervening-maintenance [{:tx-id 4}]})
 (def ^:private steps
   (mapv (fn [id op] {:expectation (nth inputs id) :original op
                      :spec {:alternative (get-in op [:subject :id]) :inputs {}}})
@@ -50,11 +59,11 @@
 
 (deftest finite-selected-invariant-boundaries-are-actually-checked
   (let [audit #'invariant/audit-replay!
-        run #(audit %1 coordinates {} {:fixture/value 0} %2 comparison %3)
+        run #(audit %1 coordinates {} {:fixture/value 0} (clocked %2) comparison %3)
         r (run catalog inputs steps)]
     (is (= :checked (:status r)) (pr-str r))
     (is (= :declared-invariants-hold-on-selected-replay-projections (:conclusion r)))
-    (is (= [1 2 3 4 5] (mapv :tx-id (:checked-boundaries r))))
+    (is (= [2 3 4 5 6] (mapv :tx-id (:checked-boundaries r))))
     (is (= [:checked-initial-projection :committed-abstract-transition :maintenance-stutter
             :aborted-stutter :committed-abstract-transition] (mapv :relation (:checked-boundaries r))))
     (is (= #{:fixture/nonnegative} (:invariant-ids r)))
@@ -62,8 +71,8 @@
       (is (= invariant/expression-profile (:profile evidence)))
       (is (= :matched (:status evidence)))
       (is (= #{:fixture/nonnegative} (:invariant-ids evidence)))
-      (is (= [[1 :initial] [2 :prestate] [2 :poststate] [3 :prestate] [3 :poststate]
-              [4 :prestate] [4 :poststate] [5 :prestate] [5 :poststate]]
+      (is (= [[2 :initial] [3 :prestate] [3 :poststate] [4 :prestate] [4 :poststate]
+              [5 :prestate] [5 :poststate] [6 :prestate] [6 :poststate]]
              (mapv (juxt :tx-id :side) (:checked-points evidence))))
       (is (= :not-established (:universal-evaluator-correspondence evidence)))
       (is (= :not-performed (:proof-discharge evidence))))
@@ -79,7 +88,7 @@
                               [(assoc-in inputs [3 :ops] [(put-value 2)]) :selected-invariant-transition-mismatch]
                               [(assoc-in inputs [4 :ops] [(put-value 1)]) :selected-invariant-transition-mismatch]
                               [(assoc-in inputs [5 :ops] [(put-value 3)]) :selected-invariant-transition-mismatch]
-                              [(vec (remove #(= 3 (:tx-id %)) inputs)) :invalid-selected-invariant-sequence]
+                              [(vec (remove #(= 4 (:tx-id %)) inputs)) :invalid-selected-invariant-sequence]
                               [(assoc-in inputs [2 :ops]
                                          [(put-value 1)
                                           [:put-docs {:into :fixture_rows :valid-from (t 3)} {:xt/id "row" :value 3}]])
@@ -88,6 +97,27 @@
         (is (= reason (:reason bad)) (pr-str bad))
         (is (not (contains? bad :conclusion)))))
     (with-redefs [poststate/project-visible! (constantly {:fixture/value 0})]
+      (is (not (invariant/boundaries-current?)))
+      (is (= :invariant-boundary-replaced
+             (:reason (invariant/audit-issued-selection! nil nil nil nil nil nil nil nil)))))))
+
+(deftest invariant-replay-requires-the-original-executed-clock-chain
+  (let [history (into [ddl] inputs)
+        valid (clocked inputs)
+        rejected (trajectory-test/clocked-inputs history {5 (t 3)})
+        run #(#'invariant/audit-replay! catalog coordinates {} {:fixture/value 0}
+                                       % comparison steps)]
+    (is (= :checked (:status (run valid))))
+    (is (= :predicted (:status (temporal/replay-clocked rejected))))
+    (is (= :reject-before-execution (get-in rejected [5 :clock :decision])))
+    (doseq [bad [inputs rejected
+                 (assoc-in valid [0 :clock :decision] :reject-before-execution)
+                 (trajectory-test/clocked-inputs (assoc-in history [0 :ops] [["ASSERT TRUE"]]))
+                 (trajectory-test/clocked-inputs (update-in history [0 :ops] pop))]]
+      (let [result (run bad)]
+        (is (= :unsupported (:status result)))
+        (is (not (contains? result :conclusion)))))
+    (with-redefs [temporal/replay-clocked (constantly {:status :predicted})]
       (is (not (invariant/boundaries-current?)))
       (is (= :invariant-boundary-replaced
              (:reason (invariant/audit-issued-selection! nil nil nil nil nil nil nil nil)))))))
@@ -124,17 +154,17 @@
 
 (deftest independently-read-selected-physical-coordinates
   (let [checked (#'invariant/audit-replay! catalog coordinates {} {:fixture/value 0}
-                                             inputs comparison steps)]
+                                             (clocked inputs) comparison steps)]
     (with-open [node (xtn/start-node {})]
-      (doseq [tx inputs]
+      (doseq [tx (into [ddl] inputs)]
         (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
           (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))))
-      (let [run #( #'invariant/audit-physical! node coordinates {} % checked)
+      (let [run #( #'invariant/audit-physical! node coordinates {} (clocked %) checked)
             matched (run inputs)
             points (:checked-coordinates matched)]
         (is (= :matched (:status matched)) (pr-str matched))
-        (is (= [[1 :initial] [2 :prestate] [2 :poststate] [3 :prestate] [3 :poststate]
-                [4 :prestate] [4 :poststate] [5 :prestate] [5 :poststate]]
+        (is (= [[2 :initial] [3 :prestate] [3 :poststate] [4 :prestate] [4 :poststate]
+                [5 :prestate] [5 :poststate] [6 :prestate] [6 :poststate]]
                (mapv (juxt :tx-id :side) points)))
         (let [evidence (:projection-correspondence matched)]
           (is (= projection/profile (:profile evidence)))
@@ -150,14 +180,18 @@
           (is (= :matched-before-and-after (:token-echo snapshot)))
           (is (= :matched-prior-poststate-to-next-prestate (:valid-time-continuity snapshot)))
           (is (= points (:checked-coordinates snapshot)))
-          (is (= [0 1 2 3 4 5] (mapv :tx-id (:ledger snapshot))))
+          (is (= [{:tx-id 0 :system-time (t -1) :committed? true}] (:schema-ledger snapshot)))
+          (is (= [1 2 3 4 5 6] (mapv :tx-id (:ledger snapshot))))
           (is (= [true true true true false true] (mapv :committed? (:ledger snapshot))))
           (is (= :not-established (:provider-refinement snapshot))))
         (let [query @#'invariant/original-query]
           (doseq [[alter reason]
-                  [[(fn [sql rows] (if (and (vector? sql) (= 4 (second sql))
+                  [[(fn [sql rows] (if (and (vector? sql) (= 5 (second sql))
                                            (= "SELECT _id, committed, system_time FROM xt.txs WHERE _id = ?" (first sql)))
                                     (mapv #(assoc % :committed true) rows) rows)) :selected-pinned-ledger-mismatch]
+                   [(fn [sql rows] (if (and (vector? sql) (= 0 (second sql))
+                                           (= "SELECT _id, committed, system_time FROM xt.txs WHERE _id = ?" (first sql)))
+                                    (mapv #(assoc % :committed false) rows) rows)) :selected-pinned-ledger-mismatch]
                    [(fn [sql rows] (if (= sql "SHOW SNAPSHOT_TOKEN") [{:snapshot-token "foreign"}] rows))
                     :selected-pinned-token-mismatch]]]
             (with-redefs-fn {#'invariant/original-query
@@ -169,7 +203,7 @@
         (is (= (t 1) (:system-time (second points))))
         (is (= (t 2) (:valid-time (second points))))
         (is (= matched (run (pop inputs))))
-        (let [derive #( #'invariant/derive-physical-invariants %1 %2 inputs)
+        (let [derive #( #'invariant/derive-physical-invariants %1 %2 (clocked inputs))
               conclusion (derive checked matched)]
           (is (= :conditional (:status conclusion)))
           (is (= :declared-invariants-hold-on-selected-physical-projections (:conclusion conclusion)))
@@ -191,6 +225,8 @@
                                      [checked (assoc-in matched [:snapshot-correspondence :token-echo] :unknown)]
                                      [checked (assoc-in matched [:snapshot-correspondence :ledger 4 :committed?] true)]
                                      [checked (update-in matched [:snapshot-correspondence :ledger] pop)]
+                                     [checked (assoc-in matched [:snapshot-correspondence :schema-ledger] [])]
+                                     [checked (assoc-in matched [:snapshot-correspondence :schema-ledger 0 :committed?] false)]
                                      [checked (update-in matched [:snapshot-correspondence :checked-coordinates] pop)]
                                      [checked (dissoc matched :projection-correspondence)]
                                      [checked (assoc-in matched [:projection-correspondence :status] :mismatch)]
@@ -208,7 +244,7 @@
           (is (= :mismatch (:status mismatch)) (pr-str mismatch))
           (is (not (contains? mismatch :checked-coordinates)))
           (is (= :not-established
-                 (:status (#'invariant/derive-physical-invariants checked mismatch inputs))))))))
+                 (:status (#'invariant/derive-physical-invariants checked mismatch (clocked inputs)))))))))
   (with-redefs [xt/q (constantly [])]
     (is (not (invariant/boundaries-current?)))
     (is (= :invariant-boundary-replaced
@@ -220,7 +256,7 @@
                     (let [id (:tx-id (xt/submit-tx node (:ops tx) {:system-time (:system-time tx)}))]
                       (.awaitTxBlocking (db/primary-db node) id (Duration/ofSeconds 15))))
           selected (subvec inputs 0 6)]
-      (doseq [tx (pop selected)] (submit! tx))
+      (doseq [tx (into [ddl] (pop selected))] (submit! tx))
       (let [older (#'invariant/snapshot-token! (xt/q node "SHOW SNAPSHOT_TOKEN"))]
         (submit! (peek selected))
         (let [token (#'invariant/snapshot-token! (xt/q node "SHOW SNAPSHOT_TOKEN"))
@@ -232,7 +268,7 @@
           (is (= :selected-snapshot-does-not-cover-cut
                  (try (#'invariant/snapshot-point! older selected)
                       (catch clojure.lang.ExceptionInfo e (:reason (ex-data e))))))
-          (is (empty? (xt/q node ["SELECT _id, committed, system_time FROM xt.txs WHERE _id = ?" 6] basis)))
+          (is (empty? (xt/q node ["SELECT _id, committed, system_time FROM xt.txs WHERE _id = ?" 7] basis)))
           (is (= 2 (get-in (#'invariant/read-physical-visible! node basis #{:fixture_rows} (t 5) (t 6))
                            [:fixture_rows "row" :value])))
           (is (= -1 (get-in (#'invariant/read-physical-visible! node {:snapshot-token (#'invariant/snapshot-token! (xt/q node "SHOW SNAPSHOT_TOKEN"))
@@ -388,7 +424,7 @@
 
 (deftest selected-invariant-replay-requires-original-relation-observation
   (let [run #(#'invariant/audit-replay! catalog coordinates {} {:fixture/value 0}
-                                       inputs comparison steps)
+                                       (clocked inputs) comparison steps)
         expected (run)
         observe independent/observe-transition!
         mutations [#(assoc % :physical-observation :established)
@@ -407,7 +443,7 @@
 
 (deftest selected-invariant-replay-requires-original-typed-report
   (let [run #(#'invariant/audit-replay! catalog coordinates {} {:fixture/value 0}
-                                       inputs comparison steps)
+                                       (clocked inputs) comparison steps)
         observe values/observe-state!
         expected (run)]
     (doseq [mutate [#(assoc-in % [:fields :fixture/value :value] 9)

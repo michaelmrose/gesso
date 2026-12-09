@@ -33615,3 +33615,37 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   legacy replay inputs; historical cut counts and reopened fixture
   readers also need migration. No native inventory reconciliation,
   provider qualification, release or formal duty discharge.
+
+* v3718 — migrate retained invariant auditing
+
+- Baseline: Gesso v3716, 890d86b722a3cc02fb6332629e687308dce19e18;
+  exact tree 65f1df55c3ab759d1ec634d0c272334a8160ca92. Global v3717
+  belongs to Ygg's interrupted retry correction, not Gesso.
+- The issued invariant auditor now consumes the complete clock-qualified
+  prefix through the selected recovery. Retain schema declarations in
+  replay, require executed clocks and committed schema entries, and
+  preserve original application transition coordinates. A clock-rejected
+  attempt cannot substitute for the selected executed assertion abort.
+- Independently compare the entire prefix with the pinned physical ledger;
+  retain schema receipts separately from application coordinates. The
+  conditional conclusion rechecks schema and data outcomes. Snapshot
+  premise binding now requires the combined ledger to match the original
+  cut prefix, including committed schema entries and strict time order.
+  Version the changed physical readback and snapshot report profiles.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: original focused suites via an
+  exact v3716 source overlay, 10 tests / 238 assertions, all passing.
+  Final candidate invariant and snapshot suites, 11 tests / 274 assertions,
+  zero failures/errors, exit 0. Added adverse clock, schema and ledger
+  mutations; retain original checks. An earlier combined run was invalidated
+  by a source edit during execution (writer-code-boundary-changed); discard
+  that run and use the frozen-candidate rerun below.
+- Frozen candidate worker-recovery namespace: 2 tests / 1992 assertions,
+  3 failures, zero errors, exit 1. The comprehensive observed recovery
+  case previously had 327 failures; only the three original historical
+  cut length/prefix expectations remain (5 versus 6, 9 versus 10, and
+  the old five-transaction prefix). Reopened/copied recovery passes.
+  No additional fully repaired original job claimed this revision.
+- Worker-lineage/successor and native inventory reconciliation remain
+  unrun here. Preserve original assurance obligations and open premises;
+  no provider qualification, Operational release or formal discharge.

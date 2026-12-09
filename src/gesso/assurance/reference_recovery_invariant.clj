@@ -8,6 +8,7 @@
             [gesso.assurance.reference-retained-acquisition :as acquisition]
             [gesso.assurance.reference-recovery-expression :as expression]
             [gesso.assurance.reference-recovery-projection :as projection]
+            [gesso.assurance.reference-schema :as schema]
             [gesso.assurance.reference-transition-refinement :as refinement]
             [gesso.assurance.reference-temporal :as temporal]
             [gesso.assurance.rule-eval :as production]
@@ -20,7 +21,8 @@
 
 (def profile :selected-retained-invariant-boundaries-v1)
 (def ^:private original-project poststate/project-visible!)
-(def ^:private original-replay temporal/replay)
+(def ^:private original-replay temporal/replay-clocked)
+(def ^:private original-schema schema/declarations)
 (def ^:private original-visible temporal/visible-at)
 (def ^:private original-observe-state values/observe-state!)
 (def ^:private original-evaluate presence/evaluate-expression!)
@@ -42,7 +44,8 @@
 
 (defn boundaries-current? []
   (and (identical? original-project poststate/project-visible!)
-       (identical? original-replay temporal/replay)
+       (identical? original-replay temporal/replay-clocked)
+       (identical? original-schema schema/declarations)
        (identical? original-visible temporal/visible-at)
        (identical? original-observe-state values/observe-state!)
        (identical? original-evaluate presence/evaluate-expression!)
@@ -144,6 +147,25 @@
                       {:reason :projected-invariant-state-mismatch})))
     (set (keys invariants))))
 
+(defn- selected-clocked-prefix [inputs end]
+  ;; Retain the clock chain and schema declarations in replay. Only the
+  ;; application data suffix supplies invariant transition coordinates.
+  (when (and (integer? end) (vector? inputs) (seq inputs) (nil? (meta inputs))
+             (every? #(integer? (get-in % [:transaction :tx-id])) inputs)
+             (apply < (map #(get-in % [:transaction :tx-id]) inputs)))
+    (let [through (vec (take-while #(<= (get-in % [:transaction :tx-id]) end) inputs))
+          transactions (mapv :transaction through)
+          [prefix data] (split-with #(original-schema (:ops %)) transactions)
+          n (count prefix)
+          replay (original-replay through)
+          history (:history replay)]
+      (when (and (= end (:tx-id (peek transactions)))
+                 (= :predicted (:status replay))
+                 (every? #(= :execute (:clock-decision %)) history)
+                 (every? true? (map :committed? (take n history))))
+        {:transactions transactions :schema (vec prefix) :data (vec data)
+         :replay replay :data-history (vec (drop n history))}))))
+
 (defn- audit-replay*
   [catalog coordinates cases seed-state inputs comparison steps]
   (let [{:keys [initial-condition invariants operations]} catalog
@@ -154,9 +176,8 @@
         maintenance (mapv :tx-id (:intervening-maintenance comparison))
         expected (when (and (vector? ids) (every? integer? (concat ids maintenance)))
                    (into [manifest initial] (sort (into ids maintenance))))
-        selected (when (and (integer? recovery) (vector? inputs)
-                            (every? #(integer? (:tx-id %)) inputs))
-                   (vec (take-while #(<= (:tx-id %) recovery) inputs)))
+        selection (selected-clocked-prefix inputs recovery)
+        selected (:data selection)
         steps-by-id (zipmap ids steps)
         by-operation (into {} (map (juxt :id :construction)) operations)
         project (fn [replay system valid]
@@ -173,11 +194,10 @@
                  (seq invariants) (map? types)
                  (every? #(= types (:state-types %)) (vals by-operation)))
       (report :unsupported :invalid-selected-invariant-sequence)
-      (let [replay (original-replay (mapv #(dissoc % :tx-id) selected))
-            history (:history replay)
+      (let [replay (:replay selection)
+            history (:data-history selection)
             initial-time (:system-time (second selected))]
         (cond
-          (not= :predicted (:status replay)) (report :unsupported :unsupported-invariant-replay)
           (not (every? true? (map :committed? (take 2 history))))
           (report :mismatch :uncommitted-invariant-initialization)
           :else
@@ -245,8 +265,8 @@
         (report :unsupported :observation-source-mismatch)
         (throw e)))))
 
-(def physical-profile :selected-pinned-invariant-readbacks-v3)
-(def snapshot-profile :selected-pinned-snapshot-continuity-v1)
+(def physical-profile :selected-pinned-invariant-readbacks-v4)
+(def snapshot-profile :selected-pinned-snapshot-continuity-v2)
 
 (defn- snapshot-token! [rows]
   (let [token (when (and (sequential? rows) (= 1 (count rows))
@@ -312,8 +332,9 @@
         fail #(assoc base :status %1 :reason %2)]
     (try
       (let [ids (mapv :tx-id (:checked-boundaries checked))
-            selected (vec (take-while #(<= (:tx-id %) (peek ids)) inputs))
-            replay (original-replay (mapv #(dissoc % :tx-id) selected))
+            selection (selected-clocked-prefix inputs (peek ids))
+            selected (:data selection)
+            replay (:replay selection)
             tables (set (map (fn [[kind table]] (if (= :journal-slot kind) :gesso_commands table))
                              (vals coordinates)))
             token (snapshot-token! (original-query node "SHOW SNAPSHOT_TOKEN"))]
@@ -324,9 +345,12 @@
                      (string? token) (seq token))
           (fail :unsupported :unqualified-physical-invariant-readback)
           (let [basis {:snapshot-token token :current-time (Instant/now)}
-                snapshot-time (snapshot-point! token selected)
+                snapshot-time (snapshot-point! token (:transactions selection))
                 _ (confirm-basis! node basis)
-                ledger (check-selected-ledger! node basis selected (:history replay))
+                full-ledger (check-selected-ledger! node basis (:transactions selection) (:history replay))
+                schema-count (count (:schema selection))
+                schema-ledger (subvec full-ledger 0 schema-count)
+                ledger (subvec full-ledger schema-count)
                 initial (second selected)
                 points (into [{:tx-id (:tx-id initial) :side :initial
                                :system-time (:system-time initial) :valid-time (:system-time initial)}]
@@ -347,7 +371,7 @@
                         :scope :selected-pinned-provider-observations-only
                         :snapshot-system-time snapshot-time :database "xtdb"
                         :token-echo :matched-before-and-after
-                        :ledger ledger :checked-coordinates points
+                        :schema-ledger schema-ledger :ledger ledger :checked-coordinates points
                         :valid-time-continuity :matched-prior-poststate-to-next-prestate
                         :provider-refinement :not-established :proof-discharge :not-performed
                         :authority :none :certificate :not-issued}
@@ -398,9 +422,9 @@
               :universal-refinement :not-established :proof-discharge :not-performed
               :premise-acceptance :not-performed :authority :none :certificate :not-issued}
         ids (mapv :tx-id (:checked-boundaries checked))
-        selected (when (and (seq ids) (every? integer? ids) (vector? inputs)
-                            (every? #(integer? (:tx-id %)) inputs))
-                   (vec (take-while #(<= (:tx-id %) (peek ids)) inputs)))
+        selection (when (and (seq ids) (every? integer? ids))
+                    (selected-clocked-prefix inputs (peek ids)))
+        selected (:data selection)
         initial (second selected)
         expected (when (and (seq ids) (= ids (mapv :tx-id (rest selected)))
                             (apply < (map :tx-id selected))
@@ -433,9 +457,12 @@
              (seq expected)
              (not (.isBefore ^Instant (get-in physical [:snapshot-correspondence :snapshot-system-time])
                              ^Instant (:system-time (peek selected))))
+             (= (mapv #(assoc (select-keys % [:tx-id :system-time]) :committed? true) (:schema selection))
+                (get-in physical [:snapshot-correspondence :schema-ledger]))
              (= (mapv #(select-keys % [:tx-id :system-time]) selected)
                 (mapv #(select-keys % [:tx-id :system-time]) (get-in physical [:snapshot-correspondence :ledger])))
              (= (into [true] (map #(not= :aborted-stutter (:relation %)) (:checked-boundaries checked)))
+                (mapv :committed? (:data-history selection))
                 (mapv :committed? (get-in physical [:snapshot-correspondence :ledger])))
              (= projection/profile (get-in physical [:projection-correspondence :profile]))
              (= :matched (get-in physical [:projection-correspondence :status]))
@@ -480,9 +507,9 @@
           (let [checked (original-initialization admission initializer)
                 cases (:cases (original-cases source declarations))
                 r (audit-replay! catalog (:target-map source) cases (:state checked)
-                                 (:replay-inputs sample) comparison steps)
+                                 (:clocked-replay-inputs sample) comparison steps)
                 physical (when (= :checked (:status r))
-                           (audit-physical! node (:target-map source) cases (:replay-inputs sample) r
+                           (audit-physical! node (:target-map source) cases (:clocked-replay-inputs sample) r
                                             {:catalog catalog :steps steps :comparison comparison}))
                 catalog-refinement (when (= :checked (:status r))
                                      (original-expression-catalog catalog (:catalog-fingerprint checked)))
@@ -497,6 +524,6 @@
                            :catalog-expression-refinement catalog-refinement
                            :catalog-projection-correspondence catalog-projection
                            :conditional-physical-invariant
-                           (derive-physical-invariants r physical (:replay-inputs sample)))))))
+                           (derive-physical-invariants r physical (:clocked-replay-inputs sample)))))))
       (catch clojure.lang.ExceptionInfo e
         (report :unsupported (or (:reason (ex-data e)) :unsupported-invariant-projection))))))

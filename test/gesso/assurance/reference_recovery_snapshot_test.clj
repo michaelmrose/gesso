@@ -8,16 +8,17 @@
   (:import [java.time Instant]))
 
 (defn- fixture []
-  (let [ids [0 1 2 3 4 5]
+  (let [ids [1 2 3 4 5 6]
+        schema-ledger [{:tx-id 0 :system-time Instant/EPOCH :committed? true}]
         ledger (mapv (fn [id] {:tx-id id :system-time (.plusSeconds Instant/EPOCH id)
-                               :committed? (not= 4 id)}) ids)
-        points (into [{:tx-id 1 :side :initial :system-time (.plusSeconds Instant/EPOCH 1)
-                       :valid-time (.plusSeconds Instant/EPOCH 1)}]
+                               :committed? (not= 5 id)}) ids)
+        points (into [{:tx-id 2 :side :initial :system-time (.plusSeconds Instant/EPOCH 2)
+                       :valid-time (.plusSeconds Instant/EPOCH 2)}]
                      (mapcat (fn [id] [{:tx-id id :side :prestate :system-time (.plusSeconds Instant/EPOCH (dec id))
                                         :valid-time (.plusSeconds Instant/EPOCH id)}
                                        {:tx-id id :side :poststate :system-time (.plusSeconds Instant/EPOCH id)
-                                        :valid-time (.plusSeconds Instant/EPOCH id)}])) (range 2 6))
-        cut {:transaction-ids (conj ids 6) :payload-fingerprint "payload"}
+                                        :valid-time (.plusSeconds Instant/EPOCH id)}])) (range 3 7))
+        cut {:transaction-ids (into [0] (conj ids 7)) :payload-fingerprint "payload"}
         subject {:catalog-fingerprint "catalog" :abstract-induction-fingerprint "induction"}
         invariants #{:fixture/invariant}
         bindings {:faithful-pinned-provider-readbacks "snapshot"
@@ -30,16 +31,16 @@
                   "projection" [:reference-physical/authoritative-projection #{"snapshot"}]
                   "expression" [:reference-physical/invariant-expression-semantics #{}]}
         interface {:scope-kind :selected-historical-cut-only :recovery-cut-ref "cut" :historical-cut cut
-                   :judgment-subject subject :manifest-tx-id 0 :initialization-tx-id 1
-                   :selected-tx-ids [2 4 5] :selected-commitments [:committed :aborted :committed]
-                   :selected-maintenance [{:tx-id 3}]}
+                   :judgment-subject subject :manifest-tx-id 1 :initialization-tx-id 2
+                   :selected-tx-ids [3 5 6] :selected-commitments [:committed :aborted :committed]
+                   :selected-maintenance [{:tx-id 4}]}
         support {:status :conditional-premise-support :premise-state :open :proof-discharge :not-performed
                  :premise-acceptance :not-performed :authority :none :certificate :not-issued
                  :recovery-cut-ref "cut" :catalog-fingerprint "catalog" :invariant-ids invariants
                  :remaining-conditions #{:fixture/open-condition}}]
     {:checked {:status :checked :recovery-cut-ref "cut" :historical-cut cut :judgment-subject subject
                :catalog-fingerprint "catalog" :retained-payload-fingerprint "payload" :invariant-ids invariants
-               :selected-tx-ids [2 4 5]
+               :selected-tx-ids [3 5 6]
                :checked-boundaries (mapv #(hash-map :tx-id %1 :relation %2) (rest ids)
                                          [:checked-initial-projection :committed-abstract-transition :maintenance-stutter
                                           :aborted-stutter :committed-abstract-transition])
@@ -52,8 +53,8 @@
                                                               :scope :selected-pinned-provider-observations-only
                                                               :database "xtdb" :token-echo :matched-before-and-after
                                                               :valid-time-continuity :matched-prior-poststate-to-next-prestate
-                                                              :snapshot-system-time (.plusSeconds Instant/EPOCH 6)
-                                                              :ledger ledger :checked-coordinates points
+                                                              :snapshot-system-time (.plusSeconds Instant/EPOCH 7)
+                                                              :schema-ledger schema-ledger :ledger ledger :checked-coordinates points
                                                               :provider-refinement :not-established :proof-discharge :not-performed
                                                               :authority :none :certificate :not-issued}}}
      :transfer {:profile inventory/transfer-profile :status :bound :proof-discharge :not-performed
@@ -84,6 +85,13 @@
     (is (= :not-performed (:premise-acceptance r) (:proof-discharge r)))
     (doseq [bad [(assoc-in f [:checked :recovery-cut-ref] "foreign")
                  (assoc-in f [:checked :historical-cut :transaction-ids] [0 1 2 4 5])
+                 (update-in f [:checked :physical-readbacks :snapshot-correspondence] dissoc :schema-ledger)
+                 (assoc-in f [:checked :physical-readbacks :snapshot-correspondence :schema-ledger] [])
+                 (update-in f [:checked :physical-readbacks :snapshot-correspondence]
+                            assoc :schema-ledger [] :ledger [])
+                 (assoc-in f [:checked :physical-readbacks :snapshot-correspondence :schema-ledger 0 :committed?] false)
+                 (assoc-in f [:checked :physical-readbacks :snapshot-correspondence :schema-ledger 0 :tx-id] 1)
+                 (assoc-in f [:checked :physical-readbacks :snapshot-correspondence :schema-ledger 0 :system-time] (.plusSeconds Instant/EPOCH 2))
                  (assoc-in f [:checked :physical-readbacks :snapshot-correspondence :ledger 4 :committed?] true)
                  (assoc-in f [:checked :physical-readbacks :snapshot-correspondence :ledger 4 :system-time] Instant/EPOCH)
                  (assoc-in f [:checked :physical-readbacks :snapshot-correspondence :snapshot-system-time] Instant/EPOCH)
