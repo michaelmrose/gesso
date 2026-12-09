@@ -33885,3 +33885,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native v3726 retry confirmed 15 failed jobs. Three of those jobs
   now pass locally, leaving 12 outstanding. No fresh native run,
   provider qualification or formal duty discharge.
+
+* v3730 — migrate retained mixed Arrow operation fixtures
+
+- Baseline: v3729, 1b4785112d446db2399e648a638fddbc579b86f0;
+  reconstructed exact tree eba9ec6aee7ed8c2b2cbd8369b307910d5df2c10.
+- Preserve question-mark SQL and explicit argument batches in mixed
+  SQL/put transactions; retain distinct parameterless operation spans.
+  The current writer emits the nine-column fixture in positional order.
+  Compare the narrow and positional decoders on that input and require
+  the narrow decoder to reject the explicit column-name swap that the
+  positional decoder accepts with swapped arguments. Retain the original
+  mutation, budget, refusal and persistent reopening checks.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: original mixed namespace 6 tests /
+  382 assertions, 56 failures, zero errors; candidate 6 tests / 384
+  assertions, zero failures/errors, exit 0. No production changes.
+- Adjacent PUT baseline: 16 tests / 1151 assertions, 16 failures and one
+  error, concentrated in the temporal-document fixture. The provider
+  now retains operation-level bounds separately from document values;
+  this requires separate review and is not counted as repaired.
+- Native v3726 retry confirmed 15 failed jobs. Four now pass locally,
+  leaving 11 outstanding. No fresh native run, provider qualification
+  or formal duty discharge.

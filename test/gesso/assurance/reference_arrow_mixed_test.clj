@@ -33,7 +33,7 @@
     (is (= :not-issued (:certificate r)))
     (is (= :matched (:iid-correspondence r)))
     (is (= expected (:operations r) (:operations (provider/observe-source-message! node id))))
-    (is (= [1 1 2 1] (:logged-operation-spans r)
+    (is (= [1 1 1 1 1] (:logged-operation-spans r)
            (:logged-operation-spans (provider/observe-source-message! node id))))
     (is (= :unsupported-arrow-field (:reason (arrow/decode-operations data))))
     (is (= :unsupported-arrow-field (:reason (arrow/decode-multi-table-put data))))
@@ -52,8 +52,8 @@
     (let [r (decode (#'fixture/retained-operation-bytes node reversed-id))
           observed (provider/observe-source-message! node reversed-id)]
       (is (= :matched (:iid-correspondence r)) (pr-str (dissoc r :operations)))
-      (is (= [foo {:kind :sql :query "ASSERT $1 = $2" :args [42 42]}
-                   {:kind :sql :query "ASSERT $1 = $2" :args [-1 -1]} bar]
+      (is (= [foo {:kind :sql :query "ASSERT ? = ?" :args [42 42]}
+                   {:kind :sql :query "ASSERT ? = ?" :args [-1 -1]} bar]
              (:operations r) (:operations observed)))
       (is (= [1 2 1] (:logged-operation-spans r) (:logged-operation-spans observed))))
     (doseq [[id reason] rejected]
@@ -75,7 +75,7 @@
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitSourceBlocking database id (Duration/ofSeconds 15)) id))
                     id (submit! [["ASSERT TRUE"] p1 ["ASSERT TRUE"] ["ASSERT TRUE"] p2])
-                    reversed-id (submit! [p1 ["ASSERT ? = ?" 42 42] ["ASSERT ? = ?" -1 -1] p2])
+                    reversed-id (submit! [p1 [:sql "ASSERT ? = ?" [42 42] [-1 -1]] p2])
                     rejected [[(submit! [p1 ["ASSERT ?" true]]) :unsupported-arrow-field]
                               [(submit! [p1]) :unsupported-arrow-field]
                               [(submit! [["ASSERT TRUE"]]) :unsupported-arrow-field]]]
@@ -89,7 +89,7 @@
 (def ^:private scalar-query
   "ASSERT (? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL)")
 (def ^:private retained-scalar-query
-  "ASSERT ($1 IS NOT NULL AND $2 IS NOT NULL AND $3 IS NOT NULL AND $4 IS NOT NULL AND $5 IS NOT NULL AND $6 IS NOT NULL AND $7 IS NOT NULL)")
+  "ASSERT (? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL)")
 
 (defn- check-mixed-scalars! [node id integer-id rejected rows]
   (let [decode arrow/decode-mixed-scalar-sql-put
@@ -148,7 +148,7 @@
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitSourceBlocking database id (Duration/ofSeconds 15)) id))
-                    id (submit! (into [p1] (concat (map #(into [scalar-query] %) rows) [p2 ["ASSERT TRUE"]])))
+                    id (submit! [p1 (into [:sql scalar-query] rows) p2 ["ASSERT TRUE"]])
                     integer-id (submit! [p1 ["ASSERT ? = ?" 1 1] p2])
                     rejected [[(submit! [p1 ["ASSERT ? IS NOT NULL" [1 2]]]) :unsupported-arrow-field]
                               [(submit! [p1 ["ASSERT ? IS NULL" nil]]) :unsupported-arrow-field]
@@ -164,7 +164,7 @@
   (let [decode arrow/decode-mixed-recursive-list-sql-put
         data (#'fixture/retained-operation-bytes node id)
         expected (into (mapv #(hash-map :kind :sql
-                                       :query "ASSERT ($1 IS NOT NULL AND ($2 = 0) AND $3 IS NOT NULL)"
+                                       :query "ASSERT (? IS NOT NULL AND (? = 0) AND ? IS NOT NULL)"
                                        :args %) rows)
                        [foo sql-true bar])
         r (decode data)
@@ -198,7 +198,7 @@
         (is (not-any? #(contains? r %) [:groups :operations :logged-operation-spans :iid-correspondence]))))
     (let [r (decode (#'fixture/retained-operation-bytes node depth-id))]
       (is (= :decoded (:status r)))
-      (is (= [foo {:kind :sql :query "ASSERT $1 IS NOT NULL" :args [(nth (iterate vector 1) 8)]} bar]
+      (is (= [foo {:kind :sql :query "ASSERT ? IS NOT NULL" :args [(nth (iterate vector 1) 8)]} bar]
              (:operations r) (:operations (provider/observe-source-message! node depth-id))))
       (is (= [1 1 1] (:logged-operation-spans r))))
     (let [data (#'fixture/retained-operation-bytes node scalar-id)
@@ -227,7 +227,7 @@
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitSourceBlocking database id (Duration/ofSeconds 15)) id))
-                    id (submit! (into (mapv #(into ["ASSERT (? IS NOT NULL AND (? = 0) AND ? IS NOT NULL)"] %) rows)
+                    id (submit! (into [(into [:sql "ASSERT (? IS NOT NULL AND (? = 0) AND ? IS NOT NULL)"] rows)]
                                       [p1 ["ASSERT TRUE"] p2]))
                     depth-id (submit! [p1 ["ASSERT ? IS NOT NULL" (nth (iterate vector 1) 8)] p2])
                     scalar-id (submit! [p1 ["ASSERT ? IS NOT NULL" "scalar"] p2])
@@ -245,7 +245,7 @@
   "ASSERT (? IS NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL)")
 
 (def ^:private retained-nullable-query
-  "ASSERT ($1 IS NULL AND $2 IS NOT NULL AND $3 IS NOT NULL AND $4 IS NOT NULL AND $5 IS NOT NULL AND $6 IS NOT NULL AND $7 IS NOT NULL AND $8 IS NOT NULL)")
+  "ASSERT (? IS NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL AND ? IS NOT NULL)")
 
 (defn- check-mixed-nullable! [node id utc-id old-id rejected rows utc]
   (let [decode arrow/decode-mixed-nullable-sql-put
@@ -295,8 +295,8 @@
         (is (not-any? #(contains? r %) [:groups :operations :logged-operation-spans :iid-correspondence]))))
     (let [r (decode (#'fixture/retained-operation-bytes node utc-id))]
       (is (= :decoded (:status r)))
-      (is (= [foo {:kind :sql :query "ASSERT $1 IS NOT NULL" :args [utc]}
-              {:kind :sql :query "ASSERT $1 IS NOT NULL" :args [nil]} bar]
+      (is (= [foo {:kind :sql :query "ASSERT ? IS NOT NULL" :args [utc]}
+              {:kind :sql :query "ASSERT ? IS NOT NULL" :args [nil]} bar]
              (:operations r)))
       (is (= [1 2 1] (:logged-operation-spans r))))
     (let [data (#'fixture/retained-operation-bytes node old-id)
@@ -326,8 +326,8 @@
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitSourceBlocking database id (Duration/ofSeconds 15)) id))
-                    id (submit! (into (mapv #(into [nullable-query] %) rows) [p1 ["ASSERT TRUE"] p2]))
-                    utc-id (submit! [p1 ["ASSERT ? IS NOT NULL" utc] ["ASSERT ? IS NOT NULL" nil] p2])
+                    id (submit! (into [(into [:sql nullable-query] rows)] [p1 ["ASSERT TRUE"] p2]))
+                    utc-id (submit! [p1 [:sql "ASSERT ? IS NOT NULL" [utc] [nil]] p2])
                     old-id (submit! [p1 ["ASSERT ? IS NOT NULL" [[1 2]]] p2])
                     rejected [(submit! [p1 ["ASSERT ? IS NOT NULL" [1 nil]]])
                               (submit! [p1 ["ASSERT ? IS NOT NULL" {:a 1}]])]]
@@ -362,8 +362,10 @@
     (is (= :matched (:iid-correspondence r)))
     (is (= expected (:operations r)))
     (is (= [3 1 1 1] (:logged-operation-spans r)))
-    ;; This fixture is physically reordered on the pinned XTDB writer.
-    (is (= :unsupported-arrow-field (:reason (arrow/decode-mixed-nullable-sql-put data))))
+    ;; XTDB 2.2.1 emits this batch in positional column order. The
+    ;; explicit name swap below still exercises the reordered profile.
+    (is (= (dissoc r :profile)
+           (dissoc (arrow/decode-mixed-nullable-sql-put data) :profile)))
     (doseq [bad [(#'fixture/edit-byte data (+ name-start 2) (int \0))
                  (#'fixture/edit-byte data (+ name-start 2) (int \9))
                  (#'fixture/edit-byte data name-start (int \x))]]
@@ -378,7 +380,9 @@
                       (#'fixture/edit-byte (+ other 2) (int \8)))
           swapped-rows (mapv #(assoc % 1 (nth % 8) 8 (nth % 1)) rows)]
       (is (= (into (mapv #(hash-map :kind :sql :query query :args %) swapped-rows) [foo sql-true bar])
-             (:operations (decode swapped)))))
+             (:operations (decode swapped))))
+      (is (= :unsupported-arrow-field
+             (:reason (arrow/decode-mixed-nullable-sql-put swapped)))))
     (let [data (#'fixture/retained-operation-bytes node old-id)
           old (arrow/decode-mixed-nullable-sql-put data)]
       (is (= :decoded (:status old)))
@@ -396,14 +400,14 @@
               [nil nil nil nil nil nil nil nil nil]
               [nil -1 true "" :claim/done #uuid "ffffffff-ffff-ffff-ffff-ffffffffffff" z utc []]]
         query (str nullable-query " AND ? IS NOT NULL")
-        retained-query (str retained-nullable-query " AND $9 IS NOT NULL")]
+        retained-query (str retained-nullable-query " AND ? IS NOT NULL")]
     (try
       (let [[id old-id]
             (with-open [node (xtn/start-node config)]
               (let [database (db/primary-db node)
                     submit! (fn [ops] (let [id (:tx-id (xt/submit-tx node ops))]
                                         (.awaitSourceBlocking database id (Duration/ofSeconds 15)) id))
-                    id (submit! (into (mapv #(into [query] %) rows) [p1 ["ASSERT TRUE"] p2]))
+                    id (submit! (into [(into [:sql query] rows)] [p1 ["ASSERT TRUE"] p2]))
                     old-id (submit! [p1 ["ASSERT ? IS NOT NULL" nil] p2])]
                 (check-mixed-reordered! node id old-id rows retained-query)
                 [id old-id]))]
