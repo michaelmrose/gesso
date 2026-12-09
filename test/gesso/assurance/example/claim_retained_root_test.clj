@@ -1,5 +1,6 @@
 (ns gesso.assurance.example.claim-retained-root-test
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is]]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.operational-claim-deployment :as deployment]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
@@ -10,6 +11,7 @@
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.publication-manifest :as manifest]
             [gesso.live.outbox.read-frontier :as frontier]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.writer-policy :as policy]
             [gesso.model.inductive-plan :as induction])
   (:import [java.net URI]
@@ -64,22 +66,42 @@
     (is (= 200 (page-status! system)))
     {:node node :token token :activated activated :durable durable}))
 
+(defn- expected-schema-ops []
+  ;; Independently fix the model columns for this Claim fixture, retaining
+  ;; the public infrastructure schema contract.
+  (let [tables (into (schema/infrastructure-table-columns)
+                     {"memberships" ["_id" "active" "created_at" "revision" "updated_at"]
+                      "request_assignments" ["_id" "created_at" "helper" "request$location_id"
+                                             "request_id" "revision" "updated_at"]
+                      "requests" ["_id" "created_at" "request$location_id" "revision"
+                                  "status" "updated_at"]})]
+    (mapv (fn [[table columns]]
+            [(str "CREATE TABLE \"public\".\"" table "\" ("
+                  (str/join ", " (map #(str "\"" % "\"") columns)) ")")])
+          tables)))
+
 (defn- check-first-submissions! [options checked initial events]
   (let [{:keys [source-id initializer]} options
         {:keys [root observation]} (:activated initial)
         calls (filterv #(= :invoked (:phase %)) events)
         returned (into {} (map (juxt :call-id :tx-result))
-                       (filter #(= :returned (:phase %)) events))]
-    (is (= 2 (count calls) (count returned)))
+                       (filter #(= :returned (:phase %)) events))
+        ids (mapv #(-> (get returned (:call-id %)) xtdb/tx-consistency :tx-id) calls)
+        schema-id (first ids)]
+    (is (= 3 (count calls) (count returned)))
+    (is (= (expected-schema-ops) (:tx-ops (first calls))))
+    (is (= 1 (count (filter #(and (= schema-id (:xt/id %)) (true? (:committed %)))
+                            (get-in initial [:durable :ledger])))))
+    (is (and (integer? schema-id) (< schema-id (:manifest-tx-id observation))))
     (is (= [["ASSERT 0 = (SELECT COUNT(*) FROM gesso_publication_manifests WHERE _id = ?)" source-id]
             ["ASSERT 0 = (SELECT COUNT(*) FROM gesso_live_outbox WHERE gesso$live$outbox$source_id = ?)" source-id]
             [:put-docs :gesso_publication_manifests
              {:xt/id source-id :profile-version 1 :descriptor (:descriptor root)}]]
-           (:tx-ops (first calls))))
-    (is (= (initialization/transaction source-id initializer (:tables checked) checked)
            (:tx-ops (second calls))))
+    (is (= (initialization/transaction source-id initializer (:tables checked) checked)
+           (:tx-ops (nth calls 2 nil))))
     (is (= [(:manifest-tx-id observation) (:initialization-tx-id observation)]
-           (mapv #(-> (get returned (:call-id %)) xtdb/tx-consistency :tx-id) calls)))))
+           (subvec ids 1)))))
 
 (defn- exercise! [options invocations]
   (let [{:keys [admission initializer]} options

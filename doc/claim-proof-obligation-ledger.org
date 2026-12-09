@@ -34207,3 +34207,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Five jobs remain without local recovery; four of nine native failed
   jobs now pass locally. Native retry/full suite and provider qualification
   remain outstanding; no release authority or formal duty discharge claimed.
+
+* v3745 — verify Claim startup schema establishment
+
+- Baseline: v3744, c0bb5bebde27c6a1a63d6d8fd27c2123fa240244;
+  tree 81ef907508090372c261e00ceb123cc9958ce659. Native retry at
+  v3744 confirms 95 of the original 100 failed jobs recovered.
+- Require the exact eight-table schema transaction before the original
+  guarded publication and initialization transactions. Independently fix
+  the fixture model columns and retain the infrastructure schema contract;
+  correlate the schema receipt to a unique committed physical ledger row
+  and check ordering. Preserve the original publication and initialization
+  operation/receipt checks, alternative initializer refusal, retirement,
+  reopening without submissions and unchanged durable state. No production
+  changes or weakened assurance requirements.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff,
+  repository JVM options: archived native baseline one test / 59 assertions,
+  four failures, zero errors. Two sandbox invocations expired before a
+  result; complete direct JVM retry one test / 62 passing assertions,
+  zero failures/errors, exit 0. Four jobs remain without local recovery;
+  five remain outstanding until native retry. Full suite and provider
+  qualification remain outstanding; no formal duty discharge claimed.
