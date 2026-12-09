@@ -157,7 +157,19 @@
         rules (constructor/rule-inventory!)
         binding {:run-fingerprint "constructor-review" :operational-source-fingerprint inventory/source-fingerprint}]
     (is (= 22 (count constructors)))
-    (is (= 180 (reduce + (map count (vals constructors)))))
+    (is (= 181 (reduce + (map count (vals constructors)))))
+    (let [previous (update constructors "gesso.model.inductive-plan" disj "mapped-table-columns!")
+          previous-fingerprint "sha256:1b6eddd441fb60aad223a6b8b2d6682b103637dcc4d135e5da1f6f87e80026c7"
+          report (assoc (constructor/observe! binding) :tests
+                        (zipmap constructor/required-test-ids
+                                (repeat {:test 1 :pass 1 :fail 0 :error 0})))]
+      (is (contains? (get constructors "gesso.model.inductive-plan") "mapped-table-columns!"))
+      (is (= previous-fingerprint (constructor/identity-of constructor/constructor-id previous)))
+      (is (constructor/complete-report? binding report))
+      (is (not (constructor/complete-report? binding
+                                             (assoc report :constructor-fingerprint previous-fingerprint))))
+      (with-redefs [constructor/constructor-inventory! (constantly previous)]
+        (is (thrown? clojure.lang.ExceptionInfo (constructor/observe! binding)))))
     (is (= #{:example/two-helper-claim :example/reservation} (set (keys rules))))
     (is (= {:example/two-helper-claim [21 156 8] :example/reservation [10 29 2]}
            (into {} (map (fn [[app {:keys [sites frames]}]]

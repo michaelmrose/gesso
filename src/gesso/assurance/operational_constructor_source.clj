@@ -45,8 +45,11 @@
 
 (def constructor-id :operational-profile/reviewed-public-constructors-v1)
 (def rule-id :operational-profile/reviewed-rule-use-sites-v1)
+;; v3744 reviews exactly the v3634 owned-schema export added to this
+;; inventory: gesso.model.inductive-plan/mapped-table-columns!.
+;; The original 180 exports and the rule-use-site floor are unchanged.
 (def constructor-fingerprint
-  "sha256:1b6eddd441fb60aad223a6b8b2d6682b103637dcc4d135e5da1f6f87e80026c7")
+  "sha256:31de5679fea263643e05dd4dd8b4ac441d711870a60b76e628b276d892f2c5de")
 (def rule-fingerprint
   "sha256:cef2483d015810671fa0cf6771242245d6bae152006cdc3437bdd129b5fb931f")
 

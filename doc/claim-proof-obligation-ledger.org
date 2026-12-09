@@ -34186,3 +34186,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   jobs now pass locally. Native retry/full suite and provider
   qualification remain outstanding; no universal proof or formal duty
   discharge established here.
+
+* v3744 — review the owned schema constructor inventory
+
+- Baseline: v3743, 6abce6f30bd019663dbc412138231689fd5c52e5;
+  reconstructed tree 83137e818d078a18a05f136ed19c3df4df4b9a86.
+- Review the v3634 public mapped-table-columns! export and its original
+  registered admission, closed mapped schema and owned host consumer.
+  Removing exactly that export reconstructs the v3559 constructor
+  fingerprint. Pin the reviewed 181-export inventory; retain all original
+  180 exports, 22 namespaces, rule-site fingerprint, selected source and
+  ingress floors and original duty consumers. Reject the stale inventory
+  and stale report fingerprint; retain the existing adverse controls.
+  No runtime semantic or qualification predicate change.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff,
+  repository JVM options: baseline three tests / 61 assertions, one
+  failure and two errors, exit 1. Candidate complete application inventory
+  qualification and adjacent owned schema namespaces: nine tests / 114
+  passing assertions, zero failures/errors, exit 0.
+- Five jobs remain without local recovery; four of nine native failed
+  jobs now pass locally. Native retry/full suite and provider qualification
+  remain outstanding; no release authority or formal duty discharge claimed.
