@@ -13,6 +13,7 @@
             [gesso.live.consistency.xtdb :as live-xtdb]
             [gesso.live.optimistic.resolved-operation :as adapter]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox.claim-semantic-fixture :as claim]
             [gesso.live.outbox.model-publication :as publication]
             [gesso.model.command :as command]
@@ -121,7 +122,7 @@
         handle (live-xtdb/adapter-connectable! node)
         entered (promise) proceed (promise)
         provider @#'live-xtdb/*execute-tx*
-        before (coverage/observe-local-processed-retained-replay-inputs! node)
+        before (coverage/observe-local-processed-retained-clocked-inputs! node)
         journal (xt/q node "SELECT * FROM gesso_commands")
         calls (atom 0)
         writer (future
@@ -152,7 +153,8 @@
           (is (= :owned-submission-fenced (reason #(ingress target ops)))))
         (is (= 2 @claimed))
         (is (= journal (xt/q node "SELECT * FROM gesso_commands")))
-        (is (= before (coverage/observe-local-processed-retained-replay-inputs! node)))
+        (is (= :observed (:status before)))
+        (is (= before (coverage/observe-local-processed-retained-clocked-inputs! node)))
         (deliver proceed true)
         (is (= {:phase :fenced :in-flight 0} (fence-and-await! 20000)))
         (let [result (deref writer 30000 ::timeout)]
@@ -208,6 +210,14 @@
       (let [selected
             (let [node (xtn/start-node config)]
               (try
+                (let [ddl (into (filterv #(contains? #{"gesso_commands" "gesso_transition_evidence" "gesso_live_outbox"}
+                                                       (second (re-find #"^CREATE TABLE ([^ ]+) " (first %))))
+                                          (schema/infrastructure-declaration-ops))
+                                [["CREATE TABLE \"public\".\"requests\" (\"_id\", \"status\", \"revision\", \"created_at\", \"updated_at\", \"request$location_id\")"]
+                                 ["CREATE TABLE \"public\".\"request_assignments\" (\"_id\", \"request_id\", \"helper\", \"revision\", \"created_at\", \"updated_at\", \"request$location_id\")"]
+                                 ["CREATE TABLE \"public\".\"memberships\" (\"_id\", \"active\", \"revision\", \"created_at\", \"updated_at\")"]])
+                      _ (xt/execute-tx node ddl)]
+                  (is (= [{:committed true}] (xt/q node "SELECT committed FROM xt.txs"))))
                 (xt/execute-tx node [[:put-docs :requests before] (into [:put-docs :memberships] (:memberships docs))])
               (let [admission (induction/build-inductive-mapped-admission! (claim/physical-mapped-admission-source (claim/bound-inductive-source!)))
                     opts {:operation :request/claim :submission-mode! (constantly :submit) :mapped-admission admission
@@ -343,15 +353,17 @@
                     (is (= {} (:records @prepared)))
                     (is (envelope/bound-transition-envelope? (:ops expected)))
                     (.awaitSourceBlocking (db/primary-db node) id (Duration/ofSeconds 30))
-                    (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
+                    (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
                           report (provider/compare-local-processed-retained-transaction! node tables expected)
                           ;; Three required document rows each contribute two
                           ;; assertions, one nullable document and two empty slots.
                           prestate (provider/compare-local-processed-retained-mapped-evidence-absence!
                                     node tables (claim/source helper :accept) claim/target-map
                                     (:document-rows @prepared) [] expected 9 "claim-1")]
-                      (is (= :observed (:status sample)) (pr-str (dissoc sample :replay-inputs)))
-                      (is (= expected (peek (:replay-inputs sample))))
+                      (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs)))
+                      (is (= :retained-replay-provider-not-migrated
+                             (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
+                      (is (= expected (:transaction (peek (:clocked-replay-inputs sample)))))
                       (is (= :matched (:status report)) (pr-str report))
                       (is (= :matched (:selected-transaction-binding report)))
                       (is (= :matched (:status prestate)) (pr-str prestate))
@@ -368,8 +380,8 @@
                     (reset! refusal (drain-admitted-write! node owner claimed
                                       #(submit-refusal! node admission opts prepare execute source-id tables binding outcome after assignment)))
                     (is (= 2 @claimed))
-                    (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)]
-                      (is (= [expected (:expected @refusal)] (subvec (:replay-inputs sample) 1)))
+                    (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)]
+                      (is (= [expected (:expected @refusal)] (mapv :transaction (subvec (:clocked-replay-inputs sample) 2))))
                       (is (= :matched (:status (@composition node expected tables)))))
                     expected)
                   (finally ((:fence-and-await! owner) 20000))))
@@ -389,11 +401,11 @@
             (is (= :matched (:status report)) (pr-str report))
             (is (= :matched-source-relative-record (:transition-evidence report)))
             (is (= :matched-source-relative-publication (:publication-fragment report))))
-          (let [history (coverage/observe-local-processed-retained-replay-inputs! node)]
+          (let [history (coverage/observe-local-processed-retained-clocked-inputs! node)]
             (is (= :observed (:status history)))
-            (is (= [selected (:expected @refusal)] (subvec (:replay-inputs history) 1)))
+            (is (= [selected (:expected @refusal)] (mapv :transaction (subvec (:clocked-replay-inputs history) 2))))
             (retired-writer-refused! @retired (get-in @refusal [:expected :ops]))
-            (is (= history (coverage/observe-local-processed-retained-replay-inputs! node))))))
+            (is (= history (coverage/observe-local-processed-retained-clocked-inputs! node))))))
       (finally (doseq [f (reverse (file-seq (.toFile root)))] (io/delete-file f true))))))
 
 (deftest distinct-alternative-and-command-identities-with-occupied-journal

@@ -34144,3 +34144,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   native failed jobs now passes locally; eight remain without local
   whole-job recovery. Native retry/full suite and provider qualification
   remain outstanding; no formal duty discharge established here.
+
+* v3742 — migrate installed Claim retained history
+
+- Baseline: v3741, 9f9f7c095db44f08353e44800b27e4619301028c;
+  reconstructed tree d421905458c447b05ea23f219754b590d1b1f07d.
+- Explicitly declare the six selected model and framework tables before
+  fixture seeding and writer installation, verify schema commitment in
+  the physical ledger, and retain the schema transaction in the history.
+  Migrate retained observations to the clock-qualified interface. Require
+  successful acquisition before comparing unchanged samples during the
+  fenced writer drain; preserve exact selected transactions, original
+  source-relative checks, adverse controls, retirement and reopening.
+  Legacy acquisition remains closed. No production changes.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff,
+  repository JVM options: baseline two tests / nine assertions, one
+  error (undeclared command table). First candidate two tests / 151
+  assertions, 40 failures and two errors (unsupported unquoted model
+  declarations and incorrect receipt accessor). Corrected complete
+  namespace two tests / 151 passing assertions, zero failures/errors,
+  exit 0. Seven jobs remain without local recovery; two of nine native
+  failed jobs now pass locally. Native retry/full suite and provider
+  qualification remain outstanding; no formal duty discharge claimed.
