@@ -34020,3 +34020,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Native v3726 retry confirmed 15 failed jobs. Six now pass locally,
   leaving nine outstanding. No fresh native run, provider qualification
   or formal duty discharge.
+
+* v3736 — migrate direct retained replay input fixtures
+
+- Baseline: v3735, aacc6057285bbef8ac8c2d9429280b9ce4b4ff7f;
+  archive and remote head agree, tree be912743175d367cbc041139e9c2ba4c2250c003.
+- Direct retained-byte fixtures now derive clock-qualified attempts from
+  physical frame microseconds, preserving the supplied expected operations,
+  transaction IDs, explicit times, outcomes and persistent reopening.
+  Verify the provider's UTC default and four explicit session zones.
+  Keep unsupported operations, envelope mutations, malformed bytes and
+  unresolved implicit time as adverse controls; implicit time with an
+  actual frame is separately admitted. Legacy retained-history acquisition
+  remains closed. No production changes.
+- Java 25.0.2 / XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9. Baseline complete replay-input
+  namespace: 14 tests / 534 assertions, 101 failures and four errors.
+  Candidate focused direct-byte and session-zone tests: two tests /
+  88 assertions, zero failures/errors, exit 0. Other replay-input
+  tests remain to be migrated; no whole-namespace pass claimed.
+- Native v3735 retry scheduled 15 jobs: six passed, nine failed. No
+  additional whole-job closure, provider qualification or formal duty
+  discharge established here.

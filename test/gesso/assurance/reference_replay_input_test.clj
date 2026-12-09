@@ -27,13 +27,27 @@
       (let [frames (:frames (#'coverage/local-frames file))]
         (zipmap (map first frames) (#'coverage/read-local-payloads! file frames))))))
 
+(defn- read-frame-micros [node]
+  (with-open [file (RandomAccessFile. (.toFile (#'coverage/local-log-path
+                                                (.getSourceLog (db/primary-db node)))) "r")]
+    (into {} (map (juxt first second) (:frames (#'coverage/local-frames file))))))
+
+(defn- decode-clocked-sequence [node ids]
+  (let [bytes (read-bytes node) micros (read-frame-micros node)]
+    (reduce (fn [reports id]
+              (conj reports (input/decode-clocked-replay-input
+                             id (get bytes id) (get micros id)
+                             (get-in (peek reports) [:transaction :system-time]))))
+            [] ids)))
+
 (defn- check-inputs! [node expected rejected]
   (let [bytes (read-bytes node)
-        decode! #(input/decode-replay-input % (get bytes %))
-        reports (mapv #(decode! (:tx-id %)) expected)]
+        micros (read-frame-micros node)
+        decode! #(input/decode-clocked-replay-input % (get bytes %) (get micros %) nil)
+        reports (decode-clocked-sequence node (mapv :tx-id expected))]
     ;; The physical envelope retains the actual session zone. Its selected
     ;; operations have the same projection without a UTC JVM override.
-    (is (every? #{(ZoneId/systemDefault)}
+    (is (every? #{(ZoneId/of "Z")}
                 (map #(get-in (payload/decode-payload (get bytes (:tx-id %)))
                               [:message :default-tz]) expected)))
     (is (= expected (mapv :transaction reports)) (pr-str reports))
@@ -41,18 +55,37 @@
     (is (every? #(= :none (:authority %)) reports))
     (is (every? #(= :not-issued (:certificate %)) reports))
     (is (= [true false true]
-           (mapv :committed? (:history (temporal/replay (mapv #(dissoc (:transaction %) :tx-id) reports))))))
-    (doseq [id rejected]
+           (mapv :committed? (:history (temporal/replay-clocked reports)))))
+    (is (every? #(= input/clocked-input-profile (:profile %)) reports))
+    (is (= (mapv :system-time expected) (mapv :requested-system-time reports)))
+    (is (= :retained-replay-provider-not-migrated
+           (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
+    (doseq [id (pop rejected)]
       (let [r (decode! id)]
         (is (= :unsupported (:status r)) (pr-str r))
         (is (not (contains? r :transaction)))))
+    ;; Unresolved implicit time is still refused; the clocked decoder can
+    ;; derive it from a physical frame instead of guessing a timestamp.
+    (let [id (peek rejected) body (get bytes id) r (decode! id)]
+      (is (= :unsupported (:status (input/decode-replay-input id body))))
+      (is (= :decoded (:status r)) (pr-str r))
+      (is (= :frame (get-in r [:clock :time-source])))
+      (is (nil? (:requested-system-time r)))
+      (is (= :invalid-clock-frame
+             (:reason (input/decode-clocked-replay-input id body nil nil)))))
     (let [id (:tx-id (first expected)) decode-payload payload/decode-payload]
-      (doseq [[k v] [[:system-time nil] [:default-tz nil] [:user "other"]
+      (with-redefs [payload/decode-payload #(assoc-in (decode-payload %) [:message :system-time] nil)]
+        (let [r (input/decode-replay-input id (get bytes id))]
+          (is (= :unsupported-replay-envelope-context (:reason r)))
+          (is (not (contains? r :transaction)))))
+      (doseq [[k v] [[:default-tz nil] [:user "other"]
                      [:user-metadata (byte-array [1])]]]
         (with-redefs [payload/decode-payload #(assoc-in (decode-payload %) [:message k] v)]
           (let [r (decode! id)]
             (is (= :unsupported-replay-envelope-context (:reason r)))
             (is (not (contains? r :transaction)))))))
+    (is (= :invalid-replay-transaction-id (:reason (input/decode-clocked-replay-input -1 nil 0 nil))))
+    (is (= :unsupported-replay-envelope (:reason (input/decode-clocked-replay-input 0 (byte-array [1]) 0 nil))))
     (is (= :invalid-replay-transaction-id (:reason (input/decode-replay-input -1 nil))))
     (is (= :unsupported-replay-envelope (:reason (input/decode-replay-input 0 (byte-array [1])))))))
 
@@ -1006,8 +1039,8 @@
                                   id)) cases)
                 _ (.awaitSourceBlocking (db/primary-db node) (peek ids) (Duration/ofSeconds 15))
                 bodies (read-bytes node)
-                projected (mapv #(input/decode-replay-input % (get bodies %)) ids)
-                prediction (temporal/replay (mapv #(dissoc (:transaction %) :tx-id) projected))
+                projected (decode-clocked-sequence node ids)
+                prediction (temporal/replay-clocked projected)
                 rows (xt/q node ["SELECT _id, _valid_from, _valid_to FROM probe FOR VALID_TIME ALL ORDER BY _id"])]
             (is (= [true false true false] (mapv :committed? (#'reference/read-clocked-outcomes! node ids))) (str zone))
             (is (= (repeat 4 zone) (map #(get-in (payload/decode-payload (get bodies %))
