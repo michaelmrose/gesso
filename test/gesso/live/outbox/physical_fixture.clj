@@ -30,3 +30,13 @@
    The caller owns the returned node and must close it."
   [model-columns]
   (start-prepared-node! #(schema/ensure-owned-schema! % model-columns)))
+
+(defn start-inductive-claim-node!
+  "Prepare the v1252 Claim model used by the physical induction and
+   diagnostic correspondence fixtures, including the interference table.
+   No domain rows are seeded; observations begin after schema preparation."
+  []
+  (start-model-node!
+    {:requests ["_id" "request$status" "request$version"
+                "request$score" "request$note"]
+     :unrelated ["_id"]}))

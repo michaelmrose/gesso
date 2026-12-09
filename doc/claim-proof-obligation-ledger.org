@@ -33158,3 +33158,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   complete namespaces, 117 tests/984 assertions, zero failures/errors,
   exit 0. Native rerun and remaining provider migration still open.
   No release qualification or formal duty discharge.
+
+* v3692 — prepare physical inductive Claim fixtures
+
+- Baseline: v3691, 6d7134b599d363930b734a8b8037d4b248760235;
+  exact tree 4319b6c9104102f470a2d96bfe89ab72d65b95e3.
+- Share explicit schema preparation for the original v1252 Claim
+  model and unrelated-write interference table across induction,
+  concurrency, mutation, checkpoint and diagnostic observations.
+  No seed rows or changes to assertions or production policy.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with the temporary
+  Biff and Netty configuration: six complete namespaces, 117 tests,
+  1546 assertions, zero failures/errors, exit 0. All six were
+  unsuccessful in the supplied native v3690 run. Parallel native
+  confirmation, remaining migration and release qualification open.
+  No formal duty discharge.

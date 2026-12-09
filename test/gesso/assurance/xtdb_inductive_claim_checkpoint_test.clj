@@ -26,7 +26,7 @@
             [gesso.model.transition-observation :as observation]
             [gesso.model.tx :as tx]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical]))
 
 (def ^:private operation :example/claim)
 (def ^:dynamic *checkpoint* nil)
@@ -102,7 +102,7 @@
 (use-fixtures
   :once
   (fn [run]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-inductive-claim-node!)]
       (let [package ((pilot 'source-package) node)]
         (fixture/with-closed-application
           {:operations {operation (fixture/trusted-operation

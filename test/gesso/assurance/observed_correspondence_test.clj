@@ -24,7 +24,7 @@
             [gesso.model.transition-observation :as observation]
             [gesso.model.tx :as tx]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical]))
 
 (def ^:private operation :example/claim)
 (def ^:private rejection-type
@@ -131,7 +131,7 @@
                  :inductive-plans
                  {operation {:executor executor
                              :current-source (:induction-source context)}}}]
-            (with-open [node (xtn/start-node {})]
+            (with-open [node (physical/start-inductive-claim-node!)]
               (let [conforming (capture-committed!
                                 node plan-source environment false)
                     divergent (capture-committed!

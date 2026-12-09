@@ -29,7 +29,7 @@
             [gesso.model.transition-observation :as observation]
             [gesso.model.tx :as tx]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [xtdb.api TransactionKey]))
 
 (def ^:private claim-operation :example/claim)
@@ -178,7 +178,7 @@
 (use-fixtures
   :once
   (fn [run]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-inductive-claim-node!)]
       (let [package (source-package node)]
         (fixture/with-closed-application
           {:operations {claim-operation

@@ -21,7 +21,7 @@
             [gesso.model.inductive-plan :as induction-plan]
             [gesso.model.tx :as tx]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn]))
+            [gesso.live.outbox.physical-fixture :as physical]))
 
 (def ^:private operation :example/claim)
 (def ^:dynamic *pilot* nil)
@@ -126,7 +126,7 @@
 (use-fixtures
   :once
   (fn [run]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-inductive-claim-node!)]
       (let [package ((pilot-function 'source-package) node)]
         (fixture/with-closed-application
           {:operations {operation (fixture/trusted-operation

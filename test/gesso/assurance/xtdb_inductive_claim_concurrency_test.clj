@@ -28,7 +28,7 @@
             [gesso.model.resolved-operation :as resolved]
             [gesso.model.transition-observation :as observation]
             [xtdb.api :as xt]
-            [xtdb.node :as xtn])
+            [gesso.live.outbox.physical-fixture :as physical])
   (:import [java.util.concurrent CountDownLatch TimeUnit]))
 
 (def ^:private claim-operation :example/claim)
@@ -110,7 +110,7 @@
 (use-fixtures
   :once
   (fn [run]
-    (with-open [node (xtn/start-node {})]
+    (with-open [node (physical/start-inductive-claim-node!)]
       (let [package ((pilot-function 'source-package) node)]
         (fixture/with-closed-application
           {:operations {claim-operation
