@@ -906,7 +906,8 @@
         occupied (first (frame/formatted-prestate-assertions!
                          {:target-map {:outcome [:journal-slot "helper-a" :request/claim]}} {} [(row target)]))
         duplicate (put (binding "c2" "helper-a" :request/claim))
-        txs [[empty-slot]
+        schema [["CREATE TABLE gesso_commands (_id, gesso$command$revision, gesso$command$created_at, gesso$command$updated_at, gesso$command$binding, gesso$command$status, gesso$command$outcome)"]]
+        txs [schema [empty-slot]
              [occupied]
              [(put (binding "c3" "helper-b" :request/claim))
               (put (binding "c4" "helper-a" :request/release)) empty-slot]
@@ -917,27 +918,29 @@
              [duplicate]
              [occupied]]
         check! (fn [node expected]
-                 (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
-                       prediction (temporal/replay (mapv #(dissoc % :tx-id) expected))
-                       report (reference/compare-local-processed-retained-replay-execution! node #{:gesso_commands})
-                       id (:tx-id (first expected))
+                 (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+                       prediction (temporal/replay-declared (mapv #(dissoc % :tx-id) expected))
+                       report (reference/compare-local-processed-retained-clocked-execution! node #{:gesso_commands})
+                       id (:tx-id (second expected))
                        body (get (read-bytes node) id)
                        arrow! arrow/decode-bounded-operations
                        sql (-> body payload/decode-payload :message :tx-ops arrow! :operations first)]
-                   (is (= :observed (:status sample)) (pr-str (dissoc sample :replay-inputs :payload-fingerprint)))
-                   (is (= expected (:replay-inputs sample)))
+                   (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs :payload-fingerprint)))
+                   (is (= expected (mapv :transaction (:clocked-replay-inputs sample))))
+                   (is (= :predicted (:status (temporal/replay-clocked (:clocked-replay-inputs sample)))))
                    (is (= :predicted (:status prediction)))
-                   (is (= [true false true true false false true true false] (mapv :committed? (:history prediction))))
+                   (is (= [true true false true true false false true true false] (mapv :committed? (:history prediction))))
                    (is (= [0 1 0 0] (mapv :failed-assertion-index (filter #(not (:committed? %)) (:history prediction)))))
                    (is (= :matched (:status report)) (pr-str report))
-                   (is (= 9 (:transaction-count report)))
+                   (is (= 10 (:transaction-count report)))
                    (is (= :none (:authority report)))
                    (is (= :not-issued (:certificate report)))
-                   (is (= :unsupported (:status (coverage/observe-local-processed-retained-clocked-inputs! node))))
-                   (is (= :unsupported (:status (reference/compare-local-processed-retained-replay-execution! node #{:probe}))))
+                   (is (= :retained-replay-provider-not-migrated
+                          (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
+                   (is (= :unsupported (:status (reference/compare-local-processed-retained-clocked-execution! node #{:probe}))))
                    (is (= (subvec empty-slot 1) (:args sql)))
-                   (doseq [change [#(update % :query str/replace-first "$1" "$2")
-                                   #(update % :query str/replace-first "$1" "$01")
+                   (doseq [change [#(update % :query str/replace-first "?" "$2")
+                                   #(update % :query str/replace-first "?" "$01")
                                    #(update % :query str/replace-first "ASSERT 0" "ASSERT 2")
                                    #(update % :query str/replace-first " AND " " OR ")
                                    #(update % :query str/replace-first "gesso$choreo$identity$value" "value")
@@ -945,8 +948,9 @@
                                    #(update % :args pop)
                                    #(assoc-in % [:args 0] 1)
                                    #(assoc-in % [:args 1] "request/claim")]]
+                     (is (not= sql (change sql)))
                      (with-redefs [arrow/decode-bounded-operations #(assoc-in (arrow! %) [:operations 0] (change sql))]
-                       (let [r (input/decode-replay-input id body)]
+                       (let [r (input/decode-clocked-replay-input id body (get (read-frame-micros node) id) nil)]
                          (is (= :unsupported (:status r)) (pr-str (change sql)))
                          (is (not (contains? r :transaction))))))))]
     (try
@@ -978,7 +982,8 @@
           guard (peek guards)
           put (fn [r] [:put-docs :gesso_commands r])
           change (fn [path v] (put (assoc-in row path v)))
-          txs [guards
+          schema [["CREATE TABLE gesso_commands (_id, gesso$command$revision, gesso$command$created_at, gesso$command$updated_at, gesso$command$binding, gesso$command$status, gesso$command$outcome)"]]
+          txs [schema guards
                (into [(put row)] guards)
                [(change [:gesso.command/binding :arguments :request-id] "other") guard]
                [(change [:gesso.command/outcome :details :items] (assoc items 1 "claim/open")) guard]
@@ -986,39 +991,42 @@
                [(change [:gesso.command/outcome :status] "claimed") guard]
                guards]
           check! (fn [node expected]
-                   (let [sample (coverage/observe-local-processed-retained-replay-inputs! node)
-                         prediction (temporal/replay (mapv #(dissoc % :tx-id) expected))
-                         report (reference/compare-local-processed-retained-replay-execution! node #{:gesso_commands})
-                         id (:tx-id (second expected))
+                   (let [sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+                         prediction (temporal/replay-declared (mapv #(dissoc % :tx-id) expected))
+                         report (reference/compare-local-processed-retained-clocked-execution! node #{:gesso_commands})
+                         id (:tx-id (nth expected 2))
                          body (get (read-bytes node) id)
                          arrow! arrow/decode-bounded-operations
                          decoded (-> body payload/decode-payload :message :tx-ops arrow!)
                          ops (:operations decoded)
                          sql (peek ops)
                          i (dec (count ops))]
-                     (is (= :observed (:status sample)) (pr-str (dissoc sample :replay-inputs :payload-fingerprint)))
-                     (is (= expected (:replay-inputs sample)))
+                     (is (= :observed (:status sample)) (pr-str (dissoc sample :clocked-replay-inputs :payload-fingerprint)))
+                     (is (= expected (mapv :transaction (:clocked-replay-inputs sample))))
+                     (is (= :predicted (:status (temporal/replay-clocked (:clocked-replay-inputs sample)))))
                      (is (= :predicted (:status prediction)))
-                     (is (= [false true false false false false true] (mapv :committed? (:history prediction))))
+                     (is (= [true false true false false false false true] (mapv :committed? (:history prediction))))
                      (is (= [0 1 1 1 1] (mapv :failed-assertion-index (filter #(not (:committed? %)) (:history prediction)))))
                      (is (= :matched (:status report)) (pr-str report))
-                     (is (= 7 (:transaction-count report)))
+                     (is (= 8 (:transaction-count report)))
                      (is (= :none (:authority report)))
                      (is (= :not-issued (:certificate report)))
-                     (is (= :unsupported (:status (coverage/observe-local-processed-retained-clocked-inputs! node))))
+                     (is (= :retained-replay-provider-not-migrated
+                            (:reason (coverage/observe-local-processed-retained-replay-inputs! node))))
                      (is (= :decoded (:status decoded)) (pr-str (dissoc decoded :operations)))
                      (is (= (subvec guard 1) (:args sql)))
                      (is (some #(instance? Integer %) (:args sql)))
-                     (doseq [mutate [#(update % :query str/replace-first "$3" "$03")
-                                     #(update % :query str/replace-first "$3" "$2")
+                     (doseq [mutate [#(update % :query str/replace-first "?" "$03")
+                                     #(update % :query str/replace-first "?" "$2")
                                      #(update % :query str/replace-first " LIKE " " = ")
                                      #(update % :query str/replace "[1]" "[0]")
                                      #(update % :query str " -- comment")
                                      #(update % :args pop)
                                      #(assoc-in % [:args 0] 1)
                                      #(assoc-in % [:args 1] "request/claim")]]
+                       (is (not= sql (mutate sql)))
                        (with-redefs [arrow/decode-bounded-operations #(assoc-in (arrow! %) [:operations i] (mutate sql))]
-                         (let [r (input/decode-replay-input id body)]
+                         (let [r (input/decode-clocked-replay-input id body (get (read-frame-micros node) id) nil)]
                            (is (= :unsupported (:status r)))
                            (is (not (contains? r :transaction))))))))]
       (try

@@ -34123,3 +34123,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   have now been verified across v3736-v3740; no whole-namespace pass.
 - Nine native failed jobs remain outstanding; no provider qualification
   or formal duty discharge established here.
+
+* v3741 — migrate retained journal assertion fixtures
+
+- Baseline: v3740, 8c35bf64c7a10a48c01f20ea7c102c234bad15c4;
+  reconstructed tree 176d9ec9bc57914ed2bb633de98990aee1456dc4.
+- Migrate journal-slot and recursive journal-value assertions to the
+  clock-qualified retained comparison, with explicit initial command
+  table declarations and independent schema-aware supplied histories.
+  Preserve all original application transaction outcomes, failed assertion
+  indices, narrow and wide argument groups, persistent reopening and
+  incomplete observation refusal. Check that every mutated SQL operation
+  actually changes before requiring decoder refusal. Keep legacy history
+  acquisition closed. No production changes.
+- Java 25.0.2 / XTDB 2.2.1, temporary Netty pair and vendored Biff,
+  repository JVM options: focused two tests / 234 passing assertions;
+  complete replay-input namespace 14 tests / 1164 passing assertions,
+  zero failures/errors, both exit 0. Baseline v3735: 14 tests / 534
+  assertions, 101 failures and four errors. One of nine outstanding
+  native failed jobs now passes locally; eight remain without local
+  whole-job recovery. Native retry/full suite and provider qualification
+  remain outstanding; no formal duty discharge established here.
