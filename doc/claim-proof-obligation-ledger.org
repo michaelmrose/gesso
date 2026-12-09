@@ -33588,3 +33588,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Ordinary JVM recorded artifact is not a real browser build. Native
   inventory reconciliation, dependency and release qualification remain
   open. No formal duty discharge.
+
+* v3716 — migrate assembled command-transport replay
+
+- Baseline: v3715, 90bede1c74dacfe63e42630d19dc8542ad1e8ad6;
+  exact tree 4dfdc05795671c6cbc38b2c986c5e56206644f08.
+- Acquire the complete clock-qualified retained history in the assembled
+  recovery fixture. Check the exact independent eight-table schema prefix,
+  its committed status and all executed clock decisions. Use the remaining
+  data transactions for original command coordinates, and keep the full
+  sample for no-write recovery, restart and prefix comparisons. Replay
+  complete clocked inputs for the independent physical effect checks.
+  Preserve all original assertions, admission controls and production code.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with vendored Biff and
+  temporary Netty Common/Buffer 4.2.9: baseline command-transport and
+  worker-recovery namespaces, 7 tests, 1231 assertions, 180 failures,
+  15 errors, exit 1. Candidate same namespaces: 7 tests, 2949 assertions,
+  327 failures (all in comprehensive observed recovery), zero errors,
+  exit 1. Six formerly failing test vars pass, including reopen/copy.
+  Independent focused command-transport rerun: 5 tests, 957 assertions,
+  zero failures/errors, exit 0. Count this namespace as locally repaired.
+- Adjacent worker-lineage and worker-successor namespaces: 2 tests,
+  368 assertions, 20 failures and two errors, exit 1. Do not count these
+  or the worker-recovery namespace as repaired. The newly reached
+  invariant audit and installed writer-history layers still consume
+  legacy replay inputs; historical cut counts and reopened fixture
+  readers also need migration. No native inventory reconciliation,
+  provider qualification, release or formal duty discharge.

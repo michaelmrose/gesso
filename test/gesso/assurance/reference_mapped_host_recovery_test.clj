@@ -2760,8 +2760,9 @@
               (is (empty? @snapshots))
               (let [{:keys [observation capture]} (publication/capture-framed-submissions! admit node #(request! loser true))
                     losing (when-not persistent-recovery? (settlement! (:result capture)))
-                    sample (coverage/observe-local-processed-retained-replay-inputs! node)
-                    history (:replay-inputs sample)
+                    sample (coverage/observe-local-processed-retained-clocked-inputs! node)
+                    inputs (:clocked-replay-inputs sample)
+                    history (mapv :transaction (rest inputs))
                     winning
                     (cond
                       persistent-recovery? nil
@@ -2785,7 +2786,7 @@
                         ;; on a new execution through the original route.
                         (reset! submission-mode :reconcile)
                         (let [settled (settlement! (request! winner true execution))
-                              sample-after (coverage/observe-local-processed-retained-replay-inputs! node)]
+                              sample-after (coverage/observe-local-processed-retained-clocked-inputs! node)]
                           (is (= :already-incorporated (:resolution settled)))
                           (is (= execution (:execution-id settled)))
                           (is (= (:command-id winner) (:command-id settled)))
@@ -2796,7 +2797,7 @@
                           (is (= {:status :claimed :helper "helper-1"} (get-in settled [:authoritative :projection])))
                           (is (= [record] (live-xtdb/q-from node journal-query)))
                           (is (= :observed (:status sample-after)))
-                          (is (= history (:replay-inputs sample-after)))
+                          (is (= sample sample-after))
                           (is (= rows-before (selected-rows node tables)))
                           (is (= events-before @policy-events))
                           (is (= 2 construction-before @construction-count))
@@ -2835,6 +2836,11 @@
                 (is (= #{(resolution/command-record winner (accepted "helper-1") "t1") (resolution/command-record loser refused "t2")}
                        (set (live-xtdb/q node "SELECT * FROM gesso_commands"))))
                 (is (= :observed (:status sample)))
+                (is (= (claim/schema-ops) (get-in inputs [0 :transaction :ops])))
+                (is (every? #(= :execute (get-in % [:clock :decision])) inputs))
+                (is (= [{:committed true}]
+                       (live-xtdb/q node ["SELECT committed FROM xt.txs WHERE _id = ?"
+                                          (get-in inputs [0 :transaction :tx-id])])))
                 (is (= (if interleaved? 9 5) (count history)))
                 (check-selected-invocation-boundary! node capture (mapv #(nth history %) (if interleaved? [2 7 8] [2 3 4])))
                 (when persistent-recovery?
@@ -2890,7 +2896,7 @@
                             {:keys [observation capture]} (:result window)
                             issued (publication/read-framed-submission-observation! admit observation)
                             settled (settlement! (:result capture))
-                            sample-after (coverage/observe-local-processed-retained-replay-inputs! node)]
+                            sample-after (coverage/observe-local-processed-retained-clocked-inputs! node)]
                         (is (= :returned (:outcome window)))
                         (is (= :matched-local-policy-outcome-window (:policy-window window)))
                         (is (live-xtdb/policy-capture-origin-matches? window node))
@@ -2913,7 +2919,7 @@
                         (is (= [record] (live-xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?"
                                                                (resolution/record-id b)])))
                         (is (= :observed (:status sample-after)))
-                        (is (= history (:replay-inputs sample-after)))
+                        (is (= sample sample-after))
                         (is (= rows-before (selected-rows node tables)))
                         (is (= events-before @policy-events))
                         (is (= snapshots-before @snapshots))
@@ -2964,7 +2970,7 @@
                             {:keys [observation capture]} (:result window)
                             issued (publication/read-framed-submission-observation! admit observation)
                             response (:result capture)
-                            sample-after (coverage/observe-local-processed-retained-replay-inputs! node)]
+                            sample-after (coverage/observe-local-processed-retained-clocked-inputs! node)]
                         (when (and (or binding-conflict? revoked-recovery?) *command-control-facts*)
                           (recovery-store! :capture node *recovery-store-role*)
                           (swap! *command-control-facts* update :attempts conj
@@ -2982,7 +2988,7 @@
                                   :projection-counts [(count projections-before) (count @projection-observations)]
                                   :construction-count @construction-count :recovery-count @recovered
                                   :history-status (:status sample-after)
-                                  :same-history? (= history (:replay-inputs sample-after))
+                                  :same-history? (= sample sample-after)
                                   :same-rows? (= rows-before (selected-rows node tables))
                                   :same-policy-events? (= events-before @policy-events)
                                   :same-preparations? (= snapshots-before @snapshots)
@@ -3027,7 +3033,7 @@
                         (is (= [record] (live-xtdb/q-from node ["SELECT * FROM gesso_commands WHERE _id = ?"
                                                                (resolution/record-id original)])))
                         (is (= :observed (:status sample-after)))
-                        (is (= history (:replay-inputs sample-after)))
+                        (is (= sample sample-after))
                         (is (= rows-before (selected-rows node tables)))
                         (is (= events-before @policy-events))
                         (is (= snapshots-before @snapshots))
@@ -3074,7 +3080,7 @@
                       (is (= :matched-journal-only-mapped-effect (:refusal-effect result)))
                       ;; Exercise the independent complete-effect checker with the
                       ;; same selected retained operations and actual replay images.
-                      (let [replay (temporal/replay (mapv #(dissoc % :tx-id) history))
+                      (let [replay (temporal/replay-clocked inputs)
                             image (fn [system valid] (let [visible (temporal/visible-at replay system valid)]
                                                        (into {} (map (fn [table] [table (get visible table {})])) tables)))
                             images (mapv (fn [prior tx] {:pre (image (:system-time prior) (:system-time tx))
@@ -3181,11 +3187,11 @@
                           ids (set (map :xt/id pending))
                           maintenance (:intervening-maintenance r)
                           audit (history-coverage/audit! node admit 16)
-                          prediction (temporal/replay (mapv #(dissoc % :tx-id) history))
+                          prediction (temporal/replay-clocked inputs)
                           terminal (live-xtdb/q node "SELECT * FROM gesso_live_outbox")
                           adjacent (observed-recovery/compare-activated! node tables admit mapped-source outcome-declarations steps observation)]
                       (is (= observed-recovery/activated-interleaved-profile (:activated-recovery-profile r)))
-                      (is (= 9 (:replayed-transaction-count r)))
+                      (is (= 10 (:replayed-transaction-count r)))
                       (is (= (mapv :tx-id (map #(nth history %) [2 7 8])) (:selected-tx-ids r)))
                       (is (= (mapv :tx-id (subvec history 3 7)) (mapv :tx-id maintenance)))
                       (let [calls (:calls worker-capture)]
@@ -3277,7 +3283,7 @@
                       (is (= (if successor? 1 2)
                              (:cycles done) (:total-processed done) (:total-dispatch-accepted done)))
                       (is (= :predicted (:status prediction)))
-                      (is (= [true true true true true true true false true] (mapv :committed? (:history prediction))))
+                      (is (= [true true true true true true true true false true] (mapv :committed? (:history prediction))))
                       (is (= :observed-interval-checked (:status audit)))
                       (is (= [:verified-mapped-transition :verified-infrastructure-transition :verified-infrastructure-transition
                               :verified-infrastructure-transition :verified-infrastructure-transition :aborted-stutter :verified-mapped-transition]
@@ -3285,7 +3291,7 @@
                       (is (= :not-established (:worker-observation-provenance r)))
                       (is (= :nonadjacent-recovery-selection (:reason adjacent)))
                       (is (not (contains? adjacent :activation-root-binding)))
-                      (is (= sample (coverage/observe-local-processed-retained-replay-inputs! node)))
+                      (is (= sample (coverage/observe-local-processed-retained-clocked-inputs! node)))
                       ;; The captured second cycle is exact; later read-only
                       ;; checks can overlap additional empty scheduler polls.
                       (let [status (lifecycle/status (or successor worker))]
@@ -3702,11 +3708,12 @@
                       _ (is (= 2 (count pending) (count ids)))
                       _ (is (every? #(= :pending (:gesso.live.outbox/status %)) pending))
                       completed (await-maintenance-cycle! worker)
-                      sample2 (coverage/observe-local-processed-retained-replay-inputs! node)
-                      full (:replay-inputs sample2)
+                      sample2 (coverage/observe-local-processed-retained-clocked-inputs! node)
+                      full-inputs (:clocked-replay-inputs sample2)
+                      full (mapv :transaction (rest full-inputs))
                       audit (history-coverage/audit! node admit 16)
                       maintenance (vec (drop 3 (:steps audit)))
-                      prediction (temporal/replay (mapv #(dissoc % :tx-id) full))
+                      prediction (temporal/replay-clocked full-inputs)
                       r (observed-recovery/compare-activated! node tables admit mapped-source outcome-declarations
                                                             (recovery-steps history) observation)
                       terminal (live-xtdb/q node "SELECT * FROM gesso_live_outbox")]
@@ -3714,9 +3721,9 @@
                   (is (= 2 (:total-processed completed) (:total-dispatch-accepted completed)))
                   (is (= :observed (:status sample2)))
                   (is (= 9 (count full)))
-                  (is (= history (vec (take 5 full))))
+                  (is (= inputs (vec (take (count inputs) full-inputs))))
                   (is (= :predicted (:status prediction)))
-                  (is (= [true true true false true true true true true]
+                  (is (= [true true true true false true true true true true]
                          (mapv :committed? (:history prediction))))
                   (is (= :observed-interval-checked (:status audit)) (pr-str (select-keys audit [:status :steps])))
                   (is (= [:verified-mapped-transition :aborted-stutter :verified-mapped-transition]
@@ -3738,7 +3745,7 @@
                   (is (= :matched-local-activated-retained-root (:activation-root-binding r)))
                   (is (= :matched-local-observed-retained-steps (:submission-recovery-linkage r)))
                   (is (= :not-established (:provider-refinement r)))
-                  (is (= sample2 (coverage/observe-local-processed-retained-replay-inputs! node)))
+                  (is (= sample2 (coverage/observe-local-processed-retained-clocked-inputs! node)))
                   (let [compare! #(host/compare-configured-envelope-recovery! %1 tables mapped-source outcome-declarations (recovery-steps history) %2)
                         joined (compare! started observation)]
                     (is (= :conditional-configured-envelope-recovery (:status joined)))
@@ -3778,7 +3785,7 @@
                                  (is (not (identical? node fresh-node)))
                                  (is (not (identical? token (live-xtdb/current-submission-policy-token fresh-node))))
                                  (is (= :idle (:status (await-empty-cycle! fresh-worker))))
-                                 (is (= sample (coverage/observe-local-processed-retained-replay-inputs! fresh-node)))
+                                 (is (= sample (coverage/observe-local-processed-retained-clocked-inputs! fresh-node)))
                                  (is (= rows (selected-rows fresh-node tables)))
                                  (is (= events @policy-events))
                                  (is (not (publication/framed-submission-origin-matches? admit observation fresh-node)))
@@ -3813,7 +3820,7 @@
                                          settlement (settlement! (:result capture))]
                                      (when *restart-control-facts*
                                        (recovery-store! :capture fresh-node (case label "original" :restart-reopened "copy" :restart-copy))
-                                       (let [history-after (coverage/observe-local-processed-retained-replay-inputs! fresh-node)]
+                                       (let [history-after (coverage/observe-local-processed-retained-clocked-inputs! fresh-node)]
                                          (swap! *restart-control-facts* update :attempts conj
                                                 {:store label :requested b :execution-id execution
                                                  :settlement (select-keys settlement [:command-id :execution-id :resolution :outcome])
@@ -3840,7 +3847,7 @@
                                      (is (= {:command-id (:command-id b) :execution-id execution :status :replay :outcome outcome}
                                             (peek @projection-observations)))
                                      (is (= [record] (live-xtdb/q-from fresh-node ["SELECT * FROM gesso_commands WHERE _id = ?" (resolution/record-id b)])))
-                                     (is (= sample (coverage/observe-local-processed-retained-replay-inputs! fresh-node)))
+                                     (is (= sample (coverage/observe-local-processed-retained-clocked-inputs! fresh-node)))
                                      (is (= rows (selected-rows fresh-node tables)))
                                      (is (= events @policy-events))
                                      (is (= 2 @construction-count))
