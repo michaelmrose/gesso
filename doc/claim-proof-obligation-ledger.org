@@ -33492,3 +33492,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   No production change or formal duty discharge. Native inventory
   reconciliation, other replay consumers, dependency qualification and
   release remain open.
+
+* v3711 — migrate retained residual-assertion replay
+
+- Baseline: v3710, b094ad496fe1d36c8315c1e875401b6d54f1eb4b;
+  exact tree 10ef4bc1db719c78efc74161d0f0e194cb0c5dd2.
+- Declare only the four required empty tables at t minus one second;
+  retain all seven original attempts, times and bounded valid-time window.
+  Compare the five independently reconstructed guards through the clocked
+  reader, interpreter and physical comparator before and after restart.
+  Preserve all four abort indexes, competing revision/subject writes,
+  insufficient scope and legacy refusal. Check selected committed history
+  and reject a substituted revision operand; require all seven malformed
+  mutations to change their targets. No production source change.
+- Java 25.0.2, XTDB 2.2.1, direct offline JVM with temporary Biff and
+  Netty configuration: baseline 1 test, 56 assertions, 16 failures,
+  zero errors, exit 1. Final replay 1 test, 84 assertions, zero failures
+  or errors, exit 0. Adjacent residual-execution and mapped-residual
+  namespaces: 2 tests, 134 assertions, zero failures/errors, exit 0.
+  Count the final replay only, excluding its intermediate passing run.
+  Native inventory reconciliation, other replay consumers, dependency
+  qualification and release remain open. No formal duty discharge.
