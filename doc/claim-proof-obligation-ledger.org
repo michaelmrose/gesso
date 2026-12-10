@@ -34618,3 +34618,52 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   database. No external premise accepted or original duty closed.
   All 45 O duties and 39 general CLM-R2 conditions remain open.
   Next: bind observed provider identity at admission (v3757).
+
+* v3757 — bind observed provider identity at admission
+
+- Baseline v3756, 805625ce7861d94b2ecf369ddd053748ba58c1d0.
+  Reconstructed exact parent tree 3712ff711c15b13419c61fc5d7bbc6ccbb307e28
+  in a separate index using the original executable files and the
+  published ledger blob. Candidate executable blobs 1208bd0fd05ee9abd6c1ccc54fa18f0fa860bec1
+  and 0642b58b0af1063ce9b057405f1af4159326268c.
+- The original packet 8 consumer already joins the correlated
+  lifecycle host profile and required test floor, Aleph control
+  in the same collected gate report, portable/browser compiler
+  evidence and exact run fingerprint. It lacked an explicit
+  comparison of those retained host origins with the admitting
+  JVM. Require a fresh actual host observe! to equal the retained
+  host origins after all existing joins. Observer ExceptionInfo
+  refuses the packet. The original admission and current
+  qualification paths still require the complete independent
+  duty floor; no additional authority or alternate verifier.
+- Extend the existing production qualifier regression to consume
+  the actual host observation and, in an explicit Aleph-lane run,
+  actual Aleph observation. The other execution reports and
+  independent custody remain fixtures. Keep the ordinary lane
+  free of a mandatory Aleph dependency. Refuse absent, old,
+  mutated or foreign-run adapter identities, missing XTDB
+  artifacts, wrong XTDB digest and disagreement between the
+  candidate and collected gate reports. The latter invalidates
+  browser evidence as well. Keep retained reports unchanged and
+  substitute the local XTDB resource lookup with a real wrong
+  Biff JAR or a typed missing-resource refusal. Require packet 8
+  refusal while unrelated packet 23 remains matched. These two
+  probes substitute the lookup boundary, not an actual physical
+  wrong-JAR installation; v3754 retains the fresh-process
+  source origin controls.
+- Java 25.0.2, upgraded offline ordinary and Aleph classpaths,
+  repository JVM flags and Pacific TZ: complete operational-live-
+  convergence-qualification-test namespace in each lane, one
+  test / 257 passing assertions each, zero failures/errors,
+  exit 0. First actual Aleph attempt ran all 257 assertions with
+  one failure: the new mismatched-gate assertion incorrectly
+  expected packet 23 to remain qualified. Corrected the expected
+  refusal to the existing original browser gate equality; no
+  relaxation of production semantics. Both corrected runs passed.
+- No physical Aleph socket execution, native managed collection,
+  real independent custody, full transitive dependency attestation
+  or provider premise acceptance in this revision. Local provider
+  observation is a point check under the existing trusted JVM and
+  filesystem assumptions. All 45 original O duties and 39 general
+  CLM-R2 conditions remain open. Next: independently reproducible
+  source installation (v3758).

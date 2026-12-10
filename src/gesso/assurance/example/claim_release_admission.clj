@@ -721,7 +721,13 @@
          (inputs/matches-report? binding :node node)
          (providers/compiler-matches? binding node)
          (original-browser-effects-matched? evaluation)
-         (providers/compiler-matches? binding browsed))))
+         (providers/compiler-matches? binding browsed)
+         ;; The retained host report must also apply to the admitting JVM.
+         ;; A matched managed run cannot establish a different installation.
+         (try
+           (= (get-in lifecycle [:provider-profile :origins])
+              (providers/observe! binding :host))
+           (catch clojure.lang.ExceptionInfo _ false)))))
 
 (defn- original-installed-adoption-matched? [{:keys [assessment] :as evaluation}]
   ;; Installed ownership, physical route dispatch and original request

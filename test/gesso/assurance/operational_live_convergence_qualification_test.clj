@@ -23,6 +23,10 @@
             [gesso.assurance.operational-generation :as generation]
             [gesso.assurance.example.claim-profile-run :as run]))
 
+;; Ordinary tests deliberately retain a fixture Aleph report: Aleph is opt-in.
+;; The same regression can consume a physical report on the Aleph classpath.
+(def ^:dynamic *aleph-provider-observer* providers/expected-report)
+
 (deftest packet-29-requires-current-physical-recovery-and-browser-adoption
   ;; Synthetic recollection; the real report comparators and issuer run.
   (let [binding {:run-fingerprint "convergence-run"
@@ -356,7 +360,7 @@
           (is (= #{} (qualify all)))))
       (let [lifecycle :operational-job/writer-isolation-lifecycle
             node portable/job-id
-            host-report {:origins (providers/expected-report binding :host)
+            host-report {:origins (providers/observe! binding :host)
                          :tests (zipmap providers/required-test-ids (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
             compiler (providers/expected-report binding :compiler)
             add-compiler (fn [report]
@@ -371,7 +375,7 @@
                                      :provider-profile host-report)
             node-offered (add-compiler (#'fixtures/synthetic-reports {:binding binding} node))
             aleph-path [:gates control :observation :facts :provider-profile]
-            current-profile (assoc-in profile aleph-path (providers/expected-report binding :aleph))
+            current-profile (assoc-in profile aleph-path (*aleph-provider-observer* binding :aleph))
             with-jobs (reduce (fn [a [id report]]
                                 (-> a (assoc-in (marker id) [{:binding binding :job-id id :reports report}])
                                     (assoc-in (receipt id) {:correlation :correlated-exit :receipt-status :passed :observation-report :matched})
@@ -391,13 +395,37 @@
         (is (= #{[:packet 8] [:packet 9] [:packet 23]}
                (qualify (assoc-in all (conj (reports lifecycle) :host-lifecycle)
                                  (tests :reviewed-host-lifecycle-v1 (floors/required-test-ids :reviewed-host-lifecycle-v1))))))
+        (let [resolve-jar @#'providers/jar-origin!
+              wrong-jar (resolve-jar "com/biffweb/core.clj")]
+          ;; Keep the exact retained reports. Only the admitting JVM's
+          ;; selected XTDB resource resolution is substituted in these probes.
+          (with-redefs-fn {#'providers/jar-origin!
+                           (fn [resource]
+                             (if (= "xtdb/node.clj" resource) wrong-jar
+                                 (resolve-jar resource)))}
+            #(is (= #{[:packet 23]} (qualify all))))
+          (with-redefs-fn {#'providers/jar-origin!
+                           (fn [resource]
+                             (if (= "xtdb/node.clj" resource)
+                               (throw (ex-info "Missing provider." {:reason :ambiguous-resource :count 0}))
+                               (resolve-jar resource)))}
+            #(is (= #{[:packet 23]} (qualify all)))))
         (doseq [bad [(update-in all (reports lifecycle) dissoc :provider-profile)
+                     (update-in all (conj path :origins) dissoc :source-adapter)
+                     (assoc-in all (into path [:origins :scope]) :reviewed-local-provider-origins-v1)
+                     (assoc-in all (into path [:origins :source-adapter :deps-sha256]) "foreign")
+                     (update-in all (into path [:origins :artifacts]) dissoc :xtdb-api)
+                     (assoc-in all (into path [:origins :run-fingerprint]) "foreign")
                      (assoc-in all (into path [:origins :java-feature]) 26)
                      (assoc-in all (into path [:origins :artifacts :biff-core 0]) "foreign")
                      (assoc-in all (into path [:origins :artifacts :xtdb-core 2]) "foreign")
                      (update-in all (conj path :tests) dissoc test-id)
                      (assoc-in all (into path [:tests test-id :error]) 1)
                      (change-aleph (constantly nil))
+                     (change-aleph #(dissoc % :source-adapter))
+                     (change-aleph #(assoc-in % [:source-adapter :resources "com/biffweb/xtdb.clj"] "foreign"))
+                     (change-aleph #(update % :artifacts dissoc :xtdb-core))
+                     (change-aleph #(assoc-in % [:artifacts :xtdb-core 2] "foreign"))
                      (change-aleph #(assoc-in % [:artifacts :aleph 2] "foreign"))
                      (change-aleph #(assoc % :run-fingerprint "foreign"))
                      (update-in all (reports browser) dissoc :compiler-provider)
@@ -406,6 +434,8 @@
                      (assoc-in all (marker node) [])
                      (assoc-in all (marker lifecycle) [])]]
           (is (= #{[:packet 23]} (qualify bad))))
+        ;; A conflicting gate report also invalidates browser evidence.
+        (is (= #{} (qualify (assoc-in all (into [:candidate-evidence :profile] aleph-path) nil))))
         (let [report (get-in all (reports node))
               snapshot (get-in report [:build-inputs :snapshot])
               artifacts (get-in report [:build-inputs :artifacts])
