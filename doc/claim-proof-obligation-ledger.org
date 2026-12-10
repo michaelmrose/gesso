@@ -35011,3 +35011,37 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   the existing handoff, retain the original baskets and workspaces,
   and address the first observed refusal. No further bookkeeping
   merely to wait for the external execution.
+
+* v3765 — preserve the incompatible compiled generation observation
+
+- Exact clean v3764 HEAD ff280d20c2c10c10978f0e0cd2b4480259479fdd,
+  tree 7b56cef27594b9109517c2d6ae1e7004eeea5e96, verified before
+  execution. Java 25.0.2, Pacific TZ and supplied offline :test
+  JVM classpath. Original standalone recovery inventory namespace
+  passed 2 tests / 1188 assertions, exit 0, in 137 seconds.
+  Physical Claim response loss, restart, conflicting replay,
+  revoked disclosure and concurrent recovery observed. No managed
+  receipt or managed-only backend and worker evidence collection.
+- The selected browser job's observe-generations! parameter named
+  binding shadows the Clojure macro. The downstream incompatible
+  exercise can therefore use a fallback rather than the separately
+  compiled incompatible artifact. Rename the parameter and retain
+  the original compilation, verification, comparison and evidence
+  contracts; no relaxation of the original browser requirements.
+- New targeted orchestration regression against the old observer:
+  1 test / 4 passes / 1 failure, exit 1. It observed prior.js
+  rather than incompatible.js in the downstream call. The regression
+  substitutes expensive external stages, not the observer under
+  test, and checks the selected path, returned counts, report identity
+  and restoration of the enclosing dynamic binding.
+- Repaired complete claim-browser-observation-test namespace on
+  the same JVM lane: 26 tests / 400 assertions, zero failures/errors,
+  exit 0. This includes the new regression and original JVM
+  observation controls. No actual Chromium or fresh incompatible
+  compilation was performed; the native managed lane is outstanding.
+- The repaired managed job changes the source cut. Freeze v3765
+  and build fresh inputs for the native attempt; do not rebind the
+  v3762 artifacts or substitute the standalone recovery result for
+  a managed receipt. No original duty discharged. All 45 O duties
+  and 39 general CLM-R2 conditions remain open. Native execution
+  and independent custody remain the critical path.

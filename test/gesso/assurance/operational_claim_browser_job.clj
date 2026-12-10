@@ -79,7 +79,7 @@
       (with-redefs [protocol/version version]
         (generation/verified! path expected)))))
 
-(defn- observe-generations! [binding old-path new-path]
+(defn- observe-generations! [run-binding old-path new-path]
   (compile-generation! (System/getProperty "java.class.path") new-path)
   (let [snapshot (generation/snapshot!)
         [old new] (generation/verified-pair! old-path new-path snapshot)
@@ -91,7 +91,7 @@
                  (generation/exercise-incompatible! old-path new-path))]
     (inputs/require-current! snapshot (generation/snapshot!))
     (generation/verified-pair! old-path new-path snapshot)
-    {:scope :reviewed-same-source-generations-v1 :run-fingerprint (:run-fingerprint binding)
+    {:scope :reviewed-same-source-generations-v1 :run-fingerprint (:run-fingerprint run-binding)
      :old (select-keys old [:build-id :pid :receipt]) :new (select-keys new [:build-id :pid :receipt])
      :snapshot snapshot :forward forward :reverse reverse
      :incompatible-build (select-keys incompatible [:build-id :pid :receipt :snapshot])

@@ -5,6 +5,8 @@
             [gesso.assurance.example.claim-reader-observation :as reader-observation]
             [gesso.assurance.operational-browser-inventory :as operational]
             [gesso.assurance.operational-claim-browser-job :as browser-job]
+            [gesso.assurance.claim-generation-build-job :as generation-build]
+            [gesso.assurance.claim-generation-fixture :as generation-fixture]
             [gesso.assurance.operational-build-inputs :as inputs]
             [gesso.assurance.operational-provider-profile :as providers]
             [gesso.assurance.operational-job-observation :as job-observation]
@@ -930,3 +932,34 @@
     (is (not (matches? new [] [])))
     (is (not (matches? new [304] [new])))
     (is (not (matches? new [200 200] [new new])))))
+
+(deftest managed-generation-observer-selects-compiled-incompatible-artifact
+  ;; Isolate orchestration: no compiler, Chromium or physical qualification
+  ;; credit. The actual observer must convey the incompatible artifact to
+  ;; the original downstream exercise, not let it choose a fixture fallback.
+  (let [snapshot {:inputs :current}
+        old {:receipt {:artifact :old}}
+        new {:receipt {:artifact :new}}
+        incompatible {:path "incompatible.js" :receipt {:artifact :incompatible}}
+        counts {:test 1 :pass 3 :fail 0 :error 0}
+        seen (atom [])]
+    (with-redefs-fn
+      {#'browser-job/compile-generation! (fn [& _] nil)
+       #'browser-job/compile-incompatible! (fn [& _] incompatible)
+       #'generation-build/snapshot! (constantly snapshot)
+       #'generation-build/verified-pair! (fn [& _] [old new])
+       #'generation-build/exercise-browser! (fn [& _] :browser-observation)
+       #'operational/compare-compatible! (fn [& _] :compatible)
+       #'generation-build/exercise-incompatible!
+       (fn [old-path new-path]
+         (swap! seen conj [old-path new-path generation-fixture/*incompatible-artifact*])
+         counts)}
+      (fn []
+        (binding [generation-fixture/*incompatible-artifact* "prior.js"]
+          (let [report (#'browser-job/observe-generations! {:run-fingerprint "run"}
+                                                          "old.js" "new.js")]
+            (is (= [["old.js" "new.js" "incompatible.js"]] @seen))
+            (is (= counts (get-in report [:incompatible :counts])))
+            (is (= :incompatible (get-in report [:incompatible :rejected-artifact])))
+            (is (= "run" (:run-fingerprint report)))
+            (is (= "prior.js" generation-fixture/*incompatible-artifact*))))))))
