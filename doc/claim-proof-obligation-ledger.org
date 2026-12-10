@@ -34885,3 +34885,59 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   verify the five real observer prerequisites and prepare the
   complete native managed execution, rather than add another
   qualifier. The first concrete native refusal takes priority.
+
+* v3762 — repair the two refused selected observer entry points
+
+- Exact starting HEAD v3761, 61e56b79609bb8a048054eda1c23e44d5af40b46,
+  tree 917e9b1eab7b39fdc70e441bbb42f6fe05417e0e; clean checkout.
+  Java 25.0.2, Pacific TZ, supplied offline classpaths for :test,
+  :test:formal, :typed, :aleph-integration and :outbox-browser.
+  No new tools.deps resolution or native worker receipt.
+- On the original v3761 tree, the selected JVM requirements test
+  passed 5 tests / 115 assertions and the actual Recife Claim
+  bounded observer passed 1 / 41, including its mutated-guard
+  counterexample. Both exited 0. These observations precede the
+  two repairs below and do not establish general induction.
+- The original Claim static entry point exited 1 after the shared
+  structural checks passed: the surface source contains references
+  to the portable settlement constants introduced at v3458, not
+  just a literal map. Its existing literal-versus-loaded comparison
+  consequently refused the actual declaration. Read the original
+  three .cljc definitions on the JVM branch, require literal data,
+  check the expected Vars and their loaded values, and expand only
+  those three named references. Keep the original surface and
+  dependency definitions in the case fingerprint; no arbitrary
+  evaluation, untyped acceptance, or general source interpreter.
+  The checker checks the corresponding selected expanded literal
+  forms, not arbitrary Clojure source semantics. Preserve the
+  original four positive and four negative checker cases.
+- The original Aleph entry point exited 1 after the 11 framework
+  HTTP and two physical single-node tests passed. Its Claim-specific
+  local named binding shadowed the actual binding macro. Rename
+  the local run binding; preserve the real listener, physical race,
+  provider observation and collector evidence requirements.
+- Candidate regression: claim-static-observation-test 1 test /
+  18 assertions, exit 0. Reject stale loaded constant/surface,
+  unknown symbols, executable source expressions and changed or
+  nonliteral constant definitions; equivalent expanded values with
+  changed source forms invalidate the retained descriptor. Tests
+  vary the source reader for the adverse source cases.
+- Repaired original claim-static-check -main: shared structural
+  admission checks pass and Claim-specific 1 test / 22 assertions,
+  zero failures/errors, exit 0. Repaired original claim-aleph-check
+  -main: 11 / 212 framework HTTP, 2 / 41 physical single-node,
+  1 / 33 Claim observation and collector assertions, and nested
+  actual Claim fixture 1 / 494. All zero failures/errors, exit 0.
+  This is local unbound observation, not a managed provider receipt.
+- Actual Chromium 144.0.7559.96 launches but both the existing
+  readiness probe and original browser-gate --preflight exit 1:
+  net::ERR_BLOCKED_BY_ADMINISTRATOR on the loopback probe, classified
+  :managed-navigation-block. No policy changes or substitute DOM.
+  Chromium remains unavailable here. Shard and ZFS are absent.
+- No original duty discharged; all 45 O duties and 39 general
+  CLM-R2 conditions remain open. The repairs change the source cut;
+  the v3760 compiled artifact and sidecar cannot be rebound to this
+  revision. Next: freeze the repaired clean subject, obtain fresh
+  release inputs and the five actual native observer prerequisites,
+  then launch the genuine 18-job managed attempt on the eligible
+  host. Do not spend further revisions merely waiting for it.

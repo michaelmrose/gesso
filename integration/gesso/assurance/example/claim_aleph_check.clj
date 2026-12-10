@@ -94,8 +94,8 @@
 (def ^:dynamic *envelope-tests* nil)
 
 (deftest installed-claim-aleph-delivery
-  (let [binding (:binding (controls/current-context))
-        provider-report (when (:operational-job-fingerprint binding) (providers/observe! binding :aleph))
+  (let [run-binding (:binding (controls/current-context))
+        provider-report (when (:operational-job-fingerprint run-binding) (providers/observe! run-binding :aleph))
         facts (atom []) retired (atom nil)
         counts (ref t/*initial-report-counters*)]
     (binding [claim/*claim-test-listener* #(listener! % retired)
@@ -113,14 +113,14 @@
       (is matched? (pr-str observed))
       (when (and fixture-passed? (= 1 (count @facts)) matched?)
         (verify-collector! observed)
-        (when (and provider-report (not= provider-report (providers/observe! binding :aleph)))
+        (when (and provider-report (not= provider-report (providers/observe! run-binding :aleph)))
           (throw (ex-info "Aleph provider changed." {})))
         (controls/emit! :claim-job/aleph observation/control-id :boundary/live-acquisition :accepted
                         (cond-> observed
                           provider-report (assoc :provider-profile provider-report)
                           (and provider-report *envelope-tests*)
                           (assoc :operating-envelope {:scope :reviewed-aleph-envelope-v1
-                                                      :run-fingerprint (:run-fingerprint binding)
+                                                      :run-fingerprint (:run-fingerprint run-binding)
                                                       :tests *envelope-tests*})))))))
 
 (defn -main [& args]
