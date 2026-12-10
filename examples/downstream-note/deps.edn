@@ -1,4 +1,6 @@
 {:paths ["src"]
- :deps {local/gesso {:local/root "../.."}
+ :mvn/repos {"central" {:url "https://repo.maven.apache.org/maven2/"}}
+ :deps {org.clojure/clojure {:mvn/version "1.12.5"}
+        local/gesso {:local/root "../.."}
         org.clojure/clojurescript {:mvn/version "1.12.145"}
         info.sunng/ring-jetty9-adapter {:mvn/version "0.39.2"}}}

@@ -34667,3 +34667,58 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   filesystem assumptions. All 45 original O duties and 39 general
   CLM-R2 conditions remain open. Next: independently reproducible
   source installation (v3758).
+
+* v3758 — exercise a relocated downstream source installation
+
+- Baseline v3757, 695a73e3a38dc0510bb5a123f18f4a353840d647.
+  Reconstruct tree 4bce8dea598625ed5a59e1c0290a3acfc24c2d5c
+  in a separate index from the actual tracked files and verified
+  published ledger identity. Copy the tracked execution tree and
+  existing downstream-note into distinct sibling roots under a
+  fresh temporary directory; no original developer checkout or
+  test namespace is on the application classpath. The copied
+  diagnostic ledger is not the current remote ledger; this is
+  source-equivalent execution, not a fresh exact remote checkout.
+- The original example relies on the CLI's default Clojure and
+  Central configuration. Clojure CLI 1.12.4.1582 attempted
+  resolution of Clojure 1.12.4 from repo1.maven.org. Pin Clojure
+  1.12.5 and the same canonical Central endpoint as Gesso in
+  the example deps.edn. Document a detached full-SHA source
+  checkout, independent app directory and relative local-root
+  recipe; do not prescribe a developer-specific directory or
+  published adapter JAR. The corrected copied manifest was
+  exercised with actual clojure -Spath, but resolution still
+  exited 1 on missing Clojure 1.12.5 POM / UnknownHostException
+  for repo.maven.apache.org. The supplied archive has JARs, not
+  a complete Maven descriptor cache. No fresh resolution or
+  remote clone established.
+- Java 25.0.2, repository JVM flags, Pacific TZ: relocated
+  direct JVM application classpath of 258 entries (application
+  source, Gesso source/resources/vendor, supplied base artifact
+  resolution plus the four compiler JARs). No test alias or
+  original source root. This is a supplied offline resolution,
+  not a tools.deps-computed downstream basis. Actual host
+  observe! / matches? passed, exit 0, Clojure 1.12.5, provider
+  scope v2 and reviewed-biff-xtdb-source-v1; Gesso and adapter
+  resource URLs resolve within the new source root. Retain all
+  seven original selected JAR identity checks.
+- Execute all four original downstream CLI modes via
+  clojure.main -m downstream.note in the copied application.
+  build exit 0: advanced JS 616651 bytes, SHA-256
+  e883dba8d742c9a02586979c5d3de2ee67b8e58cc6f48d00bd2b553e02baf0fd,
+  adjacent receipt emitted. check exit 0, original open
+  obligations retained. exercise exit 0, actual loopback Jetty
+  HTTP before 200, denied 403, command 200, after 200, final
+  closed note revision one, release authority none. broken exit
+  1 with the original preflight refusal
+  :rendered-semantic-route-without-choreo-operation, :surface
+  :open, :render-path [3], :note/close. No assertion-count claim
+  for these CLI exercises.
+- The Note example is an atom-backed application, not a
+  production Biff/XTDB host or a physical browser. The provider
+  observation is separate from its HTTP demonstration. No
+  browser execution, real fresh tools.deps resolution, Maven
+  packaging, native qualification or independent custody.
+  No production changes or original obligation closure.
+  All 45 O duties and 39 general CLM-R2 conditions remain open.
+  Next: selected physical provider clauses (v3759).

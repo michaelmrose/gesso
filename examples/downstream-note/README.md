@@ -16,9 +16,49 @@ clojure -M -m downstream.note exercise "$work/note.js"
 clojure -M -m downstream.note broken "$work/note.js"
 ```
 
-Keep the generated artifact and its adjacent receipt together. To copy the
-example into a separate project, point `local/gesso` in `deps.edn` at the
-actual Gesso checkout. The `check` mode uses public `preflight/explain`; it
+Keep the generated artifact and its adjacent receipt together.
+
+## Install in an independent project
+
+Use an exact reviewed Gesso Git commit, not a moving branch or an old
+published JAR. From a new empty directory, with `GESSO_REV` set to the full
+commit SHA you intend to use:
+
+```sh
+git clone https://github.com/michaelmrose/gesso.git gesso
+git -C gesso checkout --detach "$GESSO_REV"
+test "$(git -C gesso rev-parse HEAD)" = "$GESSO_REV"
+test -z "$(git -C gesso status --porcelain)"
+cp -R gesso/examples/downstream-note note
+cd note
+```
+
+In the copied application's `deps.edn`, change only the Gesso
+`:local/root` from `"../.."` to `"../gesso"`. Keep the explicit
+Clojure 1.12.5 and Central repository settings; an older CLI's default
+Clojure dependency must not choose the application's runtime version.
+If copying from a revision before those entries were added, include:
+
+```clojure
+{:paths ["src"]
+ :mvn/repos {"central" {:url "https://repo.maven.apache.org/maven2/"}}
+ :deps {org.clojure/clojure {:mvn/version "1.12.5"}
+        local/gesso {:local/root "../gesso"}
+        org.clojure/clojurescript {:mvn/version "1.12.145"}
+        info.sunng/ring-jetty9-adapter {:mvn/version "0.39.2"}}}
+```
+
+Run `clojure -Spath` to inspect the resolved dependencies before running
+the four commands above. The local adapter comes from
+`gesso/vendor/biff-xtdb/src` relative to the pinned Gesso checkout, not
+from the application's working directory or a developer-specific path.
+Do not add the old Biff XTDB JAR alongside it. Keep the dependency
+resolution and revision with the installation evidence. Fresh Maven
+resolution needs repository access or a complete compatible local cache.
+An offline run with a previously resolved classpath does not itself
+verify fresh resolution, Maven packaging, or a remote Git dependency.
+
+The `check` mode uses public `preflight/explain`; it
 prints the current application explanation, including the remaining open
 obligations. It is not the Claim-specific `bb assurance:plan` command.
 
