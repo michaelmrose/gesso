@@ -34833,3 +34833,55 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   remain open. Next: run the existing reviewed release builder
   on the exact clean candidate, then obtain the genuine native
   managed evidence. Do not change the original evidence floor.
+
+* v3761 — exercise the actual reviewed release builder
+
+- Exact subject v3760, d38cfbabaede4c20b6701255ddfeca9768d2212d,
+  tree 40e73781983979f1ad3ef82d66f6dc18a5b9c455. The staged
+  tree from v3760 matched the published tree; recovered the exact
+  commit object by matching its Git SHA, not by substituting a
+  local revision label. HEAD, tree and clean status verified
+  before and after the execution. Direct GitHub fetch was
+  unavailable in the sandbox.
+- Java 25.0.2, Pacific TZ, actual supplied offline ordered :dev
+  classpath, original operational-release-build -main, fresh
+  ignored target/claim-v3760.js. Exit 0. Actual advanced Claim
+  artifact 623746 bytes, SHA-256
+  1c1ee91640a0c3e6cac075c95bf4db8b79f2ff2ca13a8933d52edb6710c67e85;
+  adjacent original receipt and release-input record emitted.
+  Snapshot fingerprint
+  ff46f32701f3540df34ca9822116cea594af45d118e1907e93aa842e5a062137.
+  Before/after source and compiler inputs matched through the
+  original production builder. No replacement emitter or
+  retrofitted receipt. The actual compiler remains trusted.
+- Fresh Node and browser input observations on the supplied
+  ordered :dev:portable-rule-job and :dev:outbox-browser bases
+  match the reviewed 258/264-entry pins. Each refuses a removed
+  adapter root and old manifest pin (four adverse assertions).
+  The browser probe identifies the launcher, not a successful
+  browser execution. This is offline classpath execution rather
+  than fresh online tools.deps resolution.
+- On the supplied base lane invoke the production freeze!,
+  bind-checkout!, read-current!, reviewed-inputs-match? and
+  managed-inventory! on the original complete selection. All
+  four positive assertions pass: bound revision, current
+  release record, corresponding compiler cuts and 18 jobs.
+  Plan fingerprint
+  sha256:54ca58e976a8b89d1baed12b666638c7869593faeeff1100aa7478481c3071e1.
+  All eleven strict jobs and seven supplements retain their
+  original 1800000 ms hard deadlines. Observer availability was
+  not asserted. No supervisor was started.
+- This is genuine local build and selection evidence, not
+  independent qualification of packet 62 or managed custody.
+  Keep these three artifacts and the diagnostic plan bound to
+  v3760; the ledger-only v3761 commit does not rebind them.
+  On the eligible native host, select the exact clean subject,
+  build fresh outputs there, verify the five observers and
+  preserve the bound artifacts through predecessor/successor
+  and completion. Shard/ZFS, fresh full native gate and
+  independent acceptance remain unavailable here.
+- No executable edits, no original duty discharged; all 45 O
+  duties and 39 general CLM-R2 conditions remain open. Next:
+  verify the five real observer prerequisites and prepare the
+  complete native managed execution, rather than add another
+  qualifier. The first concrete native refusal takes priority.
