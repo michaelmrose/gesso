@@ -34510,3 +34510,60 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   provider premise acceptance. All 45 original O duties and 39
   general CLM-R2 conditions remain open. Next: v3755 resolved Netty
   set and physical transport/shutdown qualification.
+
+* v3755 — exercise the resolved Netty transport set
+
+- Baseline v3754, 8bd4e0dd738a711b3e1637844ffac34192cf56a8.
+  Reconstructed the exact parent tree
+  9546ee7096b16ed454c483c0cacf49992f7fe7a3 using a separate Git
+  index with the published ledger blob. No executable edits.
+- Compare the supplied resolved :test and :aleph-integration
+  classpaths (264 and 267 entries) against the current deps.edn.
+  All 16 ordinary and 22 Aleph io.netty core JARs, including the
+  transitive compression, marshalling and protobuf codecs, carry
+  4.2.19.Final in their Maven metadata. Common and buffer are not
+  the old temporary 4.2.9 pair. Aleph adds DNS codec/resolver,
+  kqueue classes, two epoll classifiers (Linux arm64 and x86-64)
+  and the macOS x86-64 kqueue classifier. Inspect actual native
+  archive entries. All seven tcnative artifacts retain 2.0.74.Final,
+  separately from the core release; Aleph's three legacy io_uring
+  artifacts remain 0.0.26.Final, not qualified io_uring transport.
+  The AWS netty-nio-client is not an io.netty core module.
+  Diagnostic SHA-256 of sorted basename TAB file-SHA256 LF records
+  (including tcnative and incubator, excluding AWS client):
+  ordinary 23 artifacts
+  2a9d00d07280022cde908f01ce6a7c6ed41fca1004530828551960f4c0424eed;
+  Aleph 32 artifacts
+  144ac8f00e4fd781d4845e5b908ef9bd719a919b478bc237de0daec3a65a3f7e.
+  These are observations of the supplied resolution, not independent
+  upstream artifact authentication or a new enforcing pin.
+- Java 25.0.2, repository JVM flags, Pacific TZ, direct offline
+  ordinary :test lane: complete http-netty-terminal-test,
+  http-aleph-pipeline-test, http-aleph-live-test (gesso.live.outbox),
+  aleph-write-lease-test, fenced-biff-http-probe-shutdown-test
+  (gesso.assurance.release) and physical-single-node-aleph-writes-test
+  (gesso.assurance.example): 62 tests / 688 passing assertions,
+  zero failures/errors, exit 0. Includes real Netty final promises,
+  buffer allocation/growth, producer quiescence and protected
+  listener retirement.
+- Same Java/flags, actual Aleph classpath: complete
+  gesso.live.outbox.http-aleph-integration-test and
+  gesso.assurance.example.physical-single-node-aleph-integration-test:
+  13 tests / 253 passing assertions, zero failures/errors, exit 0.
+  Includes real HTTP/1 sockets, SSE disconnect/recovery, retained
+  lease and source capacity, keepalive retirement and installed
+  Biff/XTDB Live delivery. Actual transport tests select NIO.
+  A separate actual Linux amd64 JVM reports Epoll/isAvailable and
+  OpenSsl/isAvailable true; NIO and epoll marker code sources are
+  the selected 4.2.19.Final JARs. No epoll socket trajectory, TLS
+  handshake, other-platform execution or io_uring test claimed.
+- Diagnostic log digests: ordinary
+  feba3705bf692e9b09d843f7f8f5873b9e10e7a8f9f77303a80afe27098f67f6;
+  Aleph
+  d2d22d6170556cef795e17d50d386ab0c9e06cace02f492056e6e0ea2ed1e123;
+  availability probe
+  92133ddacff7937edc41fa913202d8ef6e83defac97293bd00a0d9b48d782650.
+  No fresh network resolution, official managed run, accepted
+  external premise or original duty closure. All 45 original O
+  duties and 39 general CLM-R2 conditions remain open.
+  Next: serialization compatibility on selected classpaths (v3756).
