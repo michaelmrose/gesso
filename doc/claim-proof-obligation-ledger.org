@@ -34941,3 +34941,46 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   release inputs and the five actual native observer prerequisites,
   then launch the genuine 18-job managed attempt on the eligible
   host. Do not spend further revisions merely waiting for it.
+
+* v3763 — freeze repaired subject and hand off native dispatch
+
+- Exact clean v3762 HEAD 9dab899e073f6c46d12f66527262f5741478bbf0,
+  tree 5894a103b162ac5abba034f91bceaae3fb5f7ffe, matched the
+  remote baseline. Original reviewed release builder, Java 25.0.2,
+  Pacific TZ and supplied offline :dev basis exited 0 on fresh
+  target/claim-v3762.js. Artifact 623746 bytes, independently
+  hashed SHA-256
+  42aed2cc09f7ad5ccc8496d60987b3542ee6d270d90c6265ff2c258b98559817;
+  original receipt and release-input record emitted. Snapshot
+  577a8ac78294b34106b6b26eac4ca0c51f95f07c185cd8d5de9ad281b1884d8d.
+- Fresh Node and browser compiler observations accept the original
+  reviewed 258/264-entry pins and refuse the missing adapter root
+  and old manifest pin (four adverse assertions). On the original
+  production freeze!, bind-checkout!, read-current!,
+  reviewed-inputs-match? and managed-inventory! paths, all seven
+  diagnostic assertions passed: exact revision, current record,
+  corresponding compiler cuts, 18 jobs, every 1800000 ms deadline,
+  incomplete selection and explicit Chromium observer blocker.
+  Diagnostic plan fingerprint
+  sha256:51db6f18968effe8655c60f66399e322f15f0d0f9b3bda5979c3d50ac7ba24b4.
+  No readiness asserted for the four other lanes in this plan;
+  their prior individual results remain scoped to their subjects.
+- Native dispatch remains blocked here by unavailable Shard/ZFS
+  and Chromium loopback policy. Do not mark those prerequisites
+  available or substitute an ordinary local subprocess run.
+  Provide the native operator the actual frozen v3762 identity
+  and existing doc/claim-profile-selection.md native procedure;
+  the separate operator convenience shell script was syntax checked,
+  not native executed. Build on the eligible host, run all five
+  real prerequisites, require ready-to-dispatch, preserve the full
+  original inventory, and obtain explicit operator confirmation
+  before starting shard run --workers 6 --assurance-run RUN.edn.
+  Preserve stopped baskets at their original paths and retain
+  workspaces until independent inspection; never auto-clean.
+- No executable edits or original duty closure. All 45 original
+  O duties and 39 general CLM-R2 conditions remain open. The
+  frozen subject is v3762; this ledger-only revision does not
+  change its binding. Next decisive input is the actual native
+  stopped attempt. No additional revisions merely to wait for
+  execution; repair the first concrete refusal or collect the
+  observed result under the original custody procedure.
