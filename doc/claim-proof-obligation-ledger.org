@@ -34479,3 +34479,34 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   external provider premise, duty closure or release authority.
   All 45 original O duties and 39 general CLM-R2 conditions remain
   open. Next: physical changed/shadowed adapter refusal (v3754).
+
+* v3754 — refuse changed and shadowed source adapter installations
+
+- Baseline v3753, f67a32849c953fa38bbbec573f5e996800000640.
+  Reconstructed parent tree 9b4f289be868db1d73bd6830a97710a5cd0572ea
+  using the tracked executable files and exact published ledger blob.
+  Tested candidate blob 2aa5f0b5de30e0ae8767f55a031070a4717053f6.
+- Exercise the real host observer in three fresh JVMs. Copy the
+  installed adapter's source tree and manifest into separate temporary
+  roots and replace the original classpath entry, retaining other
+  artifact origins. The unchanged copy yields the exact expected
+  source-profile report. Append a comment to impl/tx.clj without
+  changing the top-level namespace; require the specific
+  :adapter-source-mismatch and implementation resource. Add a second
+  byte-identical adapter copy before the clean root; require two
+  origins and :ambiguous-adapter-resource for the top-level namespace.
+  This is a source byte mutation, not an execution-semantic mutation.
+  Unexpected child failures or timeouts cannot count as refusals.
+- Reject the historical JAR report, a relabeled old report and a
+  substituted source-adapter record with the real matches? consumer
+  for both host and Aleph. Preserve the existing positive and adverse
+  JAR controls and XTDB marker checks. No production code changes.
+- Java 25.0.2, upgraded offline test classpath, repository JVM flags:
+  complete operational-provider-profile and reference-xtdb-artifact-
+  origin namespaces passed, seven tests / 101 assertions, zero
+  failures/errors, exit 0. Includes all three fresh host subprocesses.
+  Aleph report comparison tested; no new physical Aleph HTTP/SSE
+  observation, native managed run, independent deployment review or
+  provider premise acceptance. All 45 original O duties and 39
+  general CLM-R2 conditions remain open. Next: v3755 resolved Netty
+  set and physical transport/shutdown qualification.
