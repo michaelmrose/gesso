@@ -34567,3 +34567,54 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   external premise or original duty closure. All 45 original O
   duties and 39 general CLM-R2 conditions remain open.
   Next: serialization compatibility on selected classpaths (v3756).
+
+* v3756 — exercise retained serialization and KV compatibility
+
+- Baseline v3755, b2213c928cc9de244e25db15d5271f0d5cdbd431.
+  Reconstruct the parent tree ec60c21934d492ead25242cce4db5e9618f73e20
+  with the published ledger blob in a separate index. The sole
+  executable difference is test blob d827588918c2b2fa8ec8642138255ca058d02edb.
+- Exercise the original Nippy dependency and round-trip regressions
+  in the supplied ordinary :test (264 entries), :aleph-integration
+  (267 entries) and :test:formal (303 entries) classpaths. Verify
+  the actual resource ordering, including the permitted bundled
+  Recife 0.22.0 copies, and load the real Nippy, Encore and Truss
+  implementations. The selected JARs are common to all three lanes:
+  Nippy 3.10.0 SHA-256
+  85226d174961cbca332050b3013e6b9b9544bf5eebe52da0af34defdff3ec481;
+  Encore 3.173.1
+  13f5468a37c4caa2666b2fceede274b7467b890feab717b6e9421c383038dd3d;
+  Truss 2.5.1
+  046cf8aaa8a8d3848fa675d8547e6bbc02b89db5337761e22f18c42e2961791a.
+  These are diagnostic observations of the supplied artifacts.
+- Add a physical Biff KV regression with fixed legacy 3.6.2
+  headerless false and nested-map payloads. Seed their exact bytes
+  into a real local XTDB 2.2.1 store, correlate the seed transaction
+  to its committed ledger row, stop and reopen using the installed
+  Biff adapter. Require the original raw bytes and values, exact key
+  inventory, and unchanged application transaction ledger across
+  reopening and reads. Write a replacement and new value through
+  the actual KV handlers; reopen again and require the unchanged
+  legacy false, replacement and new value. Retain the independent
+  original schema-refusal, submission-receipt, restart and
+  serialization controls. No production behavior changed.
+- Java 25.0.2, repository JVM flags, Pacific TZ, upgraded offline
+  ordinary lane: complete gesso.compat.nippy-dependency-test and
+  gesso.compat.biff-xtdb-test, eight tests / 88 assertions, zero
+  failures/errors, exit 0. Preliminary attempt was stopped before
+  testing because of a malformed put-docs construction. First
+  complete run had three assertion failures: wrong receipt field
+  and two log-frontier comparisons that included XTDB maintenance
+  messages. Correct the new test to use the actual xt.txs ledger
+  and original tx-id; do not count maintenance as an application
+  transaction. Corrected complete run passed.
+- Aleph and formal lane each ran the complete Nippy namespace,
+  two tests / 33 assertions each, zero failures/errors, exit 0.
+  They did not rerun the physical KV namespace. No formal checker
+  execution or new native qualification claimed.
+- The fixed payload tests establish selected forward readability,
+  not arbitrary serialized Java object compatibility, backward
+  readability by Nippy 3.6.2, or migration of an old XTDB on-disk
+  database. No external premise accepted or original duty closed.
+  All 45 O duties and 39 general CLM-R2 conditions remain open.
+  Next: bind observed provider identity at admission (v3757).

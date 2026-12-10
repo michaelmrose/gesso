@@ -137,3 +137,47 @@
                    (xt/q node "SELECT * FROM widgets ORDER BY _id"
                          {:await-token (:await-token (last observed))})))
             (is (zero? (.getActiveConnections (.getHikariPoolMXBean connection-pool))))))))))
+
+(deftest retained-legacy-kv-bytes-survive-reopen-and-current-writes
+  (with-local-config
+    (fn [config]
+      (let [decoder (java.util.Base64/getDecoder)
+            ;; Fixed headerless Nippy 3.6.2 payloads, not current encodings.
+            fixtures [["false" "CQ==" false]
+                      ["map" "cAJqBWhlbGxvbgNkAQNkAmoFZmxhZ3NvAmoDeWVzagJubw=="
+                       {:hello [1 nil 2] :flags #{:yes :no}}]]
+            bytes (fn [payload] (.decode decoder ^String payload))
+            ledger (fn [node] (xt/q node "SELECT _id, committed FROM xt.txs ORDER BY _id"))
+            before (with-biff config
+                     (fn [{:biff.xtdb/keys [node]}]
+                       (let [receipt (xt/execute-tx node
+                                       [(into [:put-docs :biff-xtdb-kv]
+                                         (mapv (fn [[key payload _]]
+                                                 {:xt/id (str :test/legacy "\n" key)
+                                                  :biff-xtdb-kv/namespace (str :test/legacy)
+                                                  :biff-xtdb-kv/key key
+                                                  :biff-xtdb-kv/value (bytes payload)})
+                                               fixtures))])]
+                         (is (= [{:committed true}]
+                                (xt/q node ["SELECT committed FROM xt.txs WHERE _id = ?"
+                                            (:tx-id receipt)]))))
+                       (ledger node)))]
+        (with-biff config
+          (fn [{:biff.core/keys [kv-get kv-set kv-list]
+                :biff.xtdb/keys [node] :as ctx}]
+            (is (= before (ledger node)))
+            (is (= ["false" "map"] (kv-list ctx :test/legacy)))
+            (doseq [[key payload value] fixtures]
+              (is (= value (kv-get ctx :test/legacy key)))
+              (let [row (first (xt/q node ["SELECT \"biff_xtdb_kv$value\" FROM biff_xtdb_kv WHERE _id = ?"
+                                           (str :test/legacy "\n" key)]))]
+                (is (= (seq (bytes payload)) (seq (:biff-xtdb-kv/value row))))))
+            (is (= before (ledger node)))
+            (kv-set ctx :test/legacy "map" {:updated [false 9]})
+            (kv-set ctx :test/legacy "new" :new)))
+        (with-biff config
+          (fn [{:biff.core/keys [kv-get kv-list] :as ctx}]
+            (is (false? (kv-get ctx :test/legacy "false")))
+            (is (= {:updated [false 9]} (kv-get ctx :test/legacy "map")))
+            (is (= :new (kv-get ctx :test/legacy "new")))
+            (is (= ["false" "map" "new"] (kv-list ctx :test/legacy)))))))))
