@@ -35045,3 +35045,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   a managed receipt. No original duty discharged. All 45 O duties
   and 39 general CLM-R2 conditions remain open. Native execution
   and independent custody remain the critical path.
+
+* v3766 — exercise the original operating-envelope observer
+
+- Exact clean v3765 HEAD 5dfc4901d1894872e2a006c4bb81a22a78a9d9d4,
+  tree 9d62292e1f5a7b2d0670d3d3615a369fad0e3da2. Java 25.0.2,
+  Pacific TZ and the supplied offline :test JVM classpath. Invoke
+  the original operational-envelope-job/observe! on the explicit
+  local diagnostic subject "local-v3765-envelope-diagnostic". The
+  observer launches its original fresh Linux JVM with 1800 MiB heap;
+  no managed run binding or worker confinement is asserted.
+- All ten original reference workload tests passed, 285 assertions,
+  zero failures/errors. The real observer returned exit code 0,
+  45611 ms wall time and 1098276 KiB peak RSS against the unchanged
+  180000 ms and 3145728 KiB limits. The original reference-matches?
+  accepted the complete diagnostic report; the parent exited 0.
+  Observed bounded backlog, resource pressure, interrupted worker
+  recovery, HTTP capacity, disconnect, keepalive, physical slow
+  reader and bounded executor queue. These measurements are a
+  finite workload observation, not a production resource bound.
+- No executable edits, no managed acquisition receipt, no fresh
+  native execution or independent acceptance. All 45 original O
+  duties and 39 general CLM-R2 conditions remain open. Preserve the
+  v3765 native subject and its unused release output; the required
+  adverse predecessor and full successor must reuse one frozen
+  plan and artifact. Do not spend further revisions merely waiting
+  for the native host. Next: address an actual refusal or outstanding
+  selected observation that can be exercised independently.
