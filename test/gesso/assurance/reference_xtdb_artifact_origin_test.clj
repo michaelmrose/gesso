@@ -65,12 +65,8 @@
     (with-redefs-fn {#'providers/pins (assoc-in @#'providers/pins [:xtdb-core 2] "foreign")}
       #(is (= {:reason :artifact-mismatch :provider :xtdb-core}
               (reason (fn [] (#'providers/check-artifact! :xtdb-core))))))
-    ;; The temporary source adapter is not the reviewed Biff XTDB JAR.
-    ;; The full host lane must fail rather than grant a replacement identity.
-    (is (= ["2.0.0" "com/biffweb/xtdb.clj"
-            "2e494a62b6a32787a07522e72058286cec0960050e6dc545157fa6e8c59b3c53"]
-           (get-in host [:artifacts :biff-xtdb])))
-    (is (= {:reason :nonjar-resource :resource "com/biffweb/xtdb.clj"}
-           (reason (fn [] (#'providers/check-artifact! :biff-xtdb)))))
-    (is (= {:reason :nonjar-resource :resource "com/biffweb/xtdb.clj"}
-           (reason (fn [] (providers/observe! binding :host)))))))
+    ;; Host origin matching now has a distinct reviewed source identity.
+    ;; The original JAR identity cannot stand in for the installed source.
+    (is (= :reviewed-biff-xtdb-source-v1 (get-in host [:source-adapter :profile])))
+    (is (nil? (get-in host [:artifacts :biff-xtdb])))
+    (is (= host (providers/observe! binding :host)))))

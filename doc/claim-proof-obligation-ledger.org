@@ -34443,3 +34443,39 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   managed run, no accepted provider premise or original duty closure.
   Preserve all 45 original O duties and 39 general CLM-R2 conditions.
   Next: reviewed source adapter identity (v3753).
+
+* v3753 — identify the reviewed installed Biff source adapter
+
+- Baseline v3752, d696c155b0246b7606df369c720d8637fb7fd573,
+  tree 77c129826c11c4de9b8b7f7ed811c375aedb2c5c. The local source
+  archive has merged 5021de09 HEAD and the verified v3752 test
+  blob; v3751/v3752 ledger changes are retained from GitHub.
+- Derive the eight SHA-256 pins (dependency manifest and seven
+  adapter source files) from the immutable Git objects of reviewed
+  merged commit 5021de09b2ecca55d4d7d29f2fcd6ce3d7572efc,
+  not from the installed resources. The existing host and Aleph
+  observers require one local resource per source, a common root,
+  exact resource and dependency manifest digests, and an exact
+  inventory across the JVM classpath and URL loader ancestry.
+  Reject extra adapter resources, alternate compiled resources,
+  missing/split/duplicate origins and unenumerated manifest classpath
+  extensions; refuse symlinked namespace directories. Retain all
+  other JAR and XTDB marker-class checks. Host and Aleph report
+  scope v2 carries the new reviewed-biff-xtdb-source-v1 identity;
+  compiler report remains v1. Do not reuse old adapter JAR reports.
+- Java 25.0.2 with the supplied upgraded offline classpaths and
+  repository JVM flags: both complete operational-provider-profile
+  and reference-xtdb-artifact-origin test namespaces, five tests /
+  86 passing assertions, zero failures/errors, exit 0. Repeated
+  after tightening the symlink checks. Direct actual Aleph lane
+  (267 classpath entries) observe! and exact matches? assertions
+  passed, exit 0. The actual Aleph HTTP/SSE cases were not run.
+- This is a discrete selected source-origin observation under the
+  ordinary JVM/classpath assumptions, not attestation of arbitrary
+  custom class loaders, already compiled function bodies, continuous
+  code identity or provider correctness. A separate reviewed
+  reproduction and deliberate changed/shadowed resource tests
+  remain required. No publication guard removed. No accepted
+  external provider premise, duty closure or release authority.
+  All 45 original O duties and 39 general CLM-R2 conditions remain
+  open. Next: physical changed/shadowed adapter refusal (v3754).
