@@ -34722,3 +34722,63 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   No production changes or original obligation closure.
   All 45 O duties and 39 general CLM-R2 conditions remain open.
   Next: selected physical provider clauses (v3759).
+
+* v3759 — exercise selected XTDB provider clauses
+
+- Baseline v3758, 133777264e1daf5b0450ccedf25741febca244c8.
+  Reconstructed index tree 906dfbf3563a53cd0752cb256447d30a22cab7e5
+  using the actual tracked executable files and published ledger,
+  downstream manifest and README blob identities. Local Git HEAD
+  remains the merged archive commit, not a clean v3758 checkout.
+  No executable changes.
+- Exercise the original reference-xtdb-provider-contract inventory
+  and reference-mapped-retained-execution and reference-clocked-221-
+  replay namespaces. These retain all eight open premises and eleven
+  related conditions. Observe count/field, scalar type, residual
+  and nested journal assertions, ordered intra-transaction writes,
+  replacement and rollback after failed assertions. Compare actual
+  retained log inputs, clock decisions, transaction ledger, predicted
+  outcomes and all-time rectangles before and after physical reopen.
+  Distinguish pre-execution clock rejection from assertion abort.
+  Worker guard tests exercise lease acquisition/reclaim, stale fence,
+  five-minute deadline and acknowledgment. Preserve the original
+  adverse decoder and scope controls.
+- Separately bracket the original artifact-origin regression and
+  operational-replay-inventory-test/complementary-installed-orders
+  with actual reference-xtdb-artifact-origin/observe! and
+  operational-provider-profile/observe! :host observations.
+  Require the actual XTDB API/core artifact digests to equal the
+  reviewed contract, actual host report to match its current
+  profile, and both observations to be identical before and after
+  execution. The installed fixture exercises the real guarded
+  writer in both competing HTTP helper orders, the intervening
+  executed abort, subsequent losing journal refusal, pinned
+  complete protected frame and read-only replays. This is a
+  diagnostic same-JVM bracket, not a managed run fingerprint or
+  continuous runtime identity proof.
+- Java 25.0.2, upgraded supplied offline ordinary :test lane
+  (264 entries), repository JVM flags, Pacific TZ: first three
+  complete namespaces 11 tests / 625 passing assertions; separate
+  artifact-origin namespace 3 tests / 44 assertions and selected
+  installed orders 1 test / 370 assertions. Both JVM invocations
+  exit 0, zero failures/errors; the provider bracket assertion
+  also passed. The selected original installed fixture uses its
+  recorded artifact rather than fresh advanced browser compilation.
+- Diagnostic log SHA-256, first invocation:
+  5b755161d446826175398510bc40740af63a807237aab26ab49b50831684bb6f;
+  second:
+  b49b830917b7c3fb8d81ddf86d79f6d7ba56618ed2595d70751dd12201fad0ad.
+  Runner script digests respectively
+  2f942f3b465770ca73aed3e158d8bf9e0dfc800961f4c669aa40b595c67f05a3
+  and 762c96227d3e1767875b0d09c95881f6b068217bc231c27a3a4ca48210e92a04.
+- The selected physical observations support the named decoded-
+  assertions, ordered-transaction-basis, put-replacement,
+  commit-abort, worker-clock, pinned-read, retained-history and
+  valid-time-boundaries clauses within their exercised cases.
+  They neither entail the universal propositions nor establish
+  deployment writer completeness or independently accepted
+  external premises. Do not declare the eight assumptions on
+  behalf of a trusted operator. All 45 original O duties and 39
+  general CLM-R2 conditions remain open. No authority or certificate.
+  Next: freeze the Operational proof subject (v3760), preserving
+  historical native evidence and obtaining fresh current gates.
