@@ -34400,3 +34400,46 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   premise accepted, no release authority. Retain all 45 original
   O evidence identities and 39 separate CLM-R2 conditions. Next:
   v3752 guard-to-result witness and v3753 installed source identity.
+
+* v3752 — check installed Claim guard-to-result correspondence
+
+- Baseline: v3751, 9f794da3a0d607aad0d396e9d24decef43ce54c4.
+  Local executable tree is the exact merged 5021de09 tree plus the
+  selected test change; v3751 changes only this ledger. The tested
+  test blob is 151e966912af1ce65fd11af57b6ca789f802d43c.
+- Run the existing installed complementary Claim orders with the
+  original bounded history auditor in the ordinary JVM lane as well
+  as the managed lane. Join each retained writer transaction ID to
+  its actual classified history step. Require commit, executed
+  assertion-abort stutter, commit in both helper orders; the existing
+  capture also checks the assertion failure, exact transaction
+  coordinates, HTTP outcomes and subsequent read-only replays.
+  For both committed alternatives require matched retained envelope,
+  reconstructed guard prefix, complete source-relative mapped puts,
+  evidence write, publication, write-table closure and declared
+  publication expectation. Require the abort's restricted envelope
+  and the existing publication consumer's originating-ID join.
+- The auditor samples pinned predecessor and successor rows, checks
+  the complete protected frame and refuses discontinuous valid-time
+  observations. Under the named reference-xtdb-provider-contract
+  premises decoded-assertions, ordered-transaction-basis,
+  put-replacement, commit-abort, pinned-read, retained-history and
+  valid-time-boundaries, the observed selected histories support
+  the claimed winner and journal-only refusal, with no protected
+  change from the intervening executed abort. This is bounded
+  correspondence, not universal provider refinement or proof of
+  installed writer exclusion. Existing historical-guard-evidence-
+  corruption-blocks-physical-prefix-argument controls cover changed
+  guard, hidden fields, duplicate puts and publication discrepancies;
+  those controls were inspected but not rerun here.
+- Java 25, supplied upgraded offline test classpath, repository JVM
+  flags and Pacific TZ: first runner invocation discovered unrelated
+  formal tests and refused the absent Recife dependency before the
+  selected test ran. Corrected explicit namespace/Var invocation:
+  complementary-installed-orders, one test / 370 passing assertions,
+  zero failures/errors, exit 0. Both original helper orders executed.
+  The ordinary fixture uses a recorded opaque JVM artifact, not a
+  fresh advanced browser build. No production changes, no fresh
+  managed run, no accepted provider premise or original duty closure.
+  Preserve all 45 original O duties and 39 general CLM-R2 conditions.
+  Next: reviewed source adapter identity (v3753).

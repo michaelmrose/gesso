@@ -95,8 +95,7 @@
 
 
 (defn- observe-order! [mode winning-helper losing-helper]
-  (let [start host/start! stop boot/stop! owner (atom nil) report (atom nil) audit (atom nil) samples (atom nil)
-        managed? (= :operational-job/claim-orders (:job-id (observation/current-context)))]
+  (let [start host/start! stop boot/stop! owner (atom nil) report (atom nil) audit (atom nil) samples (atom nil)]
     (binding [fixture/*source-owned-claim-compete* mode
               fixture/*source-owned-claim-replay-observer*
               (fn [{:keys [commands submission-mode] :as ctx}]
@@ -117,13 +116,27 @@
                                  (try
                                    (when (identical? (:system running) (first @owner))
                                      (reset! report (apply writer/observe-claim! @owner))
-                                     (when managed?
-                                       (reset! audit (history/audit! (:xtdb/connectable (first @owner))
-                                                                    (nth @owner 3) 32))))
+                                     (reset! audit (history/audit! (:xtdb/connectable (first @owner))
+                                                                  (nth @owner 3) 32)))
                                    (finally (stop running))))]
         (fixture/check-source-owned-claim-startup-with-recorded-artifact!)))
-    (cond-> {:writer @report :replay (inventory/compare-replays! @samples)}
-      managed? (assoc :publication-history (publication/history-report @audit)))))
+    (let [w @report a @audit
+          by-id (into {} (map (juxt :tx-id identity)) (:steps a))
+          selected (mapv #(get by-id (:tx-id %)) (:transactions w))
+          matched-fields [:recorded-envelope :intended-guard-prefix :intended-mapped-writes
+                          :transition-evidence-write :publication-outbox :write-table-closure
+                          :publication-expectation]]
+      (is (= :observed-interval-checked (:status a)) (pr-str (:steps a)))
+      (is (= [:verified-mapped-transition :aborted-stutter :verified-mapped-transition]
+             (mapv :classification selected)))
+      (is (= [true false true] (mapv :committed? selected)))
+      (is (every? #(= :matched (get (first selected) %)) matched-fields))
+      (is (every? #(= :matched (get (peek selected) %)) matched-fields))
+      (is (= :restricted-envelope (:aborted-operations (second selected))))
+      (let [publication-history (publication/history-report a)]
+        (is (publication/claim-history-matched? w publication-history))
+        {:writer w :replay (inventory/compare-replays! @samples)
+         :publication-history publication-history}))))
 
 (deftest complementary-installed-orders
   (let [first-order (observe-order! :http "helper-1" "helper-2")
