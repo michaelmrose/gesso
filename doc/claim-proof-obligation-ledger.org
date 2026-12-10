@@ -35072,3 +35072,29 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   plan and artifact. Do not spend further revisions merely waiting
   for the native host. Next: address an actual refusal or outstanding
   selected observation that can be exercised independently.
+
+* v3767 — exercise the original writer-premise comparators
+
+- Exact clean v3766 HEAD c7393a1c9ccce1c6606942044325f2a8f39b9ab6,
+  tree 27b6b14c50d733106ca60e0cb63c3746ac36176c. Java 25.0.2,
+  Pacific TZ and the supplied offline :test JVM classpath. Resume
+  the original five comparator namespaces after an incomplete
+  diagnostic invocation; do not reuse its partial counters.
+- Actual clojure.test/run-tests on operational-claim-writers-test,
+  operational-reservation-writers-test, operational-in-process-writer-test,
+  operational-external-writer-test and operational-database-owner-test:
+  12 tests / 154 assertions, zero failures/errors, exit 0. The original
+  tests include inventory substitution, evidence joins, current code
+  cuts, effective provider configuration and real listener comparisons,
+  and owner preparation refusals. These include controlled substitutions
+  of other observers, not independent acceptance of a deployment.
+- The physical reference-mapped-host-lifecycle-test invocation reached
+  XTDB startup but was interrupted at the local 180-second diagnostic
+  limit without final counters. This is not a failure under the original
+  1800000 ms managed deadline, nor a passing lifecycle observation.
+- No executable edits or original duty discharge. All 45 original O
+  duties and 39 general CLM-R2 conditions remain open. Preserve the
+  v3765 frozen native subject; obtain the actual stopped predecessor
+  and successor and independent custody rather than repeat local
+  comparator diagnostics. Next work must address a concrete refusal
+  or the actual missing native evidence.
