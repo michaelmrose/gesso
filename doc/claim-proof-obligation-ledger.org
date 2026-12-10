@@ -34782,3 +34782,54 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   general CLM-R2 conditions remain open. No authority or certificate.
   Next: freeze the Operational proof subject (v3760), preserving
   historical native evidence and obtaining fresh current gates.
+
+* v3760 — restore the selected release compiler basis after migration
+
+- Exact clean archive baseline v3759,
+  cd7b36797f712adb33e2325838f5a2d3fc0b1126, tree
+  310f1596dfe6da778cfa1e5cc796c5bebf142f36. Git status clean
+  before editing; the 3459 other regular tracked files matched
+  their baseline blobs after the two executable/test edits.
+- The original release builder still pinned the pre-migration
+  deps.edn and three ordered classpaths and refused the new
+  vendor/biff-xtdb/src checkout root. Repair that concrete
+  packet 62 prerequisite, not the original obligation or its
+  independent evidence requirement. Keep the vendored source
+  root in the common release/Node/browser source cut and the
+  current-sidecar reread. Retain ordered exact-byte JAR pins,
+  the exact root deps.edn digest, Java and compiler identities,
+  all three original lanes and the separate provider observer.
+- Derive the new pins from the supplied Dec 9 dependency-lane
+  archive (SHA-256
+  1d9dbfce61b456c1eb51f2a362f298e7c262bd2ad9f88d05704a67e115319cb8).
+  Compare each ordered original/relocated classpath with the
+  archive entry map, actual JAR sizes and SHA-256 bytes. All
+  three lane manifests match the current root deps.edn bytes.
+  The 257/258/264 entry counts are release/Node/browser, not
+  newly resolved online dependency bases. The adapter manifest
+  remains covered by the existing provider-origin observer.
+- Java 25.0.2, supplied offline :test lane and repository JVM
+  options, Pacific TZ: operational-release-build-test passed
+  4 tests / 85 assertions, zero failures/errors, exit 0. New
+  negative controls reject cross-lane adapter source changes,
+  packet 62 evidence with a different adapter cut, and a
+  sidecar retained after a real adapter source mutation; source
+  restoration restores the original read. Existing unsafe path,
+  source, toolchain, dependency and custody controls remain.
+- Separately run the original inputs/observe! and actual
+  reviewed-basis? in all three supplied ordered compiler lanes
+  with Java 25.0.2, Node and the Chromium launcher version
+  probe. All three pass their new exact basis pins and refuse
+  a removed adapter root or the old manifest pin (six adverse
+  assertions). The production reviewed-inputs-match? also
+  accepts the three actual observations. These are input
+  observations, not compiled artifacts, independent worker
+  receipts or fresh tools.deps resolution. The prior 681-job
+  native gate remains attached to its historical revision.
+- No fresh advanced artifact, clean native full gate, selected
+  18-job execution or independently accepted duty in this
+  revision. No Shard/ZFS host is available in this environment.
+  All 45 original O duties and 39 general CLM-R2 conditions
+  remain open. Next: run the existing reviewed release builder
+  on the exact clean candidate, then obtain the genuine native
+  managed evidence. Do not change the original evidence floor.

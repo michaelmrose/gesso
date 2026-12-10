@@ -37,9 +37,17 @@
         compiler (providers/expected-report binding0 :compiler)
         jar {:size 100 :sha256 (get-in compiler [:artifacts :cljs 2])}
         cp-entry [[:external "/fixture/cljs.jar"] [:file jar]]
+        adapter-entry [[:checkout "vendor/biff-xtdb/src"]
+                       [:directory {:files 5 :sha256 (apply str (repeat 64 "e"))}]]
+        alter-adapter #(update-in % [:source :classpath]
+                                  (fn [entries]
+                                    (mapv (fn [[id :as entry]]
+                                            (if (= id (first adapter-entry))
+                                              (update-in entry [1 1 :files] inc) entry))
+                                          entries)))
         add-compiler (fn [report]
                        (assoc (rehash report (update-in (get-in report [:build-inputs :snapshot])
-                                                       [:source :classpath] conj cp-entry))
+                                                       [:source :classpath] conj cp-entry adapter-entry))
                               :compiler-provider compiler))
         browsed (add-compiler (#'fixtures/synthetic-reports {:binding binding0} browser))
         node-report (add-compiler (#'fixtures/synthetic-reports {:binding binding0} node))
@@ -109,7 +117,9 @@
                              [r (assoc-in n [:toolchain :java-version] "25.0.3") b]
                              [r n (assoc-in b [:toolchain :java :bytes :size] 3)]
                              [r (update-in n [:source :classpath 0 1 1 :files] inc) b]
-                             [r n (assoc-in b [:source :configuration 1 1 :size] 2)]]]
+                             [r n (assoc-in b [:source :configuration 1 1 :size] 2)]
+                             [r (alter-adapter n) b]
+                             [r n (alter-adapter b)]]]
           (is (not (release/reviewed-inputs-match? r1 n1 b1))))
         (is (release/matches? binding report node-report browsed))
         (is (not= (:artifact receipt) (get-in browsed [:assembly-receipts :claim :artifact])))
@@ -153,6 +163,8 @@
                      (mutate-node #(assoc-in % [:source :classpath 0 1 1 :files] 2))
                      (mutate-node #(assoc-in % [:toolchain :java-version] "25.0.3"))
                      (mutate-node #(assoc-in % [:toolchain :java :bytes :size] 3))
+                     (mutate-node alter-adapter)
+                     (alter-release alter-adapter)
                      (alter-release #(assoc-in % [:source :configuration 1 1 :size] 2))
                      (alter-release #(update-in % [:source :classpath] conj cp-entry))
                      (assoc-in assessment [:candidate-evidence :release-build :revision] (apply str (repeat 40 "b")))
@@ -230,14 +242,15 @@
 (deftest release-sidecar-must-still-match-the-checkout
   (fixture/with-temp-dir
    (fn [dir]
-     (doseq [path ["src" "resources" "target"]] (.mkdirs (io/file dir path)))
+     (doseq [path ["src" "resources" "target" "vendor/biff-xtdb/src"]] (.mkdirs (io/file dir path)))
      (doseq [path ["deps.edn" "bb.edn" "build.clj"]] (spit (io/file dir path) "{}\n"))
      (spit (io/file dir "src" "example.cljs") "(ns example)\n")
+     (spit (io/file dir "vendor/biff-xtdb/src" "adapter.clj") "(ns adapter)\n")
      (let [binding0 {:run-fingerprint "release-cut" :revision (apply str (repeat 40 "a"))}
            fixture-report (#'fixtures/synthetic-reports {:binding binding0} :operational-job/claim-browser)
            snapshot (-> (get-in fixture-report [:build-inputs :snapshot])
                         (assoc :lane :release :declared-aliases [:dev]
-                               :source (inputs/source-inputs! dir ["src" "resources"]))
+                               :source (inputs/source-inputs! dir ["src" "resources" "vendor/biff-xtdb/src"]))
                         (update :toolchain dissoc :browser-launcher))
            receipt (get-in fixture-report [:assembly-receipts :claim])
            binding (assoc binding0 :artifact-binding {:path "target/claim.js" :receipt receipt})
@@ -253,6 +266,10 @@
            (spit file (str (wire/encode report) " {}"))
            (is (nil? (read!)))
            (spit file (wire/encode report))
+           (spit (io/file dir "vendor/biff-xtdb/src" "adapter.clj") "(ns substituted-adapter)\n")
+           (is (nil? (read!)))
+           (spit (io/file dir "vendor/biff-xtdb/src" "adapter.clj") "(ns adapter)\n")
+           (is (= report (read!)))
            (spit (io/file dir "src" "example.cljs") "(ns substituted)\n")
            (is (nil? (read!)))))))))
 

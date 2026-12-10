@@ -19,17 +19,19 @@
 ;; resolved dependency archive. Relocation of identical JAR bytes is allowed;
 ;; extra, absent or reordered inputs are not. Updating deps requires review.
 (def ^:private basis-pins
-  {:release [259 "77d6b9dd90438a0b593944e23bb4213effbd38c7bf9ebeb67dfa51ec884c29a2"]
-   :node [260 "2d99fe8359976541a4bc9d046e303d01f04c0fbfbf53cb9b98ff3ecdb1ee80b6"]
-   :browser [266 "6409fb0863f4d7a87e42bf3bdc09a426b5510810f9dcc99d9858ae046a1ebd92"]})
-(def ^:private deps-pin "d9ad5c044e61a7171fe4c1e55c1b47b7903c9795f5e1ae11f37445558a5e9ee9")
+  {:release [257 "2b1b45a40541391475980e8389269de52bd8edfa8ca68d0da61785e38442cf1c"]
+   :node [258 "f0b0b08c46b756b79e19d378a2cf9f9e18b414f2b0cddf39bceed20187830902"]
+   :browser [264 "5351294bd5bc3a15339526795103ed2e7c62b5726d6e6354d947a0c7d066d4b8"]})
+(def ^:private deps-pin "4b9f1b810239d41ffa4d98f4c6762b50e64a258fbe15361a50f5c1ca80ea4b9a")
+
+(def ^:private shared-source-paths #{"src" "resources" "vendor/biff-xtdb/src"})
 
 (defn basis-identity [snapshot]
   (let [entries (get-in snapshot [:source :classpath])
         rows (mapv (fn [[[location path] [kind descriptor]]]
                      (cond
                        (and (= :checkout location) (= :directory kind)
-                            (contains? #{"src" "test" "resources"} path)) (str "checkout:" path)
+                            (contains? (conj shared-source-paths "test") path)) (str "checkout:" path)
                        (and (= :external location) (= :file kind)
                             (str/ends-with? path ".jar")) (str "jar:" (:size descriptor) ":" (:sha256 descriptor))
                        :else nil)) entries)]
@@ -79,9 +81,9 @@
     (and (reviewed-basis? :release release)
          (reviewed-basis? :node node) (reviewed-basis? :browser browser)
          (= (java-cut release) (java-cut node) (java-cut browser))
-         (= (shared-cut (:source release) #{"src" "resources"})
-            (shared-cut (:source node) #{"src" "resources"})
-            (shared-cut (:source browser) #{"src" "resources"}))
+         (= (shared-cut (:source release) shared-source-paths)
+            (shared-cut (:source node) shared-source-paths)
+            (shared-cut (:source browser) shared-source-paths))
          (= (shared-cut (:source node) #{"test"}) (shared-cut (:source browser) #{"test"})))
     (catch Exception _ false)))
 
@@ -111,8 +113,8 @@
           (let [eof (Object.) report (edn/read {:eof eof} reader)]
             (when (and (identical? eof (edn/read {:eof eof} reader))
                        (record-matches? binding report)
-                       (= (shared-cut (get-in report [:snapshot :source]) #{"src" "resources"})
-                          (shared-cut (inputs/source-inputs! root ["src" "resources"]) #{"src" "resources"})))
+                       (= (shared-cut (get-in report [:snapshot :source]) shared-source-paths)
+                          (shared-cut (inputs/source-inputs! root (sort shared-source-paths)) shared-source-paths)))
               report)))))
     (catch Exception _ nil)))
 
