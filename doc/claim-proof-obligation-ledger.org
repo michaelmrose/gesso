@@ -35098,3 +35098,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   and successor and independent custody rather than repeat local
   comparator diagnostics. Next work must address a concrete refusal
   or the actual missing native evidence.
+
+* v3768 — exercise installed Claim acquisition trajectories
+
+- Exact clean v3767 HEAD dc6a228dddb771771059ca332b7d3755b8748dcc,
+  tree 0c02f76f2e43be56a422e3747a789dcc5d3327e4. Java 25.0.2,
+  Pacific TZ and supplied offline :test JVM classpath. Execute
+  the original operational-acquisition-inventory-test namespace:
+  2 tests / 729 assertions, zero failures/errors, exit 0 within
+  the local 150-second diagnostic deadline. Clean checkout afterward.
+- The installed-reader fixture exercises actual Claim refresh,
+  reconnect and disconnect-before-publication trajectories, using
+  six physical XTDB startups. The existing comparison checks
+  authorized dispatch, retirement and reacquisition, revoked
+  disclosure, progression and altered observations. The second
+  regression exercises actual indexed interest retirement and
+  portable adapter transitions with explicitly synthetic HTTP and
+  provider facts. No substitute runner or reduced inventory.
+- This is a successful standalone physical acquisition diagnostic.
+  The managed-only extra publication, Live acquisition, request
+  authority, installed adoption, operating envelope, rendered source
+  and deployment observations are not executed by this invocation.
+  No managed receipt, browser execution or independent acceptance.
+- No executable edits or original duty closure. All 45 original O
+  duties and 39 general CLM-R2 conditions remain open. Preserve the
+  v3765 frozen subject and execute the documented native predecessor
+  and successor; the diagnostic is not a substitute for either.
+  Further standalone repetitions do not advance the release decision.
