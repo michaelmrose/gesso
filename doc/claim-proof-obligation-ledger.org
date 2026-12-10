@@ -34324,3 +34324,79 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   and coherent current Netty artifacts before qualification. Five jobs
   still await native retry; fresh full suite and all original provider
   and release obligations remain outstanding.
+
+* v3751 — locate the first open Claim writer obligation
+
+- Baseline: merged typed-clojure 5021de09b2ecca55d4d7d29f2fcd6ce3d7572efc,
+  tree 6fe4a3d6d9418b38ea11ff7bfc13d90a6a12f461. The last
+  numbered revision was v3750; retain the nine intervening upgrade
+  commits. The source archive has this exact clean Git HEAD and tree.
+- Original duty :claim-writers requires complete protected writer and
+  maintenance inventory (operational-claim-writers/requirement).
+  The declared :claim/ownership-and-journal invariant covers one
+  initial epoch of request r1: initially open at revision zero with
+  neither journal accepted and no primary assignment; after Claim,
+  revision one, exactly one helper in primary-r1, its journal accepted,
+  and the other journal nil or rejected. The separate nonnegative
+  revision invariant remains. The accept guard also requires its own
+  active membership and empty journal. Preserve both memberships,
+  the other journal and every unchanged mapped field. Rejection
+  writes only the losing journal; replay writes nothing. Publication
+  additionally requires the original durable intent. Initialization,
+  transition evidence and worker/manifest maintenance remain in scope.
+- Enforcement path: claim-model/source and target-map ->
+  inductive-plan/build-inductive-mapped-admission! ->
+  :frame-submission! and :admit-framed-publication! -> the registered
+  writer policy and ordered XTDB transaction. The historical
+  reconstruct-mapped-prestate-prefix! compares the full mapped
+  predecessor and guard fingerprint, but explicitly requires an
+  independently established predecessor basis. The selected
+  operational-writer-inventory/observe-claim! correlates original
+  alternatives, journal/evidence identity and xt.txs commitment;
+  it expressly does not establish correct payload execution or
+  generation correspondence. Do not infer those from a matched
+  alternative or a hash-shaped witness.
+- Credit v3670's two installed Claim orders and clocked observations,
+  v3720's clock-qualified full-prefix comparison and writer lineage,
+  and v3749's retained retirement regression. The new plan records
+  the exact-head 681-job native pass. These remain scoped evidence;
+  the ordinary suite is not the selected managed attempt.
+- First actionable join for v3752: exercise the original installed
+  Claim writer on 2.2.1; use the existing complementary orders and
+  retained-history verification, not a second executor. Match the
+  committed winner and executed competing assertion abort at their
+  actual predecessor/commit coordinates, exact generated guard
+  prefix, source-derived puts, complete protected frame, journal
+  outcome and originating durable publication. A losing executed
+  abort must not change protected rows or publish intent; the
+  subsequent committed refusal may record the rejected journal.
+  Read at the exact clock-qualified basis and reject altered
+  guard or write evidence. Credit existing controls where they
+  already establish the specific observation. The provider clauses
+  required here are decoded-assertions, ordered-transaction-basis,
+  put-replacement, commit-abort, pinned-read and retained-history
+  in reference-xtdb-provider-contract; their inventory is not
+  acceptance. Unknown submission is not a definitive abort.
+- The actual issuer original-claim-writers-matched? additionally
+  requires current managed claim-orders, writer-isolation-lifecycle,
+  original deployment, atomic frame, worker recovery and publication;
+  qualify-operational! requires independent custody and managed
+  execution. These joins exist. The first confirmed installation
+  blocker is operational-provider-profile/jar-origin!: the selected
+  vendored adapter resolves com/biffweb/xtdb.clj as a file, not a JAR.
+  Its exact :nonjar-resource refusal is intentional until reviewed
+  source identity is implemented (v3753/3754). Do not relax this
+  check or substitute an old JAR identity. Maven distribution is
+  separate from source-installation qualification.
+- Java 25.0.2, supplied upgraded offline :test lane (264 resolved
+  entries, all present), repository JVM flags, Pacific TZ: complete
+  operational-claim-writers-test 2 tests / 39 passing assertions
+  and operational-provider-profile-test 2 tests / 37 passing
+  assertions, both exit 0, no failures/errors. The first is a
+  structural/issuer regression with substituted joins and custody;
+  the second verifies other artifact pins and actual adapter refusal.
+  No fresh physical race or managed run in this revision.
+- No runtime changes. No original duty discharged, no new provider
+  premise accepted, no release authority. Retain all 45 original
+  O evidence identities and 39 separate CLM-R2 conditions. Next:
+  v3752 guard-to-result witness and v3753 installed source identity.
