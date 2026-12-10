@@ -34984,3 +34984,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   stopped attempt. No additional revisions merely to wait for
   execution; repair the first concrete refusal or collect the
   observed result under the original custody procedure.
+
+* v3764 — exercise the original portable-rule supplement
+
+- Exact clean v3763 HEAD 6df662f5aa88d59b9dff073d12809727c83e6a4a,
+  tree 7ffe3ac375a80fd462b53ebd8467960eebf511e0. Run the original
+  gesso.assurance.operational-portable-rule-job -main using Java
+  25.0.2, Node v22.16.0, Pacific TZ and the supplied ordered offline
+  :dev:portable-rule-job basis. Exit 0; clean checkout after execution.
+- The original job checks the reader regressions, semantic inventory,
+  actual JVM rule/operation corpus, nominal role execution, compiler
+  provider and before/after inputs; it compiles and runs the actual
+  ClojureScript Node runner. Its comparison matched 1027 cases.
+  Logged regression observations: 440 test executions / 18704
+  assertions; JVM corpus 29 / 1382; Node summary 26 / 1081. All
+  zero failures/errors. Counts describe separate reported groups,
+  not a deduplicated suite total. No replacement runner or tests.
+- This standalone success diagnoses the portable-rules supplement
+  (:operational-job/portable-rules) on v3763. No managed binding,
+  independent worker receipt or custody acceptance was obtained.
+  The frozen native v3762 subject and its compiled artifact remain
+  unchanged; do not substitute this observation for that run.
+- No executable changes or original duty closure. All 45 original
+  O duties and 39 general CLM-R2 conditions remain open. The next
+  decisive input remains the actual native stopped attempt; use
+  the existing handoff, retain the original baskets and workspaces,
+  and address the first observed refusal. No further bookkeeping
+  merely to wait for the external execution.
