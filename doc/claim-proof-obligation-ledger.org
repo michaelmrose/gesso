@@ -35254,3 +35254,31 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   changed revision requires fresh qualification, not relabeling its
   predecessor. All 45 original O duties and 39 general CLM-R2
   conditions remain open. No production or Ygg semantics changed.
+
+* v3775 — verify the repaired selection before native dispatch
+
+- Broader integrated checks of v3774 exposed a real pre-dispatch
+  blocker: the independent reviewed strict command still required the
+  old formal argv after v3771. Preserve the independently declared
+  floor; review the exact private /tmp JVM option, reject its omission
+  or substitution, and keep all 18 jobs and 21 controls.
+- Keep job refusal diagnostics in the retained supervisor job log.
+  Include a bounded Git porcelain status, observed Git root, job ID
+  and before/after-child phase for source observation refusals. Emit a
+  separate diagnostic-only EDN line on stderr and rethrow the original
+  refusal. Never emit a child-exit marker for a refused observation.
+  Do not dump complete bindings or command payloads in that line.
+- Java 25 with relocated JVM lane, actual review, managed inventory,
+  profile selection and job routing suites: 19 tests/742 assertions,
+  zero failures/errors. Real Git and child-process fixtures demonstrate
+  dirtied checkout rejection before/after child and durable diagnostic
+  formatting. Initial broader run exposed the floor mismatch and was
+  stopped after diagnosis; final focused integrated suite passed.
+- Attempted actual framework Chromium execution on the fresh ignored
+  artifact. The local browser refused loopback readiness with
+  ERR_BLOCKED_BY_ADMINISTRATOR; no browser evidence claimed or
+  administrative restriction bypassed. Native managed execution and
+  independent custody remain outstanding. The tested local source
+  archive includes the repaired executable blobs, but not every
+  unrelated post-archive launcher and ledger change.
+- All 45 original O duties and 39 general CLM-R2 conditions remain open.

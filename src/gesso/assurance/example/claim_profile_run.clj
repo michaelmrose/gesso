@@ -69,7 +69,10 @@
       (reject! :unchecked-tracked-inputs {:root root :revision head :entries hidden}))
     (when-not (and (= root (.getCanonicalPath (io/file top)))
                    (re-matches #"[a-f0-9]{40,64}" head) (str/blank? dirty))
-      (reject! :unclean-or-foreign-checkout {:root root :revision head}))
+      (reject! :unclean-or-foreign-checkout
+               {:root root :revision head :git-top top
+                :git-status (subs dirty 0 (min 4096 (count dirty)))
+                :git-status-truncated? (> (count dirty) 4096)}))
     head))
 
 (defn artifact-required? [plan]
@@ -205,6 +208,15 @@
         ["bb" "script/gesso_test.clj" "gate:prepared" "browser:integration"])
     command))
 
+(defn- verify-job-observation! [binding root job-id shard-id phase]
+  (try
+    (verify-observation! binding root)
+    (catch clojure.lang.ExceptionInfo cause
+      (throw (ex-info (.getMessage cause)
+                      (assoc (ex-data cause) :job-id job-id
+                             :shard-job-id shard-id :phase phase)
+                      cause)))))
+
 (defn- execute-job*
   "Run only the original selected command. Check the wrapper JVM and clean
    Git source on both sides of execution; emit one exit observation. The
@@ -217,7 +229,7 @@
     (when-not (and job (= input (request-for run job-id))
                    (= shard-id (str (namespace job-id) "-" (name job-id))))
       (reject! :wrong-job-request))
-    (verify-observation! binding root)
+    (verify-job-observation! binding root job-id shard-id :before-child)
     (let [command (execution-command! job prepared?)
           builder (doto (ProcessBuilder. ^java.util.List command)
                     (.directory (io/file root)) (.inheritIO))
@@ -233,7 +245,7 @@
                                           :command command :binding binding}
                                          cause))))
           exit (.waitFor process)]
-      (verify-observation! binding root)
+      (verify-job-observation! binding root job-id shard-id :after-child)
       {:format :gesso.assurance/job-exit :version 1 :binding binding
        :job-id job-id :shard-job-id shard-id :exit-code exit})))
 
@@ -842,6 +854,20 @@
         (collect-run! run root run-dir workspace)
         (finally (Files/deleteIfExists tmp))))))
 
+(defn- report-job-refusal! [mode input shard-id cause]
+  ;; Diagnostics only. Never emit the execution marker or claim a child exit
+  ;; on refusal. Shard captures stderr even if JVM scratch is later destroyed.
+  ;; Allowlist fields rather than dumping a full binding or command payload.
+  (binding [*out* *err*]
+    (println (str "GESSO-ASSURANCE-REFUSAL "
+                  (wire/encode
+                   (merge {:mode mode :job-id (:job-id input) :shard-job-id shard-id}
+                          (select-keys (ex-data cause)
+                                       [:error/type :error/kind :reason :phase :root
+                                        :revision :git-top :git-status :git-status-truncated?
+                                        :path :observed])))))
+    (flush)))
+
 (defn -main [& [mode arg extra fourth & trailing]]
   (when (or (seq trailing) (and fourth (not (#{"dispatch" "dispatch-narrow"} mode)))) (reject! :usage))
   (let [root (.getCanonicalPath (io/file "."))]
@@ -868,9 +894,13 @@
         (do (when (or (nil? arg) extra) (reject! :usage))
             (let [input (read-one! arg)
                   shard-id (System/getenv "SHARD_JOB_ID")
-                  observation (if (= "prepared-job" mode)
-                                (execute-prepared-job! input root shard-id (System/getenv preflight-commit-environment))
-                                (execute-job! input root shard-id))]
+                  observation (try
+                                (if (= "prepared-job" mode)
+                                  (execute-prepared-job! input root shard-id (System/getenv preflight-commit-environment))
+                                  (execute-job! input root shard-id))
+                                (catch clojure.lang.ExceptionInfo cause
+                                  (report-job-refusal! mode input shard-id cause)
+                                  (throw cause)))]
                     (println (str marker-prefix (pr-str observation))) (flush)
                     (System/exit (:exit-code observation))))
         (reject! :usage)))))

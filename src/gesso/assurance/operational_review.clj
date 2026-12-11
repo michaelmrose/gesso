@@ -161,7 +161,11 @@
 
 (defn- strict-command [id [lane ns entry]]
   (case entry
-    :test-namespace ["clojure" (if (= :formal lane) "-M:test:formal" "-M:test") "-n" (str ns)]
+    ;; Independently require the reviewed Recife scratch workaround. Do not
+    ;; derive this command from the offered scheduler row.
+    :test-namespace (if (= :formal lane)
+                      ["clojure" "-J-Djava.io.tmpdir=/tmp" "-M:test:formal" "-n" (str ns)]
+                      ["clojure" "-M:test" "-n" (str ns)])
     :task ["bb" "test:browser:integration"]
     :main (case id
             :claim-job/static ["clojure" "-M:typed" "-m" (str ns)]

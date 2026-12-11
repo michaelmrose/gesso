@@ -53,6 +53,20 @@
             (is (some? source) (str ns))
             (is (and source (str/includes? source (case kind :main "(defn -main" :test-namespace "(deftest "))) (str ns))))))))
 
+(deftest reviewed-formal-route-requires-private-scratch
+  (let [[p j o s] (inputs)
+        id :claim-job/bounded
+        command ["clojure" "-J-Djava.io.tmpdir=/tmp" "-M:test:formal" "-n"
+                 "gesso.assurance.example.claim-bounded-recife-test"]
+        offered (first (filter #(= id (:id %)) j))]
+    (is (= command (:command offered)))
+    (is (= :reviewed-floor-matched (:status (review/review! p j o s))))
+    (doseq [bad [(into [(first command)] (drop 2 command))
+                 (assoc command 1 "-J-Djava.io.tmpdir=.")]]
+      (let [report (review/review! p (mapv #(if (= id (:id %)) (assoc % :command bad) %) j) o s)]
+        (is (= :blocked (:status report)))
+        (is (= #{id} (get-in report [:differences :strict :mismatched])))))))
+
 (deftest omissions-cannot-reduce-reviewed-denominator
   (let [[p j o s :as original] (inputs)
         check (fn [bad section id]

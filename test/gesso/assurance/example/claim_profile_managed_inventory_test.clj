@@ -1,5 +1,6 @@
 (ns gesso.assurance.example.claim-profile-managed-inventory-test
   (:require [clojure.edn :as edn]
+            [clojure.string :as str]
             [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.test :refer [deftest is]]
@@ -180,3 +181,50 @@
            (spit child "#!/bin/sh\n[ \"$1\" = original-argument ] || exit 99\nexit 0\n")
            (is (= 0 (:exit-code (execute!))))
            (is (= head (run/revision! root)))))))))
+
+(deftest prepared-worker-refusal-preserves-dirty-path-and-observation-phase
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [root (checkout! dir)
+           head (run/revision! root)
+           id :claim-job/requirements
+           original (jobs/jobs)
+           command ["sh" "-c" "printf dirty > tracked"]]
+       (with-redefs [jobs/jobs (constantly (mapv #(if (= id (:id %)) (assoc % :command command) %) original))]
+         (let [bound (run/bind-checkout! (selection/freeze! {:profile-id profile/profile-id :selected-job-ids #{id}})
+                                         (str (random-uuid)) root)
+               job (first (:jobs (run/managed-inventory! bound root)))
+               input (edn/read-string (peek (:command job)))
+               execute! #(run/execute-prepared-job! input root (:id job) head)
+               after (fixture/error-data execute!)
+               before (fixture/error-data execute!)]
+           (doseq [[phase error] [[:after-child after] [:before-child before]]]
+             (is (= :unclean-or-foreign-checkout (:reason error)))
+             (is (= phase (:phase error)))
+             (is (= id (:job-id error)))
+             (is (= (:id job) (:shard-job-id error)))
+             (is (= root (:git-top error)))
+             (is (= " M tracked\n" (:git-status error)))
+             (is (false? (:git-status-truncated? error)))
+             (is (not (contains? error :exit-code))))
+           ;; More than one status row must remain one parseable diagnostic.
+           (spit (io/file root "new file") "untracked")
+           (let [error (fixture/error-data execute!)
+                 cause (ex-info "refusal" (assoc error :binding (:binding bound) :command command))
+                 stderr (java.io.StringWriter.)
+                 thrown (atom nil)
+                 stdout (with-out-str
+                          (binding [*err* stderr]
+                            (with-redefs [run/execute-prepared-job! (fn [& _] (throw cause))]
+                              (try (run/-main "prepared-job" (pr-str input))
+                                   (catch clojure.lang.ExceptionInfo e (reset! thrown e))))))
+                 line (str stderr)
+                 prefix "GESSO-ASSURANCE-REFUSAL "
+                 diagnostic (edn/read-string (subs line (count prefix)))]
+             (is (identical? cause @thrown))
+             (is (= "" stdout))
+             (is (.startsWith line prefix))
+             (is (= 1 (count (str/split-lines line))))
+             (is (= :before-child (:phase diagnostic)))
+             (is (= (:git-status error) (:git-status diagnostic)))
+             (is (not-any? #(contains? diagnostic %) [:binding :command :exit-code])))))))))
