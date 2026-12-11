@@ -2317,9 +2317,15 @@
                                       (is (= 1 (count @invocations)))
                                       (is (= 1 (count (live-xtdb/q-from node "SELECT * FROM request_assignments"))))
                                       (is (= 1 (count (live-xtdb/q-from node "SELECT * FROM gesso_commands"))))
-                                      (let [committed (coverage/observe-local-processed-retained-clocked-inputs! node)
+                                      ;; The response barrier holds HTTP settlement, not the
+                                      ;; outbox worker or the asynchronous source frontier.
+                                      ;; Reacquire complete history on transient movement only.
+                                      (let [committed (observe-race-history!
+                                                       #(coverage/observe-local-processed-retained-clocked-inputs! node)
+                                                       50 #(Thread/sleep 100))
                                             rows (selected-rows node lost-response/protected-tables)]
-                                        (is (= :observed (:status committed)))
+                                        (is (= :observed (:status committed))
+                                            (pr-str (select-keys committed [:status :reason])))
                                         [committed rows])))
                                    recovery-command (assoc command :execution-id (identity/execution-id "boot-claim-recovery"))]
                                (is (not= (:execution-id command) (:execution-id recovery-command)))

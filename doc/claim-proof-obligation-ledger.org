@@ -35227,3 +35227,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   are outstanding. Do not infer all four correspondence refusals have
   been eliminated. All 45 original O duties and 39 general CLM-R2
   conditions remain open. No Ygg or confinement changes.
+
+* v3774 — stabilize the held-response Claim history observation
+
+- Native v3769 claim-job-commands ran 10 tests/2450 assertions with
+  one failure: the retained-worker-effect-after-rollback fixture saw
+  :unavailable instead of :observed while the HTTP response was held.
+  The log did not include the precise refusal reason. The response
+  barrier does not stop asynchronous publication and source indexing.
+- Reuse the existing bounded observe-race-history! fixture helper
+  (50 observations, 100 ms between eligible retries) for the initial
+  committed history cut. Only source-processing-incomplete,
+  source-frontier-changed-during-observation and
+  source-log-changed-during-observation allow reacquisition. Never
+  accept unavailable evidence, merge samples or retry command effects.
+  Include status and reason in any failed assertion.
+- Java 25, relocated JVM dependency lane: actual retained-worker
+  rollback scenario with the ordinary recorded JVM fixture artifact
+  and existing transient/terminal retry-policy regression, 2 tests,
+  484 assertions, zero failures/errors; exit 0. Candidate source blob
+  matched publication; local archive lacks unrelated launcher and
+  ledger changes. Native refusal was not reproduced or explained
+  conclusively; fresh managed confirmation remains necessary.
+- All seven original unsuccessful jobs now have candidate repairs.
+  Preserve the v3769 original basket and binding before cleanup; a
+  changed revision requires fresh qualification, not relabeling its
+  predecessor. All 45 original O duties and 39 general CLM-R2
+  conditions remain open. No production or Ygg semantics changed.
