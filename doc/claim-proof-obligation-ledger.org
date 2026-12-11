@@ -35196,3 +35196,34 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   zero failures/errors. No fresh managed Shard invocation is claimed.
 - Native rerun and managed evidence correspondence still required.
   All 45 original O duties and 39 general CLM-R2 conditions remain open.
+
+* v3773 — preserve managed browser worker source cleanliness
+
+- Native v3769 logs show the prepared framework browser gate rebuilding
+  tracked resources/public/js/gesso-live.js and passing 22 tests/393
+  assertions before the wrapper rejected correspondence. The three
+  subsequent browser/Reservation jobs used the same clone, including
+  its JVM handoff. The retained Reservation exception explicitly
+  identifies :unclean-or-foreign-checkout before child launch. This
+  strongly implicates the tracked generated output; the exact dirty
+  pathname from the native checkout was not captured.
+- For prepared browser integration, build into ignored worker-local
+  target/gesso-test/runtime/gesso-live.js and pass that exact path to
+  the Chromium child. The served bytes and before/after descriptor
+  observations use the same selected file. Preserve the existing
+  standalone default, original advanced compile, scenario denominator,
+  preflight, Git cleanliness checks and artifact correspondence.
+- Java 25.0.2, relocated framework-browser/JVM dependencies: 34 tests,
+  272 assertions, zero failures/errors. Source-executed harness tests
+  stub child processes; runner tests stub browser readiness/scenarios.
+  Actual advanced compile with the relocated dev lane succeeded,
+  generated 606481 bytes at the ignored path; the tracked runtime
+  remained byte-identical to the archive Git object. The new blob
+  differed from the tracked runtime. The four affected source files
+  and prior executable repairs match the verified remote baseline
+  or candidate; the local archive is not a full current checkout
+  (later launcher and ledger edits are not reconstructed there).
+- Native managed confirmation and the remaining Claim command failure
+  are outstanding. Do not infer all four correspondence refusals have
+  been eliminated. All 45 original O duties and 39 general CLM-R2
+  conditions remain open. No Ygg or confinement changes.

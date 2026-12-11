@@ -11,7 +11,7 @@
        -> Playwright control only
        -> real HTMX 2.0.7
        -> real htmx-ext-sse 2.2.4 / EventSource
-       -> production resources/public/js/gesso-live.js
+       -> freshly built production Gesso Live runtime
        -> real HTTP/SSE sockets
        -> deterministic gesso.live.browser.fixture-server
 
@@ -102,9 +102,13 @@
       {:label label
        :candidates candidates}))))
 
+(defn- runtime-artifact-path []
+  (System/getProperty "gesso.test.browser-runtime"
+                      "resources/public/js/gesso-live.js"))
+
 (defn- runtime-text!
   []
-  (let [file (io/file "resources/public/js/gesso-live.js")]
+  (let [file (io/file (runtime-artifact-path))]
     (when-not (.isFile file)
       (throw
        (integration-error
@@ -4516,7 +4520,7 @@
         _ (readiness/preflight! {:error-type :gesso.live.browser.chromium-integration/error
                                  :launch-options {}})
         _ (progress! "Chromium readiness END")
-        runtime-path "resources/public/js/gesso-live.js"
+        runtime-path (runtime-artifact-path)
         runtime (build/artifact-descriptor runtime-path)
         selected (atom nil)
         scenarios (atom {:began [] :ended []})

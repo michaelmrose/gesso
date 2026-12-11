@@ -16,8 +16,11 @@
 (def production-runtime-entry
   "gesso.live.browser.runtime")
 
-(def generated-runtime-artifact
+(def ^:dynamic generated-runtime-artifact
   "resources/public/js/gesso-live.js")
+
+(def prepared-browser-runtime-artifact
+  (str test-work-dir "/runtime/gesso-live.js"))
 
 (def browser-wall-clock-timeout-ms
   1800000)
@@ -2019,6 +2022,7 @@
         ;; owns the process entry point.
         command
         ["clojure"
+         (str "-J-Dgesso.test.browser-runtime=" generated-runtime-artifact)
          "-Sdeps"
          (cljs-test-sdeps)
          "-M:gesso-cljs-test"
@@ -2557,7 +2561,14 @@
     (let [gates (if (= gate :browser:integration)
                   [:advanced :browser:integration]
                   [gate])
-          results (run-gates! gates)]
+          ;; The prepared browser gate must not dirty tracked release JS.
+          ;; Its fresh advanced output and the real Chromium consumer share
+          ;; an ignored, worker-local path, not the checked-in runtime.
+          results (binding [generated-runtime-artifact
+                            (if (= gate :browser:integration)
+                              prepared-browser-runtime-artifact
+                              generated-runtime-artifact)]
+                    (run-gates! gates))]
       (when (failed-gates? results)
         (System/exit 1)))))
 

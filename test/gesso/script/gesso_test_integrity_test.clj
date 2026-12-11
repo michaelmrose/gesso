@@ -29,6 +29,8 @@
 (defn absolutize [p] (.toAbsolutePath (path p)))
 (defn regular-file? [p] (.isFile (io/file p)))
 (defn size [p] (.length (io/file p)))
+(defn exists? [p] (.exists (io/file p)))
+(defn delete [p] (io/delete-file p))
 (defn which [command]
   (throw (ex-info "Unstubbed executable lookup" {:command command})))
 (defn glob [root pattern]
@@ -60,7 +62,9 @@
      browser-html write-browser-runner! run-browser-tests! chromium-command
      chromium-result-status require-successful-chromium-result! chromium-url
      chromium-test-command run-one-chromium! browser-wall-clock-timeout-ms
-     generated-runtime-artifact real-browser-integration-namespace
+     generated-runtime-artifact prepared-browser-runtime-artifact
+     production-runtime-entry run-runtime-build! run-prepared-gate!
+     real-browser-integration-namespace
      real-browser-integration-wall-clock-timeout-ms run-real-browser-integration!
      run-node-portable-correspondence! run-node-test-groups!
      command-gates shard-gate-job prepared-runtime-descriptors
@@ -96,7 +100,8 @@
                        delete-tree-if-exists! cljs-main-command run-command!
                        run-repo-integrity! run-command-streaming-with-timeout!
                        browser-test-namespaces browser-diagnostic?
-                       requested-browser-test-namespaces]]
+                       requested-browser-test-namespaces
+                       require-preflight-admission! run-gates! failed-gates?]]
           (intern isolated name (fn [& _] (throw (ex-info "Unstubbed test seam" {:name name})))))
         (doseq [form forms
                 :when (contains? exercised-definitions (declared-name form))]
@@ -510,9 +515,54 @@
                                         (swap! calls conj [command timeout]) result)}
                                      #(gate 'run-real-browser-integration!)))))]
         (is (str/includes? output "Chromium integration child wall timeout (ms): 600000")))
-      (is (= [[["clojure" "-Sdeps" "{}" "-M:gesso-cljs-test" "-m"
+      (is (= [[["clojure" (str "-J-Dgesso.test.browser-runtime=" (.getPath artifact))
+                "-Sdeps" "{}" "-M:gesso-cljs-test" "-m"
                 "gesso.live.browser.chromium-integration"] 600000]] @calls))
       (finally (.delete artifact)))))
+
+(deftest prepared-browser-build-and-consumer-share-ignored-output
+  (let [tmp (.toFile (java.nio.file.Files/createTempDirectory
+                      "gesso-prepared-runtime-" (make-array java.nio.file.attribute.FileAttribute 0)))
+        tracked (io/file tmp "tracked.js")
+        scratch (io/file tmp "target" "gesso-live.js")
+        commands (atom [])
+        admitted (atom 0)]
+    (try
+      (spit tracked "tracked runtime")
+      (.mkdirs (.getParentFile scratch))
+      (spit scratch "stale scratch")
+      (stubbed {'generated-runtime-artifact (.getPath tracked)
+                'prepared-browser-runtime-artifact (.getPath scratch)
+                'test-work-dir (str (io/file tmp "target"))
+                'require-preflight-admission! #(swap! admitted inc)
+                'delete-tree-if-exists! (fn [_] nil)
+                'run-command! (fn [command]
+                                (swap! commands conj command)
+                                (is (not (.exists scratch)))
+                                (is (= (.getPath scratch) (nth command 9)))
+                                (spit scratch "fresh advanced runtime"))
+                'cljs-test-sdeps (constantly "{}")
+                'run-command-streaming-with-timeout!
+                (fn [command _]
+                  (swap! commands conj command)
+                  (is (= "fresh advanced runtime" (slurp scratch)))
+                  (is (= (str "-J-Dgesso.test.browser-runtime=" (.getPath scratch))
+                         (second command)))
+                  {:exit 0})
+                'run-gates! (fn [gates]
+                              (is (= [:advanced :browser:integration] gates))
+                              (gate 'run-runtime-build!)
+                              (gate 'run-real-browser-integration!)
+                              [])
+                'failed-gates? (constantly false)}
+               #(do (gate 'run-prepared-gate! "browser:integration")
+                    (is (= (.getPath tracked) (var-get (gate-var 'generated-runtime-artifact))))))
+      (is (= 1 @admitted))
+      (is (= 2 (count @commands)))
+      (is (= "tracked runtime" (slurp tracked)))
+      (is (= "fresh advanced runtime" (slurp scratch)))
+      (finally
+        (doseq [f (reverse (file-seq tmp))] (io/delete-file f true))))))
 
 (deftest absent-node-browser-group-rejected-before-subprocess
   (let [commands (atom 0)

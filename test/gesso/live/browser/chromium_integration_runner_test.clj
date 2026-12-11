@@ -1,5 +1,6 @@
 (ns gesso.live.browser.chromium-integration-runner-test
-  (:require [clojure.string :as str]
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :as t :refer [deftest is]]
             [gesso.assurance.operational-job-observation :as observation]
             [gesso.live.browser.build :as build]
@@ -53,3 +54,29 @@
     (is (identical? failure @observed))
     (is (empty? @calls))
     (is (re-matches #"Chromium readiness BEGIN elapsed-ms=\d+\n" output))))
+
+(deftest selected-runtime-is-served-and-measured-from-the-same-path
+  (let [property "gesso.test.browser-runtime"
+        previous (System/getProperty property)
+        artifact (java.io.File/createTempFile "gesso-prepared-runtime-" ".js")
+        paths (atom [])
+        summary {:type :summary :test 1 :pass 1 :fail 0 :error 0}
+        emitted (atom [])]
+    (try
+      (System/setProperty property (.getPath artifact))
+      (spit artifact "fresh worker runtime")
+      (with-redefs [readiness/preflight! (constantly {:status :environment-ready})
+                    build/artifact-descriptor (fn [path] (swap! paths conj path) :fixture-runtime)
+                    gesso.assurance.operational-build-inputs/framework-report
+                    (fn [runtime _ _ _] {:runtime runtime})
+                    gesso.assurance.operational-build-inputs/framework-matches? (constantly true)
+                    observation/emit! (fn [& args] (swap! emitted conj args))
+                    t/run-tests (fn [& _]
+                                  (is (= "fresh worker runtime" (#'integration/runtime-text!)))
+                                  summary)]
+        (is (= summary (integration/-main))))
+      (is (= [(.getPath artifact) (.getPath artifact)] @paths))
+      (is (= 1 (count @emitted)))
+      (finally
+        (if previous (System/setProperty property previous) (System/clearProperty property))
+        (io/delete-file artifact true)))))
