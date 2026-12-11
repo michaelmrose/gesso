@@ -17,6 +17,17 @@
     (is (not (contains? (get-in project [:aliases :test :extra-deps])
                         'aleph/aleph)))))
 
+(deftest aleph-qualifier-retains-arrow-netty-jvm-contract-test
+  (let [aliases (:aliases (edn/read-string (slurp "deps.edn")))
+        options (set (get-in aliases [:aleph-integration :jvm-opts]))
+        required #{"--add-opens=java.base/java.nio=ALL-UNNAMED"
+                   "--enable-native-access=ALL-UNNAMED"
+                   "-Dio.netty.tryReflectionSetAccessible=true"
+                   "-Dio.netty.noUnsafe=false"}]
+    (is (= required options))
+    (is (= options (set (get-in aliases [:test :jvm-opts]))))
+    (is (= options (set (get-in aliases [:outbox-browser :jvm-opts]))))))
+
 (deftest opt-in-runner-requires-explicit-test-execution-test
   (let [tasks (edn/read-string (slurp "bb.edn"))
         entry (pr-str (get-in tasks [:tasks 'test:outbox:aleph :task]))]

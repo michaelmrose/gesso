@@ -145,7 +145,16 @@
 
     ;; The actual Biff/Live panel uses the same pinned assets as :test.
     org.webjars.npm/htmx.org {:mvn/version "2.0.7"}
-    org.webjars.npm/htmx-ext-sse {:mvn/version "2.2.4"}}}
+    org.webjars.npm/htmx-ext-sse {:mvn/version "2.2.4"}}
+
+   ;; Arrow 19's Netty allocator requires Unsafe-backed direct buffers.
+   ;; Match the existing test/browser runtime contract, including native
+   ;; managed invocation without CI's JAVA_TOOL_OPTIONS.
+   :jvm-opts
+   ["--add-opens=java.base/java.nio=ALL-UNNAMED"
+    "--enable-native-access=ALL-UNNAMED"
+    "-Dio.netty.tryReflectionSetAccessible=true"
+    "-Dio.netty.noUnsafe=false"]}
 
   ;; Opt-in Typed Clojure feasibility checks. Keep the checker, analyzer,
   ;; and runtime dependencies off ordinary Gesso JVM/CLJS classpaths.

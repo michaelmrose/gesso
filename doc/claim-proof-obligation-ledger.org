@@ -35175,3 +35175,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - The v3769 failed attempt retains its original binding. A changed
   source and plan need a fresh qualification; do not relabel evidence.
   All 45 original O duties and 39 general CLM-R2 conditions remain open.
+
+* v3772 — align the native Aleph JVM allocator contract
+
+- The v3769 managed Aleph job failed three startup cases at Arrow
+  19.0.0's Netty allocator (PooledDirectByteBuf cast to
+  PooledUnsafeDirectByteBuf). Reproduce the identical failure using
+  the supplied Aleph 0.9.11 / XTDB 2.2.1 / Netty 4.2.19.Final
+  classpath on Java 25. PlatformDependent/hasUnsafe is false without
+  the required options; with the existing test/browser JVM options it
+  is true and real Arrow allocation succeeds.
+- Apply those same four options to the opt-in :aleph-integration alias,
+  rather than relying on CI's JAVA_TOOL_OPTIONS. Keep every dependency
+  pin, actual provider, qualification check and confinement boundary.
+- Direct Java 25 execution with the relocated exact Aleph lane and
+  the alias options: real HTTP Aleph 11 tests/212 assertions, physical
+  single-node Aleph 2/41, composed Claim Aleph 1/33 (nested physical
+  fixture 1/494), all zero failures/errors, process exit 0. Offline
+  dependency and alias regression checks: 6 tests/40 assertions,
+  zero failures/errors. No fresh managed Shard invocation is claimed.
+- Native rerun and managed evidence correspondence still required.
+  All 45 original O duties and 39 general CLM-R2 conditions remain open.
