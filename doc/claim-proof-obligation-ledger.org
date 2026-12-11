@@ -35140,3 +35140,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   All 45 original O duties and 39 general CLM-R2 conditions remain open.
   The new command binds the current clean revision; do not relabel an
   existing v3765 attempt or rebuild its artifact for a successor.
+
+* v3770 — collect and archive the native Operational attempt
+
+- Keep launcher records in a unique ignored target directory. Capture
+  the actual managed supervisor output and exit status. Resolve only its
+  unique reported basket and require the existing exact bound manifest
+  comparison, never the latest run. Collect a completed retained attempt
+  including a failed-job run; refuse automatic collection if termination
+  is not established. Preserve the actual basket and original artifact.
+- Produce a private diagnostic tar.gz with available preparation records,
+  matched basket, artifact and sidecars, and collected attempt. Archive
+  incomplete diagnostics without claiming a stopped run. No signing,
+  cleanup, retry or admission is performed.
+- Bash syntax and 13 launcher orchestration tests passed, using stubbed
+  native commands and real Git, filesystem and tar operations. Actual
+  managed execution and independent custody remain unobserved.
+- No original Operational duty or general proof condition is discharged.
+  All 45 O duties and 39 general CLM-R2 conditions remain open.

@@ -11,7 +11,7 @@ case $# in
   2) [[ $1 == -n && $2 =~ ^[1-9][0-9]{0,2}$ ]] && (( $2 <= 256 )) || { usage >&2; exit 2; }; workers=$2 ;;
   *) usage >&2; exit 2 ;;
 esac
-for tool in git java clojure bb shard ygg zfs; do
+for tool in git java clojure bb shard ygg zfs tar tee; do
   command -v "$tool" >/dev/null || fail "$tool is not on PATH"
 done
 root=$(git rev-parse --show-toplevel)
@@ -26,9 +26,39 @@ read -r confirmed || fail 'confirmation required'
 [[ "$confirmed" == y || "$confirmed" == Y ]] || fail 'native prerequisites not confirmed'
 # Original build! and bind-checkout! independently enforce source cleanliness,
 # hidden index flags, unused ignored outputs, compiler basis and receipt identity.
-work=$(mktemp -d /tmp/gesso-operational.XXXXXXXX)
+[[ ! -L target ]] || fail 'target must not be a symlink'
+git check-ignore -q -- target/gesso-operational.probe || fail 'records path must be ignored'
+mkdir -p target
+work=$(mktemp -d "$root/target/gesso-operational.XXXXXXXX")
 artifact="target/operational-${work##*.}/claim.js"
 export GESSO_QUALIFICATION_DIR="$work"
+basket=
+collection=not-dispatched
+# An archive is a diagnostic copy, never the original custody subject.
+# Preserve the primary exit status; archive failure on success is an error.
+archive_on_exit() {
+  local rc=$? tmp path
+  trap - EXIT
+  set +e
+  printf '%s\n' "$rc" > "$work/launcher.exit"
+  printf '%s\n' "$collection" > "$work/collection.status"
+  local -a paths=("${work#"$root/"}")
+  for path in "$artifact" "$artifact.gesso-artifact.edn" "$artifact.release-inputs.edn"; do
+    if [[ ! -L ${artifact%/*} && -f $path && ! -L $path ]]; then paths+=("$path"); fi
+  done
+  if [[ -n $basket ]]; then paths+=("${basket#"$root/"}"); fi
+  tmp=$(mktemp "$work.archive.XXXXXXXX")
+  if [[ -n $tmp ]] && tar --one-file-system -czf "$tmp" -C "$root" -- "${paths[@]}" && mv -T -- "$tmp" "$work.tar.gz"; then
+    printf '\nHandover archive: %s.tar.gz\n' "$work"
+  else
+    printf '\nArchive creation failed; retain records at %s (and original basket).\n' "$work" >&2
+    [[ $rc != 0 ]] || rc=1
+  fi
+  printf 'Collection: %s. Keep the original basket and artifact; no custody or release decision issued.\n' "$collection"
+  exit "$rc"
+}
+trap archive_on_exit EXIT
+printf '%s\n' "$revision" > "$work/revision.txt"
 printf 'Retain preparation records at %s and bound artifact %s\n' "$work" "$artifact"
 cat > "$work/request.edn" <<REQUEST
 {:profile-id :claim-profile/selected-qualification-v1
@@ -61,10 +91,46 @@ clojure -M -e '
 [[ $(git rev-parse HEAD) == "$revision" ]] || fail 'revision changed during preparation'
 [[ -z $(git status --porcelain --untracked-files=all) ]] || fail 'checkout changed during preparation'
 printf 'Dispatching the complete managed attempt. Do not clean the retained basket.\n'
-# Preserve the real Shard exit status. No automatic retry, cleanup or signing.
-status=0
-shard run --workers "$workers" --assurance-run "$work/run.edn" || status=$?
+collection=unresolved
+# Use the supervisor's explicit path, never the most recent run or symlink.
+# Preserve both pipeline exit codes, including on a failed test run.
+set +e
+shard run --workers "$workers" --assurance-run "$work/run.edn" 2>&1 | tee "$work/shard.log"
+statuses=("${PIPESTATUS[@]}")
+set -e
+status=${statuses[0]}
+printf '%s\n' "$status" > "$work/shard.exit"
 printf '\nRun binding: %s/run.edn\nShard exit: %s\n' "$work" "$status"
-printf 'After workers stop, collect the actual retained basket:\n  bb assurance:collect %q /absolute/path/to/stopped-basket > %q\n' "$work/run.edn" "$work/attempt.edn"
-printf 'Retain the source, artifact and records. Follow doc/claim-profile-selection.md for independent predecessor inspection and full same-plan successor. This command does not qualify or activate a deployment.\n'
+[[ ${statuses[1]} == 0 ]] || fail 'could not capture Shard output'
+mapfile -t candidates < <(sed -n 's/^SHARD RUN \(.*\) JOBS 18$/\1/p' "$work/shard.log")
+if [[ ${#candidates[@]} == 1 ]]; then
+  candidate=${candidates[0]}
+  if [[ ${candidate%/*} == "$root/.ygg/runs" && ${candidate##*/} =~ ^run-[0-9]{8}-[0-9]{6}-[a-f0-9]{8}$ &&
+        ! -L .ygg && ! -L .ygg/runs && -d $candidate && ! -L $candidate &&
+        -f $candidate/jobs.edn && ! -L $candidate/jobs.edn ]] &&
+      bb assurance:managed-manifest "$work/run.edn" "$candidate/jobs.edn" > "$work/manifest-check.edn" 2> "$work/manifest-check.stderr"; then
+    basket=$candidate
+    printf '%s\n' "$basket" > "$work/basket-path.txt"
+  fi
+fi
+if [[ -z $basket ]]; then
+  printf 'No unique matching managed basket; archive preparation and supervisor diagnostics only.\n' >&2
+  if [[ $status != 0 ]]; then exit "$status"; else exit 1; fi
+fi
+# Shard emits RETAINED only after its complete report and retirement checks.
+# This is a trusted stopped-run premise, NOT independent custody proof.
+if [[ $status == 0 || $status == 1 ]] &&
+    grep -Fxq -- "SHARD RETAINED $basket managed assurance; clean explicitly after qualification" "$work/shard.log"; then
+  collection=refused
+  if bb assurance:collect "$work/run.edn" "$basket" > "$work/attempt.partial.edn" 2> "$work/collection.stderr"; then
+    mv -- "$work/attempt.partial.edn" "$work/attempt.edn"
+    collection=collected
+  fi
+else
+  collection=stop-not-established
+fi
+if [[ $collection != collected ]]; then
+  printf 'Automatic collection not established; inspect and confirm worker termination before collecting:\n  bb assurance:collect %q %q > %q\n' "$work/run.edn" "$basket" "$work/attempt.edn" >&2
+  if [[ $status == 0 ]]; then status=1; fi
+fi
 exit "$status"

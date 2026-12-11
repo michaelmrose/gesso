@@ -511,9 +511,27 @@ bb qualify:operational -n 6
 
 The task asks the operator to confirm actual native prerequisites, builds
 at a fresh ignored path, freezes and binds all eighteen jobs, compares the
-reviewed compiler inputs, and invokes managed `shard run`. It prints the
-retained record directory and collection command, including on a nonzero
-Shard exit. Six workers are the default. No separate Git worktree is
+reviewed compiler inputs, and invokes managed `shard run`. It keeps
+records in the ignored `target/gesso-operational.<suffix>/` directory
+and captures the supervisor output. The exact basket named by this
+invocation must match the bound manifest; the launcher never uses the
+latest-run pointer. After Shard reports completed worker retirement
+(`SHARD RETAINED`), it runs the original collector on both passing and
+failed-job runs. A missing or ambiguous basket, refused collection or
+unestablished termination remains explicit; interrupted runs require
+independent confirmation of worker stop before manual collection.
+
+The launcher prints the path to `target/gesso-operational.<suffix>.tar.gz`.
+This private diagnostic handover contains the preparation records, supervisor
+log and exit statuses, matched basket (when identified), build artifact
+and sidecars (when available), and collected attempt (when successful).
+It also attempts to archive preparation failures after creating the record
+directory. A copied basket is not custody evidence at its original path.
+Inspect the archive for sensitive logs before sharing. Do not remove the
+original records, basket, mounted clones or release outputs, including
+by cleaning `target/`. For interrupted or pre-dispatch failures also
+retain the terminal diagnostics. Six workers are the default. No separate
+Git worktree is
 required for managed execution: Shard owns the isolated worker clones.
 Keep the origin at the bound revision and preserve its release outputs
 through collection and qualification. The task does not sign evidence,
@@ -536,8 +554,8 @@ command -v shard
 command -v zfs
 ```
 
-The status output must be empty. Keep the request, plan, run and collected
-reports outside the checkout. The following request selects all eleven
+The status output must be empty. For manual preparation, keep the request,
+plan, run and collected reports outside the checkout or in ignored outputs. The following request selects all eleven
 strict jobs (by omission of `:selected-job-ids`) and all seven original
 supplemental jobs. Save it as `/tmp/gesso-operational-request.edn`:
 
