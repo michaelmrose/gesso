@@ -35125,3 +35125,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   v3765 frozen subject and execute the documented native predecessor
   and successor; the diagnostic is not a substitute for either.
   Further standalone repetitions do not advance the release decision.
+
+* v3769 — simplify native Operational dispatch
+
+- Add =bb qualify:operational [-n N]= as a thin native managed launcher.
+  Use the original reviewed builder, complete selection, run binding,
+  managed inventory and compiler-input comparison before Shard dispatch.
+  Require operator confirmation of native prerequisites; retain all
+  preparation records and propagate the actual supervisor exit status.
+- Bash syntax and Babashka task help/invalid-worker checks passed.
+  Seven orchestration regressions passed with stubbed native commands;
+  these are not actual compiler, Shard, confinement or custody evidence.
+- No production admission changes, managed receipt or duty closure.
+  All 45 original O duties and 39 general CLM-R2 conditions remain open.
+  The new command binds the current clean revision; do not relabel an
+  existing v3765 attempt or rebuild its artifact for a successor.

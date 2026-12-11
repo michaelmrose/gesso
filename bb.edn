@@ -65,6 +65,10 @@
   {:doc "Rerun unsuccessful jobs from the latest Ygg run (must be complete); accepts -n N and timeout options."
    :task (apply shell "ygg" "failed" *command-line-args*)}
 
+  qualify:operational
+  {:doc "Prepare and dispatch one full native managed Operational attempt; retain evidence."
+   :task (apply shell "bash" "script/qualify_operational.sh" *command-line-args*)}
+
   assurance:plan
   {:doc "Freeze a Claim profile selection from request EDN (no execution)."
    :task (apply shell "clojure" "-M" "-m"

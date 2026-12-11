@@ -503,6 +503,27 @@ regression separately.
 
 ### Prepare the complete native selection
 
+For a new managed attempt from the current clean release checkout, use:
+
+```sh
+bb qualify:operational -n 6
+```
+
+The task asks the operator to confirm actual native prerequisites, builds
+at a fresh ignored path, freezes and binds all eighteen jobs, compares the
+reviewed compiler inputs, and invokes managed `shard run`. It prints the
+retained record directory and collection command, including on a nonzero
+Shard exit. Six workers are the default. No separate Git worktree is
+required for managed execution: Shard owns the isolated worker clones.
+Keep the origin at the bound revision and preserve its release outputs
+through collection and qualification. The task does not sign evidence,
+clean retained workers or manufacture an adverse predecessor. Use the
+same-plan retry procedure below for the successor rather than starting a
+new build with this task. An existing bound run must remain on its original
+revision; the convenience task cannot migrate it to a newer commit.
+
+The following explicit preparation procedure remains available.
+
 From the exact clean release checkout, use Java 25, the reviewed Shard
 executable and the supported native ZFS/sandbox environment. Verify the
 checkout identity and installed tools before building or binding:
