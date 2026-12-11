@@ -53,7 +53,8 @@
       (let [root (if (= :aleph lane) "integration" "test")
             path (str root "/" (str/replace (str namespace) #"[.-]" {"." "/" "-" "_"}) ".clj")]
         (is (.isFile (io/file path)) path)))
-    (is (= ["clojure" "-M:test:formal" "-n" "gesso.assurance.example.claim-bounded-recife-test"]
+    (is (= ["clojure" "-J-Djava.io.tmpdir=/tmp" "-M:test:formal" "-n"
+            "gesso.assurance.example.claim-bounded-recife-test"]
            (:command (inventory :claim-job/bounded))))
     (is (= ["clojure" "-M:typed" "-m" "gesso.assurance.example.claim-static-check"]
            (:command (inventory :claim-job/static))))

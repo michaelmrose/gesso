@@ -35158,3 +35158,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   managed execution and independent custody remain unobserved.
 - No original Operational duty or general proof condition is discharged.
   All 45 O duties and 39 general CLM-R2 conditions remain open.
+
+* v3771 — keep bounded Claim TLC files inside private scratch
+
+- The actual v3769 managed native attempt completed 18 jobs (11 passed,
+  7 failed). The bounded Claim failure attempted to write spec.tla into
+  the read-only origin. Recife 0.22.0 splits its absolute temporary-file
+  path at the first dot, truncating Shard's .ygg worker path.
+- Supply -J-Djava.io.tmpdir=/tmp in the selected formal child command.
+  Shard already provides a private writable /tmp. Preserve the original
+  model, invariant and mutant controls, confinement and source binding.
+- Java 25.0.2, supplied relocated formal-lane classpath, direct JVM
+  execution with a dotted JAVA_TOOL_OPTIONS temporary path overridden
+  on the command line: 5 tests, 112 assertions, zero failures/errors.
+  Native Shard rerun remains necessary; no managed receipt is inferred.
+- The v3769 failed attempt retains its original binding. A changed
+  source and plan need a fresh qualification; do not relabel evidence.
+  All 45 original O duties and 39 general CLM-R2 conditions remain open.

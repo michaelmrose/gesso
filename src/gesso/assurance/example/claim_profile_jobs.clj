@@ -11,8 +11,14 @@
                 :controls controls :supporting-controls #{}}
                options)
         command (case entry
-                  :test-namespace ["clojure" (if (= :formal lane) "-M:test:formal" "-M:test")
-                                   "-n" (str namespace)]
+                  :test-namespace (into (if (= :formal lane)
+                                          ;; Recife 0.22.0 splits the absolute temporary file
+                                          ;; path at its first dot. Shard's .ygg worker path
+                                          ;; otherwise truncates to the read-only origin.
+                                          ;; The managed sandbox already mounts private /tmp.
+                                          ["clojure" "-J-Djava.io.tmpdir=/tmp" "-M:test:formal"]
+                                          ["clojure" "-M:test"])
+                                        ["-n" (str namespace)])
                   :main (cond-> ["clojure" (case lane :typed "-M:typed" :aleph "-M:aleph-integration"
                                                 "-M:outbox-browser") "-m" (str namespace)]
                           artifact-required? (conj :claim-artifact-path)
