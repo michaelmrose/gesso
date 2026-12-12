@@ -22,7 +22,9 @@
   {:release [257 "2b1b45a40541391475980e8389269de52bd8edfa8ca68d0da61785e38442cf1c"]
    :node [258 "f0b0b08c46b756b79e19d378a2cf9f9e18b414f2b0cddf39bceed20187830902"]
    :browser [264 "5351294bd5bc3a15339526795103ed2e7c62b5726d6e6354d947a0c7d066d4b8"]})
-(def ^:private deps-pin "4b9f1b810239d41ffa4d98f4c6762b50e64a258fbe15361a50f5c1ca80ea4b9a")
+;; v3772 changed only the :aleph-integration JVM options. Its reviewed
+;; configuration digest changes, but the three compiler JAR bases do not.
+(def ^:private deps-pin "c483493591e740f5aec30a2f3c496f2e3e9dc6e3a61d3ae2504197b16168c60e")
 
 (def ^:private shared-source-paths #{"src" "resources" "vendor/biff-xtdb/src"})
 

@@ -27,6 +27,13 @@
     (assoc report :build-inputs (assoc (inputs/report! snapshot snapshot artifacts artifacts)
                                       :run-fingerprint binding))))
 
+(deftest checked-in-dependency-configuration-matches-reviewed-release-pin
+  ;; Exercise the real checkout, not the synthetic pins used below. A
+  ;; deps.edn edit must be reviewed before the native launcher can build.
+  (let [observed (:sha256 (inputs/file-identity! "deps.edn"))]
+    (is (= @#'release/deps-pin observed)
+        "Review the exact dependency configuration and all three compiler bases before updating the pin.")))
+
 (deftest release-requires-exact-reviewed-bases-and-current-bound-inputs
   ;; Small synthetic lane manifests test the real comparator and issuer.
   ;; Actual reviewed archive digests are exercised separately on each lane.

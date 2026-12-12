@@ -35282,3 +35282,30 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   archive includes the repaired executable blobs, but not every
   unrelated post-archive launcher and ledger change.
 - All 45 original O duties and 39 general CLM-R2 conditions remain open.
+
+* v3776 — re-review the exact Aleph-adjusted dependency configuration
+
+- The v3772 Aleph JVM option correction changed the deps.edn byte
+  digest; the v3775 release builder still pinned the earlier bytes.
+  It would reject a fresh release before compilation. Review the
+  exact v3772 diff and update only the configuration pin. Preserve
+  the independent ordered compiler bases and all input-cut checks.
+- Add a regression against the actual checked-in dependency file,
+  rather than only synthetic or dynamically replaced review pins.
+- Independently hash the supplied compiler JAR bytes in their recorded
+  order: release 257, node 258 and browser 264 entries, all unchanged
+  reviewed fingerprints. Actual Java 25.0.2 relocated lane
+  observations and production reviewed-basis? checks accepted the
+  new configuration and refused the old and substituted digests.
+  The combined reviewed-inputs-match? comparison passed; reversed
+  browser classpath refused. All three final lane commands exited 0.
+  Initial concurrent commands timed out; an in-flight edit to the
+  temporary Node driver caused a read error, then the immutable
+  driver rerun succeeded. Full operational-release-build-test:
+  5 tests, 86 assertions, zero failures/errors.
+- Testing substrate is the v3768 archive with the exact v3772
+  deps.edn and candidate release-builder/test blobs; relevant
+  observation and applicability code matches current remote blobs.
+  Not a full reconstructed v3775 checkout, fresh advanced release
+  compilation, actual browser execution or managed native run.
+  No original Operational duty or general condition discharged.
