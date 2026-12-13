@@ -3,7 +3,7 @@ name: Official Lean qualification
 on:
   push:
     branches:
-      - typed-clojure
+      - application-assurance
     paths:
       - .github/workflows/lean-qualification.yml
       - deps.edn

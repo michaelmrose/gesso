@@ -3,7 +3,7 @@ name: Typed Clojure assurance
 on:
   push:
     branches:
-      - typed-clojure
+      - application-assurance
   workflow_dispatch:
 
 permissions:

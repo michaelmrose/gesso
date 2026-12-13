@@ -6,7 +6,7 @@ name: Gesso real Aleph HTTP/1 qualification
 on:
   push:
     branches:
-      - typed-clojure
+      - application-assurance
     paths:
       - .github/workflows/outbox-aleph.yml
       - deps.edn

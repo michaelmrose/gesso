@@ -6,7 +6,7 @@ name: Gesso outbox Chromium convergence
 on:
   push:
     branches:
-      - typed-clojure
+      - application-assurance
     paths:
       - .github/workflows/outbox-browser.yml
       - bb.edn

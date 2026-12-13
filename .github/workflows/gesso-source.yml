@@ -1,0 +1,43 @@
+name: Gesso source snapshot
+
+on:
+  push:
+    branches:
+      - application-assurance
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out exact revision
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Package committed source and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p "$RUNNER_TEMP/gesso-source"
+          git archive --format=tar --prefix=gesso/ "$GITHUB_SHA" | gzip -n > "$RUNNER_TEMP/gesso-source/gesso.tar.gz"
+          cd "$RUNNER_TEMP/gesso-source"
+          sha256sum gesso.tar.gz > SHA256SUMS
+          printf 'repository=%s\nref=%s\ncommit=%s\n' "$GITHUB_REPOSITORY" "$GITHUB_REF" "$GITHUB_SHA" > revision.txt
+          gzip -t gesso.tar.gz
+          sha256sum -c SHA256SUMS
+
+      - name: Publish revision-addressed source snapshot
+        uses: actions/upload-artifact@v4
+        with:
+          name: gesso-source-${{ github.sha }}
+          path: ${{ runner.temp }}/gesso-source/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+          overwrite: true
