@@ -35385,3 +35385,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   reporter on a copy of the v3787 interrupted basket selected an
   unfinished Aleph job through the monitor and rejected a changed
   inventory digest. No new native managed run or duty closure.
+
+* v3790 — inspect retained Operational workers after interruption
+
+- Packet 61. Require the requested basket, supervisor termination and
+  interruption message without a Shard cleanup warning. Reuse managed
+  source verification and compare Ygg ownership across the inspection.
+  Match launches, subprocess dispatches, sessions, namespace pins and
+  exact retirements. Check the current boot, processes, groups, sessions,
+  PID namespaces and every retained mount. Refuse uncertain observations.
+- =stopped-uncollected= is diagnostic only. Keep the nonzero exit and
+  retain all workspaces even on success. No cleanup, collection of the
+  interrupted attempt, successor, independent custody or duty closure.
+- Bash syntax and help, 26 launcher tests and 24 Babashka assertions
+  passed. Checked retained v3787 copies for six interrupted dispatches
+  and eighteen successor dispatches across eleven phases. A temporary
+  replay with remapped paths and boot ID and simulated system probes
+  accepted idle mounts and refused a changing snapshot GUID. Native
+  privileged probes and a new ZFS recovery drill remain untested.

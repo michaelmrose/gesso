@@ -24,6 +24,9 @@ clojure)
   fi
   echo '{}';;
 bb)
+  if [[ $1 == -cp && $3 == */check_operational_stop.clj ]]; then
+    exec "$REAL_BB" -cp "${3%/*}/../src" "${@:3}"
+  fi
   if [[ $1 == */interrupt_operational.clj ]]; then exec "$REAL_BB" "$@"; fi
   if [[ $1 == assurance:bind-run ]]; then echo '{:binding {:run-id "owned"}}'; exit; fi
   if [[ $1 == assurance:managed-manifest && ${FOREIGN:-0} == 0 ]]; then
@@ -275,6 +278,8 @@ class QualifyOperationalTest(unittest.TestCase):
         self.assertIn('Interruption observed', result.stdout)
         work, _ = self.archive(result, 'stop-not-established', basket=True, attempt=False)
         self.assertIn(f'shard run --workers 2 --assurance-run {work}/run.edn', calls)
+        self.assertIn('Wrong recovery basket or binding', (work / 'stop-check.stderr').read_text())
+        self.assertFalse((work / 'stop-check.edn').exists())
         self.assertIn(':job "selected"', (work / 'interrupt-request.edn').read_text())
         self.assertEqual((work / 'shard.exit').read_text().strip(), '143')
         self.assert_not_collected()
