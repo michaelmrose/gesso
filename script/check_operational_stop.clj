@@ -158,7 +158,7 @@
       (ensure! (and (= source (row run "source.edn"))
                     (= phases (inventory run path boot source (:job request)))
                     (= before (mounted root source))) "Recovery records or mounts changed")
-      {:status :stopped-observed :basket run :boot-id boot :workers (count (:clones source))
+      {:status :stopped-observed :workspace before :basket run :boot-id boot :workers (count (:clones source))
        :phases (count phases) :retired (count (mapcat :records phases)) :authority :none})))
 
 (when (= *file* (System/getProperty "babashka.file"))

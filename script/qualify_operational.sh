@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 fail() { printf 'Refused: %s\n' "$*" >&2; exit 1; }
-usage() { printf 'Usage: bb qualify:operational [-n N] [--recovery]\n  --recovery interrupts one started run, checks for inactivity and retains it.\n'; }
+usage() { printf 'Usage: bb qualify:operational [-n N] [--recovery]\n  --recovery interrupts one started run, collects evidence, cleans verified clones and recollects.\n'; }
 workers=6
 recovery=false
 seen_workers=false
@@ -28,7 +28,9 @@ version=$(java -version 2>&1)
 [[ "$version" =~ version\ \"25([.\"+-]) ]] || fail 'Java 25 is required'
 printf 'Revision: %s\nShard: %s\nYgg: %s\n' "$revision" "$(command -v shard)" "$(command -v ygg)"
 if [[ $recovery == true ]]; then
-  printf 'Recovery will interrupt this run and retain workspaces. Read-only probes use sudo -n for ps, lsns and fuser. No automatic cleanup or successor yet.\n'
+  ygg help | grep -F -- '--expect-status' >/dev/null ||
+    fail 'recovery requires Ygg with guarded clean --expect-status (v3791 or later)'
+  printf 'Recovery interrupts this run and removes its verified worker clones after collection. Requires Ygg clean --expect-status and sudo -n for ps, lsns, fuser and ZFS. No successor yet.\n'
 fi
 printf 'Confirm reviewed native Shard/ZFS confinement and all five actual observers (JVM, Typed, formal, Aleph, Chromium) are available. [y/N] '
 read -r confirmed || fail 'confirmation required'
@@ -185,16 +187,17 @@ if [[ $recovery == true ]]; then
   if [[ $shard_status == 143 && -s $work/interrupt-request.edn ]] &&
       grep -Fxq 'SHARD RUN INTERRUPTED; workspaces retained' "$work/shard.log"; then
     printf 'Interruption observed. Checking retained workspaces.\n'
-    if [[ $(grep -Fc 'SHARD UNSAFE TO CLEAN:' "$work/shard.log") == 0 ]] &&
-        bb -cp src "$(dirname -- "${BASH_SOURCE[0]}")/check_operational_stop.clj" "$work" "$basket" "$workers" \
-          > "$work/stop-check.partial.edn" 2> "$work/stop-check.stderr" &&
-        [[ -s $work/stop-check.partial.edn ]]; then
-      mv -- "$work/stop-check.partial.edn" "$work/stop-check.edn"
-      collection=stopped-uncollected
-      printf 'Observed stopped workers, retired namespaces and idle mounts. Workspaces retained.\n'
+    if [[ $(grep -Fc 'SHARD UNSAFE TO CLEAN:' "$work/shard.log") == 0 ]]; then
+      if bb -cp src "$(dirname -- "${BASH_SOURCE[0]}")/recover_operational.clj" "$work" "$basket" "$workers" \
+          2> "$work/recovery.stderr"; then
+        collection=adverse-preserved
+      else
+        if [[ -s $work/recovery.status ]]; then collection=$(<"$work/recovery.status"); fi
+        cat "$work/recovery.stderr" >&2
+        printf 'Recovery stopped. Inspect the archive and Ygg status before proceeding.\n' >&2
+      fi
     else
-      printf 'Stop not established. Retain workspaces and inspect shard.log and stop-check.stderr.\n' >&2
-      if [[ -s $work/stop-check.stderr ]]; then cat "$work/stop-check.stderr" >&2; fi
+      printf 'Shard did not confirm safe retirement. Retain workspaces.\n' >&2
     fi
   else
     printf 'Controlled interruption unconfirmed. Retain the run for inspection.\n' >&2

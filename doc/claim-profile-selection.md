@@ -510,19 +510,21 @@ bb qualify:operational -n 6
 ```
 
 For the interruption step of packet 61, use the opt-in command below
-on an idle host. This starts a new build and an adverse attempt.
+on an idle host with Ygg v3791 or later. This starts a new build and
+an adverse attempt. **Recovery automatically removes the interrupted
+run's verified worker clones** after checking termination and collecting
+its evidence. The ordinary command retains its workers.
 
 ```sh
 bb qualify:operational -n 6 --recovery
 ```
 
-The launcher checks
-the reported basket against the run binding, waits for Shard to report
+The launcher checks the reported basket against the run binding, waits for Shard to report
 an unfinished job with start evidence, a subprocess session and output,
 then requests graceful termination of its own Shard supervisor. If the
 monitor cannot establish that condition it leaves Shard to finish.
 
-At v3790 the launcher checks the retained basket after supervisor exit
+The launcher checks the retained basket after supervisor exit
 143 and the interruption message. A Shard warning that cleanup is
 unsafe blocks verification. The checker matches the bound source and
 worker phases to the job sessions, namespace pins and retirements on
@@ -532,15 +534,28 @@ The Linux host must permit noninteractive `sudo -n` for read-only
 `ps -e -o pid=,pgid=,sid=`, `lsns -t pid -n -o NS` and
 `fuser -mM <mountpoint>` on each clone. A live or reused identifier,
 missing record, probe error or busy mount leaves `stop-not-established`.
-Inspect `shard.log` and, when the checker ran, `stop-check.stderr`.
-A successful check writes `stop-check.edn` and reports
-`stopped-uncollected`. This describes a point-in-time observation.
-Recheck inactivity and ownership before any later manual cleanup.
+Inspect `shard.log` and `recovery.stderr` on refusal. Ygg also requires
+its usual noninteractive ZFS access.
 
-Expect a nonzero exit even if Shard finishes before interruption.
-Both outcomes retain the original basket and workspaces. Recovery
-still performs no collection, cleanup, successor dispatch or custody
-decision.
+The launcher saves the original verified Ygg status in `stop-check.edn`
+and the time it observed the stop in `adverse-stopped-at.txt`. It collects
+`adverse-attempt.edn` from the original basket with `run.edn`. Only a
+started adverse attempt on that binding can proceed. After collection
+it rechecks inactivity and ownership, then calls `ygg clean --expect-status`
+with the original status. A refusal never triggers unguarded cleanup.
+If cleanup fails, check `clean.stderr` and live Ygg status. Some clones
+may already be gone.
+
+After Ygg confirms the original workspace is idle, the launcher collects
+`adverse-recollected.edn` from the same path and compares both complete
+parsed attempts. Only `adverse-preserved` in `collection.status` indicates
+a match. Keep both files and the original basket, snapshot and build.
+Do not proceed to a successor after a mismatch.
+
+At v3792 recovery still returns the interrupted supervisor's nonzero
+exit even on a match. It also fails if the supervisor finishes without
+interruption. It neither dispatches a successor nor decides custody.
+The stop time and observations remain subject to independent review.
 
 The ordinary task asks the operator to confirm actual native prerequisites, builds
 at a fresh ignored path, freezes and binds all eighteen jobs, compares the
@@ -567,7 +582,7 @@ retain the terminal diagnostics. Six workers are the default. No separate
 Git worktree is
 required for managed execution: Shard owns the isolated worker clones.
 Keep the origin at the bound revision and preserve its release outputs
-through collection and qualification. The task does not sign evidence,
+through collection and qualification. The ordinary task does not sign evidence,
 clean retained workers or manufacture an adverse predecessor. Use the
 same-plan retry procedure below for the successor rather than starting a
 new build with this task. An existing bound run must remain on its original

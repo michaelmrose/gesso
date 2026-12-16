@@ -66,7 +66,7 @@
    :task (apply shell "ygg" "failed" *command-line-args*)}
 
   qualify:operational
-  {:doc "Run a native Operational attempt. --recovery requests interruption after dispatch and retains workspaces."
+  {:doc "Run a native Operational attempt. --recovery interrupts, collects, cleans verified clones and recollects."
    :task (apply shell "bash" "script/qualify_operational.sh" *command-line-args*)}
 
   assurance:plan

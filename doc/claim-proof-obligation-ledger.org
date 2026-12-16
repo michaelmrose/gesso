@@ -35403,3 +35403,24 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   replay with remapped paths and boot ID and simulated system probes
   accepted idle mounts and refused a changing snapshot GUID. Native
   privileged probes and a new ZFS recovery drill remain untested.
+
+* v3792 — preserve the interrupted Operational attempt through cleanup
+
+- Packet 61. Ygg v3791 added the locked status comparison in commit
+  4e4558fa078fbc058c8c0a3c62258f1c57db2458. Require that option before
+  preparing recovery. Preserve the inspected status and observed stop
+  instant. Collect a started adverse attempt, recheck termination and
+  binding, and supply the original status to guarded cleanup. Never
+  retry without the guard.
+- Require idle status on the same source. Recollect at the original
+  basket path and compare complete parsed attempts. Retain both outputs
+  on mismatch and keep the supervisor exit. Ordinary runs are unchanged.
+- 27 launcher tests, 24 stop assertions and 34 recovery assertions passed
+  with Babashka 1.12.215. Checked Bash syntax, task listing and help.
+  Parsed the archived v3787 adverse pair and replayed a remapped copy
+  with simulated collection and host probes. Gesso called the v3791 Ygg
+  executable against mock ZFS, refused foreign status without removing
+  either clone and cleaned a matching pair to idle.
+- No live ZFS or new native managed attempt, independent custody,
+  admission or duty closure. Next bind a distinct successor to the same
+  plan and artifact and dispatch all eighteen jobs after preservation.

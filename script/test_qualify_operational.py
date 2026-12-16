@@ -24,7 +24,7 @@ clojure)
   fi
   echo '{}';;
 bb)
-  if [[ $1 == -cp && $3 == */check_operational_stop.clj ]]; then
+  if [[ $1 == -cp && $3 == */recover_operational.clj ]]; then
     exec "$REAL_BB" -cp "${3%/*}/../src" "${@:3}"
   fi
   if [[ $1 == */interrupt_operational.clj ]]; then exec "$REAL_BB" "$@"; fi
@@ -37,6 +37,8 @@ bb)
   if [[ $1 == assurance:managed-manifest && ${FOREIGN:-0} == 1 ]]; then exit 20; fi
   if [[ $1 == assurance:collect && ${COLLECT_FAIL:-0} == 1 ]]; then echo partial; exit 21; fi
   echo '{}';;
+ygg)
+  if [[ $1 == help && ${OLD_YGG:-0} == 0 ]]; then echo 'ygg clean [--expect-status EDN]'; fi;;
 shard)
   mode=${SHARD_MODE:-complete}
   if [[ $1 == report ]]; then
@@ -269,6 +271,13 @@ class QualifyOperationalTest(unittest.TestCase):
         return self.launch('-n', '2', '--recovery', REAL_BB=real_bb,
                            SHARD_MODE=mode, MONITOR='yes', **env)
 
+    def test_recovery_requires_guard_before_preparation(self):
+        result = self.recovery('complete', OLD_YGG='1')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('--expect-status', result.stderr)
+        self.assert_not_dispatched()
+        self.assertFalse((self.repo / 'target').exists())
+
     def test_controlled_interruption(self):
         result = self.recovery('delayed')
         self.assertEqual(result.returncode, 143, result.stdout + result.stderr)
@@ -278,7 +287,7 @@ class QualifyOperationalTest(unittest.TestCase):
         self.assertIn('Interruption observed', result.stdout)
         work, _ = self.archive(result, 'stop-not-established', basket=True, attempt=False)
         self.assertIn(f'shard run --workers 2 --assurance-run {work}/run.edn', calls)
-        self.assertIn('Wrong recovery basket or binding', (work / 'stop-check.stderr').read_text())
+        self.assertIn('Wrong recovery basket or binding', (work / 'recovery.stderr').read_text())
         self.assertFalse((work / 'stop-check.edn').exists())
         self.assertIn(':job "selected"', (work / 'interrupt-request.edn').read_text())
         self.assertEqual((work / 'shard.exit').read_text().strip(), '143')
