@@ -841,28 +841,43 @@ coverage check; deleting the original requirement is not a repair. Missing
 markers do not establish this contradiction and receive no such diagnosis.
 The selected diagnostic cannot establish full qualification or authority.
 
-### Construct the selected Claim mapped inputs
+### Construct the selected Claim executor and mapped inputs
 
-Build these inputs once per deployment in the launcher JVM.
+Build the deployment once in the launcher JVM. Supply trusted callbacks
+for choosing submission mode and checking current journal disclosure.
 
 ```clojure
 (require '[gesso.assurance.example.claim-deployment :as deployment])
-(def mapped (deployment/mapped-inputs!))
+
+(defn claim-inputs! [submission-mode! may-disclose?]
+  (deployment/executor-inputs! {:submission-mode! submission-mode!
+                                :may-disclose? may-disclose?}))
 ```
 
-Keep the returned map together. Pass the same live `(:admission mapped)`
-to the executor as `:mapped-admission` and to startup as `:admission`.
-Retain `:mapped-source` for identity checks and `:initializer` for the
-open request and two active helpers. Rebuilding the map creates fresh
-callables even when the declarations are unchanged.
+The first callback receives the invocation and returns `:submit` or
+`:reconcile`. Honor recovery-only requests with `:reconcile`. The second
+receives the requested binding and durable record and must check current
+permission to disclose the result. Both policies remain launcher duties.
 
-The constructor checks the initial state without writing to XTDB. The
-footprint classifier identifies the helper and branch and checks write
-counts. Use framed publication admission to check the actual documents,
-outbox intents and assertions against the captured prestate. The launcher
-still needs to construct the executor, supply the settlement projector
-and satisfy startup and writer isolation requirements. The conditional
-proof leaves its deployment obligations open.
+Keep `:executor`, `:admission`, `:mapped-source` and `:initializer` together
+for startup. The registered executor captures this exact admission and
+the Claim settlement projector. Calling `mapped-inputs!` separately
+creates a different admission. Use that lower-level constructor only
+when checking the model and initializer in isolation.
+
+This deployment covers one request, two helpers and one command slot
+per helper. It uses the selected model's fixed revisions and logical
+times. Construction reads the request, memberships, assignment and
+journal at one completed snapshot and valid time. Acceptance guards
+membership, updates the request and creates the assignment. After a
+definite abort, the refusal plan guards the claimed request and writes
+only the journal. Framed admission checks the actual writes, assertions
+and publication intents. The settlement projector reads current state
+for incorporated and replayed outcomes.
+
+Building the inputs starts no host and submits no transactions. The
+launcher still owns startup, access policy and writer isolation.
+The conditional proof leaves its deployment obligations open.
 
 ### Operational deployment writer readiness and live owner binding
 

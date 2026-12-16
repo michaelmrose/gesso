@@ -5,6 +5,13 @@
             [gesso.assurance.reference-mapped-decoder :as decoder]
             [gesso.choreo.identity :as identity]
             [gesso.live.outbox :as outbox]
+            [gesso.live.outbox.model-publication :as publication]
+            [gesso.live.outbox.schema :as schema]
+            [xtdb.api :as xt]
+            [xtdb.node :as xtn]
+            [gesso.model.command :as cmd]
+            [gesso.model.resolved-operation :as resolved]
+            [gesso.model.tx :as tx]
             [gesso.model.command-resolution :as resolution]
             [gesso.model.inductive-plan :as induction]))
 
@@ -88,3 +95,67 @@
           (is (thrown? clojure.lang.ExceptionInfo (footprint (conj ops (first ops)))))
           (is (thrown? clojure.lang.ExceptionInfo
                        (footprint (conj ops [:put-docs :requests {:xt/id "r1"}])))))))))
+
+(defn- check-contract! [branch invocation {:keys [model-plan outcome now]}]
+  (let [b (dissoc invocation :ctx)
+        c (#'deployment/contract branch)
+        tables (:construction-contract c)
+        declared #((get c %) (:ctx invocation) b)
+        targets (resolved/admit-document-targets! tables (declared :target-contract!) b)
+        predicates (resolved/require-predicate-contract! (declared :predicate-contract!) targets)
+        operations (resolved/require-command-operation-contract! (declared :command-operation-contract!) targets b)
+        post (resolved/require-post-state-contract! (declared :post-state-contract!) targets)
+        result (resolved/require-outcome-contract! (declared :outcome-contract!) b)
+        journal (cmd/create resolution/command-entity-type (resolution/command-record b outcome now)
+                            resolution/record-version)
+        incorporated {:plan (tx/normalize-plan (-> (tx/fragment model-plan)
+                                                   (assoc :emit false)
+                                                   (update :commands conj journal)))}]
+    (resolved/require-document-target-coverage! tables targets incorporated)
+    (resolved/require-plan-command-operation-coverage! operations incorporated)
+    (resolved/require-plan-predicate-coverage! predicates incorporated)
+    (resolved/require-plan-post-state-coverage! post incorporated)
+    (resolved/require-plan-outcome-coverage! result outcome)
+    (is (thrown? clojure.lang.ExceptionInfo
+                 (resolved/require-plan-predicate-coverage! predicates (assoc-in incorporated [:plan :guards] []))))))
+
+(deftest selected-executor-and-settlement
+  (let [policy {:submission-mode! (constantly :submit) :may-disclose? (constantly false)}
+        {:keys [admission initializer executor] :as inputs} (deployment/executor-inputs! policy)
+        project! (publication/registered-projector executor)]
+    (is (identical? admission (:mapped-admission (#'publication/executor-registration executor))))
+    (is (fn? project!))
+    (doseq [bad [(dissoc policy :may-disclose?) (assoc policy :project! identity)
+                 (assoc policy :submission-mode! :submit)]]
+      (is (= :invalid-claim-policy (reason #(deployment/executor-inputs! bad)))))
+    (with-open [node (xtn/start-node {})]
+      (schema/ensure-owned-schema! node (induction/mapped-table-columns! admission initializer))
+      (xt/execute-tx node initializer)
+      (let [ctx {:xtdb/connectable node}
+            winner (assoc (command "helper-2" "win") :ctx ctx)
+            loser (assoc (command "helper-1" "lose") :ctx ctx)
+            won (#'deployment/construct! inputs winner :accept)
+            [request assignment] (map :model/after (get-in won [:model-plan :commands]))
+            record (resolution/command-record (dissoc winner :ctx) (:outcome won) (:now won))]
+        (is (= :invalid-claim-binding
+               (reason #(#'deployment/construct! inputs (assoc winner :arguments {:request-id "r2"}) :accept))))
+        (is (= {:outcome :request/claimed :helper "helper-2"} (:outcome won)))
+        (check-contract! :accept winner won)
+        (is (= :claimed (:status request)))
+        (is (= "helper-2" (:helper assignment)))
+        ;; Install a committed prestate for the losing helper and settlement reader.
+        (xt/execute-tx node [[:put-docs :requests request] [:put-docs :request_assignments assignment]
+                             [:put-docs :gesso_commands record]])
+        (let [lost (#'deployment/construct! inputs loser :refuse)]
+          (check-contract! :refuse loser lost)
+          (is (nil? (:spec lost)))
+          (is (empty? (get-in lost [:model-plan :commands])))
+          (is (= 1 (count (get-in lost [:model-plan :guards]))))
+          (is (= {:outcome :request/not-claimable :reason :already-claimed} (:outcome lost)))
+          (doseq [[i plan status expected] [[winner won :incorporated :confirmed]
+                                            [winner won :replay :already-incorporated]
+                                            [loser lost :incorporated :rejected]
+                                            [loser lost :replay :rejected]]]
+            (is (= expected (:resolution (project! i {:status status :outcome (:outcome plan)})))))
+          (is (= :settlement-outcome-mismatch
+                 (reason #(project! loser {:status :incorporated :outcome (:outcome won)})))))))))

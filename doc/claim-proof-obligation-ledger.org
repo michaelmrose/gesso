@@ -35514,3 +35514,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Next bind the executor and settlement projector to this admission.
   Packet 61 native recovery remains pending after the occupied workspace
   reported at v3796. No deployment duty closes on construction alone.
+
+* v3798 — bind the selected Claim executor and settlement projector
+
+- =claim-deployment/executor-inputs!= retains the same issued admission
+  for startup and the registered publication executor. The launcher
+  provides submission mode and disclosure policy. Construction reads
+  the mapped rows at one completed snapshot and valid time.
+- Check acceptance and guarded journal-only refusal against closed
+  contracts. Use the source-owned settlement reader for both branches
+  and replay. This covers the fixed two-helper model only.
+- Java 25 base construction succeeded. The focused JVM deployment and
+  model tests passed 96 assertions in four tests. The temporary XTDB
+  node used the host schema API. Tests installed winner rows directly,
+  checked both normalized plans and missing guards, and exercised the
+  registered projector. They did not submit through an installed host.
+- Next connect the inputs to startup and identify unresolved original
+  evidence duties. No writer isolation, native recovery or Profile O
+  closure follows from these checks.
