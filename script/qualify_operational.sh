@@ -35,6 +35,9 @@ fi
 printf 'Confirm reviewed native Shard/ZFS confinement and all five actual observers (JVM, Typed, formal, Aleph, Chromium) are available. [y/N] '
 read -r confirmed || fail 'confirmation required'
 [[ "$confirmed" == y || "$confirmed" == Y ]] || fail 'native prerequisites not confirmed'
+# Avoid an expensive build for an occupied host. Shard checks again
+# under its run lock because the workspace may change during preparation.
+bb -cp src "$(dirname -- "${BASH_SOURCE[0]}")/check_operational_stop.clj" --require-idle
 # Original build! and bind-checkout! independently enforce source cleanliness,
 # hidden index flags, unused ignored outputs, compiler basis and receipt identity.
 [[ ! -L target ]] || fail 'target must not be a symlink'

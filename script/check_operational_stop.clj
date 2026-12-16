@@ -106,6 +106,23 @@
              (str "Cannot inspect " (str/join " " args) " " err))
     out))
 
+(defn require-idle! []
+  ;; A retained run can belong to a different qualification. Never infer
+  ;; permission to release it from a new invocation.
+  (let [state (one-map (probe "ygg" "status" "--edn"))
+        root (str (fs/canonicalize "."))]
+    (ensure! (and (= 1 (:version state)) (= root (:source-path state)))
+             "Ygg did not verify this checkout")
+    (when (= :ready (:status state))
+      (let [id (:run-id state)]
+        (ensure! false (str "Existing Ygg clones"
+                            (when (and (string? id) (re-matches #"[0-9]{8}-[0-9]{6}-[a-f0-9]{8}" id))
+                              (str " for run-" id))
+                            " must be reviewed before starting another run."))))
+    (ensure! (and (= :idle (:status state)) (= [] (:clones state))
+                  (string? (:source-dataset state)) (not (str/blank? (:source-dataset state))))
+             "Ygg did not confirm an idle workspace")))
+
 (defn mounted [root source]
   (let [state (one-map (probe "ygg" "status" "--edn"))]
     (ensure! (and (= 1 (:version state)) (seq (:snapshot-guid state)) (seq (:source-guid state))
@@ -168,4 +185,11 @@
   (dissoc observation :worker-records :interrupt-request))
 
 (when (= *file* (System/getProperty "babashka.file"))
-  (prn (stop-summary (apply check-stop *command-line-args*))))
+  (if (= ["--require-idle"] (vec *command-line-args*))
+    (try (require-idle!)
+         (catch Exception e
+           (binding [*out* *err*]
+             (println (ex-message e))
+             (println "Inspect with ygg status --edn. No build or cleanup attempted."))
+           (System/exit 2)))
+    (prn (stop-summary (apply check-stop *command-line-args*)))))

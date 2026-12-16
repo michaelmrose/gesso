@@ -68,6 +68,7 @@
                            (= recovery "recollection-refused") "adverse-recollected.stderr and recovery.stderr"
                            (= stage "not-dispatched") "preparation records and terminal output"
                            (.isDirectory successor) "successor/shard.log and successor/collection.stderr"
+                           (= stage "unresolved") "shard.log"
                            :else "shard.log and recovery.stderr")))
     (println "Keep the original baskets, build and remaining workspaces for independent review.")
     (println "No custody, admission or release decision issued.")))

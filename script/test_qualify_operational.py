@@ -27,6 +27,9 @@ clojure)
   fi
   echo '{}';;
 bb)
+  if [[ $1 == -cp && $3 == */check_operational_stop.clj ]]; then
+    exec "$REAL_BB" -cp "${3%/*}/../src" "${@:3}"
+  fi
   if [[ $1 == -cp && $3 == */operational_summary.clj ]]; then
     if [[ ${SUMMARY_FAIL:-0} == 1 ]]; then echo partial; exit 29; fi
     exec "$REAL_BB" -cp "${3%/*}/../src" "${@:3}"
@@ -57,6 +60,16 @@ bb)
   fi
   echo '{}';;
 ygg)
+  if [[ $1 == status && $2 == --edn ]]; then
+    case ${YGG_STATE:-idle} in
+      ready) echo "{:version 1 :status :ready :source-path \"$PWD\" :run-id \"20261211-115959-cafebabe\" :clones [{}]}";;
+      error) echo "cannot inspect ZFS" >&2; exit 2;;
+      foreign) echo '{:version 1 :status :idle :source-path "/elsewhere" :source-dataset "tank/test" :clones []}';;
+      malformed) echo '{:status :idle} {}';;
+      idle) echo "{:version 1 :status :idle :source-path \"$PWD\" :source-dataset \"tank/test\" :clones []}";;
+    esac
+    exit
+  fi
   if [[ $1 == help && ${OLD_YGG:-0} == 0 ]]; then echo 'ygg clean [--expect-status EDN]'; fi;;
 shard)
   mode=${SHARD_MODE:-complete}
@@ -135,7 +148,7 @@ class QualifyOperationalTest(unittest.TestCase):
                         '-qm', 'fixture'], check=True)
         self.log = base / 'log'
         self.env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ['PATH'],
-                        STUB_LOG=str(self.log))
+                        STUB_LOG=str(self.log), REAL_BB=shutil.which('bb'))
         for name in ('java', 'clojure', 'bb', 'shard', 'ygg', 'zfs'):
             path = bin_dir / name
             path.write_text(STUB)
@@ -207,6 +220,7 @@ class QualifyOperationalTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         work, _ = self.archive(result, 'collected', basket=True, attempt=True)
         self.assertEqual([line for line in self.calls() if line.startswith(('bb ', 'shard '))], [
+            f'bb -cp src {SCRIPT.parent}/check_operational_stop.clj --require-idle',
             f'bb assurance:plan {work}/request.edn',
             f'bb assurance:bind-run {work}/plan.edn',
             f'bb assurance:managed-inventory {work}/run.edn',
@@ -284,6 +298,35 @@ class QualifyOperationalTest(unittest.TestCase):
         self.assertEqual(self.launch(answer='n\n').returncode, 1)
         self.assertFalse(any(x.startswith(('shard ', 'clojure ', 'bb '))
                              for x in self.calls()))
+
+    def test_retained_clones_block_both_modes_before_build(self):
+        for args in [(), ('--recovery',)]:
+            with self.subTest(args=args):
+                result = self.launch(*args, YGG_STATE='ready')
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('run-20261211-115959-cafebabe', result.stderr)
+                self.assertIn('ygg status --edn', result.stderr)
+                self.assertFalse((self.repo / 'target').exists())
+        self.assert_not_dispatched()
+        self.assertFalse(any(c.startswith(('clojure ', 'bb assurance:', 'ygg clean', 'ygg reset'))
+                             for c in self.calls()))
+
+    def test_unknown_or_foreign_workspace_blocks_preparation(self):
+        for state in ['error', 'foreign', 'malformed']:
+            with self.subTest(state=state):
+                result = self.launch('--recovery', YGG_STATE=state)
+                self.assertEqual(result.returncode, 2)
+                self.assertIn('ygg status --edn', result.stderr)
+                self.assertFalse((self.repo / 'target').exists())
+        self.assert_not_dispatched()
+
+    def test_workspace_race_still_preserves_shard_refusal(self):
+        result = self.recovery('no-basket', SHARD_EXIT='2')
+        self.assertEqual(result.returncode, 2)
+        self.archive(result, 'unresolved', basket=False, attempt=False)
+        self.assertIn('Inspect shard.log', result.stdout)
+        self.assertNotIn('recovery.stderr', result.stdout)
+        self.assert_not_collected()
 
     def test_build_failure(self):
         result = self.launch(FAIL_PHASE='-M:dev')

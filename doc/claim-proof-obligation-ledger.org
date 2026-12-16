@@ -35480,3 +35480,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   native host with the guarded Ygg and matching Shard. Keep both
   original baskets, the build and retained successor clones for
   review. No new native run, independent custody or duty closure.
+
+* v3796 — check Ygg occupancy before Operational preparation
+
+- The native v3795 handover recorded Shard exit 2 and Ygg ready
+  after the release build, before basket creation. No jobs started.
+  The status alone does not identify the prior run or authorize cleanup.
+- Check verified idle status for the current root in both modes before
+  building. Identify the occupying run when available and retain it.
+  Keep Shard's locked recheck. Point unresolved handovers at shard.log
+  without assuming that the recovery helper ran.
+- Bash syntax, 42 launcher tests and 91 Babashka assertions passed.
+  The current Ygg executable with simulated ZFS accepted an idle root,
+  refused an occupied root with its run ID and retained both clones.
+  Re-rendered the native handover summary. No native recovery pass.
+- Resume packet 61 on an idle workspace. Keep prior review subjects
+  intact until released by their owner. Claim deployment construction
+  can proceed independently of the native result.

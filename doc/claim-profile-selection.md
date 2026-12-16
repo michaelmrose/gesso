@@ -509,6 +509,14 @@ For a new managed attempt from the current clean release checkout, use:
 bb qualify:operational -n 6
 ```
 
+Both launcher modes check `ygg status --edn` before creating a build
+or handover directory. If a previous run still owns clones, the launcher
+reports its run ID and stops. Check the current status and inspect the
+corresponding original basket. A retained successful candidate may
+still need its mounts for independent review. Neither mode cleans
+pre-existing workspaces. Shard checks again under its run lock because
+another run may start during preparation.
+
 For the interrupted attempt and full rerun in packet 61, use the opt-in command below
 on an idle host with Ygg v3791 or later. This starts a new build and
 an adverse attempt followed by a fresh full run. **Recovery automatically removes the interrupted
