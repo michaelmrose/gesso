@@ -35590,3 +35590,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Next inspect candidate.edn or the refusal from a current native run.
   No current Trident checkout or retained ZFS mounts were available
   here. Native recovery and production admission remain open.
+
+* v3802 — prepare the unsigned retry review from the recovery directory
+
+- The trusted launcher reads both bindings, the frozen plan, predecessor
+  collections, stop observation and successful successor. It assesses
+  the successor with launcher policies and passes its options and
+  submission to the original v2 requester. It rechecks the files before
+  returning the unsigned request. Missing inputs stop the request.
+- Java 25 paired the saved bcc8167 incomplete and passing attempts after
+  mapping their older filenames to the current directory layout. This
+  checked the reader only. The earlier pass remains regression evidence.
+- Three focused JVM namespaces passed 316 assertions in ten tests.
+  Controlled assessment and collector inputs exercised real v2 request
+  construction and signature checks. Mixed bindings, changed evidence,
+  invalid stop time and unresolved inputs were refused.
+- No native rerun, signing authority or live deployment approval.
+  Continue admission integration independently of a native milestone.

@@ -4,6 +4,8 @@
             [clojure.walk :as walk]
             [clojure.string :as str]
             [gesso.assurance.example.claim-managed-custody-qualification-test :as signed]
+            [gesso.assurance.example.claim-operational :as operational]
+            [gesso.assurance.example.claim-release-evidence :as evidence]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.example.claim-profile :as profile]
@@ -21,6 +23,57 @@
             [gesso.live.browser.build :as build]
             [gesso.live.browser.entrypoint :as entrypoint]
             [gesso.live.application-preflight.fixture :as temp]))
+
+(defn- launcher-request! [root current previous stopped]
+  (let [dir (io/file root "target/recovery")
+        successor (get-in current [:candidate-evidence :collected-attempt])
+        write! #(spit (io/file dir %1) (pr-str %2))
+        stop (io/file dir "adverse-stopped-at.txt")
+        options {:private (Object.)}
+        submitted {[:packet 61] "selected"}
+        assessment (assoc current :candidate-blockers {:profile :operational-release-qualification-required
+                                                       :workspace :not-observed})
+        request! #(operational/request-retry-review! root "target/recovery" :policy :host)
+        reason #(-> (temp/error-data request!) :reason)]
+    (.mkdirs (io/file dir "successor"))
+    (doseq [[path value] {"plan.edn" (get-in previous [:run :plan])
+                          "run.edn" (:run previous) "adverse-attempt.edn" previous
+                          "adverse-recollected.edn" previous "successor/run.edn" (:run successor)
+                          "successor/attempt.edn" successor}]
+      (write! path value))
+    (spit stop (str stopped "\n"))
+    ;; Isolate the trusted deployment and current assessment. Exercise the
+    ;; real admission precheck, v2 request and prior basket reconstruction.
+    (with-redefs [operational/assess-operational!
+                  (fn [origin bound attempt policy host]
+                    (is (= [root (:run successor) successor :policy :host] [origin bound attempt policy host]))
+                    {:options options :submitted submitted :unresolved {}})
+                  evidence/assess-operational-admission!
+                  (fn [origin bound attempt opts rows]
+                    (is (identical? opts options))
+                    (is (= [root (:run successor) successor submitted] [origin bound attempt rows]))
+                    assessment)]
+      (let [request (request!)]
+        (is (= request (custody/retry-review-request! current previous stopped)))
+        (write! "adverse-recollected.edn" successor)
+        (is (= :recovery-pair-mismatch (reason)))
+        (write! "adverse-recollected.edn" previous)
+        (write! "successor/run.edn" (:run previous))
+        (is (= :recovery-pair-mismatch (reason)))
+        (write! "successor/run.edn" (:run successor))
+        (spit stop "invalid")
+        (is (= :invalid-stop-observation (reason)))
+        (spit stop stopped)
+        (with-redefs [operational/assess-operational! (constantly {:unresolved {[:packet 61] :missing}})]
+          (is (= :unresolved-retry-inputs (reason))))
+        (let [issue admission/request-managed-retry-custody-review!]
+          (with-redefs [admission/request-managed-retry-custody-review!
+                        (fn [& args]
+                          (let [issued (apply issue args)]
+                            (spit stop "2026-11-30T00:03:00Z")
+                            issued))]
+            (is (= :recovery-pair-changed (reason)))))
+        request))))
 
 (deftest complete-managed-execution-requires-the-original-single-attempt
   ;; Real checkout binding, managed manifest and collection reconstruction;
@@ -165,7 +218,7 @@
                        previous)]
          (with-redefs-fn {#'custody/provisioned config #'run/collect! collect}
            (fn []
-             (let [request (custody/retry-review-request! current previous stopped)
+             (let [request (launcher-request! root current previous stopped)
                    record {:format (:decision-format request) :subject (:subject request)
                            :decision :accepted :observations (:required-observations request)
                            :retry (:retry request) :issued-at "2026-12-01T01:00:00Z"

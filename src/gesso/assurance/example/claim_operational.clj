@@ -93,6 +93,54 @@
     (assoc inputs :options options
            :assessment (assess (:submitted inputs)))))
 
+(defn- recovery-pair! [dir]
+  (let [read! #(run/read-file! (io/file dir %))
+        prior (read! "run.edn")
+        previous (read! "adverse-attempt.edn")
+        bound (read! "successor/run.edn")
+        attempt (read! "successor/attempt.edn")
+        stop (io/file dir "adverse-stopped-at.txt")
+        a (:binding prior)
+        b (:binding bound)]
+    (when-not (and (= (read! "plan.edn") (:plan prior) (:plan bound))
+                   (= previous (read! "adverse-recollected.edn"))
+                   (= prior (:run previous)) (= a (:binding previous))
+                   (= bound (:run attempt)) (= b (:binding attempt))
+                   (not= (:run-id a) (:run-id b))
+                   (not= (:run-fingerprint a) (:run-fingerprint b))
+                   (= (dissoc a :run-id :run-fingerprint) (dissoc b :run-id :run-fingerprint))
+                   (#{:fail :incomplete} (:shard-overall previous))
+                   (= :pass (:shard-overall attempt))
+                   (= :selected-checks-passed-only (get-in attempt [:execution-summary :combined-selected :status])))
+      (throw (ex-info "Expected the preserved predecessor and its fresh successor"
+                      {:reason :recovery-pair-mismatch})))
+    (when-not (java.nio.file.Files/isRegularFile (.toPath stop)
+                (into-array java.nio.file.LinkOption [java.nio.file.LinkOption/NOFOLLOW_LINKS]))
+      (throw (ex-info "Missing stop observation" {:reason :invalid-stop-observation})))
+    (let [stopped (str/trim (slurp stop))]
+      (try (java.time.Instant/parse stopped)
+           (catch java.time.format.DateTimeParseException _
+             (throw (ex-info "Invalid stop observation" {:reason :invalid-stop-observation}))))
+      {:bound bound :attempt attempt :previous previous :stopped-at stopped})))
+
+(defn request-retry-review!
+  "Read the original --recovery directory in the trusted launcher JVM.
+   Return only the unsigned v2 request. The independent owner still has
+   to verify the stop observation, confinement and custody."
+  [root directory policy host]
+  (let [origin (.getCanonicalPath (io/file root))
+        dir (if (.isAbsolute (io/file directory)) (io/file directory) (io/file origin directory))
+        {:keys [bound attempt previous stopped-at] :as pair} (recovery-pair! dir)
+        {:keys [options submitted unresolved]} (assess-operational! origin bound attempt policy host)]
+    (when (seq unresolved)
+      (throw (ex-info "Operational submission is incomplete"
+                      {:reason :unresolved-retry-inputs :unresolved unresolved})))
+    (let [request (admission/request-managed-retry-custody-review!
+                   origin bound attempt options submitted previous stopped-at)]
+      (when-not (= pair (recovery-pair! dir))
+        (throw (ex-info "Recovery records changed during review preparation" {:reason :recovery-pair-changed})))
+      request)))
+
 (defn retained-report!
   "Exercise candidate preparation and recollection in the native checkout.
    No deployment policies are available here. Refuse any runtime callback
