@@ -3,14 +3,20 @@
 set -euo pipefail
 umask 077
 fail() { printf 'Refused: %s\n' "$*" >&2; exit 1; }
-usage() { printf 'Usage: bb qualify:operational [-n N]\n'; }
+usage() { printf 'Usage: bb qualify:operational [-n N] [--recovery]\n  --recovery interrupts one started run and retains it for inspection.\n'; }
 workers=6
-case $# in
-  0) ;;
-  1) [[ $1 == --help ]] || { usage >&2; exit 2; }; usage; exit 0 ;;
-  2) [[ $1 == -n && $2 =~ ^[1-9][0-9]{0,2}$ ]] && (( $2 <= 256 )) || { usage >&2; exit 2; }; workers=$2 ;;
-  *) usage >&2; exit 2 ;;
-esac
+recovery=false
+seen_workers=false
+if [[ $# == 1 && $1 == --help ]]; then usage; exit 0; fi
+while (( $# )); do
+  case $1 in
+    --recovery) [[ $recovery == false ]] || { usage >&2; exit 2; }; recovery=true; shift ;;
+    -n)
+      [[ $seen_workers == false && ${2:-} =~ ^[1-9][0-9]{0,2}$ ]] && (( $2 <= 256 )) || { usage >&2; exit 2; }
+      workers=$2; seen_workers=true; shift 2 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
 for tool in git java clojure bb shard ygg zfs tar tee; do
   command -v "$tool" >/dev/null || fail "$tool is not on PATH"
 done
@@ -21,6 +27,9 @@ revision=$(git rev-parse HEAD)
 version=$(java -version 2>&1)
 [[ "$version" =~ version\ \"25([.\"+-]) ]] || fail 'Java 25 is required'
 printf 'Revision: %s\nShard: %s\nYgg: %s\n' "$revision" "$(command -v shard)" "$(command -v ygg)"
+if [[ $recovery == true ]]; then
+  printf 'Recovery will interrupt this run and retain workspaces. No automatic cleanup or successor yet.\n'
+fi
 printf 'Confirm reviewed native Shard/ZFS confinement and all five actual observers (JVM, Typed, formal, Aleph, Chromium) are available. [y/N] '
 read -r confirmed || fail 'confirmation required'
 [[ "$confirmed" == y || "$confirmed" == Y ]] || fail 'native prerequisites not confirmed'
@@ -130,7 +139,11 @@ dispatch_attempt() {
   basket=
   collection=unresolved
   printf 'Dispatching the complete managed attempt. Do not clean the retained basket.\n'
-  shard run --workers "$workers" --assurance-run "$dir/run.edn" 2>&1 |
+  local -a command=(shard run --workers "$workers" --assurance-run "$dir/run.edn")
+  if [[ $recovery == true ]]; then
+    command=(bb "$(dirname -- "${BASH_SOURCE[0]}")/interrupt_operational.clj" "$dir" "$workers")
+  fi
+  "${command[@]}" 2>&1 |
     tee "$dir/shard.log" || statuses=("${PIPESTATUS[@]}")
   shard_status=${statuses[0]}
   printf '%s\n' "$shard_status" > "$dir/shard.exit"
@@ -167,5 +180,16 @@ collect_retained_attempt() {
 prepare_plan
 prepare_attempt "$work"
 dispatch_attempt "$work"
+if [[ $recovery == true ]]; then
+  collection=stop-not-established
+  if [[ -s $work/interrupt-request.edn ]] &&
+      grep -Fxq 'SHARD RUN INTERRUPTED; workspaces retained' "$work/shard.log"; then
+    printf 'Interruption observed. Keep workspaces for independent termination checks before collection.\n'
+  else
+    printf 'Controlled interruption unconfirmed. Retain the run for inspection.\n' >&2
+  fi
+  if [[ $shard_status == 0 ]]; then exit 1; fi
+  exit "$shard_status"
+fi
 collect_retained_attempt "$work"
 exit "$shard_status"

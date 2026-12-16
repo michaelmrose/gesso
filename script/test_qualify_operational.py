@@ -1,6 +1,7 @@
 """Exercise launcher orchestration, not native qualification."""
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -23,12 +24,31 @@ clojure)
   fi
   echo '{}';;
 bb)
+  if [[ $1 == */interrupt_operational.clj ]]; then exec "$REAL_BB" "$@"; fi
+  if [[ $1 == assurance:bind-run ]]; then echo '{:binding {:run-id "owned"}}'; exit; fi
+  if [[ $1 == assurance:managed-manifest && ${FOREIGN:-0} == 0 ]]; then
+    echo '{:status :inventory-matched :binding {:run-id "owned"} :inventory-sha256 "digest"}'
+    exit
+  fi
   if [[ ${FAIL_PHASE:-} == "$1" ]]; then exit 22; fi
   if [[ $1 == assurance:managed-manifest && ${FOREIGN:-0} == 1 ]]; then exit 20; fi
   if [[ $1 == assurance:collect && ${COLLECT_FAIL:-0} == 1 ]]; then echo partial; exit 21; fi
   echo '{}';;
 shard)
   mode=${SHARD_MODE:-complete}
+  if [[ $1 == report ]]; then
+    digest=digest
+    [[ $mode != changed ]] || digest=wrong
+    echo "{:format :shard/report :inventory-sha256 \"$digest\" :overall :incomplete :total 18 :jobs ["
+    echo '{:id "selected" :status :claimed-without-result'
+    if [[ $mode != prepared ]]; then
+      echo ':start-evidence {:worker-id "worker" :started-at "2026-12-11T12:00:01Z"}'
+    fi
+    echo '}'
+    for i in {1..17}; do echo '{:status :ready}'; done
+    echo ']}'
+    exit 1
+  fi
   basket="$PWD/.ygg/runs/run-20261211-120000-deadbeef"
   if [[ $mode == no-basket ]]; then exit "${SHARD_EXIT:-1}"; fi
   mkdir -p "$basket/results"
@@ -41,6 +61,21 @@ shard)
   fi
   echo "SHARD RUN $basket JOBS 18"
   if [[ $mode == ambiguous ]]; then echo "SHARD RUN $PWD/.ygg/runs/run-20261211-120001-feedbeef JOBS 18"; fi
+  if [[ ${MONITOR:-} == yes ]]; then
+    trap 'echo "TERM $$" >> "$STUB_LOG"; echo "SHARD RUN INTERRUPTED; workspaces retained"; exit 143' TERM
+    echo "PID $$" >> "$STUB_LOG"
+    mkdir -p "$basket/logs" "$basket/claims/selected"
+    if [[ $mode != no-session ]]; then
+      echo '{:format :shard/job-session :version 1 :pid 1}' > "$basket/claims/selected/session.edn"
+    fi
+    if [[ $mode == delayed ]]; then
+      sleep 0.8
+      echo output-started >> "$STUB_LOG"
+    fi
+    if [[ $mode != silent ]]; then echo running > "$basket/logs/selected.log"; fi
+    if [[ $mode == finished ]]; then echo '{}' > "$basket/results/selected.edn"; fi
+    for i in {1..25}; do sleep 0.05; done
+  fi
   if [[ $mode == foreign-retained ]]; then basket="$basket-other"; fi
   if [[ $mode != interrupted ]]; then echo "SHARD RETAINED $basket managed assurance; clean explicitly after qualification"; fi
   exit "${SHARD_EXIT:-0}";;
@@ -223,6 +258,63 @@ class QualifyOperationalTest(unittest.TestCase):
     def test_dirty(self):
         (self.repo / 'dirty').write_text('x')
         self.assertEqual(self.launch().returncode, 1)
+        self.assert_not_dispatched()
+
+    def recovery(self, mode, **env):
+        real_bb = shutil.which('bb')
+        self.assertIsNotNone(real_bb, 'Recovery tests require Babashka on PATH')
+        return self.launch('-n', '2', '--recovery', REAL_BB=real_bb,
+                           SHARD_MODE=mode, MONITOR='yes', **env)
+
+    def test_controlled_interruption(self):
+        result = self.recovery('delayed')
+        self.assertEqual(result.returncode, 143, result.stdout + result.stderr)
+        calls = self.calls()
+        pid, = [line.split()[1] for line in calls if line.startswith('PID ')]
+        self.assertLess(calls.index('output-started'), calls.index(f'TERM {pid}'))
+        self.assertIn('Interruption observed', result.stdout)
+        work, _ = self.archive(result, 'stop-not-established', basket=True, attempt=False)
+        self.assertIn(f'shard run --workers 2 --assurance-run {work}/run.edn', calls)
+        self.assertIn(':job "selected"', (work / 'interrupt-request.edn').read_text())
+        self.assertEqual((work / 'shard.exit').read_text().strip(), '143')
+        self.assert_not_collected()
+        self.assertFalse(any(line.startswith('ygg clean') for line in calls))
+
+    def assert_uninterrupted(self, mode, **env):
+        result = self.recovery(mode, **env)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertFalse(any(line.startswith('TERM ') for line in self.calls()))
+        self.assert_not_collected()
+        work, = (self.repo / 'target').glob('gesso-operational.????????')
+        self.assertEqual((work / 'shard.exit').read_text().strip(), '0')
+        self.assertFalse((work / 'interrupt-request.edn').exists())
+
+    def test_preparation_alone_cannot_trigger_interruption(self):
+        self.assert_uninterrupted('prepared')
+
+    def test_start_without_output_cannot_trigger_interruption(self):
+        self.assert_uninterrupted('silent')
+
+    def test_missing_session_cannot_trigger_interruption(self):
+        self.assert_uninterrupted('no-session')
+
+    def test_foreign_run_cannot_trigger_interruption(self):
+        self.assert_uninterrupted('complete', FOREIGN='1')
+
+    def test_changed_report_cannot_trigger_interruption(self):
+        self.assert_uninterrupted('changed')
+
+    def test_completed_job_cannot_trigger_interruption(self):
+        self.assert_uninterrupted('finished')
+
+    def test_ambiguous_run_cannot_trigger_interruption(self):
+        self.assert_uninterrupted('ambiguous')
+
+    def test_recovery_options(self):
+        for args in [('--recovery', '--recovery'), ('-n', '2', '-n', '3'),
+                     ('--recovery', '-n'), ('--recovery', '-n', '0')]:
+            self.assertEqual(self.launch(*args).returncode, 2)
+        self.assertEqual(self.launch('--recovery', '-n', '3', answer='n\n').returncode, 1)
         self.assert_not_dispatched()
 
     def test_invalid_workers(self):

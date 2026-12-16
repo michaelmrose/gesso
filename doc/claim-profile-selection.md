@@ -509,7 +509,26 @@ For a new managed attempt from the current clean release checkout, use:
 bb qualify:operational -n 6
 ```
 
-The task asks the operator to confirm actual native prerequisites, builds
+For the interruption step of packet 61, use the opt-in command below
+on an idle host. This starts a new build and an adverse attempt.
+
+```sh
+bb qualify:operational -n 6 --recovery
+```
+
+At v3789 this stops after requesting interruption. The launcher checks
+the reported basket against the run binding, waits for Shard to report
+an unfinished job with start evidence, a subprocess session and output,
+then requests graceful termination of its own Shard supervisor. If the
+monitor cannot establish that condition it leaves Shard to finish.
+The interruption request and supervisor output are diagnostic records.
+Expect a nonzero exit even if Shard finishes before interruption. Inspect
+the archive and original basket. No automatic collection, cleanup,
+successor, or custody decision occurs in this mode. Confirm worker and
+descendant termination independently before the manual retry procedure
+below. A matching shutdown message alone cannot establish termination.
+
+The ordinary task asks the operator to confirm actual native prerequisites, builds
 at a fresh ignored path, freezes and binds all eighteen jobs, compares the
 reviewed compiler inputs, and invokes managed `shard run`. It keeps
 records in the ignored `target/gesso-operational.<suffix>/` directory

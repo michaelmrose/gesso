@@ -35365,3 +35365,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   operations and stubbed native commands. No new native qualification,
   automated interruption, cleanup, independent decision or duty closure.
   Next exercise a controlled interruption after actual job starts.
+
+* v3789 — request controlled interruption of a started Operational run
+
+- Packet 61: opt in with =bb qualify:operational -n 6 --recovery=.
+  Use the current invocation's basket, the existing bound manifest
+  comparison and a matching live Shard report. Shard records job start
+  before dispatch. Require a claimed job with start evidence, a session
+  file, nonempty subprocess output and no result before requesting
+  termination through the original supervisor process handle.
+- Keep the original basket and workspaces. Preserve the supervisor exit
+  and fail recovery even on an uninterrupted pass. No automated stop
+  verification, collection of interrupted work, cleanup or successor
+  yet. A shutdown request cannot establish termination or custody.
+- Babashka 1.12.215, Bash syntax, CLI help and invalid worker checks:
+  26 launcher tests passed with a real monitor, process signals, Git
+  and archives, stubbed native commands. A separate Babashka child
+  ran its shutdown hook on graceful termination. The reviewed Shard
+  reporter on a copy of the v3787 interrupted basket selected an
+  unfinished Aleph job through the monitor and rejected a changed
+  inventory digest. No new native managed run or duty closure.
