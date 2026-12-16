@@ -197,6 +197,21 @@ collect_retained_attempt() {
   fi
 }
 
+# Run while the exact checkout, release build, basket and mounts coexist.
+# A diagnostic refusal must not rewrite Shard or collection outcomes.
+observe_candidate() {
+  local dir=$1
+  printf 'Checking the retained candidate before handover.\n'
+  if bb assurance:candidate "$dir/run.edn" "$dir/attempt.edn" > "$dir/candidate.partial" 2> "$dir/candidate.stderr" &&
+      [[ -s $dir/candidate.partial ]]; then
+    mv -- "$dir/candidate.partial" "$dir/candidate.edn"
+    cat "$dir/candidate.edn"
+  else
+    printf 'Candidate check refused. Inspect %s/candidate.partial and candidate.stderr. Keep the original mounts.\n' "$dir" >&2
+    return 1
+  fi
+}
+
 prepare_plan
 prepare_attempt "$work"
 if [[ $recovery == true ]]; then
@@ -244,8 +259,10 @@ if [[ $recovery == true ]]; then
   collection=successor-verification-failed
   bb -cp src "$checker" "$work" "$predecessor" "$basket"
   collection=successor-passed
+  observe_candidate "$successor"
 else
   dispatch_attempt "$work" complete
   collect_retained_attempt "$work"
+  if [[ $shard_status == 0 ]]; then observe_candidate "$work"; fi
 fi
 exit "$shard_status"

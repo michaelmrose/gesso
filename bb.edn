@@ -131,6 +131,12 @@
    :task (apply shell "clojure" "-Sdeps" assurance-webjars "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "collect" *command-line-args*)}
 
+  assurance:candidate
+  {:doc "Recheck one retained Operational run and attempt on the original host without starting a deployment."
+   :depends [assurance-webjars]
+   :task (apply shell "clojure" "-J-XX:-UsePerfData" "-Sdeps" assurance-webjars "-M" "-m"
+                "gesso.assurance.example.claim-operational" *command-line-args*)}
+
   assurance:retry
   {:doc "Recover a partial selected Claim run from the original run and ordered collected attempts."
    :depends [assurance-webjars]

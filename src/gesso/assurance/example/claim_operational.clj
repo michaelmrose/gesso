@@ -5,6 +5,8 @@
             [clojure.string :as str]
             [gesso.assurance.example.claim-candidate-evidence :as candidate]
             [gesso.assurance.example.claim-deployment :as deployment]
+            [gesso.assurance.example.claim-profile-run :as run]
+            [gesso.assurance.wire-edn :as wire]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.operational-release-requirements :as requirements]))
@@ -90,3 +92,50 @@
                                                (:unresolved writers))))]
     (assoc inputs :options options
            :assessment (assess (:submitted inputs)))))
+
+(defn retained-report!
+  "Exercise candidate preparation and recollection in the native checkout.
+   No deployment policies are available here. Refuse any runtime callback
+   and return only the diagnostic observations, never the live options."
+  [root bound attempt]
+  (let [revision (run/revision! root)
+        binding (:binding bound)]
+    (when-not (= revision (:revision binding))
+      (throw (ex-info "Run belongs to a different checkout revision" {:reason :stale-candidate-run})))
+    (when-not (and (= bound (:run attempt)) (get-in attempt [:attempt-input :managed-source]))
+      (throw (ex-info "Expected this run's managed collection" {:reason :wrong-managed-attempt})))
+    (let [deny (fn [& _] (throw (ex-info "Unexpected deployment effect" {:reason :runtime-effect})))
+          host (zipmap [:principal-fn :may-read? :may-claim? :csrf-for :authorize-request? :observe!] (repeat deny))
+          options (startup-options! root bound {:submission-mode! deny :may-disclose? deny} host)
+          current (candidate/assess! root bound attempt options)
+          markers (get-in current [:collected-attempt :attempt-input :operational-markers])
+          origin (.getCanonicalPath (io/file root))
+          inputs (evidence-inputs current origin markers)
+          assessment (requirements/assess-submission! current origin
+                                                       markers (:submitted inputs))
+          work (:retained-workspaces current)
+          records (:worker-records current)]
+      {:revision revision :run-id (:run-id binding)
+       :requirements (get-in current [:candidate :requirements])
+       :candidate-blockers (:blockers current)
+       :managed-execution-matched? (run/managed-execution-matched? assessment)
+       :retained-workspaces (:status work)
+       :mount-observations (frequencies (map :observation (:workspaces work)))
+       :worker-records (:status records)
+       :missing (:missing assessment)
+       :mismatches (get-in assessment [:blockers :evidence-subject-mismatches])
+       :writer-readiness :not-examined :authority :none :candidate-admission :not-issued})))
+
+(defn -main [& args]
+  (try
+    (when-not (= 2 (count args))
+      (throw (ex-info "Expected run.edn and attempt.edn" {:reason :usage})))
+    (println (wire/encode (retained-report! "." (run/read-file! (first args)) (run/read-file! (second args)))))
+    (catch Exception e
+      (let [data (ex-data e)]
+        (println (wire/encode {:refusal (or (:reason data) (:error/kind data) (:error/type data) :candidate-error)
+                               :requirement (:candidate-requirement data)
+                               :authority :none :candidate-admission :not-issued})))
+      (flush)
+      (throw e))
+    (finally (shutdown-agents))))

@@ -509,6 +509,29 @@ For a new managed attempt from the current clean release checkout, use:
 bb qualify:operational -n 6
 ```
 
+After a successful Shard run and collection the launcher rechecks the
+candidate in the original checkout while its mounts remain available.
+Recovery runs this check only on the verified successor. The handover
+contains `candidate.edn` beside the corresponding `attempt.edn`. To
+repeat just this observation in the unchanged checkout, pass the original
+pair to `bb assurance:candidate RUN.edn ATTEMPT.edn`. Keep both baskets,
+the bound browser build, receipts and retained workspaces intact.
+
+Inspect `:managed-execution-matched?`, `:retained-workspaces`,
+`:mount-observations` and `:worker-records` separately. The check runs
+candidate preparation with runtime callbacks that refuse all effects.
+It exercises the real executor assembly and re-collects the original
+basket. The launcher has no deployment policy or provisioned store, so
+writer readiness stays unexamined. The five writer rows remain missing
+here. A completed diagnostic can report blockers. Only the trusted
+launcher with deployment options can proceed to writer review.
+
+A thrown refusal makes the launcher exit nonzero and keeps
+`candidate.partial` and `candidate.stderr` alongside the collection.
+The recorded Shard exit and collection status retain their own meanings.
+A stale run remains evidence about its recorded revision. Rebinding it
+to a changed checkout would lose that distinction.
+
 Both launcher modes check `ygg status --edn` before creating a build
 or handover directory. If a previous run still owns clones, the launcher
 reports its run ID and stops. Check the current status and inspect the

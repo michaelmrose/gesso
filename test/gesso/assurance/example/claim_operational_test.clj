@@ -3,6 +3,7 @@
             [gesso.assurance.example.claim-candidate-evidence :as candidate]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-operational :as operational]
+            [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.live.application-preflight.fixture :as fixture]))
 
@@ -88,3 +89,34 @@
     (is (every? (get-in result [:assessment :missing]) writers))
     (is (= (:submitted result) (get-in result [:assessment :submitted-evidence])))
     (is (= :not-issued (get-in result [:assessment :candidate-admission])))))
+
+(deftest retained-report-requires-the-exact-run-and-does-not-export-options
+  (let [bound {:binding {:revision "current" :run-id "selected"}}
+        attempt {:run bound :attempt-input {:managed-source {:id "selected"}}}
+        options {:private "launcher-only"}
+        observed {:binding (:binding bound) :collected-attempt attempt
+                  :candidate {:requirements {:candidate/current-induction :checked}}
+                  :retained-workspaces {:status :incomplete
+                                        :workspaces [{:observation :checkout-mismatch}]}
+                  :worker-records {:status :terminal-records-matched}}]
+    (with-redefs [run/revision! (constantly "current")
+                  operational/startup-options!
+                  (fn [_ _ policy host]
+                    (doseq [callback (concat (vals host) (vals policy))]
+                      (is (= :runtime-effect (:reason (fixture/error-data #(callback nil))))))
+                    options)
+                  candidate/assess! (fn [_ run collected opts]
+                                      (is (= [bound attempt options] [run collected opts]))
+                                      observed)]
+      (doseq [[input collected why] [[(assoc-in bound [:binding :revision] "old") attempt :stale-candidate-run]
+                                     [bound (assoc attempt :run {}) :wrong-managed-attempt]
+                                     [bound (assoc attempt :attempt-input {}) :wrong-managed-attempt]]]
+        (is (= why (:reason (fixture/error-data #(operational/retained-report! "." input collected))))))
+      (let [report (operational/retained-report! "." bound attempt)]
+        (is (= :incomplete (:retained-workspaces report)))
+        (is (= {:checkout-mismatch 1} (:mount-observations report)))
+        (is (= :terminal-records-matched (:worker-records report)))
+        (is (false? (:managed-execution-matched? report)))
+        (is (= :not-examined (:writer-readiness report)))
+        (is (= :not-issued (:candidate-admission report)))
+        (is (not (.contains (pr-str report) "launcher-only")))))))

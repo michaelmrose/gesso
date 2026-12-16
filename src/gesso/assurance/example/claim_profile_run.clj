@@ -561,7 +561,9 @@
                                 (case mode "dispatch" :strict-status
                                            "dispatch-narrow" :narrow-status)])) 0 1))
 
-(defn- read-file! [f]
+(defn read-file!
+  "Read exactly one EDN form from a regular assurance input file."
+  [f]
   (when-not (Files/isRegularFile (.toPath (io/file f)) (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))
     (reject! :unsafe-run-file {:file (str f)}))
   (read-one! (slurp f)))

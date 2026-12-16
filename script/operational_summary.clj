@@ -64,6 +64,7 @@
                            (= recovery "evidence-mismatch") "adverse-attempt.edn and adverse-recollected.edn"
                            (= stage "successor-preparation-failed") "successor/run.edn and compiler inputs"
                            (= stage "successor-verification-failed") "successor/attempt.edn and live Ygg status"
+                           (= stage "successor-passed") "successor/candidate.partial and successor/candidate.stderr"
                            (= recovery "adverse-collection-refused") "adverse-attempt.stderr and recovery.stderr"
                            (= recovery "recollection-refused") "adverse-recollected.stderr and recovery.stderr"
                            (= stage "not-dispatched") "preparation records and terminal output"

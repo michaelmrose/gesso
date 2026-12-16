@@ -227,8 +227,18 @@ class QualifyOperationalTest(unittest.TestCase):
             f'shard run --workers 6 --assurance-run {work}/run.edn',
             f'bb assurance:managed-manifest {work}/run.edn {self.basket}/jobs.edn',
             f'bb assurance:collect {work}/run.edn {self.basket}',
+            f'bb assurance:candidate {work}/run.edn {work}/attempt.edn',
         ])
         self.assertEqual(sum(line.startswith('clojure -M:dev -m ') for line in self.calls()), 1)
+
+    def test_candidate_failure_preserves_collection_and_mounts(self):
+        result = self.launch(FAIL_PHASE='assurance:candidate')
+        self.assertEqual(result.returncode, 1)
+        work, names = self.archive(result, 'collected', basket=True, attempt=True)
+        self.assertIn('Candidate check refused', result.stderr)
+        self.assertIn(str(work.relative_to(self.repo) / 'candidate.stderr'), names)
+        self.assertFalse((work / 'candidate.edn').exists())
+        self.assertFalse(any(x.startswith('ygg clean') for x in self.calls()))
 
     def test_inventory_failure_stops_before_dispatch(self):
         result = self.launch(FAIL_PHASE='assurance:managed-inventory')
@@ -374,6 +384,14 @@ class QualifyOperationalTest(unittest.TestCase):
         self.assert_not_collected()
         self.assertFalse(any(line.startswith('ygg clean') for line in calls))
 
+    def test_candidate_refusal_preserves_successor_result(self):
+        result = self.recovery('complete', PRESERVED='1', FAIL_PHASE='assurance:candidate')
+        self.assertEqual(result.returncode, 1)
+        work, names = self.archive(result, 'successor-passed', basket=True, attempt=False)
+        self.assertIn('Inspect successor/candidate.partial and successor/candidate.stderr', result.stdout)
+        self.assertIn(str(work.relative_to(self.repo) / 'successor/candidate.partial'), names)
+        self.assertEqual((work / 'successor/shard.exit').read_text().strip(), '0')
+
     def test_successor_uses_original_plan_and_keeps_both_baskets(self):
         result = self.recovery('complete', PRESERVED='1')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -386,6 +404,9 @@ class QualifyOperationalTest(unittest.TestCase):
         self.assertIn('basket run-20261211-120500-cafefeed', result.stdout)
         successor = work / 'successor'
         calls = self.calls()
+        self.assertEqual([c for c in calls if c.startswith('bb assurance:candidate ')],
+                         [f'bb assurance:candidate {successor}/run.edn {successor}/attempt.edn'])
+        self.assertIn(str(successor.relative_to(self.repo) / 'candidate.edn'), names)
         self.assertEqual(calls.count(f'bb assurance:bind-run {work}/plan.edn'), 2)
         self.assertEqual(sum(c.startswith('clojure -M:dev -m ') for c in calls), 1)
         for alias in ('-M:dev:portable-rule-job', '-M:dev:outbox-browser', '-M'):

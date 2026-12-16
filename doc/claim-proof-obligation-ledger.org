@@ -35570,3 +35570,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Next assess the current native candidate and retained workspaces.
   Record the first actual refusal. Native recovery, independent review
   and installed writer isolation remain open.
+
+* v3801 — observe the retained candidate before native handover
+
+- Reconstructed the exact clean v3800 Git tree and commit from the
+  verified archive and GitHub metadata. With the saved successor run,
+  attempt and original browser files from bcc8167, candidate/assess!
+  refused :stale-candidate-run before workspace observation. The prior
+  18/18 pass remains specific to its original checkout and environment.
+- Invoke =bb assurance:candidate= on a successful retained collection
+  or verified recovery successor. Recheck the checkout, recollect the
+  basket and report candidate, mount and worker observations on the
+  original host. Runtime callbacks refuse all effects. No writer
+  readiness, independent custody review or admission is performed.
+- Java 25 direct tests passed 328 assertions in 17 tests. The new CLI
+  returned one EDN refusal on the historical run. Bash syntax and 44
+  launcher tests passed with simulated native tools, including failure
+  preservation in both modes.
+- Next inspect candidate.edn or the refusal from a current native run.
+  No current Trident checkout or retained ZFS mounts were available
+  here. Native recovery and production admission remain open.
