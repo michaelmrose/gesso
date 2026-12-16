@@ -509,9 +509,9 @@ For a new managed attempt from the current clean release checkout, use:
 bb qualify:operational -n 6
 ```
 
-For the interruption step of packet 61, use the opt-in command below
+For the interrupted attempt and full rerun in packet 61, use the opt-in command below
 on an idle host with Ygg v3791 or later. This starts a new build and
-an adverse attempt. **Recovery automatically removes the interrupted
+an adverse attempt followed by a fresh full run. **Recovery automatically removes the interrupted
 run's verified worker clones** after checking termination and collecting
 its evidence. The ordinary command retains its workers.
 
@@ -552,10 +552,22 @@ parsed attempts. Only `adverse-preserved` in `collection.status` indicates
 a match. Keep both files and the original basket, snapshot and build.
 Do not proceed to a successor after a mismatch.
 
-At v3792 recovery still returns the interrupted supervisor's nonzero
-exit even on a match. It also fails if the supervisor finishes without
-interruption. It neither dispatches a successor nor decides custody.
-The stop time and observations remain subject to independent review.
+After preservation, the launcher binds a new run under `successor/`
+using the original `plan.edn` and build. It repeats the release input,
+compiler and inventory checks. Only the run ID and derived fingerprint
+may change in the binding, and both must change. Shard runs all 18 jobs
+without the interruption monitor. No predecessor result counts toward
+the successor.
+
+A successful command records `successor-passed` in `collection.status`.
+It requires 18 passing receipts, the combined selected checks passing,
+a later or simultaneous preflight relative to the recorded stop, distinct
+Ygg run and snapshot names, disjoint clone GUIDs and matching retained
+workspaces. The two `shard.exit` files preserve separate supervisor
+outcomes. A failed successor still returns nonzero even if its attempt
+was collected. Keep the original baskets, successor clones, build and
+records for independent review. The stop time and selected results do
+not establish custody or Profile O admission.
 
 The ordinary task asks the operator to confirm actual native prerequisites, builds
 at a fresh ignored path, freezes and binds all eighteen jobs, compares the
@@ -584,8 +596,8 @@ required for managed execution: Shard owns the isolated worker clones.
 Keep the origin at the bound revision and preserve its release outputs
 through collection and qualification. The ordinary task does not sign evidence,
 clean retained workers or manufacture an adverse predecessor. Use the
-same-plan retry procedure below for the successor rather than starting a
-new build with this task. An existing bound run must remain on its original
+same-plan retry procedure below for a manually interrupted attempt.
+Starting this task again creates a new build. An existing bound run must remain on its original
 revision; the convenience task cannot migrate it to a newer commit.
 
 The following explicit preparation procedure remains available.

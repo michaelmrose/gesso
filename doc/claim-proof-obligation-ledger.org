@@ -35424,3 +35424,22 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - No live ZFS or new native managed attempt, independent custody,
   admission or duty closure. Next bind a distinct successor to the same
   plan and artifact and dispatch all eighteen jobs after preservation.
+
+* v3793 — run the full Operational successor after evidence preservation
+
+- Packet 61. Require successful predecessor recovery and the matching
+  preservation marker. Prepare a new binding in =successor/= from the
+  original plan and artifact. Repeat the managed inventory, compiler,
+  release input and checkout checks. Only the run ID and its derived
+  fingerprint may change. Dispatch all eighteen jobs without interrupting
+  the successor. Keep the predecessor basket in the diagnostic archive.
+- Require both supervisor and combined selected success. Check the
+  preflight time, distinct Ygg run and snapshot, disjoint clone GUIDs
+  and live retained workspace identity. Keep the successor workspaces
+  and both original baskets. A failed run can be collected but still fails.
+- Bash syntax, CLI help, 32 launcher tests and 77 Babashka assertions
+  passed. Replayed the remapped v3787 adverse and successor records
+  through both successor checks with simulated live Ygg status. Also
+  repeated the simulated predecessor collection and cleanup replay.
+  No new native ZFS run, custody decision, admission or duty closure.
+- Next summarize both attempts and their evidence in the private handover.

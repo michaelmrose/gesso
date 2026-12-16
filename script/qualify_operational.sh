@@ -3,7 +3,7 @@
 set -euo pipefail
 umask 077
 fail() { printf 'Refused: %s\n' "$*" >&2; exit 1; }
-usage() { printf 'Usage: bb qualify:operational [-n N] [--recovery]\n  --recovery interrupts one started run, collects evidence, cleans verified clones and recollects.\n'; }
+usage() { printf 'Usage: bb qualify:operational [-n N] [--recovery]\n  --recovery interrupts one started run, collects evidence, cleans verified clones, recollects and reruns all 18 jobs.\n'; }
 workers=6
 recovery=false
 seen_workers=false
@@ -30,7 +30,7 @@ printf 'Revision: %s\nShard: %s\nYgg: %s\n' "$revision" "$(command -v shard)" "$
 if [[ $recovery == true ]]; then
   ygg help | grep -F -- '--expect-status' >/dev/null ||
     fail 'recovery requires Ygg with guarded clean --expect-status (v3791 or later)'
-  printf 'Recovery interrupts this run and removes its verified worker clones after collection. Requires Ygg clean --expect-status and sudo -n for ps, lsns, fuser and ZFS. No successor yet.\n'
+  printf 'Recovery interrupts this run and removes its verified worker clones after collection. Requires Ygg clean --expect-status and sudo -n for ps, lsns, fuser and ZFS. After evidence preservation it reruns all 18 jobs and retains the new clones.\n'
 fi
 printf 'Confirm reviewed native Shard/ZFS confinement and all five actual observers (JVM, Typed, formal, Aleph, Chromium) are available. [y/N] '
 read -r confirmed || fail 'confirmation required'
@@ -44,6 +44,7 @@ work=$(mktemp -d "$root/target/gesso-operational.XXXXXXXX")
 artifact="target/operational-${work##*.}/claim.js"
 export GESSO_QUALIFICATION_DIR="$work"
 basket=
+predecessor=
 collection=not-dispatched
 # An archive is a diagnostic copy, never the original custody subject.
 # Preserve the primary exit status; archive failure on success is an error.
@@ -57,6 +58,7 @@ archive_on_exit() {
   for path in "$artifact" "$artifact.gesso-artifact.edn" "$artifact.release-inputs.edn"; do
     if [[ ! -L ${artifact%/*} && -f $path && ! -L $path ]]; then paths+=("$path"); fi
   done
+  if [[ -n $predecessor && $predecessor != "$basket" ]]; then paths+=("${predecessor#"$root/"}"); fi
   if [[ -n $basket ]]; then paths+=("${basket#"$root/"}"); fi
   tmp=$(mktemp "$work.archive.XXXXXXXX")
   if [[ -n $tmp ]] && tar --one-file-system -czf "$tmp" -C "$root" -- "${paths[@]}" && mv -T -- "$tmp" "$work.tar.gz"; then
@@ -142,7 +144,7 @@ dispatch_attempt() {
   collection=unresolved
   printf 'Dispatching the complete managed attempt. Do not clean the retained basket.\n'
   local -a command=(shard run --workers "$workers" --assurance-run "$dir/run.edn")
-  if [[ $recovery == true ]]; then
+  if [[ $2 == interrupt ]]; then
     command=(bb "$(dirname -- "${BASH_SOURCE[0]}")/interrupt_operational.clj" "$dir" "$workers")
   fi
   "${command[@]}" 2>&1 |
@@ -181,18 +183,20 @@ collect_retained_attempt() {
 
 prepare_plan
 prepare_attempt "$work"
-dispatch_attempt "$work"
 if [[ $recovery == true ]]; then
+  dispatch_attempt "$work" interrupt
   collection=stop-not-established
   if [[ $shard_status == 143 && -s $work/interrupt-request.edn ]] &&
       grep -Fxq 'SHARD RUN INTERRUPTED; workspaces retained' "$work/shard.log"; then
     printf 'Interruption observed. Checking retained workspaces.\n'
     if [[ $(grep -Fc 'SHARD UNSAFE TO CLEAN:' "$work/shard.log") == 0 ]]; then
       if bb -cp src "$(dirname -- "${BASH_SOURCE[0]}")/recover_operational.clj" "$work" "$basket" "$workers" \
-          2> "$work/recovery.stderr"; then
+          2> "$work/recovery.stderr" &&
+          [[ -s $work/recovery.status && $(<"$work/recovery.status") == adverse-preserved ]]; then
         collection=adverse-preserved
       else
         if [[ -s $work/recovery.status ]]; then collection=$(<"$work/recovery.status"); fi
+        if [[ $collection == adverse-preserved ]]; then collection=recovery-failed; fi
         cat "$work/recovery.stderr" >&2
         printf 'Recovery stopped. Inspect the archive and Ygg status before proceeding.\n' >&2
       fi
@@ -202,8 +206,30 @@ if [[ $recovery == true ]]; then
   else
     printf 'Controlled interruption unconfirmed. Retain the run for inspection.\n' >&2
   fi
-  if [[ $shard_status == 0 ]]; then exit 1; fi
-  exit "$shard_status"
+  if [[ $collection != adverse-preserved ]]; then
+    if [[ $shard_status == 0 ]]; then exit 1; fi
+    exit "$shard_status"
+  fi
+
+  predecessor=$basket
+  successor="$work/successor"
+  checker="$(dirname -- "${BASH_SOURCE[0]}")/check_operational_successor.clj"
+  collection=successor-preparation-failed
+  mkdir -- "$successor"
+  prepare_attempt "$successor"
+  bb -cp src "$checker" "$work" "$predecessor"
+  printf 'Dispatching fresh successor on the original plan and artifact.\n'
+  dispatch_attempt "$successor" complete
+  collect_retained_attempt "$successor"
+  if [[ $shard_status != 0 ]]; then
+    printf 'Successor failed. Keep its basket and workspaces for inspection.\n' >&2
+    exit "$shard_status"
+  fi
+  collection=successor-verification-failed
+  bb -cp src "$checker" "$work" "$predecessor" "$basket"
+  collection=successor-passed
+else
+  dispatch_attempt "$work" complete
+  collect_retained_attempt "$work"
 fi
-collect_retained_attempt "$work"
 exit "$shard_status"

@@ -25,7 +25,14 @@ clojure)
   echo '{}';;
 bb)
   if [[ $1 == -cp && $3 == */recover_operational.clj ]]; then
+    if [[ ${PRESERVED:-0} == 1 ]]; then
+      echo adverse-preserved > "$4/recovery.status"
+      exit "${RECOVERY_EXIT:-0}"
+    fi
     exec "$REAL_BB" -cp "${3%/*}/../src" "${@:3}"
+  fi
+  if [[ $1 == -cp && $3 == */check_operational_successor.clj ]]; then
+    if [[ $# == 5 ]]; then exit "${BINDING_EXIT:-0}"; else exit "${VERIFY_EXIT:-0}"; fi
   fi
   if [[ $1 == */interrupt_operational.clj ]]; then exec "$REAL_BB" "$@"; fi
   if [[ $1 == assurance:bind-run ]]; then echo '{:binding {:run-id "owned"}}'; exit; fi
@@ -55,6 +62,10 @@ shard)
     exit 1
   fi
   basket="$PWD/.ygg/runs/run-20261211-120000-deadbeef"
+  if [[ ${5:-} == */successor/run.edn ]]; then
+    basket="$PWD/.ygg/runs/run-20261211-120500-cafefeed"
+    MONITOR=no
+  fi
   if [[ $mode == no-basket ]]; then exit "${SHARD_EXIT:-1}"; fi
   mkdir -p "$basket/results"
   echo '{}' > "$basket/jobs.edn"
@@ -293,6 +304,49 @@ class QualifyOperationalTest(unittest.TestCase):
         self.assertEqual((work / 'shard.exit').read_text().strip(), '143')
         self.assert_not_collected()
         self.assertFalse(any(line.startswith('ygg clean') for line in calls))
+
+    def test_successor_uses_original_plan_and_keeps_both_baskets(self):
+        result = self.recovery('complete', PRESERVED='1')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        work, names = self.archive(result, 'successor-passed', basket=True, attempt=False)
+        successor = work / 'successor'
+        calls = self.calls()
+        self.assertEqual(calls.count(f'bb assurance:bind-run {work}/plan.edn'), 2)
+        self.assertEqual(sum(c.startswith('clojure -M:dev -m ') for c in calls), 1)
+        for alias in ('-M:dev:portable-rule-job', '-M:dev:outbox-browser', '-M'):
+            self.assertEqual(sum(c.startswith(f'clojure {alias} -e ') for c in calls), 2)
+        self.assertEqual([c for c in calls if c.startswith('shard run ')], [
+            f'shard run --workers 2 --assurance-run {work}/run.edn',
+            f'shard run --workers 2 --assurance-run {successor}/run.edn'])
+        self.assertEqual(sum(c.startswith('TERM ') for c in calls), 1)
+        self.assertIn('.ygg/runs/run-20261211-120500-cafefeed/results/job.edn', names)
+        self.assertIn(str(successor.relative_to(self.repo) / 'attempt.edn'), names)
+        self.assertEqual((work / 'shard.exit').read_text().strip(), '143')
+        self.assertEqual((successor / 'shard.exit').read_text().strip(), '0')
+        self.assertFalse(any(c.startswith('ygg clean') for c in calls))
+
+    def test_changed_binding_prevents_successor_dispatch(self):
+        result = self.recovery('complete', PRESERVED='1', BINDING_EXIT='16')
+        self.assertEqual(result.returncode, 16)
+        self.assertEqual(sum(c.startswith('shard run ') for c in self.calls()), 1)
+        self.archive(result, 'successor-preparation-failed', basket=True, attempt=False)
+
+    def test_failed_recovery_cannot_authorize_successor_by_marker(self):
+        result = self.recovery('complete', PRESERVED='1', RECOVERY_EXIT='17')
+        self.assertEqual(result.returncode, 143)
+        self.assertEqual(sum(c.startswith('shard run ') for c in self.calls()), 1)
+        self.archive(result, 'recovery-failed', basket=True, attempt=False)
+
+    def test_failed_successor_stays_failed_after_collection(self):
+        result = self.recovery('complete', PRESERVED='1', SHARD_EXIT='1')
+        self.assertEqual(result.returncode, 1)
+        work, _ = self.archive(result, 'collected', basket=True, attempt=False)
+        self.assertTrue((work / 'successor/attempt.edn').exists())
+
+    def test_successor_verification_failure_overrides_pass(self):
+        result = self.recovery('complete', PRESERVED='1', VERIFY_EXIT='18')
+        self.assertEqual(result.returncode, 18)
+        self.archive(result, 'successor-verification-failed', basket=True, attempt=False)
 
     def assert_uninterrupted(self, mode, **env):
         result = self.recovery(mode, **env)

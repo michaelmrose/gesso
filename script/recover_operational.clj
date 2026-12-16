@@ -74,7 +74,7 @@
         (ensure! (= attempt again (row dir "adverse-attempt.edn"))
                  "Collected evidence changed across cleanup")
         (stage! "adverse-preserved")
-        (println "Adverse evidence preserved. No successor dispatched.")))))
+        (println "Adverse evidence preserved.")))))
 
 (when (= *file* (System/getProperty "babashka.file"))
   (apply recover! *command-line-args*))
