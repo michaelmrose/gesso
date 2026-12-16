@@ -5,6 +5,7 @@
             [clojure.string :as str]
             [gesso.assurance.example.claim-candidate-evidence :as candidate]
             [gesso.assurance.example.claim-deployment :as deployment]
+            [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-profile-selection :as selection]
             [gesso.assurance.operational-release-requirements :as requirements]))
 
@@ -80,6 +81,12 @@
         options (startup-options! origin bound policy host)
         current (candidate/assess! origin bound attempt options)
         markers (get-in current [:collected-attempt :attempt-input :operational-markers])
-        inputs (evidence-inputs current origin markers)]
+        initial (evidence-inputs current origin markers)
+        assess #(requirements/assess-submission! current origin markers %)
+        writers (admission/writer-submission (assess (:submitted initial)) options)
+        inputs (-> initial
+                   (update :submitted merge (:submitted writers))
+                   (update :unresolved #(merge (apply dissoc % (keys (:submitted writers)))
+                                               (:unresolved writers))))]
     (assoc inputs :options options
-           :assessment (requirements/assess-submission! current origin markers (:submitted inputs)))))
+           :assessment (assess (:submitted inputs)))))

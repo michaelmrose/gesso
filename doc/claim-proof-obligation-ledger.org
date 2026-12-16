@@ -35552,3 +35552,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - No native basket assessment, host installation, recovery run or
   independent qualification. Next connect the real deployment's writer
   readiness evidence and recheck missing inputs before admission.
+
+* v3800 — connect Claim writer readiness to the original submission
+
+- The launcher checks the reconstructed assessment and deployment
+  options before custody review. Each match supplies a reference to
+  the enforcing evaluator. Missing inputs retain a reason per duty.
+  Lifecycle requires all four predecessors and the release controls.
+- The issuer reruns the checks after independent custody qualification.
+  References cannot prepare a premise or replace the exact live owner
+  observations at installation, activation and completion.
+- With Java 25 and no test sources, absent managed execution supplied
+  zero references and left all five writer premises open. Seven focused
+  JVM namespaces passed 16 tests and 309 assertions. The positive
+  lifecycle and changed-provider tests used synthetic observations
+  and controlled readiness predicates. No deployment was qualified.
+- Next assess the current native candidate and retained workspaces.
+  Record the first actual refusal. Native recovery, independent review
+  and installed writer isolation remain open.

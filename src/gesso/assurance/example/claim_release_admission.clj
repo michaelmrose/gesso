@@ -1085,56 +1085,75 @@
                                  (conj [:source-duty reservation-initializer/duty]))}
       (:custody-refusal decision) (assoc :custody-refusal (:custody-refusal decision))))))
 
+(defn- writer-checks [{:keys [assessment managed-execution] :as evaluation} options]
+  ;; Return a reason for every failed check. Only the issuer below may
+  ;; count matches as prepared, after independent custody qualification.
+  (let [required (get-in assessment [:requirements :required-evidence])
+        original? #(and (contains? required %1) (%2 assessment))
+        owner? (original? database-owner/duty database-owner/original-duty?)
+        deployment (delay (original-claim-deployment-matched? evaluation))
+        host (delay (shared-report-match? evaluation #'original-host-lifecycle-matched?))
+        common (cond (not owner?) :owner-requirement
+                     (not @managed-execution) :managed-execution
+                     (not @deployment) :claim-deployment)
+        checks
+        {database-owner/duty
+         (or common (if (database-owner/prepared? options) :matched :database-owner))
+         in-process-writer/duty
+         (cond
+           (not (original? in-process-writer/duty in-process-writer/original-duty?)) :writer-requirement
+           (not owner?) :owner-requirement
+           (not @managed-execution) :managed-execution
+           (not (original-claim-writers-matched? evaluation)) :claim-writers
+           (not (database-owner/prepared? options)) :database-owner
+           :else (if (in-process-writer/prepared?) :matched :in-process-writer))
+         external-writer/duty
+         (or common
+             (cond
+               (not (original? external-writer/duty external-writer/original-duty?)) :writer-requirement
+               (not @host) :host-lifecycle
+               :else (if (external-writer/prepared? options) :matched :external-writer)))
+         database-owner/storage-duty
+         (or common
+             (cond
+               (not (original? database-owner/storage-duty database-owner/storage-original-duty?)) :writer-requirement
+               (not @host) :host-lifecycle
+               :else (if (database-owner/storage-prepared? options) :matched :storage-and-log)))}]
+    (assoc checks lifecycle-duty
+           (cond
+             (not (every? #(= :matched (checks %)) lifecycle-dependencies))
+             :writer-dependencies
+             (not (and (contains? required lifecycle-duty)
+                       (= lifecycle-requirement (get-in assessment [:requirements :writer-premises lifecycle-premise]))))
+             :lifecycle-requirement
+             :else (if (shared-report-match? evaluation #'original-release-lifecycle-matched?)
+                     :matched :release-lifecycle)))))
+
+(defn writer-submission
+  "Locate matched readiness checks for custody review. No live observation,
+   custody decision or admission. Never accept this result as a verdict."
+  [assessment options]
+  (let [checks (writer-checks (qualification-evaluation assessment) options)
+        references {database-owner/duty "gesso.assurance.operational-database-owner/prepared?"
+                    in-process-writer/duty "gesso.assurance.operational-in-process-writer/prepared?"
+                    external-writer/duty "gesso.assurance.operational-external-writer/prepared?"
+                    database-owner/storage-duty "gesso.assurance.operational-database-owner/storage-prepared?"
+                    lifecycle-duty "gesso.assurance.example.claim-release-admission/original-release-lifecycle-matched?"}]
+    (reduce (fn [out duty]
+              (if (= :matched (checks duty))
+                (assoc-in out [:submitted duty] (references duty))
+                (assoc-in out [:unresolved duty] (get checks duty :unknown-writer-premise))))
+            {:submitted {} :unresolved {}}
+            (filter #(= :writer-premise (first %)) (get-in assessment [:requirements :required-evidence])))))
+
 (defn- qualify-operational-candidate! [assessment options]
   (let [evaluation (qualification-evaluation assessment)
-        qualified (qualify-operational! assessment evaluation)
-        prepared (cond-> #{}
-             (and (= :independently-qualified (:workspace-custody qualified))
-                  (contains? (get-in assessment [:requirements :required-evidence]) database-owner/duty)
-                  (database-owner/original-duty? assessment)
-                  @(:managed-execution evaluation)
-                  (original-claim-deployment-matched? evaluation)
-                  (database-owner/prepared? options))
-             (conj database-owner/duty)
-             (and (= :independently-qualified (:workspace-custody qualified))
-                  (contains? (get-in assessment [:requirements :required-evidence]) in-process-writer/duty)
-                  (in-process-writer/original-duty? assessment)
-                  (database-owner/original-duty? assessment)
-                  (contains? (get-in assessment [:requirements :required-evidence]) database-owner/duty)
-                  @(:managed-execution evaluation)
-                  (original-claim-writers-matched? evaluation)
-                  (database-owner/prepared? options)
-                  (in-process-writer/prepared?))
-             (conj in-process-writer/duty)
-             (and (= :independently-qualified (:workspace-custody qualified))
-                  (contains? (get-in assessment [:requirements :required-evidence]) external-writer/duty)
-                  (external-writer/original-duty? assessment)
-                  (database-owner/original-duty? assessment)
-                  (contains? (get-in assessment [:requirements :required-evidence]) database-owner/duty)
-                  @(:managed-execution evaluation)
-                  (original-claim-deployment-matched? evaluation)
-                  (shared-report-match? evaluation #'original-host-lifecycle-matched?)
-                  (external-writer/prepared? options))
-             (conj external-writer/duty)
-             (and (= :independently-qualified (:workspace-custody qualified))
-                  (contains? (get-in assessment [:requirements :required-evidence]) database-owner/storage-duty)
-                  (database-owner/storage-original-duty? assessment)
-                  (database-owner/original-duty? assessment)
-                  (contains? (get-in assessment [:requirements :required-evidence]) database-owner/duty)
-                  @(:managed-execution evaluation)
-                  (original-claim-deployment-matched? evaluation)
-                  ;; The original host floor includes both retained log and
-                  ;; storage substitution refusals before provider acquisition.
-                  (shared-report-match? evaluation #'original-host-lifecycle-matched?)
-                  (database-owner/storage-prepared? options))
-             (conj database-owner/storage-duty))]
+        qualified (qualify-operational! assessment evaluation)]
     (assoc qualified :prepared-writer-premises
-           (cond-> prepared
-             (and (every? prepared lifecycle-dependencies)
-                  (contains? (get-in assessment [:requirements :required-evidence]) lifecycle-duty)
-                  (= lifecycle-requirement (get-in assessment [:requirements :writer-premises lifecycle-premise]))
-                  (shared-report-match? evaluation #'original-release-lifecycle-matched?))
-             (conj lifecycle-duty)))))
+           (if (= :independently-qualified (:workspace-custody qualified))
+             (into #{} (keep (fn [[duty reason]] (when (= :matched reason) duty)))
+                   (writer-checks evaluation options))
+             #{}))))
 
 (defn request-managed-custody-review!
   "Recollect the current candidate through the original admission precheck

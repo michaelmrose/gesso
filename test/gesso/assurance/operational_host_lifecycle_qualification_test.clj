@@ -161,6 +161,21 @@
           (fn []
             (is (= 5 (count writers)))
             (is (= writers (prepared selected)))
+            (let [review (admission/writer-submission selected {})]
+              (is (= writers (set (keys (:submitted review)))))
+              (is (every? string? (vals (:submitted review))))
+              (is (empty? (:unresolved review)))
+              (is (= #{:submitted :unresolved} (set (keys review)))))
+            ;; A prior readiness reference cannot survive a changed provider.
+            (with-redefs [external/prepared? (fn [opts] (= :current (:provider opts)))]
+              (let [prior (admission/writer-submission selected {:provider :current})
+                    changed (assoc selected :submitted-evidence (:submitted prior))
+                    review (admission/writer-submission changed {})]
+                (is (= writers (set (keys (:submitted prior)))))
+                (is (= {external/duty :external-writer lifecycle-duty :writer-dependencies}
+                       (:unresolved review)))
+                (is (= (set (keys (:submitted review))) (prepared changed)))
+                (is (not (contains? (prepared changed) lifecycle-duty)))))
             (doseq [duty writers]
               (is (not (contains? (prepared (update-in selected [:requirements :required-evidence] disj duty)) lifecycle-duty)))
               (is (not (contains? (prepared (update-in selected [:requirements :writer-premises] dissoc (second duty))) lifecycle-duty))))

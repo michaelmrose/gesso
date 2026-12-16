@@ -1,5 +1,6 @@
 (ns gesso.assurance.example.claim-operational-test
   (:require [clojure.test :refer [deftest is]]
+            [gesso.assurance.example.claim-candidate-evidence :as candidate]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-operational :as operational]
             [gesso.assurance.operational-release-requirements :as requirements]
@@ -71,3 +72,19 @@
            (get-in (assemble (assoc-in current [:execution-summary :combined-selected :supplement-job-blockers job]
                                        :failed) markers)
                    [:unresolved id job])))))
+
+(deftest missing-execution-cannot-supply-writer-references
+  (let [options {:source-id "unobserved"}
+        candidate {:binding {:run-id "unobserved"}}
+        result (with-redefs [operational/startup-options! (constantly options)
+                             candidate/assess! (fn [_ _ _ supplied]
+                                                 (is (identical? options supplied))
+                                                 candidate)]
+                 (operational/assess-operational! "." {} {} {} {}))
+        writers (filter #(= :writer-premise (first %)) (keys (:unresolved result)))]
+    (is (= 5 (count writers)))
+    (is (= {:managed-execution 4 :writer-dependencies 1}
+           (frequencies (map (:unresolved result) writers))))
+    (is (every? (get-in result [:assessment :missing]) writers))
+    (is (= (:submitted result) (get-in result [:assessment :submitted-evidence])))
+    (is (= :not-issued (get-in result [:assessment :candidate-admission])))))

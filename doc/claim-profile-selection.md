@@ -910,9 +910,28 @@ The single submitted row uses the first job in keyword order. The
 the reconstructed attempt. The Reservation initializer uses the
 installed Reservation observation. Other source duties and packets
 without observation jobs point to reviewed source symbols. These
-references carry no qualification. All five writer premises remain
-unsubmitted until deployment evidence is available. Keep the host
-stopped during this review.
+references carry no qualification. Keep the host stopped during this
+review.
+
+The launcher also runs the issuer's writer checks on the reconstructed
+attempt and the supplied deployment options. Each match adds a reference
+to its evaluator. Each refusal leaves the row missing and records the
+first failed check for that premise in `:unresolved`.
+
+| Refusal | What to check |
+|---|---|
+| `:managed-execution` | Check the original run binding, retained basket, receipts and controls. |
+| `:claim-deployment`, `:claim-writers` | Inspect the Claim acquisition, writer and publication reports. |
+| `:database-owner`, `:external-writer`, `:storage-and-log` | Check the provisioned local store, custody declaration and provider configuration. |
+| `:in-process-writer` | Check the reviewed sources and current launcher classpath. |
+| `:host-lifecycle`, `:release-lifecycle` | Inspect the retained host and release controls for this candidate. |
+| `:writer-dependencies` | Resolve the earlier writer checks before reviewing lifecycle isolation. |
+
+Use the returned `:options` and `:submitted` together for custody review.
+An empty `:unresolved` map only means that the launcher found inputs for
+each row. Inspect the assessment blockers too. After independent custody
+qualification, the issuer repeats the writer checks with the current
+options. Installation and activation still require the live owner.
 
 ### Operational deployment writer readiness and live owner binding
 
