@@ -5,7 +5,7 @@
 (def workspace {:version 1 :source-path "/repo" :source-dataset "tank/repo"
                 :status :ready :run-id "original" :clones [{:guid "1"}]})
 (def bound {:binding {:run-id "adverse"}})
-(def fixture-source {:inventory-sha256 "digest" :preflight {:completed-at "2026-01-01T00:00:00Z"}})
+(def fixture-source {:clones (:clones workspace) :inventory-sha256 "digest" :preflight {:completed-at "2026-01-01T00:00:00Z"}})
 (def jobs (mapv #(hash-map :id (str "job-" %)) (range 18)))
 (def manifest {:version 2 :jobs jobs :inventory-sha256 "digest"})
 (def attempt
@@ -34,10 +34,16 @@
     (let [dir (str (fs/canonicalize tmp))
           run (str (fs/create-dir (fs/file dir "original basket")))
           calls (atom [])
-          checks (atom 0)
-          check (fn [& _]
-                  {:workspace (if (and (= 2 (swap! checks inc)) (= scenario :changed))
-                                (assoc workspace :run-id "replacement") workspace)})
+          ;; Each stop inspection reads the same inventory twice. Change it
+          ;; only between inspections, when the first collector has run.
+          mounted! (fn [& _]
+                     (if (and (seq @calls) (= scenario :changed))
+                       (assoc workspace :run-id "replacement") workspace))
+          phases (fn [& _]
+                   (let [change (when (seq @calls) scenario)]
+                     [{:launch {:launch-id (if (= change :launch) "other" "original")}
+                       :records [{:job "job-0" :wrapper (if (= change :wrapper) 21 11)
+                                  :pin {:id (if (= change :pin) "new" "old")}}]}]))
           process (fn [{:keys [out]} & args]
                     (let [cmd (vec args)
                           collect ["bb" "assurance:collect" (str dir "/run.edn") run]
@@ -61,12 +67,20 @@
       (spit (fs/file dir "run.edn") (pr-str bound))
       (spit (fs/file run "jobs.edn") (pr-str manifest))
       (spit (fs/file run "source.edn") (pr-str fixture-source))
-      (with-redefs [check-stop check p/process process]
+      (spit (fs/file dir "interrupt-request.edn") (pr-str {:basket run :job "job-0"}))
+      (spit (fs/file dir "manifest-check.edn")
+            (pr-str {:status :inventory-matched :binding (:binding bound)}))
+      (with-redefs [managed/basket-path (constantly run) managed/verify-source! (constantly fixture-source)
+                    mounted mounted! inventory phases inspect! (constantly nil) p/process process]
         (binding [*out* (java.io.StringWriter.)]
           (if (= scenario :ok)
             (recover! dir run "1")
             (is (thrown? Exception (recover! dir run "1"))))))
       (is (java.time.Instant/parse (str/trim (slurp (fs/file dir "adverse-stopped-at.txt")))))
+      (when (= scenario :ok)
+        (let [summary (row dir "stop-check.edn")]
+          (is (= 1 (:phases summary) (:retired summary)))
+          (is (not (contains? summary :worker-records)))))
       (when (#{:ok :mismatch} scenario)
         (is (= attempt (row dir "adverse-attempt.edn")))
         (is (= (= scenario :ok) (= attempt (row dir "adverse-recollected.edn")))))
@@ -77,6 +91,9 @@
           [[:first [:first] "adverse-collection-refused"]
            [:foreign [:first] "adverse-collection-refused"]
            [:changed [:first] "cleanup-preconditions-changed"]
+           [:launch [:first] "cleanup-preconditions-changed"]
+           [:pin [:first] "cleanup-preconditions-changed"]
+           [:wrapper [:first] "cleanup-preconditions-changed"]
            [:clean [:first :clean] "cleanup-unconfirmed"]
            [:busy [:first :clean :idle] "cleanup-unconfirmed"]
            [:second [:first :clean :idle :second] "recollection-refused"]

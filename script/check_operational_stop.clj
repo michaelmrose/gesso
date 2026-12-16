@@ -53,14 +53,14 @@
                   (= start (row run (str "claims/" job "/start.edn")))
                   (= session (row run (str "claims/" job "/session.edn"))))
              (str "Unmatched dispatch or retirement " file))
-    {:job job :pin pin :wrapper (:wrapper-pid b)}))
+    {:job job :pin pin :wrapper (:wrapper-pid b) :binding b}))
 
 (defn phase [run path boot source prefix]
   (let [launch (row run (str prefix "-launch.edn"))
         {:keys [clone-index phase pid]} launch
         custody (checked-file run (str prefix "-custody"))
         bindings (checked-file run (str prefix "-custody-bindings"))
-        records (mapv #(check-binding run path boot launch custody bindings %) (names-in bindings))]
+        records (mapv #(check-binding run path boot launch custody bindings %) (sort (names-in bindings)))]
     (ensure! (and (= :shard/worker-observation (:format launch)) (= 1 (:version launch))
                   (= :worker-wrapper (:scope launch)) (= :launch (:event launch))
                   (nat-int? phase) (pos-int? clone-index)
@@ -158,8 +158,14 @@
       (ensure! (and (= source (row run "source.edn"))
                     (= phases (inventory run path boot source (:job request)))
                     (= before (mounted root source))) "Recovery records or mounts changed")
-      {:status :stopped-observed :workspace before :basket run :boot-id boot :workers (count (:clones source))
+      ;; Keep the inspected identities through collection. Counts alone
+      ;; cannot distinguish a replacement worker, session or dispatch.
+      {:worker-records phases :interrupt-request request
+       :status :stopped-observed :workspace before :basket run :boot-id boot :workers (count (:clones source))
        :phases (count phases) :retired (count (mapcat :records phases)) :authority :none})))
 
+(defn stop-summary [observation]
+  (dissoc observation :worker-records :interrupt-request))
+
 (when (= *file* (System/getProperty "babashka.file"))
-  (prn (apply check-stop *command-line-args*)))
+  (prn (stop-summary (apply check-stop *command-line-args*))))

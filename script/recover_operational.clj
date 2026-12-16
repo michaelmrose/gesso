@@ -53,7 +53,7 @@
         bound (row dir "run.edn")
         source (row run "source.edn")
         manifest (row run "jobs.edn")]
-    (spit (fs/file dir "stop-check.edn") (pr-str stop))
+    (spit (fs/file dir "stop-check.edn") (pr-str (stop-summary stop)))
     (spit (fs/file dir "adverse-stopped-at.txt") (str stopped "\n"))
     (stage! "adverse-collection-refused")
     (println "Stop observed. Collecting the interrupted attempt.")

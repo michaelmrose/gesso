@@ -65,7 +65,20 @@
       (put! retired (assoc pin :event :retired :owner-pid 55))
       (is (thrown? Exception (check)))
       (put! retired (assoc pin :event :retired))
-      (is (= 1 (count (check))))
+      (let [original (check)]
+        (is (= 1 (count original)))
+        (fs/delete (fs/file run "claims/selected/start.edn"))
+        (is (thrown? Exception (check)))
+        ;; Even a consistent rewrite of the dispatch and its binding
+        ;; must be distinguishable across the two observations.
+        (let [changed (assoc start :worker-id "replacement")]
+          (put! "claims/selected/start.edn" changed)
+          (put! (str prefix "-bindings/abcd-binding.edn")
+                (update binding :execution assoc :dispatch changed :worker-id "replacement"))
+          (is (not= original (check))))
+        (put! "claims/selected/start.edn" start)
+        (put! (str prefix "-bindings/abcd-binding.edn") binding)
+        (is (= original (check))))
       (put! (str prefix "-bindings/abcd-binding.edn") (assoc binding :boot-id "wrong"))
       (is (thrown? Exception (check)))
       (put! (str prefix "-bindings/abcd-binding.edn") binding)

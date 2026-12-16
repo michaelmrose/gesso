@@ -35460,3 +35460,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   archived v3787 attempts in a temporary handover with simulated stage
   and retention records. No new native managed run or duty closure.
 - Next finish adverse-path regression coverage before the native drill.
+
+* v3795 — reject changes to worker identities across adverse collection
+
+- Packet 61. The two stop inspections compared counts and workspace
+  identity across collection. Changing a launch ID, pin or wrapper PID
+  while preserving the counts reached simulated cleanup. Reproduced
+  the launch change separately on the archived six-worker predecessor.
+- Compare the ordered worker launch and execution records and the
+  interruption request across collection. Keep these in memory and
+  preserve the compact stop report. The changed replay now stops
+  before cleanup. Unchanged predecessor and successor replays passed.
+- 39 launcher tests and 91 Babashka assertions passed, plus Bash
+  syntax and CLI help. Coverage includes missing starts, incomplete
+  retirement, late foreign basket output, changed compiler inputs,
+  recollection mismatch, failed successors and collection refusal.
+  Native observers, collection and ZFS were simulated in replay.
+- Next exercise =bb qualify:operational -n 6 --recovery= on a clean
+  native host with the guarded Ygg and matching Shard. Keep both
+  original baskets, the build and retained successor clones for
+  review. No new native run, independent custody or duty closure.

@@ -16,6 +16,9 @@ printf '%s %s\n' "$name" "$*" >> "$STUB_LOG"
 case "$name" in
 java) echo 'openjdk version "25.0.2"' >&2;;
 clojure)
+  if [[ ${CHANGED_INPUTS:-0} == 1 && $1 == -M && $GESSO_QUALIFICATION_DIR == */successor ]]; then
+    exit 19
+  fi
   if [[ ${FAIL_PHASE:-} == "$1" ]]; then exit 19; fi
   if [[ $1 == -M:dev ]]; then
     # The build path is the fourth argument: -M:dev -m namespace path.
@@ -87,7 +90,14 @@ shard)
   echo "SHARD RUN $basket JOBS 18"
   if [[ $mode == ambiguous ]]; then echo "SHARD RUN $PWD/.ygg/runs/run-20261211-120001-feedbeef JOBS 18"; fi
   if [[ ${MONITOR:-} == yes ]]; then
-    trap 'echo "TERM $$" >> "$STUB_LOG"; echo "SHARD RUN INTERRUPTED; workspaces retained"; exit 143' TERM
+    retire() {
+      echo "TERM $$" >> "$STUB_LOG"
+      echo "SHARD RUN INTERRUPTED; workspaces retained"
+      if [[ $mode == unsafe ]]; then echo "SHARD UNSAFE TO CLEAN: missing retirement" >&2; fi
+      if [[ $mode == late-foreign ]]; then echo "SHARD RUN $PWD/.ygg/runs/run-20261211-120001-feedbeef JOBS 18"; fi
+      exit 143
+    }
+    trap retire TERM
     echo "PID $$" >> "$STUB_LOG"
     mkdir -p "$basket/logs" "$basket/claims/selected"
     if [[ $mode != no-session ]]; then
@@ -346,6 +356,33 @@ class QualifyOperationalTest(unittest.TestCase):
         self.assertEqual((work / 'shard.exit').read_text().strip(), '143')
         self.assertEqual((successor / 'shard.exit').read_text().strip(), '0')
         self.assertFalse(any(c.startswith('ygg clean') for c in calls))
+
+    def test_unsafe_retirement_vetoes_recovery(self):
+        result = self.recovery('unsafe', PRESERVED='1')
+        self.assertEqual(result.returncode, 143)
+        self.archive(result, 'stop-not-established', basket=True, attempt=False)
+        self.assertFalse(any('recover_operational.clj' in c for c in self.calls()))
+        self.assert_not_collected()
+
+    def test_foreign_basket_reported_during_shutdown(self):
+        result = self.recovery('late-foreign', PRESERVED='1')
+        self.assertEqual(result.returncode, 143)
+        self.archive(result, 'unresolved', basket=False, attempt=False)
+        self.assertFalse(any('recover_operational.clj' in c for c in self.calls()))
+        self.assert_not_collected()
+
+    def test_changed_compiler_inputs_prevent_successor(self):
+        result = self.recovery('complete', PRESERVED='1', CHANGED_INPUTS='1')
+        self.assertEqual(result.returncode, 19)
+        self.assertEqual(sum(c.startswith('shard run ') for c in self.calls()), 1)
+        self.archive(result, 'successor-preparation-failed', basket=True, attempt=False)
+
+    def test_successor_collect_refusal_overrides_zero_exit(self):
+        result = self.recovery('complete', PRESERVED='1', COLLECT_FAIL='1')
+        self.assertEqual(result.returncode, 1)
+        work, _ = self.archive(result, 'refused', basket=True, attempt=False)
+        self.assertFalse((work / 'successor/attempt.edn').exists())
+        self.assertNotIn('successor passed', result.stdout)
 
     def test_changed_binding_prevents_successor_dispatch(self):
         result = self.recovery('complete', PRESERVED='1', BINDING_EXIT='16')
