@@ -35497,3 +35497,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Resume packet 61 on an idle workspace. Keep prior review subjects
   intact until released by their owner. Claim deployment construction
   can proceed independently of the native result.
+
+* v3797 — construct the selected Claim mapped deployment inputs
+
+- =claim-deployment/mapped-inputs!= builds the conditional proof and
+  dependency handles, closed decoder, mapped admission and checked
+  initializer from the selected model on the application classpath.
+  Retain one admission across executor construction and startup.
+- Both helper orders passed framed admission for the winning claim and
+  journal-only refusal for the other helper. Missing assertions, changed
+  outbox data, duplicate journal rows, unexpected writes, a substituted
+  decoder and an invalid seed were rejected.
+- Java 25 loaded and constructed the inputs without test sources.
+  The focused deployment and model tests passed 76 assertions in three
+  tests. No XTDB submission, host startup or release decision occurred.
+- Next bind the executor and settlement projector to this admission.
+  Packet 61 native recovery remains pending after the occupied workspace
+  reported at v3796. No deployment duty closes on construction alone.

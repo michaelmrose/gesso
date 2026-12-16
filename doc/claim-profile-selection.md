@@ -841,6 +841,29 @@ coverage check; deleting the original requirement is not a repair. Missing
 markers do not establish this contradiction and receive no such diagnosis.
 The selected diagnostic cannot establish full qualification or authority.
 
+### Construct the selected Claim mapped inputs
+
+Build these inputs once per deployment in the launcher JVM.
+
+```clojure
+(require '[gesso.assurance.example.claim-deployment :as deployment])
+(def mapped (deployment/mapped-inputs!))
+```
+
+Keep the returned map together. Pass the same live `(:admission mapped)`
+to the executor as `:mapped-admission` and to startup as `:admission`.
+Retain `:mapped-source` for identity checks and `:initializer` for the
+open request and two active helpers. Rebuilding the map creates fresh
+callables even when the declarations are unchanged.
+
+The constructor checks the initial state without writing to XTDB. The
+footprint classifier identifies the helper and branch and checks write
+counts. Use framed publication admission to check the actual documents,
+outbox intents and assertions against the captured prestate. The launcher
+still needs to construct the executor, supply the settlement projector
+and satisfy startup and writer isolation requirements. The conditional
+proof leaves its deployment obligations open.
+
 ### Operational deployment writer readiness and live owner binding
 
 The production issuer separates the forty packet/source duties from the
