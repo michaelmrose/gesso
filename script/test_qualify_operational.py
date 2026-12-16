@@ -23,6 +23,7 @@ clojure)
   fi
   echo '{}';;
 bb)
+  if [[ ${FAIL_PHASE:-} == "$1" ]]; then exit 22; fi
   if [[ $1 == assurance:managed-manifest && ${FOREIGN:-0} == 1 ]]; then exit 20; fi
   if [[ $1 == assurance:collect && ${COLLECT_FAIL:-0} == 1 ]]; then echo partial; exit 21; fi
   echo '{}';;
@@ -40,6 +41,7 @@ shard)
   fi
   echo "SHARD RUN $basket JOBS 18"
   if [[ $mode == ambiguous ]]; then echo "SHARD RUN $PWD/.ygg/runs/run-20261211-120001-feedbeef JOBS 18"; fi
+  if [[ $mode == foreign-retained ]]; then basket="$basket-other"; fi
   if [[ $mode != interrupted ]]; then echo "SHARD RETAINED $basket managed assurance; clean explicitly after qualification"; fi
   exit "${SHARD_EXIT:-0}";;
 esac
@@ -122,6 +124,44 @@ class QualifyOperationalTest(unittest.TestCase):
         self.assertIn(':operational-job/claim-recovery', (work / 'request.edn').read_text())
         self.assertIn(f'target/operational-{work.name.split(".")[-1]}/claim.js.release-inputs.edn', names)
         self.assertFalse(any(x.startswith('ygg clean') for x in self.calls()))
+
+    def test_single_attempt_uses_one_plan_and_binding(self):
+        result = self.launch()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        work, _ = self.archive(result, 'collected', basket=True, attempt=True)
+        self.assertEqual([line for line in self.calls() if line.startswith(('bb ', 'shard '))], [
+            f'bb assurance:plan {work}/request.edn',
+            f'bb assurance:bind-run {work}/plan.edn',
+            f'bb assurance:managed-inventory {work}/run.edn',
+            f'shard run --workers 6 --assurance-run {work}/run.edn',
+            f'bb assurance:managed-manifest {work}/run.edn {self.basket}/jobs.edn',
+            f'bb assurance:collect {work}/run.edn {self.basket}',
+        ])
+        self.assertEqual(sum(line.startswith('clojure -M:dev -m ') for line in self.calls()), 1)
+
+    def test_inventory_failure_stops_before_dispatch(self):
+        result = self.launch(FAIL_PHASE='assurance:managed-inventory')
+        self.assertEqual(result.returncode, 22)
+        self.archive(result, 'not-dispatched', basket=False, attempt=False)
+        self.assert_not_dispatched()
+
+    def test_retirement_must_match_this_basket(self):
+        result = self.launch(SHARD_MODE='foreign-retained')
+        self.assertEqual(result.returncode, 1)
+        work, _ = self.archive(result, 'stop-not-established', basket=True, attempt=False)
+        self.assertEqual((work / 'shard.exit').read_text().strip(), '0')
+        self.assertEqual((work / 'launcher.exit').read_text().strip(), '1')
+        self.assert_not_collected()
+
+    def test_failed_log_capture_prevents_collection(self):
+        tee = self.log.parent / 'bin' / 'tee'
+        tee.write_text('#!/bin/bash\ncat > "$1"\nexit 17\n')
+        tee.chmod(0o755)
+        result = self.launch()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('could not capture Shard output', result.stderr)
+        self.archive(result, 'unresolved', basket=False, attempt=False)
+        self.assert_not_collected()
 
     def test_failed_jobs_collected(self):
         result = self.launch(SHARD_EXIT='1')

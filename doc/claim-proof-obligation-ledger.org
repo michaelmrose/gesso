@@ -35347,3 +35347,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   review sequence; investigate concrete refusals at their owners.
   All 45 original O duties and 39 general CLM-R2 conditions remain
   open pending applicable evidence. No new validator or requirement.
+
+* v3788 — separate Operational preparation, dispatch and collection
+
+- The v3787 native recovery exercise supplied an interrupted predecessor
+  with six recorded starts, equal recollection after cleanup and a fresh
+  18/18 successor with 21 matched controls and seven matched supplements.
+  These are historical selected observations. Independent execution
+  custody, candidate admission and deployment completion remain open.
+- For packet 61, separate one-time build and plan preparation from
+  per-attempt binding, inventory, compiler checks, supervisor dispatch,
+  exact basket matching and collection. Preserve the ordinary invocation,
+  filenames, exit handling and archive. A retained failed-job run can be
+  collected. A foreign retirement message cannot authorize collection.
+- Bash syntax and the Babashka help and invalid-count paths passed.
+  All 17 launcher tests passed with real Git, filesystem and archive
+  operations and stubbed native commands. No new native qualification,
+  automated interruption, cleanup, independent decision or duty closure.
+  Next exercise a controlled interruption after actual job starts.
