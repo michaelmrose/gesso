@@ -35443,3 +35443,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   repeated the simulated predecessor collection and cleanup replay.
   No new native ZFS run, custody decision, admission or duty closure.
 - Next summarize both attempts and their evidence in the private handover.
+
+* v3794 — summarize both Operational attempts in the private handover
+
+- Packet 61. Print and archive one =summary.txt= from the current
+  invocation's records. Show separate run and basket IDs, Shard exits,
+  job counts, observed stop, evidence comparison and successor checks.
+  Preserve the distinction between collecting a failed run and passing
+  the successor. Correct the preservation marker path to =recovery.status=.
+- Keep partial runs diagnosable. Archive available records even when
+  the summary fails, preserve a prior nonzero exit and fail an otherwise
+  successful command if the summary cannot be written. No new host
+  probes, cleanup, admission or custody decision.
+- Bash syntax, task help, 35 launcher tests and 77 Babashka assertions
+  passed. Verified terminal and archived reports agree. Rendered the
+  archived v3787 attempts in a temporary handover with simulated stage
+  and retention records. No new native managed run or duty closure.
+- Next finish adverse-path regression coverage before the native drill.

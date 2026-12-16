@@ -54,6 +54,17 @@ archive_on_exit() {
   set +e
   printf '%s\n' "$rc" > "$work/launcher.exit"
   printf '%s\n' "$collection" > "$work/collection.status"
+  if [[ $recovery == true ]]; then
+    if bb -cp src "$(dirname -- "${BASH_SOURCE[0]}")/operational_summary.clj" "$work" \
+        > "$work/summary.partial" 2> "$work/summary.stderr" &&
+        [[ -s $work/summary.partial ]] && mv -- "$work/summary.partial" "$work/summary.txt"; then
+      cat "$work/summary.txt"
+    else
+      printf 'Recovery summary failed. Retaining diagnostics in the archive.\n' >&2
+      [[ $rc != 0 ]] || rc=1
+      printf '%s\n' "$rc" > "$work/launcher.exit"
+    fi
+  fi
   local -a paths=("${work#"$root/"}")
   for path in "$artifact" "$artifact.gesso-artifact.edn" "$artifact.release-inputs.edn"; do
     if [[ ! -L ${artifact%/*} && -f $path && ! -L $path ]]; then paths+=("$path"); fi
@@ -67,7 +78,9 @@ archive_on_exit() {
     printf '\nArchive creation failed; retain records at %s (and original basket).\n' "$work" >&2
     [[ $rc != 0 ]] || rc=1
   fi
-  printf 'Collection: %s. Keep the original basket and artifact; no custody or release decision issued.\n' "$collection"
+  if [[ $recovery != true ]]; then
+    printf 'Collection: %s. Keep the original basket and artifact; no custody or release decision issued.\n' "$collection"
+  fi
   exit "$rc"
 }
 trap archive_on_exit EXIT

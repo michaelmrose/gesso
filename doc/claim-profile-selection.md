@@ -548,8 +548,8 @@ may already be gone.
 
 After Ygg confirms the original workspace is idle, the launcher collects
 `adverse-recollected.edn` from the same path and compares both complete
-parsed attempts. Only `adverse-preserved` in `collection.status` indicates
-a match. Keep both files and the original basket, snapshot and build.
+parsed attempts. The launcher records `adverse-preserved` in
+`recovery.status` after a match. Keep both files and the original basket, snapshot and build.
 Do not proceed to a successor after a mismatch.
 
 After preservation, the launcher binds a new run under `successor/`
@@ -568,6 +568,19 @@ outcomes. A failed successor still returns nonzero even if its attempt
 was collected. Keep the original baskets, successor clones, build and
 records for independent review. The stop time and selected results do
 not establish custody or Profile O admission.
+
+For recovery, read `summary.txt` in the handover directory or the private
+archive. The launcher prints the same report on exit, including on
+partial runs. It shows the revision, run and basket IDs, Shard exits,
+job counts, stop time, preservation result, combined selected checks and
+observed retained clone count when available. On failure it identifies
+records to inspect. The stage `collected` can accompany a failed successor.
+Check the exit and the outcome together.
+
+The report uses records saved by this invocation. It does not recheck
+the host or make an independent custody decision. If summary generation
+fails, the launcher still attempts to archive diagnostics, preserves
+any existing failure code and returns nonzero.
 
 The ordinary task asks the operator to confirm actual native prerequisites, builds
 at a fresh ignored path, freezes and binds all eighteen jobs, compares the

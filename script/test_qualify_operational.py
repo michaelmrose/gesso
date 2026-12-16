@@ -24,9 +24,14 @@ clojure)
   fi
   echo '{}';;
 bb)
+  if [[ $1 == -cp && $3 == */operational_summary.clj ]]; then
+    if [[ ${SUMMARY_FAIL:-0} == 1 ]]; then echo partial; exit 29; fi
+    exec "$REAL_BB" -cp "${3%/*}/../src" "${@:3}"
+  fi
   if [[ $1 == -cp && $3 == */recover_operational.clj ]]; then
     if [[ ${PRESERVED:-0} == 1 ]]; then
-      echo adverse-preserved > "$4/recovery.status"
+      echo "${EVIDENCE_STATUS:-adverse-preserved}" > "$4/recovery.status"
+      echo '{:attempt-input {:supervisor-report {:jobs [{:status :ready} {:status :claimed-without-result}]}}}' > "$4/adverse-attempt.edn"
       exit "${RECOVERY_EXIT:-0}"
     fi
     exec "$REAL_BB" -cp "${3%/*}/../src" "${@:3}"
@@ -43,6 +48,10 @@ bb)
   if [[ ${FAIL_PHASE:-} == "$1" ]]; then exit 22; fi
   if [[ $1 == assurance:managed-manifest && ${FOREIGN:-0} == 1 ]]; then exit 20; fi
   if [[ $1 == assurance:collect && ${COLLECT_FAIL:-0} == 1 ]]; then echo partial; exit 21; fi
+  if [[ $1 == assurance:collect && $2 == */successor/run.edn && ${SHARD_EXIT:-0} == 1 ]]; then
+    echo '{:attempt-input {:supervisor-report {:jobs [{:id "claim-job-aleph" :status :failed :log "private-log"}]}} :execution-summary {:combined-selected {:status :blocked}}}'
+    exit
+  fi
   echo '{}';;
 ygg)
   if [[ $1 == help && ${OLD_YGG:-0} == 0 ]]; then echo 'ygg clean [--expect-status EDN]'; fi;;
@@ -150,6 +159,13 @@ class QualifyOperationalTest(unittest.TestCase):
             prefix = str(work.relative_to(self.repo))
             self.assertIn(prefix + '/request.edn', names)
             self.assertIn(prefix + '/launcher.exit', names)
+            if 'Operational recovery |' in result.stdout:
+                summary = (work / 'summary.txt').read_text()
+                self.assertIn(summary, result.stdout)
+                self.assertEqual(archive.extractfile(prefix + '/summary.txt').read().decode(), summary)
+                self.assertIn('No custody, admission or release decision issued.', summary)
+            else:
+                self.assertNotIn(prefix + '/summary.txt', names)
             self.assertEqual(prefix + '/attempt.edn' in names, attempt)
             self.assertEqual(f'.ygg/runs/{RUN}/results/job.edn' in names, basket)
             self.assertFalse(any('workers/' in n for n in names))
@@ -309,6 +325,12 @@ class QualifyOperationalTest(unittest.TestCase):
         result = self.recovery('complete', PRESERVED='1')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         work, names = self.archive(result, 'successor-passed', basket=True, attempt=False)
+        self.assertIn('Operational recovery | successor passed | exit 0', result.stdout)
+        self.assertIn('evidence matched after cleanup', result.stdout)
+        self.assertIn('Predecessor | Shard exit 143', result.stdout)
+        self.assertIn('Successor | Shard exit 0', result.stdout)
+        self.assertIn('basket run-20261211-120000-deadbeef', result.stdout)
+        self.assertIn('basket run-20261211-120500-cafefeed', result.stdout)
         successor = work / 'successor'
         calls = self.calls()
         self.assertEqual(calls.count(f'bb assurance:bind-run {work}/plan.edn'), 2)
@@ -342,6 +364,35 @@ class QualifyOperationalTest(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         work, _ = self.archive(result, 'collected', basket=True, attempt=False)
         self.assertTrue((work / 'successor/attempt.edn').exists())
+        self.assertIn('Operational recovery | successor failed | exit 1 | stage collected', result.stdout)
+        self.assertNotIn('successor passed', result.stdout)
+        self.assertIn('Successor | Shard exit 1 | 1 failed', result.stdout)
+        self.assertIn('Unsuccessful jobs claim-job-aleph', result.stdout)
+        self.assertIn('Combined checks blocked', result.stdout)
+        self.assertNotIn('private-log', result.stdout)
+
+    def test_summary_reports_mismatch_without_a_successor(self):
+        result = self.recovery('complete', PRESERVED='1', EVIDENCE_STATUS='evidence-mismatch',
+                               RECOVERY_EXIT='1')
+        self.assertEqual(result.returncode, 143)
+        self.archive(result, 'evidence-mismatch', basket=True, attempt=False)
+        self.assertIn('1 claimed-without-result, 1 ready', result.stdout)
+        self.assertIn('MISMATCH after cleanup', result.stdout)
+        self.assertIn('Successor | not started', result.stdout)
+        self.assertIn('Inspect adverse-attempt.edn and adverse-recollected.edn', result.stdout)
+
+    def test_summary_failure_preserves_archive(self):
+        result = self.recovery('complete', PRESERVED='1', SUMMARY_FAIL='1')
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('Recovery summary failed', result.stderr)
+        work, names = self.archive(result, 'successor-passed', basket=True, attempt=False)
+        self.assertEqual((work / 'launcher.exit').read_text().strip(), '1')
+        self.assertTrue((work / 'successor/attempt.edn').exists())
+
+    def test_summary_failure_preserves_original_failure(self):
+        result = self.recovery('complete', SUMMARY_FAIL='1')
+        self.assertEqual(result.returncode, 143)
+        self.archive(result, 'stop-not-established', basket=True, attempt=False)
 
     def test_successor_verification_failure_overrides_pass(self):
         result = self.recovery('complete', PRESERVED='1', VERIFY_EXIT='18')
