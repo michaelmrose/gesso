@@ -35532,3 +35532,23 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Next connect the inputs to startup and identify unresolved original
   evidence duties. No writer isolation, native recovery or Profile O
   closure follows from these checks.
+
+* v3799 — prepare Claim startup and assemble original evidence inputs
+
+- Bind the checkout-local artifact and one executor/admission pair to
+  the launcher callbacks. Use candidate assessment to reconstruct the
+  current attempt before selecting observations. Keep the full reviewed
+  job set for each observed packet. Omit rows when a contributing job
+  is missing, duplicated, blocked or bound elsewhere.
+- Submit reviewed source locators for duties without observation jobs.
+  The Reservation initializer also requires the installed lifecycle
+  report. Historical writer fixtures cannot supply deployment evidence.
+  Leave all five writer premises explicitly unresolved.
+- Java 25 advanced Claim build produced 623746 bytes. With a local
+  artifact locator and inert policies, base candidate preparation checked
+  original source, induction, browser artifact and application assembly.
+  The route retained the exact executor. Six focused JVM tests passed
+  129 assertions including XTDB and synthetic marker checks.
+- No native basket assessment, host installation, recovery run or
+  independent qualification. Next connect the real deployment's writer
+  readiness evidence and recheck missing inputs before admission.

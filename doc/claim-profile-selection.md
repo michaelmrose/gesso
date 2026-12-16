@@ -879,6 +879,41 @@ Building the inputs starts no host and submits no transactions. The
 launcher still owns startup, access policy and writer isolation.
 The conditional proof leaves its deployment obligations open.
 
+### Prepare startup and assemble Operational evidence
+
+In the trusted launcher JVM, supply the checkout root, bound Operational
+run, collected attempt, executor policies and host configuration.
+
+```clojure
+(require '[gesso.assurance.example.claim-operational :as operational])
+
+(defn review-claim! [root bound attempt policy host]
+  (let [result (operational/assess-operational! root bound attempt policy host)]
+    (prn (:unresolved result) (select-keys (:assessment result) [:blockers :candidate-blockers]))
+    result))
+```
+
+Host configuration must provide the callbacks `:principal-fn`, `:may-read?`,
+`:may-claim?`, `:csrf-for`, `:authorize-request?` and `:observe!`. Keep the
+returned `:options` in process with the same executor and admission. These
+options include the bound browser path. The launcher still supplies the
+deployment configuration needed by the host and writer checks.
+
+Candidate assessment rechecks the checkout, reconstructs the attempt
+and prepares the application before evidence selection. A failed check
+throws at its owning boundary. On return, inspect both `:unresolved` for
+missing inputs and `:assessment` for rejected submissions and blockers.
+
+Each packet with observation jobs requires all its selected markers.
+The single submitted row uses the first job in keyword order. The
+`:jobs` map names the full contributing set and the assessment retains
+the reconstructed attempt. The Reservation initializer uses the
+installed Reservation observation. Other source duties and packets
+without observation jobs point to reviewed source symbols. These
+references carry no qualification. All five writer premises remain
+unsubmitted until deployment evidence is available. Keep the host
+stopped during this review.
+
 ### Operational deployment writer readiness and live owner binding
 
 The production issuer separates the forty packet/source duties from the
