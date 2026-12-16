@@ -35309,3 +35309,41 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Not a full reconstructed v3775 checkout, fresh advanced release
   compilation, actual browser execution or managed native run.
   No original Operational duty or general condition discharged.
+
+* v3787 — restore browser assets for native collection
+
+- The actual stopped managed attempt RRORANN0, bound to
+  2a24e3a55b72664dc7b6d289edb4f5706bf05b94, reported 18 correlated
+  exits, all seven supplemental jobs matched, 16 passing and five
+  failing original control judgments, and an unmatched framework
+  browser join. The original selected result was blocked despite
+  successful supervisor execution and collection.
+- The ordinary evaluator basis lacked the pinned HTMX and SSE
+  WebJars. Supply only the two pins from the existing outbox-browser
+  dependency declaration to collect, standalone dispatch (both
+  scopes) and retry. Keep the reviewed dependency file, compiler
+  bases, physical observer and original requirement floor unchanged.
+- One launcher regression exercises the four actual Babashka tasks
+  with a recording Clojure executable, verifies the exact dependency
+  subset and arguments, and refuses either missing pin. Local
+  reconstruction used the exact 3465-file source snapshot with only
+  the intended launcher and test edits. Relocated Java 25 JVM lane:
+  operational-build-inputs, operational-release-build,
+  claim-managed-collection and claim-profile-retry namespaces,
+  44 tests, 485 assertions, zero failures/errors, exit 0.
+  Native launcher orchestration: 13 Python tests, exit 0.
+- Replay the original retained facts using the existing evaluators
+  on the restored dependency basis: 21 passing original controls,
+  matched framework browser join, selected-checks-passed-only.
+  A changed served-asset observation still blocks the combined
+  join. This is diagnostic replay, not a new clean native attempt,
+  actual tools.deps invocation, custody decision or release evidence.
+- Resume actual Profile O closure: freeze a clean current subject
+  and retain the actual managed result. Packet 61 additionally
+  requires a stopped adverse predecessor and successful full rerun
+  on the same revision, environment, plan and artifact. Do not use
+  the predecessor from a different source cut. Continue the documented
+  independent custody, admission and same-owner completion/closed
+  review sequence; investigate concrete refusals at their owners.
+  All 45 original O duties and 39 general CLM-R2 conditions remain
+  open pending applicable evidence. No new validator or requirement.

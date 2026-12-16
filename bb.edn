@@ -99,24 +99,42 @@
    :task (apply shell "clojure" "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "managed-manifest" *command-line-args*)}
 
+  ;; Both standalone dispatch and stopped-run replay evaluate the served
+  ;; assets locally. Use the browser job's pins without its test paths,
+  ;; Playwright, JVM options or main entry point.
+  assurance-webjars
+  {:private true
+   :task (let [config (clojure.edn/read-string (slurp "deps.edn"))
+               browser (get-in config [:aliases :outbox-browser :extra-deps])
+               required (quote [org.webjars.npm/htmx.org org.webjars.npm/htmx-ext-sse])
+               assets (select-keys browser required)]
+           (when-not (every? (fn [lib] (get-in assets [lib :mvn/version])) required)
+             (throw (ex-info "Missing pinned assurance browser assets."
+                             {:required required})))
+           (pr-str {:deps assets}))}
+
   assurance:run-shard
   {:doc "Run a bound Claim selection in an independent clean checkout via standalone Shard."
-   :task (apply shell "clojure" "-M" "-m"
+   :depends [assurance-webjars]
+   :task (apply shell "clojure" "-Sdeps" assurance-webjars "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "dispatch" *command-line-args*)}
 
   assurance:run-narrow-shard
   {:doc "Run selected Claim controls via Shard; narrow diagnostic success is not qualification."
-   :task (apply shell "clojure" "-M" "-m"
+   :depends [assurance-webjars]
+   :task (apply shell "clojure" "-Sdeps" assurance-webjars "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "dispatch-narrow" *command-line-args*)}
 
   assurance:collect
   {:doc "Correlate a stopped standalone or managed assurance Shard run and evaluate original controls."
-   :task (apply shell "clojure" "-M" "-m"
+   :depends [assurance-webjars]
+   :task (apply shell "clojure" "-Sdeps" assurance-webjars "-M" "-m"
                 "gesso.assurance.example.claim-profile-run" "collect" *command-line-args*)}
 
   assurance:retry
   {:doc "Recover a partial selected Claim run from the original run and ordered collected attempts."
-   :task (apply shell "clojure" "-M" "-m"
+   :depends [assurance-webjars]
+   :task (apply shell "clojure" "-Sdeps" assurance-webjars "-M" "-m"
                 "gesso.assurance.example.claim-profile-retry" *command-line-args*)}
 
   assurance:compare

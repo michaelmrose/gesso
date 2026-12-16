@@ -1,5 +1,7 @@
 (ns gesso.assurance.operational-build-inputs-test
-  (:require [clojure.java.io :as io]
+  (:require [clojure.edn :as edn]
+            [clojure.string :as str]
+            [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.operational-build-inputs :as inputs]
@@ -119,3 +121,44 @@
                  (assoc-in report [:scenarios :began 0] (second ids))
                  (assoc-in report [:summary :error] 1)]]
       (is (not (inputs/framework-matches? bad))))))
+
+(deftest assurance-evaluators-carry-the-browser-webjars
+  ;; The JVM test lane already contains both assets. Exercise the real bb
+  ;; tasks in isolation so that this classpath cannot mask a missing pin.
+  (fixture/with-temp-dir
+   (fn [dir]
+     (let [config (edn/read-string (slurp "deps.edn"))
+           browser [:aliases :outbox-browser :extra-deps]
+           libs '[org.webjars.npm/htmx.org org.webjars.npm/htmx-ext-sse]
+           deps (io/file dir "deps.edn")
+           launcher (io/file dir "clojure")
+           trace (io/file dir "argv")
+           run! (fn [task]
+                  (io/delete-file trace true)
+                  (shell/sh "bb" task "run with spaces.edn" "basket"
+                            :dir dir
+                            :env (assoc (into {} (System/getenv))
+                                        "PATH" (str (.getAbsolutePath dir) java.io.File/pathSeparator
+                                                    (System/getenv "PATH")))))
+           main "gesso.assurance.example.claim-profile-run"]
+       (io/copy (io/file "bb.edn") (io/file dir "bb.edn"))
+       (spit launcher "#!/bin/sh\nprintf '%s\\n' \"$@\" > argv\n")
+       (is (.setExecutable launcher true))
+       (spit deps (pr-str config))
+       (doseq [[task entry mode] [["assurance:collect" main ["collect"]]
+                                  ["assurance:run-shard" main ["dispatch"]]
+                                  ["assurance:run-narrow-shard" main ["dispatch-narrow"]]
+                                  ["assurance:retry" "gesso.assurance.example.claim-profile-retry" []]]]
+         (let [{:keys [exit err]} (run! task)
+               [flag payload & args] (when (.isFile trace) (str/split-lines (slurp trace)))]
+           (is (zero? exit) (str task " " err))
+           (is (= "-Sdeps" flag) task)
+           (is (= {:deps (select-keys (get-in config browser) libs)}
+                  (when payload (edn/read-string payload))) task)
+           (is (= (concat ["-M" "-m" entry] mode ["run with spaces.edn" "basket"]) args) task)))
+       (doseq [lib libs]
+         (spit deps (pr-str (update-in config browser dissoc lib)))
+         (let [{:keys [exit err]} (run! "assurance:collect")]
+           (is (not (zero? exit)))
+           (is (str/includes? err "Missing pinned assurance browser assets."))
+           (is (not (.exists trace)))))))))
