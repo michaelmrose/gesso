@@ -35666,3 +35666,33 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   approval is established.
 - Next connect the full candidate preparation and actual writer
   readiness checks to admission without substituted candidate transport.
+
+* v3806 — exercise full Operational candidate preparation at admission
+
+- Replace the full-floor test's substituted candidate map with the
+  actual launcher startup options, mapped executor and candidate
+  preparation. Use the original source comparison, current induction
+  checks, bound browser receipt, attempt reconstruction, release
+  evidence precheck and writer readiness evaluators.
+- The initial test exposed the checkout cleanliness guard: the signed
+  decision and signature were untracked fixture files. Keep them in
+  ignored test outputs, and document the existing operational constraint.
+- Current candidate preparation matches the original source description
+  and all 40 packet/source references. Three writer readiness duties
+  stop at Claim deployment correspondence, one at Claim writer
+  correspondence and lifecycle at its dependencies. The retry launcher
+  refuses on those five unresolved inputs.
+- With deliberately unverified writer references, the original 45-duty
+  floor and candidate precheck match; the issuer reads the real signed
+  test decision and qualifies packets 59 and 61. Packet 62 remains open
+  because no release build was performed. All five writer premises remain
+  unprepared and no acquisition is reached. A missing packet still
+  refuses before qualification.
+- Java 25 passed 11 focused tests with 514 assertions and four adjacent
+  admission tests with 38 assertions. The fixture controls basket
+  collection and native mount/worker observations, uses a test key
+  and opaque browser fixture bytes. This is an integration regression,
+  not native custody or deployment approval. No enforcing gate was
+  changed or relaxed.
+- Next reconcile candidate and writer readiness gaps against the
+  actual observed evidence and plan the shortest work to close O.

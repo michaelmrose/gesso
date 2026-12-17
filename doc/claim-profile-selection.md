@@ -782,6 +782,9 @@ Before the custody namespace loads, the trusted launcher provisions
 `gesso.operational.custody.public-key` (Base64 X.509 public-key bytes) and
 `gesso.operational.custody.decision` (absolute path to the record) as JVM
 system properties. Never give the application the owner's private key.
+Keep the decision and its signature outside the release checkout or in
+an ignored output directory. Admission rechecks Git cleanliness, so
+untracked review files at the checkout root prevent candidate preparation.
 
 The version-1 signature clears only the scoped workspace custody premise.
 Packet 61 additionally requires an actual unsuccessful or interrupted

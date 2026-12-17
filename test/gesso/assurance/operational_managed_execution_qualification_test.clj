@@ -6,7 +6,7 @@
             [gesso.assurance.example.claim-managed-custody-qualification-test :as signed]
             [gesso.assurance.example.claim-operational :as operational]
             [gesso.assurance.example.claim-release-evidence :as evidence]
-            [gesso.assurance.example.claim-candidate-evidence :as candidate]
+            [gesso.assurance.example.claim-managed-collection :as managed]
             [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
@@ -140,54 +140,81 @@
       (is (= 1 @calls)))))
 
 (defn- check-full-floor-admission! [root current record]
-  ;; Use the original submission builder and the public issuer. Only the
-  ;; current candidate transport and native observations are controlled.
-  (let [candidate (assoc (:candidate-evidence current)
-                         :blockers {:profile :operational-release-qualification-required
-                                    :workspace :not-observed}
-                         :release-authority :none)
-        attempt (:collected-attempt candidate)
+  ;; Reconstruct and prepare the real candidate, including the mapped
+  ;; deployment options. Only the collected native observations are synthetic.
+  (let [attempt (get-in current [:candidate-evidence :collected-attempt])
         bound (:run attempt)
-        markers (get-in attempt [:attempt-input :operational-markers])
+        source (:managed-source attempt)
         floor (requirements/describe!)
         required (:required-evidence floor)
         writers (into #{} (filter #(= :writer-premise (first %))) required)
         duties (reduce disj required writers)
-        {:keys [submitted unresolved]} (#'operational/evidence-inputs candidate root markers)
-        ;; Submit deliberately unverified references where the launcher has
-        ;; no deployment evidence. These cannot discharge any writer duty.
-        offered (merge submitted (zipmap writers (repeat "unverified fixture reference")))
-        options {}
         starts (atom 0)
-        refuse #(temp/error-data (fn [] (admission/admit-operational!
-                                       root bound attempt options % (:retry record))))]
+        deny (fn [& _] (throw (AssertionError. "Unexpected deployment effect")))
+        policy {:submission-mode! deny :may-disclose? deny}
+        host (zipmap [:principal-fn :may-read? :may-claim? :csrf-for
+                      :authorize-request? :observe!] (repeat deny))
+        collect run/collect!]
     (is (= 45 (count required)))
     (is (= 40 (count duties)))
     (is (= 5 (count writers)))
-    (is (= duties (set (keys submitted))))
-    (is (= writers (set (keys unresolved))))
-    (with-redefs [candidate/assess! (fn [origin supplied-run collected supplied-options]
-                                    (is (= [root bound attempt options]
-                                           [origin supplied-run collected supplied-options]))
-                                    candidate)
+    (with-redefs [run/collect! (fn [requested origin basket]
+                                (if (= bound requested)
+                                  (do (is (= root origin))
+                                      (is (= (managed/basket-path root source) basket))
+                                      attempt)
+                                  (collect requested origin basket)))
+                  run/observe-managed-workspaces!
+                  (fn [binding managed-source]
+                    (is (= (:binding bound) binding))
+                    (is (= source managed-source))
+                    (:retained-workspaces current))
+                  managed/observe-worker-records!
+                  (fn [managed-source manifest receipts basket]
+                    (is (= source managed-source))
+                    (is (= manifest (get-in attempt [:attempt-input :manifest])))
+                    (is (= receipts (get-in attempt [:attempt-input :receipts])))
+                    (is (= (managed/basket-path root source) basket))
+                    (:worker-records current))
                   boot/install-private! (fn [& _]
                                           (swap! starts inc)
-                                          (throw (AssertionError. "Unexpected acquisition")))]
-      (let [missing (refuse (dissoc offered [:packet 61]))]
-        (is (= :candidate-incomplete (:reason missing)))
-        (is (= #{[:packet 61]} (get-in missing [:assessment :missing]))))
-      (let [refusal (refuse offered)]
-        (is (= :qualification-incomplete (:reason refusal)))
-        (is (= floor (get-in refusal [:assessment :requirements])))
-        (is (= #{} (get-in refusal [:assessment :missing])
-                   (get-in refusal [:assessment :unexpected])))
-        (is (= :independently-qualified (:workspace-custody refusal)))
-        (is (every? (:qualified-duties refusal) [[:packet 59] [:packet 61]]))
-        (is (= (reduce disj duties (:qualified-duties refusal)) (:unqualified-duties refusal)))
-        (is (contains? (:unqualified-duties refusal) [:packet 35]))
-        (is (= #{} (:prepared-writer-premises refusal)))
-        (is (= writers (:unprepared-writer-premises refusal)))
-        (is (= :none (get-in refusal [:assessment :release-authority]))))
+                                          (deny))]
+      (let [{:keys [options submitted unresolved assessment]}
+            (operational/assess-operational! root bound attempt policy host)
+            ;; Explicit unverified references exercise the issuer even
+            ;; though the launcher correctly stops on unresolved writers.
+            offered (merge submitted (zipmap writers (repeat "unverified fixture reference")))
+            refuse #(temp/error-data (fn [] (admission/admit-operational!
+                                           root bound attempt options % (:retry record))))]
+        (is (= duties (set (keys submitted))))
+        (is (= writers (set (keys unresolved)) (:missing assessment)))
+        (is (= {:claim-deployment 3 :claim-writers 1 :writer-dependencies 1}
+               (frequencies (vals unresolved))))
+        (is (run/managed-execution-matched? assessment))
+        (is (= :description-matched (get-in assessment [:candidate-evidence :source-inventory-evidence :status])))
+        (is (= :selected-checks-passed-only (get-in assessment [:candidate-report :status])))
+        (is (= :none (:release-authority assessment)))
+        (let [blocked (temp/error-data #(operational/admit-retry! root "target/recovery" policy host))]
+          (is (= :unresolved-retry-inputs (:reason blocked)))
+          (is (= unresolved (:unresolved blocked))))
+        (let [missing (refuse (dissoc offered [:packet 61]))]
+          (is (= :candidate-incomplete (:reason missing)))
+          (is (= #{[:packet 61]} (get-in missing [:assessment :missing]))))
+        (let [refusal (refuse offered)]
+          (is (= :qualification-incomplete (:reason refusal)))
+          (is (= floor (get-in refusal [:assessment :requirements])))
+          (is (= #{} (get-in refusal [:assessment :missing])
+                     (get-in refusal [:assessment :unexpected])))
+          (is (evidence/original-candidate-floor-matched? (:assessment refusal)))
+          (is (= :independently-qualified (:workspace-custody refusal)))
+          (is (every? (:qualified-duties refusal) [[:packet 59] [:packet 61]]))
+          (is (= (reduce disj duties (:qualified-duties refusal)) (:unqualified-duties refusal)))
+          ;; No compilation was done for this fixture, so the bound bytes
+          ;; and passing receipts cannot satisfy release build correspondence.
+          (is (contains? (:unqualified-duties refusal) [:packet 62]))
+          (is (= #{} (:prepared-writer-premises refusal)))
+          (is (= writers (:unprepared-writer-premises refusal)))
+          (is (= :none (get-in refusal [:assessment :release-authority])))))
       (is (zero? @starts)))))
 
 (deftest complete-managed-execution-requires-the-original-single-attempt
@@ -324,7 +351,9 @@
                          (update :candidate-evidence assoc :retained-workspaces workspaces :worker-records workers))
              stopped "2026-11-30T00:02:00Z"
              pair (#'signed/key-pair)
-             file (io/file dir "retry-decision.edn")
+             ;; The fixture decision is independently provisioned, with
+             ;; its temporary file outside the tracked source cut.
+             file (io/file root "target/retry-decision.edn")
              config (#'signed/key-config pair file)
              collect (fn [requested origin basket]
                        (is (= prior requested))
