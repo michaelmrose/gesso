@@ -153,14 +153,20 @@
                          (= (:overall report) (:shard-overall recollected))))))))
     (catch Exception _ false)))
 
+(defn retry-subject
+  "Select the exact predecessor fields shared by review and admission.
+   This describes the requested scope and confers no trust."
+  [previous-attempt stopped-at]
+  {:previous-run-id (get-in previous-attempt [:binding :run-id])
+   :attempt-input (:attempt-input previous-attempt)
+   :stopped-at stopped-at :observations retry-observations})
+
 (defn retry-review-request!
   "Describe the v2 review of an unsuccessful predecessor and fresh full rerun.
    The stopped-at instant and observations need independent owner verification."
   [assessment previous-attempt stopped-at]
   (let [base (review-request! assessment)
-        retry {:previous-run-id (get-in previous-attempt [:binding :run-id])
-               :attempt-input (:attempt-input previous-attempt)
-               :stopped-at stopped-at :observations retry-observations}]
+        retry (retry-subject previous-attempt stopped-at)]
     (require! (retry-matched? assessment retry) :retry-evidence-mismatch)
     (assoc base :decision-format retry-decision-format :retry retry)))
 
@@ -184,7 +190,7 @@
               :signature-mismatch)
     (checked :invalid-decision-record #(read-one payload))))
 
-(defn- verify-decision [assessment provision]
+(defn- verify-decision [assessment provision expected-retry]
   (require! (eligible? assessment) :ineligible-assessment)
   (let [{:keys [issued-at valid-until] :as record} (read-signed-record! provision)]
       (require! (and record (contains? #{decision-format retry-decision-format} (:format record))
@@ -205,6 +211,8 @@
         (require! (decision-after-retirement? assessment issued-at)
                   :decision-before-managed-retirement)
         (let [retry? (= retry-decision-format (:format record))]
+          (when (some? expected-retry)
+            (require! (and retry? (= expected-retry (:retry record))) :retry-subject-mismatch))
           (when retry?
             (require! (and (retry-matched? assessment (:retry record))
                            (instant<=? (get-in record [:retry :stopped-at]) issued-at))
@@ -222,12 +230,13 @@
    custody. Version 2 additionally checks the separately retained adverse
    attempt. Neither decision alone discharges packet 61.
    Refusals contain a bounded reason, never key material or decision contents."
-  [assessment]
-  (try
-    (verify-decision assessment provisioned)
-    (catch Exception e
-      {:workspace-custody :unqualified
-       :custody-refusal (or (::refusal (ex-data e)) :verification-error)})))
+  ([assessment] (qualify! assessment nil))
+  ([assessment expected-retry]
+   (try
+     (verify-decision assessment provisioned expected-retry)
+     (catch Exception e
+       {:workspace-custody :unqualified
+        :custody-refusal (or (::refusal (ex-data e)) :verification-error)}))))
 
 ;; Distinct provision: a managed-execution signature never grants deployment
 ;; approval. The trusted launcher provisions the independent deployment owner.

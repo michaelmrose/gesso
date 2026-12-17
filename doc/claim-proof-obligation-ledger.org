@@ -35607,3 +35607,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   invalid stop time and unresolved inputs were refused.
 - No native rerun, signing authority or live deployment approval.
   Continue admission integration independently of a native milestone.
+
+* v3803 — bind retry admission to the launcher-selected predecessor
+
+- =claim-operational/admit-retry!= reassesses the selected recovery
+  directory and calls the Operational issuer. The qualification closure
+  retains the predecessor ID, exact attempt input, recorded stop instant
+  and required observations across subsequent checks. Signature and
+  original basket verification remain mandatory.
+- A separately signed, chronologically valid stop time passed standalone
+  verification but failed the selected retry path. A v1 decision also
+  failed that path. The matching decision qualified packets 59 and 61
+  in a controlled assessment with an unmet writer duty. Admission was
+  refused and no host was acquired.
+- Java 25 passed 11 focused tests with 429 assertions and four adjacent
+  admission tests with 38 assertions. Test keys, synthetic observations
+  and controlled collection and assessment do not establish live custody.
+- Next exercise requalification at handle consumption when independently
+  signed evidence changes after issue. Native review remains separate.

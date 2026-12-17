@@ -939,7 +939,9 @@
      (refuse! :qualification-assessment-mismatch))
   ;; The independently qualified managed observer is a trusted premise,
   ;; not a proof of the runtime or of unrelated original duties.
-  (let [decision (custody/qualify! assessment)
+  (let [decision (if-let [retry (:expected-retry evaluation)]
+                   (custody/qualify! assessment retry)
+                   (custody/qualify! assessment))
         custody? (= :independently-qualified (:workspace-custody decision))
         report (when custody? (current-portable-report assessment))
         required (get-in assessment [:requirements :required-evidence])
@@ -1146,8 +1148,8 @@
             {:submitted {} :unresolved {}}
             (filter #(= :writer-premise (first %)) (get-in assessment [:requirements :required-evidence])))))
 
-(defn- qualify-operational-candidate! [assessment options]
-  (let [evaluation (qualification-evaluation assessment)
+(defn- qualify-operational-candidate! [assessment options & [retry]]
+  (let [evaluation (assoc (qualification-evaluation assessment) :expected-retry retry)
         qualified (qualify-operational! assessment evaluation)]
     (assoc qualified :prepared-writer-premises
            (if (= :independently-qualified (:workspace-custody qualified))
@@ -1180,11 +1182,13 @@
 
 (defn admit-operational!
   "Reconstruct the actual candidate and require independent qualification.
-   Throws typed refusal before acquiring a host until qualification exists."
-  [root bound attempt options submitted]
-  (issue! operational-scope
-          #(evidence/assess-operational-admission! root bound attempt options submitted)
-          #(qualify-operational-candidate! % options) options))
+   The retry arity pins the selected predecessor through handle consumption."
+  ([root bound attempt options submitted]
+   (admit-operational! root bound attempt options submitted nil))
+  ([root bound attempt options submitted retry]
+   (issue! operational-scope
+           #(evidence/assess-operational-admission! root bound attempt options submitted)
+           #(qualify-operational-candidate! % options retry) options)))
 
 (defn install-admitted!
   "Consume an exact, current Operational admission once. Acquisition uses

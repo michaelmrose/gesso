@@ -1,10 +1,11 @@
 (ns gesso.assurance.example.claim-operational
-  "Launcher inputs for the selected Claim Operational candidate. No host
-   acquisition, independent qualification or authority."
+  "Trusted launcher for Claim assessment, review and admission.
+   The release issuer owns qualification. No host acquisition."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [gesso.assurance.example.claim-candidate-evidence :as candidate]
             [gesso.assurance.example.claim-deployment :as deployment]
+            [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.wire-edn :as wire]
             [gesso.assurance.example.claim-release-admission :as admission]
@@ -123,23 +124,40 @@
              (throw (ex-info "Invalid stop observation" {:reason :invalid-stop-observation}))))
       {:bound bound :attempt attempt :previous previous :stopped-at stopped})))
 
-(defn request-retry-review!
-  "Read the original --recovery directory in the trusted launcher JVM.
-   Return only the unsigned v2 request. The independent owner still has
-   to verify the stop observation, confinement and custody."
-  [root directory policy host]
+(defn- retry-inputs! [root directory policy host]
   (let [origin (.getCanonicalPath (io/file root))
         dir (if (.isAbsolute (io/file directory)) (io/file directory) (io/file origin directory))
-        {:keys [bound attempt previous stopped-at] :as pair} (recovery-pair! dir)
+        {:keys [bound attempt] :as pair} (recovery-pair! dir)
         {:keys [options submitted unresolved]} (assess-operational! origin bound attempt policy host)]
     (when (seq unresolved)
       (throw (ex-info "Operational submission is incomplete"
                       {:reason :unresolved-retry-inputs :unresolved unresolved})))
-    (let [request (admission/request-managed-retry-custody-review!
-                   origin bound attempt options submitted previous stopped-at)]
-      (when-not (= pair (recovery-pair! dir))
-        (throw (ex-info "Recovery records changed during review preparation" {:reason :recovery-pair-changed})))
-      request)))
+    {:dir dir :pair pair :origin origin :options options :submitted submitted}))
+
+(defn- require-current-pair! [dir pair]
+  (when-not (= pair (recovery-pair! dir))
+    (throw (ex-info "Recovery records changed during preparation" {:reason :recovery-pair-changed}))))
+
+(defn request-retry-review!
+  "Return only the unsigned v2 request for independent owner review."
+  [root directory policy host]
+  (let [{:keys [dir pair origin options submitted]} (retry-inputs! root directory policy host)
+        {:keys [bound attempt previous stopped-at]} pair
+        request (admission/request-managed-retry-custody-review!
+                 origin bound attempt options submitted previous stopped-at)]
+    (require-current-pair! dir pair)
+    request))
+
+(defn admit-retry!
+  "Reassess the recovery directory and require the provisioned owner's
+   signed decision for this exact pair. Returns a single-use admission
+   only if all Operational duties pass. Does not start the host."
+  [root directory policy host]
+  (let [{:keys [dir pair origin options submitted]} (retry-inputs! root directory policy host)
+        {:keys [bound attempt previous stopped-at]} pair]
+    (require-current-pair! dir pair)
+    (admission/admit-operational! origin bound attempt options submitted
+                                  (custody/retry-subject previous stopped-at))))
 
 (defn retained-report!
   "Exercise candidate preparation and recollection in the native checkout.

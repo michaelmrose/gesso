@@ -75,6 +75,33 @@
             (is (= :recovery-pair-changed (reason)))))
         request))))
 
+(defn- check-retry-admission! [root current stopped write! record]
+  ;; Keep an unmet writer duty so even the matching signature cannot
+  ;; issue a handle. The real issuer decides the two execution packets.
+  (let [writer [:writer-premise :gesso.assurance.reference-writer-isolation/lifecycle-isolation]
+        assessment (-> current
+                       (update-in [:requirements :required-evidence] conj writer)
+                       (assoc :candidate-blockers {:profile :operational-release-qualification-required
+                                                   :workspace :not-observed}))
+        stop (io/file root "target/recovery/adverse-stopped-at.txt")
+        refusal #(temp/error-data (fn [] (operational/admit-retry! root "target/recovery" :policy :host)))]
+    (spit stop stopped)
+    (with-redefs [operational/assess-operational! (constantly {:options {} :submitted {} :unresolved {}})
+                  evidence/assess-operational-admission! (constantly assessment)]
+      (let [result (refusal)]
+        (is (= :qualification-incomplete (:reason result)))
+        (is (= :independently-qualified (:workspace-custody result)))
+        (is (= #{[:packet 59] [:packet 61]} (:qualified-duties result)))
+        (is (= #{} (:prepared-writer-premises result))))
+      ;; This instant still falls inside the valid interval. Only exact
+      ;; correspondence with the launcher-selected pair distinguishes it.
+      (write! (assoc-in record [:retry :stopped-at] "2026-11-30T00:03:00Z"))
+      (is (= :matched (:managed-retry (custody/qualify! current))))
+      (is (= :retry-subject-mismatch (:custody-refusal (refusal))))
+      (write! (-> record (assoc :format :gesso.assurance/managed-custody-decision-v1) (dissoc :retry)))
+      (is (= :retry-subject-mismatch (:custody-refusal (refusal))))
+      (write! record))))
+
 (deftest complete-managed-execution-requires-the-original-single-attempt
   ;; Real checkout binding, managed manifest and collection reconstruction;
   ;; synthetic supervisor, exits, control facts and supplemental observations.
@@ -227,6 +254,7 @@
                (is (= :gesso.assurance/managed-custody-decision-v2 (:decision-format request)))
                (is (= :none (:authority request)))
                (write! record)
+               (check-retry-admission! root current stopped write! record)
                (is (= #{[:packet 59] [:packet 61]} (qualify current)))
                (is (= #{[:packet 61]} (qualify (assoc-in current [:requirements :required-evidence] #{[:packet 61]}))))
                (write! (-> record (assoc :format :gesso.assurance/managed-custody-decision-v1) (dissoc :retry)))

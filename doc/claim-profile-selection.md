@@ -834,6 +834,29 @@ cannot qualify packet 61. A v2 decision alone cannot qualify it either.
 Neither request nor signature grants release authority or starts traffic.
 Do not sign observations that were not independently established.
 
+### Admit the reviewed recovery pair
+
+After independent review, use the same original recovery directory in
+the trusted launcher with the owner's public key and signed decision
+provisioned before namespace loading.
+
+```clojure
+(operational/admit-retry! root recovery-directory policy host)
+```
+
+The launcher reads the records again and reassesses the successor with
+current deployment options. It requires the signed v2 decision to match
+the selected predecessor run ID, attempt input, exact recorded stop time
+and required observations. A valid signature for another retry or a v1
+decision yields `:retry-subject-mismatch` under `:custody-refusal` when
+the successor subject and other signature checks pass.
+
+The issuer retains this selection for subsequent qualification checks.
+It still recollects the predecessor basket and checks the complete
+successor independently. A custody match alone cannot satisfy the other
+Operational duties. Only a fully qualified candidate receives a
+single-use admission handle. Installation is a separate step.
+
 ## Explain a missing Claim operation
 
 For a narrow diagnostic, select `#{:claim-job/requirements}` in the request
