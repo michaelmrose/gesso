@@ -217,6 +217,10 @@
             (require! (and (retry-matched? assessment (:retry record))
                            (instant<=? (get-in record [:retry :stopped-at]) issued-at))
                       :retry-evidence-mismatch)
+            ;; Recollection can take time. The independently provisioned
+            ;; decision is outside the candidate's own freshness checks.
+            (require! (= record (read-signed-record! provision))
+                      :decision-changed-during-retry)
             (require! (.isAfter expires (Instant/now)) :decision-expired))
           (cond-> {:workspace-custody :independently-qualified
                    :trust-premise :independently-provisioned-managed-execution-owner

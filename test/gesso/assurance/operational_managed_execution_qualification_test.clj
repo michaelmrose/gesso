@@ -102,6 +102,41 @@
       (is (= :retry-subject-mismatch (:custody-refusal (refusal))))
       (write! record))))
 
+(defn- check-retry-consumption! [root current write! record]
+  ;; Limit the fixture to the two execution packets. Exercise real handle
+  ;; issuance and consumption, stopping at the private acquisition boundary.
+  (let [assessment (assoc current :candidate-blockers {:profile :operational-release-qualification-required
+                                                       :workspace :not-observed})
+        issue! #(operational/admit-retry! root "target/recovery" :policy :host)
+        install #(temp/error-data (fn [] (admission/install-admitted! %)))
+        replacement (assoc-in record [:retry :stopped-at] "2026-11-30T00:03:00Z")
+        collect run/collect!
+        calls (atom 0)]
+    (with-redefs [operational/assess-operational! (constantly {:options {} :submitted {} :unresolved {}})
+                  evidence/assess-operational-admission! (constantly assessment)
+                  boot/install-private! (fn [& _]
+                                          (swap! calls inc)
+                                          (throw (ex-info "Test acquisition boundary" {:reason :acquisition-reached})))]
+      (doseq [timing [:before-install :during-recollection]]
+        (let [handle (issue!)
+              before? (= timing :before-install)
+              _ (when before? (write! replacement))
+              result (with-redefs [run/collect! (if before?
+                                                 collect
+                                                 (fn [& args]
+                                                   (let [attempt (apply collect args)]
+                                                     (write! replacement)
+                                                     attempt)))]
+                       (install handle))]
+          (is (= :qualification-incomplete (:reason result)) (str timing))
+          (is (= (if before? :retry-subject-mismatch :decision-changed-during-retry)
+                 (:custody-refusal result)) (str timing))
+          (write! record)
+          (is (= :unissued-admission (:reason (install handle))))))
+      (is (zero? @calls))
+      (is (= :acquisition-reached (:reason (install (issue!)))))
+      (is (= 1 @calls)))))
+
 (deftest complete-managed-execution-requires-the-original-single-attempt
   ;; Real checkout binding, managed manifest and collection reconstruction;
   ;; synthetic supervisor, exits, control facts and supplemental observations.
@@ -255,6 +290,7 @@
                (is (= :none (:authority request)))
                (write! record)
                (check-retry-admission! root current stopped write! record)
+               (check-retry-consumption! root current write! record)
                (is (= #{[:packet 59] [:packet 61]} (qualify current)))
                (is (= #{[:packet 61]} (qualify (assoc-in current [:requirements :required-evidence] #{[:packet 61]}))))
                (write! (-> record (assoc :format :gesso.assurance/managed-custody-decision-v1) (dissoc :retry)))

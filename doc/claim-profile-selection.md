@@ -857,6 +857,14 @@ successor independently. A custody match alone cannot satisfy the other
 Operational duties. Only a fully qualified candidate receives a
 single-use admission handle. Installation is a separate step.
 
+Installation consumes the handle before it checks custody again. Each
+v2 check verifies the signature both before and after recollecting the
+predecessor. If the two verified records differ, the check returns
+`:decision-changed-during-retry` under `:custody-refusal`. These reads
+cannot detect a temporary change undone between them. After a refusal,
+review the current decision and obtain a fresh admission. Restoring the
+original file cannot revive a consumed handle.
+
 ## Explain a missing Claim operation
 
 For a narrow diagnostic, select `#{:claim-job/requirements}` in the request

@@ -35625,3 +35625,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   and controlled collection and assessment do not establish live custody.
 - Next exercise requalification at handle consumption when independently
   signed evidence changes after issue. Native review remains separate.
+
+* v3804 — recheck signed custody after predecessor recollection
+
+- With v3803 code, replacing the signed v2 record during recollection
+  with a valid signature for a different stop time reached the private
+  acquisition boundary. The candidate freshness check excludes this
+  independently provisioned record.
+- Verify the signature again after recollection and compare the records
+  before checking expiry. A difference yields
+  =:decision-changed-during-retry=. Changes reversed between the two
+  reads remain outside this check.
+- Replacement before installation or during recollection refused
+  acquisition and spent the handle. A fresh handle with matching
+  custody reached the instrumented acquisition boundary exactly once.
+- Java 25 passed 11 focused tests with 453 assertions and four adjacent
+  admission tests with 38 assertions. The fixture uses packets 59 and
+  61, controlled assessment and collection, and test keys. Full
+  deployment qualification and independent live custody remain open.
