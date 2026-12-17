@@ -37,6 +37,86 @@ numbered-revision forecast. Without demonstrated acceptance
 throughput improvements, the more conservative planning center
 moves toward 452. Neither number is a proven delivery bound.
 
+## Operational checkpoint — v3807
+
+**Profile O remains open.** This checkpoint supersedes the near-term
+ordering for v3808–3831. Keep the v3068 scope below. The earlier cost
+estimates are historical. Gessoplan R5.1 §11.12 requires an explicit
+denominator and applicable evidence for each claim.
+
+### What the issuer actually saw
+
+At [v3806](https://github.com/michaelmrose/gesso/commit/80588ddd8da78616d6d53c58bd41465849b9b98b),
+the managed execution regression built the Claim candidate. The launcher
+stopped on five unresolved writers. A separate direct issuer call supplied
+unverified references for those five rows to exercise the full refusal.
+The table partitions the result of **that fixture call only**. Its test key,
+simulated worker observations and opaque browser bytes confer no production
+credit. Every duty still needs applicable evidence for the release candidate.
+
+| Issuer disposition | Original identities | Count |
+|---|---|---:|
+| Qualified packets in fixture | 12, 23, 59, 61 | 4 |
+| Unqualified rules and construction | 1, 3, 5, 11, 19, 30 | 6 |
+| Unqualified host, authority and recovery | 8, 9, 10, 14, 15, 17, 27, 31 | 8 |
+| Unqualified browser, Live and acceptance | 21, 22, 24, 26, 28, 29, 34 | 7 |
+| Unqualified release, envelope and build | 35, 36, 37, 38, 39, 60, 62 | 7 |
+| Unqualified source duties | supported-public-constructors, role-knowledge, rendered-surfaces, claim-deployment, claim-writers, reservation-deployment, reservation-writers, reservation-initializer | 8 |
+| Unprepared writers | database-owner-binding, in-process-writer-exclusion, external-writer-exclusion, storage-and-log-writer-exclusion, lifecycle-isolation | 5 |
+
+[The issuer](../src/gesso/assurance/example/claim_release_admission.clj)
+compares against [the original requirements](../src/gesso/assurance/operational_release_requirements.clj).
+Packet 35 also needs the release decision report after the candidate
+precheck. Packet 62 needs the release, Node and browser build observations.
+A missing fixture observation alone gives no evidence of a production bug.
+
+### Which blocker to address first
+
+The saved 18-job successor at `bcc816736b6e2c2bb3fa5fb3f6bdb4fbbcdcbad3`
+allowed a separate offline comparison. The managed execution check matched.
+Without the source inventory comparison, the writer checks stopped at Claim
+deployment (three), Claim writers (one) and dependencies (one), just as in
+the synthetic fixture. Adding the original source comparison from the
+saved run's plan made construction, installed adoption, host lifecycle,
+Claim deployment and Claim writers all match. The synthetic fixture itself
+already checks source identity and lacks the full native observations.
+
+With the historical reports and empty deployment options, `writer-submission`
+reached the following checks. This comparison did not rebind the checkout,
+recollect mounts, verify live custody or issue an admission.
+
+| Premise | First refusal | Next evidence |
+|---|---|---|
+| Database owner | `:database-owner` | Source ID, declared writer premises and provisioned store |
+| In-process | `:database-owner` | Resolve owner first, then check reviewed code and classpath |
+| External | `:external-writer` | Owner and effective provider configuration, then installed sockets |
+| Storage and log | `:storage-and-log` | Actual local directories, permissions and provisioned identities |
+| Lifecycle | `:writer-dependencies` | Four prepared predecessors, release lifecycle reports and later interval review |
+
+The empty options intentionally omit deployment declarations. The external
+and storage checks both depend on owner preparation. Resolve the shared
+prerequisite before diagnosing individual provider failures.
+
+### Revised work order
+
+| Planning window | Work and stopping condition |
+|---|---|
+| v3808–3809 | Bring database ownership forward. Pass one selected host configuration through launcher startup and owner preparation. Check the same source ID, writer declaration, local custody and XTDB configuration at private installation. A changed store identity must fail before acquisition. |
+| v3810–3812 | Use those inputs for in-process, external and storage readiness. Check lifecycle dependencies. Establish which checks require a dedicated host and preserve their explicit refusals. |
+| v3813–3815 | Check Claim deployment and writers against installed policy, principal, initializer, publication and maintenance. Reuse the existing report checks. |
+| v3816–3819 | Reconcile constructors, roles, rendered surfaces and the three Reservation duties. Exercise missing consumers and a legitimate smaller application. |
+| v3820–3831 | Spend the remaining physical integration budget on live owner observations, competing ownership, substituted providers, retirement and transaction history. Carry forward any unresolved source checks explicitly. |
+
+These windows are provisional. Advance when existing evidence meets the
+criterion. Preserve the later browser and Live, deployment lifecycle,
+downstream, compatibility and release reviews. Reuse
+[Downstream Note](../examples/downstream-note/README.md) for the clean
+consumer exercise. Reserve a fresh native recovery run for a candidate
+with usable deployment inputs and independent review available, or a
+change that specifically requires new execution evidence. Follow the
+[launcher and review procedure](claim-profile-selection.md). Completion
+requires the same generation through closure and final qualification.
+
 ## Profile scope amendment — v3068 (v3067 source baseline)
 
 The project owner selects the broader operation portfolio for Profile C

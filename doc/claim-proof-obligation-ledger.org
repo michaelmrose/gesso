@@ -35696,3 +35696,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   changed or relaxed.
 - Next reconcile candidate and writer readiness gaps against the
   actual observed evidence and plan the shortest work to close O.
+
+* v3807 — reconcile Operational admission and reorder the next work
+
+- Captured the public issuer refusal in the v3806 managed execution
+  regression on Java 25. One test passed 198 assertions. The four
+  returned sets are disjoint and cover all 45 original identities.
+  Fixture packets 12, 23, 59 and 61 qualified. The other 28 packets,
+  eight source duties and five writer premises remain open there.
+- Compared the saved bcc8167 successor with and without its source
+  inventory comparison. Including that comparison matched the Claim
+  deployment and writer reports. Empty deployment options then left
+  the database owner, external, storage and dependent checks open.
+  No historical result transfers to a new release candidate.
+- See [[file:single-node-projected-work.md][the v3807 Operational checkpoint]] for the complete partition and
+  revised v3808–3831 ordering. Exercise the shared database owner
+  configuration first. This planning revision changes no runtime gate.
+  No fresh native execution, installation or lifecycle approval.
