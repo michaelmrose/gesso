@@ -35643,3 +35643,26 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   admission tests with 38 assertions. The fixture uses packets 59 and
   61, controlled assessment and collection, and test keys. Full
   deployment qualification and independent live custody remain open.
+
+* v3805 — identify the remaining duties at Operational admission
+
+- Exercise the public issuer and original submission precheck against
+  all 45 requirements in the managed retry fixture. The real submission
+  builder supplies all 40 packet and source references and exposes
+  five unresolved writer duties. Removing packet 61 refuses the
+  candidate before qualification.
+- Offer all references, including deliberately unverified writer
+  references. Matching signed v2 custody qualifies execution packets
+  59 and 61, but packet 35 and writer preparation remain open. The
+  public issuer refuses before acquisition. No qualification floor,
+  signature check or writer premise was weakened.
+- Include =:unqualified-duties= and =:unprepared-writer-premises= in
+  qualification refusals so a reviewer can see the exact remaining
+  sets without reconstructing the difference from the full assessment.
+- Java 25 passed 11 focused tests with 476 assertions and four adjacent
+  admission tests with 38 assertions. The full-floor fixture uses
+  synthetic native observations, a controlled candidate transport and
+  a test signing key; no full production admission or live custody
+  approval is established.
+- Next connect the full candidate preparation and actual writer
+  readiness checks to admission without substituted candidate transport.

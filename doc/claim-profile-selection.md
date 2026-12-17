@@ -865,6 +865,15 @@ cannot detect a temporary change undone between them. After a refusal,
 review the current decision and obtain a fresh admission. Restoring the
 original file cannot revive a consumed handle.
 
+When the issuer refuses with `:qualification-incomplete`, inspect
+`:unqualified-duties` for the remaining packet and source-duty
+requirements and `:unprepared-writer-premises` for the remaining
+writer readiness requirements. These are computed from the original
+required sets and the current qualification result. The existing
+`:workspace-custody` and `:custody-refusal` fields describe the
+separate custody decision. A complete submission is only a precheck;
+references and a successful managed retry do not prepare writer premises.
+
 ## Explain a missing Claim operation
 
 For a narrow diagnostic, select `#{:claim-job/requirements}` in the request

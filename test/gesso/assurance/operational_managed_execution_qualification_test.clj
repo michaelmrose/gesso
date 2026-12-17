@@ -6,6 +6,8 @@
             [gesso.assurance.example.claim-managed-custody-qualification-test :as signed]
             [gesso.assurance.example.claim-operational :as operational]
             [gesso.assurance.example.claim-release-evidence :as evidence]
+            [gesso.assurance.example.claim-candidate-evidence :as candidate]
+            [gesso.assurance.operational-release-requirements :as requirements]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-managed-custody-qualification :as custody]
             [gesso.assurance.example.claim-profile :as profile]
@@ -136,6 +138,57 @@
       (is (zero? @calls))
       (is (= :acquisition-reached (:reason (install (issue!)))))
       (is (= 1 @calls)))))
+
+(defn- check-full-floor-admission! [root current record]
+  ;; Use the original submission builder and the public issuer. Only the
+  ;; current candidate transport and native observations are controlled.
+  (let [candidate (assoc (:candidate-evidence current)
+                         :blockers {:profile :operational-release-qualification-required
+                                    :workspace :not-observed}
+                         :release-authority :none)
+        attempt (:collected-attempt candidate)
+        bound (:run attempt)
+        markers (get-in attempt [:attempt-input :operational-markers])
+        floor (requirements/describe!)
+        required (:required-evidence floor)
+        writers (into #{} (filter #(= :writer-premise (first %))) required)
+        duties (reduce disj required writers)
+        {:keys [submitted unresolved]} (#'operational/evidence-inputs candidate root markers)
+        ;; Submit deliberately unverified references where the launcher has
+        ;; no deployment evidence. These cannot discharge any writer duty.
+        offered (merge submitted (zipmap writers (repeat "unverified fixture reference")))
+        options {}
+        starts (atom 0)
+        refuse #(temp/error-data (fn [] (admission/admit-operational!
+                                       root bound attempt options % (:retry record))))]
+    (is (= 45 (count required)))
+    (is (= 40 (count duties)))
+    (is (= 5 (count writers)))
+    (is (= duties (set (keys submitted))))
+    (is (= writers (set (keys unresolved))))
+    (with-redefs [candidate/assess! (fn [origin supplied-run collected supplied-options]
+                                    (is (= [root bound attempt options]
+                                           [origin supplied-run collected supplied-options]))
+                                    candidate)
+                  boot/install-private! (fn [& _]
+                                          (swap! starts inc)
+                                          (throw (AssertionError. "Unexpected acquisition")))]
+      (let [missing (refuse (dissoc offered [:packet 61]))]
+        (is (= :candidate-incomplete (:reason missing)))
+        (is (= #{[:packet 61]} (get-in missing [:assessment :missing]))))
+      (let [refusal (refuse offered)]
+        (is (= :qualification-incomplete (:reason refusal)))
+        (is (= floor (get-in refusal [:assessment :requirements])))
+        (is (= #{} (get-in refusal [:assessment :missing])
+                   (get-in refusal [:assessment :unexpected])))
+        (is (= :independently-qualified (:workspace-custody refusal)))
+        (is (every? (:qualified-duties refusal) [[:packet 59] [:packet 61]]))
+        (is (= (reduce disj duties (:qualified-duties refusal)) (:unqualified-duties refusal)))
+        (is (contains? (:unqualified-duties refusal) [:packet 35]))
+        (is (= #{} (:prepared-writer-premises refusal)))
+        (is (= writers (:unprepared-writer-premises refusal)))
+        (is (= :none (get-in refusal [:assessment :release-authority]))))
+      (is (zero? @starts)))))
 
 (deftest complete-managed-execution-requires-the-original-single-attempt
   ;; Real checkout binding, managed manifest and collection reconstruction;
@@ -291,6 +344,7 @@
                (write! record)
                (check-retry-admission! root current stopped write! record)
                (check-retry-consumption! root current write! record)
+               (check-full-floor-admission! root current record)
                (is (= #{[:packet 59] [:packet 61]} (qualify current)))
                (is (= #{[:packet 61]} (qualify (assoc-in current [:requirements :required-evidence] #{[:packet 61]}))))
                (write! (-> record (assoc :format :gesso.assurance/managed-custody-decision-v1) (dissoc :retry)))

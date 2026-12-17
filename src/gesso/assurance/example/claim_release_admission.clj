@@ -92,6 +92,8 @@
       (refuse! :qualification-incomplete
                (cond-> {:assessment assessment
                         :qualified-duties (or (:qualified-duties qualification) #{})
+                        :unqualified-duties (reduce disj (:qualified-duties expected) (:qualified-duties qualification))
+                        :unprepared-writer-premises (reduce disj writer-duties (:prepared-writer-premises qualification))
                         :workspace-custody (or (:workspace-custody qualification) :unqualified)
                         :prepared-writer-premises (or (:prepared-writer-premises qualification) #{})}
                  (:custody-refusal qualification)
