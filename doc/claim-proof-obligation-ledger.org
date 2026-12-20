@@ -35773,3 +35773,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Java 25, 21 focused tests including the host lifecycle suite. Three
   assertions failed on the parent. All 481 passed after the fix. No node
   acquisition, native confinement evidence or release decision.
+
+* v3812 — exercise lifecycle readiness with the provisioned Claim host
+
+- Reused the host and release lifecycle fixture with all four production
+  writer preparations and the v3808 launcher options. The review returned
+  all five references together. Previously submitted references could not
+  preserve lifecycle readiness after a storage identity change or replacement
+  of the transaction Var, external provider observer or storage observer.
+- With the four prerequisites intact, removing the release lifecycle report
+  left only that duty unresolved. Restoring the original inputs reproduced
+  the initial review. No issuer change was needed.
+- Java 25 passed 21 focused tests and 494 assertions. The regression uses
+  real directories, provider configuration and writer code checks. Collected
+  reports are synthetic and managed execution, Claim report matches and
+  network custody are substituted. No native confinement, live acquisition
+  or independent admission is established.

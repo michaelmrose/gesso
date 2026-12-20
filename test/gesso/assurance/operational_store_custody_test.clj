@@ -2,6 +2,7 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is]]
             [gesso.assurance.reference-mapped-host-recovery-test :as recovery]
+            [gesso.assurance.operational-host-lifecycle-qualification-test :as lifecycle]
             [gesso.assurance.operational-database-owner :as database-owner]
             [gesso.assurance.operational-in-process-writer :as in-process-writer]
             [gesso.assurance.operational-external-writer :as external-writer]
@@ -116,6 +117,47 @@
           (is (= #{owner external} (set (keys (:submitted (submit!)))))))
         (is (= #{owner external storage} (set (keys (:submitted (submit!))))))))))
 
+(defn- check-lifecycle-readiness! [options]
+  ;; Keep the actual host and release report comparisons and all four
+  ;; writer preparations. The collected reports are fixture data.
+  (let [{:keys [all reports lifecycle]} (lifecycle/lifecycle-fixture)
+        assessment (assoc all :requirements (requirements/describe!))
+        review! #(admission/writer-submission assessment %)
+        owner database-owner/duty
+        local in-process-writer/duty
+        external external-writer/duty
+        storage database-owner/storage-duty
+        duty [:writer-premise :gesso.assurance.reference-writer-isolation/lifecycle-isolation]
+        writers #{owner local external storage duty}]
+    (with-redefs-fn
+      {#'run/managed-execution-matched? (constantly true)
+       #'admission/original-claim-deployment-matched? (constantly true)
+       #'admission/original-claim-writers-matched? (constantly true)}
+      (fn []
+        (let [prior (review! options)
+              candidate (assoc assessment :submitted-evidence (:submitted prior))
+              recheck! #(admission/writer-submission candidate options)]
+          (is (= writers (set (keys (:submitted prior)))))
+          (is (empty? (:unresolved prior)))
+          (doseq [[observer failed reason] [[#'xt/execute-tx local :in-process-writer]
+                                            [#'host/observe-external-provider! external :external-writer]
+                                            [#'host/read-local-store-binding! storage :storage-and-log]]]
+            (with-redefs-fn {observer (constantly nil)}
+              (fn []
+                (let [{:keys [submitted unresolved]} (recheck!)]
+                  (is (= (disj writers failed duty) (set (keys submitted))))
+                  (is (= {failed reason duty :writer-dependencies} unresolved))))))
+          (let [changed (update-in options [:local-custody :directory-identities :storage 0] bit-not)
+                result (admission/writer-submission candidate changed)]
+            (is (empty? (:submitted result)))
+            (is (= (assoc (zipmap writers (repeat :database-owner)) duty :writer-dependencies)
+                   (:unresolved result))))
+          (let [missing (update-in candidate (reports lifecycle) dissoc :release-lifecycle)
+                result (admission/writer-submission missing options)]
+            (is (= (disj writers duty) (set (keys (:submitted result)))))
+            (is (= {duty :release-lifecycle} (:unresolved result))))
+          (is (= prior (recheck!))))))))
+
 (deftest fresh-claim-host-checks-the-provisioned-store
   (let [root (Files/createTempDirectory "claim-local" (make-array FileAttribute 0))
         a (attrs root)
@@ -145,6 +187,7 @@
             (is (= configured (select-keys options (keys configured))))
             (check-in-process-readiness! options network)
             (check-external-and-storage-readiness! options network)
+            (check-lifecycle-readiness! options)
             (is (database-owner/prepared? options))
             (is (= host (dissoc configured :xtdb-config)))
             (is (database-owner/storage-prepared? configured))

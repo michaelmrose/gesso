@@ -10,7 +10,7 @@
             [gesso.assurance.operational-test-floors :as floors]
             [gesso.assurance.example.claim-profile-run :as run]))
 
-(deftest packet-09-requires-current-lifecycle-and-failed-compensation-observations
+(defn lifecycle-fixture []
   ;; Synthetic collection isolates the actual production consumer.
   (let [binding {:run-fingerprint "host-lifecycle-run"}
         lifecycle :operational-job/writer-isolation-lifecycle
@@ -36,6 +36,29 @@
                                                  :execution-summary {:combined-selected {:status :selected-checks-passed-only
                                                                                         :required-supplement-jobs ids
                                                                                         :supplement-job-blockers {}}}}} ids)
+        host-binding binding
+        binding (assoc binding :artifact-binding {:receipt {:artifact :fixture}})
+        gates (zipmap [:claim-control/current-installation :claim-control/wrong-initializer]
+                      (repeat {:status :passed :control-status :observed-match
+                               :observation {:binding binding :facts {:receipt {:artifact :fixture}}}}))
+        profile {:gates gates}
+        release-report {:scope :reviewed-release-lifecycle-v1 :run-fingerprint (:run-fingerprint binding)
+                        :tests (zipmap (floors/required-test-ids :reviewed-release-lifecycle-v1) (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
+        all (-> (reduce (fn [a id] (assoc-in a (into (marker id) [0 :binding]) binding)) assessment ids)
+                (assoc :binding binding)
+                (assoc-in [:candidate-evidence :binding] binding)
+                (assoc-in [:candidate-evidence :collected-attempt :binding] binding)
+                (assoc-in [:candidate-evidence :profile] profile)
+                (assoc-in [:candidate-evidence :collected-attempt :gate-report] profile)
+                (assoc-in (conj (reports lifecycle) :release-lifecycle) release-report)
+                (assoc-in [:requirements :required-evidence] #{[:packet 9] [:packet 37] [:packet 38]}))]
+    {:binding host-binding :lifecycle lifecycle :reservation reservation
+     :original original :report report :marker marker :reports reports :receipt receipt
+     :assessment assessment :release-binding binding :release-report release-report :all all}))
+
+(deftest packet-09-requires-current-lifecycle-and-failed-compensation-observations
+  (let [{:keys [binding lifecycle reservation original report marker reports receipt
+                assessment release-binding release-report all]} (lifecycle-fixture)
         qualify #(-> (#'admission/qualify-operational! %) :qualified-duties)
         path (conj (reports lifecycle) :host-lifecycle)
         test-id (first (sort (floors/required-test-ids :reviewed-host-lifecycle-v1)))]
@@ -44,7 +67,7 @@
     (with-redefs [custody/qualify! (constantly {:workspace-custody :independently-qualified})
                   jobs/describe! (constantly original)]
       (is (= #{[:packet 9]} (qualify assessment)))
-      (doseq [id ids]
+      (doseq [id [lifecycle reservation]]
         (is (= #{} (qualify (assoc-in assessment (marker id) []))))
         (is (= #{} (qualify (assoc-in assessment (conj (receipt id) :receipt-status) :failed))))
         (is (= #{} (qualify (assoc-in assessment (into (marker id) [0 :binding]) {:run-fingerprint "foreign"})))))
@@ -95,21 +118,7 @@
               #(is (not (contains? (qualify-storage selected) owner/storage-duty)))))
           (with-redefs-fn {#'admission/qualify-operational! (constantly (assoc verdict :workspace-custody :unqualified))}
             #(is (= #{} (qualify-storage selected)))))))
-    (let [binding (assoc binding :artifact-binding {:receipt {:artifact :fixture}})
-          gates (zipmap [:claim-control/current-installation :claim-control/wrong-initializer]
-                        (repeat {:status :passed :control-status :observed-match
-                                 :observation {:binding binding :facts {:receipt {:artifact :fixture}}}}))
-          profile {:gates gates}
-          release-report {:scope :reviewed-release-lifecycle-v1 :run-fingerprint (:run-fingerprint binding)
-                          :tests (zipmap (floors/required-test-ids :reviewed-release-lifecycle-v1) (repeat {:test 1 :pass 1 :fail 0 :error 0}))}
-          all (-> (reduce (fn [a id] (assoc-in a (into (marker id) [0 :binding]) binding)) assessment ids)
-                  (assoc :binding binding)
-                  (assoc-in [:candidate-evidence :binding] binding)
-                  (assoc-in [:candidate-evidence :collected-attempt :binding] binding)
-                  (assoc-in [:candidate-evidence :profile] profile)
-                  (assoc-in [:candidate-evidence :collected-attempt :gate-report] profile)
-                  (assoc-in (conj (reports lifecycle) :release-lifecycle) release-report)
-                  (assoc-in [:requirements :required-evidence] #{[:packet 9] [:packet 37] [:packet 38]}))
+    (let [binding release-binding
           path (conj (reports lifecycle) :release-lifecycle)
           test-id (first (sort (floors/required-test-ids :reviewed-release-lifecycle-v1)))
           change-gate (fn [ks value]

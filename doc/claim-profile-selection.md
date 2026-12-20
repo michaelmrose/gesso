@@ -1044,6 +1044,19 @@ owner check blocks all three until a fresh evaluation. After a match,
 each check observes ownership again. Loss of custody at that point
 blocks the affected writer and therefore lifecycle readiness.
 
+For a lifecycle refusal, inspect `:unresolved` from `writer-submission`.
+`:writer-dependencies` means at least one of the four checks above is
+unresolved. Correct that prerequisite first. If all four match,
+`:lifecycle-requirement` points to the declared duty or its scope, while
+`:release-lifecycle` points to the bound controls or regression report.
+Earlier submission references cannot satisfy a fresh evaluation.
+
+Run owner preparation in the dedicated launcher. It checks process and
+thread credentials, confinement, the provisioned network namespace and
+loopback-only topology. Private acquisition additionally checks open
+sockets, standard I/O and inherited handles before XTDB starts. A passing
+readiness review cannot establish those later conditions.
+
 The in-process writer premise additionally requires original Claim writer
 and maintenance evidence, the reviewed writer resource digests and the
 ordered full-byte JVM classpath/selected Var-root observation. The issuer
