@@ -86,6 +86,36 @@
                 (is (not (contains? (:submitted result) local)))))))
         (is (contains? (:submitted (submit!)) local))))))
 
+(defn- check-external-and-storage-readiness! [options network]
+  (let [assessment {:requirements (requirements/describe!)}
+        submit! #(admission/writer-submission assessment options)
+        owner database-owner/duty
+        external external-writer/duty
+        storage database-owner/storage-duty]
+    (with-redefs-fn
+      {#'run/managed-execution-matched? (constantly true)
+       #'admission/original-claim-deployment-matched? (constantly true)
+       #'admission/original-claim-writers-matched? (constantly false)
+       #'admission/original-host-lifecycle-matched? (constantly true)}
+      (fn []
+        ;; A recovered network cannot repair an earlier owner refusal.
+        ;; Conversely each dependent check must still observe current custody.
+        (doseq [initial-ok? [false true]]
+          (let [initial (if initial-ok? network {})
+                later (if initial-ok? {} network)
+                calls (atom 0)]
+            (with-redefs [custody/require-active-network!
+                          (fn [_] (if (= 1 (swap! calls inc)) initial later))]
+              (let [{:keys [submitted unresolved]} (submit!)]
+                (is (= (if initial-ok? #{owner} #{}) (set (keys submitted))))
+                (is (= (if initial-ok? :external-writer :database-owner) (unresolved external)))
+                (is (= (if initial-ok? :storage-and-log :database-owner) (unresolved storage)))))))
+        (with-redefs [host/observe-external-provider! (constantly {})]
+          (is (= #{owner storage} (set (keys (:submitted (submit!)))))))
+        (with-redefs [host/read-local-store-binding! (constantly {})]
+          (is (= #{owner external} (set (keys (:submitted (submit!)))))))
+        (is (= #{owner external storage} (set (keys (:submitted (submit!))))))))))
+
 (deftest fresh-claim-host-checks-the-provisioned-store
   (let [root (Files/createTempDirectory "claim-local" (make-array FileAttribute 0))
         a (attrs root)
@@ -114,6 +144,7 @@
                          {:submission-mode! deny :may-disclose? deny} (merge configured callbacks))]
             (is (= configured (select-keys options (keys configured))))
             (check-in-process-readiness! options network)
+            (check-external-and-storage-readiness! options network)
             (is (database-owner/prepared? options))
             (is (= host (dissoc configured :xtdb-config)))
             (is (database-owner/storage-prepared? configured))

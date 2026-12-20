@@ -1038,10 +1038,11 @@ throughout the deployment lifetime. Completion also reobserves the exact
 owner. The v3587 final consumer exists, but no production completion has
 been earned.
 
-In each readiness evaluation, the in-process writer depends on a matched
-database-owner result. The issuer checks the owner again after comparing
-Claim writer reports. If either observation fails, a later successful
-observation cannot clear that failure within the same evaluation.
+In each readiness evaluation, the in-process, external and storage/log
+writer checks all depend on a matched database-owner result. A failed
+owner check blocks all three until a fresh evaluation. After a match,
+each check observes ownership again. Loss of custody at that point
+blocks the affected writer and therefore lifecycle readiness.
 
 The in-process writer premise additionally requires original Claim writer
 and maintenance evidence, the reviewed writer resource digests and the

@@ -35758,3 +35758,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
 - Java 25, 20 focused tests. The new regression failed two assertions on
   v3809. All 372 assertions passed after the fix. External and storage
   dependencies and native qualification remain separate work.
+
+* v3811 — propagate owner refusal to external and storage writers
+
+- On v3810, a failed initial network observation followed by recovery
+  let both external and storage/log references appear in writer-submission
+  with the database owner unresolved. Full admission required the owner.
+  Both checks now retain its refusal for the evaluation and still observe
+  current ownership independently after an initial match.
+- Exercised loss and recovery of custody, separate replacement of the
+  external and storage observers, and successful fresh evaluation with
+  the same provisioned Claim host. Real directories and provider checks
+  were used with substituted report matches and network observations.
+- Java 25, 21 focused tests including the host lifecycle suite. Three
+  assertions failed on the parent. All 481 passed after the fix. No node
+  acquisition, native confinement evidence or release decision.

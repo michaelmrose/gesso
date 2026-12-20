@@ -1096,29 +1096,29 @@
         original? #(and (contains? required %1) (%2 assessment))
         owner? (original? database-owner/duty database-owner/original-duty?)
         host (delay (shared-report-match? evaluation #'original-host-lifecycle-matched?))
-        common (cond (not owner?) :owner-requirement
-                     (not @managed-execution) :managed-execution
-                     (not (original-claim-deployment-matched? evaluation)) :claim-deployment)
-        owner-check (or common (if (database-owner/prepared? options) :matched :database-owner))
+        owner-blocker (cond (not owner?) :owner-requirement
+                            (not @managed-execution) :managed-execution
+                            (not (original-claim-deployment-matched? evaluation)) :claim-deployment
+                            (not (database-owner/prepared? options)) :database-owner)
         checks
-        {database-owner/duty owner-check
+        {database-owner/duty (or owner-blocker :matched)
          in-process-writer/duty
          (cond
            (not (original? in-process-writer/duty in-process-writer/original-duty?)) :writer-requirement
            (not owner?) :owner-requirement
            (not @managed-execution) :managed-execution
            (not (original-claim-writers-matched? evaluation)) :claim-writers
-           (not= :matched owner-check) owner-check
+           owner-blocker owner-blocker
            (not (database-owner/prepared? options)) :database-owner
            :else (if (in-process-writer/prepared?) :matched :in-process-writer))
          external-writer/duty
-         (or common
+         (or owner-blocker
              (cond
                (not (original? external-writer/duty external-writer/original-duty?)) :writer-requirement
                (not @host) :host-lifecycle
                :else (if (external-writer/prepared? options) :matched :external-writer)))
          database-owner/storage-duty
-         (or common
+         (or owner-blocker
              (cond
                (not (original? database-owner/storage-duty database-owner/storage-original-duty?)) :writer-requirement
                (not @host) :host-lifecycle
