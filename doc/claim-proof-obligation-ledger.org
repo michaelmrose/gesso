@@ -35727,3 +35727,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   data in either directory were refused without deleting the data.
 - Freshness is observed at preparation only. Private installation and
   live custody remain open. No native qualification or release decision.
+
+* v3809 — challenge provisioned Claim directories at private installation
+
+- Pass the fresh local host configuration through single-use Operational
+  admission and private installation. After issue, replace log and storage
+  separately with empty directories under the same ownership and modes.
+  Each installation refused the changed identity before XTDB startup.
+  Restoring the directory did not revive the spent handle.
+- With a new handle the real installed system retained the selected source
+  ID, writer isolation, local custody and XTDB configuration. The existing
+  acquisition checks enforced this boundary without a runtime change.
+- Java 25 passed 13 focused tests, 375 assertions on v3808 and 379 here,
+  including real XTDB lifecycle and intervening protected write coverage.
+  Readiness was synthetic and cold confinement and network observations
+  were substituted. Independent qualification and native custody remain open.

@@ -212,6 +212,31 @@
     (is (= [:local-custody-owner-not-current]
            (vec (reasons (problem #(host/read-local-store-binding! @current))))))))
 
+(defn- check-replaced-store! [options issue!]
+  (let [{:keys [root uid gid]} (:local-custody options)
+        paths (directories (.toPath (io/file root)))]
+    (doseq [role [:log :storage]]
+      (let [path (role paths)
+            saved (.resolveSibling path (str (name role) "-before-acquisition"))
+            handle (issue!)
+            calls (atom 0)]
+        (Files/move path saved (make-array java.nio.file.CopyOption 0))
+        (try
+          (private! path uid gid)
+          (is (not (database-owner/storage-prepared? options)))
+          (with-redefs [xtn/start-node (fn [& _]
+                                         (swap! calls inc)
+                                         (throw (AssertionError. "Acquired substituted store")))]
+            (let [error (problem #(admission/install-admitted! handle))]
+              (is (some #{:local-custody-directory-identity-mismatch} (reasons error)))
+              (is (zero? @calls))))
+          (finally
+            (Files/delete path)
+            (Files/move saved path (make-array java.nio.file.CopyOption 0))))
+        ;; Restoring the original directory cannot revive a spent decision.
+        (is (= :unissued-admission
+               (:reason (ex-data (problem #(admission/install-admitted! handle))))))))))
+
 (defn- check-fenced-mapped-owner! [after-approval!]
   ;; Real provider, filesystem and registered owner. Cold process and network
   ;; observations are substituted; this is not native confinement evidence.
@@ -226,29 +251,19 @@
              declaration {:deployment-id :fixture/owner :database-id :fixture/database
                           :isolation-boundary :fixture/local :acceptance :trust-open-premises
                           :premise-ids (set (map first (writer/specifications)))}
-             options (assoc options :local-custody local :writer-isolation declaration)
              network (assoc (select-keys local [:uid :gid :network-namespace])
                             :confinement :matched :topology :loopback-only :external-exclusion :not-established)]
          (with-redefs [custody/require-custody! custody/require-store!
                        custody/require-active-network! (constantly network)]
-           (is (database-owner/prepared? options))
-           (is (not (database-owner/prepared? (dissoc options :writer-isolation))))
-           (is (database-owner/storage-prepared? options))
-           (doseq [role [:log :storage]]
-             (let [path (.resolve root (name role))
-                   saved (.resolveSibling path (str (name role) "-before-acquisition"))]
-               (Files/move path saved (make-array java.nio.file.CopyOption 0))
-               (try
-                 (private! path uid gid)
-                 (is (not (database-owner/storage-prepared? options)))
-                 (finally
-                   (Files/delete path)
-                   (Files/move saved path (make-array java.nio.file.CopyOption 0))))))
-           (is (database-owner/storage-prepared? options))
-           ;; Supply a deliberately synthetic candidate readiness decision to
-           ;; exercise the real issuer's private installation and activation
-           ;; consumer. This is not independent qualification of the premises.
-           (let [{:keys [report receipt]} (boot/prepare-candidate! options)
+           (let [options (operational/fresh-local-host!
+                          (assoc (dissoc options :xtdb-config)
+                                 :local-custody local :writer-isolation declaration))
+                 _ (is (database-owner/prepared? options))
+                 _ (is (not (database-owner/prepared? (dissoc options :writer-isolation))))
+                 _ (is (database-owner/storage-prepared? options))
+                 ;; Synthetic readiness drives the real private installation.
+                 ;; It cannot independently qualify the writer premises.
+                 {:keys [report receipt]} (boot/prepare-candidate! options)
                  floor (requirements/describe!)
                  required (:required-evidence floor)
                  writers (into #{} (filter #(= :writer-premise (first %))) required)
@@ -261,11 +276,15 @@
                  ready {:scope scope :assessment assessment :workspace-custody :independently-qualified
                         :qualified-duties (reduce disj required writers) :prepared-writer-premises writers}
                  code-cut (in-process-writer/prepare!)
-                 handle (#'admission/issue! scope (constantly assessment) (constantly ready) options)
+                 issue! #(#'admission/issue! scope (constantly assessment) (constantly ready) options)
+                 _ (when-not after-approval! (check-replaced-store! options issue!))
+                 handle (issue!)
                  owner (admission/install-admitted! handle)
                  system (:system owner)
                  observed (boot/read-private-installation! owner)]
              (try
+               (let [ks [:source-id :writer-isolation :local-custody :xtdb-config]]
+                 (is (= (select-keys options ks) (select-keys (get system host/config-key) ks))))
                (is (= :not-performed (:activation observed)))
                (is (= 503 (:status ((:biff.ring/handler system) {:uri "/claim-observer"}))))
                (let [live (database-owner/require-live! options owner observed)]
