@@ -10,7 +10,34 @@
             [gesso.assurance.wire-edn :as wire]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-profile-selection :as selection]
+            [gesso.assurance.operational-database-owner :as owner]
             [gesso.assurance.operational-release-requirements :as requirements]))
+
+(defn fresh-local-host!
+  "Prepare Claim host inputs for a fresh, provisioned local store.
+   The launcher supplies the original custody and isolation declarations.
+   Check current identities and emptiness without creating or opening a
+   database. The operator retains exclusive custody until acquisition."
+  [host]
+  (let [root (get-in host [:local-custody :root])]
+    (when-not (and (map? host) (not (contains? host :xtdb-config))
+                   (string? root) (not (str/blank? root)))
+      (throw (ex-info "Expected a provisioned root and no provider override."
+                      {:reason :invalid-fresh-local-host})))
+    (let [log (io/file root "log")
+          storage (io/file root "storage")
+          configured (assoc host :xtdb-config
+                            {:log [:local {:path (str log)}]
+                             :storage [:local {:path (str storage)}]
+                             :server {:host (java.net.InetAddress/getByName "127.0.0.1")
+                                      :port 0 :read-only-port -1}})]
+      (owner/prepare! configured)
+      (doseq [[role directory] [[:log log] [:storage storage]]]
+        (with-open [entries (java.nio.file.Files/newDirectoryStream (.toPath directory))]
+          (when (.hasNext (.iterator entries))
+            (throw (ex-info "Fresh Claim store contains existing data."
+                            {:reason :claim-store-not-empty :directory role})))))
+      configured)))
 
 (defn startup-options!
   "Keep the bound browser path and the executor's mapped inputs together.

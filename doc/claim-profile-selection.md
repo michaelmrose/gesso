@@ -1007,6 +1007,28 @@ is a deployment-owned label, not an external provider attestation. The
 issuer checks the declared effective provider and actual local store before
 acquisition; the host checks cold process custody during acquisition.
 
+For the first start of a dedicated store, provision empty `log` and
+`storage` directories under the custody root. Build the host once in the
+deployment environment using the six callbacks above and the original
+provisioning records.
+
+```clojure
+(def host
+  (operational/fresh-local-host!
+    (assoc callbacks :source-id source-id
+                     :writer-isolation isolation
+                     :local-custody custody)))
+(review-claim! root bound attempt policy host)
+```
+
+The helper derives both XTDB paths, selects an ephemeral loopback port,
+disables the read-only port and refuses a supplied `:xtdb-config`.
+It checks owner readiness and reports `:claim-store-not-empty` with
+`:directory` set to `:log` or `:storage` if either contains data. It
+opens no node and deletes nothing. Keep exclusive custody through
+acquisition. The emptiness check observes only that moment. Use the
+existing reopen path for an initialized store.
+
 The actual privately installed owner must match the captured declaration,
 source ID, local directory identities, initialization root and generation.
 The activation check reobserves that owner under its retirement lock and

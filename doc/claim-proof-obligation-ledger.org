@@ -35713,3 +35713,17 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   revised v3808–3831 ordering. Exercise the shared database owner
   configuration first. This planning revision changes no runtime gate.
   No fresh native execution, installation or lifecycle approval.
+
+* v3808 — prepare a fresh local Claim store from one declaration
+
+- =fresh-local-host!= derives the provider paths from provisioned custody,
+  checks database owner readiness and rejects nonempty log or storage
+  directories. Startup preserves the same source, isolation, custody and
+  provider options. The existing reopen path is unchanged.
+- Java 25 passed 11 tests and 123 assertions across the new store case
+  and the Claim Operational, database owner and external writer suites.
+  The store case uses real directories, substitutes the active network
+  observation and prohibits node startup. A wrong device ID and existing
+  data in either directory were refused without deleting the data.
+- Freshness is observed at preparation only. Private installation and
+  live custody remain open. No native qualification or release decision.

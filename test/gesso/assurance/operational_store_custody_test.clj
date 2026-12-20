@@ -6,6 +6,7 @@
             [gesso.assurance.operational-in-process-writer :as in-process-writer]
             [gesso.assurance.operational-external-writer :as external-writer]
             [gesso.assurance.writer-isolation-requirements :as writer]
+            [gesso.assurance.example.claim-operational :as operational]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-completion-observation :as completion]
@@ -53,6 +54,49 @@
 
 (defn- reasons [e]
   (map #(-> % ex-data :reason) (take-while some? (iterate ex-cause e))))
+
+(deftest fresh-claim-host-checks-the-provisioned-store
+  (let [root (Files/createTempDirectory "claim-local" (make-array FileAttribute 0))
+        a (attrs root)
+        uid (if (zero? (get a "uid")) 65533 (get a "uid"))
+        gid (if (zero? (get a "gid")) 65533 (get a "gid"))]
+    (try
+      (let [ids (provision! root uid gid)
+            local {:root (str root) :uid uid :gid gid :directory-identities ids
+                   :network-namespace "net:[1]" :standard-io {:stdin [1 1] :output [1 2]}}
+            declaration {:deployment-id :fixture/owner :database-id :fixture/database
+                         :isolation-boundary :fixture/local :acceptance :trust-open-premises
+                         :premise-ids (set (map first (writer/specifications)))}
+            host {:source-id "claim" :writer-isolation declaration :local-custody local}
+            network (assoc (select-keys local [:uid :gid :network-namespace])
+                           :confinement :matched :topology :loopback-only :external-exclusion :not-established)
+            refusal (fn [h] (ex-data (problem #(operational/fresh-local-host! h))))]
+        (with-redefs [custody/require-active-network! (constantly network)
+                      xtn/start-node (fn [& _] (throw (AssertionError. "Unexpected node acquisition")))]
+          (let [configured (operational/fresh-local-host! host)
+                deny (fn [& _] (throw (AssertionError. "Unexpected deployment effect")))
+                callbacks (zipmap [:principal-fn :may-read? :may-claim? :csrf-for
+                                   :authorize-request? :observe!] (repeat deny))
+                options (operational/startup-options!
+                         (str root) {:binding {:artifact-binding {:path "claim.js"}}
+                                     :plan {:selection {:operational-supplement {}}}}
+                         {:submission-mode! deny :may-disclose? deny} (merge configured callbacks))]
+            (is (= configured (select-keys options (keys configured))))
+            (is (database-owner/prepared? options))
+            (is (= host (dissoc configured :xtdb-config)))
+            (is (database-owner/storage-prepared? configured))
+            (is (external-writer/prepared? configured))
+            (is (= :invalid-fresh-local-host (:reason (refusal configured)))))
+          (is (= :local-custody-directory-identity-mismatch
+                 (:reason (refusal (update-in host [:local-custody :directory-identities :log 0] bit-not)))))
+          (doseq [role [:log :storage]]
+            (let [file (.toFile (.resolve (role (directories root)) "existing"))]
+              (spit file "retained")
+              (is (= {:reason :claim-store-not-empty :directory role} (refusal host)))
+              (is (= "retained" (slurp file)))
+              (io/delete-file file)))))
+      (finally
+        (doseq [file (reverse (file-seq (.toFile root)))] (io/delete-file file true))))))
 
 (deftest actual-owner-rejects-copied-store-and-reopens-original
   (let [start! host/start! original-start xtn/start-node
