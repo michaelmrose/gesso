@@ -7,6 +7,7 @@
             [gesso.assurance.operational-external-writer :as external-writer]
             [gesso.assurance.writer-isolation-requirements :as writer]
             [gesso.assurance.example.claim-operational :as operational]
+            [gesso.assurance.example.claim-profile-run :as run]
             [gesso.assurance.example.claim-boot :as boot]
             [gesso.assurance.example.claim-release-admission :as admission]
             [gesso.assurance.example.claim-completion-observation :as completion]
@@ -55,6 +56,36 @@
 (defn- reasons [e]
   (map #(-> % ex-data :reason) (take-while some? (iterate ex-cause e))))
 
+(defn- check-in-process-readiness! [options network]
+  ;; Supply the report matches only. Exercise actual owner preparation,
+  ;; reviewed resources, classpath and selected writer Vars before acquisition.
+  (let [assessment {:requirements (requirements/describe!)}
+        submit! #(admission/writer-submission assessment options)
+        owner database-owner/duty
+        local in-process-writer/duty]
+    (with-redefs-fn
+      {#'run/managed-execution-matched? (constantly true)
+       #'admission/original-claim-deployment-matched? (constantly true)
+       #'admission/original-claim-writers-matched? (constantly true)
+       #'admission/original-host-lifecycle-matched? (constantly false)}
+      (fn []
+        (is (= #{owner local} (set (keys (:submitted (submit!))))))
+        (with-redefs [xt/execute-tx (fn [& _] (throw (AssertionError. "Unexpected write")))]
+          (let [result (submit!)]
+            (is (contains? (:submitted result) owner))
+            (is (= :in-process-writer (get-in result [:unresolved local])))))
+        ;; Neither a later recovery nor a later loss of network custody
+        ;; may turn a failed observation into writer readiness.
+        (doseq [fail-at [1 2]]
+          (let [calls (atom 0)]
+            (with-redefs [custody/require-active-network!
+                          (fn [_] (if (= fail-at (swap! calls inc)) {} network))]
+              (let [result (submit!)]
+                (is (= (= 2 fail-at) (contains? (:submitted result) owner)))
+                (is (= :database-owner (get-in result [:unresolved local])))
+                (is (not (contains? (:submitted result) local)))))))
+        (is (contains? (:submitted (submit!)) local))))))
+
 (deftest fresh-claim-host-checks-the-provisioned-store
   (let [root (Files/createTempDirectory "claim-local" (make-array FileAttribute 0))
         a (attrs root)
@@ -82,6 +113,7 @@
                                      :plan {:selection {:operational-supplement {}}}}
                          {:submission-mode! deny :may-disclose? deny} (merge configured callbacks))]
             (is (= configured (select-keys options (keys configured))))
+            (check-in-process-readiness! options network)
             (is (database-owner/prepared? options))
             (is (= host (dissoc configured :xtdb-config)))
             (is (database-owner/storage-prepared? configured))

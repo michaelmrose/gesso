@@ -35742,3 +35742,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   including real XTDB lifecycle and intervening protected write coverage.
   Readiness was synthetic and cold confinement and network observations
   were substituted. Independent qualification and native custody remain open.
+
+* v3810 — retain the owner refusal in in-process writer readiness
+
+- With the v3808 launcher options, a failed owner observation followed by
+  a successful one let writer-submission list the dependent in-process
+  writer while the owner remained unresolved. Full admission already
+  required every writer premise. The issuer now requires the owner result
+  and still rechecks ownership after matching the Claim writer reports.
+- The regression exercises both observation orders, replacement of the
+  XTDB transaction Var and a fresh successful evaluation. It uses real
+  provisioned directories, reviewed sources and classpath checks with
+  substituted report matches and network observations. No node acquisition
+  or independent custody decision was needed.
+- Java 25, 20 focused tests. The new regression failed two assertions on
+  v3809. All 372 assertions passed after the fix. External and storage
+  dependencies and native qualification remain separate work.

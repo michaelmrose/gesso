@@ -1095,20 +1095,20 @@
   (let [required (get-in assessment [:requirements :required-evidence])
         original? #(and (contains? required %1) (%2 assessment))
         owner? (original? database-owner/duty database-owner/original-duty?)
-        deployment (delay (original-claim-deployment-matched? evaluation))
         host (delay (shared-report-match? evaluation #'original-host-lifecycle-matched?))
         common (cond (not owner?) :owner-requirement
                      (not @managed-execution) :managed-execution
-                     (not @deployment) :claim-deployment)
+                     (not (original-claim-deployment-matched? evaluation)) :claim-deployment)
+        owner-check (or common (if (database-owner/prepared? options) :matched :database-owner))
         checks
-        {database-owner/duty
-         (or common (if (database-owner/prepared? options) :matched :database-owner))
+        {database-owner/duty owner-check
          in-process-writer/duty
          (cond
            (not (original? in-process-writer/duty in-process-writer/original-duty?)) :writer-requirement
            (not owner?) :owner-requirement
            (not @managed-execution) :managed-execution
            (not (original-claim-writers-matched? evaluation)) :claim-writers
+           (not= :matched owner-check) owner-check
            (not (database-owner/prepared? options)) :database-owner
            :else (if (in-process-writer/prepared?) :matched :in-process-writer))
          external-writer/duty

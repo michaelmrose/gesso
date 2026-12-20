@@ -1038,6 +1038,11 @@ throughout the deployment lifetime. Completion also reobserves the exact
 owner. The v3587 final consumer exists, but no production completion has
 been earned.
 
+In each readiness evaluation, the in-process writer depends on a matched
+database-owner result. The issuer checks the owner again after comparing
+Claim writer reports. If either observation fails, a later successful
+observation cannot clear that failure within the same evaluation.
+
 The in-process writer premise additionally requires original Claim writer
 and maintenance evidence, the reviewed writer resource digests and the
 ordered full-byte JVM classpath/selected Var-root observation. The issuer
