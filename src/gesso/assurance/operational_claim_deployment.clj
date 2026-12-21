@@ -55,6 +55,28 @@
    [:put-docs :memberships {:xt/id "helper-1" :active true :revision 0 :created-at "t0" :updated-at "t0"}
     {:xt/id "helper-2" :active true :revision 0 :created-at "t0" :updated-at "t0"}]])
 
+(def ^:private required-callbacks
+  #{[:pre-traffic-check!] [:mapped-writer-policy :observe!]
+    [:assembled-operations :authorize-request?] [:assembled-fragments :resolve-id]
+    [:assembled-sse :session-authorized?]})
+
+(defn- installed-config-matches? [{:keys [deployment-config provider-config config-callbacks]}]
+  ;; A startup comparison precedes acquisition. Require the installed owner
+  ;; and the complete original callback comparison, including any extra paths.
+  (let [installed {:phase :installed-config :status :matched :authority :none :certificate :not-issued}
+        paths (:required config-callbacks)]
+    (and (= (assoc installed :scope :selected-claim-deployment-config :different-fields #{}
+                   :generated-publication-rules :excluded :effective-config-correspondence :not-established)
+            deployment-config)
+         (= (assoc installed :scope :selected-claim-provider-config :physical-provider-correspondence :not-established)
+            provider-config)
+         (set? paths) (every? paths required-callbacks)
+         (= {:scope :selected-claim-deployment-callbacks :status :matched :owner :current
+             :required paths :observed paths :excluded-paths #{} :missing #{} :unexpected #{} :mismatched #{}
+             :publication-selection :matched :callback-body-exclusion :not-established
+             :authority :none :certificate :not-issued}
+            config-callbacks))))
+
 (defn reference-installation-matches? [initializer source-id checked installation]
   (let [root (:initialization-root installation) effects (:effect-bindings installation)
         fields [:catalog-fingerprint :case-fingerprint :initialization-fingerprint]]
@@ -74,8 +96,7 @@
          (= {:executor :matched :principal :matched :reader :matched :dispatch :matched :initializer :matched}
             (:bindings effects))
          (= :selected-mapped-policy (:initializer-scope effects))
-         (= :matched (get-in effects [:deployment-config :status])
-            (get-in effects [:provider-config :status]) (get-in effects [:config-callbacks :status])))))
+         (installed-config-matches? effects))))
 
 (def required-tests
   {"gesso.assurance.example.claim-retained-root-test"

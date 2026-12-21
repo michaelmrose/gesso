@@ -47,6 +47,14 @@
         fields [:catalog-fingerprint :case-fingerprint :initialization-fingerprint]
         durable (snapshot node)]
     (is (deployment/reference-installation-matches? initializer source-id checked (:installation owner)))
+    (let [config (get system host/config-key)
+          mapped (:mapped-writer-policy config)
+          server (get-in owner [:assembly :operation-acquisition-assembly :execution-assembly :server])]
+      (is (identical? (:principal-fn options) (:principal-fn server)))
+      (is (identical? (:authorize-request? options) (get-in config [:assembled-operations :authorize-request?])))
+      (is (identical? admission (:admission mapped)))
+      (is (identical? (:observe! options) (:observe! mapped)))
+      (is (= initializer (:initializer mapped))))
     (is (some? token))
     (is (identical? admission (:gesso.live.outbox.host/mapped-admission system)))
     (is (identical? token (:gesso.live.outbox.host/mapped-policy-token system)))

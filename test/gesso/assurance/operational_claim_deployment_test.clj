@@ -91,11 +91,23 @@
                              :physical-correspondence :checked-supplied-projection
                              :manifest-tx-id 0 :initialization-tx-id 1 :system-time (java.time.Instant/now)
                              :authority :none :certificate :not-issued})
+        paths #{[:pre-traffic-check!] [:mapped-writer-policy :observe!]
+                [:assembled-operations :authorize-request?] [:assembled-fragments :resolve-id]
+                [:assembled-sse :session-authorized?]}
+        installed {:status :matched :phase :installed-config :authority :none :certificate :not-issued}
+        deployment (assoc installed :scope :selected-claim-deployment-config :different-fields #{}
+                          :generated-publication-rules :excluded :effective-config-correspondence :not-established)
+        provider (assoc installed :scope :selected-claim-provider-config
+                        :physical-provider-correspondence :not-established)
+        callbacks {:scope :selected-claim-deployment-callbacks :status :matched :owner :current
+                   :required paths :observed paths :excluded-paths #{} :missing #{} :unexpected #{} :mismatched #{}
+                   :publication-selection :matched :callback-body-exclusion :not-established
+                   :authority :none :certificate :not-issued}
         installation {:source-id source-id :initialization-root root :authority :none :certificate :not-issued
                       :effect-bindings {:status :matched :authority :none :certificate :not-issued
                                         :bindings (zipmap [:executor :principal :reader :dispatch :initializer] (repeat :matched))
-                                        :initializer-scope :selected-mapped-policy :deployment-config {:status :matched}
-                                        :provider-config {:status :matched} :config-callbacks {:status :matched}}}
+                                        :initializer-scope :selected-mapped-policy :deployment-config deployment
+                                        :provider-config provider :config-callbacks callbacks}}
         matches? #(deployment/reference-installation-matches? deployment/reference-initializer source-id checked %)]
     (is (matches? installation))
     (is (not (deployment/reference-installation-matches? (pop deployment/reference-initializer) source-id checked installation)))
@@ -108,5 +120,20 @@
                  (update-in installation [:effect-bindings :bindings] dissoc :initializer)
                  (assoc-in installation [:effect-bindings :deployment-config :status] :mismatched)
                  (assoc-in installation [:effect-bindings :config-callbacks :status] :mismatched)
+                 (assoc-in installation [:effect-bindings :initializer-scope] :no-mapped-initializer)
+                 (assoc-in installation [:effect-bindings :deployment-config :phase] :pre-acquisition)
+                 (assoc-in installation [:effect-bindings :deployment-config :different-fields] #{:mapped-writer-policy})
+                 (assoc-in installation [:effect-bindings :provider-config :phase] :pre-acquisition)
+                 (assoc-in installation [:effect-bindings :provider-config :authority] :granted)
+                 (assoc-in installation [:effect-bindings :config-callbacks] {:status :matched})
+                 (assoc-in installation [:effect-bindings :config-callbacks :owner] :unobserved)
+                 (assoc-in installation [:effect-bindings :config-callbacks :mismatched] #{[:mapped-writer-policy :observe!]})
+                 (assoc-in installation [:effect-bindings :config-callbacks :observed] (conj paths [:foreign]))
+                 (assoc-in installation [:effect-bindings :config-callbacks :excluded-paths] #{[:pre-traffic-check!]})
+                 (assoc-in installation [:effect-bindings :config-callbacks :certificate] :issued)
                  (assoc installation :authority :granted)]]
-      (is (not (matches? bad))))))
+      (is (not (matches? bad))))
+    (doseq [path paths]
+      (is (not (matches? (assoc-in installation [:effect-bindings :config-callbacks]
+                                   (assoc callbacks :required (disj paths path) :observed (disj paths path)))))
+          path))))

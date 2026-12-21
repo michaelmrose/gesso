@@ -35789,3 +35789,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   reports are synthetic and managed execution, Claim report matches and
   network custody are substituted. No native confinement, live acquisition
   or independent admission is established.
+
+* v3813 — check installed Claim configuration behind matched labels
+
+- The v3562 reference comparator accepted 15 altered installation reports
+  on v3812. It checked nested status labels without requiring installed
+  phases, a current owner or consistent callback paths. This finding
+  concerns the reference witness. It does not show a live startup bypass.
+- Require the installed deployment and provider reports and the complete
+  callback comparison, including all five mandatory paths. On first start
+  and reopen, compare the installed principal and authorization functions,
+  mapped admission, observer and initializer directly with trusted inputs.
+- Java 25 passed 18 tests and 479 assertions including all seven selected
+  deployment controls, actual XTDB retained-root startup and reopen, and
+  adjacent launcher and writer regressions. The JVM fixture used a recorded
+  browser artifact. No browser rebuild, authentication proof, native
+  qualification or lifecycle approval.
