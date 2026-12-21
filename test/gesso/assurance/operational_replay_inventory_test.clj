@@ -135,6 +135,11 @@
       (is (= :restricted-envelope (:aborted-operations (second selected))))
       (let [publication-history (publication/history-report a)]
         (is (publication/claim-history-matched? w publication-history))
+        (let [[accepted _ refused] (:transactions w)
+              swapped (-> w
+                          (assoc-in [:transactions 0 :alternative] (:alternative refused))
+                          (assoc-in [:transactions 2 :alternative] (:alternative accepted)))]
+          (is (not (publication/claim-history-matched? swapped publication-history))))
         {:writer w :replay (inventory/compare-replays! @samples)
          :publication-history publication-history}))))
 

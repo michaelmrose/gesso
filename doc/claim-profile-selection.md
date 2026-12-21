@@ -980,6 +980,14 @@ first failed check for that premise in `:unresolved`.
 | `:host-lifecycle`, `:release-lifecycle` | Inspect the retained host and release controls for this candidate. |
 | `:writer-dependencies` | Resolve the earlier writer checks before reviewing lifecycle isolation. |
 
+For a Claim publication mismatch, inspect both helper orders in
+`operational-job/claim-orders`. Join `:writer :transactions` to
+`:publication-history :steps` by `:tx-id`. Each committed writer must
+match the audited `:alternative` at that ID. An acceptance publishes
+refresh intents, while a committed refusal has an empty publication.
+An aborted attempt must match an aborted stutter. Earlier reports without
+the committed alternative cannot establish this correspondence.
+
 Use the returned `:options` and `:submitted` together for custody review.
 An empty `:unresolved` map only means that the launcher found inputs for
 each row. Inspect the assessment blockers too. After independent custody

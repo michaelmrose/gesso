@@ -11,15 +11,15 @@
 
 (defn- audited-order [order]
   (let [writer (:writer order)
-        [accepted refused] (sort (:committed-alternatives writer))
+        [accepted refused] (sort-by name (:committed-alternatives writer))
         aborted (first (:aborted-alternatives writer))
         transactions [{:tx-id 2 :alternative accepted :committed true}
                       {:tx-id 3 :alternative aborted :committed false}
                       {:tx-id 4 :alternative refused :committed true}]
-        steps (mapv (fn [{:keys [tx-id committed]}]
+        steps (mapv (fn [{:keys [tx-id committed alternative]}]
                       (cond-> {:tx-id tx-id :committed? committed
                                :classification (if committed :verified-mapped-transition :aborted-stutter)}
-                        committed (assoc :publication-expectation :matched :publication-outbox :matched
+                        committed (assoc :alternative alternative :publication-expectation :matched :publication-outbox :matched
                                          :recorded-envelope :matched))) transactions)]
     (-> order
         (assoc-in [:writer :transactions] transactions)
@@ -67,6 +67,18 @@
         (is (= #{} (qualify (assoc-in assessment (marker id) []))))
         (is (= #{} (qualify (assoc-in assessment (conj (receipt id) :receipt-status) :failed))))
         (is (= #{} (qualify (assoc-in assessment (into (marker id) [0 :binding]) {:run-fingerprint "foreign"})))))
+      ;; Swapping the two committed alternatives preserves the ID set,
+      ;; outcomes and inventory, but attributes publication to the refusal.
+      (doseq [helper [:helper-1 :helper-2]]
+        (let [base (conj (reports order-id) helper)
+              txs (into base [:writer :transactions])
+              steps (into base [:publication-history :steps])
+              swap-branches (fn [rows]
+                              (assoc-in (assoc-in rows [0 :alternative] (get-in rows [2 :alternative]))
+                                        [2 :alternative] (get-in rows [0 :alternative])))]
+          (is (= #{} (qualify (update-in assessment txs swap-branches))))
+          (is (= #{} (qualify (update-in assessment steps swap-branches))))
+          (is (= #{} (qualify (update-in assessment (conj steps 2) dissoc :alternative))))))
       (doseq [bad [(assoc-in assessment (conj audit-path :status) :unclassified-steps)
                    (assoc-in assessment (conj audit-path :publication-expectation-profile) :not-declared)
                    (assoc-in assessment (into audit-path [:steps 0 :publication-expectation]) :not-declared)
@@ -88,7 +100,7 @@
 (deftest history-report-is-portable-without-losing-required-observations
   (let [audit {:profile :selected-mapped-ledger-coverage-v19
                :status :observed-interval-checked :publication-expectation-profile :declared
-               :steps [{:tx-id 2 :classification :verified-mapped-transition :committed? true
+               :steps [{:tx-id 2 :alternative :claim/accept :classification :verified-mapped-transition :committed? true
                         :publication-expectation :matched :publication-outbox :matched
                         :recorded-envelope :matched :system-time (java.time.Instant/now)}]}
         report (publication/history-report audit)
@@ -96,6 +108,7 @@
                 :committed-alternatives #{:claim/accept} :aborted-alternatives #{}}]
     (is (= report (edn/read-string (pr-str report))))
     (is (not (contains? (first (:steps report)) :system-time)))
+    (is (= :claim/accept (get-in report [:steps 0 :alternative])))
     (is (publication/claim-history-matched? writer report))
     (is (not (publication/claim-history-matched? writer
                  (publication/history-report (update-in audit [:steps 0] dissoc :publication-expectation)))))))

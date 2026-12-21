@@ -23,13 +23,13 @@
   [audit]
   (-> (select-keys audit [:profile :status :publication-expectation-profile :steps])
       (update :steps #(mapv (fn [step]
-                             (select-keys step [:tx-id :classification :committed?
+                             (select-keys step [:tx-id :classification :committed? :alternative
                                                 :publication-expectation :publication-outbox
                                                 :recorded-envelope])) %))))
 
 (defn claim-history-matched?
   "Join retained writer observations to reconstructed publication expectations
-   at the originating transaction IDs. Refusal has a declared empty
+   by originating transaction ID and committed alternative. Refusal has a declared empty
    publication; an aborted writer must be a stutter."
   [writer audit]
   (let [transactions (:transactions writer)
@@ -56,12 +56,14 @@
          (= (:committed-alternatives writer) (into #{} (comp (filter :committed) (map :alternative)) transactions))
          (= (:aborted-alternatives writer) (into #{} (comp (remove :committed) (map :alternative)) transactions))
          (let [by-id (into {} (map (juxt :tx-id identity)) steps)]
-           (every? (fn [{:keys [tx-id committed]}]
+           (every? (fn [{:keys [tx-id committed alternative]}]
                      (let [step (get by-id tx-id)]
                        (and (integer? tx-id) (boolean? committed)
                             (= committed (:committed? step))
                             (if committed
                               (and (= :verified-mapped-transition (:classification step))
+                                   (qualified-keyword? alternative)
+                                   (= alternative (:alternative step))
                                    (= :matched (:publication-expectation step)
                                       (:publication-outbox step) (:recorded-envelope step)))
                               (= :aborted-stutter (:classification step))))))

@@ -35805,3 +35805,18 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   adjacent launcher and writer regressions. The JVM fixture used a recorded
   browser artifact. No browser rebuild, authentication proof, native
   qualification or lifecycle approval.
+
+* v3814 — bind Claim publication to the committed alternative
+
+- On v3813 packet 26 accepted six altered reports across both helper
+  orders. Swapping the committed alternatives in the writer or audit,
+  or dropping the audited refusal alternative, preserved the old checks.
+- Retain the alternative from the verified transition evidence used to
+  reconstruct publication. Require the portable step and writer to agree
+  on that alternative at each committed transaction ID. Aborts still
+  require a stutter. Older reports lacking the field cannot establish
+  this correspondence. This check assumes trusted collection.
+- Java 25 passed eight tests and 752 assertions across publication,
+  Claim writers, convergence and both real XTDB helper orders. Both
+  installed histories rejected the writer swap. The JVM run used a
+  recorded browser artifact. No native qualification or browser build.

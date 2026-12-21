@@ -329,6 +329,7 @@
                 residual (residual-expectation! admission (dissoc command :xt/system-from) evidence before)]
             (require-recorded-envelope! node (:xt/id current) evidence prefix writes residual)
             (assoc base :classification :verified-mapped-transition :command-id id
+                 :alternative (:alternative evidence)
                  :recorded-envelope :matched :intended-guard-prefix :matched :intended-mapped-writes :matched
                  :transition-evidence-write :matched :publication-outbox :matched
                  :write-table-closure :matched
