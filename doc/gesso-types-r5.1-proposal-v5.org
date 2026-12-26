@@ -1,0 +1,715 @@
+#+TITLE: Choreographic Typing for Gesso r5.1
+#+SUBTITLE: Revision 5 — How evidence governs composition, admission and execution
+#+DATE: 2026-12-25
+#+LANGUAGE: en
+#+OPTIONS: toc:1 num:t ^:nil
+#+STARTUP: overview
+#+PROPERTY: header-args :eval never
+
+* The decision
+
+Give Gesso a domain-specific type system for cooperating participants. A developer should be able to replace a membership provider, move it to another database or reconnect a browser and learn exactly which guarantees still hold.
+
+A declaration expresses a requirement. The type gives that requirement a precise meaning. Gesso checks whether the proposed application can meet it and constrains the installed execution accordingly. Maps, constructors, records and compiled plans are possible representations. This proposal leaves that choice open.
+
+The first delivery follows a HumanHelp claim from the button through a guarded write, a takeover and a delayed response. Its decisive test is whether independently authored components can safely cooperate without knowing each other's implementations.
+
+This is a design proposal for r5.1. Examples use illustrative notation. No general-purpose Clojure type checker, repository change or release decision is implied.
+
+* One message, two decisions
+
+Here 7, 8 and 9 denote successive versions of one request in a single history. Alice opens R17 at version 7. She clicks Claim. The browser sends command C42 in execution E1 and paints a provisional assignment on card generation 4.
+
+| Event | Authoritative record | Alice's view |
+|-------+----------------------+--------------|
+| C42 commits | Alice owns R17 at version 8 | Reply missing. Outcome unknown |
+| Card replaced | C42 remains accepted | Generation 5 takes over the target |
+| TakeOver C43 commits | Bob owns R17 at version 9 | Generation 5 displays Bob |
+| C42 recovered in E2 | Original result still says Alice | Recovery coordinator settles C42 |
+| E1 callback arrives | No business change | Generation 4 cannot paint |
+
+The correct screen can say “Your claim succeeded. Bob now owns this request.” That statement requires permission to disclose both facts. If the recovery response contains only Alice's recorded outcome, it supplies no evidence about the present owner.
+
+Two tempting fixes fail. Dropping every late response risks losing the only available confirmation. Applying every confirmed response lets an old success overwrite a newer assignment. Route the evidence to each consumer separately.
+
+* Four things to keep separate
+
+Suppose a library promises to confirm that Alice belongs to the organization responsible for R17 when her claim takes effect.
+
+| Concept | Meaning in this example |
+|---------+-------------------------|
+| Type | The admissible behaviors of a provider that protects this membership condition through incorporation. |
+| Declaration | The expression naming the principal, organization, scope and required decision point. |
+| Inhabitant | A particular provider whose behavior meets that type under the stated assumptions. |
+| Evidence | The grounds for accepting that provider for this use, such as a checked guard construction bound to the installed writer. |
+
+A provider may behave correctly even when Gesso lacks sufficient evidence to accept it. Conversely, a checker can be wrong. Record exactly what it established and how the real writer was connected to the checked subject.
+
+** Why the distinction matters
+
+If an application can obtain permission to commit by copying a declaration or adding a success field to a report, the design has failed. An application author may freely express a requirement. The authority responsible for the effect must control how that requirement is discharged.
+
+* What a type buys the caller
+
+Two libraries return exactly the same fields. Both say Alice is active. One read membership while preparing the page. The other installs a condition that must hold when the request is committed.
+
+| Consumer | Page read | Protected condition |
+|----------+-----------+---------------------|
+| Show the earlier observation | Suitable if disclosure is allowed | Requires an actual observation to display |
+| Offer provisional Claim | Suitable under the preview policy | Unnecessary for preview |
+| Authorize a new incorporation | Insufficient | Suitable if bound to this subject and commit |
+
+A successful membership read cannot authorize a later write by itself. Likewise, a transaction guard need not supply any values a browser can display. These providers serve different purposes.
+
+The application should be able to ask which provider fits a use before anyone clicks Claim. If a change moves the check out of the transaction, Gesso should identify the affected consumers even if no field, function name or return shape changes.
+
+That is the practical test for choreographic typing. It must change which assemblies Gesso accepts.
+
+* What the type describes
+
+A choreographic type describes the permitted behavior of a participant in a coordinated computation. It includes the evidence required to act, the effects the participant may cause, and the guarantees and obligations each outcome establishes.
+
+| Question | Example for R17 |
+|----------+-----------------|
+| State | Who owns the request at version 9? |
+| Knowledge | Which version has Alice observed? |
+| Intention | Is Alice seeking a new claim or recovering C42? |
+| Authority | May this principal claim or inspect the result? |
+| Ownership | Which generation may change the card? |
+| Obligation | Who must resolve the outstanding submission? |
+
+A configuration includes business state and, for each participant, relevant knowledge, intentions, capabilities, resources and duties. Include messages in transit when order or loss matters. A step relates two configurations through an actor, event, outcome and attributable effects.
+
+This is a vocabulary for specifying the system. No participant needs a copy of the whole configuration. In particular, a browser cannot inspect private server policy just because the global specification mentions it.
+
+* The two graphs
+
+The graph of permitted changes describes what a business operation /may/ do. The graph of recorded history describes what participants /did/ and which evidence they used. Conflating them would let an implementation certify itself by recording its own behavior.
+
+#+begin_example
+H       relevant established history
+D       proposed events, facts and links
+T(H,D)  conditions for permitting this step
+
+Allowed(H,D) = every applicable T accepts (H,D)
+Safety       = every admitted step is allowed
+Feasibility  = each required success has a path
+#+end_example
+
+A declared assignment effect generates a candidate. Independent exclusivity, membership and replay rules constrain that candidate. An installed transaction yields an observation to compare with the permitted step. Keep rejected candidates visible. Test feasibility from a permitted initial state, independently of safety.
+
+** What composition means
+
+Intersect contracts on the same step after binding common subjects. Use alternatives for Claim or TakeOver. Sequence them by carrying forward the resulting history. Across participants, require each local step to use only evidence available to that participant.
+
+An omitted field imposes no restriction. An explicit preservation rule forbids a change. The assembled plan must preserve fields without authorized writers. Conflicting writes need a diagnosis. Unknown aliasing leaves the check unresolved.
+
+* The minimum typing rules
+
+A judgment records what Gesso may conclude from a specific context. The context contains bound subjects, accepted facts, available rights, outstanding duties and provider assumptions.
+
+#+begin_example
+context |- component : required type
+#+end_example
+
+Read this as “under this context, the component meets the required type.” The notation describes a question for a checker. It imposes no source syntax.
+
+| Rule | What the checker must establish |
+|------+---------------------------------|
+| Bind | Repeated subjects resolve to the same tenant, actor, object and relevant history. |
+| Use | The guarantee entails the consumer's requirement at its point of use. |
+| Intersect | One candidate step satisfies every applicable restriction. |
+| Sequence | Each reachable outcome supplies what its continuation needs, or selects an explicit recovery path. |
+| Join | Keep only facts available on every merged path. Preserve distinctions needed to account for rights and duties. |
+| Substitute | A replacement accepts the promised calls and preserves the observable contract, including progress commitments. |
+
+Implement these rules first for a small, named set of constructs. Return an explicit open obligation when a rule cannot decide a case.
+
+* A derivation for Claim
+
+Let T be the tenant, A be Alice, R be R17, O be the organization responsible for R and K be the transaction that would incorporate C42.
+
+#+begin_example
+Claim requires    Active(T, A, O) at K
+Page supplies     Active(T, A, O) at read B
+
+B precedes K.  Revocation can occur between them.
+Conclusion        insufficient for incorporation
+#+end_example
+
+A local adapter could instead bind both the organization lookup and membership condition to K. Under an independently established guarantee about the transaction mechanism, the inference becomes possible.
+
+#+begin_example
+At K   R belongs to O in tenant T
+At K   active membership for (T, O, A) is required
+At K   C42 is bound to (T, A, Claim, R)
+Rule   If any condition fails, K cannot accept C42.
+Thus   Acceptance implies eligibility at K.
+#+end_example
+
+This discharges one requirement. It leaves assignment exclusion, journal stability and publication to separate checks. It also leaves open whether the physical submission actually includes those guards.
+
+Guarding membership in the old organization while R moves to another one is a useful negative test. Every ID can be well formed and the conclusion still false.
+
+* How branches compose
+
+Consider a component that accepts a Claim resolution and updates the browser. Its continuations have different input types.
+
+| Outcome | Available evidence | Permitted continuation |
+|---------+--------------------+------------------------|
+| Accepted | A recorded acceptance bound to C42 | Settle C42. Evaluate any projection separately. |
+| Rejected | A definitive refusal for C42 | Retire the provisional effect and reconcile. |
+| Already incorporated | The original bound outcome, subject to disclosure | Recover that outcome without repeating the write. |
+| Commit unknown | An attempt and its retained binding | Keep the duty to resolve C42. |
+| Disclosure denied | Permission to reveal the result is absent | Withhold the result and follow the declared recovery policy. |
+
+Disclosure is a separate decision that may accompany several outcomes. It cannot be treated as proof of rejection.
+
+A handler that always calls “show confirmed owner” fails the sequence rule. Even an accepted branch can lack a usable current projection. A handler that always clears the outstanding duty fails on timeout.
+
+A valid composition routes each case to a compatible continuation. If branches merge, retain the distinction until every dependent decision has been made.
+
+* When a replacement is safe
+
+Suppose Claim requires a provider that protects eligibility until incorporation. Provider P uses one guarded transaction. Provider Q proposes to use a grant held across two authorities.
+
+For Q to replace P at that boundary, check the following under the consumer's stated assumptions.
+
+1. Q accepts every input the caller is entitled to supply. It cannot silently add a requirement for a privileged account.
+2. Its externally visible results satisfy the promised outcomes, including conflict and recovery behavior.
+3. Its effects stay within the allowed set. It preserves resource ownership, disclosure restrictions and outstanding duties.
+4. It meets any promised availability or progress conditions. A provider that rejects everything cannot satisfy a required eligible success.
+
+If Q allows a claim after membership revocation has taken effect, it fails the original contract. If Q coordinates revocation with protected grants, check the resulting semantics against the policy, including when revocation must take effect. A stronger-looking label proves nothing.
+
+A caller can rely on this substitution only for the interface checked. A grant may still be unsuitable for another consumer that needs a readable membership history.
+
+* From declaration to execution
+
+| Stage | Decision |
+|-------+----------|
+| Construction | Resolve names, subjects, rule scope and permitted effects. Reject malformed or ambiguous declarations. |
+| Composition | Derive input requirements, branch guarantees, retained duties and dependencies. Explain contradictions. |
+| Admission | Bind the checked application to the deployment, adapter and active generation. Require a mechanism for each mandatory dynamic check. |
+| Execution | Authenticate, bind actual arguments and enforce current conditions at their declared decision points. |
+| Observation | Compare independently captured effects with the permitted step. Preserve the limits of that evidence. |
+
+Preflight can establish that a specific transaction guard is required and that the selected construction supplies it. It cannot know whether Alice will be a member tomorrow. The value is checked when the transaction runs.
+
+If the installed mapping, policy or adapter changes, recheck the affected bindings before allowing their authority to be used again. A cached report can explain an earlier decision. Only the governed installation can authorize the current writer.
+
+* Three different reasons to stop
+
+A developer needs to know whether to fix the application, provide evidence or handle a legitimate refusal.
+
+#+begin_example
+INCOMPATIBLE   Claim / membership
+Required       active at incorporation
+Supplied       observed during page load
+Witness        read active, revoke, commit
+Repair         protect the decision at the writer
+#+end_example
+
+#+begin_example
+UNRESOLVED     Claim / custom membership provider
+Required       active at incorporation
+Available      opaque callback, no checked adapter
+Next           supply a supported enforcement path
+#+end_example
+
+#+begin_example
+REFUSED        C42 / guarded execution
+Installed      eligibility guard for this request
+Observed       membership inactive at decision
+Effect         no successful assignment
+#+end_example
+
+The first is a counterexample to the provider's sufficiency. The second marks a limit of the checker. Both block admission when this guarantee is mandatory. The third is an expected result from a correctly admitted operation.
+
+Label a bounded search separately. A search that runs out of cases or time cannot prove a required success impossible.
+
+* What downstream authors write
+
+Keep one model vocabulary. Request describes a kind of object. R17 is one Request. The application author supplies the business rules and storage bindings. The following is one possible Clojure notation.
+
+#+begin_src clojure
+(def exclusive
+  (invariant Request
+    (at-most 1 (active-assignments request))))
+
+(def claimed-has-helper
+  (invariant Request
+    (when-status :claimed
+      (exactly 1 (active-assignments request)))))
+
+(def Claim
+  (operation :request/claim
+    (input request-id RequestId)
+    (requires (open-at-commit request)
+              (eligible-at-commit principal request))
+    (effects (assign request principal)
+             (set-status request :claimed))))
+#+end_src
+
+The notation abbreviates subject binding. Resolve the request within the authenticated tenant and bind its organization at the decision point. Show these bindings to the reviewer.
+
+Gesso combines the proposed effects with both invariants and the standard command protocol. The developer should see the resulting guards, version update, journal entry and publication duties without duplicating the model as a separate type definition.
+
+* A second writer tests reuse
+
+A manager can hand an existing assignment to another helper. The request stays claimed throughout the visible change.
+
+#+begin_src clojure
+(def TakeOver
+  (operation :request/take-over
+    (input request-id RequestId)
+    (input new-helper UserId)
+    (requires (claimed-at-commit request)
+              (may-reassign-at-commit principal request)
+              (eligible-at-commit new-helper request)
+              (different-owner request new-helper))
+    (effects (deactivate-current request)
+             (assign request new-helper))))
+#+end_src
+
+Delete the first effect. Even though the remaining effect writes only Assignment, the Request invariant still applies through its active-assignment query.
+
+#+begin_example
+TakeOver violates assignment/exclusive on R17.
+Before      [Alice]
+Candidate   [Alice Bob]
+Required    at most one active assignment
+Origin      assign request new-helper
+#+end_example
+
+With both effects present, check one atomic replacement and advance the request version once. A transient empty set inside a private plan is harmless. Two separately visible commits require checks at both boundaries. The intermediate state would violate the claimed-request rule.
+
+* Make history an explicit contract
+
+The December audit changed a scratch replay so that it transferred the assignment and rewrote two journal entries. Each snapshot still had one winner. Both declared state invariants survived the mutation. Independent original-rule checks rejected it.
+
+Add a rule about successive states. For every retained command record, ordinary transitions preserve the principal, tenant, operation, normalized arguments and recorded outcome. A new acceptance must match the submitted intent. A conflicting reuse of the same ID fails.
+
+#+begin_example
+Before C43   C42 accepted for Alice, owner Alice
+After C43    C42 accepted for Alice, owner Bob
+Replay C42   C42 accepted for Alice, owner Bob
+#+end_example
+
+Replay may read the record and resolve a duty. It causes no new assignment, version change or business publication intent. An independent worker may acknowledge an existing intent during recovery. Compare effects attributable to the replay, allowing that independent change.
+
+Define the retention horizon. Once an old record can disappear, explain how a late retry is fenced or mark that case unsupported. A finite journal cannot establish indefinite replay safety by itself.
+
+* A button and its derived obligations
+
+A downstream developer should be able to write a normal button. The illustrative syntax binds a typed operation to the request shown on the card.
+
+#+begin_src clojure
+(g/button Claim
+  (argument request-id (:id request))
+  (optimistic-preview))
+#+end_src
+
+Preflight should expand that choice into an interaction the developer can inspect. The framework can supply the following standard behavior.
+
+| Event | Derived requirement |
+|-------+---------------------|
+| Submit | Retain the command binding and place the recovery duty with a coordinator before sending. |
+| Preview | Give this card generation a provisional presentation right. |
+| Timeout | Preserve the unresolved duty and show uncertainty. |
+| Replace | Retire the old generation. Give the new owner its own right to paint. |
+| Resolve | Settle the matching duty once. Route any projection through a separate use check. |
+
+A generation ID is a reference to an ownership decision. Copying its value cannot confer ownership. The browser runtime must check the active owner immediately before applying the effect.
+
+The logical command survives a view replacement. The old card's mutation rights expire with that card.
+
+* What the browser can decide
+
+Consider two executions after Alice presses Claim.
+
+| History A | History B |
+|-----------+-----------|
+| The server commits C42. The reply disappears. | The request disappears before reaching the server. |
+| Alice sees a timeout. | Alice sees the same timeout. |
+| A retry can recover the recorded outcome. | A retry may initiate the first incorporation. |
+
+The local evidence is identical. A specification requiring Alice's browser to display success in A and failure in B immediately after the timeout is impossible to implement from that evidence.
+
+A valid common step is to mark the result unknown, retain C42 and request authoritative resolution. A retry keeps the command binding and creates a fresh execution identity. A status query that finds no row while the first attempt may still be in flight cannot establish definitive failure.
+
+** Proposed preflight diagnostic
+
+#+begin_example
+Claim / browser / timeout
+Required decisions differ after identical observations.
+A  committed, response lost
+B  submission lost
+Missing evidence  authoritative outcome for C42
+Available action  retain C42 and recover
+#+end_example
+
+Start by checking declared branch pairs over bounded traces. A concrete indistinguishable pair is a useful counterexample. Failure to find one within the bound leaves wider coverage open.
+
+* Evidence belongs to a use
+
+A value can be historical, derived and authorized for disclosure at the same time. Keep those dimensions separate. Require relevant evidence at the consumer, including the subject, source, basis, assumptions and permitted purpose.
+
+| Consumer | Required evidence |
+|----------+-------------------|
+| Preview | A suitable observation of R17 and a declared provisional effect |
+| Incorporate | Authenticated principal, matching arguments and protected current guards |
+| Settle C42 | Authoritative resolution matching the retained command and a recognized attempt |
+| Paint the current card | Active target owner, correct subject, authorized projection and compatible basis |
+| Show a historical result | Matching record and present disclosure permission |
+
+A browser showing R17 version 9 can reject a projection at 8 for the same request. Compare the same subject and scope under a declared ordering. When coverage is unknown, request a projection covering the required dependencies. “Latest observed” supplies no guarantee that another commit has not occurred.
+
+An unresolved requirement has a consequence chosen for that use. Permit a clearly labeled preview, request missing evidence, defer a decision or reject a protected action. Never turn a missing authorization fact into permission.
+
+* Effects, rights and duties
+
+A preview can compute proposed effects without access to the adapter that commits them. Production execution can submit a guarded plan. Recovery can inspect a prior result subject to disclosure policy. Give each interpreter only the facilities its role requires.
+
+| Kind | Permitted behavior |
+|------+--------------------|
+| Fact | Reuse when its subject and conditions still match |
+| Exclusive right | Exercise only under its current owner and generation |
+| Outstanding duty | Resolve, explicitly transfer or retain for recovery |
+| Proposed effect | Inspect or simulate within its declared context |
+| External effect | Execute only at an authorized boundary |
+
+At a branch join, use only facts established on every incoming path unless the distinction remains explicit. Check each path for leaked resources or lost duties. A denied disclosure may leave the command settled at the server and the user unable to inspect it. Represent that outcome separately from rejection.
+
+An effect declaration on arbitrary Clojure code cannot guarantee confinement. Limit checked execution to supported constructors. Identify opaque callbacks, undeclared writers and external services as boundaries requiring independent enforcement or review.
+
+* A vocabulary for recorded history
+
+| Concept | What it identifies |
+|---------+--------------------|
+| Subject | The same tenant, request, principal or resource across changes |
+| Fact | An assertion with a scope, source and applicable interval |
+| Event | An occurrence, including who established or consumed a fact |
+| Observation | A participant learning something about a subject at a particular basis |
+| Transaction position | A point in one identified database history |
+| Basis | The history and query scope used to evaluate a decision |
+| Business revision | A named selection of work with a publication or review policy |
+| Generation | One lifetime of a presentation target or other resource |
+
+A model describes a kind of object. R17 is an entity described by Request. There is no second entity declaration for downstream authors.
+
+One transaction can record several events. One workflow can span many transactions. Identify events independently of their storage positions. Qualify each position by its history, including an incarnation where restore or migration could reuse positions. An unrecorded browser action has no database coordinate yet.
+
+* Read the edges before the clocks
+
+Here is one rendering of Alice's Claim event. A storage adapter may reconstruct parts from the transaction record and command journal.
+
+#+begin_src clojure
+{:event :e/claim-42
+ :authority :requests
+ :position {:history :primary-a :tx 108}
+ :command :c/42
+ :subject [:tenant-3 :request :r17]
+ :depends-on [:f/open-17 :f/member-alice]
+ :checked-absence :q/no-assignment-17
+ :establishes [:f/assigned-alice :f/c42-accepted]}
+#+end_src
+
+A predecessor points to its dependent event. Stored event references point back to those predecessors. An observation links to the event it reports. A later correction may supersede an assertion about an earlier date. Preserve both records.
+
+Keep causal edges acyclic. Maintain storage order separately. Two unrelated writes sharing a log have an order there without either business decision consuming the other. A topological traversal can replay dependencies in a compatible sequence. It cannot establish that alternative sequences yield equivalent outcomes.
+
+A missing path may reflect incomplete records. Report unknown until the available coverage justifies a stronger conclusion.
+
+* Time answers several questions
+
+Alice claims a request on March 7. On March 10 the organization records her membership revocation. On March 15 it corrects the effective date to March 5.
+
+| Question | Evidence required |
+|----------+-------------------|
+| What did the March 7 writer use? | Membership evidence and guarded decision at incorporation |
+| What do we now believe about March 7? | Corrected valid interval evaluated against the later recorded history |
+| When did Alice learn of the change? | Her observation event, if retained |
+| Which decisions need review? | The correction's scope and the dependencies of earlier decisions |
+
+Keep valid time, occurrence time, recording position and observation time distinct. Record clock provenance and relevant uncertainty when a rule depends on elapsed time. A late correction can require remediation without falsifying the record of the original decision.
+
+For this example, the original guard evaluates membership as known to its authority at incorporation. A business rule requiring retroactive reconsideration adds an explicit review duty. Gesso cannot infer the organization's retrospective policy from the clock.
+
+* A basis scopes a decision
+
+A basis identifies the history and query scope used in a computation. A request last changed at transaction 108 can be observed through transaction 115. A full read at 115 may establish that no later change affects it. The number 108 alone says nothing about the additional queries a card depends on.
+
+#+begin_src clojure
+{:subject [:tenant-3 :request :r17]
+ :through {:primary-a 115}
+ :depends-on [[:request :r17]
+              [:active-assignments :r17]
+              [:membership :org-7 :alice]]
+ :valid-at :decision-time}
+#+end_src
+
+Bind the valid-time parameter to a concrete instant for a comparison. Include scope, policy and query definitions. A new valid-time boundary can change a result even with no new database write.
+
+** Choose the question first
+
+- /Coverage/ asks whether all required history is included.
+- /Equivalence/ asks whether the relevant answers agree under the same interpretation.
+- /Continuity/ asks whether a condition held throughout an interval.
+
+A helper can leave and rejoin. The endpoint values agree while continuous membership fails. A provider that only compares endpoints cannot discharge that requirement.
+
+* Across independent histories
+
+Assume each coordinate names a complete prefix of its own authoritative history. These two observations advance in different directions.
+
+| Basis | Seattle | Portland |
+|-------+---------+----------|
+| Initial | 107 | 811 |
+| A | 108 | 811 |
+| B | 107 | 819 |
+| Required to cover both | 108 | 819 |
+
+Neither A nor B covers the other. The componentwise maximum gives a lower bound for a subsequent read. It supplies no evidence that the read exists, is accessible or satisfies a cross-shard invariant.
+
+Suppose Portland 819 consumed Seattle 108. Then B is missing a required predecessor. A consumer requiring causal closure must fetch the missing evidence, accept a sufficient attestation or defer the decision. A private membership record need not travel to every browser.
+
+Compare compatible scopes as equal, preceding, succeeding or concurrent when established. Use /incomparable/ for domains lacking a comparison rule and /unknown/ for missing evidence. Neither permits a silent choice of the larger integer.
+
+* Named revisions and branches
+
+A studio approves a schedule comprising several transactions. A revision names the included work and its review boundary. Store enough information to recover the selected content under the retention policy.
+
+#+begin_src clojure
+{:revision :schedule/approved-d
+ :parents [:schedule/director-b :schedule/producer-c]
+ :heads [:e/scene-moved :e/camera-held :e/funds-held]
+ :scope :production-17
+ :reviewed-inputs :manifest/d
+ :decision :e/publish-d}
+#+end_src
+
+The two parents may descend independently from the same draft. A serial display number is convenient for published editions. It cannot tell reviewers what was merged. Check the resolved contents and obtain any fresh approvals required by the merge.
+
+A head identifies its predecessors only to the extent that the recorded links are complete. The manifest must also cover relevant inputs such as absences and policy decisions. The publication decision binds the reviewed manifest.
+
+Grouping transactions does not hide intermediate writes. Stage unpublished content and make governed readers honor the publication decision when atomic publication is required.
+
+* What must hold at the database
+
+Two helpers observe an open request and no assignment. Both prepare valid claims. A guard over rows returned by the empty assignment query would guard nothing.
+
+Require the adapter to identify how it protects the absence of competing assignments. One design uses a canonical assignment slot per tenant and request, guarded atomically by every writer. Check that no alternate insert or import can bypass it within the advertised scope.
+
+** Authorization can change mid-flight
+
+1. Pause an eligible Claim after preparation. Revoke membership and commit the revocation. Release Claim. No new successful incorporation may occur under that revoked authority.
+2. Keep membership active in an otherwise identical trial. Require the eligible claim to succeed.
+3. Reverse the order. A later revocation must preserve a legitimate earlier outcome. Apply today's disclosure policy when the user asks about it.
+
+Record transaction order, both command bindings, assignment changes and publication intents independently. A green permission check in the browser establishes none of these database properties. Exercise the same boundary with a client that omits the UI checks entirely.
+
+* Deployment is part of the check
+
+Keep business authorities independent of physical placement. Claim requires membership for the request's organization and authenticated principal to hold at incorporation. Here are two placement descriptions, expressed as data. Each must be checked against actual mechanisms.
+
+#+begin_src clojure
+(def colocated
+  {:requests :primary
+   :assignments :primary
+   :membership :primary})
+
+(def split
+  {:requests :seattle
+   :assignments :seattle
+   :membership :global})
+#+end_src
+
+On one database, check that the submitted transaction actually protects membership, assignment absence, command identity and all required writes together. Mere colocation proves none of that.
+
+In the split installation, assume the sole membership mechanism is an ordinary remote read. The following is the proposed preflight response.
+
+#+begin_example
+Claim requires membership at incorporation.
+Global read M42 succeeded.
+Global revocation may precede Seattle commit.
+Missing protection for the interval between them.
+#+end_example
+
+Refuse that deployment for the declared guarantee. Colocate the decision or supply a coordination mechanism with adequate evidence. A policy permitting stale eligibility would be a visible business change.
+
+* Choose coordination per dependency
+
+| Required behavior | Candidate realization and its limit |
+|-------------------+-------------------------------------|
+| Show historical membership | Read an authorized record at a named basis. It carries no present permission. |
+| Include a remote predecessor | Verify the required prefix or event and its relevant dependencies. |
+| Protect a decision through commit | Use a shared guarded transaction or an enforceable grant whose revocation rules cover the decision. |
+| Change several stores atomically | Require a protocol and adapters with the necessary isolation, visibility and recovery semantics. |
+| Make a reviewed plan public | Stage content and bind reservations to one durable publication decision. |
+| Recover reversible work | Issue compensating commands and retain any unresolved duties. |
+
+Two shards can observe the same free camera and independently commit overlapping bookings. Both histories can be acyclic and complete. The missing ingredient is exclusive authority over the conflicting interval.
+
+Prefer placing frequent joint decisions together. A deployment report should identify the exact dependency that crosses a boundary. It should never silently change immediate revocation into eventual revocation to make the placement work.
+
+* Meridian across three shards
+
+Seattle proposes a scene move. Los Angeles controls the camera. New York controls the budget. Assume the studio requires one visible schedule decision and permits temporary resource holds.
+
+1. Seattle persists proposal P and its reviewed inputs. Each remote authority records an exclusive hold bound to P and returns its evidence.
+2. The coordinator checks the exact manifest. The protocol must prevent a participant from releasing or reassigning its hold while a valid publication decision could still consume it.
+3. Record one durable publish or abort decision for P. Governed readers consult it. Participants learn the decision and finish their local work idempotently.
+4. After a crash, recover the decision by identity. If it is unknown, reconcile before releasing a hold. A timeout alone cannot authorize a conflicting decision.
+
+A published schedule can become visible before all local follow-up work completes. A camera hold can affect availability even before publication. State both facts in the contract. If the business requires all physical changes to appear together to arbitrary readers, reject this mechanism.
+
+This example tests the language. A distributed coordinator is outside the proposed first delivery.
+
+* The test Meridian adds
+
+A director previews moving Scene 17 to Thursday. The studio has confirmed $8,000 in overtime and $2,400 in equipment charges. Transportation is estimated at $3,000. A $5,000 permit extension awaits approval.
+
+The preview can show $18,400, explain its four inputs and identify the unresolved assumptions. The same number cannot serve as a confirmed final cost. A changed permit decision invalidates dependent calculations and can invalidate an approval bound to the previous proposal.
+
+** A useful answer with incomplete inputs
+
+Suppose instead that a transport quote guarantees a range of $3,000 to $4,000 and the other charges are fixed. The total lies between $18,400 and $19,400. The director can conclude that this scenario fits a $20,000 limit at the quoted basis. That conclusion grants no spending right.
+
+A general uncertainty engine can wait. The immediate design requirement is to preserve the dependencies of derived evidence and to distinguish a calculation from authorization. HumanHelp needs the same distinction when a card says a request appears available.
+
+* Keep the physical cost proportional
+
+A graph is a way to explain history. A single database can summarize many predecessors with one transaction position. An existing command journal can supply binding and outcome evidence. A browser may retain only the generation and duties it needs.
+
+| Keep explicitly | Derive or summarize where supported |
+|-----------------+-------------------------------------|
+| Foreign dependencies needed for a decision | Local prefix coverage from the provider |
+| Command binding, outcome and protected scope | A card projection from a consistent read |
+| Query identity and protection of absence | Unchanged inputs from validated dependency tracking |
+| Publication decision and manifest | Repeated history prefixes from a checked checkpoint |
+
+A summary may answer “does this read include C42?” while losing the detail needed to reconstruct the eligibility decision. Advertise which questions survive compaction. If evidence has expired, return unknown and follow the declared recovery or review policy.
+
+On migration, preserve the old authority's identity and establish a trusted handoff to the new history. Fence old writers before admitting new ones. Without a demonstrated bridge, positions across the cutover are incomparable.
+
+* The acceptance test for typing
+
+Run each pair through the same public assembly path. Hold the downstream operation fixed while varying the supplied component or its evidence.
+
+| Change | Expected result |
+|--------+-----------------|
+| Replace the provider with a differently represented but equivalently guarded implementation | Accept after checking the new binding. No change to Claim. |
+| Keep the same return shape but move membership validation to page load | Refuse admission with a revocation trace. |
+| Protect the right principal in the wrong organization | Identify the mismatched subject. |
+| Remove the unknown-outcome continuation | Identify the lost recovery duty. |
+| Hand the installer a copied passing report for a retired generation | Reject stale authority and require a current binding. |
+| Replace the writer with an opaque callback | Report the unestablished guarantee and affected actions. |
+
+The first two rows are the key comparison. If Gesso accepts providers by shape alone, both can give the wrong answer. If every provider needs a bespoke check inside Claim, the application has gained little from the abstraction.
+
+* Test the type system against itself
+
+Use the same failures to challenge the declarations, the checker and installed behavior. Keep the expected user actions and outcomes independent of generated plans.
+
+| Change one condition | Required signal | Successful control |
+|----------------------+-----------------+--------------------|
+| Rewrite C42 on replay | Show the first altered journal binding | Recover C42 after C43 |
+| Disable every Claim guard | Missing reachable success | Eligible helper claims |
+| Omit deactivation | Two active helpers in candidate | Atomic replacement |
+| Drop recovery on replacement | Unowned duty for C42 | Coordinator settles after replacement |
+| Deliver stale E1 callback | No write to generation 5 | Fresh owner renders Bob |
+| Remove physical eligibility guard | Revocation trial exposes illegal commit | Eligible trial commits |
+| Omit TakeOver during generation | Independent inventory reports missing writer | Installed path reaches its handler |
+
+A failed fixture or timeout cannot count as detecting the intended fault. Require the failure to identify the relevant subject, step, expected property and observed difference. Preserve a small reproducible trace.
+
+* Challenge history and placement
+
+Use the same business declarations for every trial. Vary one history, observation or deployment mechanism at a time.
+
+| Adversarial case | Required decision |
+|------------------+-------------------|
+| A newer delivery reports an older assignment | Settle the matching command. Preserve the later displayed owner. |
+| A membership lapses and resumes | Accept endpoint equality only for consumers that ask for it. Reject continuous coverage. |
+| A shard position is reused after restore | Refuse numeric comparison across unrelated history identities. |
+| A publication depends on an unseen hold | Wait for the required evidence or display only permitted partial information. |
+| Two reservations share the same predecessor | Reject an implementation lacking exclusion even when the graph has no cycles. |
+| A remote guard becomes a cached read | Reject the deployment for incorporation-time eligibility. |
+| An unrelated note changes | Preserve approval when all reviewed dependencies are demonstrably unchanged. |
+
+For each negative case, exercise a valid counterpart through the same boundary. Check that a missing provider produces an unresolved result and that a release requiring the guarantee cannot treat it as a pass.
+
+* An evidence report a developer can use
+
+A result applies to one property at a named boundary. The following report illustrates the distinctions a developer should see. It contains no measurements from a new run.
+
+#+begin_example
+R17 / Claim / recovery after replacement
+
+Bounded search
+  Success reached through E2 after losing E1.
+  One request, two helpers, one replacement.
+
+Enforced by the browser adapter
+  Generation 4 cannot paint generation 5.
+
+Open at the storage boundary
+  Recovery after a process restart requires
+  a retained command binding and duty owner.
+
+Outside this search
+  Arbitrary retry counts and eventual delivery.
+#+end_example
+
+A conditional proof names its premises. A search reports domains, cutoffs, enabled transitions and reachable outcomes. A runtime check names its enforcement point. An installed test reports what was actually observed. None silently substitutes for the others.
+
+Recovery across view replacement is required here. A reload or process crash extends the storage contract. Any promise of eventual resolution must state assumptions about retention, connectivity, scheduling and service availability. A successful path shows possibility.
+
+* What belongs in r5.1
+
+Keep the initial rules small. Start with subject equality, finite alternatives, selected numeric bounds, frame conditions, guarded writes, named dependencies and explicit acquisition, retirement and resolution events.
+
+| Subsystem | Responsibility |
+|-----------+----------------|
+| gesso.types | Check subject binding, composition, refinement and use of evidence |
+| Models | Bind business identities, queries and guards to physical writes |
+| Choreo | Coordinate local steps, messages, outcomes and duties |
+| Live and browser | Enforce target ownership and reconcile projections |
+| Assurance | Challenge generated behavior against independent expectations |
+
+Extend the existing model and command vocabulary wherever possible. A capability in a browser is meaningful only within its enforcement boundary. A modified client still faces independent server-side policy.
+
+** Keep room for later work
+
+Meridian's shared hypothetical branches, automatic merge analysis, general disconnected workflows and enforceable offline spending rights remain separate projects. Exclude a general epistemic reasoner and a new Clojure type checker. Do not make adoption of the proposal a prerequisite for unrelated operational qualification.
+
+* Delivery and the cost of adoption
+
+1. *One enforceable rule.* Bind Claim to eligibility at incorporation. Produce the positive local case, the remote-read counterexample and an unresolved opaque case. Show the exact affected action.
+2. *One reusable contract.* Add TakeOver. Reuse the assignment rules, keep the original journal outcome stable and reject the missing deactivation. Run both revocation orderings against the actual writer.
+3. *One complete interaction.* Drive the opening story through a rendered control, response loss, card replacement and recovery. Test the fresh and stale presentations separately.
+4. *One substitution.* Change a provider without changing its consumer. Compare with a deliberately weaker replacement. Repeat the use check in a second domain before generalizing further.
+
+The first three steps define a usable HumanHelp delivery. Demonstrate substitution before claiming a reusable type discipline. Keep each improvement integrated if broader work stops.
+
+Measure duplicated declarations, custom provider checks, false refusals, missed mutations and preflight cost. Identify the exact existing mechanism each addition can retire. Keep independent checks that catch shared mistakes. No savings estimate is assumed.
+
+* Decisions for review
+
+- Can the same Claim consumer accept two sound providers and reject a weaker one without inspecting provider-specific fields?
+- Which current Gesso boundary can prevent a stale installation from exercising authority after the deployment changes?
+- What evidence survives compaction, and which comparisons must then return unknown?
+- Can a downstream developer trace a refusal to a rule they recognize, with the smallest failing history the checker can produce?
+
+** Design lineage
+
+Revision 1 asked when evidence applies. Revision 2 composed changes. Revision 3 added participants, rights and duties. Revision 4 grounded those decisions in history and deployment. Revision 5 makes a checked judgment the basis for composing and admitting components, leaving representation open.
+
+This proposal extends the December verification audit and uses Meridian to test the scope of the design. It reports no new qualification run and changes no release criteria.
+
+** Source material
+
+- [[https://github.com/michaelmrose/gessoplan/tree/r5.1][Gesso r5.1 plan]] covers authoritative operations, participant behavior and assurance boundaries.
+- The [[https://github.com/michaelmrose/gesso/blob/7eea4cf77e98aa4e82111e21c3bb74372772d612/src/gesso/assurance/example/claim_model.clj][audited Claim model]] and [[https://github.com/michaelmrose/gesso/blob/7eea4cf77e98aa4e82111e21c3bb74372772d612/src/gesso/assurance/example/original_rule_requirements.clj][independent rule requirements]] document the smaller single-epoch example. The extended C43 scenario is proposed here.
+- [[https://buttondown.com/hillelwayne/archive/formal-methods-theater/][Hillel Wayne, Formal Methods Theater]] and [[https://liamoc.net/forest/loc-000S][Liam O'Connor, Against Curry-Howard Mysticism]] motivate naming the exact proposition and its limits.
