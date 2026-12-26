@@ -16,7 +16,7 @@ Revision 5 asked whether components with different implementations can safely co
 
 Use RenameNote to measure the cost of ordinary work. Use HumanHelp's Claim and TakeOver to challenge the guarantees. Repeat the exercise after a policy change. That last step tests the cost of maintaining the system.
 
-The proposal keeps a small type system for composing operations. It gives the framework responsibility for routine mechanics and keeps installation tests independent. Either excessive authoring work or a missed failure in a required journey is grounds to revise the design.
+The section “Implementing gesso.types v1” specifies what Gesso generates, which existing components check it and how to compare the first implementation with current practice. Keep Profile O independent of this proposed Profile C work.
 
 The accepted r5.1 plan remains unchanged. The syntax, diagnostics and acceptance targets are proposals. No new qualification results are claimed.
 
@@ -33,7 +33,7 @@ An owner may rename a private note. A stale edit must preserve the draft and ask
     (set-field note :title title)))
 #+end_src
 
-The model resolves note-id within the authenticated tenant. The standard edit constructor carries the observed version, protects the owner's identity at commit, preserves other business fields and reports a conflict if the edit is stale. The command machinery records the result. The standard view retains the proposed title on conflict.
+The model resolves note-id within the authenticated tenant. The standard edit constructor puts the version the user edited into the command arguments. It requires ownership and that version at commit, preserves other business fields and reports a conflict if the edit is stale. The command machinery records the result. The standard view retains the proposed title on conflict.
 
 *** The authoring test
 
@@ -50,6 +50,7 @@ RenameNote / N17 / proposed edit
   Target        N17 in the authenticated tenant
   Permission    owner at commit       RenameNote
   Input         NoteTitle             Note model
+  Base          edited revision 7     edit policy
   Business write title only           set-field
   Conflict      keep draft, reload    edit policy
   Retry         same command binding  command policy
@@ -60,9 +61,27 @@ Behind this report, identify the guard, writer, projection and relevant query fo
 
 *** Two edits from the same starting point
 
-Alice saves “Travel” in one tab. An older tab then submits “Expenses”. The second edit reports a conflict and retains “Expenses”. If Alice chooses to apply it after review, that is a new intent with a fresh basis. A network retry of the first submission keeps its original identity.
+Alice opens N17 at revision 7 in two tabs. She saves “Travel” in one tab, producing revision 8. When she submits “Expenses” from the older tab, she should see a conflict and keep her draft.
 
-Exercise this behavior through the actual view. A stale-write guard that discards the user's draft falls short of the promised interaction.
+A handler could reread revision 8 and successfully guard the second write against 8. The database would enforce the comparison perfectly and Alice would still lose “Travel”. To catch this, the transaction must protect the version that the form carried into the decision.
+
+** Preserve the version the user edited
+
+Here is the relevant part of the second command. The standard edit constructor supplies the tenant reference and original version. The developer still writes the short RenameNote declaration.
+
+#+begin_example
+{:operation :note/rename
+ :arguments {:tenant "t3" :note-id "N17"
+             :base-revision 7 :title "Expenses"}}
+#+end_example
+
+The [[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/live/optimistic/resolved_operation.clj][existing command adapter]] binds command ID, authenticated principal, operation and arguments. It excludes =:observed-basis= from durable identity. Keep that observation for presentation. Include the edit precondition in the bound arguments so changing it also changes the intent.
+
+1. Verify the tenant against authenticated context. Take the principal from the server. Look up the command record and reconcile an existing binding before attempting a fresh edit.
+2. At commit, match the tenant and submitted version and require the authenticated actor to own the note. Change the title and declared version metadata. Record success in the same transaction.
+3. On conflict, retain the draft. Applying it after review creates a new command. After a lost reply, reconcile the original binding and recheck disclosure. An absent record alone leaves the outcome unknown.
+
+The value 7 is local to note N17. This example assumes a stable note identity and a version that changes on every relevant edit without reuse. A store that can reuse versions needs an additional history identifier or another reliable precondition.
 
 ** Who supplies each decision?
 
@@ -179,16 +198,16 @@ context |- component : required type
 
 Read this as “under this context, the component meets the required type.” The notation describes a question for a checker. It imposes no source syntax.
 
-| Rule | What the checker must establish |
-|------+---------------------------------|
-| Bind | Repeated subjects resolve to the same tenant, actor, object and relevant history. |
-| Use | The guarantee entails the consumer's requirement at its point of use. |
-| Intersect | One candidate step satisfies every applicable restriction. |
-| Sequence | Each reachable outcome supplies what its continuation needs, or selects an explicit recovery path. |
-| Join | Keep only facts available on every merged path. Preserve distinctions needed to account for rights and duties. |
-| Substitute | A replacement accepts the promised calls and preserves the observable contract, including progress commitments. |
+| Rule | Decision in the first implementation |
+|------+--------------------------------------|
+| Bind | Unify tenant, actor, target, input types, authority and relevant history. Reject crossed subjects. |
+| Use | Match the predicate, binding and evidence kind at the required basis or commit. Missing evidence leaves the use unresolved. |
+| Intersect | Conjoin applicable rules on one candidate. Reject incompatible writes and require authorization for each protected change. |
+| Sequence | Check each reachable continuation with the evidence and outstanding duties of its branch. |
+| Join | Retain common facts. Keep branch-specific duties conditional until settled or transferred. |
+| Substitute | Require equal public inputs, prerequisites, outcomes, effects, duties and progress promises. Recheck the provider. |
 
-Implement these rules first for a small, named set of constructs. Return an explicit open obligation when a rule cannot decide a case.
+Treat observations and commit guards as independent capabilities. A provider can supply either, both or neither. A declaration creates a requirement. Only separately checked evidence can satisfy it. Block a mandatory use while its evidence remains unresolved.
 
 ** A derivation for Claim
 
@@ -238,7 +257,7 @@ A valid composition routes each case to a compatible continuation. If branches m
 
 Suppose Claim requires a provider that protects eligibility until incorporation. Provider P uses one guarded transaction. Provider Q proposes to use a grant held across two authorities.
 
-For Q to replace P at that boundary, check the following under the consumer's stated assumptions.
+The general substitution rule permits the following refinements. Version 1 accepts the narrower case of a matching public contract. A broader comparison that it cannot decide stays open.
 
 1. Q accepts every input the caller is entitled to supply. It cannot silently add a requirement for a privileged account.
 2. Its externally visible results satisfy the promised outcomes, including conflict and recovery behavior.
@@ -338,11 +357,28 @@ A manager may reassign an active request to another eligible helper. Declare tha
         (eligible-at-commit new-helper request)))))
 #+end_src
 
-This pattern matches two present, distinct helpers. Compare the logical association before and after the atomic step. Updating a field and replacing one assignment document with another produce the same obligation.
+This pattern matches two present, distinct helpers. A field update and a replacement of assignment documents produce the same obligation when both implement the declared helper relationship. The checker must establish that mapping for each writer.
 
 Each externally initiated governed change needs an authorization rule covering that kind of change. Public access is an explicit policy choice. Missing coverage blocks the affected writer. A broad “logged in” rule must not override the more specific reassignment rule.
 
 A person must still decide who may reassign. If the declared rule is wrong, a checker can faithfully enforce the wrong policy. Keep an independent example in which an eligible ordinary helper is refused and an authorized manager succeeds.
+
+** Which changes trigger a policy?
+
+Start with fields declared by the model. For Claim, support one additional relationship with at most one active helper per tenant and request. Expose the occupant as a nullable slot. The model owns the mapping from the assignment records to that slot.
+
+| Before and after | Required checks |
+|------------------+-----------------|
+| Empty to Alice | =:acquire= and =:change= |
+| Alice to empty | =:release= and =:change= |
+| Alice to Bob | =:replace= and =:change= |
+| Alice to Alice | No change rule fires. The action still requires authorization. |
+
+Bind =:change/old= to the prior field and =:change/new= to its replacement literal or reader. For each applicable policy, add the condition “if this edge occurs, its rule must hold” to the guard. Evaluate a single atomic step using its visible before and after states.
+
+Check the actual candidate assignments before reducing them to one occupant. A candidate with two active helpers violates exclusivity. Selecting one would hide the defect.
+
+An unknown alias or unclassified write to protected records outside the declared primitives leaves that writer UNRESOLVED. Block its admission. A physical bypass invalidates installation-wide coverage. Inferring the effects of arbitrary queries is outside v1.
 
 ** A second writer tests reuse
 
@@ -359,7 +395,7 @@ A manager can hand an existing assignment to another helper. The reassignment po
              (assign request new-helper))))
 #+end_src
 
-Delete the first effect. Even though the remaining effect writes only Assignment, the Request invariant still applies through its active-assignment query.
+Delete the first effect. The assignment primitive still reports an addition to the same protected relationship. Check the candidate before reducing it to the helper slot.
 
 #+begin_example
 TakeOver violates assignment/exclusive on R17.
@@ -834,6 +870,82 @@ A summary may answer “does this read include C42?” while losing the detail n
 
 On migration, preserve the old authority's identity and establish a trusted handoff to the new history. Fence old writers before admitting new ones. Without a demonstrated bridge, positions across the cutover are incomparable.
 
+* Implementing gesso.types v1
+
+** What the compiler emits
+
+The application author writes an operation once. The compiler derives the following EDN from that source, the model and its policies. The grammar specifies the internal interface for v1. The existing operation catalog supplies the business rules.
+
+#+begin_example
+[:gesso.types/v1 catalog {op binding} {policy-id policy}]
+
+binding = [model target {input source} #{need}]
+source  = [:arg key] | [:ctx :tenant] | [:ctx :principal]
+need    = [:observed rule [model target] [:basis basis-id]]
+        | [:guarded  rule [model target] [:commit op]]
+policy  = [model field edge rule]
+edge    = :change | :acquire | :release | :replace
+#+end_example
+
+Use qualified keywords for model, operation, field and policy IDs. A target names a tenant-scoped ID input. A rule uses the existing typed predicate syntax. Match catalog operations and typed inputs exactly. Resolve references within one model binding and installation.
+
+Reject unknown tags, wrong arities, missing bindings, duplicate definitions, executable values and self-issued evidence. The =need= entries describe obligations collected from consumers. Compute the evidence available to meet them independently.
+
+Use the existing Choreo plans for roles, alternatives and continuations. The compiler checks those plans against the operation bindings. It leaves command execution with the installed components.
+
+** From a policy to a transaction
+
+For RenameNote the model supplies the owner field and the authenticated context supplies the actor. The compiler can express the owner requirement in the existing rule language.
+
+#+begin_src clojure
+{:readers #{:note/owner :input/actor}
+ :expression [:= [:read :note/owner]
+                 [:read :input/actor]]}
+#+end_src
+
+1. Resolve the actor from trusted context and check compatible identity types. Validate syntax with [[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/assurance/rule.clj][gesso.assurance.rule]] and operands with [[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/assurance/rule_type.clj][gesso.assurance.rule-type]].
+2. Use [[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/assurance/transition.clj][gesso.assurance.transition/build-guarded-replacement!]] to check the derived reads, replacement keys and complementary frame. The frame covers the declared projection. Check the full persisted replacement and version metadata separately.
+3. Reuse [[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/assurance/proof/operation_set.clj][gesso.assurance.proof.operation-set]] to check the declared operations against their shared vocabulary, initial condition and invariant declarations. Keep physical writer coverage separate.
+
+*** The remaining implementation check
+
+[[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/model/mapped_guard.clj][gesso.model.mapped-guard]] accepts restricted literal equalities. The predicate above compares two readers. Bind the authenticated actor to a checked literal or supply an independently checked transaction predicate. Keep the obligation open until the actual submitted transaction protects ownership at commit.
+
+** Reuse the existing execution path
+
+This mapping uses [[https://github.com/michaelmrose/gesso/tree/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2][Gesso at 3c700a78]]. Names below omit the =gesso= prefix. The first increment should remove duplicated application declarations of reads, frames and checks. Keep all framework namespaces.
+
+*** Model and storage
+
+Read identity, version and field definitions from [[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/model/core.clj][model.core]] and =model.schema=. Generate a =model.command/update-command= and the commit predicates. Use [[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/model/resolved_operation.clj][model.resolved-operation]] with =model.command-resolution= to include the durable command record. Preserve one submission path through =model.tx=.
+
+*** Roles and server execution
+
+Keep identity and provenance in =choreo.identity= and =choreo.knowledge=. Derive role-local plans with =live.optimistic.choreo=. Bind the server adapter through [[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/live/optimistic/resolved_operation.clj][live.optimistic.resolved-operation/build-executor]]. The server decides when it may submit or only reconcile.
+
+*** Application assembly
+
+Reuse [[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/live/application_authoring.clj][live.application-authoring/prepare-backbone!]] and the =require-authored-application!= check. Retain rendered control checks and extend [[https://github.com/michaelmrose/gesso/blob/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/src/gesso/live/application_preflight.clj][live.application-preflight/explain]] with the source of each derived requirement. Keep independently specified route and writer inventories to detect omissions shared by the compiler and its output.
+
+** A fair test for RenameNote
+
+Keep [[https://github.com/michaelmrose/gesso/tree/3c700a78c2869c6dd71c9ff66d2a6a95bcbb77b2/examples/downstream-note][examples/downstream-note]] unchanged as a regression control. It closes a note stored in an atom through loopback HTTP. It builds the browser asset but never clicks the control or runs a durable XTDB transaction.
+
+Implement the same rename flow twice, first through the current APIs and then through the proposed compiler. Share the model, form, XTDB installation and independent tests. Count any extra adapter or setup work on the side that requires it.
+
+| Trial | Required observation |
+|-------+----------------------|
+| Eligible edit in Chromium | The title changes once and the user sees it. |
+| Wrong tenant or principal | No protected write occurs. |
+| Ownership changes before commit | The former owner's pending edit fails. |
+| Two tabs at revision 7 | “Travel” survives. The older tab retains “Expenses” for review. |
+| Suppressed reply | Recovery identifies the original result without a second update. |
+| Recorded command ID reused with a new base | The changed binding is refused. |
+
+Remove the submitted-base check but retain the server's fresh version check. The two-tab trial must now expose the overwrite. A test that still passes cannot support the stale-edit guarantee.
+
+Compare effort only when both implementations meet the same requirements. Record any missing behavior separately.
+
 * Evidence of a working application
 
 ** Follow the eligible user all the way through
@@ -1015,7 +1127,7 @@ Meridian's shared hypothetical branches, automatic merge analysis, general disco
 
 ** Deliver useful behavior in increments
 
-1. *Routine edit.* Deliver RenameNote through a real form with tenant and ownership protection, stale-edit recovery and an inspectable account of inherited behavior. Record authoring cost.
+1. *Routine edit.* Run both RenameNote implementations through the trials in “A fair test for RenameNote”. Show the inherited protections, check the deliberate stale edit and record authoring and diagnosis costs.
 2. *Protected relationship.* Deliver Claim and TakeOver. Check the alternate writer and forced-release cases, membership revocation orderings and original journal stability.
 3. *Recovery.* Complete the installed lost-response and card-replacement journey. Challenge routing, scheduling, escalation, focus and retry traffic. Show users how to resume unresolved work.
 4. *Substitution and maintenance.* Swap a compatible provider, refuse a weaker one and change suspension policy. Record affected consumers and changes required in downstream code.
@@ -1033,7 +1145,7 @@ Keep the independent checks that catch shared mistakes. Name what each new mecha
 
 *** Design lineage
 
-Revisions 1 through 3 connected evidence, permissible changes and the duties of participants. Revision 4 added event history and deployment. Revision 5 separated the type, declaration, inhabitant and evidence. Revision 6 asks what the developer must maintain and what a user can actually accomplish.
+Revisions 1 through 3 connected evidence, permissible changes and the duties of participants. Revision 4 added event history and deployment. Revision 5 separated the type, declaration, inhabitant and evidence. Revision 6 asks what developers maintain and what users can accomplish. It includes the v1 compiler contract, the mapping to Gesso and the first implementation trials.
 
 The proposal extends the December verification audit and uses Meridian as a design test. It reports no new test runs or changes to release policy.
 
