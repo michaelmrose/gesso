@@ -10,6 +10,7 @@
             [gesso.live.outbox.schema :as schema]
             [gesso.live.outbox :as outbox]
             [gesso.live.outbox.acquisition :as acquisition]
+            [gesso.live.outbox.acknowledgment :as ack]
             [gesso.live.outbox.lifecycle :as lifecycle]
             [gesso.live.outbox.worker-capture :as capture]
             [gesso.assurance.reference-retained-acquisition :as retained]
@@ -1087,6 +1088,15 @@
                  :gesso.live.outbox/operation :example/update :gesso.live.outbox/purpose :gesso.live/refresh
                  :gesso.live.outbox/topic :example :gesso.live.outbox/subject-id "r1"
                  :gesso.live.outbox/command-id "c1"}
+        now (java.time.Instant/now)
+        expired (assoc pending :xt/id (random-uuid) :gesso.live.outbox/status :leased
+                       :gesso.live.outbox/lease-id (random-uuid)
+                       :gesso.live.outbox/lease-owner "previous"
+                       :gesso.live.outbox/lease-until (.minusSeconds now 60))
+        active (assoc expired :xt/id (random-uuid) :gesso.live.outbox/lease-id (random-uuid)
+                      :gesso.live.outbox/lease-owner "w"
+                      :gesso.live.outbox/lease-until (.plusSeconds now 240))
+        receipt-id (random-uuid)
         claim (fn [] (let [now (java.time.Instant/now)]
                       {:intent-id id :source-id "s" :worker-id "w" :lease-id (random-uuid)
                        :now now :lease-until (.plusSeconds now 60)}))]
@@ -1094,28 +1104,47 @@
       (let [writer (policy/build-policy! node config scope)
             release (xtdb/register-submission-policy! node writer)
             acquire! #(acquisition/acquire-pending! node (claim))
-            read-row #(first (xt/q node ["SELECT * FROM gesso_live_outbox WHERE _id = ?" id]))]
+            reclaim! #(acquisition/reclaim-expired! node (assoc (claim) :intent-id (:xt/id expired)))
+            acknowledge! #(ack/acknowledge-dispatch!
+                           node {:intent-id (:xt/id active) :worker-id "w"
+                                 :lease-id (:gesso.live.outbox/lease-id active)
+                                 :receipt {:receipt-id receipt-id :adapter :example/adapter :result :accepted}})
+            rows #(into {} (map (juxt :xt/id identity))
+                        (xt/q node ["SELECT *, _system_from FROM gesso_live_outbox"]))
+            refused! (fn []
+                       (let [before (rows)]
+                         (is (= pending (dissoc (get before id) :xt/system-from)))
+                         (doseq [submit! [acquire! reclaim! acknowledge!]]
+                           (is (= :submission-policy-refused (reason submit!))))
+                         (is (= before (rows)))
+                         (is (= [:initializer] @events))))]
         (try
           (policy/activate-policy! writer)
           ;; Fixture-only raw write: create existing work after initialization.
-          (xt/execute-tx node [[:put-docs :gesso_live_outbox pending]])
+          (xt/execute-tx node [[:put-docs :gesso_live_outbox pending expired active]])
           (finally (release)))
         (let [release (xtdb/register-submission-policy! node writer)]
           (try
-            (is (= :submission-policy-refused (reason acquire!)))
-            (is (= pending (read-row)))
-            (is (= [:initializer] @events))
+            (refused!)
             (finally (release))))
         (let [fresh (policy/build-policy! node config scope)
               release (xtdb/register-submission-policy! node fresh)]
           (try
-            (is (= :submission-policy-refused (reason acquire!)))
-            (is (= pending (read-row)))
-            (is (= [:initializer] @events))
+            (refused!)
             (policy/activate-policy! fresh)
             (is (= :acquired (:status (acquire!))))
-            (is (= :leased (:gesso.live.outbox/status (read-row))))
-            (is (= [:initializer :worker] @events))
+            (is (= :reclaimed (:status (reclaim!))))
+            (is (= :acknowledged (:status (acknowledge!))))
+            (let [after (rows)]
+              (is (= :leased (get-in after [id :gesso.live.outbox/status])))
+              (let [reclaimed (get after (:xt/id expired))]
+                (is (= :leased (:gesso.live.outbox/status reclaimed)))
+                (is (= "w" (:gesso.live.outbox/lease-owner reclaimed)))
+                (is (uuid? (:gesso.live.outbox/lease-id reclaimed)))
+                (is (not= (:gesso.live.outbox/lease-id expired) (:gesso.live.outbox/lease-id reclaimed))))
+              (is (= :dispatch-accepted (get-in after [(:xt/id active) :gesso.live.outbox/status])))
+              (is (= receipt-id (get-in after [(:xt/id active) :gesso.live.outbox/dispatch-receipt-id]))))
+            (is (= [:initializer :worker :worker :worker] @events))
             (finally (release))))))))
 
 

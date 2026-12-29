@@ -35820,3 +35820,19 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   Claim writers, convergence and both real XTDB helper orders. Both
   installed histories rejected the writer swap. The JVM run used a
   recorded browser artifact. No native qualification or browser build.
+
+* v3815 — check all three worker writes across policy registrations
+
+- Extended the existing v3563 Claim writer control on a real XTDB node.
+  Re-registering the previously activated policy and installing a fresh
+  policy before activation both refused pending acquisition, expired
+  lease reclamation and dispatch acknowledgment. The outbox rows,
+  system-from values and policy observations remained unchanged.
+- After fresh activation all three writes committed. The expired lease
+  changed owner and token, and the active intent recorded the submitted
+  receipt ID. No production policy or selected test inventory changed.
+- Java 25, direct JVM test lane. The seven selected writer controls
+  passed 329 assertions and matched the before/after inventory and report
+  checks. Two adjacent Claim writer tests passed 39 assertions. The
+  fixture seeds the rows directly and supplies the receipt. No independent
+  dispatch authentication, external writer exclusion or native qualification.
