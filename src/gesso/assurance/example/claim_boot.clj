@@ -398,6 +398,10 @@
 (defn- html-tag? [tag element]
   (= tag (str/lower-case (:tag element))))
 
+(defn- transport-values [element attribute]
+  (mapcat #(rendered-surface/identity-values element %)
+          [attribute (str "data-" attribute)]))
+
 (defn- claim-click-surface? [element]
   ;; The selected open Claim is a normal click control. An annotation and
   ;; request coordinate do not establish that a user can activate it.
@@ -408,8 +412,7 @@
   (let [ancestry (conj (:ancestors element) element)
         present? (fn [node attribute]
                    (seq (rendered-surface/identity-values node attribute)))
-        triggers (vec (mapcat #(rendered-surface/identity-values element %)
-                              ["hx-trigger" "data-hx-trigger"]))]
+        triggers (vec (transport-values element "hx-trigger"))]
     (and (not (present? element "disabled"))
          (contains? #{[] ["click"]} triggers)
          (not-any? (fn [node]
@@ -429,6 +432,7 @@
         buttons (filterv #(= (:id control) (get-in % [:attrs :id])) elements)
         html-elements (rendered-surface/rendered-elements body)
         physical (html-elements-by-id html-elements (:id control))
+        button (first physical)
         html-annotated (filterv #(some (fn [[k _]] (= "data-gesso-live-optimistic" k)) (:attrs %)) html-elements)
         form-ancestors (filterv #(html-tag? "form" %) (:ancestors (first physical)))
         annotated (filterv #(some (fn [k] (contains? (:attrs %) k))
@@ -442,8 +446,18 @@
      (if (and may-claim? open? csrf)
        (and (= 1 (count affordances) (count mutations) (count buttons) (count annotated) (count physical) (count html-annotated))
             (= physical html-annotated)
-            (html-tag? "button" (first physical))
-            (claim-click-surface? (first physical))
+            (html-tag? "button" button)
+            (claim-click-surface? button)
+            ;; Require a single emitted binding even when the canonical
+            ;; Hiccup keys still contain the expected values.
+            (= [(:id control)] (rendered-surface/identity-values button "id"))
+            (= ["button"] (rendered-surface/identity-values button "type"))
+            (= [(:path route)] (transport-values button "hx-post"))
+            (not-any? #(seq (transport-values button %)) ["hx-get" "hx-put" "hx-patch" "hx-delete"])
+            (= ["none"] (transport-values button "hx-swap"))
+            (= [(:hx-headers attrs)] (transport-values button "hx-headers"))
+            (= [(:data-gesso-live-optimistic attrs)]
+               (rendered-surface/identity-values button "data-gesso-live-optimistic"))
             (= :button (:tag (first buttons)))
             (= "button" (:type attrs))
             (= 1 (count form-ancestors))
@@ -560,12 +574,9 @@
       ;; replacement target and listens to the selected live-update stream.
       ;; Inspect the actual normalized attributes, not the prepared panel.
       (let [owner (first (filter #(= [target-id] (vec (rendered-surface/identity-values % "data-gesso-live-fragment"))) physical))
-            listener (first (filter #(= [target-id] (vec (rendered-surface/identity-values % "data-gesso-live-invalidation"))) physical))
-            values (fn [element attribute]
-                     (mapcat #(rendered-surface/identity-values element %)
-                             [attribute (str "data-" attribute)]))]
-        (check! (and (= ["outerHTML"] (values owner "hx-swap"))
-                     (= ["live-update"] (values listener "sse-swap")))
+            listener (first (filter #(= [target-id] (vec (rendered-surface/identity-values % "data-gesso-live-invalidation"))) physical))]
+        (check! (and (= ["outerHTML"] (transport-values owner "hx-swap"))
+                     (= ["live-update"] (transport-values listener "sse-swap")))
                 :reader-delivery)))
     (check! (and (= 1 (count notices) (count (html-elements-by-id physical (:id recovery-notice))))
                  (matches? recovery-notice (first notices))

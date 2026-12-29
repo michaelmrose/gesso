@@ -209,6 +209,16 @@
                    #(change-action % :target-id "foreign")
                    #(change-action % :observed-basis {:tx-id 42 :system-time "2026-09-08T00:00:00Z"})
                    #(assoc-in % [1 :hx-swap] "outerHTML")
+                   #(assoc-in % [1 "ID"] "foreign")
+                   #(assoc-in % [1 "TYPE"] "submit")
+                   #(assoc-in % [1 "HX-POST"] "/foreign")
+                   #(assoc-in % [1 :data-hx-post] "/operations/request/claim")
+                   #(assoc-in % [1 :data-hx-get] "/foreign")
+                   #(assoc-in % [1 "HX-HEADERS"] "{}")
+                   #(assoc-in % [1 "data-hx-headers"] "{}")
+                   #(assoc-in % [1 "DATA-GESSO-LIVE-OPTIMISTIC"] "{}")
+                   #(assoc-in % [1 "HX-SWAP"] "outerHTML")
+                   #(assoc-in % [1 "data-hx-swap"] "outerHTML")
                    #(assoc-in % [1 :disabled] true)
                    #(assoc-in % [1 "DISABLED"] "false")
                    #(assoc-in % [1 :hidden] true)
@@ -247,7 +257,8 @@
           ;; string value. False/nil Hiccup values are not emitted.
           (with-redefs-fn {#'boot/render-fragment
                            (fn [& args] (edit-id (apply render args) "claim-request"
-                                                #(update % 1 assoc :disabled false :hidden nil :hx-trigger "click")))}
+                                                #(update % 1 assoc :disabled false :hidden nil :hx-trigger "click"
+                                                         :data-hx-headers false "HX-SWAP" nil)))}
             #(is (= 200 (:status (read! surface helper)))))
           (doseq [mutate [#(assoc-in % [1 :hidden] true)
                           #(assoc-in % [1 "INERT"] "false")

@@ -35872,3 +35872,20 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   All three altered builders were also refused at role observation.
   Convergence used synthetic recollection. No installed browser execution,
   native qualification or evidence of a prior live misconfirmation.
+
+* v3818 — reject ambiguous Claim button bindings before serialization
+
+- On v3817 the selected page and replacement fragment both accepted ten
+  altered buttons with the canonical keys intact. The expanded regression
+  failed 40 assertions across the two paths, including a second POST
+  destination and an additional GET.
+- Use the existing normalized rendered elements to require one button ID,
+  type, POST route, swap, header and optimistic binding. Include data-hx
+  aliases and reject other request verbs on that button. Keep omitted
+  false/nil values valid and retain the source action, basis and token
+  comparisons. The generic authoring contract and v3561 test inventory
+  are unchanged.
+- Java 25 direct JVM run passed 19 selected tests and 668 assertions
+  with a matching before/after inventory and report, plus two adjacent
+  tests and 36 assertions. This checks the server rendering boundary.
+  No browser execution, native qualification or claim of a live misroute.
