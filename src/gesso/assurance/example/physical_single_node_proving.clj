@@ -465,16 +465,23 @@
   ;; work. Never infer a fresh seed from absence at a stale current snapshot.
   (let [opts (frontier/query-options! node)
         q #(xtdb/q node % opts)
-        history (q "SELECT DISTINCT _id, _system_from FROM gesso_v1494_reservation_slots FOR VALID_TIME ALL FOR SYSTEM_TIME ALL")
+        history (q "SELECT DISTINCT _id, _system_from, revision FROM gesso_v1494_reservation_slots FOR VALID_TIME ALL FOR SYSTEM_TIME ALL")
         current (q "SELECT * FROM gesso_v1494_reservation_slots")]
     (if (empty? history)
       (when-not (and (empty? current)
                      (empty? (q ["SELECT _id FROM gesso_live_outbox WHERE gesso$live$outbox$source_id = ?" outbox-source-id])))
         (reject! :reservation-retained-root-mismatch))
-      (let [stamp (:xt/system-from (first (sort-by :xt/system-from history)))]
+      (let [versions (sort-by :xt/system-from history)
+            stamp (:xt/system-from (first versions))]
         (when-not (and (= #{slot-id} (set (map :xt/id history)))
                        (= 1 (count current))
                        (retained-slot-matches? slot-id (first current))
+                       ;; The seed is revision zero. Each selected Reserve or
+                       ;; Release adds one slot version. Checking only the last
+                       ;; revision misses a rollback followed by a jump.
+                       (= (count history) (count (set (map :xt/system-from versions))))
+                       (= (range (count history)) (map :revision versions))
+                       (= (dec (count history)) (:revision (first current)))
                        (instance? ZonedDateTime stamp))
           (reject! :reservation-retained-root-mismatch))
         (let [time (.toInstant ^ZonedDateTime stamp)

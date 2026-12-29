@@ -35889,3 +35889,25 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   with a matching before/after inventory and report, plus two adjacent
   tests and 36 assertions. This checks the server rendering boundary.
   No browser execution, native qualification or claim of a live misroute.
+
+* v3819 — refuse a rolled-back Reservation slot at retained acquisition
+
+- On v3818 an original guarded seed followed by Reserve and Release
+  could be overwritten with the exact seed again. Selected policy
+  preparation accepted both that rollback and a later jump to revision
+  four. The second history 0,1,2,0,4 also defeats a final count check.
+  The real-node regression failed four assertions on the parent.
+- Read revisions with the existing retained slot history. Require one
+  revision per system timestamp, consecutive revisions from zero and
+  the current revision at the end of the sequence. Retain the original
+  seed envelope, manifest, current-row and stable frontier checks.
+  Reviewed and updated the physical source digest for this read-side
+  change. No new writer or transaction path. This necessary condition
+  does not identify every writer or prove all intervening transitions.
+- Java 25 direct JVM runs passed 24 tests and 2,776 assertions. All
+  v3564–3566 reports and before/after inventories matched (15 tests,
+  612 assertions). Six adjacent tests passed 118 assertions. Three
+  installed HTTP/XTDB restart tests passed 2,046 assertions, including
+  provisioned reopen and pending publication. Recorded browser artifact,
+  substituted process and network observations for the custody fixture.
+  No native qualification or independent release review.

@@ -267,7 +267,40 @@
         (is (= cut (retained-cut node)))
         (is (nil? (xtdb/current-submission-policy-token node)))))))
 
+(defn- check-retained-revision-rollback! []
+  ;; Keep this history independent of the malformed current-row cases.
+  (with-open [node (start-prepared-node!)]
+    (let [slot "selected-slot"
+          descriptor (reservation/publication-descriptor)
+          infrastructure {:source-id physical/outbox-source-id
+                          :managed-lineage (lifecycle/new-managed-lineage)
+                          :descriptor descriptor}
+          ctx {:biff.xtdb/node node :xtdb/connectable node}
+          prepare! #(physical/selected-submission-policy! node slot infrastructure)
+          seed (physical/initial-document slot)]
+      (manifest/require-compatible! node physical/outbox-source-id descriptor)
+      (is (= :committed (:commit/status (physical/initialize-slot! ctx slot))))
+      (doseq [op [:slot/reserve :slot/release]]
+        (is (= :committed (:commit/status (physical/execute-slot! ctx slot op :direct)))))
+      (is (= 2 (:revision (row node slot))))
+      (is (fn? (prepare!)))
+      ;; Both rows are individually plausible. The second even restores
+      ;; the revision expected from the total number of slot writes.
+      (doseq [replacement [seed (assoc seed :revision 4 :updated-at "v1494-revision-4")]]
+        (xtdb/execute-tx! node [[:put-docs physical/table replacement]])
+        (is (= replacement (row node slot)))
+        (let [before (frontier node)
+              cut (retained-cut node)
+              capture (xtdb/capture-tx-api-calls! prepare!)]
+          (is (= :threw (:outcome capture)))
+          (is (= :reservation-retained-root-mismatch (:reason (ex-data (:error capture)))))
+          (is (empty? (:events capture)))
+          (is (= before (frontier node)))
+          (is (= cut (retained-cut node)))
+          (is (nil? (xtdb/current-submission-policy-token node))))))))
+
 (deftest retained-bootstrap-must-have-valid-current-slot
+  (check-retained-revision-rollback!)
   (with-open [node (start-prepared-node!)]
     (let [slot "selected-slot"
           descriptor (reservation/publication-descriptor)
