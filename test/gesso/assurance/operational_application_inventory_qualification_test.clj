@@ -188,3 +188,19 @@
       (with-redefs [constructor/rule-inventory! (constantly bad)]
         (is (thrown? clojure.lang.ExceptionInfo (constructor/observe! binding)))))
     (is (thrown? clojure.lang.ExceptionInfo (constructor/observe! (assoc binding :operational-source-fingerprint "foreign"))))))
+
+(deftest constructor-observation-requires-live-consumers
+  (let [binding {:run-fingerprint "consumer-review"
+                 :operational-source-fingerprint inventory/source-fingerprint}
+        before (constructor/observe! binding)]
+    ;; A Var can keep its name and arglists while losing its implementation.
+    ;; A map is callable in Clojure but cannot implement these consumer functions.
+    (doseq [consumer constructor/consumers
+            replacement [nil {}]]
+      (let [v (requiring-resolve consumer)
+            refusal (with-redefs-fn {v replacement}
+                      #(try (constructor/observe! binding)
+                            (catch clojure.lang.ExceptionInfo e (ex-data e))))]
+        (is (= ::constructor/unavailable-consumer (:error/type refusal)) (str consumer))
+        (is (= consumer (:consumer refusal)))))
+    (is (= before (constructor/observe! binding)))))

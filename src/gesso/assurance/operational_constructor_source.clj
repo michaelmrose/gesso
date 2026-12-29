@@ -68,6 +68,14 @@
        (= consumers (get-in requirements [:source-duty-consumers duty]))))
 
 (defn observe! [binding]
+  ;; Public export metadata survives a lost Var root. Check the three
+  ;; reviewed functions before using the rule reader. Availability alone
+  ;; does not establish implementation identity or actual invocation.
+  (doseq [consumer consumers]
+    (let [v (requiring-resolve consumer)]
+      (when-not (and (var? v) (fn? (var-get v)))
+        (throw (ex-info "Reviewed constructor consumer is unavailable."
+                        {:error/type ::unavailable-consumer :consumer consumer})))))
   (let [constructors (constructor-inventory!) rules (rule-inventory!)]
     (when-not (and (string? (:run-fingerprint binding))
                    (= inventory/source-fingerprint (:operational-source-fingerprint binding))

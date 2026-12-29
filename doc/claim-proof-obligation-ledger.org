@@ -35836,3 +35836,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   checks. Two adjacent Claim writer tests passed 39 assertions. The
   fixture seeds the rows directly and supplies the receipt. No independent
   dispatch authentication, external writer exclusion or native qualification.
+
+* v3816 — check availability of the three reviewed constructor consumers
+
+- On v3815, replacing require-source-application! or checked-guard-plan!
+  with nil or a map left the constructor observation unchanged. The same
+  replacements for require-original-rules! caused a null dereference or a
+  catalog mismatch. This concerns the v3559 observation alone. No release
+  admission bypass was demonstrated.
+- Check that each original consumer resolves to a function before reading
+  either inventory. Report the unavailable symbol. Keep the 181 public
+  names, rule-site fingerprint and four physical guard controls unchanged.
+  Function availability at observation time does not prove identity,
+  invocation or continuous enforcement.
+- Java 25 direct JVM run passed 20 tests and 368 assertions. The four
+  XTDB guard controls matched the before/after constructor report. The
+  inventory and shared authoring suites covered all six replacements,
+  restoration and a valid smaller application refused as full Reservation.
+  Recorded browser fixtures only. No native qualification or release decision.
