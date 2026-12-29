@@ -35854,3 +35854,21 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   inventory and shared authoring suites covered all six replacements,
   restoration and a valid smaller application refused as full Reservation.
   Recorded browser fixtures only. No native qualification or release decision.
+
+* v3817 — keep Claim authoritative reread presentation-only
+
+- On v3816, changing the supersession builder to use the settlement
+  action, select on a confirmed case or return confirmed produced the
+  original role observation in all three cases. Regenerating the expected
+  graph and projection from that same builder concealed the change.
+- In Claim construction follow the reread event from the initial browser
+  wait through the supersession action and resolution branch. Require
+  the sole superseded case to return superseded. Reject changes under
+  authoritative-reread while retaining the separate commit-unknown policy.
+  The existing v3560 observer and Claim browser declaration both use this
+  check. No change to the generic choreography language or report format.
+- Java 25 direct JVM run passed 21 tests and 452 assertions across Claim
+  choreography, role source, Live convergence and optimistic choreography.
+  All three altered builders were also refused at role observation.
+  Convergence used synthetic recollection. No installed browser execution,
+  native qualification or evidence of a prior live misconfirmation.

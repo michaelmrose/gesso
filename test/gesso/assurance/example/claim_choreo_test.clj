@@ -75,12 +75,30 @@
 
 (deftest recovery-requirements-cannot-be-omitted-or-downgraded
   (let [source (model/model-source)
-        original (claim/derive! source)]
+        original (claim/derive! source)
+        build optimistic/supersession-choreography]
+    ;; Rebuild both the graph and its verified projection under the same
+    ;; faulty constructor. Product equality alone cannot detect this drift.
+    (doseq [[path value]
+            [[[:gesso.live.optimistic/resolve-supersession :action] :gesso.live.optimistic/resolve-settlement]
+             [[:gesso.live.optimistic/branch-supersession :cases] {:confirmed :gesso.live.optimistic/return-superseded}]
+             [[:gesso.live.optimistic/return-superseded :outcome] :confirmed]]]
+      (with-redefs [optimistic/supersession-choreography
+                    (fn [opts] (assoc-in (build opts) (into [:states] path) value))]
+        (let [candidate (claim/derive! source)
+              error (rejected source candidate)
+              report (:report error)]
+          (is (= ::claim/incomplete-construction (:error/type error)) (str path))
+          (is (= :matched-construction (get-in report [:products :supersession-plan])))
+          (is (= :matched-construction (get-in report [:recovery :commit-unknown])))
+          (is (= :mismatch (get-in report [:recovery :authoritative-reread]))))))
     (doseq [[candidate branch status]
             [[(update-in original [:source :recovery] dissoc :commit-unknown) :commit-unknown :missing]
              [(assoc-in original [:source :recovery :commit-unknown :required-mode] :submit) :commit-unknown :mismatch]
              [(assoc-in original [:source :recovery :commit-unknown :without-record] :failed) :commit-unknown :mismatch]
              [(dissoc original :command-plans) :commit-unknown :missing]
+             [(assoc-in original [:supersession :states :gesso.live.optimistic/await-authoritative-reread :events]
+                        :invalid) :authoritative-reread :mismatch]
              [(dissoc original :supersession-plan) :authoritative-reread :missing]]]
       (let [report (claim/compare! source candidate)]
         (is (= status (get-in report [:recovery branch])))

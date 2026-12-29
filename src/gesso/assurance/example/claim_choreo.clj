@@ -74,6 +74,26 @@
   (let [state (get-in graph [:states (get (direct-cases graph) resolution)])]
     (when (= :return (:op state)) (:outcome state))))
 
+(defn- presentation-only-reread? [graph browser]
+  ;; Follow the selected path independently of the builder that also
+  ;; produces the expected projection. A reread cannot settle a command.
+  (let [states (:states graph)
+        await-state (get states (:initial graph))
+        events (:events await-state)
+        resolve-state (get states (:gesso.live.optimistic/authoritative-observed events))
+        branch (get states (:next resolve-state))
+        terminal (get states (get-in branch [:cases :superseded]))]
+    (and (= :await (:op await-state))
+         (= browser (:role await-state) (:role resolve-state) (:role branch))
+         (= #{:gesso.live.optimistic/authoritative-observed} (set (keys events)))
+         (= :local (:op resolve-state))
+         (= :gesso.live.optimistic/resolve-supersession (:action resolve-state))
+         (= :branch (:op branch))
+         (= :gesso.live.optimistic/resolution (:on branch))
+         (= #{:superseded} (set (keys (:cases branch))))
+         (= :return (:op terminal))
+         (= :superseded (:outcome terminal)))))
+
 (defn compare!
   "Recompute the expected construction from the original source. Report
    missing branches even if a smaller candidate is independently verified.
@@ -98,8 +118,13 @@
                               statuses (map products plan-products)]
                           [id (cond (not= :matched-construction policy) policy
                                     (some #{:missing} statuses) :missing
-                                    (every? #{:matched-construction} statuses) :matched-construction
-                                    :else :mismatch)]))) recovery)
+                                    (not-every? #{:matched-construction} statuses) :mismatch
+                                    (and (= :supersession (:plan required))
+                                         (not (presentation-only-reread?
+                                               (:supersession candidate)
+                                               (get-in expected [:source :reread-options :browser-role]))))
+                                    :mismatch
+                                    :else :matched-construction)]))) recovery)
         problems (concat
                   (for [[outcome {:keys [alternatives settlements]}] branch-dispositions
                         [resolution status] settlements :when (not= :matched-construction status)]
