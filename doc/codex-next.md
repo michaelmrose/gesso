@@ -28,6 +28,40 @@ formats supply an explicit description in EDN.
 Managed Profile O turns must leave the guide and generator unchanged.
 A topic list cannot establish exhaustiveness or actual reachability.
 
+### Structured inventory
+
+Use `bb codex:inventory --edn database-ownership` for a single topic or
+`bb codex:inventory --edn` for all tracked files. Both write one EDN
+value to stdout. For example, inspect the public declarations of the
+selected JVM sources without loading the application.
+
+```sh
+bb codex:inventory --edn database-ownership > /tmp/gesso-owners.edn
+bb -e '(doseq [f (:files (clojure.edn/read-string (slurp "/tmp/gesso-owners.edn")))
+               :let [jvm (get-in f [:platforms :clj])]
+               :when jvm]
+         (prn (:path f) (:provides jvm)))'
+```
+
+The top-level map has `:format :gesso/file-inventory`, `:version 1`,
+a path-ordered `:files` vector and a `:topic-index` from topic strings
+to paths within this selection. Each file has a path, kind, subsystem
+when identifiable from the path, purpose, topic names, byte size and
+line count. Descriptions and topics use the text guide's navigation rules.
+
+For Clojure sources, Edamame reads the full file with reader evaluation
+disabled. Under `:platforms` each applicable `:clj` or `:cljs` record has
+`:namespace` (nil for standalone scripts), `:requires`, `:provides`,
+`:tests` and `:definitions` with form, name, one-based line, privacy and
+test flags. Shared files are read for each platform separately.
+Requirements include literal namespace require and require-macros
+specifications and quoted top-level require arguments. Public names
+exclude private declarations and recognized tests. This is a static
+index of selected top-level forms. It does not expand macros, resolve
+dynamic dependencies or establish callers. Parse errors stop the export
+and identify the source and platform. Text commands keep their existing
+lightweight extraction and `--check` still compares the text snapshot.
+
 ## Choose the checkout by working directory
 
 The controller uses `git rev-parse --show-toplevel` from the invocation

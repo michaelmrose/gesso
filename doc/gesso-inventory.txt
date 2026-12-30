@@ -1,5 +1,5 @@
 GESSO FILE INVENTORY
-3493 tracked files. Paths are relative to the checkout root.
+3494 tracked files. Paths are relative to the checkout root.
 Search for a path or for $topic: in the final index. Try $database-ownership: or $profile-o:.
 List topics with bb codex:inventory --topics. Use bb codex:inventory TOPIC for current descriptions. Read the actual files before editing.
 Descriptions use project notes, namespace documentation, representative tests and document titles.
@@ -2103,11 +2103,16 @@ script/codex_history.py — Local-only Codex turn journal.
 script/codex_next.py — One Profile O revision per Codex turn.
 script/exec_mapped_host.py — Trusted, single-threaded pre-exec check for the selected Linux experiment.
 script/extract_deps.clj — Create a portable archive of the resolved Gesso development/test classpath. | -main | gesso.script.extract-deps
-script/gesso_inventory.clj — Builds the tracked file guide and topic index directly in Babashka. | inventory, render, -main | gesso-inventory
+script/gesso_inventory.clj — Builds the tracked file guide and topic index directly in Babashka. | inventory, render, structured, -main | gesso-inventory
 script/gesso_inventory.py — Python reference for migration checks against the Babashka inventory.
 script/gesso_test.clj — Selects Gesso test gates and launches the configured test commands. | fail!, gate-failure!, gate-failure?, ensure-project-root! | gesso.script.gesso-test
 script/interrupt_operational.clj — Supervises a deliberate interruption of active Shard work for recovery testing. | reported-basket, checked-inventory, subprocess-output?, active-job
 script/inventory.edn — Curated file descriptions and cross-cutting topic routes for the Babashka inventory.
+
+[script/inventory]
+script/inventory/analysis.clj — Reads top-level Clojure declarations and literal requirements for each source platform without evaluating the indexed code. | analyze | inventory.analysis
+
+[script]
 script/manage_repl.py — Linux lifecycle for the local nREPL commands defined in bb.edn.
 script/measure_operating_envelope.clj — Runs selected outbox pressure, backlog and slow reader measurements.
 script/operational_summary.clj — Summarizes qualification diagnostics without exposing raw logs or commands. | field, recorded, record-map, job-summary
@@ -3733,6 +3738,7 @@ $aleph-observation: src/gesso/assurance/example/claim_aleph_observation.clj
 $aleph-sse: src/gesso/assurance/release/aleph_sse_lease.clj
 $aleph-write: src/gesso/assurance/release/aleph_write_lease.clj, test/gesso/assurance/release/aleph_write_lease_test.clj
 $alert: src/gesso/components/alert.clj
+$analysis: script/inventory/analysis.clj
 $ansatz: .github/workflows/ansatz-assurance.yml, test/gesso/assurance/ansatz_finite_enum_partition_pilot.clj, test/gesso/assurance/ansatz_induction_pilot.clj, test/gesso/assurance/ansatz_literal_preservation_pilot.clj, test/gesso/assurance/ansatz_mapped_prestate_cardinality_pilot.clj, test/gesso/assurance/ansatz_mixed_induction_pilot.clj, test/gesso/assurance/ansatz_mixed_initialization_pilot.clj, test/gesso/assurance/ansatz_mixed_observation_gate_pilot.clj, test/gesso/assurance/ansatz_mixed_transition_bridge_pilot.clj, test/gesso/assurance/ansatz_observation_gate_pilot.clj, test/gesso/assurance/ansatz_reservation_pilot.clj, test/gesso/assurance/ansatz_rule_semantics_pilot.clj, test/gesso/assurance/ansatz_transition_correspondence_pilot.clj, test/gesso/assurance/ansatz_typed_read_induction_pilot.clj, test/gesso/assurance/ansatz_typed_read_pilot.clj, test/gesso/assurance/ansatz_typed_read_prestate_gate_pilot.clj, test/gesso/assurance/ansatz_typed_read_transition_bridge_pilot.clj
 $ansatz-assurance: .github/workflows/ansatz-assurance.yml
 $ansatz-finite: test/gesso/assurance/ansatz_finite_enum_partition_pilot.clj

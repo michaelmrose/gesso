@@ -2,11 +2,13 @@
   "Tests Babashka inventory coverage, topic lookup, working edits and drift detection."
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
+            [clojure.edn :as edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is run-tests]]))
 
 (load-file (str (fs/path (fs/parent *file*) "gesso_inventory.clj")))
-(require '[gesso-inventory :as guide])
+(babashka.classpath/add-classpath (str (fs/parent *file*)))
+(require '[gesso-inventory :as guide] '[inventory.analysis :as analysis])
 
 (deftest complete-coverage
   (let [{:keys [rows index] :as data} (guide/inventory guide/root)
@@ -54,6 +56,49 @@
         (fs/delete source)
         (fs/create-sym-link source file)
         (is (thrown-with-msg? Exception #"regular tracked file" (guide/-main "--write")))))))
+
+(deftest structural-source-data
+  (let [text (str "(ns sample.app (:require [clojure.string :as str] (foo [bar] [baz])\n"
+                  "  #?(:clj [db.jvm] :cljs [\"ui\" :as ui])))\n"
+                  "(defn- internal [] nil)\n"
+                  "(def ^:private key 1)\n"
+                  "(defn api [] ::result)\n"
+                  "#?(:clj (def jvm 1) :cljs (def browser #js {:x 1}))\n"
+                  "(t/deftest check-api (is true))\n"
+                  "(comment (def hidden 1))\n'(def quoted 1)\n#_(def gone 1)\n"
+                  "\"(def fake 1)\"\n")
+        {:keys [clj cljs]} (analysis/analyze "sample.cljc" text "cljc")]
+    (is (= 'sample.app (:namespace clj) (:namespace cljs)))
+    (is (= '[clojure.string foo.bar foo.baz db.jvm] (:requires clj)))
+    (is (= '[clojure.string foo.bar foo.baz "ui"] (:requires cljs)))
+    (is (= '[api jvm] (:provides clj)))
+    (is (= '[api browser] (:provides cljs)))
+    (is (= '[check-api] (:tests clj)))
+    (is (= [3 4 5 6 7] (mapv :line (:definitions clj))))
+    (is (= [true true false false false] (mapv :private? (:definitions clj))))))
+
+(deftest script-and-reader-safety
+  (let [script "(require '[abc :as a])\n(throw (Exception. \"never executed\"))"
+        record (:clj (analysis/analyze "script.clj" script "clj"))]
+    (is (nil? (:namespace record)))
+    (is (= '[abc] (:requires record))))
+  (doseq [source ["#=(+ 1 2)" "(ns broken"]]
+    (is (thrown-with-msg? Exception #"Cannot analyze broken.clj for :clj"
+                          (analysis/analyze "broken.clj" source "clj")))))
+
+(deftest edn-export
+  (let [data (edn/read-string (with-out-str (guide/-main "--edn" "$DATABASE-OWNERSHIP:")))
+        files (:files data)
+        owner (some #(when (= "src/gesso/assurance/operational_database_owner.clj" (:path %)) %) files)
+        selected (set (map :path files))]
+    (is (= [:gesso/file-inventory 1] ((juxt :format :version) data)))
+    (is (= (mapv :path files) (get-in data [:topic-index "database-ownership"])))
+    (is (= selected (set (mapcat val (:topic-index data)))))
+    (is (= [:implementation "assurance"] ((juxt :kind :subsystem) owner)))
+    (is (pos? (:lines owner)))
+    (is (some #{'require-live!} (get-in owner [:platforms :clj :provides])))
+    (is (thrown-with-msg? Exception #"Unknown topic" (guide/-main "--edn" "absent")))
+    (is (thrown-with-msg? Exception #"Usage" (guide/-main "--edn" "--write")))))
 
 (let [{:keys [fail error]} (run-tests 'test-gesso-inventory)]
   (when (pos? (+ fail error)) (System/exit 1)))

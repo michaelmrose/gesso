@@ -157,12 +157,59 @@
                (for [[topic paths] index] (str "$" topic ": " (str/join ", " paths)))
                [""]))))
 
-(def usage "Usage: bb codex:inventory [TOPIC | --topics | --check | --write]")
+(defn- kind [path]
+  (cond
+    (re-find #"^(test/|script/test_)" path) :test
+    (str/starts-with? path "integration/") :integration
+    (str/starts-with? path "vendor/") :vendor
+    (str/starts-with? path "examples/") :example
+    (str/starts-with? path "formal/") :formal
+    (re-find #"\.(md|org|txt)$" path) :documentation
+    (re-find #"\.(edn|json|yml)$" path) :configuration
+    (or (str/starts-with? path "resources/") (str/ends-with? path ".css")) :asset
+    (or (str/starts-with? path "script/") (= path "build.clj")) :tool
+    (str/starts-with? path "src/") :implementation
+    :else :repository))
+
+(defn- file-record [checkout path description analyze]
+  (let [file (fs/file checkout path)
+        text (slurp file :encoding "UTF-8")
+        extension (fs/extension path)
+        area (second (re-find #"^(?:src|test|integration)/gesso/([^/.]+)" path))]
+    (cond-> {:path path :kind (kind path) :subsystem area
+             :purpose (first (str/split description #" \| " 2))
+             :topics (vec (sort (or (seq (topics path)) ["other"])))
+             :bytes (fs/size file)
+             :lines (if (empty? text) 0 (count (str/split-lines text)))}
+      (#{"clj" "cljc" "cljs"} extension)
+      (assoc :platforms (analyze path text extension)))))
+
+(defn- topic-paths [index arg]
+  (or (index (str/replace (str/lower-case arg) #"^[$:]+|[$:]+$" ""))
+      (throw (ex-info (str "Unknown topic. Search the TOPIC INDEX in " guide) {}))))
+
+(defn structured [checkout {:keys [rows index]} topic]
+  ;; Load the parser only for EDN exports. Direct script invocation also
+  ;; works when script/ is absent from the caller's classpath.
+  (babashka.classpath/add-classpath (str (fs/path root "script")))
+  (let [analyze (requiring-resolve 'inventory.analysis/analyze)
+        paths (if topic (topic-paths index topic) (keys rows))
+        files (mapv #(file-record checkout % (rows %) analyze) paths)]
+    {:format :gesso/file-inventory :version 1
+     :files files
+     :topic-index (reduce (fn [idx {:keys [path topics]}]
+                            (reduce #(update %1 %2 (fnil conj []) path) idx topics))
+                          (sorted-map) files)}))
+
+(def usage "Usage: bb codex:inventory [TOPIC | --edn [TOPIC] | --topics | --check | --write]")
 
 (defn -main [& args]
   (let [arg (first args)]
-    (when (or (next args) (and arg (str/starts-with? arg "-")
-                               (not (#{"-h" "--help" "--check" "--write" "--topics"} arg))))
+    (when (or (and (next args)
+                   (not (and (= arg "--edn") (= 2 (count args))
+                             (not (str/starts-with? (second args) "-")))))
+              (and arg (str/starts-with? arg "-")
+                   (not (#{"-h" "--help" "--edn" "--check" "--write" "--topics"} arg))))
       (throw (ex-info usage {})))
     (if (#{"-h" "--help"} arg)
       (println usage)
@@ -170,13 +217,12 @@
             file (fs/file root guide)]
         (case arg
           nil (print (render data))
+          "--edn" (prn (structured root data (second args)))
           "--topics" (doseq [[topic paths] index] (println (str topic " (" (count paths) ")")))
           "--check" (when-not (= (slurp file :encoding "UTF-8") (render data))
                       (throw (ex-info "Inventory changed. Review bb codex:inventory and refresh with --write." {})))
           "--write" (spit file (render data) :encoding "UTF-8")
-          (if-let [paths (index (str/replace (str/lower-case arg) #"^[$:]+|[$:]+$" ""))]
-            (doseq [path paths] (println (entry rows path)))
-            (throw (ex-info (str "Unknown topic. Search the TOPIC INDEX in " guide) {}))))))))
+          (doseq [path (topic-paths index arg)] (println (entry rows path))))))))
 
 (when (= *file* (System/getProperty "babashka.file"))
   (apply -main *command-line-args*))
