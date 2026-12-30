@@ -79,6 +79,45 @@ class Controller(unittest.TestCase):
                 c.restore()
             self.assertFalse(json.loads(out.getvalue())["continue"])
 
+    def test_reading_rules_survive_delta_and_compaction(self):
+        agents = Path(c.__file__).resolve().parents[1] / "AGENTS.md"
+        Path("AGENTS.md").write_bytes(agents.read_bytes())
+        Path("doc/single-node-projected-work.md").write_text(
+            "Plan\n## Operational checkpoint\nA\n## Profile scope amendment\n### Profile O\nB\n### Profile C\n")
+        Path("doc/claim-profile-selection.md").write_text(
+            "Claim\n### Operational deployment writer\nC\n### Execute and review\n")
+        for name in ("README", "SKILL", "gesso-git-workflow", "workflow", "git-commit",
+                     "handover", "application-assurance-context"):
+            Path(name + ".md").write_text("Guidance")
+        for name in ("src/gesso/assurance/operational_database_owner.clj",
+                     "test/gesso/assurance/operational_store_custody_test.clj"):
+            path = Path(name)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("Unchanged source body")
+        c.git("add", ".")
+        c.git("commit", "-qm", "Reading fixture")
+        parent = c.git("rev-parse", "HEAD")
+        hashes = {}
+        with patch.object(c, "companion", return_value=Path.cwd()), \
+             patch.object(c, "plan_section", return_value=("plan", "10.07", "Writer excerpt")):
+            first = c.context(parent, 10, [], None, preview=True, hashes=hashes)
+            delta = c.context(parent, 11, [], None, preview=True, known=hashes)
+        self.assertIn("Unchanged source body", first)
+        self.assertNotIn("Unchanged source body", delta)
+        packet = Path("packet")
+        packet.write_text(delta)
+        marker = c.hashlib.sha256(packet.read_bytes()).hexdigest()
+        with patch.dict(os.environ, GESSO_CODEX_CONTEXT=marker, GESSO_CODEX_PACKET=str(packet)), \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            c.restore()
+        restored = json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"]
+        for text in (first, delta, restored):
+            self.assertIn("MUST read all twelve accepted Gessoplan R5.1 parts", text)
+            self.assertIn("MUST read the governing plan sections", text)
+            self.assertIn("example/claim_release_admission.clj", text)
+            self.assertIn("operational_external_writer_test.clj", text)
+        self.assertIn("revision v11", restored)
+
     def test_nested_invocation_stays_in_callers_worktree(self):
         home = Path.cwd().parent
         other = home / "proj/clojure/gesso"

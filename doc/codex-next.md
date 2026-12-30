@@ -146,7 +146,11 @@ the focus changes or the agent repeatedly loses track of constraints.
 
 Each turn rechecks selected sources locally. A new thread or explicit
 return from an older HEAD gets a full packet. A normal continuation gets
-the request, latest matching handover and changed sections by digest.
+the request, full AGENTS.md, latest matching handover and changed
+reference sections by digest. Codex must read all twelve accepted plan
+parts in stages at onboarding and open the required source and tests
+directly. The packet contains the reading instructions and a starting
+selection. The controller does not verify reading or comprehension.
 Preview always shows the full selection. The controller reads one journal
 record and the checkpoint, without replaying earlier event logs.
 

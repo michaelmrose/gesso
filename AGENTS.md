@@ -84,6 +84,72 @@ continuing turn refresh what changed. Never assume another chat is loaded.
    relevant decision, remaining gap, positive case and counterexample before
    editing. Cite specific functions and documents. Skip unchanged briefings.
 
+## Mandatory reading before Gesso implementation
+
+Spend tokens eagerly on original material. When in doubt, **read more**.
+Never skip relevant reading to conserve tokens or avoid compaction.
+Keep the change focused even when the investigation spans many files.
+
+### Gessoplan is mandatory
+
+- Before the first implementation edit in a conversation you **MUST read
+  the entire accepted Gessoplan R5.1**, Parts I–XII, in order. This also
+  applies to a resumed thread with no reliable record of full coverage.
+  Read the pinned README and all twelve root `gesso-unified-design-canonical-r4-*.org`
+  publications it lists. The historical r4 filenames are intentional.
+  The injected 10.07 section, a map, summaries and search hits cannot
+  satisfy this requirement.
+- Use the verified r5.1 commit even if the local branch differs. Use
+  `git -C <plan-root> show <sha>:<path>` with bounded line ranges. Bring
+  the actual text into model context in consecutive chunks. Check for
+  truncation and recover gaps. Record the SHA, completed parts and next
+  unread line in thread progress before compaction or interruption.
+  Resume at that position. Never count redirected output, a checksum
+  or a file listing as reading.
+- On every revision you **MUST read** the governing original sections
+  again before editing. For Profile O start with writer coverage (10.07),
+  runtime trust (10.14) and operational application completion (11.13).
+  Follow cross-references. At a new plan SHA reconcile all changes to
+  previously read parts and read every new or changed part in full.
+  After compaction reopen governing sections and recover reading progress.
+  If coverage is uncertain, read the missing material before proceeding.
+
+### Gesso source map and required direct reading
+
+Use the map to find code. You **MUST read complete Gesso source and test
+namespaces directly into context** for the revision. A map, signatures,
+grep output, a previous summary or a successful test alone never suffice.
+
+| Area | Start under `src/gesso/` and follow into `test/gesso/` |
+| --- | --- |
+| Choreography and projection | `choreo/` semantics, projection and verification |
+| Live and effects | `live/application_preflight/`, `live/browser/`, `live/outbox/`, `live/consistency/` |
+| Assurance and admission | `assurance/`, `assurance/proof/`, `assurance/example/` |
+
+For Profile O ownership work you **MUST read** this selection in full
+before changing that path. Paths below are relative to the indicated root.
+
+- Under `src/gesso/assurance/` read `operational_database_owner.clj`,
+  `operational_in_process_writer.clj`, `operational_external_writer.clj`,
+  `example/claim_operational.clj` and `example/claim_release_admission.clj`.
+- Under `src/gesso/live/` read `outbox/host.clj`, `outbox/local_custody.clj`
+  and `consistency/xtdb.clj`.
+- Under `test/gesso/assurance/` read `operational_database_owner_test.clj`,
+  `operational_in_process_writer_test.clj`, `operational_external_writer_test.clj`,
+  `operational_store_custody_test.clj`, `operational_host_lifecycle_qualification_test.clj`
+  and `example/claim_operational_test.clj`.
+
+For every task trace the actual public entry point through callers,
+registration, validation, enforcement, effects and adjacent tests. Expand
+the selection to cover those paths, including upstream refusals and
+negative controls. When the focus moves, select the corresponding owners,
+callers and tests for that boundary. Read current bodies in full. Reuse
+unchanged text still in active context. Reopen anything lost or changed.
+
+Before editing identify the plan sections, files and functions read,
+what they already enforce and the remaining gap. If required reading is
+unavailable, report exactly what is missing and stop dependent work.
+
 ## Develop and test locally
 
 - Use the existing implementation and test fixtures. Preserve obligation

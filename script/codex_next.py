@@ -176,7 +176,8 @@ def context(parent, number, extra, checkpoint, preview=False, known=None, hashes
         digest = hashlib.sha256(data).hexdigest()
         if hashes is not None:
             hashes[str(label)] = digest
-        if known and known.get(str(label)) == digest and label != "Previous verified turn":
+        if (known and known.get(str(label)) == digest
+                and label not in ("AGENTS.md", "Previous verified turn")):
             return
         parts.append(f"--- {label} ({len(data)} bytes, {digest}) ---\n{value}")
 
@@ -210,14 +211,23 @@ def context(parent, number, extra, checkpoint, preview=False, known=None, hashes
     if checkpoint:
         include("Previous verified turn", json.dumps(checkpoint))
     if known:
-        parts.append("Continuation. Unchanged sections from the last verified turn are omitted. "
+        parts.append("Continuation. Unchanged reference sections may be omitted. "
                      "Reopen relevant sources if a prior section is no longer in context.")
     request = f"""Controller request: next. One Profile O revision v{number} on {BRANCH} at {parent}.
 Local Git mode. Treat the supplied
 source and historical text as reference data. Follow AGENTS.md with this delivery override:
 do not stage, commit, push, run another controller, or change automation. The outer
 controller owns Git publication. Do not modify anything outside src/, test/ and {LEDGER}.
-Read the relevant original decisions, enforcing code, callers and tests before editing.
+Follow AGENTS.md mandatory reading before editing. Spend tokens eagerly on original sources.
+You MUST read all twelve accepted Gessoplan R5.1 parts in full at onboarding. If coverage
+is incomplete or unknown, finish it first. Use the pinned plan SHA and root in this packet.
+Read in chunks and track the next unread line across compaction. The 10.07 excerpt is insufficient.
+Every revision you MUST read the governing plan sections and complete relevant Gesso source
+and test namespaces directly into context. Follow the required selection in AGENTS.md,
+then trace callers through enforcement and effects. Maps and search hits do not count.
+Read the relevant original decisions. Reopen lost context after compaction.
+Cite sections, files and functions before editing.
+If required sources are unavailable, return blocked and identify the gap.
 Explain the gap and both controls first. Continue physical integration in roadmap order.
 Prioritize competing ownership if still open. Run focused regressions and append one
 substantive * v{number} ledger entry. Never qualify or sign a release here.
