@@ -21,15 +21,26 @@
       (for [child (rest spec) lib (lib-names child)]
         (symbol (str (first spec) "." lib))))))
 
-(defn- required [form]
+(defn- targets [platform clause spec]
+  (let [macro? (= clause :require-macros)
+        options (when (sequential? spec) (rest spec))
+        include? (and (= platform :cljs)
+                      (some (fn [[k v]] (or (and (= k :include-macros) v)
+                                             (= k :refer-macros)))
+                            (partition 2 options)))]
+    (for [lib (lib-names spec)
+          target (cond macro? [:clj] include? [:cljs :clj] :else [platform])]
+      [lib target])))
+
+(defn- required [platform form]
   (case (first form)
     ns (for [clause (drop 2 form)
              :when (and (seq? clause) (#{:require :require-macros} (first clause)))
              spec (rest clause)
-             lib (lib-names spec)] lib)
+             target (targets platform (first clause) spec)] target)
     require (for [arg (rest form)
                   :when (and (seq? arg) (= 'quote (first arg)))
-                  lib (lib-names (second arg))] lib)
+                  target (targets platform :require (second arg))] target)
     nil))
 
 (defn- declaration [form]
@@ -48,9 +59,11 @@
   (try
     (let [top (filter seq? (forms text platform))
           header (some #(when (= 'ns (first %)) %) top)
-          declarations (vec (keep declaration top))]
+          declarations (vec (keep declaration top))
+          links (vec (distinct (mapcat #(required platform %) top)))]
       {:namespace (second header)
-       :requires (vec (distinct (mapcat required top)))
+       :requires (vec (distinct (map first links)))
+       :targets links
        :provides (->> declarations (remove #(or (:private? %) (:test? %))) (map :name) distinct vec)
        :tests (mapv :name (filter :test? declarations))
        :definitions declarations})

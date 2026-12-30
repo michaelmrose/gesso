@@ -99,7 +99,7 @@
    :task (gesso-repl! "stop" *command-line-args*)}
 
   codex:inventory
-  {:doc "Show the file guide or a topic. Use --edn [TOPIC] for source metadata, --topics, --check or --write."
+  {:doc "Show the file guide, --edn [TOPIC], --requires, --required-by or --tests. See --help."
    :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
            (babashka.classpath/add-classpath (str (babashka.fs/path root "script")))
            (apply (requiring-resolve 'gesso-inventory/-main) *command-line-args*))}

@@ -8,7 +8,7 @@
 
 (load-file (str (fs/path (fs/parent *file*) "gesso_inventory.clj")))
 (babashka.classpath/add-classpath (str (fs/parent *file*)))
-(require '[gesso-inventory :as guide] '[inventory.analysis :as analysis])
+(require '[gesso-inventory :as guide] '[inventory.analysis :as analysis] '[inventory.graph :as graph])
 
 (deftest complete-coverage
   (let [{:keys [rows index] :as data} (guide/inventory guide/root)
@@ -86,6 +86,47 @@
     (is (thrown-with-msg? Exception #"Cannot analyze broken.clj for :clj"
                           (analysis/analyze "broken.clj" source "clj")))))
 
+(defn- source [path text]
+  {:path path :platforms (analysis/analyze path text (fs/extension path))})
+
+(deftest platform-aware-links
+  (let [files [(source "api.cljc" "(ns app.api)")
+               (source "db.clj" "(ns app.db)")
+               (source "view.cljs" "(ns app.view)")
+               (source "macros.clj" "(ns app.macros)")
+               (source "client.cljc"
+                       "(ns app.client (:require [app.api] #?(:clj [app.db] :cljs [app.view])))")
+               (source "dual.cljc"
+                       "(ns #?(:clj dual.server :cljs dual.browser) (:require #?(:clj [app.db] :cljs [app.view])))")
+               (source "ui.cljs"
+                       "(ns app.ui (:require [app.db] [\"app.api\"] [app.api :include-macros true])
+                           (:require-macros [app.macros]))")
+               (source "test/helper.clj" "(ns test.helper (:require [app.api]))")
+               (source "test/usage.clj"
+                       "(ns test.usage (:require [app.api] [app.api])) (t/deftest example)")
+               (source "script.clj" "(require 'app.api)")]
+        linked (graph/connect files)
+        info (fn [path platform] (get-in linked [path :platforms platform]))
+        select #(graph/related-paths linked {"feature" ["api.cljc"]} %1 %2)]
+    (is (= [["api.cljc" :clj] ["db.clj" :clj]] (:dependencies (info "client.cljc" :clj))))
+    (is (= [["api.cljc" :cljs] ["view.cljs" :cljs]] (:dependencies (info "client.cljc" :cljs))))
+    (is (= [["api.cljc" :clj] ["api.cljc" :cljs] ["macros.clj" :clj]]
+           (:dependencies (info "ui.cljs" :cljs))))
+    (is (= [['app.db :cljs] ["app.api" :cljs]] (:unresolved (info "ui.cljs" :cljs))))
+    (is (= [["test/usage.clj" :clj]] (:tested-by (info "api.cljc" :clj))))
+    (is (empty? (:tested-by (info "api.cljc" :cljs))))
+    (is (= #{"client.cljc" "script.clj" "test/helper.clj" "test/usage.clj" "ui.cljs"}
+           (select :required-by "app.api")))
+    (is (= #{"db.clj"} (select :dependencies "dual.server")))
+    (is (= #{"view.cljs"} (select :dependencies "dual.browser")))
+    (is (= #{"api.cljc" "db.clj" "view.cljs"} (select :dependencies "client.cljc")))
+    (is (= #{"test/usage.clj"} (select :tested-by "$feature:")))
+    (is (= #{"test/usage.clj"} (select :tested-by "test/usage.clj")))
+    (is (thrown-with-msg? Exception #"Unknown namespace" (select :tested-by "missing")))
+    (is (thrown-with-msg? Exception #"Ambiguous provider"
+                          (graph/connect (conj files (source "other.clj" "(ns app.api)")))))
+    (is (= linked (graph/connect (reverse files))))))
+
 (deftest edn-export
   (let [data (edn/read-string (with-out-str (guide/-main "--edn" "$DATABASE-OWNERSHIP:")))
         files (:files data)
@@ -96,6 +137,11 @@
     (is (= selected (set (mapcat val (:topic-index data)))))
     (is (= [:implementation "assurance"] ((juxt :kind :subsystem) owner)))
     (is (pos? (:lines owner)))
+    (is (some #{["test/gesso/assurance/operational_store_custody_test.clj" :clj]}
+              (get-in owner [:platforms :clj :tested-by])))
+    (is (some #{["src/gesso/assurance/writer_isolation_requirements.clj" :clj]}
+              (get-in owner [:platforms :clj :dependencies])))
+    (is (thrown-with-msg? Exception #"Usage" (guide/-main "--requires")))
     (is (some #{'require-live!} (get-in owner [:platforms :clj :provides])))
     (is (thrown-with-msg? Exception #"Unknown topic" (guide/-main "--edn" "absent")))
     (is (thrown-with-msg? Exception #"Usage" (guide/-main "--edn" "--write")))))

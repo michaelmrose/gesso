@@ -188,41 +188,59 @@
   (or (index (str/replace (str/lower-case arg) #"^[$:]+|[$:]+$" ""))
       (throw (ex-info (str "Unknown topic. Search the TOPIC INDEX in " guide) {}))))
 
-(defn structured [checkout {:keys [rows index]} topic]
-  ;; Load the parser only for EDN exports. Direct script invocation also
-  ;; works when script/ is absent from the caller's classpath.
+(defn- linked-files [checkout rows]
+  ;; Resolve over the full checkout before narrowing to a topic. A provider
+  ;; and its consumers do not necessarily share any topic labels.
   (babashka.classpath/add-classpath (str (fs/path root "script")))
   (let [analyze (requiring-resolve 'inventory.analysis/analyze)
-        paths (if topic (topic-paths index topic) (keys rows))
-        files (mapv #(file-record checkout % (rows %) analyze) paths)]
+        connect (requiring-resolve 'inventory.graph/connect)]
+    (connect (mapv (fn [[path note]] (file-record checkout path note analyze)) rows))))
+
+(defn structured [checkout {:keys [rows index]} topic]
+  (let [paths (if topic (topic-paths index topic) (keys rows))
+        files (mapv (linked-files checkout rows) paths)]
     {:format :gesso/file-inventory :version 1
      :files files
      :topic-index (reduce (fn [idx {:keys [path topics]}]
                             (reduce #(update %1 %2 (fnil conj []) path) idx topics))
                           (sorted-map) files)}))
 
-(def usage "Usage: bb codex:inventory [TOPIC | --edn [TOPIC] | --topics | --check | --write]")
+(def queries {"--requires" :dependencies "--required-by" :required-by "--tests" :tested-by})
+
+(def usage
+  (str "Usage: bb codex:inventory [TOPIC | --edn [TOPIC] | --topics | --check | --write]\n"
+       "       bb codex:inventory (--requires | --required-by | --tests) NAMESPACE-OR-PATH-OR-TOPIC"))
+
+(defn- validate-args! [[arg value & extra]]
+  (when (or (seq extra)
+            (and value (str/starts-with? value "-"))
+            (cond
+              (queries arg) (str/blank? value)
+              (= arg "--edn") false
+              :else (or value (and arg (str/starts-with? arg "-")
+                                   (not (#{"-h" "--help" "--check" "--write" "--topics"} arg))))))
+    (throw (ex-info usage {}))))
 
 (defn -main [& args]
-  (let [arg (first args)]
-    (when (or (and (next args)
-                   (not (and (= arg "--edn") (= 2 (count args))
-                             (not (str/starts-with? (second args) "-")))))
-              (and arg (str/starts-with? arg "-")
-                   (not (#{"-h" "--help" "--edn" "--check" "--write" "--topics"} arg))))
-      (throw (ex-info usage {})))
+  (validate-args! args)
+  (let [[arg value] args]
     (if (#{"-h" "--help"} arg)
       (println usage)
       (let [{:keys [rows index] :as data} (inventory root)
             file (fs/file root guide)]
         (case arg
           nil (print (render data))
-          "--edn" (prn (structured root data (second args)))
+          "--edn" (prn (structured root data value))
           "--topics" (doseq [[topic paths] index] (println (str topic " (" (count paths) ")")))
           "--check" (when-not (= (slurp file :encoding "UTF-8") (render data))
                       (throw (ex-info "Inventory changed. Review bb codex:inventory and refresh with --write." {})))
           "--write" (spit file (render data) :encoding "UTF-8")
-          (doseq [path (topic-paths index arg)] (println (entry rows path))))))))
+          (let [paths (if-let [relation (queries arg)]
+                        (let [files (linked-files root rows)
+                              related (requiring-resolve 'inventory.graph/related-paths)]
+                          (related files index relation value))
+                        (topic-paths index arg))]
+            (doseq [path paths] (println (entry rows path)))))))))
 
 (when (= *file* (System/getProperty "babashka.file"))
   (apply -main *command-line-args*))

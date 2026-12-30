@@ -62,6 +62,38 @@ dynamic dependencies or establish callers. Parse errors stop the export
 and identify the source and platform. Text commands keep their existing
 lightweight extraction and `--check` still compares the text snapshot.
 
+### Direct dependencies and test associations
+
+```sh
+bb codex:inventory --requires gesso.live.outbox.host
+bb codex:inventory --required-by src/gesso/live/outbox/host.clj
+bb codex:inventory --tests database-ownership
+```
+
+Each command accepts a tracked path, namespace or topic, in that order.
+Prefix a topic with a literal dollar sign to disambiguate it, for example
+`bb codex:inventory --tests '$database-ownership:'`. Results are unique
+local paths in sorted order with descriptions. A known selection with no
+matches prints nothing. An unknown selection fails.
+
+- `--requires` finds direct local providers.
+- `--required-by` finds direct consumers, including tests and fixtures.
+- `--tests` keeps files in the selection that declare recognized tests
+  and adds direct consumers declaring tests. A helper without tests
+  does not qualify just because it lives under `test/`. Read the tests
+  to establish what they exercise. Indirect coverage can be missed.
+
+Graph commands and EDN exports parse all tracked Clojure sources before
+filtering, even for a single topic. Each platform record includes sorted
+`:dependencies`, `:required-by` and `:tested-by` lists of `[path platform]`
+pairs. These may point outside the selected topic. The topic index still
+lists only the selected files. `:unresolved` contains `[library platform]`
+pairs without a tracked provider, including external libraries and
+JavaScript modules. Duplicate providers for a namespace and platform
+stop the query. Explicit ClojureScript macro dependencies target the JVM.
+The graph describes literal imports. It cannot infer dynamic loading,
+macro expansion, function calls or test coverage.
+
 ## Choose the checkout by working directory
 
 The controller uses `git rev-parse --show-toplevel` from the invocation

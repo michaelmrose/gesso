@@ -1,5 +1,5 @@
 GESSO FILE INVENTORY
-3494 tracked files. Paths are relative to the checkout root.
+3495 tracked files. Paths are relative to the checkout root.
 Search for a path or for $topic: in the final index. Try $database-ownership: or $profile-o:.
 List topics with bb codex:inventory --topics. Use bb codex:inventory TOPIC for current descriptions. Read the actual files before editing.
 Descriptions use project notes, namespace documentation, representative tests and document titles.
@@ -2111,6 +2111,7 @@ script/inventory.edn — Curated file descriptions and cross-cutting topic route
 
 [script/inventory]
 script/inventory/analysis.clj — Reads top-level Clojure declarations and literal requirements for each source platform without evaluating the indexed code. | analyze | inventory.analysis
+script/inventory/graph.clj — Links platform-specific literal requirements to tracked providers, reverse dependencies and directly associated tests. | connect, related-paths | inventory.graph
 
 [script]
 script/manage_repl.py — Linux lifecycle for the local nREPL commands defined in bb.edn.
@@ -4032,6 +4033,7 @@ $generation: src/gesso/assurance/operational_generation.clj, test/gesso/assuranc
 $generation-build: test/gesso/assurance/claim_generation_build_job.clj
 $generation-fixture: test/gesso/assurance/claim_generation_fixture.clj
 $gitignore: .gitignore
+$graph: script/inventory/graph.clj
 $group: src/gesso/components/group.clj
 $guard-state: src/gesso/assurance/proof/xtdb_guard_state_correspondence.clj, test/gesso/assurance/proof/xtdb_guard_state_correspondence_test.clj
 $guarded-atomic: src/gesso/model/guarded_atomic_canonical_trial.clj, src/gesso/model/guarded_atomic_incorporation_preparation.clj, test/gesso/model/guarded_atomic_canonical_trial_test.clj, test/gesso/model/guarded_atomic_incorporation_preparation_test.clj
