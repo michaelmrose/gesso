@@ -16,9 +16,15 @@ index for membership and working files for descriptions, without running
 the indexed code. It excludes ignored local state and untracked additions.
 
 The committed inventory is a snapshot. For maintenance, stage new paths
-first, add missing purposes to `NOTES` in `script/gesso_inventory.py`,
+first, add missing purposes to `:notes` in `script/inventory.edn`,
 review cross-cutting topics and run `bb codex:inventory --write`. Inspect
 the diff, then use `bb codex:inventory --check` to check reproducibility.
+The inventory runs directly in Babashka. Run
+`bb script/test_gesso_inventory.clj` for native tests. During migration
+`python3 script/gesso_inventory.py` remains a comparison tool with its
+own snapshot of the original metadata. It is outside the live task.
+The guide extracts leading Python docstrings as text. For unusual
+formats supply an explicit description in EDN.
 Managed Profile O turns must leave the guide and generator unchanged.
 A topic list cannot establish exhaustiveness or actual reachability.
 

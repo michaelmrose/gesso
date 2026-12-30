@@ -1,5 +1,5 @@
 GESSO FILE INVENTORY
-3490 tracked files. Paths are relative to the checkout root.
+3493 tracked files. Paths are relative to the checkout root.
 Search for a path or for $topic: in the final index. Try $database-ownership: or $profile-o:.
 List topics with bb codex:inventory --topics. Use bb codex:inventory TOPIC for current descriptions. Read the actual files before editing.
 Descriptions use project notes, namespace documentation, representative tests and document titles.
@@ -2103,9 +2103,11 @@ script/codex_history.py — Local-only Codex turn journal.
 script/codex_next.py — One Profile O revision per Codex turn.
 script/exec_mapped_host.py — Trusted, single-threaded pre-exec check for the selected Linux experiment.
 script/extract_deps.clj — Create a portable archive of the resolved Gesso development/test classpath. | -main | gesso.script.extract-deps
-script/gesso_inventory.py — Render the tracked Gesso file guide or look up one topic.
+script/gesso_inventory.clj — Builds the tracked file guide and topic index directly in Babashka. | inventory, render, -main | gesso-inventory
+script/gesso_inventory.py — Python reference for migration checks against the Babashka inventory.
 script/gesso_test.clj — Selects Gesso test gates and launches the configured test commands. | fail!, gate-failure!, gate-failure?, ensure-project-root! | gesso.script.gesso-test
 script/interrupt_operational.clj — Supervises a deliberate interruption of active Shard work for recovery testing. | reported-basket, checked-inventory, subprocess-output?, active-job
+script/inventory.edn — Curated file descriptions and cross-cutting topic routes for the Babashka inventory.
 script/manage_repl.py — Linux lifecycle for the local nREPL commands defined in bb.edn.
 script/measure_operating_envelope.clj — Runs selected outbox pressure, backlog and slow reader measurements.
 script/operational_summary.clj — Summarizes qualification diagnostics without exposing raw logs or commands. | field, recorded, record-map, job-summary
@@ -2119,6 +2121,7 @@ script/test_check_operational_successor.clj — Tests fresh binding on original 
 script/test_codex_next.py — Exercises checkout selection, prompts, compaction, session recovery and Git delivery in disposable repos.
 script/test_exec_mapped_host.py — Direct subprocess controls for the selected pre-exec guard (Linux).
 script/test_extract_deps.py — Exercise actual Babashka exporter with a controlled CLI, not Maven resolution.
+script/test_gesso_inventory.clj — Tests Babashka inventory coverage, topic lookup, working edits and drift detection. Tests complete coverage / local inventory. | test-gesso-inventory
 script/test_gesso_inventory.py — Check one-to-one file coverage, topic resolution and changed working sources.
 script/test_manage_repl.py — Exercises managed nREPL lifecycle and process ownership controls.
 script/test_mapped_host_closed_store.py — Focused closed-store controls, with actual distinct-UID subprocesses.
@@ -3852,7 +3855,7 @@ $clm-r2: src/gesso/assurance/reference_clm_r2_binding.clj, src/gesso/assurance/r
 $clock: src/gesso/assurance/reference_clock.clj
 $clocked-221: test/gesso/assurance/reference_clocked_221_replay_test.clj
 $closure: doc/operational-closure-v3085.md, doc/operational-closure-v3117.md, doc/operational-closure-v3134.md, doc/operational-closure-v3255.md, doc/operational-closure-v3273.md, doc/operational-closure-v3327.md
-$codex: .codex/hooks.json, AGENTS.md, doc/codex-next.md, doc/gesso-inventory.txt, script/codex_history.py, script/codex_next.py, script/gesso_inventory.py, script/test_codex_next.py, script/test_gesso_inventory.py
+$codex: .codex/hooks.json, AGENTS.md, doc/codex-next.md, doc/gesso-inventory.txt, script/codex_history.py, script/codex_next.py, script/gesso_inventory.clj, script/gesso_inventory.py, script/test_codex_next.py, script/test_gesso_inventory.clj, script/test_gesso_inventory.py
 $codex-history: script/codex_history.py
 $codex-next: doc/codex-next.md, script/codex_next.py, script/test_codex_next.py
 $combined-release: test/gesso/assurance/example/claim_combined_release_test.clj
@@ -4098,7 +4101,7 @@ $intro: doc/intro.md
 $invalidation: src/gesso/htmx.clj, src/gesso/live/dispatch.clj, src/gesso/live/fragment.clj, src/gesso/live/htmx.clj, src/gesso/live/invalidation.clj, src/gesso/live/outbox.clj, src/gesso/live/outbox/model_publication.clj, src/gesso/live/transport/sse.clj, src/gesso/validation/htmx.clj, test/gesso/assurance/proof/application_assurance_invalidation_test.clj, test/gesso/live/dispatch_test.clj, test/gesso/live/fragment_test.clj, test/gesso/live/htmx_test.clj, test/gesso/live/invalidation_test.clj, test/gesso/live/outbox_test.clj, test/gesso/live/transport/sse_test.clj
 $invariant-check: src/gesso/model/invariant_check.clj, test/gesso/model/invariant_check_test.clj
 $invariant-reachable: test/gesso/model/invariant_reachable_test.clj
-$inventory: doc/gesso-inventory.txt, script/gesso_inventory.py, script/test_gesso_inventory.py, src/gesso/assurance/operational_inventory.clj, test/gesso/assurance/operational_inventory_test.clj
+$inventory: doc/gesso-inventory.txt, script/gesso_inventory.clj, script/gesso_inventory.py, script/inventory.edn, script/test_gesso_inventory.clj, script/test_gesso_inventory.py, src/gesso/assurance/operational_inventory.clj, test/gesso/assurance/operational_inventory_test.clj
 $issued-envelope: src/gesso/assurance/reference_issued_envelope_argument.clj
 $issued-executor: src/gesso/assurance/proof/issued_executor_ledger_join.clj, src/gesso/assurance/proof/issued_executor_physical_plan_correspondence.clj, test/gesso/assurance/proof/issued_executor_ledger_join_mutation_test.clj, test/gesso/assurance/proof/issued_executor_plan_mutation_test.clj
 $issued-history: test/gesso/assurance/proof/issued_history_signing_fixture.clj
@@ -4559,7 +4562,7 @@ $worker-observations: src/gesso/assurance/example/claim_worker_observations.clj,
 $worker-origin: test/gesso/live/outbox/worker_origin_test.clj
 $worker-recovery: test/gesso/assurance/operational_worker_recovery_qualification_test.clj
 $worker-replay: test/gesso/assurance/reference_worker_replay_test.clj
-$workflow: AGENTS.md, bb.edn, doc/codex-next.md, script/codex_next.py, script/gesso_inventory.py, script/repo_integrity.fish, script/test_codex_next.py, script/test_gesso_inventory.py
+$workflow: AGENTS.md, bb.edn, doc/codex-next.md, script/codex_next.py, script/gesso_inventory.clj, script/gesso_inventory.py, script/repo_integrity.fish, script/test_codex_next.py, script/test_gesso_inventory.clj, script/test_gesso_inventory.py
 $write-footprint: src/gesso/assurance/proof/xtdb_write_footprint_accounting.clj, test/gesso/assurance/proof/xtdb_write_footprint_accounting_test.clj
 $writer: doc/claim-writer-ingress-audit.org, doc/gesso-assurance-induction-and-writer-correspondence-checkpoint.org, doc/operational-source-writer-review-v3236.md, src/gesso/assurance/operational_external_writer.clj, src/gesso/assurance/operational_in_process_writer.clj, src/gesso/assurance/operational_reservation_writer_boundary.clj, src/gesso/assurance/operational_reservation_writer_inventory.clj, src/gesso/assurance/operational_writer_ingress.clj, src/gesso/assurance/operational_writer_inventory.clj, src/gesso/assurance/proof/application_writer_coverage.clj, src/gesso/assurance/proof/executable_writer_correspondence_obligations.clj, src/gesso/assurance/proof/operation_writer_coverage_soundness.clj, src/gesso/assurance/proof/physical_writer_capability_coverage.clj, src/gesso/assurance/proof/physical_writer_inventory.clj, src/gesso/assurance/proof/xtdb_gateway_biff_writer_assembly.clj, src/gesso/assurance/proof/xtdb_gateway_writer_coverage.clj, src/gesso/assurance/reference_installed_writer_classification.clj, src/gesso/assurance/reference_installed_writer_history.clj, src/gesso/assurance/reference_writer_classification.clj, src/gesso/assurance/reference_writer_code.clj, src/gesso/assurance/reference_writer_isolation.clj, src/gesso/assurance/reference_writer_temporal_coverage.clj, src/gesso/assurance/writer_isolation_requirements.clj, src/gesso/live/outbox/writer_policy.clj, src/gesso/model/typed_writer_adoption_preflight.clj, test/gesso/assurance/operational_external_writer_test.clj, test/gesso/assurance/operational_in_process_writer_test.clj, test/gesso/assurance/operational_reservation_writer_boundary_test.clj, test/gesso/assurance/operational_writer_inventory_test.clj, test/gesso/assurance/proof/application_writer_coverage_mutation_test.clj, test/gesso/assurance/proof/executable_writer_correspondence_obligations_test.clj, test/gesso/assurance/proof/operation_writer_coverage_soundness_test.clj, test/gesso/assurance/proof/physical_writer_capability_coverage_test.clj, test/gesso/assurance/proof/physical_writer_inventory_test.clj, test/gesso/assurance/proof/xtdb_gateway_atomic_writer_test.clj, test/gesso/assurance/proof/xtdb_gateway_biff_writer_assembly_test.clj, test/gesso/assurance/proof/xtdb_gateway_request_scoped_writer_test.clj, test/gesso/assurance/proof/xtdb_gateway_route_writer_observation_test.clj, test/gesso/assurance/proof/xtdb_gateway_writer_coverage_test.clj, test/gesso/assurance/reference_installed_writer_history_test.clj, test/gesso/assurance/reference_writer_classification_test.clj, test/gesso/assurance/reference_writer_code_test.clj, test/gesso/assurance/reference_writer_temporal_coverage_test.clj, test/gesso/assurance/typed_application_writer_coverage_check.clj, test/gesso/assurance/writer_isolation_requirements_test.clj, test/gesso/model/typed_writer_adoption_preflight_test.clj
 $writer-classification: src/gesso/assurance/reference_writer_classification.clj, test/gesso/assurance/reference_writer_classification_test.clj

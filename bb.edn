@@ -101,8 +101,8 @@
   codex:inventory
   {:doc "Show tracked files by topic, print the full guide, --check or --write it."
    :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
-           (apply shell "python3" (str (babashka.fs/path root "script/gesso_inventory.py"))
-                  *command-line-args*))}
+           (babashka.classpath/add-classpath (str (babashka.fs/path root "script")))
+           (apply (requiring-resolve 'gesso-inventory/-main) *command-line-args*))}
 
   codex:status
   {:doc "Show the last saved Codex thread and revision for this checkout."

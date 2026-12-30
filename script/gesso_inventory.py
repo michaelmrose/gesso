@@ -1,4 +1,4 @@
-"""Render the tracked Gesso file guide or look up one topic. No code evaluation."""
+"""Python reference for migration checks against the Babashka inventory."""
 import argparse
 import ast
 from collections import defaultdict
@@ -12,6 +12,7 @@ GUIDE = "doc/gesso-inventory.txt"
 ICONS = "resources/icons/lucide/"
 # Explain files whose names alone do not tell a reader where to start.
 NOTES = {
+    "script/inventory.edn": "Curated file descriptions and cross-cutting topic routes for the Babashka inventory.",
     GUIDE: "File guide and final topic index. Regenerate with bb codex:inventory.",
     ".codex/hooks.json": "Runs the context restoration hook on Codex session compaction.",
     ".gitignore": "Excludes local builds, dependencies, run state and private controller files from Git.",
