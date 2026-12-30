@@ -116,7 +116,12 @@ Keep the change focused even when the investigation spans many files.
 
 ### Gesso source map and required direct reading
 
-Use the map to find code. You **MUST read complete Gesso source and test
+Start with the [file inventory](doc/gesso-inventory.txt). Look up
+`$profile-o:`, `$database-ownership:` or another subject in the final
+topic index. Run `bb codex:inventory database-ownership` for current
+descriptions from tracked files. Follow the matching paths into source,
+callers and tests. Check Git for newly added or renamed files. Use the
+map to find code. You **MUST read complete Gesso source and test
 namespaces directly into context** for the revision. A map, signatures,
 grep output, a previous summary or a successful test alone never suffice.
 

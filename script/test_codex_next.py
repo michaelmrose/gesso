@@ -113,6 +113,7 @@ class Controller(unittest.TestCase):
         restored = json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"]
         for text in (first, delta, restored):
             self.assertIn("MUST read all twelve accepted Gessoplan R5.1 parts", text)
+            self.assertIn("doc/gesso-inventory.txt", text)
             self.assertIn("MUST read the governing plan sections", text)
             self.assertIn("example/claim_release_admission.clj", text)
             self.assertIn("operational_external_writer_test.clj", text)

@@ -222,6 +222,8 @@ Follow AGENTS.md mandatory reading before editing. Spend tokens eagerly on origi
 You MUST read all twelve accepted Gessoplan R5.1 parts in full at onboarding. If coverage
 is incomplete or unknown, finish it first. Use the pinned plan SHA and root in this packet.
 Read in chunks and track the next unread line across compaction. The 10.07 excerpt is insufficient.
+Consult doc/gesso-inventory.txt and its final topic index. Use bb codex:inventory TOPIC
+to locate current owners and tests. Check Git for new files and follow real dependencies.
 Every revision you MUST read the governing plan sections and complete relevant Gesso source
 and test namespaces directly into context. Follow the required selection in AGENTS.md,
 then trace callers through enforcement and effects. Maps and search hits do not count.

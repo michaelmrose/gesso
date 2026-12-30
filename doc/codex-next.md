@@ -5,6 +5,23 @@ Use a dedicated clean checkout of `michaelmrose/gesso` on
 edits, tests, commits and normal pushes to that branch.** Start with one
 turn and review the result before running a batch.
 
+## Find the relevant files
+
+The [repository inventory](gesso-inventory.txt) describes each tracked file
+and ends with a topic index. Search for `$database-ownership:` or run
+`bb codex:inventory database-ownership` to see the matching descriptions.
+List subjects with `bb codex:inventory --topics`. Use `bb codex:inventory`
+for the complete current guide. It reads the Git
+index for membership and working files for descriptions, without running
+the indexed code. It excludes ignored local state and untracked additions.
+
+The committed inventory is a snapshot. For maintenance, stage new paths
+first, add missing purposes to `NOTES` in `script/gesso_inventory.py`,
+review cross-cutting topics and run `bb codex:inventory --write`. Inspect
+the diff, then use `bb codex:inventory --check` to check reproducibility.
+Managed Profile O turns must leave the guide and generator unchanged.
+A topic list cannot establish exhaustiveness or actual reachability.
+
 ## Choose the checkout by working directory
 
 The controller uses `git rev-parse --show-toplevel` from the invocation
