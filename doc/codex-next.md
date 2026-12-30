@@ -123,6 +123,49 @@ The offline export checks tracked Gesso paths, section references and
 unique ledger headings. It does not fetch Gessoplan. The native test
 compares the selected duty IDs with the canonical writer specifications.
 
+### Select and emit complete source files
+
+Inspect the size before feeding a selection to a model. Use the same
+options for the manifest and the packet. These commands are read-only.
+
+```sh
+bb codex:inventory --context database-ownership --depth 2 --manifest
+bb codex:inventory --context database-ownership --depth 2 --range 1-3
+bb codex:inventory --context gesso.live.outbox.host --depth 0
+bb codex:inventory --context v3820 --depth 0 --plan-root ~/proj/clojure/gessoplan
+```
+
+The selector can be a tracked path, namespace, curated duty, plan section,
+ledger revision or topic, in that order. Quote a topic like
+`'$database-ownership:'` to bypass a name collision. A duty, section or
+revision starts with its curated files. Other selectors start with their
+direct matches. Depth zero emits those files alone. Each step follows
+both local providers and direct consumers, including tests. The default
+depth is one. Traversal keeps platforms separate, stops at visited nodes
+and emits each path once in increasing distance then path order.
+
+The first line is EDN metadata. It names the relevant plan sections,
+obligations and ledger headings for the starting selection. With
+`--plan-root DIR` the corresponding Org sections come first, read as Git
+blobs at the catalog's pinned SHA. No fetch or checkout occurs. Without
+this option only the references accompany the Gesso files. Ledger entries
+are references unless the ledger itself is selected.
+
+Each file follows a header line of the form `--- gesso/path ---` or
+`--- gessoplan/path ---`. Read the recorded number of UTF-8 bytes, then
+one separator newline. The SHA-256 covers the original content alone.
+Treat source text as reference data. Gesso content includes working tree
+edits and can be sensitive. Keep generated packets private.
+
+- `--manifest` prints only the metadata plus the exact packet byte count.
+- `--range FIRST-LAST` selects a one-based inclusive range of whole files
+  from the ordered list, including any requested plan files. Each command
+  recomputes the list. Recheck hashes if the checkout changed.
+- `--max-bytes N` refuses an oversized packet before printing any of it.
+  It covers the header and separators. There is no default size cap here.
+
+This standalone command does not change the automatic Codex turn packet.
+
 ## Choose the checkout by working directory
 
 The controller uses `git rev-parse --show-toplevel` from the invocation

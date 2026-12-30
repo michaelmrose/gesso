@@ -1,5 +1,5 @@
 GESSO FILE INVENTORY
-3496 tracked files. Paths are relative to the checkout root.
+3497 tracked files. Paths are relative to the checkout root.
 Search for a path or for $topic: in the final index. Try $database-ownership: or $profile-o:.
 List topics with bb codex:inventory --topics. Use bb codex:inventory TOPIC for current descriptions. Read the actual files before editing.
 Descriptions use project notes, namespace documentation, representative tests and document titles.
@@ -2112,6 +2112,7 @@ script/inventory.edn — Curated file descriptions and cross-cutting topic route
 [script/inventory]
 script/inventory/analysis.clj — Reads top-level Clojure declarations and literal requirements for each source platform without evaluating the indexed code. | analyze | inventory.analysis
 script/inventory/architecture.clj — Checks curated Profile O navigation links and finds the plan and ledger entries for each writer duty. | catalog, annotate, lookup | inventory.architecture
+script/inventory/context.clj — Selects complete tracked sources by topic, namespace, path or writer duty and emits a deterministic context packet. | options, select-files, packet, emit! | inventory.context
 script/inventory/graph.clj — Links platform-specific literal requirements to tracked providers, reverse dependencies and directly associated tests. | connect, related-paths | inventory.graph
 
 [script]
@@ -3923,6 +3924,7 @@ $conditional-write: src/gesso/assurance/proof/xtdb_conditional_write_semantics.c
 $configured-recovery: src/gesso/assurance/reference_configured_recovery_inventory.clj, test/gesso/assurance/reference_configured_recovery_inventory_test.clj
 $construction: src/gesso/assurance/operational_construction.clj, test/gesso/assurance/operational_construction_test.clj
 $constructor-source: src/gesso/assurance/operational_constructor_source.clj
+$context: script/inventory/context.clj
 $continuity: src/gesso/live/browser/continuity.cljs, src/gesso/live/continuity.clj, test/gesso/live/browser/continuity_test.cljs, test/gesso/live/continuity_test.clj
 $contradiction-integration: test/gesso/live/application_preflight/contradiction_integration_test.clj
 $controlled-xtdb: src/gesso/assurance/proof/controlled_xtdb_frame_acquisition.clj, src/gesso/assurance/proof/controlled_xtdb_write_accounting.clj, test/gesso/assurance/proof/controlled_xtdb_frame_acquisition_test.clj, test/gesso/assurance/proof/controlled_xtdb_frame_read_basis_test.clj, test/gesso/assurance/proof/controlled_xtdb_write_accounting_test.clj

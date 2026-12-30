@@ -125,7 +125,8 @@
         rows (into (sorted-map)
                    (for [path paths :let [file (fs/file checkout path)]]
                      (do
-                       (when-not (fs/regular-file? file {:nofollow-links true})
+                       (when-not (and (fs/regular-file? file {:nofollow-links true})
+                                      (= (fs/real-path file) (fs/path (fs/real-path checkout) path)))
                          (throw (ex-info (str "Expected a regular tracked file: " path) {})))
                        [path (describe path file)])))
         missing (keep (fn [[path note]] (when (str/blank? note) path)) rows)]
@@ -173,13 +174,16 @@
 
 (defn- file-record [checkout path description analyze]
   (let [file (fs/file checkout path)
-        text (slurp file :encoding "UTF-8")
+        raw (fs/read-all-bytes file)
+        text (String. raw "UTF-8")
+        _ (when-not (java.util.Arrays/equals raw (.getBytes text "UTF-8"))
+            (throw (ex-info (str "Invalid UTF-8 in " path) {})))
         extension (fs/extension path)
         area (second (re-find #"^(?:src|test|integration)/gesso/([^/.]+)" path))]
     (cond-> {:path path :kind (kind path) :subsystem area
              :purpose (first (str/split description #" \| " 2))
              :topics (vec (sort (or (seq (topics path)) ["other"])))
-             :bytes (fs/size file)
+             :contents text :bytes (alength raw)
              :lines (if (empty? text) 0 (count (str/split-lines text)))}
       (#{"clj" "cljc" "cljs"} extension)
       (assoc :platforms (analyze path text extension)))))
@@ -204,7 +208,7 @@
   (let [paths (if topic (topic-paths index topic) (keys rows))
         catalog (architecture checkout rows)
         files ((requiring-resolve 'inventory.architecture/annotate)
-               catalog (mapv (linked-files checkout rows) paths))]
+               catalog (mapv (comp #(dissoc % :contents) (linked-files checkout rows)) paths))]
     {:format :gesso/file-inventory :version 1
      :architecture catalog
      :files files
@@ -217,7 +221,8 @@
 (def usage
   (str "Usage: bb codex:inventory [TOPIC | --edn [TOPIC] | --topics | --check | --write]\n"
        "       bb codex:inventory (--requires | --required-by | --tests) NAMESPACE-OR-PATH-OR-TOPIC\n"
-       "       bb codex:inventory --architecture TOPIC-OR-PATH-OR-SECTION-OR-REVISION-OR-DUTY"))
+       "       bb codex:inventory --architecture TOPIC-OR-PATH-OR-SECTION-OR-REVISION-OR-DUTY\n"
+       "       bb codex:inventory --context SELECTOR [--depth N] [--manifest] [--range FIRST-LAST] [--max-bytes N] [--plan-root DIR]"))
 
 (defn- validate-args! [[arg value & extra]]
   (when (or (seq extra)
@@ -229,7 +234,7 @@
                                    (not (#{"-h" "--help" "--check" "--write" "--topics"} arg))))))
     (throw (ex-info usage {}))))
 
-(defn -main [& args]
+(defn- query [args]
   (validate-args! args)
   (let [[arg value] args]
     (if (#{"-h" "--help"} arg)
@@ -251,6 +256,16 @@
                           (related files index relation value))
                         (topic-paths index arg))]
             (doseq [path paths] (println (entry rows path)))))))))
+
+(defn -main [& args]
+  (if (= "--context" (first args))
+    (do
+      (babashka.classpath/add-classpath (str (fs/path root "script")))
+      (let [opts ((requiring-resolve 'inventory.context/options) (rest args))
+            {:keys [rows index]} (inventory root)]
+        ((requiring-resolve 'inventory.context/emit!)
+         (linked-files root rows) index (architecture root rows) opts)))
+    (query args)))
 
 (when (= *file* (System/getProperty "babashka.file"))
   (apply -main *command-line-args*))

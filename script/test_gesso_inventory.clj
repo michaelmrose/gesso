@@ -10,6 +10,7 @@
 (babashka.classpath/add-classpath (str (fs/parent *file*)))
 (require '[gesso-inventory :as guide] '[inventory.analysis :as analysis] '[inventory.graph :as graph]
          '[inventory.architecture :as architecture]
+         '[inventory.context :as context]
          '[gesso.assurance.writer-isolation-requirements :as writer])
 
 (deftest complete-coverage
@@ -151,6 +152,59 @@
     (is (thrown-with-msg? Exception #"plan section" (validate (update metadata :sections dissoc "10.07"))))
     (is (thrown-with-msg? Exception #"duplicate" (validate (update metadata :obligations conj (first (:obligations metadata))))))))
 
+(deftest context-selection
+  (let [files (graph/connect
+               [(source "api.cljc" "(ns api)")
+                (source "jvm.clj" "(ns jvm (:require api))")
+                (source "web.cljs" "(ns web (:require api))")
+                (source "suite.clj" "(ns suite (:require jvm)) (deftest t)")])
+        catalog {:obligations [{:id :demo/subject :paths ["jvm.clj"] :sections ["01.01"]
+                                :ledger ["v1"]}]}
+        choose #(mapv vec (context/select-files files {"example" ["jvm.clj"]} catalog
+                                                {:selector %1 :depth %2}))]
+    (doseq [s ["jvm" "jvm.clj" "$example:" "01.01" "subject" ":demo/subject" "v1"]]
+      (is (= [["jvm.clj" 0] ["api.cljc" 1] ["suite.clj" 1]] (choose s 5))))
+    (is (= [["suite.clj" 0]] (choose "suite" 0)))
+    (is (= [["suite.clj" 0] ["jvm.clj" 1]] (choose "suite" 1)))
+    (is (= [["suite.clj" 0] ["jvm.clj" 1] ["api.cljc" 2]] (choose "suite" 2)))
+    (is (thrown-with-msg? Exception #"Unknown context" (choose "../private" 1)))))
+
+(deftest whole-file-emission
+  (let [files {"b" {:contents "βeta"} "a" {:contents "alpha\r\n"}}
+        emit #(context/emit! files {"both" ["b" "a" "b"]} {} (context/options (cons "both" %)))
+        full (with-out-str (emit []))
+        manifest (edn/read-string (with-out-str (emit ["--manifest"])))
+        size (:packet-bytes manifest)
+        failure (java.io.StringWriter.)]
+    (is (= size (alength (.getBytes full "UTF-8"))))
+    (is (= [7 5] (mapv :bytes (:files manifest))))
+    (is (= full (with-out-str (emit ["--max-bytes" (str size)]))))
+    (is (str/ends-with? full "--- gesso/a ---\nalpha\r\n\n--- gesso/b ---\nβeta\n"))
+    (is (not (str/includes? (pr-str manifest) "βeta")))
+    (is (str/ends-with? (with-out-str (emit ["--range" "2-2"])) "--- gesso/b ---\nβeta\n"))
+    (is (thrown? Exception (binding [*out* failure] (emit ["--max-bytes" (str (dec size))]))))
+    (is (empty? (str failure)))
+    (doseq [args [["--range" "2-3"] ["--range" "2-1"] ["--range" "0-1"] ["--depth" "-1"]
+                  ["--depth"] ["--manifest" "--manifest"] ["--write"]]]
+      (is (thrown? Exception (emit args))))))
+
+(deftest pinned-plan-source
+  (fs/with-temp-dir [tmp {}]
+    (let [git #(str/trim (:out (apply process/shell {:dir (str tmp) :out :string} "git" %&)))
+          file (fs/file tmp "plan.org")
+          _ (git "init" "-q")
+          _ (spit file "Pinned plan\n")
+          _ (git "add" "plan.org")
+          _ (git "-c" "user.name=Test" "-c" "user.email=test@example.org" "commit" "-qm" "fixture")
+          sha (git "rev-parse" "HEAD")
+          catalog {:plan-sha sha :sections {"01.01" "plan.org"}
+                   :obligations [{:id :example/duty :paths ["a"] :sections ["01.01"]}]}
+          opts {:selector "duty" :depth 0 :plan-root (str tmp)}]
+      (spit file "Working change")
+      (let [out (with-out-str (context/emit! {"a" {:contents "Source"}} {} catalog opts))]
+        (is (str/includes? out "--- gessoplan/plan.org ---\nPinned plan\n"))
+        (is (not (str/includes? out "Working change")))))))
+
 (deftest edn-export
   (let [data (edn/read-string (with-out-str (guide/-main "--edn" "$DATABASE-OWNERSHIP:")))
         files (:files data)
@@ -160,6 +214,7 @@
     (is (= (mapv :path files) (get-in data [:topic-index "database-ownership"])))
     (is (= selected (set (mapcat val (:topic-index data)))))
     (is (= [:implementation "assurance"] ((juxt :kind :subsystem) owner)))
+    (is (not-any? #(contains? % :contents) files))
     (is (pos? (:lines owner)))
     (is (some #{"v3820"} (:ledger-revisions owner)))
     (is (pos? (get-in data [:architecture :entries "v3820" :line])))
