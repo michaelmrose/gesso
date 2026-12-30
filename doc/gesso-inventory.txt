@@ -1,5 +1,5 @@
 GESSO FILE INVENTORY
-3495 tracked files. Paths are relative to the checkout root.
+3496 tracked files. Paths are relative to the checkout root.
 Search for a path or for $topic: in the final index. Try $database-ownership: or $profile-o:.
 List topics with bb codex:inventory --topics. Use bb codex:inventory TOPIC for current descriptions. Read the actual files before editing.
 Descriptions use project notes, namespace documentation, representative tests and document titles.
@@ -2111,6 +2111,7 @@ script/inventory.edn — Curated file descriptions and cross-cutting topic route
 
 [script/inventory]
 script/inventory/analysis.clj — Reads top-level Clojure declarations and literal requirements for each source platform without evaluating the indexed code. | analyze | inventory.analysis
+script/inventory/architecture.clj — Checks curated Profile O navigation links and finds the plan and ledger entries for each writer duty. | catalog, annotate, lookup | inventory.architecture
 script/inventory/graph.clj — Links platform-specific literal requirements to tracked providers, reverse dependencies and directly associated tests. | connect, related-paths | inventory.graph
 
 [script]
@@ -3760,6 +3761,7 @@ $application-inventory: src/gesso/assurance/operational_application_inventory.cl
 $application-preflight: src/gesso/live/application_preflight.clj, test/gesso/live/application_preflight_test.clj
 $application-writer: src/gesso/assurance/proof/application_writer_coverage.clj, test/gesso/assurance/proof/application_writer_coverage_mutation_test.clj
 $approval: test/gesso/choreo/reference_approval_test.cljc
+$architecture: script/inventory/architecture.clj
 $arrow-framing: src/gesso/assurance/reference_arrow_framing.clj
 $arrow-mixed: test/gesso/assurance/reference_arrow_mixed_test.clj
 $arrow-operations: src/gesso/assurance/reference_arrow_operations.clj, test/gesso/assurance/reference_arrow_operations_test.clj

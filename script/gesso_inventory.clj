@@ -196,10 +196,17 @@
         connect (requiring-resolve 'inventory.graph/connect)]
     (connect (mapv (fn [[path note]] (file-record checkout path note analyze)) rows))))
 
+(defn- architecture [checkout rows]
+  (babashka.classpath/add-classpath (str (fs/path root "script")))
+  ((requiring-resolve 'inventory.architecture/catalog) checkout rows (:architecture metadata)))
+
 (defn structured [checkout {:keys [rows index]} topic]
   (let [paths (if topic (topic-paths index topic) (keys rows))
-        files (mapv (linked-files checkout rows) paths)]
+        catalog (architecture checkout rows)
+        files ((requiring-resolve 'inventory.architecture/annotate)
+               catalog (mapv (linked-files checkout rows) paths))]
     {:format :gesso/file-inventory :version 1
+     :architecture catalog
      :files files
      :topic-index (reduce (fn [idx {:keys [path topics]}]
                             (reduce #(update %1 %2 (fnil conj []) path) idx topics))
@@ -209,13 +216,14 @@
 
 (def usage
   (str "Usage: bb codex:inventory [TOPIC | --edn [TOPIC] | --topics | --check | --write]\n"
-       "       bb codex:inventory (--requires | --required-by | --tests) NAMESPACE-OR-PATH-OR-TOPIC"))
+       "       bb codex:inventory (--requires | --required-by | --tests) NAMESPACE-OR-PATH-OR-TOPIC\n"
+       "       bb codex:inventory --architecture TOPIC-OR-PATH-OR-SECTION-OR-REVISION-OR-DUTY"))
 
 (defn- validate-args! [[arg value & extra]]
   (when (or (seq extra)
             (and value (str/starts-with? value "-"))
             (cond
-              (queries arg) (str/blank? value)
+              (or (queries arg) (= arg "--architecture")) (str/blank? value)
               (= arg "--edn") false
               :else (or value (and arg (str/starts-with? arg "-")
                                    (not (#{"-h" "--help" "--check" "--write" "--topics"} arg))))))
@@ -230,6 +238,8 @@
             file (fs/file root guide)]
         (case arg
           nil (print (render data))
+          "--architecture" (let [catalog (architecture root rows)]
+                             ((requiring-resolve 'inventory.architecture/lookup) catalog index value))
           "--edn" (prn (structured root data value))
           "--topics" (doseq [[topic paths] index] (println (str topic " (" (count paths) ")")))
           "--check" (when-not (= (slurp file :encoding "UTF-8") (render data))

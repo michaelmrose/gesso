@@ -94,6 +94,35 @@ stop the query. Explicit ClojureScript macro dependencies target the JVM.
 The graph describes literal imports. It cannot infer dynamic loading,
 macro expansion, function calls or test coverage.
 
+### Architecture and obligation references
+
+Start with `bb codex:inventory --architecture database-ownership`.
+For a narrower question pass a duty name such as `database-owner-binding`,
+its full EDN keyword, an exact tracked path, a plan section such as
+`10.07`, or a ledger revision such as `v3810`. The command prints each
+matching duty, its purpose, original Org paths at a pinned Gessoplan
+r5.1 commit, ledger headings with current line numbers and related files.
+Read the originals. For example, in the Gessoplan checkout use
+`git show <printed-sha>:<printed-org-path>`. Compare with the current
+accepted plan if its revision has changed.
+
+The initial selection covers the five Profile O writer-isolation duties.
+These are curated reading references. They make no claim about proof,
+test coverage, qualification or closure. An unmapped file has empty
+associations. A lookup without a match reports that gap.
+
+EDN exports include the full reference catalog in `:architecture`, even
+when selecting a topic. Each file carries `:related-obligations`,
+`:related-plan-sections` and `:ledger-revisions`. Join by duty ID in
+`:obligations` for the precise relationships. Revision numbers locate
+historical discussions and do not identify the duties themselves.
+
+Maintain these links under `:architecture` in `script/inventory.edn`.
+Check the section paths against the pinned external plan when editing.
+The offline export checks tracked Gesso paths, section references and
+unique ledger headings. It does not fetch Gessoplan. The native test
+compares the selected duty IDs with the canonical writer specifications.
+
 ## Choose the checkout by working directory
 
 The controller uses `git rev-parse --show-toplevel` from the invocation

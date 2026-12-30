@@ -8,7 +8,9 @@
 
 (load-file (str (fs/path (fs/parent *file*) "gesso_inventory.clj")))
 (babashka.classpath/add-classpath (str (fs/parent *file*)))
-(require '[gesso-inventory :as guide] '[inventory.analysis :as analysis] '[inventory.graph :as graph])
+(require '[gesso-inventory :as guide] '[inventory.analysis :as analysis] '[inventory.graph :as graph]
+         '[inventory.architecture :as architecture]
+         '[gesso.assurance.writer-isolation-requirements :as writer])
 
 (deftest complete-coverage
   (let [{:keys [rows index] :as data} (guide/inventory guide/root)
@@ -127,6 +129,28 @@
                           (graph/connect (conj files (source "other.clj" "(ns app.api)")))))
     (is (= linked (graph/connect (reverse files))))))
 
+(deftest writer-architecture-links
+  (let [{:keys [rows index]} (guide/inventory guide/root)
+        metadata (:architecture guide/metadata)
+        validate #(architecture/catalog guide/root rows %)
+        catalog (validate metadata)
+        lookup #(with-out-str (architecture/lookup catalog index %))
+        owner "src/gesso/assurance/operational_database_owner.clj"
+        [linked other] (architecture/annotate catalog [{:path owner} {:path "bb.edn"}])]
+    (is (= (set (map first (writer/specifications)))
+           (set (map :id (:obligations catalog)))))
+    (is (= ["10.07" "10.14" "11.13"] (:related-plan-sections linked)))
+    (is (= 2 (count (:related-obligations linked))))
+    (is (empty? (:related-obligations other)))
+    (doseq [query ["database-owner-binding" "database-ownership" "10.07" "v3820" owner]]
+      (is (str/includes? (lookup query) owner)))
+    (is (not (str/includes? (lookup "v3810") "/external-writer-exclusion")))
+    (is (thrown-with-msg? Exception #"No curated" (lookup "no-links")))
+    (is (thrown-with-msg? Exception #"Untracked" (validate (assoc-in metadata [:obligations 0 :paths] ["gone"]))))
+    (is (thrown-with-msg? Exception #"ledger entry" (validate (assoc-in metadata [:obligations 0 :ledger] ["v999999"]))))
+    (is (thrown-with-msg? Exception #"plan section" (validate (update metadata :sections dissoc "10.07"))))
+    (is (thrown-with-msg? Exception #"duplicate" (validate (update metadata :obligations conj (first (:obligations metadata))))))))
+
 (deftest edn-export
   (let [data (edn/read-string (with-out-str (guide/-main "--edn" "$DATABASE-OWNERSHIP:")))
         files (:files data)
@@ -137,6 +161,8 @@
     (is (= selected (set (mapcat val (:topic-index data)))))
     (is (= [:implementation "assurance"] ((juxt :kind :subsystem) owner)))
     (is (pos? (:lines owner)))
+    (is (some #{"v3820"} (:ledger-revisions owner)))
+    (is (pos? (get-in data [:architecture :entries "v3820" :line])))
     (is (some #{["test/gesso/assurance/operational_store_custody_test.clj" :clj]}
               (get-in owner [:platforms :clj :tested-by])))
     (is (some #{["src/gesso/assurance/writer_isolation_requirements.clj" :clj]}

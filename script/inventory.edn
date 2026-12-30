@@ -94,4 +94,87 @@
   "traffic-fencing" "traffic_fence fenced_biff_http aleph_sse_lease aleph_write_lease decision"
   "type-system" "type rule_type gesso-types-r5.1-proposal typed-clojure typed_binding_pilot typed_identity_pilot"
   "workflow" "AGENTS codex-next codex_next gesso_inventory bb repo_integrity"
-  "writer-isolation" "writer_isolation operational_store_custody operational_external_writer operational_in_process_writer operational_database_owner check_mapped_host_process_custody check_mapped_host_network_isolation"}}
+  "writer-isolation" "writer_isolation operational_store_custody operational_external_writer operational_in_process_writer operational_database_owner check_mapped_host_process_custody check_mapped_host_network_isolation"}
+
+ :architecture
+ {:plan-sha "a75d7ec538bc51af04435267f3818f508d0d3212"
+  :sections
+  {"10.07" "r5-source/10/10.07-writer-coverage-beyond-http.org"
+   "10.14" "r5-source/10/10.14-enforced-qualification-and-runtime-trust.org"
+   "11.13" "r5-source/11/11.13-operational-application-completion.org"}
+  :obligations
+  [{:id :gesso.assurance.reference-writer-isolation/database-owner-binding
+    :purpose "Match the selected database and owner to the actual protected store."
+    :sections ["10.07", "10.14", "11.13"]
+    :ledger ["v3808", "v3813", "v3820"]
+    :paths
+    ["src/gesso/assurance/example/claim_operational.clj"
+     "src/gesso/assurance/example/claim_release_admission.clj"
+     "src/gesso/assurance/operational_database_owner.clj"
+     "src/gesso/assurance/writer_isolation_requirements.clj"
+     "src/gesso/live/outbox/local_custody.clj"
+     "test/gesso/assurance/example/claim_operational_test.clj"
+     "test/gesso/assurance/example/claim_release_admission_test.clj"
+     "test/gesso/assurance/operational_database_owner_test.clj"
+     "test/gesso/assurance/operational_store_custody_test.clj"
+     "test/gesso/assurance/writer_isolation_requirements_test.clj"]}
+
+   {:id :gesso.assurance.reference-writer-isolation/in-process-writer-exclusion
+    :purpose "Check raw, alternate Biff and diagnostic writers against the selected owner."
+    :sections ["10.07", "10.14"]
+    :ledger ["v3810"]
+    :paths
+    ["src/gesso/assurance/example/claim_release_admission.clj"
+     "src/gesso/assurance/operational_in_process_writer.clj"
+     "src/gesso/assurance/reference_writer_classification.clj"
+     "src/gesso/assurance/reference_writer_code.clj"
+     "src/gesso/assurance/writer_isolation_requirements.clj"
+     "test/gesso/assurance/example/claim_release_admission_test.clj"
+     "test/gesso/assurance/operational_in_process_writer_test.clj"
+     "test/gesso/assurance/operational_store_custody_test.clj"
+     "test/gesso/assurance/reference_writer_classification_test.clj"
+     "test/gesso/assurance/reference_writer_code_test.clj"
+     "test/gesso/assurance/writer_isolation_requirements_test.clj"]}
+
+   {:id :gesso.assurance.reference-writer-isolation/external-writer-exclusion
+    :purpose "Check provider and network access while preserving an earlier owner refusal."
+    :sections ["10.07", "10.14"]
+    :ledger ["v3811"]
+    :paths
+    ["src/gesso/assurance/example/claim_release_admission.clj"
+     "src/gesso/assurance/operational_external_writer.clj"
+     "src/gesso/assurance/writer_isolation_requirements.clj"
+     "test/gesso/assurance/example/claim_release_admission_test.clj"
+     "test/gesso/assurance/operational_external_writer_test.clj"
+     "test/gesso/assurance/operational_store_custody_test.clj"
+     "test/gesso/assurance/writer_isolation_requirements_test.clj"]}
+
+   {:id :gesso.assurance.reference-writer-isolation/storage-and-log-writer-exclusion
+    :purpose "Bind storage and log identity and recheck observers during live use."
+    :sections ["10.07", "10.14", "11.13"]
+    :ledger ["v3809", "v3811", "v3820"]
+    :paths
+    ["src/gesso/assurance/example/claim_release_admission.clj"
+     "src/gesso/assurance/operational_database_owner.clj"
+     "src/gesso/assurance/writer_isolation_requirements.clj"
+     "src/gesso/live/outbox/local_custody.clj"
+     "test/gesso/assurance/example/claim_release_admission_test.clj"
+     "test/gesso/assurance/operational_database_owner_test.clj"
+     "test/gesso/assurance/operational_store_custody_test.clj"
+     "test/gesso/assurance/writer_isolation_requirements_test.clj"]}
+
+   {:id :gesso.assurance.reference-writer-isolation/lifecycle-isolation
+    :purpose "Require all four writer preparations through activation, operation, drain and close."
+    :sections ["10.07", "10.14", "11.13"]
+    :ledger ["v3812", "v3820"]
+    :paths
+    ["src/gesso/assurance/example/claim_completion_observation.clj"
+     "src/gesso/assurance/example/claim_release_admission.clj"
+     "src/gesso/assurance/writer_isolation_requirements.clj"
+     "src/gesso/live/outbox/host.clj"
+     "test/gesso/assurance/example/claim_completion_observation_test.clj"
+     "test/gesso/assurance/example/claim_release_admission_test.clj"
+     "test/gesso/assurance/operational_host_lifecycle_qualification_test.clj"
+     "test/gesso/assurance/operational_store_custody_test.clj"
+     "test/gesso/assurance/writer_isolation_requirements_test.clj"
+     "test/gesso/live/outbox/host_test.clj"]}]}}
