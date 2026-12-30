@@ -99,20 +99,39 @@ the selected JVM options and replacing the test runner entry point.
 | `bb repl aleph` | 7893 | `:aleph-integration` | Aleph HTTP and SSE |
 | `bb repl browser` | 7894 | `:dev:outbox-browser` | Outbox browser development |
 
-1. Start only the mode needed. With ClojureMCP, check `list_nrepl_ports`
-   first. Use `clojure_eval` with the explicit port for each evaluation.
-   Only the default JVM writes `.nrepl-port`. A missing discovery entry
-   does not mean a port is free. Check the listener before reuse. Never
-   evaluate against an unidentified service or production application.
-2. If needed, launch the command in a persistent terminal and wait for the
-   server to listen. Verify the checkout and mode before loading code:
+Codex may start, reuse, restart and stop managed development REPLs as part
+of normal work without asking each time. Managed commands use Linux
+pidfds, /proc and Python 3.9+. The foreground commands above stay available.
+
+| Task | Effect |
+| --- | --- |
+| `bb repl:status` | Inspect all modes, ports, ownership and configuration drift |
+| `bb repl:start [mode]` | Start a missing JVM or reuse the running one |
+| `bb repl:all` | Start missing modes and leave healthy ones running |
+| `bb repl:restart [mode]` | Replace one managed JVM or start it if absent |
+| `bb repl:stop [mode]` | Stop one managed JVM |
+| `bb repl:restart all` or `bb repl:stop all` | Replace or stop the managed set |
+
+Omitting the mode selects `jvm`. Keep warm JVMs across turns if useful.
+Running all seven is fine. Prefer a targeted restart when only one mode
+changed. Avoid interrupting other work in progress.
+
+1. Check `bb repl:status` and ClojureMCP's `list_nrepl_ports`. Use
+   `clojure_eval` with the explicit port. Only the default JVM writes
+   `.nrepl-port`. Leave unmanaged listeners and other checkouts alone.
+   Never evaluate against an unidentified service or production application.
+2. After starting or restarting, reconnect and verify the checkout and mode
+   before loading code. Evaluate
    `[(System/getProperty "user.dir") (System/getProperty "gesso.repl.mode") (clojure-version)]`.
-   Check the branch and relevant classpath too. If the port belongs to
-   another checkout or process, leave it alone and use a fresh test process.
-3. Reload changed namespaces deliberately. Restart your own JVM after
-   dependency, branch or JVM option changes. Never combine Recife's p5
-   externs with Closure, or add Aleph's Netty dependencies to the default
-   JVM. Stop only servers you started when finished with the session.
+   Check the relevant classpath. Inspect `.gesso-repl/<mode>.log` on failure.
+   Preserve the ignored process records while servers are running.
+3. Reload namespaces for ordinary function and test edits. Reload macro
+   consumers too, or restart. Restart affected JVMs after protocol, record,
+   deftype, dependency, JVM option or branch changes, or to rule out stale
+   state. Status compares launch arguments, JAVA_HOME, branch and deps.edn.
+   It cannot detect all source, environment or classpath changes. Verify
+   lifecycle behavior independently in a fresh process. Keep Recife out of
+   Closure builds and Aleph's Netty dependencies out of the default JVM.
 4. The CLJS and browser modes run JVM code. Use the existing build and
    browser tasks for generated test sources, JavaScript execution and real
    Chromium checks. Keep REPL sessions separate from qualification evidence.

@@ -32,3 +32,6 @@
 /.ygg/
 # Legacy root lock from pre-v1074 Ygg; current Ygg refuses its presence.
 /.ygg.lock
+
+# Local managed nREPL process records and logs.
+/.gesso-repl/

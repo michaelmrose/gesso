@@ -2,73 +2,101 @@
 
  :tasks
  {:init
-  ;; Selection and execution strategy are independent. The ordinary command
-  ;; keeps its existing direct Gesso runner; -n N delegates the selected
-  ;; scope and trailing options to Shard's exactly-once-preflight supervisor.
-  (defn dispatch-gesso-test! [scope command-line]
-    (let [args (vec command-line)]
-      (cond
-        (empty? args)
-        (shell "bb" "script/gesso_test.clj" scope)
+  (do
+    ;; Selection and execution strategy are independent. The ordinary command
+    ;; keeps its existing direct Gesso runner; -n N delegates the selected
+    ;; scope and trailing options to Shard's exactly-once-preflight supervisor.
+    (defn dispatch-gesso-test! [scope command-line]
+      (let [args (vec command-line)]
+        (cond
+          (empty? args)
+          (shell "bb" "script/gesso_test.clj" scope)
 
-        (and (<= 2 (count args)) (= "-n" (first args)))
-        (let [workers (try
-                        (Long/parseLong (second args))
-                        (catch NumberFormatException _ nil))
-              extra-args (drop 2 args)]
-          (when-not (and workers (<= 1 workers 256))
-            (throw (ex-info "Worker count must be an integer from 1 to 256."
-                            {:scope scope :arguments args})))
-          ;; Preserve the original no-scope full-suite invocation. Shard
-          ;; owns validation of trailing options, including timeout overrides.
-          (apply shell
-                 (concat ["shard" "run" "--workers" (str workers)]
-                         (when-not (= "all" scope)
-                           ["--scope" scope])
-                         extra-args)))
+          (and (<= 2 (count args)) (= "-n" (first args)))
+          (let [workers (try
+                          (Long/parseLong (second args))
+                          (catch NumberFormatException _ nil))
+                extra-args (drop 2 args)]
+            (when-not (and workers (<= 1 workers 256))
+              (throw (ex-info "Worker count must be an integer from 1 to 256."
+                              {:scope scope :arguments args})))
+            ;; Preserve the original no-scope full-suite invocation. Shard
+            ;; owns validation of trailing options, including timeout overrides.
+            (apply shell
+                   (concat ["shard" "run" "--workers" (str workers)]
+                           (when-not (= "all" scope)
+                             ["--scope" scope])
+                           extra-args)))
 
-        :else
-        (throw (ex-info "Usage: bb test[:GATE] [-n N [SHARD-OPTIONS...]]"
-                        {:scope scope :arguments args})))))
+          :else
+          (throw (ex-info "Usage: bb test[:GATE] [-n N [SHARD-OPTIONS...]]"
+                          {:scope scope :arguments args})))))
+
+    (defn gesso-repl! [action args]
+      (let [modes (array-map "jvm"     [":test" 7888]
+                             "formal"  [":test:formal" 7889]
+                             "cljs"    [":dev" 7890]
+                             "typed"   [":typed" 7891]
+                             "ansatz"  [":ansatz" 7892]
+                             "aleph"   [":aleph-integration" 7893]
+                             "browser" [":dev:outbox-browser" 7894])
+            command (fn [[mode [aliases port]]]
+               ;; Only the default server may write .nrepl-port. The other JVMs use
+               ;; the server API directly so their shutdown cannot delete that file.
+               (let [main (if (= "jvm" mode)
+                            ["-m" "nrepl.cmdline" "--bind" "127.0.0.1" "--port" (str port)]
+                            ["-e" (str "(require 'nrepl.server) "
+                                       "(with-open [s (nrepl.server/start-server :bind \"127.0.0.1\" :port " port ")] "
+                                       "(println \"nREPL listening on 127.0.0.1:\" (:port s)) @(promise))")])
+                     ;; Place this alias last to replace :test's runner main while
+                     ;; retaining the selected paths, dependencies and JVM options.
+                     opts {:extra-deps {'nrepl/nrepl {:mvn/version "1.3.1"}}
+                           :jvm-opts [(str "-Dgesso.repl.mode=" mode)]
+                           :main-opts main}]
+                 ["clojure" "-Sdeps" (pr-str {:aliases {:gesso-repl opts}})
+                  (str "-M" aliases ":gesso-repl")]))]
+        (if (= action "foreground")
+          (let [mode (or (first args) "jvm")]
+            (cond
+              (and (not (next args)) (#{"-h" "--help"} mode))
+              (do (println "Usage: bb repl [mode] (default jvm)")
+                  (doseq [[name [flags p]] modes] (println name p flags)))
+
+              (and (not (next args)) (contains? modes mode))
+              (apply shell (command (find modes mode)))
+
+              :else (throw (ex-info "Expected one REPL mode. See bb repl --help."
+                                    {:arguments args}))))
+          (let [specs (into {} (for [[name [_ port] :as entry] modes]
+                                 [name {:port port :command (command entry)}]))]
+            (apply shell "python3" "script/manage_repl.py"
+                   (cheshire.core/generate-string specs) action args))))))
 
   repl
   {:doc "Start a loopback JVM nREPL. Use bb repl --help for modes and ports."
    :override-builtin true
    :task
-   (let [modes (array-map "jvm"     [":test" 7888]
-                          "formal"  [":test:formal" 7889]
-                          "cljs"    [":dev" 7890]
-                          "typed"   [":typed" 7891]
-                          "ansatz"  [":ansatz" 7892]
-                          "aleph"   [":aleph-integration" 7893]
-                          "browser" [":dev:outbox-browser" 7894])
-         mode (or (first *command-line-args*) "jvm")
-         [aliases port] (get modes mode)]
-     (cond
-       (or (next *command-line-args*) (not (or port (#{"-h" "--help"} mode))))
-       (throw (ex-info "Expected one REPL mode. See bb repl --help."
-                       {:arguments *command-line-args*}))
+   (gesso-repl! "foreground" *command-line-args*)}
 
-       (nil? port)
-       (do (println "Usage: bb repl [mode] (default jvm)")
-           (doseq [[name [flags p]] modes] (println name p flags)))
+  repl:start
+  {:doc "Start a managed nREPL [mode], default jvm."
+   :task (gesso-repl! "start" *command-line-args*)}
 
-       :else
-       ;; Only the default server may write .nrepl-port. The other JVMs use
-       ;; the server API directly so their shutdown cannot delete that file.
-       (let [main (if (= "jvm" mode)
-                    ["-m" "nrepl.cmdline" "--bind" "127.0.0.1" "--port" (str port)]
-                    ["-e" (str "(require 'nrepl.server) "
-                               "(with-open [s (nrepl.server/start-server :bind \"127.0.0.1\" :port " port ")] "
-                               "(println \"nREPL listening on 127.0.0.1:\" (:port s)) @(promise))")])
-             ;; Place this alias last to replace :test's runner main while
-             ;; retaining the selected paths, dependencies and JVM options.
-             opts {:extra-deps {'nrepl/nrepl {:mvn/version "1.3.1"}}
-                   :jvm-opts [(str "-Dgesso.repl.mode=" mode)]
-                   :main-opts main}]
-         (println "Starting Gesso" mode "nREPL on loopback port" port)
-         (shell "clojure" "-Sdeps" (pr-str {:aliases {:gesso-repl opts}})
-                (str "-M" aliases ":gesso-repl")))))}
+  repl:all
+  {:doc "Start all missing managed nREPLs."
+   :task (gesso-repl! "all" *command-line-args*)}
+
+  repl:status
+  {:doc "Show nREPL modes, ports and process ownership."
+   :task (gesso-repl! "status" *command-line-args*)}
+
+  repl:restart
+  {:doc "Restart a managed nREPL [mode|all], default jvm."
+   :task (gesso-repl! "restart" *command-line-args*)}
+
+  repl:stop
+  {:doc "Stop a managed nREPL [mode|all], default jvm."
+   :task (gesso-repl! "stop" *command-line-args*)}
 
   clean
   {:doc "Safely clean current Ygg worker clones; preserve run history and source snapshots."
