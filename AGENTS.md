@@ -27,6 +27,11 @@ allocated Profile O revision. Inspect enforcing code and run focused tests.
 Report every changed path and the actual test results. Return blocked for
 a failed check, uncertain revision allocation, missing required evidence,
 a decision for the maintainer, or a task outside the permitted scope.
+Use the current thread and latest verified handover first. A continuation
+may omit unchanged sections. Reopen relevant originals after context loss
+or when evidence is missing. Consult the latest relevant indexed exchange
+for unresolved decisions only. Never scan the whole history or stage the
+private local turn archive. The operator can inspect `bb codex:status`.
 Ordinary interactive `next` retains the full delivery procedure below.
 
 ## Recover context before editing

@@ -98,6 +98,12 @@
   {:doc "Stop a managed nREPL [mode|all], default jvm."
    :task (gesso-repl! "stop" *command-line-args*)}
 
+  codex:status
+  {:doc "Show the last saved Codex thread and revision for this checkout."
+   :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
+           (apply shell "python3" (str (babashka.fs/path root "script/codex_next.py"))
+                  "--status" *command-line-args*))}
+
   codex:next
   {:doc "Run bounded Profile O turns with verified Git delivery. See --help or doc/codex-next.md."
    :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]

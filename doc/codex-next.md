@@ -1,7 +1,7 @@
 # Running one Profile O revision per Codex turn
 
 Use a dedicated clean checkout of `michaelmrose/gesso` on
-`application-assurance`. **Each non-preview invocation authorizes local
+`application-assurance`. **Each live revision invocation authorizes local
 edits, tests, commits and normal pushes to that branch.** Start with one
 turn and review the result before running a batch.
 
@@ -64,13 +64,13 @@ The variable has no effect on companion repositories.
 - Current, clean checkouts of `michaelmrose/gessoskill` main and
   `michaelmrose/ygg` main, plus a clone of `michaelmrose/gessoplan`.
   Gessoplan can stay on its current branch. Gessoskill
-  and optional private Gessohistory default to `~/proj/gessoskill` and
+  and required private Gessohistory default to `~/proj/gessoskill` and
   `~/proj/gessohistory`, then siblings, then `~/proj/clojure/`.
   Gessoplan and Ygg use siblings first, then `~/proj/clojure/`, then
   `~/proj/`. Explicit `GESSOSKILL_ROOT`, `GESSOHISTORY_ROOT`,
   `GESSOPLAN_ROOT` and `YGG_ROOT` take precedence. The controller checks
-  the three required origins and exact HEADs each turn. For history it
-  checks the local origin and supplies the path for scoped private reading.
+  the three source origins and exact HEADs each turn. For history it
+  checks the local origin and requires Git to ignore the local journal.
   It does not copy private conversation exports into the packet.
   Preview reads the local tracked Gessoplan 10.07 Org section under
   `src/10/` (main or pretty) or `r5-source/10/` (r5.1). The adjacent
@@ -89,8 +89,8 @@ The variable has no effect on companion repositories.
   `/hooks` interface before trusting it. The optional compact hook only
   restores controller instructions when the controller packet marker is
   present. It checks the packet digest and returns at most 24,000 bytes
-  of instructions, including AGENTS.md and the current request. The full
-  original packet remains readable for the turn. Without the hook, only
+  of instructions, including AGENTS.md and the current request. The current packet may
+  contain only changes. Reopen source files after context loss. Without the hook, only
   the explicit prompt at each new turn is assured by the launcher.
 
 ## Start here
@@ -99,7 +99,7 @@ The variable has no effect on companion repositories.
 git status --short --branch
 bb codex:next --preview
 bb codex:next
-bb codex:next -n 10 --session-size 5 --token-budget 500000
+bb codex:next -n 11 --wait
 bb codex:next --until-blocked --token-budget 500000
 ```
 
@@ -120,10 +120,37 @@ If another project advanced it, pass `--next-revision N` for the first
 available number. Reserve consecutive numbers for the batch. Avoid
 parallel batches across projects. The local lock covers one checkout.
 
-The controller sends the packet over stdin for every turn. Within one
-invocation it resumes only the thread ID returned by that invocation.
-It starts a new thread every five revisions by default. Use
-`--session-size 1` for fresh threads. Token totals count reported input
+## Conversation lifetime
+
+One turn works on one revision. The next invocation resumes the latest
+verified thread for this checkout at the same HEAD by default. There is
+no default rotation. Review progress around 10–12 revisions. Keep going
+while the objective and design decisions remain clear. Start fresh if
+the focus changes or the agent repeatedly loses track of constraints.
+
+- `bb codex:status` prints the local archive directory and latest ID,
+  attempt, status and verified count. Older IDs appear in the directory's
+  `thread-*.json` filenames. Inspect one with `bb codex:status --resume ID`.
+- `bb codex:next --resume` requires the latest saved ID. Supply
+  `--resume ID` to select an earlier managed thread in this checkout.
+  Its saved baseline must be an ancestor of the current HEAD. Codex must
+  still have the native thread locally. This launches a live revision.
+- `bb codex:next --fresh` starts a new thread. Set `--session-size N`
+  to rotate automatically after N verified revisions. Explicit resume
+  overrides rotation for the first turn. Use `-n N` to bound this batch.
+- `bb codex:next -n 11 --wait` keeps the controller running on a recognized
+  Codex usage limit. It retries the unfinished revision after a reported
+  Unix reset time or waits 15, 30, then 60 minutes between attempts.
+  Ctrl-C during the wait leaves the attempt saved. No background service
+  runs after exit. Without `--wait`, rerun the command when ready.
+
+Each turn rechecks selected sources locally. A new thread or explicit
+return from an older HEAD gets a full packet. A normal continuation gets
+the request, latest matching handover and changed sections by digest.
+Preview always shows the full selection. The controller reads one journal
+record and the checkpoint, without replaying earlier event logs.
+
+Token totals count reported input
 (including cached input) plus output. The threshold stops **between**
 revisions and can be exceeded by one turn. It does not measure plan
 credits or impose an API spending cap. Without a count or budget,
@@ -142,13 +169,24 @@ are agent-reported. The quick gate cannot establish native qualification
 or semantic adequacy. Review published work regularly.
 
 The verified checkpoint is local in `.gesso-codex/checkpoint.json`. It is
-used only at its matching HEAD. Temporary prompts and responses are
-removed when a turn returns. Codex may retain its own session history.
-Failures stop the batch. Inspect `git status`, `git diff`,
+used only at its matching HEAD. Under Gessohistory, each managed attempt
+gets a private directory in `.local/codex/gesso/application-assurance/`
+partitioned by checkout. The controller saves the prompt, schema, CLI
+JSONL events as received, metadata and any final structured result.
+These may contain sensitive tool output. Keep them local and ignored.
+The controller never stages or uploads them. This archive is separate
+from Codex's own resumable session storage.
+
+For a saved interruption, the controller checks the parent, remote,
+unstaged file contents and modes before proceeding. Staged changes,
+unexpected paths or divergent edits require review. If a new session
+failed before receiving an ID, retrying can only start a new thread.
+Only recognized usage failures trigger waiting. Other failures stop.
+Inspect `git status`, `git diff`,
 `git diff --cached`, `git log -3` and
 `git ls-remote origin refs/heads/application-assurance` before retrying.
 Substitute your selected Gesso remote for `origin` when applicable.
 Resolve any pending candidate or ambiguous push first. There is no
-automatic rollback, force push or automatic retry.
+automatic rollback or force push.
 
 Run `python3 -B script/test_codex_next.py` for disposable controller tests.

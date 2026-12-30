@@ -45,6 +45,13 @@ class Controller(unittest.TestCase):
         c.git("push", "-q", "origin", c.BRANCH)
         self.base = c.baseline()
         c.STATE.mkdir()
+        self.history = root / "gessohistory"
+        c.git("init", "-q", "-b", "main", str(self.history))
+        c.git("remote", "add", "origin", str(root / "gessohistory.git"), cwd=self.history)
+        (self.history / ".gitignore").write_text("/.local/\n")
+        c.git("add", ".gitignore", cwd=self.history)
+        c.git("commit", "-qm", "Ignore unreviewed exports", cwd=self.history)
+        os.environ["GESSOHISTORY_ROOT"] = str(self.history)
         self.gate = root / "bb"
         self.gate.write_text('#!/bin/sh\ntest "$1" = test:quick\n')
         self.gate.chmod(0o755)
@@ -97,7 +104,7 @@ class Controller(unittest.TestCase):
         with patch.dict(os.environ, {"HOME": str(home)}, clear=True):
             for repo in ("gessoskill", "gessohistory"):
                 (home / "proj" / repo / ".git").mkdir(parents=True)
-                (home / repo / ".git").mkdir(parents=True)
+                (home / repo / ".git").mkdir(parents=True, exist_ok=True)
                 self.assertEqual(home / "proj" / repo, c.companion(repo))
             (home / "proj/clojure/ygg/.git").mkdir(parents=True)
             self.assertEqual(home / "proj/clojure/ygg", c.companion("ygg"))
@@ -217,6 +224,136 @@ class Controller(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "blocked"):
             c.publish(self.base, 10, dict(status="blocked", body="blocked"))
 
+    def session_args(self, **opts):
+        return argparse.Namespace(**dict(dict(until_blocked=False, n=1, preview=False, wait=False,
+                                              fresh=False, resume=None, token_budget=None,
+                                              session_size=None, next_revision=None, include=[]), **opts))
+
+    def run_turn(self, **opts):
+        with patch.object(c, "context", lambda parent, n, *rest: str(n)), contextlib.redirect_stdout(io.StringIO()):
+            c.run(self.session_args(**opts))
+
+    def fake_codex(self, code):
+        fake = self.gate.with_name("codex")
+        fake.write_text("#!/usr/bin/env python3\n" + code)
+        fake.chmod(0o755)
+
+    def limit(self):
+        self.fake_codex("""import json,sys
+from pathlib import Path
+print(json.dumps(dict(type='thread.started',thread_id='limited-id')),flush=True)
+Path('test/t.clj').write_text('partial')
+print(json.dumps(dict(type='turn.failed',error=dict(message="You've hit your usage limit."))))
+sys.exit(1)
+""")
+
+    def successful(self):
+        self.fake_codex("""import json,sys
+from pathlib import Path
+args=sys.argv
+n=int(sys.stdin.read().splitlines()[0])
+thread=args[-2] if 'resume' in args else 'fresh-'+str(n)
+print(json.dumps(dict(type='thread.started',thread_id=thread)))
+with open('doc/claim-proof-obligation-ledger.org','a') as f:
+ f.write(f'* v{n} — update\\n- tested\\n')
+Path('test/t.clj').write_text(str(n))
+data=dict(status='ready',files=['test/t.clj','doc/claim-proof-obligation-ledger.org'],
+          subject=f'Check (v{n})',body='Why',tests='Focused checks.',next_task='Continue')
+Path(args[args.index('-o')+1]).write_text(json.dumps(data))
+print(json.dumps(dict(type='turn.completed',usage=dict(input_tokens=19,output_tokens=1))))
+""")
+
+    def test_automatic_retry_reuses_saved_id_and_partial_revision(self):
+        self.limit()
+        journal = c.open_journal()
+
+        def refill(delay):
+            self.assertGreater(delay, 0)
+            record = journal.read()
+            self.assertEqual(("limited", 10, "limited-id"),
+                             (record["status"], record["number"], record["thread"]))
+            folder = journal.root / record["attempt"]
+            self.assertIn("turn.failed", (folder / "events.jsonl").read_text())
+            self.assertEqual("10", (folder / "prompt.txt").read_text())
+            self.successful()
+
+        with patch.object(c.time, "sleep", side_effect=refill):
+            self.run_turn(wait=True)
+        state = journal.read()
+        self.assertEqual(("verified", 1, "limited-id"),
+                         (state["status"], state["completed"], state["thread"]))
+        self.assertEqual("", c.git("status", "--porcelain", cwd=self.history))
+        self.assertEqual(2, len(list(journal.root.glob("*/events.jsonl"))))
+
+    def test_interrupted_work_rejects_drift(self):
+        self.limit()
+        with self.assertRaises(c.UsageLimit):
+            self.run_turn()
+        Path("test/t.clj").write_text("other edit")
+        with self.assertRaisesRegex(RuntimeError, "Interrupted work changed"):
+            self.run_turn()
+        self.assertEqual(self.base, c.git("rev-parse", "HEAD"))
+
+    def test_persistent_thread_fresh_rotation_and_manual_selection(self):
+        self.successful()
+        journal = c.open_journal()
+        self.run_turn()
+        self.run_turn()
+        self.assertEqual(2, journal.read("fresh-10")["completed"])
+        self.run_turn(session_size=2)
+        self.assertEqual("fresh-12", journal.read()["thread"])
+        self.run_turn(fresh=True)
+        self.assertEqual("fresh-13", journal.read()["thread"])
+        self.run_turn(resume="fresh-10")
+        self.assertEqual(3, journal.read()["completed"])
+        self.assertEqual("fresh-10", journal.read()["thread"])
+        with self.assertRaisesRegex(RuntimeError, "No saved"):
+            self.run_turn(resume="absent")
+
+    def test_twenty_revisions_no_forced_rotation(self):
+        self.successful()
+        self.run_turn(n=11)
+        self.run_turn(n=9)
+        journal = c.open_journal()
+        self.assertEqual("fresh-10", journal.read()["thread"])
+        self.assertEqual(20, journal.read()["completed"])
+        self.assertEqual(20, len(list(journal.root.glob("*/metadata.json"))))
+
+    def test_status_by_id_does_not_change_the_latest_turn(self):
+        self.successful()
+        self.run_turn()
+        self.run_turn(fresh=True)
+        out = io.StringIO()
+        with patch.object(sys, "argv", ["controller", "--status", "--resume", "fresh-10"]), contextlib.redirect_stdout(out):
+            c.main()
+        self.assertEqual("fresh-10", json.loads(out.getvalue().split("\n", 1)[1])["thread"])
+        self.assertEqual("fresh-11", c.open_journal().read()["thread"])
+
+    def test_manual_retry_after_limit(self):
+        self.limit()
+        with self.assertRaises(c.UsageLimit):
+            self.run_turn()
+        self.successful()
+        self.run_turn(resume="limited-id")
+        self.assertEqual("limited-id", c.open_journal().read()["thread"])
+        self.assertEqual("Check (v10)", c.git("log", "-1", "--format=%s"))
+
+    def test_non_usage_failure_never_waits(self):
+        self.fake_codex("""import json,sys
+print(json.dumps(dict(type='thread.started',thread_id='known')))
+print(json.dumps(dict(type='turn.failed',error=dict(message='authentication failed'))))
+sys.exit(1)
+""")
+        with patch.object(c.time, "sleep") as sleep, self.assertRaisesRegex(RuntimeError, "Codex error"):
+            self.run_turn(wait=True)
+        sleep.assert_not_called()
+        self.assertEqual("interrupted", c.open_journal().read()["status"])
+
+    def test_archive_must_be_ignored(self):
+        (self.history / ".gitignore").unlink()
+        with self.assertRaisesRegex(RuntimeError, "ignored"):
+            c.open_journal()
+
     def test_two_turns_then_budget_stop(self):
         fake = self.gate.with_name("codex")
         fake.write_text("""#!/usr/bin/env python3
@@ -237,7 +374,7 @@ print(json.dumps(dict(type='turn.completed',usage=dict(input_tokens=19,output_to
 """)
         fake.chmod(0o755)
         args = argparse.Namespace(until_blocked=True, n=1, preview=False, token_budget=40,
-                                  session_size=5, next_revision=None, include=[])
+                                  session_size=5, next_revision=None, include=[], resume=None, fresh=False, wait=False)
         with patch.object(c, "context", lambda parent, n, *rest: str(n)), contextlib.redirect_stdout(io.StringIO()):
             c.run(args)
         self.assertEqual("Check (v11)\nCheck (v10)", c.git("log", "-2", "--format=%s"))
