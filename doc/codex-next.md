@@ -5,6 +5,27 @@ Use a dedicated clean checkout of `michaelmrose/gesso` on
 edits, tests, commits and normal pushes to that branch.** Start with one
 turn and review the result before running a batch.
 
+## Choose the checkout by working directory
+
+The controller uses `git rev-parse --show-toplevel` from the invocation
+directory. Its lock, checkpoint, paths, tests, edits and Git operations
+belong to that worktree. For example, entering `~/gessotest/src` selects
+`~/gessotest`. Entering `~/proj/clojure/gesso/test` selects
+`~/proj/clojure/gesso`. A different branch stops the run in place.
+The controller never switches to another checkout to find the right branch.
+
+At the root use `bb codex:next`. Babashka does not search parent directories
+for bb.edn. To run from any subdirectory of a trusted Gesso checkout,
+set this optional Git alias once and then use it with the same options.
+
+```sh
+git config --global alias.gesso-next '!python3 script/codex_next.py'
+git gesso-next --preview
+```
+
+Without an alias, use `bb --config "$(git rev-parse --show-toplevel)/bb.edn" codex:next --preview`.
+All `--include` paths and relative overrides are checkout-root relative.
+
 ## Requirements
 
 - Linux with Git, Python 3.9+, Babashka and an authenticated Codex CLI
@@ -17,10 +38,16 @@ turn and review the result before running a batch.
   No other writer should be using this worktree. Keep Git hooks and
   project code trusted. The controller runs local scripts and tests with
   your user's permissions, so these checks alone cannot isolate hostile code.
-- Current, clean sibling checkouts of `michaelmrose/gessoskill` main,
-  `michaelmrose/gessoplan` r5.1 and `michaelmrose/ygg` main. For other
-  locations set `GESSOSKILL_ROOT`, `GESSOPLAN_ROOT` and `YGG_ROOT`.
-  The controller checks each origin and exact HEAD via Git on every turn.
+- Current, clean checkouts of `michaelmrose/gessoskill` main,
+  `michaelmrose/gessoplan` r5.1 and `michaelmrose/ygg` main. Gessoskill
+  and optional private Gessohistory default to `~/proj/gessoskill` and
+  `~/proj/gessohistory`, then siblings, then `~/proj/clojure/`.
+  Gessoplan and Ygg use siblings first, then `~/proj/clojure/`, then
+  `~/proj/`. Explicit `GESSOSKILL_ROOT`, `GESSOHISTORY_ROOT`,
+  `GESSOPLAN_ROOT` and `YGG_ROOT` take precedence. The controller checks
+  the three required origins and exact HEADs each turn. For history it
+  checks the local origin and supplies the path for scoped private reading.
+  It does not copy private conversation exports into the packet.
   It does not switch branches or update your checkouts. This is a local
   Git workflow. Use the separate archive procedure if exact Actions
   artifacts are required. Keep any private handover outside Git.

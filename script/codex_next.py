@@ -40,9 +40,40 @@ def remote(repo, branch, root):
     return line.split()[0]
 
 
+def check_branch():
+    branch = git("branch", "--show-current") or "detached HEAD"
+    require(branch == BRANCH, f"{Path.cwd()} is on {branch}. Profile O requires branch {BRANCH}")
+
+
+def enter_checkout():
+    # Resolve the caller's worktree, even when this script lives elsewhere.
+    root = Path(git("rev-parse", "--show-toplevel")).resolve()
+    os.chdir(root)
+    check_branch()
+    require(git("remote", "get-url", "origin").removesuffix(".git")
+            in [prefix + "gesso" for prefix in ORIGINS], f"Check Gesso origin in {root}")
+
+
+def companion(repo):
+    key = repo.upper() + "_ROOT"
+    if os.getenv(key):
+        return Path(os.environ[key]).expanduser().resolve()
+    projects = Path.home() / "proj"
+    sibling = Path.cwd().parent
+    parents = [projects, sibling, projects / "clojure"]
+    if repo in ("gessoplan", "ygg"):
+        parents = [sibling, projects / "clojure", projects]
+    for parent in parents:
+        path = parent / repo
+        if (path / ".git").exists():  # directory or linked worktree file
+            return path.resolve()
+    if repo == "gessohistory":
+        return None
+    raise RuntimeError(f"Cannot find {repo} checkout. Set {key}")
+
+
 def baseline():
-    require(not git("rev-parse", "--show-prefix"), "Run from the Gesso root")
-    require(git("branch", "--show-current") == BRANCH, "Wrong branch")
+    check_branch()
     require(not git("status", "--porcelain", "--untracked-files=all"), "Working tree must be clean")
     for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"):
         require(not Path(git("rev-parse", "--git-path", marker)).exists(), "Git operation in progress")
@@ -55,12 +86,21 @@ def context(parent, number, extra, checkpoint):
     parts = [f"Gesso {BRANCH} {parent} {Path.cwd()}"]
     roots = {"gesso": Path.cwd()}
     for repo, branch in (("gessoskill", "main"), ("gessoplan", "r5.1"), ("ygg", "main")):
-        root = Path(os.getenv(repo.upper() + "_ROOT", "../" + repo)).resolve()
+        root = companion(repo)
         sha = remote(repo, branch, root)
         require(git("rev-parse", "HEAD", cwd=root) == sha and not git("status", "--porcelain", cwd=root),
                 f"Update or reconcile {root} with {repo}/{branch}")
         roots[repo] = root
         parts.append(f"{repo} {branch} {sha} {root}")
+
+    history = companion("gessohistory")
+    if history:
+        require(git("remote", "get-url", "origin", cwd=history).removesuffix(".git")
+                in [prefix + "gessohistory" for prefix in ORIGINS], f"Check history origin in {history}")
+        parts.append(f"Private Gessohistory checkout: {history}. Follow handover.md to verify "
+                     "main and read the latest relevant original exchange. Keep it private.")
+    else:
+        parts.append("No local Gessohistory found. Follow handover.md for private history access.")
 
     def include(label, value):
         require(value.strip(), f"Missing context: {label}")
@@ -279,6 +319,7 @@ def main():
     parser.add_argument("--token-budget", type=positive, help="stop between turns at this token count")
     parser.add_argument("--next-revision", type=positive, help="first allocated revision if shared sequence advanced")
     args = parser.parse_args()
+    enter_checkout()
     STATE.mkdir(mode=0o700, exist_ok=True)
     with (STATE / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

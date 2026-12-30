@@ -70,6 +70,40 @@ class Controller(unittest.TestCase):
                 c.restore()
             self.assertFalse(json.loads(out.getvalue())["continue"])
 
+    def test_nested_invocation_stays_in_callers_worktree(self):
+        home = Path.cwd().parent
+        other = home / "proj/clojure/gesso"
+        other.parent.mkdir(parents=True)
+        c.git("worktree", "add", "-q", "-b", "other", str(other))
+        here = Path.cwd()
+        for root in (here, other):
+            nested = root / "src/gesso/assurance"
+            nested.mkdir(parents=True)
+            os.chdir(nested)
+            if root == here:
+                c.enter_checkout()
+            else:
+                with self.assertRaisesRegex(RuntimeError, "other"):
+                    c.enter_checkout()
+            self.assertEqual(root, Path.cwd())
+            self.assertFalse((nested / c.STATE).exists())
+        self.assertEqual("other", c.git("branch", "--show-current"))
+        self.assertEqual(c.BRANCH, c.git("branch", "--show-current", cwd=here))
+
+    def test_companion_layout_and_override(self):
+        home = Path.cwd().parent
+        with patch.dict(os.environ, {"HOME": str(home)}, clear=True):
+            for repo in ("gessoskill", "gessohistory"):
+                (home / "proj" / repo / ".git").mkdir(parents=True)
+                (home / repo / ".git").mkdir(parents=True)
+                self.assertEqual(home / "proj" / repo, c.companion(repo))
+            (home / "proj/clojure/ygg/.git").mkdir(parents=True)
+            self.assertEqual(home / "proj/clojure/ygg", c.companion("ygg"))
+            (home / "gessoplan/.git").mkdir(parents=True)
+            self.assertEqual(home / "gessoplan", c.companion("gessoplan"))
+            os.environ["GESSOHISTORY_ROOT"] = "~/gessohistory"
+            self.assertEqual(home / "gessohistory", c.companion("gessohistory"))
+
     def test_changed_branch_and_remote(self):
         c.git("switch", "-q", "-c", "other")
         with self.assertRaisesRegex(RuntimeError, "branch"):

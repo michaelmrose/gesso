@@ -100,7 +100,9 @@
 
   codex:next
   {:doc "Run bounded Profile O turns with verified Git delivery. See --help or doc/codex-next.md."
-   :task (apply shell "python3" "script/codex_next.py" *command-line-args*)}
+   :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
+           (apply shell "python3" (str (babashka.fs/path root "script/codex_next.py"))
+                  *command-line-args*))}
 
   clean
   {:doc "Safely clean current Ygg worker clones; preserve run history and source snapshots."

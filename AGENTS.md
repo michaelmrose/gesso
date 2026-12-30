@@ -34,7 +34,10 @@ Ordinary interactive `next` retains the full delivery procedure below.
 On a fresh session or after context loss, establish the following. On a
 continuing turn refresh what changed. Never assume another chat is loaded.
 
-1. Inspect `git status --short --branch`, remotes, HEAD, recent subjects and
+1. Use the Git root of the directory you started in. Never substitute another
+   Gesso checkout. Look for Gessoskill and private Gessohistory under
+   `~/proj/` unless overridden. See [controller paths](doc/codex-next.md).
+   Inspect `git status --short --branch`, remotes, HEAD, recent subjects and
    local changes, including staged files. Verify the remote points to
    `michaelmrose/gesso` and fetch the active `application-assurance` branch.
    Compare full local and remote SHAs. Account for unpushed work and pending
