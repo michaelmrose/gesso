@@ -119,7 +119,7 @@ DEF = re.compile(r'^\(def(?:n|macro|protocol|record|multi|once)\s+(?:\^:[\w-]+\s
 
 def summary(text):
     paragraph = " ".join(text.strip().split("\n\n")[0].split())
-    first = re.split(r'(?<=\.)\s+(?=[A-Z])', paragraph, 1)[0]
+    first = re.split(r'(?<=\.)\s+(?=[A-Z])', paragraph, maxsplit=1)[0]
     if len(first) > 220:
         return first[:217].rsplit(" ", 1)[0] + "…"
     return first
