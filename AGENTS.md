@@ -16,6 +16,19 @@ application code simple. Put reusable checks and coordination in the framework.
   freeze the branch, repeat successful runs or add infrastructure without
   identifying the specific question that requires it.
 
+### Controller-managed turns
+
+When the **current** prompt contains the controller request and the
+controller has provided a turn packet, follow [codex-next.md](doc/codex-next.md).
+The controller supplies the local Git baseline and handles staging, commit,
+push and remote verification. Do not run those steps yourself, invoke a
+nested controller, or edit the controller and its state. Work on one
+allocated Profile O revision. Inspect enforcing code and run focused tests.
+Report every changed path and the actual test results. Return blocked for
+a failed check, uncertain revision allocation, missing required evidence,
+a decision for the maintainer, or a task outside the permitted scope.
+Ordinary interactive `next` retains the full delivery procedure below.
+
 ## Recover context before editing
 
 On a fresh session or after context loss, establish the following. On a

@@ -35,3 +35,6 @@
 
 # Local managed nREPL process records and logs.
 /.gesso-repl/
+
+# Local controller lock, temporary Codex responses and verified checkpoint.
+/.gesso-codex/

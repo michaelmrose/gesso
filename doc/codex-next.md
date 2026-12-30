@@ -1,0 +1,97 @@
+# Running one Profile O revision per Codex turn
+
+Use a dedicated clean checkout of `michaelmrose/gesso` on
+`application-assurance`. **Each non-preview invocation authorizes local
+edits, tests, commits and normal pushes to that branch.** Start with one
+turn and review the result before running a batch.
+
+## Requirements
+
+- Linux with Git, Python 3.9+, Babashka and an authenticated Codex CLI
+  supporting `exec --json --output-schema`, stdin prompts and resume by
+  thread ID. Check `codex login status`, `codex exec --help` and
+  `codex exec resume --help`. The controller uses workspace-write and
+  never disables the sandbox or changes approval settings.
+- A configured Git author, GitHub read and push credentials and one
+  origin per checkout. Use standard github.com HTTPS or Git SSH URLs.
+  No other writer should be using this worktree. Keep Git hooks and
+  project code trusted. The controller runs local scripts and tests with
+  your user's permissions, so these checks alone cannot isolate hostile code.
+- Current, clean sibling checkouts of `michaelmrose/gessoskill` main,
+  `michaelmrose/gessoplan` r5.1 and `michaelmrose/ygg` main. For other
+  locations set `GESSOSKILL_ROOT`, `GESSOPLAN_ROOT` and `YGG_ROOT`.
+  The controller checks each origin and exact HEAD via Git on every turn.
+  It does not switch branches or update your checkouts. This is a local
+  Git workflow. Use the separate archive procedure if exact Actions
+  artifacts are required. Keep any private handover outside Git.
+- A working Gesso test environment including Fish, Clojure CLI, project
+  dependencies and Java 25 for Claim. Verify `bb test:quick` locally.
+  ClojureMCP is optional. Check `codex mcp list` and `bb repl:status`.
+  Use `bb repl:all` to warm the seven modes if desired. For additional
+  gates see README.org and bb.edn.
+- Review the project's `.codex/hooks.json` and command in Codex's
+  `/hooks` interface before trusting it. The optional compact hook only
+  restores controller instructions when the controller packet marker is
+  present. It checks the packet digest and returns at most 24,000 bytes
+  of instructions, including AGENTS.md and the current request. The full
+  original packet remains readable for the turn. Without the hook, only
+  the explicit prompt at each new turn is assured by the launcher.
+
+## Start here
+
+```sh
+git status --short --branch
+bb codex:next --preview
+bb codex:next
+bb codex:next -n 10 --session-size 5 --token-budget 500000
+bb codex:next --until-blocked --token-budget 500000
+```
+
+These are alternatives. Preview prints the assembled prompt without calling
+Codex or publishing. Inspect it privately. The default selection covers
+Profile O physical owner work. It includes instructions, R5.1 writer
+coverage, selected roadmap and profile sections, recent ledger entries,
+Git history, the database owner and custody tests. Each section carries
+its byte size and SHA-256. Add tracked files with repeatable
+`--include src/gesso/assurance/operational_external_writer.clj`. A missing
+section or a packet over 256 KiB stops the run without truncating it.
+This is a byte limit, not a model token guarantee. Change the selection
+when development moves beyond this programme.
+
+The default revision follows the latest numbered first-parent commit.
+Check pending work and the shared cross-project sequence before starting.
+If another project advanced it, pass `--next-revision N` for the first
+available number. Reserve consecutive numbers for the batch. Avoid
+parallel batches across projects. The local lock covers one checkout.
+
+The controller sends the packet over stdin for every turn. Within one
+invocation it resumes only the thread ID returned by that invocation.
+It starts a new thread every five revisions by default. Use
+`--session-size 1` for fresh threads. Token totals count reported input
+(including cached input) plus output. The threshold stops **between**
+revisions and can be exceeded by one turn. It does not measure plan
+credits or impose an API spending cap. Without a count or budget,
+`--until-blocked` can keep using your allowance until a failure or blocker.
+
+## Delivery and recovery
+
+Codex edits the worktree and runs focused tests. It supplies a structured
+report. The controller checks the event stream, subject, file list and
+appended ledger entry. Only Clojure files under src/ and test/ plus the
+ledger are eligible. A test change is required. Use interactive development
+for changes outside that scope. The controller independently runs
+`bb test:quick`, checks the candidate again, commits one tested tree,
+pushes by fast-forward and verifies the fetched hash. Focused test results
+are agent-reported. The quick gate cannot establish native qualification
+or semantic adequacy. Review published work regularly.
+
+The verified checkpoint is local in `.gesso-codex/checkpoint.json`. It is
+used only at its matching HEAD. Temporary prompts and responses are
+removed when a turn returns. Codex may retain its own session history.
+Failures stop the batch. Inspect `git status`, `git diff`,
+`git diff --cached`, `git log -3` and
+`git ls-remote origin refs/heads/application-assurance` before retrying.
+Resolve any pending candidate or ambiguous push first. There is no
+automatic rollback, force push or automatic retry.
+
+Run `python3 -B script/test_codex_next.py` for disposable controller tests.

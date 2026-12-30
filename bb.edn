@@ -98,6 +98,10 @@
   {:doc "Stop a managed nREPL [mode|all], default jvm."
    :task (gesso-repl! "stop" *command-line-args*)}
 
+  codex:next
+  {:doc "Run bounded Profile O turns with verified Git delivery. See --help or doc/codex-next.md."
+   :task (apply shell "python3" "script/codex_next.py" *command-line-args*)}
+
   clean
   {:doc "Safely clean current Ygg worker clones; preserve run history and source snapshots."
    :task (shell "ygg" "clean")}
