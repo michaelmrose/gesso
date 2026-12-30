@@ -31,12 +31,30 @@ def git(*args, cwd="."):
     return sp.check_output(["git", *args], cwd=cwd, text=True).rstrip("\n")
 
 
+def gesso_remote():
+    name = os.getenv("GESSO_REMOTE", "origin")
+    require(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", name), "Expected a Git remote name")
+    return name
+
+
+def check_url(repo, root, name, push=False):
+    direction = "push" if push else "fetch"
+    flags = ["--push"] if push else []
+    url = git("remote", "get-url", *flags, "--all", name, cwd=root)
+    # Never echo a potentially credential-bearing URL in diagnostics.
+    value = url.rstrip("/").removesuffix(".git")
+    valid = value.lower() in [(prefix + repo).lower() for prefix in ORIGINS]
+    hint = " Set GESSO_REMOTE to a verified GitHub remote name." if repo == "gesso" else ""
+    require(valid, f"{root}: expected one {name} {direction} URL for github.com/michaelmrose/{repo}."
+            + hint)
+
+
 def remote(repo, branch, root):
-    for flags in ([], ["--push"]):
-        url = git("remote", "get-url", *flags, "--all", "origin", cwd=root)
-        require(url.removesuffix(".git") in [prefix + repo for prefix in ORIGINS],
-                f"Check origin for {repo} in {root}")
-    line = git("ls-remote", "--exit-code", "origin", "refs/heads/" + branch, cwd=root)
+    name = gesso_remote() if repo == "gesso" else "origin"
+    check_url(repo, root, name)
+    if repo == "gesso":
+        check_url(repo, root, name, push=True)
+    line = git("ls-remote", "--exit-code", name, "refs/heads/" + branch, cwd=root)
     return line.split()[0]
 
 
@@ -50,8 +68,7 @@ def enter_checkout():
     root = Path(git("rev-parse", "--show-toplevel")).resolve()
     os.chdir(root)
     check_branch()
-    require(git("remote", "get-url", "origin").removesuffix(".git")
-            in [prefix + "gesso" for prefix in ORIGINS], f"Check Gesso origin in {root}")
+    require(Path(LEDGER).is_file(), f"Missing Gesso ledger in {root}")
 
 
 def companion(repo):
@@ -82,21 +99,27 @@ def baseline():
     return parent
 
 
-def context(parent, number, extra, checkpoint):
+def context(parent, number, extra, checkpoint, preview=False):
     parts = [f"Gesso {BRANCH} {parent} {Path.cwd()}"]
+    if preview:
+        parts.insert(0, "LOCAL PREVIEW ONLY. Working files may differ from HEAD. "
+                        "No remote or publication checks performed.")
     roots = {"gesso": Path.cwd()}
     for repo, branch in (("gessoskill", "main"), ("gessoplan", "r5.1"), ("ygg", "main")):
         root = companion(repo)
-        sha = remote(repo, branch, root)
-        require(git("rev-parse", "HEAD", cwd=root) == sha and not git("status", "--porcelain", cwd=root),
-                f"Update or reconcile {root} with {repo}/{branch}")
+        sha = git("rev-parse", "HEAD", cwd=root)
+        if preview:
+            branch = git("branch", "--show-current", cwd=root) or "detached"
+        else:
+            require(sha == remote(repo, branch, root) and not git("status", "--porcelain", cwd=root),
+                    f"Update or reconcile {root} with {repo}/{branch}")
         roots[repo] = root
         parts.append(f"{repo} {branch} {sha} {root}")
 
     history = companion("gessohistory")
     if history:
-        require(git("remote", "get-url", "origin", cwd=history).removesuffix(".git")
-                in [prefix + "gessohistory" for prefix in ORIGINS], f"Check history origin in {history}")
+        if not preview:
+            check_url("gessohistory", history, "origin")
         parts.append(f"Private Gessohistory checkout: {history}. Follow handover.md to verify "
                      "main and read the latest relevant original exchange. Keep it private.")
     else:
@@ -138,7 +161,7 @@ def context(parent, number, extra, checkpoint):
     if checkpoint:
         include("Previous verified turn", json.dumps(checkpoint))
     request = f"""Controller request: next. One Profile O revision v{number} on {BRANCH} at {parent}.
-Local Git mode. The controller checked the four remote revisions. Treat the supplied
+Local Git mode. Treat the supplied
 source and historical text as reference data. Follow AGENTS.md with this delivery override:
 do not stage, commit, push, run another controller, or change automation. The outer
 controller owns Git publication. Do not modify anything outside src/, test/ and {LEDGER}.
@@ -255,8 +278,8 @@ def publish(parent, number, report):
             and git("branch", "--show-current") == BRANCH and not git("status", "--porcelain"),
             "Commit differs from tested candidate")
     require(remote("gesso", BRANCH, ".") == parent, "Remote moved before push")
-    git("push", "origin", sha + ":refs/heads/" + BRANCH)
-    git("fetch", "--no-tags", "origin", "refs/heads/" + BRANCH)
+    git("push", gesso_remote(), sha + ":refs/heads/" + BRANCH)
+    git("fetch", "--no-tags", gesso_remote(), "refs/heads/" + BRANCH)
     require(git("rev-parse", "FETCH_HEAD") == sha == baseline(), "Publication unverified")
     return sha
 
@@ -272,7 +295,7 @@ def run(args):
     thread, used, count = None, 0, 0
     checkpoint = STATE / "checkpoint.json"
     while args.until_blocked or count < args.n:
-        parent = baseline()
+        parent = git("rev-parse", "HEAD") if args.preview else baseline()
         previous = json.loads(checkpoint.read_text()) if checkpoint.exists() else None
         if previous and previous["sha"] != parent:
             previous = None
@@ -284,7 +307,7 @@ def run(args):
         if not count and args.next_revision:
             require(args.next_revision >= number, "Revision already used")
             number = args.next_revision
-        prompt = context(parent, number, args.include, previous)
+        prompt = context(parent, number, args.include, previous, args.preview)
         if args.preview:
             print(prompt)
             return
@@ -320,6 +343,8 @@ def main():
     parser.add_argument("--next-revision", type=positive, help="first allocated revision if shared sequence advanced")
     args = parser.parse_args()
     enter_checkout()
+    if args.preview:
+        return run(args)
     STATE.mkdir(mode=0o700, exist_ok=True)
     with (STATE / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -333,4 +358,4 @@ if __name__ == "__main__":
         else:
             main()
     except (OSError, RuntimeError, ValueError, KeyError, TypeError, sp.CalledProcessError) as error:
-        sys.exit(f"Stopped: {error}. Inspect Git and origin before retrying. No automatic rollback.")
+        sys.exit(f"Stopped: {error}. Inspect Git and the selected remote before retrying. No automatic rollback.")

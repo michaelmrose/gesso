@@ -26,15 +26,38 @@ git gesso-next --preview
 Without an alias, use `bb --config "$(git rev-parse --show-toplevel)/bb.edn" codex:next --preview`.
 All `--include` paths and relative overrides are checkout-root relative.
 
-## Requirements
+## Local preview and GitHub delivery
+
+`bb codex:next --preview` reads local files and Git history only. It checks
+the Profile O branch and assembles the packet without a remote, a clean
+tree, a lock, a new checkpoint or a Codex session. The banner flags the
+unverified local state. A preview can include uncommitted content. Keep
+its output private. The live command repeats assembly after verification.
+
+Live runs default to the Gesso remote named `origin`. If that points at a
+local clone, keep it. Select an existing direct GitHub remote instead.
+For example, if `github` is already configured for michaelmrose/gesso, use
+
+```sh
+env GESSO_REMOTE=github bb codex:next
+```
+
+If no direct GitHub remote exists, add one under an unused name with
+`git remote add github git@github.com:michaelmrose/gesso.git`. The selected
+remote must have one matching fetch and push URL. The same remote is used
+for every Gesso HEAD check, the push and the verification fetch. The
+controller never rewrites a remote or follows a local clone to publish.
+The variable has no effect on companion repositories.
+
+## Requirements for live runs
 
 - Linux with Git, Python 3.9+, Babashka and an authenticated Codex CLI
   supporting `exec --json --output-schema`, stdin prompts and resume by
   thread ID. Check `codex login status`, `codex exec --help` and
   `codex exec resume --help`. The controller uses workspace-write and
   never disables the sandbox or changes approval settings.
-- A configured Git author, GitHub read and push credentials and one
-  origin per checkout. Use standard github.com HTTPS or Git SSH URLs.
+- A configured Git author, GitHub read and push credentials and a
+  verified Gesso remote. Companion repositories use origin for reads. Use standard github.com HTTPS or Git SSH URLs.
   No other writer should be using this worktree. Keep Git hooks and
   project code trusted. The controller runs local scripts and tests with
   your user's permissions, so these checks alone cannot isolate hostile code.
@@ -118,6 +141,7 @@ removed when a turn returns. Codex may retain its own session history.
 Failures stop the batch. Inspect `git status`, `git diff`,
 `git diff --cached`, `git log -3` and
 `git ls-remote origin refs/heads/application-assurance` before retrying.
+Substitute your selected Gesso remote for `origin` when applicable.
 Resolve any pending candidate or ambiguous push first. There is no
 automatic rollback, force push or automatic retry.
 

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -25,6 +26,7 @@ class Controller(unittest.TestCase):
                          GIT_AUTHOR_NAME="test", GIT_AUTHOR_EMAIL="test@example.org",
                          GIT_COMMITTER_NAME="test", GIT_COMMITTER_EMAIL="test@example.org")
         env.start()
+        os.environ.pop("GESSO_REMOTE", None)
         self.addCleanup(env.stop)
         origins = patch.object(c, "ORIGINS", (str(root) + "/",))
         origins.start()
@@ -112,6 +114,32 @@ class Controller(unittest.TestCase):
         c.git("remote", "set-url", "--push", "origin", "/wrong")
         with self.assertRaisesRegex(RuntimeError, "origin"):
             c.baseline()
+
+    def test_preview_without_remote_or_state(self):
+        c.git("remote", "remove", "origin")
+        c.STATE.rmdir()
+        with patch.object(sys, "argv", ["codex_next.py", "--preview"]), \
+             patch.object(c, "remote", side_effect=AssertionError("remote lookup")), \
+             patch.object(c, "context", return_value="packet") as context, \
+             contextlib.redirect_stdout(io.StringIO()) as output:
+            c.main()
+        context.assert_called_once_with(self.base, 10, [], None, True)
+        self.assertEqual("packet", output.getvalue().strip())
+        self.assertFalse(c.STATE.exists())
+
+    def test_explicit_remote_for_local_clone(self):
+        c.git("remote", "rename", "origin", "github")
+        c.git("remote", "add", "origin", "/local/checkout")
+        with self.assertRaisesRegex(RuntimeError, "origin fetch"):
+            c.baseline()
+        with patch.dict(os.environ, GESSO_REMOTE="github"):
+            self.assertEqual(self.base, c.baseline())
+            sha = c.publish(self.base, 10, self.edit())
+            self.assertEqual(sha, c.baseline())
+            c.git("remote", "set-url", "--push", "github", "/unrelated")
+            with self.assertRaisesRegex(RuntimeError, "github push"):
+                c.baseline()
+        self.assertEqual("/local/checkout", c.git("remote", "get-url", "origin"))
 
     def test_unreported_change(self):
         report = self.edit()
