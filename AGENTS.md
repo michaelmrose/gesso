@@ -67,7 +67,11 @@ continuing turn refresh what changed. Never assume another chat is loaded.
    the latest and relevant earlier [ledger entries](doc/claim-proof-obligation-ledger.org)
    and applicable profile documents. For Claim see
    [profile selection](doc/claim-profile-selection.md). Read Gessoplan's
-   r5.1 README and relevant accepted sections under `r5-source/`.
+   r5.1 README and relevant accepted sections at the verified commit.
+   Inspect the Git tree. Gessoplan main and pretty use `src/01` through
+   `src/12`, while r5.1 uses `r5-source/01` through `r5-source/12`.
+   When another branch is checked out, use `git show <r5.1-sha>:<path>`
+   in Gessoplan for additional accepted sections.
    The plan defines intended semantics. Source and dependency pins establish
    what exists. Test and proof records establish only their recorded scope.
 6. Trace the public entry point through its callers, checks and effects.

@@ -61,8 +61,9 @@ The variable has no effect on companion repositories.
   No other writer should be using this worktree. Keep Git hooks and
   project code trusted. The controller runs local scripts and tests with
   your user's permissions, so these checks alone cannot isolate hostile code.
-- Current, clean checkouts of `michaelmrose/gessoskill` main,
-  `michaelmrose/gessoplan` r5.1 and `michaelmrose/ygg` main. Gessoskill
+- Current, clean checkouts of `michaelmrose/gessoskill` main and
+  `michaelmrose/ygg` main, plus a clone of `michaelmrose/gessoplan`.
+  Gessoplan can stay on its current branch. Gessoskill
   and optional private Gessohistory default to `~/proj/gessoskill` and
   `~/proj/gessohistory`, then siblings, then `~/proj/clojure/`.
   Gessoplan and Ygg use siblings first, then `~/proj/clojure/`, then
@@ -71,7 +72,12 @@ The variable has no effect on companion repositories.
   the three required origins and exact HEADs each turn. For history it
   checks the local origin and supplies the path for scoped private reading.
   It does not copy private conversation exports into the packet.
-  It does not switch branches or update your checkouts. This is a local
+  Preview reads the local tracked Gessoplan 10.07 Org section under
+  `src/10/` (main or pretty) or `r5-source/10/` (r5.1). The adjacent
+  Markdown audit and assembled publications are excluded. Live runs read
+  that section from the exact remote r5.1 commit via Git, fetching missing
+  objects without switching branches or changing local files. The packet
+  identifies the selected commit and path. This is a local
   Git workflow. Use the separate archive procedure if exact Actions
   artifacts are required. Keep any private handover outside Git.
 - A working Gesso test environment including Fish, Clojure CLI, project

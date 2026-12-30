@@ -99,13 +99,48 @@ def baseline():
     return parent
 
 
+def plan_section(root, preview):
+    # main and pretty use src/ while r5.1 uses r5-source/. The README
+    # and historical publication filenames can describe a different tree.
+    dirs = ("src/10", "r5-source/10")
+    if preview:
+        sha = git("rev-parse", "HEAD", cwd=root)
+        branch = git("branch", "--show-current", cwd=root) or "detached"
+        names = git("ls-files", "--", *dirs, cwd=root)
+    else:
+        branch = "r5.1"
+        sha = remote("gessoplan", branch, root)
+        if sp.run(["git", "cat-file", "-e", sha + "^{commit}"], cwd=root,
+                  stderr=sp.DEVNULL).returncode:
+            # A single-branch clone may lack the accepted design. Get its
+            # objects without switching branches or updating tracking refs.
+            git("fetch", "--no-tags", "--no-write-fetch-head", "--refmap=",
+                "origin", "refs/heads/" + branch, cwd=root)
+        names = git("ls-tree", "-r", "--name-only", sha, "--", *dirs, cwd=root)
+    matches = [name for name in names.splitlines()
+               if re.fullmatch(r"(?:src|r5-source)/10/10[.]07-[^/]+[.]org", name)]
+    require(len(matches) == 1,
+            f"Gessoplan {root} ({branch} {sha}): expected one tracked 10.07-*.org "
+            f"under src/10 or r5-source/10, found {matches}. Check GESSOPLAN_ROOT.")
+    name = matches[0]
+    if preview:
+        path = root / name
+        require(path.is_file() and not path.is_symlink(), f"Missing local plan section: {path}")
+        data = path.read_bytes()
+        label = str(path)
+    else:
+        data = sp.check_output(["git", "cat-file", "blob", sha + ":" + name], cwd=root)
+        label = f"git -C {root} show {sha}:{name}"
+    return f"gessoplan {branch} {sha} {root}", label, data.decode("utf-8")
+
+
 def context(parent, number, extra, checkpoint, preview=False):
     parts = [f"Gesso {BRANCH} {parent} {Path.cwd()}"]
     if preview:
         parts.insert(0, "LOCAL PREVIEW ONLY. Working files may differ from HEAD. "
                         "No remote or publication checks performed.")
     roots = {"gesso": Path.cwd()}
-    for repo, branch in (("gessoskill", "main"), ("gessoplan", "r5.1"), ("ygg", "main")):
+    for repo, branch in (("gessoskill", "main"), ("ygg", "main")):
         root = companion(repo)
         sha = git("rev-parse", "HEAD", cwd=root)
         if preview:
@@ -115,6 +150,9 @@ def context(parent, number, extra, checkpoint, preview=False):
                     f"Update or reconcile {root} with {repo}/{branch}")
         roots[repo] = root
         parts.append(f"{repo} {branch} {sha} {root}")
+
+    plan_info, plan_label, plan_text = plan_section(companion("gessoplan"), preview)
+    parts.append(plan_info)
 
     history = companion("gessohistory")
     if history:
@@ -142,8 +180,7 @@ def context(parent, number, extra, checkpoint, preview=False):
                  "handover", "application-assurance-context"):
         path = roots["gessoskill"] / (name + ".md")
         include(path, path.read_text())
-    plan = roots["gessoplan"] / "r5-source/10/10.07-writer-coverage-beyond-http.org"
-    include(plan, plan.read_text())
+    include(plan_label, plan_text)
     roadmap = "doc/single-node-projected-work.md"
     section(roadmap, "## Operational checkpoint", "## Profile scope amendment")
     section(roadmap, "### Profile O", "### Profile C")

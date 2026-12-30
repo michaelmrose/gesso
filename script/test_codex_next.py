@@ -106,6 +106,52 @@ class Controller(unittest.TestCase):
             os.environ["GESSOHISTORY_ROOT"] = "~/gessohistory"
             self.assertEqual(home / "gessohistory", c.companion("gessohistory"))
 
+    def test_plan_preview_and_live_use_distinct_trees(self):
+        root = Path.cwd().parent
+        upstream = root / "gessoplan.git"
+        local = root / "plan"
+        c.git("init", "-q", "-b", "main", str(upstream))
+        name = "10/10.07-writer-coverage-beyond-http.org"
+        source = upstream / "src" / name
+        source.parent.mkdir(parents=True)
+        source.write_text("Local edition\n")
+        source.with_name("10.07-r4-preservation-audit.md").write_text("Audit")
+        c.git("add", ".", cwd=upstream)
+        c.git("commit", "-qm", "Local layout", cwd=upstream)
+        c.git("clone", "-q", "--single-branch", str(upstream), str(local))
+        c.git("switch", "-qc", "r5.1", cwd=upstream)
+        (upstream / "src").rename(upstream / "r5-source")
+        (upstream / "r5-source" / name).write_text("Accepted edition\n")
+        c.git("add", "-A", cwd=upstream)
+        c.git("commit", "-qm", "Plan edition", cwd=upstream)
+        accepted = c.git("rev-parse", "HEAD", cwd=upstream)
+        working = local / "src" / name
+        working.write_text("Uncommitted local edit\n")
+        with patch.object(c, "remote", side_effect=AssertionError("offline preview")):
+            info, label, body = c.plan_section(local, preview=True)
+        self.assertIn("gessoplan main", info)
+        self.assertEqual(str(working), label)
+        self.assertEqual(working.read_text(), body)
+        info, label, body = c.plan_section(local, preview=False)
+        self.assertIn(accepted, info)
+        self.assertIn(accepted + ":r5-source/" + name, label)
+        self.assertEqual("Accepted edition\n", body)
+        self.assertEqual("main", c.git("branch", "--show-current", cwd=local))
+        self.assertEqual("Uncommitted local edit\n", working.read_text())
+        self.assertEqual("", c.git("branch", "-r", "--list", "origin/r5.1", cwd=local))
+
+    def test_plan_rejects_missing_or_ambiguous_sections(self):
+        root = Path.cwd()
+        with self.assertRaisesRegex(RuntimeError, "expected one tracked"):
+            c.plan_section(root, preview=True)
+        for directory in ("src", "r5-source"):
+            path = root / directory / "10/10.07-writer-coverage-beyond-http.org"
+            path.parent.mkdir(parents=True)
+            path.write_text(directory)
+            c.git("add", str(path))
+        with self.assertRaisesRegex(RuntimeError, "expected one tracked"):
+            c.plan_section(root, preview=True)
+
     def test_changed_branch_and_remote(self):
         c.git("switch", "-q", "-c", "other")
         with self.assertRaisesRegex(RuntimeError, "branch"):
