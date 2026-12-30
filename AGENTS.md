@@ -1,0 +1,113 @@
+# Working on Gesso with Codex
+
+Gesso is a Clojure framework for server-rendered HTMX applications on Biff
+and XTDB. It includes Live, Choreo and application assurance. Keep ordinary
+application code simple. Put reusable checks and coordination in the framework.
+
+## Understand the request
+
+- Follow the maintainer's current scope. Questions, proposals and reviews
+  do not authorize edits or publication.
+- During authorized development, `next` means finish one coherent revision,
+  test it, commit it, push it to GitHub and verify the remote result.
+  Resume unfinished work first. A repeated `next` does not skip a revision.
+- For Profile O, prioritize missing functionality and tests at real enforcing
+  boundaries. Keep developing between expensive qualification runs. Do not
+  freeze the branch, repeat successful runs or add infrastructure without
+  identifying the specific question that requires it.
+
+## Recover context before editing
+
+On a fresh session or after context loss, establish the following. On a
+continuing turn refresh what changed. Never assume another chat is loaded.
+
+1. Inspect `git status --short --branch`, remotes, HEAD, recent subjects and
+   local changes, including staged files. Verify the remote points to
+   `michaelmrose/gesso` and fetch the active `application-assurance` branch.
+   Compare full local and remote SHAs. Account for unpushed work and pending
+   deliveries. Preserve unrelated edits. Never reset, stash, switch branches
+   or overwrite work to make a checkout look clean.
+2. Read [Gessoskill main](https://github.com/michaelmrose/gessoskill/blob/main/README.md)
+   and its `SKILL.md`, `gesso-git-workflow.md`, `workflow.md`, `git-commit.md`
+   and `handover.md`. Follow the task-specific reading in SKILL.md.
+   Resolve the current heads of Gessoskill main, Gesso application-assurance,
+   Gessoplan r5.1 and Ygg main (including Shard), all under michaelmrose.
+   Record the full SHAs and actual paths. Locate checkouts by remote identity,
+   without assuming directory names. Use the local Gesso working tree for
+   edits and tests. Distinguish local changes from committed source.
+3. Follow the Gessoskill README acquisition procedure for required snapshots.
+   When exact Actions artifacts are requested, download all four at the
+   resolved heads, verify workflow, revision metadata, checksums and archive
+   safety, and report verified SHAs and extraction paths before development.
+   A local checkout does not satisfy an explicit artifact requirement.
+   Report failures and stop affected work. Never extract over a working tree.
+4. For continuation, use the latest supplied handover and follow the private
+   branch index procedure in `handover.md`. Read the relevant original
+   exchange including corrections, decisions and unfinished work. Check its
+   coverage against Git. If history lags or is unavailable, identify the gap
+   and use current instructions and verified evidence where sufficient.
+   Keep private history, links, credentials and machine details out of Git.
+5. Read the current item in [projected work](doc/single-node-projected-work.md),
+   the latest and relevant earlier [ledger entries](doc/claim-proof-obligation-ledger.org)
+   and applicable profile documents. For Claim see
+   [profile selection](doc/claim-profile-selection.md). Read Gessoplan's
+   r5.1 README and relevant accepted sections under `r5-source/`.
+   The plan defines intended semantics. Source and dependency pins establish
+   what exists. Test and proof records establish only their recorded scope.
+6. Trace the public entry point through its callers, checks and effects.
+   Read adjacent tests. Briefly explain the verified starting revision,
+   relevant decision, remaining gap, positive case and counterexample before
+   editing. Cite specific functions and documents. Skip unchanged briefings.
+
+## Develop and test locally
+
+- Use the existing implementation and test fixtures. Preserve obligation
+  identities, assumptions, refusal reasons and negative controls. For a bug,
+  reproduce the failure on the parent where practical, then show the fix
+  and a legitimate case that still works. Keep changes small enough to review.
+- If ClojureMCP is available, use `list_nrepl_ports` and `clojure_eval`.
+  Verify the intended REPL with `(System/getProperty "user.dir")` and
+  `(clojure-version)`. Check classpath and test resources before evaluation.
+  Never guess between servers or attach to a production application.
+  Reload changed namespaces deliberately. Use the REPL for short feedback
+  loops and run affected tests in a fresh process when cached state, startup,
+  classpath, lifecycle or isolation matters.
+- If no suitable REPL exists, inspect `deps.edn`, `bb.edn` and installed
+  tools. Use existing test commands directly. Do not assume an nREPL alias
+  exists. The `:test` alias starts Cognitect's test runner.
+- Run focused tests yourself. For a JVM namespace use
+  `clojure -M:test -n <namespace>`. Use `bb test:quick` for smoke coverage,
+  `bb test` for the sequential suite or `bb test -n 6` for six Shard workers
+  when available. Check current task definitions and lane prerequisites.
+  Select wider gates based on the changed behavior and regression risk.
+- Before managed runs inspect `ygg status --edn`. Respect occupied workers,
+  retained evidence and other processes. Do not interrupt a run or clean
+  workspaces just to free capacity. Use dedicated disposable stores for
+  physical tests. Never point a mutation test at a live deployment.
+- Reserve `bb qualify:operational -n 6` for a specific qualification need.
+  Distinguish ordinary regression results, recorded or substituted inputs,
+  native execution, independent review and release eligibility. Preserve
+  earlier results at their original revision. Never sign for an operator.
+
+## Deliver one revision
+
+1. Reconcile recent numbered commits, pending work and the shared revision
+   sequence. An unnumbered maintenance commit can advance HEAD. Never infer
+   the next number solely from commit count or reuse a published number.
+2. Record assurance changes, actual results, limits and outstanding duties
+   in the obligation ledger. Keep changing checkpoints out of this file.
+3. Inspect the full diff and staged inventory. Stage only intended paths or
+   hunks. Check `git diff --cached --check` and ensure the staged change
+   matches the tested candidate. Exclude generated output and run evidence
+   unless explicitly required. Preserve other people's staged work.
+4. For an implementation revision use an imperative subject ending in
+   `(vNNNN)` with the allocated number. Explain why, what was tested and
+   remaining limits in the body. Follow Gessoskill for direct maintenance.
+5. Confirm the remote parent is still the verified base. Push only the
+   intended commit to the verified branch by normal fast-forward. If the
+   branch moved, reconcile and retest affected work before publishing.
+   Never force-push. After an ambiguous result check GitHub before retrying.
+6. Fetch back and verify the remote SHA, parent, subject, changed paths and
+   tree against the tested commit. Report the commit link, useful change,
+   test counts, unrun checks, remaining obligations and next task. If a
+   step failed, distinguish local edits, local commits and published work.
