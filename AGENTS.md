@@ -65,16 +65,9 @@ continuing turn refresh what changed. Never assume another chat is loaded.
   identities, assumptions, refusal reasons and negative controls. For a bug,
   reproduce the failure on the parent where practical, then show the fix
   and a legitimate case that still works. Keep changes small enough to review.
-- If ClojureMCP is available, use `list_nrepl_ports` and `clojure_eval`.
-  Verify the intended REPL with `(System/getProperty "user.dir")` and
-  `(clojure-version)`. Check classpath and test resources before evaluation.
-  Never guess between servers or attach to a production application.
-  Reload changed namespaces deliberately. Use the REPL for short feedback
-  loops and run affected tests in a fresh process when cached state, startup,
-  classpath, lifecycle or isolation matters.
-- If no suitable REPL exists, inspect `deps.edn`, `bb.edn` and installed
-  tools. Use existing test commands directly. Do not assume an nREPL alias
-  exists. The `:test` alias starts Cognitect's test runner.
+- Use the mode table below for interactive development. Run affected tests
+  in a fresh process when cached state, startup, classpath, lifecycle or
+  isolation matters. If a REPL is unavailable, use existing test commands.
 - Run focused tests yourself. For a JVM namespace use
   `clojure -M:test -n <namespace>`. Use `bb test:quick` for smoke coverage,
   `bb test` for the sequential suite or `bb test -n 6` for six Shard workers
@@ -88,6 +81,41 @@ continuing turn refresh what changed. Never assume another chat is loaded.
   Distinguish ordinary regression results, recorded or substituted inputs,
   native execution, independent review and release eligibility. Preserve
   earlier results at their original revision. Never sign for an operator.
+
+### Choose a local REPL
+
+Run from the Gesso root. Here `bb repl` overrides Babashka's built-in REPL.
+Use `bb repl --help` to inspect the modes. Each starts one foreground JVM
+on 127.0.0.1. The launcher adds nREPL only to that invocation, preserving
+the selected JVM options and replacing the test runner entry point.
+
+| Command | Port | Aliases | Use |
+| --- | ---: | --- | --- |
+| `bb repl` or `bb repl jvm` | 7888 | `:test` | Ordinary JVM and assurance work |
+| `bb repl formal` | 7889 | `:test:formal` | Recife and TLC |
+| `bb repl cljs` | 7890 | `:dev` | ClojureScript compiler |
+| `bb repl typed` | 7891 | `:typed` | Typed Clojure |
+| `bb repl ansatz` | 7892 | `:ansatz` | Ansatz proofs |
+| `bb repl aleph` | 7893 | `:aleph-integration` | Aleph HTTP and SSE |
+| `bb repl browser` | 7894 | `:dev:outbox-browser` | Outbox browser development |
+
+1. Start only the mode needed. With ClojureMCP, check `list_nrepl_ports`
+   first. Use `clojure_eval` with the explicit port for each evaluation.
+   Only the default JVM writes `.nrepl-port`. A missing discovery entry
+   does not mean a port is free. Check the listener before reuse. Never
+   evaluate against an unidentified service or production application.
+2. If needed, launch the command in a persistent terminal and wait for the
+   server to listen. Verify the checkout and mode before loading code:
+   `[(System/getProperty "user.dir") (System/getProperty "gesso.repl.mode") (clojure-version)]`.
+   Check the branch and relevant classpath too. If the port belongs to
+   another checkout or process, leave it alone and use a fresh test process.
+3. Reload changed namespaces deliberately. Restart your own JVM after
+   dependency, branch or JVM option changes. Never combine Recife's p5
+   externs with Closure, or add Aleph's Netty dependencies to the default
+   JVM. Stop only servers you started when finished with the session.
+4. The CLJS and browser modes run JVM code. Use the existing build and
+   browser tasks for generated test sources, JavaScript execution and real
+   Chromium checks. Keep REPL sessions separate from qualification evidence.
 
 ## Deliver one revision
 
