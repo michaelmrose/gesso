@@ -477,6 +477,19 @@
                (is (host/private-owner-active? system))
                (let [active (boot/read-active-private-installation! owner)]
                  (is (= (:worker-ref observed) (get-in active [:activation :worker-ref])))
+                 ;; A matching host cannot supply a missing deployment choice
+                 ;; or resolve two conflicting claims about the active worker.
+                 (doseq [check! [database-owner/require-live! database-owner/require-storage-live!]]
+                   (is (= :installed-database-owner-mismatch
+                          (:reason (ex-data (problem #(check! (dissoc options :xtdb-config) owner observed))))))
+                   (is (= :installed-database-owner-mismatch
+                          (:reason (ex-data (problem #(check! options owner
+                                                             (assoc-in active [:activation :source-id] "other")))))))
+                   (let [conflict (-> active
+                                      (assoc :worker-ref (:worker-ref observed))
+                                      (assoc-in [:activation :worker-ref] "foreign"))]
+                     (is (= :installed-database-owner-mismatch
+                            (:reason (ex-data (problem #(check! options owner conflict))))))))
                  (is (= writers (#'admission/require-live-writer-premises!
                                  assessment code-cut options owner active boot/read-active-private-installation!))))
                (is (= :completion-not-recorded

@@ -35911,3 +35911,17 @@ Do not sum overlapping tests or claim transfer into a certified C family.
   provisioned reopen and pending publication. Recorded browser artifact,
   substituted process and network observations for the custody fixture.
   No native qualification or independent release review.
+
+* v3820 — bind live Claim owner checks to the complete selection and phase
+
+- Require all four selected deployment fields at live comparison. Read
+  the fenced worker directly and the active worker and source from the
+  activation report. Refuse mixed worker locations. Admission already
+  rereads the registered observation. No admission bypass demonstrated.
+- Against a real installed XTDB owner, both database and storage checks
+  accepted omitted XTDB configuration and conflicting worker references
+  on the parent (four failed assertions). Also challenge the activation
+  source and retain the genuine fenced and active observations.
+- Java 25 direct JVM store custody suite passed 4 tests, 489 assertions.
+  Recorded browser artifact and substituted process/network checks.
+  No native qualification, continuous isolation proof or release review.

@@ -47,12 +47,22 @@
   [options owner observation]
   (let [system (:system owner)
         config (get system host/config-key)
-        declaration (select-keys options [:source-id :writer-isolation :local-custody :xtdb-config])
+        fields [:source-id :writer-isolation :local-custody :xtdb-config]
+        declaration (select-keys options fields)
         live (host/read-local-store-binding! system)
         root (get-in observation [:installation :initialization-root])
-        generation (or (:worker-ref observation) (get-in observation [:activation :worker-ref]))
+        ;; Claim boot reports the fenced worker directly and the active
+        ;; worker under :activation. Never fall back across those phases.
+        activation (:activation observation)
+        generation (cond
+                     (= :not-performed activation) (:worker-ref observation)
+                     (and (map? activation)
+                          (not (contains? observation :worker-ref))
+                          (= (:source-id options) (:source-id activation)))
+                     (:worker-ref activation))
         custody (:local-custody options)]
-    (when-not (and (= declaration (select-keys config (keys declaration)))
+    (when-not (and (every? #(contains? declaration %) fields)
+                   (= declaration (select-keys config fields))
                    (= :trust-open-premises (get-in declaration [:writer-isolation :acceptance]))
                    (= :matched-local-store-owner (:status live))
                    (string? generation) (not (str/blank? generation)) (= generation (:generation live))
