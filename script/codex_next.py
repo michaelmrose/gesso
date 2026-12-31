@@ -105,7 +105,7 @@ def baseline(recovery=None):
     return parent
 
 
-def plan_section(root, preview):
+def plan_section(root, preview, *, local=False):
     # main and pretty use src/ while r5.1 uses r5-source/. The README
     # and historical publication filenames can describe a different tree.
     dirs = ("src/10", "r5-source/10")
@@ -115,9 +115,16 @@ def plan_section(root, preview):
         names = git("ls-files", "--", *dirs, cwd=root)
     else:
         branch = "r5.1"
-        sha = remote("gessoplan", branch, root)
+        if local:
+            pins = git("for-each-ref", "--format=%(objectname)", "refs/heads/r5.1",
+                       "refs/remotes/origin/r5.1", cwd=root).splitlines()
+            require(len(set(pins)) == 1, f"Missing or conflicting local r5.1 refs at {root}")
+            sha = pins[0]
+        else:
+            sha = remote("gessoplan", branch, root)
         if sp.run(["git", "cat-file", "-e", sha + "^{commit}"], cwd=root,
                   stderr=sp.DEVNULL).returncode:
+            require(not local, f"Missing local r5.1 object at {root}")
             # A single-branch clone may lack the accepted design. Get its
             # objects without switching branches or updating tracking refs.
             git("fetch", "--no-tags", "--no-write-fetch-head", "--refmap=",
@@ -252,16 +259,18 @@ def reading_stages(plan_info, preview, extra, known, hashes, number):
 
 
 def context(parent, number, extra, checkpoint, preview=False, known=None, hashes=None,
-            stages=None, *, discussion=False):
+            stages=None, *, discussion=False, local=False):
     parts = [f"Gesso {BRANCH} {parent} {Path.cwd()}"]
     if preview:
         parts.insert(0, "LOCAL PREVIEW ONLY. Working files may differ from HEAD. "
                         "No remote or publication checks performed.")
+    if local:
+        parts.insert(0, "Local checkout context. GitHub freshness has not been checked.")
     roots = {"gesso": Path.cwd()}
     for repo, branch in (("gessoskill", "main"), ("ygg", "main")):
         root = companion(repo)
         sha = git("rev-parse", "HEAD", cwd=root)
-        if preview:
+        if preview or local:
             branch = git("branch", "--show-current", cwd=root) or "detached"
         else:
             require(sha == remote(repo, branch, root) and not git("status", "--porcelain", cwd=root),
@@ -269,7 +278,7 @@ def context(parent, number, extra, checkpoint, preview=False, known=None, hashes
         roots[repo] = root
         parts.append(f"{repo} {branch} {sha} {root}")
 
-    plan_info, plan_label, plan_text = plan_section(companion("gessoplan"), preview)
+    plan_info, plan_label, plan_text = plan_section(companion("gessoplan"), preview, local=local)
     parts.append(plan_info)
     if stages is not None:
         stages.extend(reading_stages(plan_info, preview, extra, known, hashes, number))
@@ -277,7 +286,7 @@ def context(parent, number, extra, checkpoint, preview=False, known=None, hashes
 
     history = companion("gessohistory")
     if history:
-        if not preview:
+        if not preview and not local:
             check_url("gessohistory", history, "origin")
         parts.append("Use the supplied handover and this thread first. Never scan Gessohistory. "
                      "Only if a decision is missing, consult the latest relevant indexed exchange "

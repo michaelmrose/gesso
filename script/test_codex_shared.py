@@ -2,6 +2,7 @@
 import json
 import multiprocessing
 import os
+import re
 from pathlib import Path
 import secrets
 import socket
@@ -30,6 +31,10 @@ class Responses(BaseHTTPRequestHandler):
         reply = {"one": "FirstDone", "two": "SecondDone", "redirect": "DirectionChanged",
                  "seed": "SeedReceived", "operator": "OperatorReceived",
                  "supervisor": "SupervisorReceived"}.get(messages[-1] if messages else "", "Other")
+        if messages:
+            marker = re.search(r"Return status read and stage ([0-9a-f]{64}) only", messages[-1])
+            if marker:
+                reply = json.dumps(dict(status="read", stage=marker[1], note="Fixture receipt"))
         if reply == "SupervisorReceived":
             history = json.dumps(items)
             if not all(mark in history for mark in ("SeedReceived", "OperatorReceived")):

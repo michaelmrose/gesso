@@ -6,7 +6,9 @@
 (def guides
   {"codex"
    "Develop one Profile O revision at a time from a clean application-assurance checkout.
-  bb codex:native                   Experimental native terminal, no managed batch or onboarding
+  bb codex:native                   Native terminal without automatic reading or batches
+  bb codex:native --preview | less  Inspect all local reading stages without model calls
+  bb codex:native --context full    Require staged reading before native discussion
   bb codex:native --status          Live thread and last saved ID for this checkout
   bb codex:native --resume [ID]     Resume here by saved or explicit native ID
 

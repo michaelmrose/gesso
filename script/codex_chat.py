@@ -84,14 +84,14 @@ class Display:
                 print("  •", visible(step["status"]), visible(step["step"]), flush=True)
 
 
-def prepare(extra, preview=False):
+def prepare(extra, preview=False, *, local=False):
     parent = git("rev-parse", "HEAD")
     checkpoint = STATE / "checkpoint.json"
     last = json.loads(checkpoint.read_text()) if checkpoint.exists() else None
     stages = []
     orientation, position = context(parent, None, extra,
                                     last if last and last.get("sha") == parent else None,
-                                    preview, hashes={}, stages=stages, discussion=True)
+                                    preview, hashes={}, stages=stages, discussion=True, local=local)
     heading = "Read-only Gesso discussion. No implementation request."
     if preview:
         heading = "LOCAL PREVIEW ONLY. " + heading

@@ -1,4 +1,5 @@
 """Test native Babashka launch, checkout identity and resume using a local model fixture."""
+import hashlib
 import json
 import multiprocessing
 import os
@@ -8,6 +9,7 @@ import subprocess
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 
 import pexpect
@@ -19,6 +21,25 @@ def serve(channel):
     with ThreadingHTTPServer(("127.0.0.1", 0), Responses) as http:
         channel.send(http.server_port)
         http.serve_forever()
+
+
+class Receipts(unittest.TestCase):
+    def test_refuse_changed_text_foreign_input_and_wrong_digest(self):
+        from codex_native import receipt
+
+        request = dict(type="userMessage", clientId="ours", content=[dict(text="original")])
+        answer = dict(type="agentMessage",
+                      text=json.dumps(dict(status="read", stage="abc", note="done")))
+        turn = dict(status="completed", itemsView="full", items=[request, answer])
+        receipt(turn, "ours", "original", "abc")
+        for marker, text, digest in [("other", "original", "abc"),
+                                     ("ours", "truncated", "abc"),
+                                     ("ours", "original", "wrong")]:
+            with self.assertRaises(RuntimeError):
+                receipt(turn, marker, text, digest)
+        turn["items"].insert(1, dict(request, clientId="operator"))
+        with self.assertRaises(RuntimeError):
+            receipt(turn, "ours", "original", "abc")
 
 
 class Native(unittest.TestCase):
@@ -83,6 +104,43 @@ wire_api = "responses"
         terminal.expect(pexpect.EOF)
         terminal.close()
         self.assertEqual(0, terminal.exitstatus, terminal.before[-700:])
+
+    def test_reading_receipts_survive_resume(self):
+        import codex_native as native
+        from codex_next import reading_packet
+
+        def stage(name, text):
+            return reading_packet("Read only", name, hashlib.sha256(text.encode()).hexdigest(), text)
+
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.a)
+        with patch.dict(os.environ, self.env, clear=True):
+            state = native.checkout_state()
+            stages = [stage("first", "First file"), stage("second", "Second file")]
+            with native.app_server(state) as (remote, _, _):
+                thread = remote.call("thread/start", cwd=str(self.a), ephemeral=False)["thread"]["id"]
+                key, digest, prompt = stages[1]
+                # A malformed acknowledgment must not count as a completed stage.
+                with self.assertRaises(ValueError):
+                    native.onboard(remote, state, thread, [stages[0], (key, digest, "bad")])
+                path = state / f"reading-{thread}.json"
+                known = json.loads(path.read_text())
+                self.assertEqual(["first"], list(known))
+                self.assertEqual(thread, native.saved(state))
+            with native.app_server(state) as (remote, _, _):
+                remote.call("thread/resume", threadId=thread, excludeTurns=True)
+                native.onboard(remote, state, thread, stages)
+                saved = json.loads(path.read_text())
+                self.assertEqual(known["first"], saved["first"])
+                self.assertEqual(digest, saved["second"]["digest"])
+                native.onboard(remote, state, thread, stages)
+                self.assertEqual(saved, json.loads(path.read_text()))
+                native.onboard(remote, state, thread, [stages[0], stage(key, "Changed")])
+                updated = json.loads(path.read_text())
+                self.assertEqual(saved["first"], updated["first"])
+                self.assertNotEqual(saved["second"], updated["second"])
+                turns = remote.call("thread/turns/list", threadId=thread, limit=10)["data"]
+                self.assertEqual(4, len(turns))
 
     def test_concurrent_checkouts(self):
         self.assertIn("No saved thread", self.command(self.a, "--resume", failure=True))

@@ -29,7 +29,7 @@ Use the status command from another terminal in the same checkout. It
 reports the selected thread, activity, configured model and reasoning
 effort when available. A null effort means no explicit value was reported.
 Each checkout has an independent lock and saved thread ID. A local clone
-as Git origin is fine. No GitHub or companion checkout check is performed.
+as Git origin is fine. Plain terminal mode requires no companion checkouts.
 
 Use one conversation per launch. Switching with native `/new` or `/resume`
 does not redirect the launcher's saved selection. Finish the current turn
@@ -49,6 +49,49 @@ Codex's own storage. This version has no unattended background service.
 Run `python3 -B script/test_codex_native.py` with the same dependencies
 as the [shared-thread test](#native-terminal-feasibility-test) to check
 simultaneous launches and reconnection against a local model fixture.
+
+### Require full reading before native discussion
+
+From the local application-assurance checkout, first preview exactly what
+would be supplied. The preview runs the inventory locally without starting
+Codex. Keep its output private. Use the same optional, repeatable
+`--include PATH` arguments for preview, launch and resume.
+
+```sh
+bb codex:native --preview | less
+bb codex:native --context full
+bb codex:native --resume THREAD_ID --context full
+```
+
+**Full reading consumes allowance before the discussion prompt opens.**
+The first test selection was about 3.94 MB across 26 model turns. This
+is an input byte count, not a token or subscription estimate. Plain
+`bb codex:native` remains available without automatic reading. It does
+not satisfy the mandatory reading requirements for implementation.
+
+Full mode uses the existing companion directory search and environment
+overrides. It reads local Gessoskill guidance, AGENTS.md, the R5.1 README
+and all twelve published parts in order, the three governing sections,
+inventory-selected database ownership sources and tests, and the Profile O
+position including recent ledger entries and Git history. It checks the
+local Ygg checkout for revision metadata. It reads the committed plan from
+the local r5.1 branch or origin/r5.1 tracking ref, even on another branch.
+If both exist they must agree. Update local sources yourself when needed.
+No network freshness check, fetch or push runs during selection. Gesso
+and Gessoskill working files can include unpublished edits.
+
+The launcher submits each stage as a read-only turn with approvals and
+network access disabled. It opens the native terminal on the same thread
+only after every stage has a matching acknowledgment. On a failure, reuse
+the printed thread ID with `--resume THREAD_ID --context full` to retry
+unconfirmed or changed stages. A thread that failed before its first saved
+turn might not be resumable. Codex may prompt you to review project hooks
+on entry. Check native permissions before editing.
+
+The checkout cache records stage digests and turn IDs per thread. These
+show prior delivery and acknowledgment. They cannot establish comprehension
+or continued retention after compaction or rollback. Reopen missing sources
+before working. Use a fresh full launch if the saved history is unreliable.
 
 ## First supervised run
 

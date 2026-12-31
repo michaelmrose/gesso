@@ -1,5 +1,6 @@
 """Launch native Codex and reconnect to the exact thread saved for this checkout."""
 import argparse
+import collections
 import contextlib
 import fcntl
 import hashlib
@@ -49,6 +50,7 @@ def save(path, data):
 class Remote:
     def __init__(self, ws):
         self.ws = ws
+        self.completed = collections.deque(maxlen=16)
         self.call("initialize", clientInfo={"name": "gesso_native", "version": "1"})
         ws.send(json.dumps({"method": "initialized"}))
 
@@ -58,6 +60,8 @@ class Remote:
         deadline = time.monotonic() + 10
         while True:
             msg = json.loads(self.ws.recv(deadline - time.monotonic()))
+            if msg.get("method") == "turn/completed":
+                self.completed.append(msg)
             if msg.get("id") == key:
                 if "error" in msg:
                     raise RuntimeError(msg["error"]["message"])
@@ -155,7 +159,69 @@ def status(state, lock):
     print(json.dumps(result, indent=2))
 
 
-def launch(state, resume):
+def receipt(turn, marker, prompt, digest):
+    if turn["status"] != "completed" or turn.get("itemsView") != "full":
+        raise RuntimeError(f"Reading ended without a complete turn: {turn.get('error')}")
+    users = [i for i in turn["items"] if i["type"] == "userMessage"]
+    answers = [i["text"] for i in turn["items"] if i["type"] == "agentMessage"
+               and i.get("phase") != "commentary"]
+    if (len(users) != 1 or users[0].get("clientId") != marker or len(answers) != 1
+            or [part.get("text") for part in users[0]["content"]] != [prompt]):
+        raise RuntimeError("Unexpected operator input or ambiguous reading reply")
+    answer = json.loads(answers[0])
+    if (not isinstance(answer, dict) or answer.get("status") != "read" or answer.get("stage") != digest
+            or not isinstance(answer.get("note"), str) or not answer["note"].strip()):
+        raise RuntimeError("Missing or blocked reading acknowledgment")
+
+
+def read_stage(remote, thread, prompt, digest):
+    from codex_next import READ_SCHEMA
+    if remote.read(thread)["status"]["type"] != "idle":
+        raise RuntimeError("Reading requires an idle conversation")
+    marker = secrets.token_hex(16)
+    result = remote.call("turn/start", threadId=thread, clientUserMessageId=marker,
+                         input=[dict(type="text", text=prompt)], outputSchema=READ_SCHEMA,
+                         approvalPolicy="never", sandboxPolicy=dict(type="readOnly", networkAccess=False))
+    turn = result["turn"]["id"]
+    deadline = time.monotonic() + 900
+    while True:
+        msg = remote.completed.popleft() if remote.completed else json.loads(
+            remote.ws.recv(deadline - time.monotonic()))
+        params = msg.get("params", {})
+        if msg.get("method") != "turn/completed" or params.get("threadId") != thread:
+            continue
+        if params["turn"]["id"] != turn:
+            raise RuntimeError("Unexpected turn during reading")
+        if params["turn"]["status"] != "completed":
+            raise RuntimeError(f"Reading stopped: {params['turn'].get('error')}")
+        break
+    page = remote.call("thread/turns/list", threadId=thread, limit=1, itemsView="full")
+    if not page["data"] or page["data"][0]["id"] != turn:
+        raise RuntimeError("Reading turn changed")
+    receipt(page["data"][0], marker, prompt, digest)
+    return turn
+
+
+def onboard(remote, state, thread, stages):
+    path = state / f"reading-{thread}.json"
+    known = json.loads(path.read_text()) if path.exists() else {}
+    progress = {key: known[key] for key, digest, _ in stages
+                if known.get(key, {}).get("digest") == digest}
+    save(path, progress)
+    print(f"Thread {thread}: {len(progress)}/{len(stages)} stages already acknowledged.", flush=True)
+    for index, (key, digest, prompt) in enumerate(stages, 1):
+        if key in progress:
+            continue
+        print(f"Reading {index}/{len(stages)}: {key}", flush=True)
+        try:
+            turn = read_stage(remote, thread, prompt, digest)
+        finally:
+            remote.remember(state, thread)
+        progress[key] = dict(digest=digest, turn=turn)
+        save(path, progress)
+
+
+def launch(state, resume, stages):
     target = None
     if resume is not None:
         target = str(uuid.UUID(resume)) if resume else saved(state)
@@ -170,6 +236,19 @@ def launch(state, resume):
             resumed = remote.call("thread/resume", threadId=target, excludeTurns=True)
             if resumed["thread"]["id"] != target or Path(resumed["cwd"]).resolve() != Path.cwd():
                 raise RuntimeError("Unexpected resume identity")
+        elif stages:
+            created = remote.call("thread/start", cwd=str(Path.cwd()), ephemeral=False)
+            target = str(uuid.UUID(created["thread"]["id"]))
+            remote.read(target)
+        if stages:
+            print(f"Resume interrupted reading with bb codex:native --resume {target} --context full",
+                  flush=True)
+            save(live, dict(port=port, token=token, thread=target))
+            try:
+                onboard(remote, state, target, stages)
+            finally:
+                live.unlink(missing_ok=True)
+        if target:
             cmd.extend(["resume", target])
         cmd.extend(["--remote", address(port), "--remote-auth-token-env", "GESSO_NATIVE_TOKEN"])
         terminal = subprocess.Popen(cmd, env=dict(os.environ, GESSO_NATIVE_TOKEN=token))
@@ -214,7 +293,12 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--status", action="store_true")
     group.add_argument("--resume", nargs="?", const="", metavar="ID")
+    group.add_argument("--preview", action="store_true")
+    parser.add_argument("--context", choices=["full"])
+    parser.add_argument("--include", action="append", default=[])
     args = parser.parse_args()
+    if (args.status and args.context) or (args.include and not (args.preview or args.context)):
+        parser.error("Use --include with --preview or --context full, and --status alone.")
     state = checkout_state()
     with (state / "lock").open("a") as lock:
         if args.status:
@@ -229,7 +313,20 @@ def main():
 
         for sig in (signal.SIGTERM, signal.SIGHUP):
             signal.signal(sig, interrupted)
-        return launch(state, args.resume)
+        stages = []
+        if args.preview or args.context:
+            from codex_chat import prepare
+            from codex_next import enter_checkout
+            enter_checkout()
+            stages = prepare(args.include, local=True)
+            size = sum(len(prompt.encode()) for _, _, prompt in stages)
+            print(f"{len(stages)} reading stages, {size:,} bytes. Full reading uses model allowance.",
+                  file=sys.stderr, flush=True)
+            if args.preview:
+                for _, _, prompt in stages:
+                    print(prompt)
+                return
+        return launch(state, args.resume, stages)
 
 
 if __name__ == "__main__":

@@ -392,6 +392,15 @@ class Controller(unittest.TestCase):
         self.assertEqual("Uncommitted local edit\n", working.read_text())
         self.assertEqual("", c.git("branch", "-r", "--list", "origin/r5.1", cwd=local))
 
+        with patch.object(c, "remote", side_effect=AssertionError("no network")):
+            with self.assertRaisesRegex(RuntimeError, "Missing or conflicting"):
+                c.plan_section(local, False, local=True)
+            c.git("branch", "r5.1", accepted, cwd=local)
+            self.assertEqual((info, label, body), c.plan_section(local, False, local=True))
+            c.git("update-ref", "refs/remotes/origin/r5.1", "HEAD", cwd=local)
+            with self.assertRaisesRegex(RuntimeError, "Missing or conflicting"):
+                c.plan_section(local, False, local=True)
+
     def test_plan_rejects_missing_or_ambiguous_sections(self):
         root = Path.cwd()
         with self.assertRaisesRegex(RuntimeError, "expected one tracked"):
