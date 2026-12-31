@@ -18,6 +18,12 @@ application code simple. Put reusable checks and coordination in the framework.
 
 ### Controller-managed turns
 
+For a **Native local revision** controller request from `bb revisions`,
+the supervisor owns the local commit. Never fetch, compare against a
+remote, push or require a GitHub origin in this mode. This overrides the
+publication instructions throughout this file. A local parent may include
+unpublished commits. Follow the latest discussion for scope.
+
 When the **current** prompt contains the controller request and the
 controller has provided a turn packet, follow [codex-next.md](doc/codex-next.md).
 For a **reading** request you MUST read the complete supplied range in

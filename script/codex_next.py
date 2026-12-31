@@ -91,7 +91,7 @@ def companion(repo):
     raise RuntimeError(f"Cannot find {repo} checkout. Set {key}")
 
 
-def baseline(recovery=None):
+def local_baseline(recovery=None):
     check_branch()
     if recovery:
         require(recovery["parent"] == git("rev-parse", "HEAD") and
@@ -100,7 +100,11 @@ def baseline(recovery=None):
         require(not git("status", "--porcelain", "--untracked-files=all"), "Working tree must be clean")
     for marker in ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-merge", "rebase-apply"):
         require(not Path(git("rev-parse", "--git-path", marker)).exists(), "Git operation in progress")
-    parent = git("rev-parse", "HEAD")
+    return git("rev-parse", "HEAD")
+
+
+def baseline(recovery=None):
+    parent = local_baseline(recovery)
     require(parent == remote("gesso", BRANCH, "."), "Reconcile local HEAD with GitHub")
     return parent
 
@@ -468,12 +472,13 @@ def candidate(parent, number, report):
     return entries
 
 
-def publish(parent, number, report, before_stage=None, *, on_staging=None):
+def publish(parent, number, report, before_stage=None, *, on_staging=None, local_only=False):
     before = candidate(parent, number, report)
     print(report["tests"], flush=True)
     sp.run(["bb", "test:quick"], check=True, stdin=sp.DEVNULL if before_stage else None)
     require(before == candidate(parent, number, report), "Candidate changed during tests")
-    require(remote("gesso", BRANCH, ".") == parent, "Remote moved before commit")
+    if not local_only:
+        require(remote("gesso", BRANCH, ".") == parent, "Remote moved before commit")
     if before_stage:
         before_stage()
     if on_staging:
@@ -492,6 +497,8 @@ def publish(parent, number, report, before_stage=None, *, on_staging=None):
     require(git("show", "-s", "--format=%P%n%T%n%s", sha).splitlines() == [parent, tree, report["subject"]]
             and git("branch", "--show-current") == BRANCH and not git("status", "--porcelain"),
             "Commit differs from tested candidate")
+    if local_only:
+        return sha
     require(remote("gesso", BRANCH, ".") == parent, "Remote moved before push")
     git("push", gesso_remote(), sha + ":refs/heads/" + BRANCH)
     git("fetch", "--no-tags", gesso_remote(), "refs/heads/" + BRANCH)

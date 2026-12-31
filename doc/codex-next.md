@@ -1,9 +1,8 @@
 # Running Profile O revisions with staged reading
 
 Use a dedicated clean checkout of `michaelmrose/gesso` on
-`application-assurance`. **Each live revision invocation authorizes local
-edits, tests, commits and normal pushes to that branch.** Start with one
-turn and review the result before running a batch.
+`application-assurance`. **The native supervisor commits locally.** The older
+`bb codex` and `bb codex:next` revision commands also push to GitHub.
 
 ## Experimental native terminal
 
@@ -92,6 +91,32 @@ The checkout cache records stage digests and turn IDs per thread. These
 show prior delivery and acknowledgment. They cannot establish comprehension
 or continued retention after compaction or rollback. Reopen missing sources
 before working. Use a fresh full launch if the saved history is unreliable.
+
+### Run one local revision
+
+Use the same checkout root in both terminals. In the first, start
+`bb codex:native --context full` or resume with
+`bb codex:native --resume THREAD_ID --context full`. Wait for reading to
+finish, then discuss the next change in native Codex. Leave that thread
+open and idle. In the second terminal run
+
+```sh
+bb revisions 1
+```
+
+The supervisor sends one edit turn to the launcher's selected thread.
+Explicit launch model and effort settings apply to this turn. It requires
+a clean application-assurance checkout and a numbered revision in local
+history. It accepts only reported Clojure source and test changes plus the
+appended ledger entry. It runs `bb test:quick`, checks the staged files
+against the tested ones, commits and prints the verified local SHA.
+No origin is required. Push later when ready.
+
+Keep the terminal on that conversation and leave Git and the workspace
+alone until the command returns. The supervisor checks for competing
+turns before staging but cannot lock out manual input. On failure inspect
+the terminal and `git status`. Edits remain available. Stopping the second
+command alone may leave the model working in the first terminal.
 
 ### Budget native onboarding
 

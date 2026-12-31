@@ -35,6 +35,15 @@ class Responses(BaseHTTPRequestHandler):
             marker = re.search(r"Return status read and stage ([0-9a-f]{64}) only", messages[-1])
             if marker:
                 reply = json.dumps(dict(status="read", stage=marker[1], note="Fixture receipt"))
+            edit = re.match(r"Controller request: next. Native local revision v(\d+) ", messages[-1])
+            if edit and hasattr(self.server, "checkout"):
+                number = edit[1]
+                paths = ["test/fixture.clj", "doc/claim-proof-obligation-ledger.org"]
+                for path, text in zip(paths, [f"; v{number}\n", f"* v{number} Fixture\n- test\n"]):
+                    with (self.server.checkout / path).open("a") as output:
+                        output.write(text)
+                reply = json.dumps(dict(status="ready", files=paths, subject=f"Fixture (v{number})",
+                                        body="Fixture", tests="Simulated", next_task="Review"))
         if reply == "SupervisorReceived":
             history = json.dumps(items)
             if not all(mark in history for mark in ("SeedReceived", "OperatorReceived")):

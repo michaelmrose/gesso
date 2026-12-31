@@ -17,8 +17,9 @@ import pexpect
 from test_codex_shared import Responses
 
 
-def serve(channel):
+def serve(channel, checkout):
     with ThreadingHTTPServer(("127.0.0.1", 0), Responses) as http:
+        http.checkout = checkout
         channel.send(http.server_port)
         http.serve_forever()
 
@@ -85,7 +86,7 @@ class Native(unittest.TestCase):
                         TERM="xterm-256color", LANG="C.UTF-8")
         ctx = multiprocessing.get_context("spawn")
         parent, child = ctx.Pipe()
-        server = ctx.Process(target=serve, args=(child,))
+        server = ctx.Process(target=serve, args=(child, root / "a"))
         server.start()
         self.addCleanup(server.join, 5)
         self.addCleanup(server.terminate)
@@ -209,6 +210,52 @@ wire_api = "responses"
                 self.assertNotEqual(saved["second"], updated["second"])
                 turns = remote.call("thread/turns/list", threadId=thread, limit=10)["data"]
                 self.assertEqual(4, len(turns))
+
+    def test_local_revision(self):
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=self.a, env=self.env, text=True).strip()
+
+        def run():
+            return subprocess.run(["bb", "revisions", "1"], cwd=self.a, env=self.env,
+                                  text=True, capture_output=True, timeout=20)
+
+        for name in ("codex_revision.py", "codex_next.py", "codex_history.py"):
+            shutil.copyfile("script/" + name, self.a / "script" / name)
+        (self.a / "script/codex_chat.py").write_text(
+            'from codex_next import reading_packet\n'
+            'def prepare(extra, local): return [reading_packet("Fixture", "one", "a"*64, "body")]\n')
+        (self.a / "script/gesso_test.clj").write_text(
+            '(assert (= ["quick"] (vec *command-line-args*)))\n'
+            '(when (.exists (java.io.File. "../fail")) (System/exit 1))\n')
+        (self.a / "test").mkdir()
+        (self.a / "doc").mkdir()
+        (self.a / "doc/claim-proof-obligation-ledger.org").write_text("* v9 Seed\n- seed\n")
+        git("checkout", "-qb", "application-assurance")
+        git("config", "user.name", "Fixture")
+        git("config", "user.email", "fixture@example.org")
+        git("add", ".")
+        git("commit", "-qm", "Seed (v9)")
+        base = git("rev-parse", "HEAD")
+        self.assertIn("finish reading", run().stderr)
+        terminal, thread = self.open(self.a, "--context", "full")
+        result = run()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn(thread, result.stdout)
+        terminal.expect_exact("Simulated")
+        self.assertIn(git("rev-parse", "HEAD"), result.stdout)
+        self.assertEqual(base, git("rev-parse", "HEAD^"))
+        self.assertEqual("Fixture (v10)", git("log", "-1", "--format=%s"))
+        self.assertFalse(git("status", "--porcelain"))
+        (self.a.parent / "fail").touch()
+        failed = run()
+        self.assertNotEqual(0, failed.returncode)
+        self.assertIn("test:quick", failed.stderr)
+        terminal.expect_exact("Simulated")
+        self.assertEqual("Fixture (v10)", git("log", "-1", "--format=%s"))
+        self.assertIn("v11", git("diff"))
+        self.assertFalse(git("diff", "--cached"))
+        self.assertIn("Working tree must be clean", run().stderr)
+        self.close(terminal)
 
     def test_concurrent_checkouts(self):
         self.assertIn("No saved thread", self.command(self.a, "--resume", failure=True))

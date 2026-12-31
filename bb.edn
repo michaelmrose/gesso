@@ -125,9 +125,15 @@
                   *command-line-args*))}
 
   codex:native
-  {:doc "Open native Codex here, --resume [ID] or --status. Experimental, no managed revisions."
+  {:doc "Open native Codex here, --resume [ID] or --status. Use --context full for bb revisions."
    :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
            (apply shell "python3" "-B" (str (babashka.fs/path root "script/codex_native.py"))
+                  *command-line-args*))}
+
+  revisions
+  {:doc "Run one local Profile O revision in the active native thread. See bb help codex."
+   :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
+           (apply shell "python3" "-B" (str (babashka.fs/path root "script/codex_revision.py"))
                   *command-line-args*))}
 
   codex:inventory

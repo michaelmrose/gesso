@@ -10,6 +10,7 @@
   bb codex:native --preview | less  Inspect all local reading stages without model calls
   bb codex:native --context full    Require staged reading before native discussion
   bb codex:native --status          Live thread, allowance windows and last reading report
+  bb revisions 1                    Second terminal after full reading. Test and commit locally.
   bb codex:native --context full --effort medium --max-stages 1
                                     Measure one stage, then pause before the next
 Full reading accepts --model ID and --effort LEVEL. --max-bytes caps new
@@ -130,7 +131,10 @@ Run only after workers have stopped. Run history and source snapshots remain."})
    "compare" "LEFT.edn RIGHT.edn"})
 
 (defn group-name [task]
-  (if (#{"themes" "runtime"} task) "build" (first (str/split task #":"))))
+  (cond
+    (= "revisions" task) "codex"
+    (#{"themes" "runtime"} task) "build"
+    :else (first (str/split task #":"))))
 
 (defn show! [config args]
   (let [tasks (into (sorted-map)

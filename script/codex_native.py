@@ -175,18 +175,22 @@ def status(state, lock):
     print(json.dumps(result, indent=2))
 
 
-def receipt(turn, marker, prompt, digest):
+def answer(turn, marker, prompt):
     if turn["status"] != "completed" or turn.get("itemsView") != "full":
-        raise RuntimeError(f"Reading ended without a complete turn: {turn.get('error')}")
+        raise RuntimeError(f"Request ended without a complete turn: {turn.get('error')}")
     users = [i for i in turn["items"] if i["type"] == "userMessage"]
     answers = [i["text"] for i in turn["items"] if i["type"] == "agentMessage"
                and i.get("phase") != "commentary"]
     if (len(users) != 1 or users[0].get("clientId") != marker or len(answers) != 1
             or [part.get("text") for part in users[0]["content"]] != [prompt]):
-        raise RuntimeError("Unexpected operator input or ambiguous reading reply")
-    answer = json.loads(answers[0])
-    if (not isinstance(answer, dict) or answer.get("status") != "read" or answer.get("stage") != digest
-            or not isinstance(answer.get("note"), str) or not answer["note"].strip()):
+        raise RuntimeError("Unexpected operator input or ambiguous reply")
+    return json.loads(answers[0])
+
+
+def receipt(turn, marker, prompt, digest):
+    result = answer(turn, marker, prompt)
+    if (not isinstance(result, dict) or result.get("status") != "read" or result.get("stage") != digest
+            or not isinstance(result.get("note"), str) or not result["note"].strip()):
         raise RuntimeError("Missing or blocked reading acknowledgment")
 
 
@@ -200,28 +204,28 @@ def read_stage(remote, thread, prompt, digest, options):
                          approvalPolicy="never", sandboxPolicy=dict(type="readOnly", networkAccess=False))
     turn = result["turn"]["id"]
     try:
-        return wait_for_receipt(remote, thread, turn, marker, prompt, digest)
+        receipt(wait_for_turn(remote, thread, turn), marker, prompt, digest)
+        return turn
     finally:
         remote.usage.finish_turn(turn)
 
 
-def wait_for_receipt(remote, thread, turn, marker, prompt, digest):
-    deadline = time.monotonic() + 900
+def wait_for_turn(remote, thread, turn, timeout=900):
+    deadline = time.monotonic() + timeout
     while True:
         msg = remote.completed.popleft() if remote.completed else remote.receive(deadline)
         params = msg.get("params", {})
         if msg.get("method") != "turn/completed" or params.get("threadId") != thread:
             continue
         if params["turn"]["id"] != turn:
-            raise RuntimeError("Unexpected turn during reading")
+            raise RuntimeError("Unexpected turn during request")
         if params["turn"]["status"] != "completed":
-            raise RuntimeError(f"Reading stopped: {params['turn'].get('error')}")
+            raise RuntimeError(f"Turn stopped: {params['turn'].get('error')}")
         break
     page = remote.call("thread/turns/list", threadId=thread, limit=1, itemsView="full")
     if not page["data"] or page["data"][0]["id"] != turn:
-        raise RuntimeError("Reading turn changed")
-    receipt(page["data"][0], marker, prompt, digest)
-    return turn
+        raise RuntimeError("Latest turn changed")
+    return page["data"][0]
 
 
 def onboard(remote, state, thread, stages, *, model=None, effort=None, **limits):
@@ -340,7 +344,8 @@ def launch(state, resume, stages, options, includes):
         selected = target
         try:
             if selected:
-                save(live, dict(port=port, token=token, thread=selected))
+                save(live, dict(port=port, token=token, thread=selected,
+                                ready=bool(stages), effort=options.get("effort"), model=options.get("model")))
             while terminal.poll() is None:
                 try:
                     event = json.loads(remote.ws.recv(.4))
