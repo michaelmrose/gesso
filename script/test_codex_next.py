@@ -100,6 +100,14 @@ class Controller(unittest.TestCase):
         hashes = {}
         with patch.object(c, "companion", return_value=Path.cwd()), \
              patch.object(c, "plan_section", return_value=("plan", "10.07", "Writer excerpt")):
+            with patch.object(c, "reading_stages", return_value=[("reading", "sha", "sources")]):
+                stages = []
+                intro, position = c.context(parent, None, [], None, preview=True, hashes={},
+                                             stages=stages, discussion=True)
+                self.assertIn("SKILL.md", intro)
+                self.assertIn("Recent ledger entries", position)
+                self.assertNotIn("Controller request: next.", intro + position)
+                self.assertEqual([("reading", "sha", "sources")], stages)
             first = c.context(parent, 10, [], None, preview=True, hashes=hashes)
             delta = c.context(parent, 11, [], None, preview=True, known=hashes)
         self.assertIn("Unchanged source body", first)

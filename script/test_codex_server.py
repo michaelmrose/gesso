@@ -86,6 +86,15 @@ if mode in ('chat', 'failed', 'lost'):
             sys.exit()
         assert 'discussion only' in args['input'][0]['text']
         body = args['input'][1]['text']
+        if 'outputSchema' in args:
+            assert set(args['outputSchema']['required']) == {'status', 'stage', 'note'}
+            note = dict(status='blocked' if body == 'blocked' else 'read', stage=body, note='receipt')
+            for i in range({'absent': 0, 'duplicate': 2}.get(body, 1)):
+                send(method='item/completed', params=dict(scope, item=dict(
+                    type='agentMessage', id=str(i), text=json.dumps(note), phase='final_answer')))
+            send(method='turn/completed', params=dict(threadId=item['id'], turn=dict(
+                id=turn, status='completed')))
+            continue
         delta(body)
         send(method='item/completed', params=dict(scope, item=dict(
             type='agentMessage', id='answer', text='Answer '+body+'!')))
@@ -143,6 +152,31 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaises(ServerError):
                         await asyncio.wait_for(session.discuss("question", lambda *_: None), 3)
 
+    async def test_reading_checkpoint(self):
+        from unittest.mock import patch
+        import codex_chat
+
+        stages = [("first", "a", "a"), ("second", "b", "wrong")]
+        with patch.object(codex_chat, "STATE", self.root):
+            async with self.session("chat", "session-1") as session:
+                with self.assertRaisesRegex(RuntimeError, "Unconfirmed"):
+                    await codex_chat.onboard(session, stages)
+                self.assertEqual(5, session._serial)
+            async with self.session("chat", "session-1") as session:
+                stages[1] = ("second", "b", "b")
+                await codex_chat.onboard(session, stages)
+                self.assertEqual(4, session._serial)
+                await codex_chat.onboard(session, stages)
+                self.assertEqual(4, session._serial)
+                stages[0] = ("first", "c", "c")
+                await codex_chat.onboard(session, stages)
+                self.assertEqual(5, session._serial)
+                for response in ("blocked", "absent", "duplicate"):
+                    with self.assertRaises(RuntimeError):
+                        await codex_chat.onboard(session, [("first", response, response)])
+                await codex_chat.onboard(session, stages)
+                self.assertEqual(10, session._serial)
+
     def test_terminal(self):
         from unittest.mock import patch
         from contextlib import redirect_stdout
@@ -151,10 +185,12 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
 
         output = io.StringIO()
         session = self.session("chat", "session-1")
-        with patch.object(codex_chat, "Session", return_value=session), redirect_stdout(output), \
+        with patch.object(codex_chat, "STATE", self.root), redirect_stdout(output), \
+             patch.object(codex_chat, "Session", return_value=session), \
              patch("builtins.input", side_effect=["/help", "/status", "/run 2", "", "one", "two", "/quit"]):
-            asyncio.run(codex_chat.chat("session-1"))
+            asyncio.run(codex_chat.chat("session-1", [("intro", "a", "a")]))
         text = output.getvalue()
+        self.assertLess(text.index("receipt"), text.index("Unknown command"))
         self.assertIn("Unknown command", text)
         self.assertIn("Thread session-1", text)
         self.assertEqual(2, text.count("Answer "))

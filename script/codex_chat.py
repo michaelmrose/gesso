@@ -2,12 +2,15 @@
 import argparse
 import asyncio
 import fcntl
+import hashlib
+import json
 from pathlib import Path
 import re
 import subprocess
 import sys
 
-from codex_next import STATE, enter_checkout
+from codex_history import write_json
+from codex_next import READ_SCHEMA, STATE, context, enter_checkout, git, reading_packet, require
 from codex_server import Session
 
 
@@ -15,7 +18,7 @@ HELP = """Enter one question per line. Wait for the reply before asking another.
   /status   Show checkout and native Codex thread
   /help     Show these commands
   /quit     Close the connection (also Ctrl-D)
-This is discussion only. Full plan injection and managed revisions are separate."""
+Discussion only. Reopen originals after context loss. Managed revisions are separate."""
 
 
 def visible(text):
@@ -73,10 +76,64 @@ class Display:
                 print("  •", visible(step["status"]), visible(step["step"]), flush=True)
 
 
-async def chat(thread=None):
+def prepare(extra, preview=False):
+    parent = git("rev-parse", "HEAD")
+    checkpoint = STATE / "checkpoint.json"
+    last = json.loads(checkpoint.read_text()) if checkpoint.exists() else None
+    stages = []
+    orientation, position = context(parent, None, extra,
+                                    last if last and last.get("sha") == parent else None,
+                                    preview, hashes={}, stages=stages, discussion=True)
+    heading = "Read-only Gesso discussion. No implementation request."
+    if preview:
+        heading = "LOCAL PREVIEW ONLY. " + heading
+
+    def packet(key, body):
+        return reading_packet(heading, key, hashlib.sha256(body.encode()).hexdigest(), body)
+
+    return [packet("Project instructions", orientation), *stages,
+            packet("Current Profile O position", position)]
+
+
+async def onboard(session, stages):
+    path = STATE / f"chat-{session.thread}.json"
+    known = json.loads(path.read_text()) if path.exists() else {}
+    # Invalidate replaced material before sending anything, even on interruption.
+    progress = {key: digest for key, digest, _ in stages if known.get(key) == digest}
+    write_json(path, progress)
+    print(f"Reading {len(stages) - len(progress)} stages, {len(progress)} already acknowledged.",
+          flush=True)
+    for key, digest, prompt in stages:
+        if key in progress:
+            continue
+        print(f"Reading {key} ({len(prompt.encode())} bytes)", flush=True)
+        answers = []
+
+        def receive(method, data):
+            if method == "item/completed":
+                item = data["item"]
+                if item["type"] == "agentMessage" and item.get("phase") != "commentary":
+                    answers.append(item["text"])
+
+        await session.discuss(prompt, receive, schema=READ_SCHEMA)
+        require(len(answers) == 1, f"Missing or ambiguous reading receipt for {key}")
+        receipt = json.loads(answers[0])
+        require(isinstance(receipt, dict) and isinstance(receipt.get("note"), str),
+                f"Invalid reading receipt for {key}")
+        note = visible(receipt["note"])
+        require(receipt.get("status") == "read" and receipt.get("stage") == digest,
+                f"Unconfirmed reading {key}: {note}")
+        print(note, flush=True)
+        progress[key] = digest
+        write_json(path, progress)
+
+
+async def chat(thread, stages):
     async with Session(Path.cwd(), thread) as session:
         status = f"Read-only discussion in {session.checkout}\nThread {session.thread}"
-        print(status, HELP, sep="\n", flush=True)
+        print(status, flush=True)
+        await onboard(session, stages)
+        print(HELP, flush=True)
         while True:
             try:
                 line = input("You> ").strip()
@@ -100,15 +157,22 @@ async def chat(thread=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, prog="bb codex")
     parser.add_argument("--resume", metavar="ID", help="resume an existing native Codex thread")
+    parser.add_argument("--preview", action="store_true", help="show full local reading without Codex")
+    parser.add_argument("--include", action="append", default=[], help="extra tracked Gesso file")
     args = parser.parse_args()
     enter_checkout()
+    if args.preview:
+        for _, _, packet in prepare(args.include, preview=True):
+            print(packet)
+        return
     STATE.mkdir(mode=0o700, exist_ok=True)
     with (STATE / "lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             sys.exit("This checkout already has an active Gesso Codex session.")
-        asyncio.run(chat(args.resume))
+        print("Preparing Gesso sources. Reading uses your Codex allowance.", flush=True)
+        asyncio.run(chat(args.resume, prepare(args.include)))
 
 
 if __name__ == "__main__":

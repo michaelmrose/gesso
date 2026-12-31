@@ -338,7 +338,29 @@ credits or impose an API spending cap. Without a count or budget,
 Run `bb codex` from the application-assurance checkout root to discuss
 the current code before deciding on work. This starts a new native
 Codex App Server thread. It requires an authenticated local Codex CLI
-with App Server support. Questions use your Codex allowance.
+with App Server support. **Reading starts automatically and consumes
+allowance before the first question.** Inspect the full local selection
+privately with `bb codex --preview | less` first. Preview uses local files
+and makes no Codex call, network check or checkpoint write.
+
+The terminal uses the same companion discovery and verification as the
+batch launcher for Gessoskill, Gessoplan and Ygg. Gessohistory is optional
+for discussion. Gesso sources include local working edits. Add files with
+repeatable `--include PATH`. Only include content suitable for model input.
+
+Before accepting questions, the thread receives project instructions,
+the accepted R5.1 README and all twelve parts in order, governing sections,
+ownership sources and tests, then the roadmap, recent ledger and Git history.
+A matching verified batch handover is included when available. This final
+stage gives context only and never requests an implementation.
+
+Each stage requires a matching structured acknowledgement. The terminal
+prints the thread ID and reading progress. To continue after interruption,
+run `bb codex --resume ID` with the same selection. Local stage digests in
+`.gesso-codex/chat-ID.json` skip unchanged acknowledged material in that
+thread. They cannot establish comprehension or retention after compaction.
+Reopen relevant originals when needed. Start a new thread to repeat all
+reading.
 
 Enter one question per line. The terminal shows public assistant text
 as it arrives, along with plan updates, commands and tool status.
@@ -351,9 +373,8 @@ already have permission to act. Only enable trusted tools. Keep terminal
 output private. The terminal shares the batch controller's checkout
 lock. Exit before launching a batch.
 
-This version uses native Codex history only. It does not inject the
-full plan, register the discussion in Gessohistory, or start managed
-revisions. `bb codex:next` still uses its own controller records.
+Conversation text stays in native Codex history. Chat does not yet
+register the discussion in Gessohistory or start managed revisions. `bb codex:next` still uses its own controller records.
 
 On resume the client checks the stored checkout before attaching,
 then checks the returned ID, checkout, idle state and read-only policy.

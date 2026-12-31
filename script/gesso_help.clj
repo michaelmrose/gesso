@@ -6,11 +6,15 @@
 (def guides
   {"codex"
    "Develop one Profile O revision at a time from a clean application-assurance checkout.
-  bb codex                          Start a new read-only discussion
+  bb codex --preview | less         Inspect local chat reading without model calls
+  bb codex                          Read project context, then discuss it
+  bb codex --include PATH           Add a tracked source file to chat reading
   bb codex --resume ID              Reopen a discussion by its printed thread ID
   /help, /status, /quit             Available at the chat prompt
 
-Chat does not yet load the full plan or start managed revisions.
+Fresh chat reads the entire plan before the first prompt. This can use substantial
+allowance. Resume with the same ID and selection to skip acknowledged stages.
+Chat is read-only. Managed revisions use a separate controller.
   bb codex:next --preview | less    Inspect the full local selection privately, offline
   bb codex:next -n 1 --wait         Test, commit and push one revision if checks pass
   bb codex:status                   Inspect the last saved attempt for this checkout
@@ -18,8 +22,8 @@ Chat does not yet load the full plan or start managed revisions.
   bb codex:next --resume ID         Select an earlier controller thread
   bb codex:next -n 10 --wait        Continue for up to ten verified revisions
 
-Live runs require Codex, Python 3, Git access and local Gessoskill, Gessoplan,
-Ygg and private Gessohistory checkouts. Warm REPLs are optional (bb help repl).
+Live runs require Codex, Python 3, Git access and local Gessoskill, Gessoplan
+and Ygg checkouts. Managed revisions also require private Gessohistory. Warm REPLs are optional (bb help repl).
 A fresh thread reads the entire plan in stages. Each revision refreshes relevant
 sources. Reading consumes allowance. --wait retries usage limits. --fresh starts
 over in a new thread. Inspect partial edits before resuming an interruption.

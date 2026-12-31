@@ -99,13 +99,14 @@ class Session:
             raise ServerError(f"Invalid result from {method}")
         return reply["result"]
 
-    async def discuss(self, text, display):
+    async def discuss(self, text, display, *, schema=None):
         """Deliver one question, buffering events that race the turn/start reply."""
         if not self.thread or self._events is not None:
             raise ServerError("Expected an idle session")
         self._events = asyncio.Queue()
         try:
-            reply = await self._request("turn/start", threadId=self.thread,
+            options = {} if schema is None else {"outputSchema": schema}
+            reply = await self._request("turn/start", threadId=self.thread, **options,
                                         input=[dict(type="text", text=DISCUSSION),
                                                dict(type="text", text=text)],
                                         approvalPolicy="never",
