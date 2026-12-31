@@ -367,14 +367,38 @@ as it arrives, along with plan updates, commands and tool status.
 Use `/help`, `/status` or `/quit` between replies. Save the thread ID
 and use `bb codex --resume ID` in the same checkout to continue.
 
-The terminal requests a read-only filesystem sandbox and rejects
-approval requests. It cannot supervise external integrations that
-already have permission to act. Only enable trusted tools. Keep terminal
-output private. The terminal shares the batch controller's checkout
-lock. Exit before launching a batch.
+#### Start work from the conversation
 
-Conversation text stays in native Codex history. Chat does not yet
-register the discussion in Gessohistory or start managed revisions. `bb codex:next` still uses its own controller records.
+Discuss your direction first. At the chat prompt, enter a command on its
+own line. **Both commands authorize edits, tests, commits and pushes.**
+
+- `/next` runs one managed Profile O revision.
+- `/run 3` runs up to three, publishing and verifying each before the next.
+  Replace 3 with a positive integer. The first blocker stops the batch.
+
+Both use the same thread as the discussion. Ordinary questions, including
+plain `next`, use the read-only sandbox. Only the controller's edit turn
+requests workspace writes. It rechecks the clean checkout, the remote
+and companion sources, refreshes reading for the revision and applies
+the same publication checks as `bb codex:next`. Confirm that consecutive
+numbers after the latest numbered Gesso commit are available before
+starting. Use the shell controller if you need `--next-revision`.
+
+Wait for the prompt before typing. Mid-batch pause and steering are not
+available yet. After success or a blocker, discuss the outcome. Inspect
+partial edits and uncertain publication before retrying. The terminal
+holds the checkout lock, so exit before starting a separate controller.
+
+Only enable trusted external tools. The filesystem sandbox cannot
+control integrations already permitted to act. The terminal rejects
+server approval requests. Keep terminal output private.
+
+Conversation text stays in native Codex history. Managed edits also
+require private Gessohistory. They save the edit prompt, metadata and
+structured result and update the verified checkpoint on success.
+The terminal does not archive a complete App Server event stream.
+A later `bb codex:next` can pick up this verified thread. Use
+`bb codex --resume ID` to return to conversation instead.
 
 On resume the client checks the stored checkout before attaching,
 then checks the returned ID, checkout, idle state and read-only policy.
@@ -400,7 +424,7 @@ or semantic adequacy. Review published work regularly.
 The verified checkpoint is local in `.gesso-codex/checkpoint.json`. It is
 used only at its matching HEAD. Under Gessohistory, each managed attempt
 gets a private directory in `.local/codex/gesso/application-assurance/`
-partitioned by checkout. The controller saves the prompt, schema, CLI
+partitioned by checkout. The shell batch controller saves the prompt, schema, CLI
 JSONL events as received, metadata and any final structured result.
 These may contain sensitive tool output. Keep them local and ignored.
 The controller never stages or uploads them. This archive is separate

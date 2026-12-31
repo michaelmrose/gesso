@@ -66,11 +66,26 @@ if mode == 'active':
     item['status']['type'] = 'active'
 reply(msg, thread=item, cwd=os.getcwd(), approvalPolicy='never',
       sandbox=dict(type='readOnly', networkAccess=(mode == 'network')))
-if mode in ('chat', 'failed', 'lost'):
+if mode in ('chat', 'failed', 'lost', 'managed'):
     for index, line in enumerate(sys.stdin):
         msg = json.loads(line)
         args = msg['params']
         assert msg['method'] == 'turn/start' and args['threadId'] == item['id']
+        if args['sandboxPolicy']['type'] == 'workspaceWrite':
+            assert mode == 'managed' and args['sandboxPolicy']['networkAccess'] is False
+            assert args['approvalPolicy'] == 'never'
+            assert 'one managed revision' in args['input'][0]['text']
+            assert set(args['outputSchema']['required']) == {'status','body','subject','files','tests','next_task'}
+            n = int(args['input'][1]['text'])
+            assert n == 10
+            reply(msg, turn=dict(id='edit', status='inProgress'))
+            scope = dict(threadId=item['id'], turnId='edit')
+            send(method='thread/tokenUsage/updated', params=dict(scope, tokenUsage={'last':{'totalTokens':56}}))
+            report = dict(status='blocked', body='need decision', subject='', files=[], tests='', next_task='')
+            send(method='item/completed', params=dict(scope, item=dict(
+                type='agentMessage', id='final', text=json.dumps(report), phase='final_answer')))
+            send(method='turn/completed', params=dict(threadId=item['id'], turn=dict(id='edit',status='completed')))
+            continue
         assert args['sandboxPolicy'] == dict(type='readOnly', networkAccess=False)
         assert args['approvalPolicy'] == 'never'
         turn = str(index)
@@ -177,6 +192,16 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
                 await codex_chat.onboard(session, stages)
                 self.assertEqual(10, session._serial)
 
+    async def test_edit_then_read_only_on_same_connection(self):
+        import codex_chat
+        async with self.session("managed") as session:
+            report, cost = await codex_chat.edit_report(session, "10")
+            self.assertEqual(("blocked", 56), (report["status"], cost))
+            events = []
+            await session.discuss("after", lambda method, data: events.append(method))
+            self.assertIn("item/agentMessage/delta", events)
+            self.assertEqual("session-1", session.thread)
+
     def test_terminal(self):
         from unittest.mock import patch
         from contextlib import redirect_stdout
@@ -187,7 +212,7 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         session = self.session("chat", "session-1")
         with patch.object(codex_chat, "STATE", self.root), redirect_stdout(output), \
              patch.object(codex_chat, "Session", return_value=session), \
-             patch("builtins.input", side_effect=["/help", "/status", "/run 2", "", "one", "two", "/quit"]):
+             patch("builtins.input", side_effect=["/help", "/status", "/run 0", "", "one", "two", "/quit"]):
             asyncio.run(codex_chat.chat("session-1", [("intro", "a", "a")]))
         text = output.getvalue()
         self.assertLess(text.index("receipt"), text.index("Unknown command"))

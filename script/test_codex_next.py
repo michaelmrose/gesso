@@ -63,6 +63,82 @@ class Controller(unittest.TestCase):
         return dict(status="ready", files=["test/t.clj", c.LEDGER], subject="Check (v10)",
                     body="Explain.", tests="Focused checks.", next_task="Continue.")
 
+    def interactive(self, commands, blocked=False):
+        import asyncio
+        import codex_chat as chat
+
+        calls = []
+        checkout = self
+
+        class Peer:
+            thread = "same-thread"
+            checkout = Path.cwd()
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                pass
+
+            async def discuss(self, text, display, **options):
+                calls.append(("question", text))
+
+            async def edit(self, text, display, schema):
+                n = int(text)
+                calls.append(("edit", n))
+                checkout.assertEqual(c.SCHEMA, schema)
+                report = dict(status="blocked", body="Need guidance.", subject="",
+                              tests="", files=[], next_task="")
+                if not blocked:
+                    Path("test/t.clj").write_text(str(n))
+                    with Path(c.LEDGER).open("a") as ledger:
+                        ledger.write(f"* v{n} — test\n- covered\n")
+                    report.update(status="ready", files=["test/t.clj", c.LEDGER],
+                                  subject=f"Check (v{n})", tests="Focused.", next_task="Continue")
+                display("thread/tokenUsage/updated", {"tokenUsage": {"last": {"totalTokens": 20}}})
+                display("item/completed", {"item": {"type": "agentMessage",
+                                                     "text": json.dumps(report)}})
+
+        def packet(parent, number, extra, previous, **kwargs):
+            if number > 10:
+                self.assertEqual(parent, previous["sha"])
+            return str(number)
+
+        with patch.object(chat, "Session", return_value=Peer()), patch.object(chat, "context", packet), \
+             patch("builtins.input", side_effect=commands + ["after", "/quit"]), \
+             contextlib.redirect_stdout(io.StringIO()) as out:
+            asyncio.run(chat.chat(None, []))
+        kind, followup = calls.pop()
+        self.assertEqual("question", kind)
+        self.assertTrue(followup.endswith("Operator question: after"))
+        return calls, out.getvalue()
+
+    def test_chat_runs_two_verified_revisions_and_returns_to_discussion(self):
+        calls, output = self.interactive(["direction", "/run 2"])
+        self.assertEqual([("question", "direction"), ("edit", 10), ("edit", 11)], calls)
+        self.assertEqual(2, output.count("https://github.com/michaelmrose/gesso/commit/"))
+        self.assertEqual("2", c.git("rev-list", "--count", self.base + "..HEAD"))
+        record = c.open_journal().read()
+        self.assertEqual(("same-thread", 2, c.baseline(), "verified"),
+                         (record["thread"], record["completed"], record["sha"], record["status"]))
+
+    def test_chat_requires_explicit_well_formed_commands(self):
+        calls, _ = self.interactive(["next", "/run", "/run 0", "/run -1", "/run 2 extra", "/next"])
+        self.assertEqual([("question", "next"), ("edit", 10)], calls)
+        self.assertNotEqual(self.base, c.baseline())
+
+    def test_chat_stops_batch_on_block_or_gate_failure(self):
+        calls, output = self.interactive(["/run 3"], blocked=True)
+        self.assertEqual([("edit", 10)], calls)
+        self.assertIn("Need guidance", output)
+        self.assertEqual(self.base, c.baseline())
+        self.gate.write_text("#!/bin/sh\nexit 1\n")
+        calls, output = self.interactive(["/run 3"])
+        self.assertEqual([("edit", 10)], calls)
+        self.assertIn("Batch stopped", output)
+        self.assertEqual(self.base, c.remote("gesso", c.BRANCH, "."))
+        self.assertEqual("10", Path("test/t.clj").read_text())
+
     def test_compact_restore_is_scoped_and_rejects_tampering(self):
         packet = Path("packet")
         packet.write_text("Reference code\nController request: next. One revision.")

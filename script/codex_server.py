@@ -1,4 +1,4 @@
-"""Connect a checkout to one read-only Codex App Server thread over stdio."""
+"""Connect a checkout to one Codex App Server thread over stdio."""
 import asyncio
 import json
 from pathlib import Path
@@ -100,6 +100,15 @@ class Session:
         return reply["result"]
 
     async def discuss(self, text, display, *, schema=None):
+        await self._turn(text, display, schema, DISCUSSION, "readOnly")
+
+    async def edit(self, prompt, display, schema):
+        instruction = ("The operator requested one managed revision. Follow the current controller "
+                       "request and the operator's discussion. Only this turn permits workspace edits. "
+                       "The controller alone handles staging, commit and push.")
+        await self._turn(prompt, display, schema, instruction, "workspaceWrite")
+
+    async def _turn(self, text, display, schema, instruction, sandbox):
         """Deliver one question, buffering events that race the turn/start reply."""
         if not self.thread or self._events is not None:
             raise ServerError("Expected an idle session")
@@ -107,10 +116,10 @@ class Session:
         try:
             options = {} if schema is None else {"outputSchema": schema}
             reply = await self._request("turn/start", threadId=self.thread, **options,
-                                        input=[dict(type="text", text=DISCUSSION),
+                                        input=[dict(type="text", text=instruction),
                                                dict(type="text", text=text)],
                                         approvalPolicy="never",
-                                        sandboxPolicy=dict(type="readOnly", networkAccess=False))
+                                        sandboxPolicy=dict(type=sandbox, networkAccess=False))
             turn = reply.get("turn", {}).get("id")
             if not isinstance(turn, str) or not turn:
                 raise ServerError("Missing turn identity")

@@ -37,7 +37,12 @@ may omit unchanged sections. Reopen relevant originals after context loss
 or when evidence is missing. Consult the latest relevant indexed exchange
 for unresolved decisions only. Never scan the whole history or stage the
 private local turn archive. The operator can inspect `bb codex:status`.
-Ordinary interactive `next` retains the full delivery procedure below.
+In the `bb codex` terminal, **discussion only** applies to the current
+question, including plain `next`. The terminal handles `/next` and `/run N`
+itself and sends one managed edit request at a time. Follow the operator's
+direction from the discussion within that scope. Return to read-only
+discussion when the controller asks a question. Outside this controller,
+ordinary interactive `next` retains the full delivery procedure below.
 
 ## Recover context before editing
 

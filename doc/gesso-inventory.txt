@@ -2099,10 +2099,10 @@ script/check_mapped_host_network_isolation.py — Run the opt-in Linux mapped-ho
 script/check_mapped_host_process_custody.py — Selected Linux DAC/process custody probe for the mapped-host experiment.
 script/check_operational_stop.clj — Checks evidence that interrupted Shard work has stopped before recovery. | ensure!, one-map, checked-file, row
 script/check_operational_successor.clj — Checks successor run bindings, source identity and passing outcomes. | selected-ids, check-bindings!, check-sources!, check-pass!
-script/codex_chat.py — Run a read-only Gesso terminal conversation and stream public Codex activity.
+script/codex_chat.py — Discuss Gesso and run explicit managed revisions in the same terminal thread.
 script/codex_history.py — Local-only Codex turn journal.
 script/codex_next.py — One Profile O revision per Codex turn.
-script/codex_server.py — Connect a checkout to one read-only Codex App Server thread over stdio.
+script/codex_server.py — Connect a checkout to one Codex App Server thread over stdio.
 script/exec_mapped_host.py — Trusted, single-threaded pre-exec check for the selected Linux experiment.
 script/extract_deps.clj — Create a portable archive of the resolved Gesso development/test classpath. | -main | gesso.script.extract-deps
 script/gesso_help.clj — Explain public Babashka tasks without evaluating their bodies or dependencies. | group-name, show! | gesso-help

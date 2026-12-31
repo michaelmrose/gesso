@@ -510,6 +510,19 @@ def revision_number():
     return int(match[1]) + 1
 
 
+def finish_revision(parent, number, report, tokens, journal, checkpoint):
+    """Apply the same publication gate and verified handover in both interfaces."""
+    journal.save(status="publishing" if report.get("status") == "ready" else "blocked",
+                 tokens=tokens)
+    sha = publish(parent, number, report)
+    state = journal.state
+    record = dict(sha=sha, subject=report["subject"], next_task=report["next_task"],
+                  tests=report["tests"], tokens=tokens, thread=state["thread"])
+    journal.save(status="verified", completed=state["completed"] + 1, known=None, **record)
+    write_json(checkpoint, record)
+    return record
+
+
 def run(args):
     checkpoint = STATE / "checkpoint.json"
     previous = json.loads(checkpoint.read_text()) if checkpoint.exists() else None
@@ -610,15 +623,9 @@ def run(args):
 
         used += tokens
         print(f"Turn tokens {tokens}, batch {used}", flush=True)
-        journal.save(status="publishing" if report.get("status") == "ready" else "blocked",
-                     tokens=tokens)
-        sha = publish(parent, number, report)
+        previous = finish_revision(parent, number, report, tokens, journal, checkpoint)
         state = journal.state
-        record = dict(sha=sha, subject=report["subject"], next_task=report["next_task"],
-                      tests=report["tests"], tokens=tokens, thread=state["thread"])
-        journal.save(status="verified", completed=state["completed"] + 1, known=None, **record)
-        write_json(checkpoint, record)
-        previous = record
+        sha = previous["sha"]
         print(f"https://github.com/michaelmrose/gesso/commit/{sha}", report["next_task"], flush=True)
         count += 1
         retries = 0

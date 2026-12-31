@@ -10,11 +10,15 @@
   bb codex                          Read project context, then discuss it
   bb codex --include PATH           Add a tracked source file to chat reading
   bb codex --resume ID              Reopen a discussion by its printed thread ID
-  /help, /status, /quit             Available at the chat prompt
+  /next                             Implement, test, commit and push one revision
+  /run 3                            Repeat up to three times in this thread
+  /help, /status, /quit             Available between replies and batches
 
 Fresh chat reads the entire plan before the first prompt. This can use substantial
 allowance. Resume with the same ID and selection to skip acknowledged stages.
-Chat is read-only. Managed revisions use a separate controller.
+Questions use read-only access. /next and /run N authorize workspace edits
+and publication. A blocker stops the batch. Wait for the prompt before typing.
+For unattended work from the shell:
   bb codex:next --preview | less    Inspect the full local selection privately, offline
   bb codex:next -n 1 --wait         Test, commit and push one revision if checks pass
   bb codex:status                   Inspect the last saved attempt for this checkout

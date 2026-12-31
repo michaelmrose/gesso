@@ -119,7 +119,7 @@
    :task (gesso-repl! "stop" *command-line-args*)}
 
   codex
-  {:doc "Discuss this checkout in a read-only Codex session. Use --resume ID to reconnect."
+  {:doc "Discuss Gesso, then use /next or /run N to test, commit and push on this thread."
    :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
            (apply shell "python3" "-B" (str (babashka.fs/path root "script/codex_chat.py"))
                   *command-line-args*))}

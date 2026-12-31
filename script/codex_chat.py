@@ -1,4 +1,4 @@
-"""Run a read-only Gesso terminal conversation and stream public Codex activity."""
+"""Discuss Gesso and run explicit managed revisions in the same terminal thread."""
 import argparse
 import asyncio
 import fcntl
@@ -9,16 +9,19 @@ import re
 import subprocess
 import sys
 
+import codex_next as controller
 from codex_history import write_json
 from codex_next import READ_SCHEMA, STATE, context, enter_checkout, git, reading_packet, require
 from codex_server import Session
 
 
 HELP = """Enter one question per line. Wait for the reply before asking another.
+  /next     Implement, test, commit and push one Profile O revision
+  /run N    Run up to N revisions, stopping on the first blocker
   /status   Show checkout and native Codex thread
   /help     Show these commands
   /quit     Close the connection (also Ctrl-D)
-Discussion only. Reopen originals after context loss. Managed revisions are separate."""
+Ordinary questions are read-only. Wait for the batch to finish before typing."""
 
 
 def visible(text):
@@ -128,12 +131,80 @@ async def onboard(session, stages):
         write_json(path, progress)
 
 
-async def chat(thread, stages):
+async def edit_report(session, prompt):
+    answers = []
+    display = Display()
+    tokens = None
+
+    def receive(method, data):
+        nonlocal tokens
+        if method == "thread/tokenUsage/updated":
+            tokens = data["tokenUsage"]["last"]["totalTokens"]
+        elif method == "item/completed" and data["item"]["type"] == "agentMessage":
+            item = data["item"]
+            if item.get("phase") != "commentary":
+                answers.append(item["text"])
+                return
+            display(method, data)
+        elif method != "item/agentMessage/delta":
+            # A delta may contain fragments of the final structured report.
+            display(method, data)
+
+    try:
+        await session.edit(prompt, receive, controller.SCHEMA)
+    finally:
+        display.newline()
+    require(len(answers) == 1, "Expected one final revision report")
+    report = json.loads(answers[0])
+    require(isinstance(report, dict) and set(report) == set(controller.FIELDS)
+            and all(isinstance(report[k], str) for k in controller.FIELDS if k != "files")
+            and isinstance(report["files"], list) and all(isinstance(p, str) for p in report["files"])
+            and report["status"] in ("ready", "blocked"), "Invalid revision report")
+    require(type(tokens) is int and tokens > 0, "Missing edit token usage")
+    return report, tokens
+
+
+async def revisions(session, count, extra):
+    journal = controller.open_journal()
+    prior = journal.read()
+    require(prior.get("status") not in ("running", "publishing", "reading", "interrupted", "limited"),
+            "Unfinished controller attempt. Inspect bb codex:status and Git before continuing.")
+    completed = prior.get("completed", 0) if prior.get("thread") == session.thread else 0
+    checkpoint = STATE / "checkpoint.json"
+    previous = json.loads(checkpoint.read_text()) if checkpoint.exists() else None
+    for index in range(count):
+        parent = controller.baseline()
+        number = controller.revision_number()
+        print(f"Revision {index+1}/{count} — v{number} from {parent}", flush=True)
+        stages, hashes = [], {}
+        prompt = context(parent, number, extra,
+                         previous if previous and previous["sha"] == parent else None,
+                         hashes=hashes, stages=stages)
+        # Plan keys match chat onboarding. Numbered ownership keys refresh every revision.
+        await onboard(session, stages)
+        require(controller.baseline() == parent, "Checkout changed during reading")
+        journal.begin(dict(parent=parent, number=number, thread=session.thread,
+                           completed=completed, hashes=hashes, phase="edit"), prompt)
+        try:
+            report, tokens = await edit_report(session, prompt)
+            write_json(journal.path / "result.json", report)
+        except (Exception, asyncio.CancelledError):
+            journal.save(status="blocked")
+            raise
+        previous = controller.finish_revision(parent, number, report, tokens, journal, checkpoint)
+        completed += 1
+        print(f"https://github.com/michaelmrose/gesso/commit/{previous['sha']}",
+              visible(previous["subject"]), visible(previous["next_task"]), sep="\n", flush=True)
+    return previous
+
+
+async def chat(thread, stages, extra=()):
     async with Session(Path.cwd(), thread) as session:
-        status = f"Read-only discussion in {session.checkout}\nThread {session.thread}"
+        status = f"Discussion in {session.checkout}\nThread {session.thread}"
         print(status, flush=True)
         await onboard(session, stages)
         print(HELP, flush=True)
+        outcome = None
         while True:
             try:
                 line = input("You> ").strip()
@@ -144,12 +215,25 @@ async def chat(thread, stages):
                 continue
             if line == "/quit":
                 return
+            if line == "/next" or re.fullmatch(r"/run [1-9][0-9]*", line):
+                try:
+                    count = 1 if line == "/next" else int(line.split()[1])
+                    result = await revisions(session, count, extra)
+                    outcome = f"Controller verified publication through {result['sha']}."
+                except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
+                    outcome = "Batch stopped. Inspect Git before assuming publication. No automatic rollback."
+                    print(f"Batch stopped: {visible(str(exc))}. Inspect Git. No automatic rollback.")
+                status = f"Thread {session.thread} in {session.checkout}\n{outcome}"
+                print("Back to read-only discussion.", flush=True)
+                continue
             if line.startswith("/"):
                 print({"/help": HELP, "/status": status}.get(line, "Unknown command. Try /help."))
                 continue
             display = Display()
             try:
-                await session.discuss(line, display)
+                question = f"{outcome}\nOperator question: {line}" if outcome else line
+                await session.discuss(question, display)
+                outcome = None
             finally:
                 display.newline()
 
@@ -172,7 +256,7 @@ def main():
         except BlockingIOError:
             sys.exit("This checkout already has an active Gesso Codex session.")
         print("Preparing Gesso sources. Reading uses your Codex allowance.", flush=True)
-        asyncio.run(chat(args.resume, prepare(args.include)))
+        asyncio.run(chat(args.resume, prepare(args.include), args.include))
 
 
 if __name__ == "__main__":
