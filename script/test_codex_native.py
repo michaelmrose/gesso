@@ -131,6 +131,48 @@ class Reset(unittest.TestCase):
         remote.call.assert_not_called()
 
 
+class Recovery(unittest.TestCase):
+    def test_interrupted_edit_needs_matching_input_and_review_of_new_work(self):
+        import codex_revision as c
+        from unittest.mock import Mock
+
+        saved = dict(thread="ours", turn="edit", marker="m", prompt="edit it",
+                     phase="editing", parent="base", number=11, work={})
+        live = dict(thread="ours")
+        remote = Mock()
+        user = dict(type="userMessage", clientId="m", content=[dict(text="edit it")])
+        turn = dict(id="edit", itemsView="full", items=[user], status="interrupted")
+        remote.call.return_value = dict(data=[turn])
+        changes = {"test/a.clj": [1, "partial"]}
+        with patch.object(c, "check_thread"), patch.object(c, "local_baseline"), patch.object(
+                c, "work_snapshot", return_value=changes), patch.object(c, "revision") as submit:
+            args = (None, live, remote, saved, Mock())
+            with self.assertRaisesRegex(RuntimeError, "Review partial"):
+                c.recover(*args)
+            saved["accept_edits"] = True
+            user["clientId"] = "operator"
+            with self.assertRaisesRegex(RuntimeError, "operator input"):
+                c.recover(*args)
+            submit.assert_not_called()
+            user["clientId"] = "m"
+            c.recover(*args)
+            self.assertEqual(changes, submit.call_args.kwargs["resume"]["work"])
+
+    def test_recovered_wait_keeps_deadline_and_checks_again_after_sleep(self):
+        import codex_revision as c
+        from unittest.mock import Mock
+
+        saved = dict(thread="ours", turn="failed", phase="waiting", parent="base",
+                     number=11, work={}, deadline=4102444800)
+        remote = Mock()
+        with patch.object(c, "check_thread"), patch.object(c, "wait_for_reset") as wait, patch.object(
+                c, "local_baseline", side_effect=["base", RuntimeError("changed")]):
+            with self.assertRaisesRegex(RuntimeError, "changed"):
+                c.recover(Path("."), dict(thread="ours"), remote, saved, Mock())
+            wait.assert_called_once_with(Path("waiting.json"), "ours", 11, 4102444800)
+            remote.call.assert_not_called()
+
+
 class Batch(unittest.TestCase):
     def test_cancel_only_removes_paused_remainder(self):
         import codex_revision as controller
@@ -189,7 +231,8 @@ class Batch(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "HEAD changed"):
                 with tempfile.TemporaryDirectory() as tmp:
                     controller.batch(Path(tmp), live, remote, 10)
-        submit.assert_called_once_with(Path(tmp), live, remote, "base", 10, None)
+        self.assertEqual((Path(tmp), live, remote, "base", 10, None), submit.call_args.args)
+        submit.assert_called_once()
 
 
 class Receipts(unittest.TestCase):
@@ -301,6 +344,12 @@ wire_api = "responses"
         self.fail(str(info))
 
     def close(self, terminal):
+        # Drain queued redraws before sending /quit to the terminal.
+        while True:
+            try:
+                terminal.read_nonblocking(4096, timeout=.3)
+            except pexpect.TIMEOUT:
+                break
         terminal.send("/quit")
         time.sleep(.2)
         terminal.send("\r")
@@ -389,6 +438,13 @@ wire_api = "responses"
 
         for name in ("codex_revision.py", "codex_next.py", "codex_history.py"):
             shutil.copyfile("script/" + name, self.a / "script" / name)
+        # Simulate process loss at both edges of git commit in this disposable checkout.
+        code = self.a / "script/codex_next.py"
+        code.write_text(code.read_text().replace(
+            '    git("commit", "-m", report["subject"]',
+            '    if Path("../before").exists(): os._exit(81)\n    git("commit", "-m", report["subject"]'
+        ).replace('    verify_commit(sha, parent, tree, report)',
+                  '    if Path("../after").exists(): os._exit(82)\n    verify_commit(sha, parent, tree, report)'))
         (self.a / "script/codex_chat.py").write_text(
             'from codex_next import reading_packet\n'
             'def prepare(extra, local): return [reading_packet("Fixture", "one", "a"*64, "body")]\n')
@@ -426,12 +482,33 @@ wire_api = "responses"
         time.sleep(.2)
         terminal.send("\r")
         terminal.expect_exact("OperatorReceived")
-        result = run("continue")
+        before, after = self.a.parent / "before", self.a.parent / "after"
+        before.touch()
+        self.assertNotEqual(0, run("continue").returncode)
+        terminal.expect_exact("Simulated")
+        before.unlink()
+        self.assertEqual("committing", self.command(self.a, "--status")["batchCheckpoint"]["phase"])
+        self.assertTrue(git("diff", "--cached"))
+        self.close(terminal)
+        terminal, resumed = self.open(self.a, "--resume", thread)
+        self.assertEqual(thread, resumed)
+        changed = self.a / "test/fixture.clj"
+        tested = changed.read_bytes()
+        changed.write_bytes(tested + b"; outside edit\n")
+        self.assertIn("Staged candidate", run("recover").stderr)
+        self.assertEqual("Fixture (v10)", git("log", "-1", "--format=%s"))
+        changed.write_bytes(tested)
+        after.touch()
+        self.assertNotEqual(0, run("recover").returncode)
+        after.unlink()
+        committed = git("rev-parse", "HEAD")
+        result = run("recover")
+        self.assertEqual(committed, git("rev-parse", "HEAD"))
         self.assertIn("Verified 2/2", result.stdout, result.stderr)
         self.assertIn("No paused batch", run("continue").stderr)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertIn(thread, result.stdout)
-        terminal.expect_exact("Simulated")
+        self.close(terminal)
+        terminal, resumed = self.open(self.a, "--resume", thread, "--context", "full")
         self.assertIn(git("rev-parse", "HEAD"), result.stdout)
         self.assertEqual(base, git("rev-parse", "HEAD^^"))
         self.assertEqual(["Fixture (v11)", "Fixture (v10)"], git("log", "-2", "--format=%s").splitlines())
@@ -446,13 +523,10 @@ wire_api = "responses"
         self.assertIn("v13", git("diff"))
         self.assertNotIn("v14", git("diff"))
         self.assertFalse(git("diff", "--cached"))
+        self.assertIn("Interrupted batch", run().stderr)
+        self.assertIn("test:quick", run("recover").stderr)
+        self.assertEqual(0, run("cancel").returncode)
         self.assertIn("Working tree must be clean", run().stderr)
-        # Drain queued redraws before sending /quit to the terminal.
-        while True:
-            try:
-                terminal.read_nonblocking(4096, timeout=.3)
-            except pexpect.TIMEOUT:
-                break
         self.close(terminal)
 
     def test_concurrent_checkouts(self):

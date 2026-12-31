@@ -45,7 +45,14 @@ def checkout_state():
 def save(path, data):
     with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as output:
         json.dump(data, output)
+        output.flush()
+        os.fsync(output.fileno())
     os.replace(output.name, path)
+    fd = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
 
 
 class Remote:
@@ -174,6 +181,13 @@ def status(state, lock):
     else:
         result["pausedBatch"] = dict(thread=paused["thread"], completed=paused["completed"],
                                      remaining=paused["count"] - paused["completed"])
+    try:
+        batch = json.loads((state / "recovery.json").read_text())
+    except FileNotFoundError:
+        pass
+    else:
+        result["batchCheckpoint"] = {k: batch[k] for k in
+                                     ("thread", "phase", "number", "completed", "count")}
     if result.get("thread"):
         try:
             waiting = json.loads((state / "waiting.json").read_text())

@@ -131,7 +131,7 @@
                   *command-line-args*))}
 
   revisions
-  {:doc "Run N local Profile O revisions, pause, continue or cancel. See bb help codex."
+  {:doc "Run N local Profile O revisions, pause, continue, recover or cancel. See bb help codex."
    :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
            (apply shell "python3" "-B" (str (babashka.fs/path root "script/codex_revision.py"))
                   *command-line-args*))}

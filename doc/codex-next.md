@@ -112,8 +112,8 @@ number and the last completed turn still match before continuing.
 
 A blocked response, failed check or unexpected change stops the batch.
 If revision four of ten fails, the first three commits remain and seven
-are outstanding. Review any unfinished edits before starting another
-batch. A new invocation takes a new count.
+are outstanding. Inspect the checkpoint before recovering or cancelling
+the remainder. A new invocation takes a new count.
 
 The supervisor sends one edit turn per revision to the selected thread.
 Explicit launch model and effort settings apply to this turn. It requires
@@ -157,9 +157,49 @@ Continuation requires the same thread, the earlier turn still in its
 history, a clean checkout, and the same HEAD and next revision number.
 Discussion consumes no revisions. The private checkout cache holds the
 paused count until continuation or `bb revisions cancel`. Cancel drops
-only the paused remainder. It leaves commits, files and the thread alone.
-An active batch must reach a pause before cancellation. This checkpoint
-does not recover an interrupted edit or failed gate.
+the saved remainder. It leaves commits, files and the thread alone.
+An active batch must reach a pause before cancellation.
+
+### Recover after a process or machine restart
+
+Run `bb codex:native --status` in the original checkout. Look for
+`batchCheckpoint`. It names the thread, phase, revision and count at
+the last checkpoint. A commit may have landed since that checkpoint.
+If only the supervisor exited, keep the same native session open.
+If the launcher also exited, reopen its exact thread in terminal one.
+
+```sh
+bb codex:native --resume THREAD_ID
+```
+
+Skip full onboarding here. New turns can invalidate the checkpoint.
+Wait until the terminal is idle, then run in terminal two
+
+```sh
+bb revisions recover &
+```
+
+Recovery restores the original revision count and explicit model and
+effort settings. It checks the current thread and Git state before acting.
+
+- An interrupted edit must match the recorded controller input. Inspect
+  `git status`, diffs and new files if work changed during that turn.
+  Only after reviewing those files use `bb revisions recover --accept-edits`.
+  This applies only to the editing phase. It cannot override a changed
+  parent, a different conversation, or a mismatch after testing.
+- A saved reset wait uses the original deadline. A saved check runs
+  the quick gate again on unchanged files without requesting a new edit.
+- A staged, tested tree can be committed if it still matches. If Git
+  already committed it, recovery verifies the parent, tree and subject
+  and counts it once.
+
+Missing turn evidence, an ambiguous submission, a changed checkout or
+an incomplete staging operation can prevent recovery. Review the work
+and use `bb revisions cancel` to discard the checkpoint if necessary.
+No command resets files or unstages work. Checkpoints contain private
+controller prompts, reports and Git metadata in the checkout cache.
+They require the same cache, checkout path and Codex history to survive.
+Recovery is explicit. No service starts at boot.
 
 ### Wait for a usage reset during a revision
 

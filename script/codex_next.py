@@ -91,9 +91,13 @@ def companion(repo):
     raise RuntimeError(f"Cannot find {repo} checkout. Set {key}")
 
 
-def local_baseline(recovery=None):
+def local_baseline(recovery=None, *, staged_tree=None):
     check_branch()
-    if recovery:
+    if staged_tree:
+        require(git("write-tree") == staged_tree and not git("diff", "--name-only")
+                and not git("ls-files", "--others", "--exclude-standard"),
+                "Staged candidate or working files changed")
+    elif recovery:
         require(recovery["parent"] == git("rev-parse", "HEAD") and
                 recovery["work"] == work_snapshot(), "Interrupted work changed. Review before resuming")
     else:
@@ -472,7 +476,7 @@ def candidate(parent, number, report):
     return entries
 
 
-def publish(parent, number, report, before_stage=None, *, on_staging=None, local_only=False):
+def publish(parent, number, report, before_stage=None, *, on_staging=None, local_only=False, before_commit=None):
     before = candidate(parent, number, report)
     print(report["tests"], flush=True)
     sp.run(["bb", "test:quick"], check=True, stdin=sp.DEVNULL if before_stage else None)
@@ -491,12 +495,9 @@ def publish(parent, number, report, before_stage=None, *, on_staging=None, local
             "Staged bytes, modes or deletions differ from the tested candidate")
     require(set(git("diff", "--name-only", "--no-renames", parent, tree).splitlines()) == set(before),
             "Staged paths changed")
-    git("commit", "-m", report["subject"], "-m", report["body"], "-m",
-        report["tests"] + "\nController gate: bb test:quick passed.")
-    sha = git("rev-parse", "HEAD")
-    require(git("show", "-s", "--format=%P%n%T%n%s", sha).splitlines() == [parent, tree, report["subject"]]
-            and git("branch", "--show-current") == BRANCH and not git("status", "--porcelain"),
-            "Commit differs from tested candidate")
+    if before_commit:
+        before_commit(tree)
+    sha = commit_tested(parent, tree, report)
     if local_only:
         return sha
     require(remote("gesso", BRANCH, ".") == parent, "Remote moved before push")
@@ -504,6 +505,20 @@ def publish(parent, number, report, before_stage=None, *, on_staging=None, local
     git("fetch", "--no-tags", gesso_remote(), "refs/heads/" + BRANCH)
     require(git("rev-parse", "FETCH_HEAD") == sha == baseline(), "Publication unverified")
     return sha
+
+
+def commit_tested(parent, tree, report):
+    git("commit", "-m", report["subject"], "-m", report["body"], "-m",
+        report["tests"] + "\nController gate: bb test:quick passed.")
+    sha = git("rev-parse", "HEAD")
+    verify_commit(sha, parent, tree, report)
+    return sha
+
+
+def verify_commit(sha, parent, tree, report):
+    require(git("show", "-s", "--format=%P%n%T%n%s", sha).splitlines() == [parent, tree, report["subject"]]
+            and git("branch", "--show-current") == BRANCH and not git("status", "--porcelain"),
+            "Commit differs from tested candidate")
 
 
 def positive(value):

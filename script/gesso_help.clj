@@ -15,7 +15,10 @@
   Managed edits wait for a confirmed usage reset. See bb codex:native --status for the deadline.
   bb revisions pause                Finish this revision. Wait for Paused before discussion.
   bb revisions continue &           Finish remaining commits after discussion on this thread
-  bb revisions cancel               Drop only a paused remainder. Keep commits and conversation.
+  bb revisions recover &            Resume a stopped batch on its exact thread after restart
+  bb revisions cancel               Drop the saved remainder. Keep files, commits and conversation.
+  Check bb codex:native --status for batchCheckpoint. Reopen with --resume THREAD_ID
+  without new reading turns. Use recover --accept-edits only after reviewing partial edits.
   bb codex:native --context full --effort medium --max-stages 1
                                     Measure one stage, then pause before the next
 Full reading accepts --model ID and --effort LEVEL. --max-bytes caps new
