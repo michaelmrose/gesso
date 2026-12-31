@@ -92,7 +92,20 @@ def candidates(preferred, previous):
             yield port
 
 
-def manage(action, mode, spec):
+def manage(action, mode, spec, structured):
+    def report(status, port=None, pid=None):
+        if not structured:
+            label = f"{mode:8} {port if port is not None else preferred}"
+            message = status.replace("-", " ")
+            if status == "unmanaged-listener":
+                message += ", left untouched"
+            print(label, message, *([pid] if pid is not None else []))
+        state = "running" if status == "started" else status
+        # Expose a connectable endpoint only after ownership and socket checks.
+        return result(mode, preferred, state, port if state == "running" else None,
+                      pid if state != "stopped" else None,
+                      status == "running" and action == "start")
+
     path = STATE / (mode + ".json")
     preferred = spec["port"]
     config = configuration(spec)
@@ -101,29 +114,27 @@ def manage(action, mode, spec):
     if record and owned(record, mode):
         # Older records only have the fixed port in their launch configuration.
         port = record.get("port", record["config"]["port"])
-        label = f"{mode:8} {port}"
         pid = record["pid"]
         if action in ("stop", "restart"):
             stop(record, mode)
             path.unlink()
-            print(label, "stopped", pid)
+            stopped = report("stopped", port, pid)
             if action == "stop":
-                return
+                return stopped
         else:
-            status = "running" if listening(pid, port) else "not listening"
+            status = "running" if listening(pid, port) else "not-listening"
             if record["config"] != config:
-                status = "configuration changed"
-            print(label, status, pid)
+                status = "configuration-changed"
+            row = report(status, port, pid)
             if action != "status" and status != "running":
                 raise RuntimeError(f"inspect log or run bb repl:restart {mode}")
-            return
+            return row
 
     if action in ("status", "stop"):
-        status = "stale record" if path.exists() else "stopped"
+        status = "stale-record" if path.exists() else "stopped"
         if listening(None, preferred):
-            status = "unmanaged listener, left untouched"
-        print(f"{mode:8} {preferred}", status)
-        return
+            status = "unmanaged-listener"
+        return report(status)
 
     # Hold a per-user reservation across JVM startup in competing checkouts.
     locks = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "gesso/repl"
@@ -143,13 +154,13 @@ def manage(action, mode, spec):
                 if exc.errno == errno.EADDRINUSE:
                     continue
                 raise
-            if launch(path, mode, candidate, config):
-                return
+            pid = launch(path, mode, candidate, config)
+            if pid is not None:
+                return report("started", candidate, pid)
     raise RuntimeError(f"no available port from {preferred} in steps of 100 below 32768")
 
 
 def launch(path, mode, port, config):
-    label = f"{mode:8} {port}"
     command = [arg.replace("__GESSO_PORT__", str(port)) for arg in config["command"]]
     instance = secrets.token_hex(16)
     log = STATE / (mode + ".log")
@@ -169,16 +180,27 @@ def launch(path, mode, port, config):
             path.unlink()
             # An unrelated service can still win after the probe closes.
             if listening(None, port) and "Address already in use" in log.read_text(errors="replace"):
-                return False
+                return None
             raise RuntimeError(f"launcher exited {proc.returncode}, see {log}")
         if listening(proc.pid, port) and owned(record, mode):
-            print(label, "started", proc.pid)
-            return True
+            return proc.pid
         time.sleep(.25)
     raise RuntimeError(f"startup timed out, check {log} and bb repl:status")
 
 
+def result(mode, preferred, status, port=None, pid=None, reused=False):
+    # Only launcher-defined keywords, integers and booleans enter stdout.
+    return (f"{{:mode :{mode} :status :{status} :port {port or 'nil'} "
+            f":preferred-port {preferred} :pid {pid or 'nil'} "
+            f":reused? {'true' if reused else 'false'}}}")
+
+
 def main(specs, action, *args):
+    structured = "--edn" in args
+    if structured:
+        args = list(args)
+        args.remove("--edn")
+    rows = []
     if action not in ("all", "status", "start", "stop", "restart"):
         raise SystemExit("Unknown nREPL action")
     default = "all" if action in ("all", "status") else "jvm"
@@ -194,10 +216,13 @@ def main(specs, action, *args):
         fcntl.flock(lock, fcntl.LOCK_EX)
         for mode in (specs if target == "all" else [target]):
             try:
-                manage("start" if action == "all" else action, mode, specs[mode])
+                rows.append(manage("start" if action == "all" else action, mode, specs[mode], structured))
             except (OSError, RuntimeError, ValueError, KeyError, TypeError) as exc:
                 print(f"{mode}: {exc}", file=sys.stderr)
+                rows.append(result(mode, specs[mode]["port"], "error"))
                 failed = True
+    if structured:
+        print("[" + " ".join(rows) + "]" if target == "all" else rows[0])
     return int(failed)
 
 

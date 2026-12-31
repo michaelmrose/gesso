@@ -1,4 +1,4 @@
-"""Run with python3 script/test_manage_repl.py on Linux."""
+"""Run with python3 script/test_manage_repl.py on Linux with Babashka."""
 import contextlib
 import io
 import json
@@ -52,6 +52,41 @@ class ManagedReplTest(unittest.TestCase):
                 "s.bind(('127.0.0.1',__GESSO_PORT__)); s.listen(); time.sleep(60)")
         self.spec = dict(port=port, command=[sys.executable, "-c", code])
 
+    def edn(self, action, *args, result=0):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = repl.main({"jvm": self.spec}, action, *args, "--edn")
+        self.assertEqual(result, code, err.getvalue())
+        parse = """(require '[cheshire.core :as json])
+                   (let [r (java.io.PushbackReader. *in*) v (clojure.edn/read r)]
+                     (assert (= :eof (clojure.edn/read {:eof :eof} r)))
+                     (doseq [row (if (vector? v) v [v])]
+                       (assert (every? keyword? [(:mode row) (:status row)])))
+                     (println (json/generate-string v)))"""
+        return json.loads(subprocess.check_output(["bb", "-e", parse],
+                                                  input=out.getvalue(), text=True))
+
+    def test_edn_lifecycle_and_failure(self):
+        self.server(10000)
+        first = self.edn("start", "jvm")
+        saved = json.loads(self.path.read_text())
+        self.assertEqual({"mode": "jvm", "status": "running", "preferred-port": 10000,
+                          "pid": saved["pid"], "port": saved["port"], "reused?": False}, first)
+        self.assertEqual([first], self.edn("status"))
+        self.assertEqual([{**first, "reused?": True}], self.edn("all"))
+        again = self.edn("restart")
+        self.assertNotEqual(first["pid"], again["pid"])
+        self.assertEqual(first["port"], again["port"])
+        Path("deps.edn").write_text("{:paths []}")
+        changed, = self.edn("status")
+        self.assertEqual("configuration-changed", changed["status"])
+        self.assertIsNone(changed["port"])
+        self.assertEqual("error", self.edn("start", result=1)["status"])
+        stopped, = self.edn("stop", "all")
+        self.assertEqual("stopped", stopped["status"])
+        self.assertIsNone(stopped["port"])
+        self.assertIsNone(stopped["pid"])
+
     def test_unmanaged_listener_survives_stale_record(self):
         with socket.socket() as listener:
             for port in range(20000, 30000):
@@ -63,6 +98,9 @@ class ManagedReplTest(unittest.TestCase):
             listener.listen()
             self.server(listener.getsockname()[1])
             self.assertIn("unmanaged", self.invoke("status"))
+            row, = self.edn("status")
+            self.assertEqual("unmanaged-listener", row["status"])
+            self.assertIsNone(row["port"])
             record = dict(repl.identity(os.getpid()), mode="jvm", instance="wrong")
             self.path.write_text(json.dumps(record))
             with patch.object(repl.signal, "pidfd_send_signal") as send:
@@ -70,6 +108,9 @@ class ManagedReplTest(unittest.TestCase):
                 started = self.invoke("restart")
                 send.assert_not_called()
             assigned = json.loads(self.path.read_text())["port"]
+            row = self.edn("start")
+            self.assertEqual((port, assigned, True),
+                             (row["preferred-port"], row["port"], row["reused?"]))
             self.assertGreater(assigned, port)
             self.assertEqual(0, (assigned - port) % 100)
             self.assertIn(f"{assigned} started", started)

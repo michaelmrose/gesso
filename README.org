@@ -231,6 +231,25 @@ Look up a particular command with =bb help assurance:collect= or
 =bb assurance:collect --help=. Both =-h= and =--help= work without
 starting the operation. Use =bb --help= for Babashka itself.
 
+** Managed development REPLs
+
+Run =bb repl:start formal --edn= to start or reuse the formal JVM.
+Use =bb repl:status --edn= for a vector covering all seven modes.
+A successful single-mode start might return
+
+#+begin_src clojure
+{:mode :formal :status :running :port 10101 :preferred-port 10001
+ :pid 21148 :reused? true}
+#+end_src
+
+Managed starts advance by 100 on collision. Connect to the returned
+=:port= on loopback after checking the exit code and =:status :running=.
+All other states report =nil= for the endpoint. =:reused?= indicates
+that a start request found an existing healthy process. A restart
+returns just the replacement. Errors go to stderr and a failed mode
+reports =:error= with a nonzero command exit. Run =bb help repl= for
+the available modes and lifecycle commands.
+
 ** Prerequisites
 
 For a full repository gate, install a compatible JDK (development verification

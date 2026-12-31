@@ -55,6 +55,10 @@ See doc/codex-next.md for setup, limits and private history."
   bb repl:restart [MODE|all]     Reload after classpath or startup changes
   bb repl:stop [MODE|all]        Stop managed processes (default jvm)
 
+Append --edn to managed commands, e.g. bb repl:start formal --edn.
+One mode returns a map, all modes a vector. Use :port only on success
+with :status :running. Other states return nil for :port.
+
 Preferred ports: jvm 10000, formal 10001, cljs 10002, typed 10003,
 ansatz 10004, aleph 10005, browser 10006. Managed modes advance by 100 on
 collision. Use the port printed by start or status. See AGENTS.md."

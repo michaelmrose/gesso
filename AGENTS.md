@@ -229,9 +229,13 @@ Omitting the mode selects `jvm`. Keep warm JVMs across turns if useful.
 Running all seven is fine. Prefer a targeted restart when only one mode
 changed. Avoid interrupting other work in progress.
 
-1. Check `bb repl:status` and ClojureMCP's `list_nrepl_ports`. Use
-   `clojure_eval` with the explicit port. Only the default JVM writes
-   `.nrepl-port`. Leave unmanaged listeners and other checkouts alone.
+1. Start or reuse the required mode yourself with `bb repl:start MODE --edn`.
+   Use `bb repl:all --edn` when all modes are needed. Managed commands return
+   one map for a single mode or a vector for all modes, including
+   `bb repl:status --edn`. Require a successful command and `:status :running`.
+   Use the returned `:port` with ClojureMCP's `clojure_eval`. Never infer it
+   from `:preferred-port` or an unverified listener. Only the default JVM
+   writes `.nrepl-port`. Leave unmanaged listeners and other checkouts alone.
    Never evaluate against an unidentified service or production application.
 2. After starting or restarting, reconnect and verify the checkout and mode
    before loading code. Evaluate
