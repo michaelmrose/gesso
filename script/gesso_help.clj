@@ -11,6 +11,7 @@
   bb codex:native --context full    Require staged reading before native discussion
   bb codex:native --status          Live thread, allowance windows and last reading report
   bb revisions 1                    Second terminal after full reading. Test and commit locally.
+  bb revisions 10                   Same thread. Stop at ten verified commits or the first problem.
   bb codex:native --context full --effort medium --max-stages 1
                                     Measure one stage, then pause before the next
 Full reading accepts --model ID and --effort LEVEL. --max-bytes caps new

@@ -6,8 +6,7 @@ Use a dedicated clean checkout of `michaelmrose/gesso` on
 
 ## Experimental native terminal
 
-Use this separate entry point for normal Codex conversation before the
-batch supervisor is ready. It requires Python 3.9+ with `websockets` 15+
+Use this entry point for native discussion and local revision batches. It requires Python 3.9+ with `websockets` 15+
 and a Codex CLI supporting authenticated WebSocket App Server sessions.
 Tested on Linux with Codex CLI 0.172.0-alpha.2 and websockets 16.0.
 
@@ -92,7 +91,7 @@ show prior delivery and acknowledgment. They cannot establish comprehension
 or continued retention after compaction or rollback. Reopen missing sources
 before working. Use a fresh full launch if the saved history is unreliable.
 
-### Run one local revision
+### Run a local revision batch
 
 Use the same checkout root in both terminals. In the first, start
 `bb codex:native --context full` or resume with
@@ -104,7 +103,19 @@ open and idle. In the second terminal run
 bb revisions 1
 ```
 
-The supervisor sends one edit turn to the launcher's selected thread.
+For ten revisions, use `bb revisions 10` instead. Any positive count is
+accepted. One connection and one checkout lock cover the batch. Each
+verified local commit counts once. Discussion and reading do not count.
+The next turn receives the verified parent and revision number on the
+same thread. The supervisor checks that HEAD, the expected revision
+number and the last completed turn still match before continuing.
+
+A blocked response, failed check or unexpected change stops the batch.
+If revision four of ten fails, the first three commits remain and seven
+are outstanding. Review any unfinished edits before starting another
+batch. A new invocation takes a new count.
+
+The supervisor sends one edit turn per revision to the selected thread.
 Explicit launch model and effort settings apply to this turn. It requires
 a clean application-assurance checkout and a numbered revision in local
 history. It accepts only reported Clojure source and test changes plus the

@@ -24,6 +24,37 @@ def serve(channel, checkout):
         http.serve_forever()
 
 
+class Batch(unittest.TestCase):
+    def test_operator_turn_prevents_next_submission(self):
+        import codex_revision as controller
+        from unittest.mock import Mock
+
+        live = dict(thread="thread")
+        remote = Mock()
+        remote.read.return_value = dict(status=dict(type="idle"))
+        remote.call.return_value = dict(data=[dict(id="discussion")])
+        with patch.object(controller, "session", return_value=live):
+            with self.assertRaisesRegex(RuntimeError, "Conversation changed"):
+                controller.revision(None, live, remote, "parent", 11, "previous")
+        remote.call.assert_called_once_with("thread/turns/list", threadId="thread", limit=1)
+
+    def test_moved_head_stops_after_one_verified_commit(self):
+        import codex_revision as controller
+        from unittest.mock import Mock
+
+        live = dict(thread="thread")
+        remote = Mock()
+        remote.call.return_value = dict(thread=dict(id="thread"), cwd=str(Path.cwd()))
+        result = ("verified", "turn", dict(subject="Test", next_task="More"))
+        with patch.object(controller, "check_thread"), patch.object(
+                controller, "local_baseline", side_effect=["base", "outside"]), patch.object(
+                controller, "revision_number", return_value=10), patch.object(
+                controller, "revision", return_value=result) as submit:
+            with self.assertRaisesRegex(RuntimeError, "HEAD changed"):
+                controller.batch(None, live, remote, 10)
+        submit.assert_called_once_with(None, live, remote, "base", 10, None)
+
+
 class Receipts(unittest.TestCase):
     def test_usage_is_scoped_and_missing_data_stops_budgeted_reading(self):
         from codex_usage import ReadingUsage, windows
@@ -211,12 +242,12 @@ wire_api = "responses"
                 turns = remote.call("thread/turns/list", threadId=thread, limit=10)["data"]
                 self.assertEqual(4, len(turns))
 
-    def test_local_revision(self):
+    def test_local_batch(self):
         def git(*args):
             return subprocess.check_output(["git", *args], cwd=self.a, env=self.env, text=True).strip()
 
-        def run():
-            return subprocess.run(["bb", "revisions", "1"], cwd=self.a, env=self.env,
+        def run(count=1):
+            return subprocess.run(["bb", "revisions", str(count)], cwd=self.a, env=self.env,
                                   text=True, capture_output=True, timeout=20)
 
         for name in ("codex_revision.py", "codex_next.py", "codex_history.py"):
@@ -226,7 +257,7 @@ wire_api = "responses"
             'def prepare(extra, local): return [reading_packet("Fixture", "one", "a"*64, "body")]\n')
         (self.a / "script/gesso_test.clj").write_text(
             '(assert (= ["quick"] (vec *command-line-args*)))\n'
-            '(when (.exists (java.io.File. "../fail")) (System/exit 1))\n')
+            '(when (.contains (slurp "test/fixture.clj") "v13") (System/exit 1))\n')
         (self.a / "test").mkdir()
         (self.a / "doc").mkdir()
         (self.a / "doc/claim-proof-obligation-ledger.org").write_text("* v9 Seed\n- seed\n")
@@ -236,23 +267,28 @@ wire_api = "responses"
         git("add", ".")
         git("commit", "-qm", "Seed (v9)")
         base = git("rev-parse", "HEAD")
+        self.assertIn("positive integer", run(0).stderr)
         self.assertIn("finish reading", run().stderr)
         terminal, thread = self.open(self.a, "--context", "full")
-        result = run()
+        result = run(2)
+        self.assertIn("Verified 2/2", result.stdout, result.stderr)
+        terminal.expect_exact("Simulated")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn(thread, result.stdout)
         terminal.expect_exact("Simulated")
         self.assertIn(git("rev-parse", "HEAD"), result.stdout)
-        self.assertEqual(base, git("rev-parse", "HEAD^"))
-        self.assertEqual("Fixture (v10)", git("log", "-1", "--format=%s"))
+        self.assertEqual(base, git("rev-parse", "HEAD^^"))
+        self.assertEqual(["Fixture (v11)", "Fixture (v10)"], git("log", "-2", "--format=%s").splitlines())
         self.assertFalse(git("status", "--porcelain"))
-        (self.a.parent / "fail").touch()
-        failed = run()
+        failed = run(3)
+        self.assertIn("1/3 verified local commits. 2 remaining", failed.stderr)
+        terminal.expect_exact("Simulated")
         self.assertNotEqual(0, failed.returncode)
         self.assertIn("test:quick", failed.stderr)
         terminal.expect_exact("Simulated")
-        self.assertEqual("Fixture (v10)", git("log", "-1", "--format=%s"))
-        self.assertIn("v11", git("diff"))
+        self.assertEqual("Fixture (v12)", git("log", "-1", "--format=%s"))
+        self.assertIn("v13", git("diff"))
+        self.assertNotIn("v14", git("diff"))
         self.assertFalse(git("diff", "--cached"))
         self.assertIn("Working tree must be clean", run().stderr)
         self.close(terminal)

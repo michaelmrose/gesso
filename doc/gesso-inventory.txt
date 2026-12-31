@@ -2103,7 +2103,7 @@ script/codex_chat.py — Discuss Gesso and run explicit managed revisions in the
 script/codex_history.py — Local-only Codex turn journal.
 script/codex_native.py — Launch native Codex and reconnect to the exact thread saved for this checkout.
 script/codex_next.py — One Profile O revision per Codex turn.
-script/codex_revision.py — Run a single local Profile O revision on the current native conversation.
+script/codex_revision.py — Run a batch of local Profile O revisions on the current native conversation.
 script/codex_server.py — Connect a checkout to one Codex App Server thread over stdio.
 script/codex_usage.py — Measure one native onboarding invocation and stop at whole-stage boundaries.
 script/exec_mapped_host.py — Trusted, single-threaded pre-exec check for the selected Linux experiment.
