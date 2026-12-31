@@ -10,7 +10,7 @@ import tempfile
 import threading
 import time
 import unittest
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pexpect
 from websockets.sync.client import connect
@@ -27,12 +27,17 @@ class Responses(BaseHTTPRequestHandler):
         items = request["input"]
         messages = [part["text"] for item in items if item.get("role") == "user"
                     for part in item["content"] if part["type"] == "input_text"]
-        reply = {"seed": "SeedReceived", "operator": "OperatorReceived",
+        reply = {"one": "FirstDone", "two": "SecondDone", "redirect": "DirectionChanged",
+                 "seed": "SeedReceived", "operator": "OperatorReceived",
                  "supervisor": "SupervisorReceived"}.get(messages[-1] if messages else "", "Other")
         if reply == "SupervisorReceived":
             history = json.dumps(items)
             if not all(mark in history for mark in ("SeedReceived", "OperatorReceived")):
                 reply = "MissingHistory"
+        if messages and messages[-1] == "hold":
+            self.server.active.set()
+            if not self.server.release.wait(15):
+                return
         key = secrets.token_hex(8)
         events = [
             ("response.created", dict(response=dict(id="resp_" + key, status="in_progress"))),
@@ -45,10 +50,13 @@ class Responses(BaseHTTPRequestHandler):
         self.end_headers()
         for event, fields in events:
             data = json.dumps(dict(type=event, **fields))
-            self.wfile.write(f"event: {event}\ndata: {data}\n\n".encode())
+            try:
+                self.wfile.write(f"event: {event}\ndata: {data}\n\n".encode())
+            except (BrokenPipeError, ConnectionResetError):
+                return  # An interrupted request can close before release.
 
 
-def native_operator(thread, url, root, env):
+def native_operator(thread, url, root, env, pipe):
     terminal = pexpect.spawn("codex", ["resume", thread, "--remote", url,
                                   "--remote-auth-token-env", "GESSO_TEST_TOKEN", "--no-alt-screen"],
                                  cwd=str(root), env=env, dimensions=(45, 135),
@@ -57,10 +65,20 @@ def native_operator(thread, url, root, env):
         # Answer the native terminal's cursor-position query in this test PTY.
         while terminal.expect_exact(["\x1b[6n", "SeedReceived"]) == 0:
             terminal.send("\x1b[1;1R")
-        terminal.send("operator")
-        terminal.send("\r")
-        terminal.expect_exact("OperatorReceived")
-        terminal.expect_exact("SupervisorReceived")
+        pipe.send("ready")
+        while pipe.poll(20):
+            command, value = pipe.recv()
+            if command == "send":
+                terminal.send(value)
+                terminal.send("\r")
+            elif command == "expect":
+                terminal.expect_exact(value)
+            elif command == "close":
+                return
+            else:
+                raise ValueError(command)
+            pipe.send("ok")
+        raise TimeoutError()
     finally:
         terminal.close(force=True)
 
@@ -70,7 +88,10 @@ class SharedThread(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.root = root = Path(tmp.name).resolve()
-        http = HTTPServer(("127.0.0.1", 0), Responses)
+        http = ThreadingHTTPServer(("127.0.0.1", 0), Responses)
+        self.http = http
+        http.active = threading.Event()
+        http.release = threading.Event()
         self.addCleanup(http.server_close)
         threading.Thread(target=http.serve_forever, daemon=True).start()
         self.addCleanup(http.shutdown)
@@ -146,7 +167,7 @@ wire_api = "responses"
                 return msg["result"]
             self.pending.append(msg)
 
-    def completed(self, expected=None):
+    def completed(self, expected=None, status="completed"):
         deadline = time.monotonic() + 15
         started = None
         while True:
@@ -160,7 +181,7 @@ wire_api = "responses"
                 started = params["turn"]["id"]
             if msg["method"] == "turn/completed":
                 turn = params["turn"]
-                self.assertEqual("completed", turn["status"], turn.get("error"))
+                self.assertEqual(status, turn["status"], turn.get("error"))
                 self.assertEqual(started, turn["id"])
                 if expected:
                     self.assertEqual(expected, started)
@@ -170,17 +191,107 @@ wire_api = "responses"
         turn = self.rpc("turn/start", threadId=self.thread, input=[dict(type="text", text=text)])
         return self.completed(turn["turn"]["id"])
 
+    def latest(self):
+        page = self.rpc("thread/turns/list", threadId=self.thread, limit=1, itemsView="full")
+        return page["data"][0]
+
+    def drive(self, prompts, previous, during=None):
+        """Prototype only. Count uncontested turns, never claim verified revisions."""
+        accepted = []
+        for prompt in prompts:
+            thread = self.rpc("thread/read", threadId=self.thread)["thread"]
+            if thread["status"]["type"] != "idle" or self.latest()["id"] != previous:
+                break
+            marker = secrets.token_hex(16)
+            turn = self.rpc("turn/start", threadId=self.thread, clientUserMessageId=marker,
+                            input=[dict(type="text", text=prompt)])["turn"]["id"]
+            if during:
+                during(turn)
+            self.completed(turn)
+            saved = self.latest()
+            senders = [item.get("clientId") for item in saved["items"]
+                       if item["type"] == "userMessage"]
+            if (saved["id"] != turn or saved["status"] != "completed"
+                    or saved["itemsView"] != "full" or senders != [marker]):
+                break
+            accepted.append(turn)
+            previous = turn
+        return accepted
+
+    def attach(self):
+        # Run forkpty in a fresh single-threaded interpreter.
+        ctx = multiprocessing.get_context("spawn")
+        pipe, child = ctx.Pipe()
+        client = ctx.Process(target=native_operator,
+                             args=(self.thread, self.url, self.root, self.env, child))
+        client.start()
+        child.close()
+        self.addCleanup(pipe.close)
+        self.addCleanup(self.stop_client, client)
+        self.addCleanup(self.http.release.set)
+        self.assertTrue(pipe.poll(15))
+        self.assertEqual("ready", pipe.recv())
+
+        def operator(command, value):
+            pipe.send((command, value))
+            self.assertTrue(pipe.poll(15))
+            self.assertEqual("ok", pipe.recv())
+
+        self.pipe, self.client = pipe, client
+        return operator
+
+    def detach(self):
+        self.pipe.send(("close", None))
+        self.client.join(5)
+        self.assertEqual(0, self.client.exitcode)
+
+    def test_interrupt_discuss_continue_and_steer(self):
+        self.submit("seed")
+        operator = self.attach()
+        # Hold a real server request open so the interrupt cannot race a fast reply.
+        interrupted = self.rpc("turn/start", threadId=self.thread,
+                               input=[dict(type="text", text="hold")])["turn"]["id"]
+        self.assertTrue(self.http.active.wait(8))
+        self.rpc("turn/interrupt", threadId=self.thread, turnId=interrupted)
+        self.completed(interrupted, "interrupted")
+        self.http.release.set()
+        operator("send", "operator")
+        operator("expect", "OperatorReceived")
+        manual = self.completed()
+        # No automatic continuation past an intervening operator turn.
+        self.assertEqual([], self.drive(["unexpected"], interrupted))
+        accepted = self.drive(["one", "two"], manual)
+        self.assertEqual(2, len(set(accepted)))
+        operator("expect", "FirstDone")
+        operator("expect", "SecondDone")
+
+        self.http.active.clear()
+        self.http.release.clear()
+
+        def intervene(turn):
+            self.assertTrue(self.http.active.wait(8))
+            self.assertEqual(turn, self.latest()["id"])
+            operator("send", "redirect")
+            operator("expect", "redirect")
+            self.http.release.set()
+
+        self.assertEqual([], self.drive(["hold", "unexpected"], accepted[-1], intervene))
+        operator("expect", "DirectionChanged")
+        last = self.latest()
+        messages = [i for i in last["items"] if i["type"] == "userMessage"]
+        self.assertEqual(["hold", "redirect"], [i["content"][0]["text"] for i in messages])
+        self.assertNotEqual(messages[0]["clientId"], messages[1]["clientId"])
+        self.detach()
+
     def test_native_resume_and_bidirectional_visibility(self):
         seed = self.submit("seed")
-        # Run forkpty in a fresh single-threaded interpreter.
-        client = multiprocessing.get_context("spawn").Process(
-            target=native_operator, args=(self.thread, self.url, self.root, self.env))
-        client.start()
-        self.addCleanup(self.stop_client, client)
+        operator = self.attach()
+        operator("send", "operator")
+        operator("expect", "OperatorReceived")
         manual = self.completed()
         driven = self.submit("supervisor")
-        client.join(20)
-        self.assertEqual(0, client.exitcode, "Terminal did not display all three responses")
+        operator("expect", "SupervisorReceived")
+        self.detach()
         self.assertEqual(3, len({seed, manual, driven}))
         snapshot = self.rpc("thread/read", threadId=self.thread, includeTurns=True)["thread"]
         self.assertEqual([seed, manual, driven], [t["id"] for t in snapshot["turns"]])

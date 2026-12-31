@@ -546,6 +546,31 @@ account credentials, real checkout edits or model allowance.
 On this CLI build, resuming a newly created empty thread could fail before
 its first saved turn. Background threads also appeared during conversation.
 Keep the ID returned by thread creation and filter events by thread and
-turn. Avoid selecting the most recent active thread. This test covers
-sequential handoff. Concurrent operator input, interrupts, quota recovery
-and the full Gesso context remain separate integration checks.
+turn. Avoid selecting the most recent active thread.
+
+### Automated turns and intervention
+
+The second test holds a request open, interrupts its exact turn through
+`turn/interrupt` and waits for `turn/completed` with status `interrupted`.
+The operator then asks a question in the native terminal. The prototype
+refuses to continue from the old position. After explicit continuation
+from the discussion turn it submits two requests in sequence, waiting
+for each completion before starting the next.
+
+On this build, Enter during active work can steer the **same turn**.
+The terminal's input appeared as another user message with a distinct
+client ID. The final turn status was still `completed`. A message event
+may arrive only when the server processes the input. Do not assume that
+the supervisor can immediately observe typing or a pending submission.
+
+The test driver attaches a fresh `clientUserMessageId` to each request.
+It checks for an idle thread and the expected last turn before submission.
+After completion it reads the latest full turn using `thread/turns/list`.
+Only a matching turn with exactly the supervisor's user message advances
+the test sequence. Extra input stops it before the next request.
+
+Checking idle state and submitting are separate operations. This test
+does not establish exclusive control during that gap, safe concurrent
+edits, or permission to commit. Revision validation, quota recovery and
+full onboarding remain separate work. The test uses terminal input to
+simulate the operator. Automation uses the App Server protocol.
