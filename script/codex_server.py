@@ -1,0 +1,144 @@
+"""Connect a checkout to one read-only Codex App Server thread over stdio."""
+import asyncio
+import json
+from pathlib import Path
+
+from codex_history import thread_name
+
+
+class ServerError(RuntimeError):
+    """A failed request or an untrustworthy connection."""
+
+
+class Session:
+    """Use once with async with. The caller owns the checkout lock and journal."""
+
+    def __init__(self, checkout, thread=None, *, notify=None, timeout=30,
+                 command=("codex", "app-server")):
+        self.checkout = Path(checkout).resolve(strict=True)
+        self.requested = None if thread is None else thread_name(thread)
+        self.thread = None
+        self.notify = notify
+        self.timeout = timeout
+        self.command = command
+        self.process = None
+        self._pending = {}
+        self._serial = 0
+        self._error = None
+
+    async def __aenter__(self):
+        if self.process is not None:
+            raise ServerError("Session already used")
+        self.process = await asyncio.create_subprocess_exec(
+            *self.command, cwd=self.checkout, stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE, limit=16 * 1024 * 1024)
+        self._reader = asyncio.create_task(self._receive())
+        try:
+            await self._request("initialize", clientInfo={"name": "gesso", "version": "1"})
+            await self._send({"method": "initialized"})
+            options = dict(sandbox="read-only", approvalPolicy="never")
+            if self.requested:
+                # Check the original checkout before applying any resume options.
+                self._identity(await self._request("thread/read", threadId=self.requested,
+                                                   includeTurns=False))
+                result = await self._request("thread/resume", threadId=self.requested,
+                                             excludeTurns=True, **options)
+            else:
+                result = await self._request("thread/start", cwd=str(self.checkout),
+                                             ephemeral=False, **options)
+            sandbox = result.get("sandbox")
+            if (result.get("cwd") != str(self.checkout) or result.get("approvalPolicy") != "never"
+                    or not isinstance(sandbox, dict) or sandbox.get("type") != "readOnly"
+                    or sandbox.get("networkAccess") is not False):
+                raise ServerError("Unexpected checkout or sandbox policy")
+            if result.get("thread", {}).get("status", {}).get("type") != "idle":
+                raise ServerError("Expected an idle Codex thread")
+            self.thread = self._identity(result)
+            return self
+        except BaseException:
+            await self.close()
+            raise
+
+    def _identity(self, result):
+        item = result.get("thread")
+        if (not isinstance(item, dict) or item.get("cwd") != str(self.checkout)
+                or item.get("ephemeral") is not False):
+            raise ServerError("Expected a persistent thread in this checkout")
+        name = thread_name(item.get("id"))
+        if self.requested and name != self.requested:
+            raise ServerError("Codex returned a different thread")
+        return name
+
+    async def _send(self, message):
+        self.process.stdin.write(json.dumps(message).encode() + b"\n")
+        await self.process.stdin.drain()
+
+    async def _request(self, method, **params):
+        if self._error:
+            raise self._error
+        self._serial += 1
+        key = self._serial
+        future = self._pending[key] = asyncio.get_running_loop().create_future()
+        try:
+            await asyncio.wait_for(self._send(dict(id=key, method=method, params=params)), self.timeout)
+            reply = await asyncio.wait_for(future, self.timeout)
+        finally:
+            self._pending.pop(key, None)
+        if "error" in reply:
+            error = reply["error"]
+            code = error.get("code") if isinstance(error, dict) else None
+            raise ServerError(f"Codex {method} failed (code {code})")
+        if not isinstance(reply.get("result"), dict):
+            raise ServerError(f"Invalid result from {method}")
+        return reply["result"]
+
+    async def _receive(self):
+        try:
+            while True:
+                line = await self.process.stdout.readline()
+                if not line:
+                    raise ServerError("Codex App Server disconnected")
+                message = json.loads(line)
+                if not isinstance(message, dict):
+                    raise ServerError("Invalid Codex message")
+                if isinstance(message.get("method"), str):
+                    if "id" in message:
+                        # Never grant tools, approvals or credentials implicitly.
+                        await self._send(dict(id=message["id"], error=dict(
+                            code=-32601, message="Unsupported client request")))
+                    elif self.notify:
+                        self.notify(message)
+                    continue
+                key = message.get("id")
+                if type(key) is not int or key not in self._pending or self._pending[key].done():
+                    raise ServerError("Unexpected Codex reply ID")
+                self._pending[key].set_result(message)
+        except Exception as exc:
+            self._error = exc if isinstance(exc, ServerError) else ServerError("Codex stream failed")
+            for future in self._pending.values():
+                if not future.done():
+                    future.set_exception(self._error)
+
+    async def __aexit__(self, *_):
+        await self.close()
+
+    async def close(self):
+        proc = self.process
+        if proc is None:
+            return
+        proc.stdin.close()
+        for action in (None, proc.terminate, proc.kill):
+            if action and proc.returncode is None:
+                try:
+                    action()
+                except ProcessLookupError:
+                    pass
+            try:
+                await asyncio.wait_for(proc.wait(), 2)
+                break
+            except asyncio.TimeoutError:
+                continue
+        self._reader.cancel()
+        await asyncio.gather(self._reader, return_exceptions=True)
+        if proc.returncode is None:
+            raise ServerError("Codex App Server failed to exit")

@@ -333,6 +333,23 @@ One invocation can exceed the threshold. It does not measure plan
 credits or impose an API spending cap. Without a count or budget,
 `--until-blocked` can keep using your allowance until a failure or blocker.
 
+### Interactive client development
+
+The batch controller still uses `codex exec`. The separate
+`script/codex_server.py` module provides the connection for a future
+interactive terminal. There is no interactive `bb codex` task yet.
+
+Use `async with Session(checkout, thread=thread_id)` from the controller.
+Omit the ID for a new thread. The caller owns the checkout lock and
+journal. On resume the client checks the stored checkout before attaching,
+then checks the returned ID, checkout, idle state and read-only policy.
+A new ID alone does not guarantee resumability. Codex may have no saved
+history until the first message. Missing history stops the operation.
+The client never silently starts over or approves a server request.
+
+Run `python3 -B script/test_codex_server.py` for isolated lifecycle tests.
+They use a disposable peer and require no model access.
+
 ## Delivery and recovery
 
 Codex edits the worktree and runs focused tests. It supplies a structured
