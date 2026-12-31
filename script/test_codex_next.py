@@ -256,6 +256,7 @@ class Controller(unittest.TestCase):
         calls, output = self.interactive(["/run 3"])
         self.assertEqual([("edit", 10)], calls)
         self.assertIn("Batch stopped", output)
+        self.assertEqual("blocked", c.open_journal().read()["status"])
         self.assertEqual(self.base, c.remote("gesso", c.BRANCH, "."))
         self.assertEqual("10", Path("test/t.clj").read_text())
 
@@ -438,6 +439,38 @@ class Controller(unittest.TestCase):
                 c.baseline()
         self.assertEqual("/local/checkout", c.git("remote", "get-url", "origin"))
 
+    def deletion(self):
+        source = Path("src/obsolete.clj")
+        source.parent.mkdir()
+        source.write_text("old")
+        c.git("add", str(source))
+        c.git("commit", "-qm", "Seed deletion")
+        c.git("push", "-q", "origin", c.BRANCH)
+        parent = c.baseline()
+        report = self.edit()
+        source.unlink()
+        report["files"].append(str(source))
+        return parent, report, source
+
+    def test_tested_deletion_is_published(self):
+        parent, report, source = self.deletion()
+        sha = c.publish(parent, 10, report)
+        self.assertEqual(sha, c.baseline())
+        self.assertEqual("", c.git("ls-tree", sha, "--", str(source)))
+
+    def test_reappearing_deletion_cannot_be_published(self):
+        parent, report, source = self.deletion()
+        with self.assertRaisesRegex(RuntimeError, "Staged"):
+            c.publish(parent, 10, report, lambda: source.write_text("untested replacement"))
+        self.assertEqual(parent, c.remote("gesso", c.BRANCH, "."))
+        self.assertEqual("untested replacement", source.read_text())
+
+    def test_executable_change_after_gate_cannot_be_published(self):
+        report = self.edit()
+        with self.assertRaisesRegex(RuntimeError, "Staged"):
+            c.publish(self.base, 10, report, lambda: Path("test/t.clj").chmod(0o755))
+        self.assertEqual(self.base, c.remote("gesso", c.BRANCH, "."))
+
     def test_unreported_change(self):
         report = self.edit()
         Path("extra").touch()
@@ -455,6 +488,13 @@ class Controller(unittest.TestCase):
         self.gate.write_text("#!/bin/sh\necho changed >>test/t.clj\n")
         with self.assertRaisesRegex(RuntimeError, "during tests"):
             c.publish(self.base, 10, self.edit())
+
+    def test_append_must_preserve_the_previous_line_ending(self):
+        report = self.edit()
+        ledger = Path(c.LEDGER)
+        ledger.write_bytes(ledger.read_bytes().replace(b"\n* v10", b"* v10"))
+        with self.assertRaisesRegex(RuntimeError, "ledger"):
+            c.candidate(self.base, 10, report)
 
     def test_wrong_revision_and_ledger(self):
         report = self.edit()

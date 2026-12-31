@@ -1,5 +1,5 @@
 GESSO FILE INVENTORY
-3502 tracked files. Paths are relative to the checkout root.
+3503 tracked files. Paths are relative to the checkout root.
 Search for a path or for $topic: in the final index. Try $database-ownership: or $profile-o:.
 List topics with bb codex:inventory --topics. Use bb codex:inventory TOPIC for current descriptions. Read the actual files before editing.
 Descriptions use project notes, namespace documentation, representative tests and document titles.
@@ -2131,6 +2131,7 @@ script/test_check_operational_stop.clj — Tests inspect every identity / retain
 script/test_check_operational_successor.clj — Tests fresh binding on original subject / distinct workspaces after stop.
 script/test_codex_next.py — Exercises checkout selection, prompts, compaction, session recovery and Git delivery in disposable repos.
 script/test_codex_server.py — Exercise Codex App Server startup, identity checks and shutdown with a fake peer.
+script/test_codex_terminal.py — Exercise bb codex from onboarding through verified local publication and resumption.
 script/test_exec_mapped_host.py — Direct subprocess controls for the selected pre-exec guard (Linux).
 script/test_extract_deps.py — Exercise actual Babashka exporter with a controlled CLI, not Maven resolution.
 script/test_gesso_help.clj — Check project help, task discovery and safe dispatch in a disposable checkout. Tests project help. | test-gesso-help
@@ -3870,11 +3871,12 @@ $clm-r2: src/gesso/assurance/reference_clm_r2_binding.clj, src/gesso/assurance/r
 $clock: src/gesso/assurance/reference_clock.clj
 $clocked-221: test/gesso/assurance/reference_clocked_221_replay_test.clj
 $closure: doc/operational-closure-v3085.md, doc/operational-closure-v3117.md, doc/operational-closure-v3134.md, doc/operational-closure-v3255.md, doc/operational-closure-v3273.md, doc/operational-closure-v3327.md
-$codex: .codex/hooks.json, AGENTS.md, doc/codex-next.md, doc/gesso-inventory.txt, script/codex_chat.py, script/codex_history.py, script/codex_next.py, script/codex_server.py, script/gesso_inventory.clj, script/gesso_inventory.py, script/test_codex_next.py, script/test_codex_server.py, script/test_gesso_inventory.clj, script/test_gesso_inventory.py
+$codex: .codex/hooks.json, AGENTS.md, doc/codex-next.md, doc/gesso-inventory.txt, script/codex_chat.py, script/codex_history.py, script/codex_next.py, script/codex_server.py, script/gesso_inventory.clj, script/gesso_inventory.py, script/test_codex_next.py, script/test_codex_server.py, script/test_codex_terminal.py, script/test_gesso_inventory.clj, script/test_gesso_inventory.py
 $codex-chat: script/codex_chat.py
 $codex-history: script/codex_history.py
 $codex-next: doc/codex-next.md, script/codex_next.py, script/test_codex_next.py
 $codex-server: script/codex_server.py, script/test_codex_server.py
+$codex-terminal: script/test_codex_terminal.py
 $combined-release: test/gesso/assurance/example/claim_combined_release_test.clj
 $comfortable: resources/themes/density/comfortable.css
 $command: src/gesso/assurance/example/claim_command_observation.clj, src/gesso/assurance/proof/durable_command_retry_semantics.clj, src/gesso/assurance/proof/xtdb_gateway_command_outcome_bridge.clj, src/gesso/assurance/proof/xtdb_gateway_unknown_command_reconciliation.clj, src/gesso/assurance/reference_command_attribution_argument.clj, src/gesso/assurance/reference_command_authority.clj, src/gesso/live/outbox/command_authority_owner.clj, src/gesso/model/command.clj, src/gesso/model/command_resolution.clj, test/gesso/assurance/example/claim_command_control_fixture.clj, test/gesso/assurance/operational_command_recovery_qualification_test.clj, test/gesso/assurance/proof/durable_command_retry_recife_test.clj, test/gesso/assurance/proof/xtdb_gateway_unknown_command_reconciliation_test.clj, test/gesso/assurance/reference_command_route_test.clj, test/gesso/assurance/reference_mapped_host_claim_command_test.clj, test/gesso/assurance/reference_mapped_host_command_transport_test.clj, test/gesso/live/optimistic/command_origin_test.clj, test/gesso/live/outbox/command_race_test.clj, test/gesso/model/command_resolution_concurrency_test.clj, test/gesso/model/command_resolution_formal_test.clj, test/gesso/model/command_resolution_observation_formal_test.clj, test/gesso/model/command_resolution_replay_formal_test.clj, test/gesso/model/command_resolution_test.clj, test/gesso/model/command_test.clj

@@ -440,15 +440,26 @@ def candidate(parent, number, report):
         require((path == LEDGER or re.fullmatch(r"(src|test)/[\w./-]+\.clj[cs]?", path))
                 and ".." not in Path(path).parts and not Path(path).is_symlink(),
                 f"Out of scope: {path}")
-    old = git("show", parent + ":" + LEDGER)
-    ledger = Path(LEDGER).read_text()
+    old = sp.check_output(["git", "show", parent + ":" + LEDGER]).decode()
+    ledger = Path(LEDGER).read_bytes().decode()
     added = ledger[len(old):].strip()
     require(ledger.startswith(old) and re.findall(r"^\* v(\d+) ", added, re.M) == [str(number)]
             and added.startswith(f"* v{number} ") and "\n" in added, "Expected one appended ledger entry")
-    return {p: git("hash-object", "--", p) if Path(p).exists() else None for p in files}
+    entries = {}
+    for name in files:
+        path = Path(name)
+        require(path.resolve() == Path.cwd() / path, f"Unexpected link: {name}")
+        if path.exists():
+            require(path.is_file(), f"Expected regular file: {name}")
+            mode = "100755" if path.stat().st_mode & 0o100 else "100644"
+            blob = git("hash-object", "--no-filters", "--", name)
+            entries[name] = f"{mode} blob {blob}\t{name}"
+        else:
+            entries[name] = None
+    return entries
 
 
-def publish(parent, number, report, before_stage=None):
+def publish(parent, number, report, before_stage=None, *, on_staging=None):
     before = candidate(parent, number, report)
     print(report["tests"], flush=True)
     sp.run(["bb", "test:quick"], check=True, stdin=sp.DEVNULL if before_stage else None)
@@ -456,12 +467,14 @@ def publish(parent, number, report, before_stage=None):
     require(remote("gesso", BRANCH, ".") == parent, "Remote moved before commit")
     if before_stage:
         before_stage()
+    if on_staging:
+        on_staging()
     git("add", "--", *before)
     git("diff", "--cached", "--check")
     tree = git("write-tree")
-    for path, blob in before.items():
-        if blob:
-            require(git("rev-parse", tree + ":" + path) == blob, "Staged bytes changed")
+    staged = git("ls-tree", "-z", tree, "--", *before).split("\0")
+    require(set(staged) - {""} == set(before.values()) - {None},
+            "Staged bytes, modes or deletions differ from the tested candidate")
     require(set(git("diff", "--name-only", "--no-renames", parent, tree).splitlines()) == set(before),
             "Staged paths changed")
     git("commit", "-m", report["subject"], "-m", report["body"], "-m",
@@ -514,9 +527,14 @@ def revision_number():
 
 def finish_revision(parent, number, report, tokens, journal, checkpoint, before_stage=None):
     """Apply the same publication gate and verified handover in both interfaces."""
-    journal.save(status="publishing" if report.get("status") == "ready" else "blocked",
-                 tokens=tokens)
-    sha = publish(parent, number, report, before_stage)
+    journal.save(status="running", phase="testing", tokens=tokens)
+    try:
+        sha = publish(parent, number, report, before_stage,
+                      on_staging=lambda: journal.save(status="publishing", phase="publication"))
+    except (RuntimeError, OSError, sp.SubprocessError):
+        if journal.state["status"] == "running":
+            journal.save(status="blocked")
+        raise
     state = journal.state
     record = dict(sha=sha, subject=report["subject"], next_task=report["next_task"],
                   tests=report["tests"], tokens=tokens, thread=state["thread"])

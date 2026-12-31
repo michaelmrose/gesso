@@ -66,12 +66,33 @@ if mode == 'active':
     item['status']['type'] = 'active'
 reply(msg, thread=item, cwd=os.getcwd(), approvalPolicy='never',
       sandbox=dict(type='readOnly', networkAccess=(mode == 'network')))
-if mode in ('chat', 'failed', 'lost', 'managed', 'interrupt', 'compact', 'quota', 'context'):
+if mode in ('chat', 'failed', 'lost', 'managed', 'interrupt', 'compact', 'quota', 'context', 'terminal'):
     for index, line in enumerate(sys.stdin):
         msg = json.loads(line)
         args = msg['params']
         assert msg['method'] == 'turn/start' and args['threadId'] == item['id']
         if args['sandboxPolicy']['type'] == 'workspaceWrite':
+            if mode == 'terminal':
+                import re
+                assert args['sandboxPolicy']['networkAccess'] is False
+                text = args['input'][1]['text']
+                n = int(re.search(r'Controller request: next[.] One Profile O revision v(\d+)', text)[1])
+                assert n in (10, 11)
+                ledger = "doc/claim-proof-obligation-ledger.org"
+                test = "test/gesso/assurance/operational_store_custody_test.clj"
+                with open(test, "a") as f:
+                    f.write(f"\n;; fixture {n}\n")
+                with open(ledger, "a") as f:
+                    f.write(f"\n* v{n} — fixture\n- simulated change\n")
+                reply(msg, turn=dict(id="edit", status="inProgress"))
+                scope = dict(threadId=item["id"], turnId="edit")
+                report = dict(status="ready", body="Fixture change.", subject=f"Exercise terminal (v{n})",
+                              files=[ledger, test], tests="Simulated gate.", next_task="Review.")
+                send(method="thread/tokenUsage/updated", params=dict(scope, tokenUsage={"last":{"totalTokens":56}}))
+                send(method="item/completed", params=dict(scope, item=dict(type="agentMessage",
+                    id="report", phase="final_answer", text=json.dumps(report))))
+                send(method="turn/completed", params=dict(threadId=item["id"], turn=dict(id="edit", status="completed")))
+                continue
             assert mode == 'managed' and args['sandboxPolicy']['networkAccess'] is False
             assert args['approvalPolicy'] == 'never'
             assert 'one managed revision' in args['input'][0]['text']

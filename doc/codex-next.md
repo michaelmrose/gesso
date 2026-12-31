@@ -5,6 +5,22 @@ Use a dedicated clean checkout of `michaelmrose/gesso` on
 edits, tests, commits and normal pushes to that branch.** Start with one
 turn and review the result before running a batch.
 
+## First supervised run
+
+After checking the [requirements](#requirements-for-live-runs), run
+`git pull --ff-only` on the clean branch tracking the intended remote.
+Inspect `bb codex --preview | less`, then start `bb codex --wait`.
+The live session reads the project before opening discussion. Ask which
+Profile O obligation to address and what test would demonstrate it.
+
+Type `/next` to authorize one revision. Review the verified commit and
+ask follow-up questions in the same thread. For a longer session use
+`/run 3`. Type `/pause` to discuss work in progress or `/stop` to finish
+the current revision first. Wait for the discussion prompt, give direction
+and use `/continue` to resume remaining work. At the prompt, `/quit` exits.
+Use `bb codex:status` to inspect managed progress and
+`bb codex --resume ID --wait` to reopen the [conversation](#interactive-discussion).
+
 ## Find the relevant files
 
 The [repository inventory](gesso-inventory.txt) describes each tracked file
@@ -470,7 +486,11 @@ appended ledger entry. Only Clojure files under src/ and test/ plus the
 ledger are eligible. A test change is required. Use interactive development
 for changes outside that scope. The controller independently runs
 `bb test:quick`, checks the candidate again, commits one tested tree,
-pushes by fast-forward and verifies the fetched hash. Focused test results
+pushes by fast-forward and verifies the fetched hash. The staged paths,
+file bytes, executable bits and deletions must match the tested candidate.
+A failed quick gate records `blocked` and leaves edits for inspection.
+A saved `publishing` state means staging may have started. Check both
+local and remote Git state before taking any recovery action. Focused test results
 are agent-reported. The quick gate cannot establish native qualification
 or semantic adequacy. Review published work regularly.
 
@@ -496,3 +516,8 @@ Resolve any pending candidate or ambiguous push first. There is no
 automatic rollback or force push.
 
 Run `python3 -B script/test_codex_next.py` for disposable controller tests.
+Run `python3 -B script/test_codex_terminal.py` from a complete checkout
+with Git and Babashka to exercise the terminal through local publication,
+resumption and a failed gate. It copies tracked files, uses disposable Git
+remotes and substitutes a scripted App Server and quick gate. It consumes
+no model allowance and does not exercise the application test suite.
