@@ -1,4 +1,5 @@
 """Linux lifecycle for the local nREPL commands defined in bb.edn."""
+import errno
 import fcntl
 import hashlib
 import json
@@ -7,6 +8,7 @@ from pathlib import Path
 import secrets
 import select
 import signal
+import socket
 import subprocess
 import sys
 import time
@@ -81,13 +83,25 @@ def stop(record, mode):
         os.close(fd)
 
 
+def candidates(preferred, previous):
+    ports = range(preferred, 32768, 100)
+    if previous in ports:
+        yield previous
+    for port in ports:
+        if port != previous:
+            yield port
+
+
 def manage(action, mode, spec):
     path = STATE / (mode + ".json")
-    port = spec["port"]
+    preferred = spec["port"]
     config = configuration(spec)
-    label = f"{mode:8} {port}"
     record = json.loads(path.read_text()) if path.exists() else None
+    port = preferred
     if record and owned(record, mode):
+        # Older records only have the fixed port in their launch configuration.
+        port = record.get("port", record["config"]["port"])
+        label = f"{mode:8} {port}"
         pid = record["pid"]
         if action in ("stop", "restart"):
             stop(record, mode)
@@ -104,24 +118,48 @@ def manage(action, mode, spec):
                 raise RuntimeError(f"inspect log or run bb repl:restart {mode}")
             return
 
-    if listening(None, port):
-        print(label, "unmanaged listener, left untouched")
-        if action in ("start", "restart"):
-            raise RuntimeError("port occupied")
-        return
     if action in ("status", "stop"):
-        print(label, "stale record" if path.exists() else "stopped")
+        status = "stale record" if path.exists() else "stopped"
+        if listening(None, preferred):
+            status = "unmanaged listener, left untouched"
+        print(f"{mode:8} {preferred}", status)
         return
 
+    # Hold a per-user reservation across JVM startup in competing checkouts.
+    locks = Path(os.getenv("XDG_CACHE_HOME") or Path.home() / ".cache") / "gesso/repl"
+    locks.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for candidate in candidates(preferred, port):
+        with (locks / f"{candidate}.lock").open("a") as reservation:
+            try:
+                fcntl.flock(reservation, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                continue
+            try:
+                with socket.socket() as probe:
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                    probe.bind(("127.0.0.1", candidate))
+                    probe.listen()
+            except OSError as exc:
+                if exc.errno == errno.EADDRINUSE:
+                    continue
+                raise
+            if launch(path, mode, candidate, config):
+                return
+    raise RuntimeError(f"no available port from {preferred} in steps of 100 below 32768")
+
+
+def launch(path, mode, port, config):
+    label = f"{mode:8} {port}"
+    command = [arg.replace("__GESSO_PORT__", str(port)) for arg in config["command"]]
     instance = secrets.token_hex(16)
     log = STATE / (mode + ".log")
     with log.open("w") as output:
-        proc = subprocess.Popen(spec["command"], start_new_session=True,
+        proc = subprocess.Popen(command, start_new_session=True,
                                 env=dict(os.environ, GESSO_REPL_INSTANCE=instance),
                                 stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
     # Clojure CLI execs Java in place. Keep the record on timeout so a
     # slow dependency download can still be inspected and stopped.
-    record = dict(identity(proc.pid), instance=instance, mode=mode, config=config)
+    record = dict(identity(proc.pid), instance=instance, mode=mode, port=port, config=config)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(record) + "\n")
     tmp.replace(path)
@@ -129,10 +167,13 @@ def manage(action, mode, spec):
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             path.unlink()
+            # An unrelated service can still win after the probe closes.
+            if listening(None, port) and "Address already in use" in log.read_text(errors="replace"):
+                return False
             raise RuntimeError(f"launcher exited {proc.returncode}, see {log}")
         if listening(proc.pid, port) and owned(record, mode):
             print(label, "started", proc.pid)
-            return
+            return True
         time.sleep(.25)
     raise RuntimeError(f"startup timed out, check {log} and bb repl:status")
 

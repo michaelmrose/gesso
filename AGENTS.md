@@ -199,13 +199,18 @@ the selected JVM options and replacing the test runner entry point.
 
 | Command | Port | Aliases | Use |
 | --- | ---: | --- | --- |
-| `bb repl` or `bb repl jvm` | 7888 | `:test` | Ordinary JVM and assurance work |
-| `bb repl formal` | 7889 | `:test:formal` | Recife and TLC |
-| `bb repl cljs` | 7890 | `:dev` | ClojureScript compiler |
-| `bb repl typed` | 7891 | `:typed` | Typed Clojure |
-| `bb repl ansatz` | 7892 | `:ansatz` | Ansatz proofs |
-| `bb repl aleph` | 7893 | `:aleph-integration` | Aleph HTTP and SSE |
-| `bb repl browser` | 7894 | `:dev:outbox-browser` | Outbox browser development |
+| `bb repl` or `bb repl jvm` | 10000 | `:test` | Ordinary JVM and assurance work |
+| `bb repl formal` | 10001 | `:test:formal` | Recife and TLC |
+| `bb repl cljs` | 10002 | `:dev` | ClojureScript compiler |
+| `bb repl typed` | 10003 | `:typed` | Typed Clojure |
+| `bb repl ansatz` | 10004 | `:ansatz` | Ansatz proofs |
+| `bb repl aleph` | 10005 | `:aleph-integration` | Aleph HTTP and SSE |
+| `bb repl browser` | 10006 | `:dev:outbox-browser` | Outbox browser development |
+
+These are preferred ports. Managed starts try the next port in steps of
+100 below 32768 if occupied. Use the actual port printed at startup or by
+`bb repl:status`. A managed restart tries the previous assignment first.
+Foreground commands use the fixed ports above.
 
 Codex may start, reuse, restart and stop managed development REPLs as part
 of normal work without asking each time. Managed commands use Linux

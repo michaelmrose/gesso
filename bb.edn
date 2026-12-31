@@ -47,13 +47,13 @@
                           {:scope scope :arguments args})))))
 
     (defn gesso-repl! [action args]
-      (let [modes (array-map "jvm"     [":test" 7888]
-                             "formal"  [":test:formal" 7889]
-                             "cljs"    [":dev" 7890]
-                             "typed"   [":typed" 7891]
-                             "ansatz"  [":ansatz" 7892]
-                             "aleph"   [":aleph-integration" 7893]
-                             "browser" [":dev:outbox-browser" 7894])
+      (let [modes (array-map "jvm"     [":test" 10000]
+                             "formal"  [":test:formal" 10001]
+                             "cljs"    [":dev" 10002]
+                             "typed"   [":typed" 10003]
+                             "ansatz"  [":ansatz" 10004]
+                             "aleph"   [":aleph-integration" 10005]
+                             "browser" [":dev:outbox-browser" 10006])
             command (fn [[mode [aliases port]]]
                ;; Only the default server may write .nrepl-port. The other JVMs use
                ;; the server API directly so their shutdown cannot delete that file.
@@ -81,8 +81,8 @@
 
               :else (throw (ex-info "Expected one REPL mode. See bb repl --help."
                                     {:arguments args}))))
-          (let [specs (into {} (for [[name [_ port] :as entry] modes]
-                                 [name {:port port :command (command entry)}]))]
+          (let [specs (into {} (for [[name [aliases port]] modes]
+                                 [name {:port port :command (command [name [aliases "__GESSO_PORT__"]])}]))]
             (apply shell "python3" "script/manage_repl.py"
                    (cheshire.core/generate-string specs) action args))))))
 

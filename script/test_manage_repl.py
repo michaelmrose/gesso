@@ -21,6 +21,9 @@ class ManagedReplTest(unittest.TestCase):
         cwd = Path.cwd()
         os.chdir(tmp.name)
         self.addCleanup(os.chdir, cwd)
+        cache = patch.dict(os.environ, XDG_CACHE_HOME=tmp.name)
+        cache.start()
+        self.addCleanup(cache.stop)
         Path("deps.edn").write_text("{}")
         self.path = repl.STATE / "jvm.json"
         # Keep child handles for cleanup even if an assertion fails.
@@ -44,28 +47,51 @@ class ManagedReplTest(unittest.TestCase):
         self.assertEqual(result, code, output.getvalue())
         return output.getvalue()
 
+    def server(self, port):
+        code = ("import socket,time; s=socket.socket(); "
+                "s.bind(('127.0.0.1',__GESSO_PORT__)); s.listen(); time.sleep(60)")
+        self.spec = dict(port=port, command=[sys.executable, "-c", code])
+
     def test_unmanaged_listener_survives_stale_record(self):
         with socket.socket() as listener:
-            listener.bind(("127.0.0.1", 0))
+            for port in range(20000, 30000):
+                try:
+                    listener.bind(("127.0.0.1", port))
+                    break
+                except OSError:
+                    continue
             listener.listen()
-            self.spec = dict(port=listener.getsockname()[1], command=["false"])
+            self.server(listener.getsockname()[1])
             self.assertIn("unmanaged", self.invoke("status"))
             record = dict(repl.identity(os.getpid()), mode="jvm", instance="wrong")
             self.path.write_text(json.dumps(record))
             with patch.object(repl.signal, "pidfd_send_signal") as send:
                 self.invoke("stop")
-                self.invoke("restart", 1)
-                self.invoke("start", 1)
+                started = self.invoke("restart")
                 send.assert_not_called()
-            self.assertTrue(repl.listening(os.getpid(), self.spec["port"]))
+            assigned = json.loads(self.path.read_text())["port"]
+            self.assertGreater(assigned, port)
+            self.assertEqual(0, (assigned - port) % 100)
+            self.assertIn(f"{assigned} started", started)
+            self.assertIn(f"{assigned} running", self.invoke("status"))
+            self.assertIn(f"{assigned} running", self.invoke("start"))
+            self.assertTrue(repl.listening(os.getpid(), port))
+        self.assertIn(f"{assigned} started", self.invoke("restart"))
+        self.invoke("stop")
+
+    def test_bounded_search_and_reservation(self):
+        self.assertEqual([32700, 32500, 32600], list(repl.candidates(32500, 32700)))
+        self.assertEqual([32700], list(repl.candidates(32700, 7888)))
+        self.server(32700)
+        locks = Path("gesso/repl")
+        locks.mkdir(parents=True)
+        with (locks / "32700.lock").open("a") as lock:
+            repl.fcntl.flock(lock, repl.fcntl.LOCK_EX)
+            self.assertIn("no available port", self.invoke("start", 1))
+        self.assertFalse(self.path.exists())
 
     def test_reuse_restart_and_configuration_drift(self):
-        with socket.socket() as sock:
-            sock.bind(("127.0.0.1", 0))
-            port = sock.getsockname()[1]
-        server = ("import socket,time; s=socket.socket(); "
-                  f"s.bind(('127.0.0.1',{port})); s.listen(); time.sleep(60)")
-        self.spec = dict(port=port, command=[sys.executable, "-c", server])
+        self.server(10000)
         self.invoke("start")
         first = json.loads(self.path.read_text())
         self.assertIn("running", self.invoke("all"))

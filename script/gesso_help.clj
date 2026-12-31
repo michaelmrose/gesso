@@ -55,8 +55,9 @@ See doc/codex-next.md for setup, limits and private history."
   bb repl:restart [MODE|all]     Reload after classpath or startup changes
   bb repl:stop [MODE|all]        Stop managed processes (default jvm)
 
-Modes and ports: jvm 7888, formal 7889, cljs 7890, typed 7891,
-ansatz 7892, aleph 7893, browser 7894. See AGENTS.md for mode selection."
+Preferred ports: jvm 10000, formal 10001, cljs 10002, typed 10003,
+ansatz 10004, aleph 10005, browser 10006. Managed modes advance by 100 on
+collision. Use the port printed by start or status. See AGENTS.md."
 
    "test"
    "Start small, then widen coverage as needed.
