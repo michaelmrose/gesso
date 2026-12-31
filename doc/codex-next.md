@@ -420,11 +420,37 @@ Only enable trusted external tools. The filesystem sandbox cannot
 control integrations already permitted to act. The terminal rejects
 server approval requests. Keep terminal output private.
 
-Conversation text stays in native Codex history. Managed edits also
-require private Gessohistory. They save the edit prompt, metadata and
-structured result and update the verified checkpoint on success.
-The terminal does not archive a complete App Server event stream.
-A later `bb codex:next` can pick up this verified thread. Use
+#### History and automatic recovery
+
+When Gessohistory is available, the terminal prints its private transcript
+path. Each checkout and thread has an append-only `chat-ID.jsonl` under
+the ignored journal directory. It includes operator questions, commands,
+completed public assistant messages, stage digests, tool status and
+publication outcomes. Raw tool output and reasoning events are excluded.
+Keep the transcript private. No history is staged or pushed. Without this
+checkout, discussion uses native Codex history alone. Managed revisions
+still require Gessohistory and update the separate verified checkpoint.
+The transcript cannot recreate a missing native thread.
+
+After a reported compaction, the next question or managed revision
+refreshes project context and selected sources. Matching full-plan
+receipts survive. When available, the controller adds up to three recent
+operator questions from the last 64 KiB of this thread's transcript as
+historical reference. It never scans the history repository. Recovery
+does not interrupt an active turn. Reopen originals if details are missing.
+
+Use `bb codex --wait` or `bb codex --resume ID --wait` to retry a
+confirmed usage limit in the same thread. The terminal uses a reported
+reset time when available, otherwise it waits 15, 30 and then 60 minutes
+between attempts. Context-window errors and unrelated failures do not
+trigger this retry. Retrying a discussion can repeat a partial answer.
+
+For a managed revision, the controller checkpoints the remaining count
+and edits before sleeping. It rechecks the remote, parent and worktree
+before retrying. During a batch wait, `/pause` or `/stop` leaves the
+checkpoint for manual continuation. Without `--wait`, usage exhaustion
+also leaves the batch paused. After a restart, use `/continue` explicitly.
+A later `bb codex:next` can pick up a verified thread. Use
 `bb codex --resume ID` to return to conversation instead.
 
 On resume the client checks the stored checkout before attaching,

@@ -63,7 +63,7 @@ class Controller(unittest.TestCase):
         return dict(status="ready", files=["test/t.clj", c.LEDGER], subject="Check (v10)",
                     body="Explain.", tests="Focused checks.", next_task="Continue.")
 
-    def interactive(self, commands, blocked=False, control=None, thread="same-thread"):
+    def interactive(self, commands, blocked=False, control=None, thread="same-thread", wait=False):
         import asyncio
         import codex_chat as chat
 
@@ -103,6 +103,9 @@ class Controller(unittest.TestCase):
             async def edit(self, text, display, schema):
                 n = int(text.splitlines()[0])
                 calls.append(("edit", n))
+                if control in ("quota", "drift", "pause-wait") and len(calls) == 1:
+                    Path("test/t.clj").write_text("partial")
+                    raise c.UsageLimit(None)
                 if control == "/pause":
                     Path("test/t.clj").write_text("partial")
                     self.controls.command(control)
@@ -123,20 +126,69 @@ class Controller(unittest.TestCase):
                 display("item/completed", {"item": {"type": "agentMessage",
                                                      "text": json.dumps(report)}})
 
+        async def wait_fixture(session, exc, attempt, controls):
+            self.assertEqual("paused", c.open_journal().read()["status"])
+            if control == "drift":
+                Path("test/t.clj").write_text("external")
+            if control == "pause-wait":
+                controls.command("/pause")
+
         def packet(parent, number, extra, previous, **kwargs):
             if number > 10:
                 self.assertEqual(parent, previous["sha"])
             return str(number)
 
-        with patch.object(chat, "BatchControls", Controls), \
+        with patch.object(chat, "wait_for_usage", wait_fixture), \
+             patch.object(chat, "BatchControls", Controls), \
              patch.object(chat, "Session", return_value=Peer()), patch.object(chat, "context", packet), \
              patch("builtins.input", side_effect=commands + ["after", "/quit"]), \
              contextlib.redirect_stdout(io.StringIO()) as out:
-            asyncio.run(chat.chat(None, []))
+            asyncio.run(chat.chat(None, [], wait=wait, journal=c.open_journal()))
         kind, followup = calls.pop()
         self.assertEqual("question", kind)
         self.assertTrue(followup.endswith("Operator question: after"))
         return calls, out.getvalue()
+
+    def test_terminal_transcript_is_local_and_separate(self):
+        self.interactive(["priorities", "/next"])
+        journal = c.open_journal()
+        record = journal.read()
+        archive = journal.conversation(record["thread"])
+        self.assertEqual(["priorities", "after"], archive.recent())
+        self.assertEqual("", c.git("status", "--porcelain", cwd=self.history))
+        events = [json.loads(line) for line in archive.path.read_text().splitlines()]
+        self.assertIn(record["sha"], [e.get("sha") for e in events])
+        self.assertEqual(record, journal.read())
+        (self.history / ".gitignore").write_text("/.local/**/latest.json\n")
+        with self.assertRaisesRegex(RuntimeError, "transcript"):
+            journal.conversation(record["thread"])
+
+    def test_terminal_quota_retries_partial_revision_once(self):
+        calls, _ = self.interactive(["/run 2"], control="quota", wait=True)
+        self.assertEqual([("edit", 10), ("edit", 10), ("edit", 11)], calls)
+        self.assertEqual("2", c.git("rev-list", "--count", self.base + "..HEAD"))
+        self.assertEqual(2, c.open_journal().read()["completed"])
+
+    def test_terminal_quota_wait_refuses_drift(self):
+        calls, output = self.interactive(["/run 2"], control="drift", wait=True)
+        self.assertEqual([("edit", 10)], calls)
+        self.assertIn("Interrupted work changed", output)
+        self.assertEqual("external", Path("test/t.clj").read_text())
+        self.assertEqual(self.base, c.git("rev-parse", "HEAD"))
+
+    def test_terminal_quota_preserves_manual_pause(self):
+        self.check_manual_pause("pause-wait", True)
+
+    def test_terminal_quota_without_wait(self):
+        self.check_manual_pause("quota", False)
+
+    def check_manual_pause(self, control, wait):
+        calls, _ = self.interactive(["/run 2"], control=control, wait=wait)
+        self.assertEqual([("edit", 10)], calls)
+        record = c.open_journal().read()
+        self.assertEqual(("paused", 2), (record["status"], record["remaining"]))
+        self.assertEqual([("edit", 10), ("edit", 11)], self.interactive(["/continue"])[0])
+
 
     def test_pause_preserves_partial_revision_and_checks_thread_and_work(self):
         calls, output = self.interactive(["/run 2"], control="/pause")

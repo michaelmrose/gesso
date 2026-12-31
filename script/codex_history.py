@@ -23,6 +23,7 @@ def thread_name(value):
 
 class Journal:
     def __init__(self, history, branch):
+        self.history = history
         key = hashlib.sha256(os.fsencode(Path.cwd())).hexdigest()[:20]
         self.root = history / ".local" / "codex" / "gesso" / branch / key
         if self.root.resolve() != self.root or sp.run(
@@ -30,6 +31,13 @@ class Journal:
                 cwd=history).returncode:
             raise RuntimeError("Require an ignored, local .local/ directory in Gessohistory")
         self.root.mkdir(parents=True, exist_ok=True, mode=0o700)
+
+    def conversation(self, thread):
+        archive = Conversation(self, thread)
+        if sp.run(["git", "check-ignore", "-q", "--", str(archive.path)],
+                  cwd=self.history).returncode:
+            raise RuntimeError("Gessohistory must ignore the private transcript")
+        return archive
 
     def read(self, name=None):
         path = self.root / ("latest.json" if name is None else f"thread-{thread_name(name)}.json")
@@ -119,3 +127,41 @@ def stream(cmd, journal, env):
     if proc.returncode or not started or len(completed) != 1:
         raise RuntimeError(f"Missing or inconsistent Codex completion. Inspect {path}")
     return completed[0]
+
+
+class Conversation:
+    """Private terminal transcript, independent of the managed revision cursor."""
+
+    def __init__(self, journal, thread):
+        self.thread = thread_name(thread)
+        self.path = journal.root / f"chat-{self.thread}.jsonl"
+
+    def append(self, kind, **fields):
+        record = dict(time=int(time.time()), thread=self.thread, kind=kind, **fields)
+        flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW
+        with os.fdopen(os.open(self.path, flags, 0o600), "a", encoding="utf-8") as out:
+            out.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    def recent(self):
+        """Recover only this thread's recent operator direction, never a whole archive."""
+        with self.path.open("rb") as src:
+            offset = max(0, src.seek(0, os.SEEK_END) - 65536)
+            src.seek(offset)
+            if offset:
+                src.readline()
+            lines = [json.loads(line) for line in src if line.endswith(b"\n")]
+        return [row["text"] for row in lines
+                if row.get("thread") == self.thread and row.get("kind") == "question"][-3:]
+
+    def observe(self, method, data):
+        # Only called after matching both thread and turn. Never dump raw events.
+        if method == "item/completed":
+            item = data["item"]
+            if item["type"] == "agentMessage":
+                self.append("assistant", turn=data["turnId"], text=item["text"],
+                            phase=item.get("phase"))
+            elif item["type"] in ("commandExecution", "mcpToolCall"):
+                self.append("activity", turn=data["turnId"], tool=item["type"],
+                            status=item.get("status"))
+        elif method == "turn/completed":
+            self.append("turn", turn=data["turn"]["id"], status=data["turn"]["status"])

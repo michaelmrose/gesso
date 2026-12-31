@@ -9,7 +9,8 @@
   bb codex --preview | less         Inspect local chat reading without model calls
   bb codex                          Read project context, then discuss it
   bb codex --include PATH           Add a tracked source file to chat reading
-  bb codex --resume ID              Reopen a discussion by its printed thread ID
+  bb codex --wait                   Retry confirmed usage limits on this thread
+  bb codex --resume ID --wait       Reopen a thread and enable usage retries
   /next                             Implement, test, commit and push one revision
   /run 3                            Repeat up to three times in this thread
   /pause                            Interrupt a turn and keep unfinished edits
@@ -22,7 +23,9 @@ allowance. Resume with the same ID and selection to skip acknowledged stages.
 Questions use read-only access. /next and /run N authorize workspace edits
 and publication. During a batch in a terminal, enter /pause or /stop, then
 wait for the prompt. Quick tests and Git publication finish before pausing.
-Use bb codex:status and bb codex --resume ID to reconnect before /continue.
+Use /pause during a batch wait to stay paused. After exit use bb codex:status
+and bb codex --resume ID --wait to reconnect, then /continue for saved work.
+Private transcripts are saved locally when Gessohistory is configured.
 For unattended work from the shell:
   bb codex:next --preview | less    Inspect the full local selection privately, offline
   bb codex:next -n 1 --wait         Test, commit and push one revision if checks pass

@@ -66,7 +66,7 @@ if mode == 'active':
     item['status']['type'] = 'active'
 reply(msg, thread=item, cwd=os.getcwd(), approvalPolicy='never',
       sandbox=dict(type='readOnly', networkAccess=(mode == 'network')))
-if mode in ('chat', 'failed', 'lost', 'managed', 'interrupt'):
+if mode in ('chat', 'failed', 'lost', 'managed', 'interrupt', 'compact', 'quota', 'context'):
     for index, line in enumerate(sys.stdin):
         msg = json.loads(line)
         args = msg['params']
@@ -101,6 +101,17 @@ if mode in ('chat', 'failed', 'lost', 'managed', 'interrupt'):
             sys.exit()
         assert 'discussion only' in args['input'][0]['text']
         body = args['input'][1]['text']
+        if mode in ("quota", "context") and not index:
+            info = "usageLimitExceeded" if mode == "quota" else "contextWindowExceeded"
+            error = dict(message="usage limit reached", codexErrorInfo=info)
+            send(method="turn/completed", params=dict(threadId=item["id"], turn=dict(
+                id=turn, status="failed", error=error)))
+            continue
+        if mode == "compact" and body == "compact":
+            send(method='item/completed', params=dict(scope, item=dict(
+                type='contextCompaction', id='compact')))
+        if 'and stage ' in body:
+            body = body.rsplit('and stage ', 1)[1][:64]
         if mode == 'interrupt' and body == 'interrupt':
             send(method='item/started', params=dict(scope, item=dict(type='agentMessage', id='start')))
             interrupt = read()
@@ -258,6 +269,49 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         for unexpected in ("hidden", "wrong", "\x1b"):
             self.assertNotIn(unexpected, text)
         self.assertEqual(0, session.process.returncode)
+
+    async def test_usage_retry_distinguishes_context_errors(self):
+        import codex_chat as chat
+        from unittest.mock import patch
+        with patch.object(chat.asyncio, "sleep") as sleep:
+            async with self.session("quota") as session:
+                session.wait = True
+                await chat.retry_read_only(session, lambda: session.discuss("one", lambda *_: None))
+                sleep.assert_awaited_once_with(900)
+            async with self.session("context") as session:
+                session.wait = True
+                with self.assertRaises(ServerError):
+                    await chat.retry_read_only(session, lambda: session.discuss("one", lambda *_: None))
+                self.assertEqual(1, sleep.await_count)
+
+    async def test_archive_and_compaction_scope(self):
+        import codex_chat as chat
+        from types import SimpleNamespace
+        from codex_history import Conversation
+        from unittest.mock import patch
+        import json
+        stages = [("onboarding 1/1", "plan", "plan"), ("ownership", "owner", "owner")]
+        with patch.object(chat, "STATE", self.root):
+            async with self.session("compact") as session:
+                session.archive = Conversation(SimpleNamespace(root=self.root), session.thread)
+                session.observe = lambda method, data: chat.observe(session, method, data)
+                await chat.onboard(session, stages)
+                for i in range(5):
+                    chat.record(session, "question", text=str(i))
+                await session.discuss("compact", lambda *_: None)
+                self.assertTrue(chat.restore_marker(session).exists())
+                await chat.onboard(session, stages)
+                self.assertFalse(chat.restore_marker(session).exists())
+                self.assertEqual(["2", "3", "4"], session.archive.recent())
+                content = session.archive.path.read_text()
+                for hidden in ("wrong thread", "wrong turn", "hidden", "aggregatedOutput"):
+                    self.assertNotIn(hidden, content)
+                self.assertIn("Answer compact!", content)
+                self.assertEqual(["onboarding 1/1", "ownership", "ownership", "Recent operator direction"],
+                                 [r["stage"] for r in map(json.loads, content.splitlines())
+                                  if r["kind"] == "reading"])
+                self.assertEqual(0o600, session.archive.path.stat().st_mode & 0o777)
+                self.assertFalse((self.root / "latest.json").exists())
 
     def test_reject_invalid_id_before_start(self):
         with self.assertRaises(ValueError):

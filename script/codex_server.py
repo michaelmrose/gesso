@@ -3,13 +3,24 @@ import asyncio
 import json
 from pathlib import Path
 
-from codex_history import thread_name
+from codex_history import UsageLimit, thread_name
 
 
 DISCUSSION = """Gesso discussion only. Explain findings and give brief progress updates
 during investigation. Use only read-only inspection. Do not edit files, execute
 revisions, publish, or make external changes through any tool. If asked to
 implement something, discuss the approach and wait for a managed editing turn."""
+
+
+def quota(error):
+    """Recognize structured usage failures only, never model or tool output."""
+    if not isinstance(error, dict):
+        return None
+    if (error.get("codexErrorInfo") == "usageLimitExceeded"
+            or error.get("code") in ("usage_limit_reached", "usage_limit_exceeded")):
+        reset = error.get("resetsAt", error.get("resets_at"))
+        return UsageLimit(reset if type(reset) in (int, float) else None)
+    return None
 
 
 class ServerError(RuntimeError):
@@ -29,6 +40,7 @@ class Session:
         self.requested = None if thread is None else thread_name(thread)
         self.thread = None
         self.notify = notify
+        self.observe = None
         self.timeout = timeout
         self.command = command
         self.process = None
@@ -101,6 +113,10 @@ class Session:
         if "error" in reply:
             error = reply["error"]
             code = error.get("code") if isinstance(error, dict) else None
+            if method == "turn/start" and isinstance(error, dict):
+                limit = quota(error) or quota(error.get("data"))
+                if limit:
+                    raise limit
             raise ServerError(f"Codex {method} failed (code {code})")
         if not isinstance(reply.get("result"), dict):
             raise ServerError(f"Invalid result from {method}")
@@ -139,6 +155,7 @@ class Session:
             turn = reply.get("turn", {}).get("id")
             if not isinstance(turn, str) or not turn:
                 raise ServerError("Missing turn identity")
+            limit = None
             self._turn_id = turn
             if self._interrupt_requested:
                 self.request_pause()
@@ -151,13 +168,23 @@ class Session:
                     result = data["turn"]
                     if result["id"] != turn:
                         continue
+                    if self.observe:
+                        self.observe(method, data)
                     status = result["status"]
+                    if status == "failed":
+                        failure = quota(result.get("error")) or (limit if not result.get("error") else None)
+                        if failure:
+                            raise failure
                     if status == "interrupted":
                         raise TurnInterrupted("Codex turn interrupted")
                     if status != "completed":
                         raise ServerError("Codex turn failed. Check login and usage limits.")
                     return
                 if data.get("turnId") == turn:
+                    if method == "error" and data.get("willRetry") is False:
+                        limit = quota(data.get("error"))
+                    if self.observe:
+                        self.observe(method, data)
                     display(method, data)
         finally:
             self._events = None
