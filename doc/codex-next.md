@@ -5,6 +5,51 @@ Use a dedicated clean checkout of `michaelmrose/gesso` on
 edits, tests, commits and normal pushes to that branch.** Start with one
 turn and review the result before running a batch.
 
+## Experimental native terminal
+
+Use this separate entry point for normal Codex conversation before the
+batch supervisor is ready. It requires Python 3.9+ with `websockets` 15+
+and a Codex CLI supporting authenticated WebSocket App Server sessions.
+Tested on Linux with Codex CLI 0.172.0-alpha.2 and websockets 16.0.
+
+```sh
+bb codex:native
+bb codex:native --status
+bb codex:native --resume
+bb codex:native --resume THREAD_ID
+```
+
+Run the first command at the checkout root. It opens native Codex with
+your ordinary configuration. No automatic Gessoplan reading, model request,
+revision loop, commit or push is performed by the launcher. Native Codex
+permissions apply. The interactive controller's read-only discussion
+boundary and custom slash commands do not apply here.
+
+Use the status command from another terminal in the same checkout. It
+reports the selected thread, activity, configured model and reasoning
+effort when available. A null effort means no explicit value was reported.
+Each checkout has an independent lock and saved thread ID. A local clone
+as Git origin is fine. No GitHub or companion checkout check is performed.
+
+Use one conversation per launch. Switching with native `/new` or `/resume`
+does not redirect the launcher's saved selection. Finish the current turn
+before exiting. The local App Server ends with this launcher, even if
+Codex prints generic remote reconnection instructions. Reopen from the
+shell with `bb codex:native --resume` to use the last saved selection.
+Empty sessions leave that selection intact. An explicit ID must belong to
+the same working directory and be readable by the current Codex account
+and home. Resume failures do not start a replacement conversation.
+
+Session metadata and server logs are private under
+`$XDG_CACHE_HOME/gesso/native/` (default `~/.cache/gesso/native/`), keyed
+by canonical checkout path. The live record contains a temporary server
+credential. Keep this directory private. Conversation history remains in
+Codex's own storage. This version has no unattended background service.
+
+Run `python3 -B script/test_codex_native.py` with the same dependencies
+as the [shared-thread test](#native-terminal-feasibility-test) to check
+simultaneous launches and reconnection against a local model fixture.
+
 ## First supervised run
 
 After checking the [requirements](#requirements-for-live-runs), run

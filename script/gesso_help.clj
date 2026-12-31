@@ -6,6 +6,10 @@
 (def guides
   {"codex"
    "Develop one Profile O revision at a time from a clean application-assurance checkout.
+  bb codex:native                   Experimental native terminal, no managed batch or onboarding
+  bb codex:native --status          Live thread and last saved ID for this checkout
+  bb codex:native --resume [ID]     Resume here by saved or explicit native ID
+
   bb codex --preview | less         Inspect local chat reading without model calls
   bb codex                          Read project context, then discuss it
   bb codex --include PATH           Add a tracked source file to chat reading

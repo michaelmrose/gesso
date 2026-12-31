@@ -1,5 +1,5 @@
 GESSO FILE INVENTORY
-3504 tracked files. Paths are relative to the checkout root.
+3506 tracked files. Paths are relative to the checkout root.
 Search for a path or for $topic: in the final index. Try $database-ownership: or $profile-o:.
 List topics with bb codex:inventory --topics. Use bb codex:inventory TOPIC for current descriptions. Read the actual files before editing.
 Descriptions use project notes, namespace documentation, representative tests and document titles.
@@ -2101,6 +2101,7 @@ script/check_operational_stop.clj — Checks evidence that interrupted Shard wor
 script/check_operational_successor.clj — Checks successor run bindings, source identity and passing outcomes. | selected-ids, check-bindings!, check-sources!, check-pass!
 script/codex_chat.py — Discuss Gesso and run explicit managed revisions in the same terminal thread.
 script/codex_history.py — Local-only Codex turn journal.
+script/codex_native.py — Launch native Codex and reconnect to the exact thread saved for this checkout.
 script/codex_next.py — One Profile O revision per Codex turn.
 script/codex_server.py — Connect a checkout to one Codex App Server thread over stdio.
 script/exec_mapped_host.py — Trusted, single-threaded pre-exec check for the selected Linux experiment.
@@ -2129,6 +2130,7 @@ script/repo_integrity.fish — Checks repository layout and source versus test n
 script/requalify_release_inputs_v3254.clj — Tests fresh build requalification.
 script/test_check_operational_stop.clj — Tests inspect every identity / retained state.
 script/test_check_operational_successor.clj — Tests fresh binding on original subject / distinct workspaces after stop.
+script/test_codex_native.py — Test native Babashka launch, checkout identity and resume using a local model fixture.
 script/test_codex_next.py — Exercises checkout selection, prompts, compaction, session recovery and Git delivery in disposable repos.
 script/test_codex_server.py — Exercise Codex App Server startup, identity checks and shutdown with a fake peer.
 script/test_codex_shared.py — Exercise a native Codex terminal and supervisor on one isolated App Server thread.
@@ -3872,9 +3874,10 @@ $clm-r2: src/gesso/assurance/reference_clm_r2_binding.clj, src/gesso/assurance/r
 $clock: src/gesso/assurance/reference_clock.clj
 $clocked-221: test/gesso/assurance/reference_clocked_221_replay_test.clj
 $closure: doc/operational-closure-v3085.md, doc/operational-closure-v3117.md, doc/operational-closure-v3134.md, doc/operational-closure-v3255.md, doc/operational-closure-v3273.md, doc/operational-closure-v3327.md
-$codex: .codex/hooks.json, AGENTS.md, doc/codex-next.md, doc/gesso-inventory.txt, script/codex_chat.py, script/codex_history.py, script/codex_next.py, script/codex_server.py, script/gesso_inventory.clj, script/gesso_inventory.py, script/test_codex_next.py, script/test_codex_server.py, script/test_codex_shared.py, script/test_codex_terminal.py, script/test_gesso_inventory.clj, script/test_gesso_inventory.py
+$codex: .codex/hooks.json, AGENTS.md, doc/codex-next.md, doc/gesso-inventory.txt, script/codex_chat.py, script/codex_history.py, script/codex_native.py, script/codex_next.py, script/codex_server.py, script/gesso_inventory.clj, script/gesso_inventory.py, script/test_codex_native.py, script/test_codex_next.py, script/test_codex_server.py, script/test_codex_shared.py, script/test_codex_terminal.py, script/test_gesso_inventory.clj, script/test_gesso_inventory.py
 $codex-chat: script/codex_chat.py
 $codex-history: script/codex_history.py
+$codex-native: script/codex_native.py, script/test_codex_native.py
 $codex-next: doc/codex-next.md, script/codex_next.py, script/test_codex_next.py
 $codex-server: script/codex_server.py, script/test_codex_server.py
 $codex-shared: script/test_codex_shared.py
