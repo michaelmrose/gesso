@@ -1,4 +1,4 @@
-# Running one Profile O revision per Codex turn
+# Running Profile O revisions with staged reading
 
 Use a dedicated clean checkout of `michaelmrose/gesso` on
 `application-assurance`. **Each live revision invocation authorizes local
@@ -164,7 +164,9 @@ edits and can be sensitive. Keep generated packets private.
 - `--max-bytes N` refuses an oversized packet before printing any of it.
   It covers the header and separators. There is no default size cap here.
 
-This standalone command does not change the automatic Codex turn packet.
+The controller uses the depth-zero database-ownership manifest and
+checks the selected source bytes against it. Standalone queries leave
+the controller selection unchanged.
 
 ## Choose the checkout by working directory
 
@@ -250,7 +252,8 @@ The variable has no effect on companion repositories.
   `/hooks` interface before trusting it. The optional compact hook only
   restores controller instructions when the controller packet marker is
   present. It checks the packet digest and returns at most 24,000 bytes
-  of instructions, including AGENTS.md and the current request. The current packet may
+  of instructions. For a reading stage it restores the current request
+  and packet location. For editing it includes AGENTS.md and the request. The current packet may
   contain only changes. Reopen source files after context loss. Without the hook, only
   the explicit prompt at each new turn is assured by the launcher.
 
@@ -264,16 +267,28 @@ bb codex:next -n 11 --wait
 bb codex:next --until-blocked --token-budget 500000
 ```
 
-These are alternatives. Preview prints the assembled prompt without calling
-Codex or publishing. Inspect it privately. The default selection covers
-Profile O physical owner work. It includes instructions, R5.1 writer
-coverage, selected roadmap and profile sections, recent ledger entries,
-Git history, the database owner and custody tests. Each section carries
-its byte size and SHA-256. Add tracked files with repeatable
-`--include src/gesso/assurance/operational_external_writer.clj`. A missing
-section or a packet over 256 KiB stops the run without truncating it.
-This is a byte limit, not a model token guarantee. Change the selection
-when development moves beyond this programme.
+Preview prints a fresh thread's complete sequence locally. Inspect it
+privately. It uses the working plan checkout and requires the twelve root
+publications. Live runs use pinned r5.1 Git objects even on another branch.
+
+1. A fresh thread receives the Gessoplan README and twelve publications
+   in order. A changed plan revision repeats this step.
+2. Every revision receives 10.07, 10.14, 11.13, the database-ownership
+   selection and Live's consistency/xtdb.clj. Add tracked UTF-8 files
+   with repeatable `--include PATH`. The controller splits at complete
+   lines around 160 KiB, attaching file digests and line ranges.
+3. Each stage uses a separate read-only Codex invocation in the same
+   thread. The controller checks its acknowledgement against the stage
+   digest and checks the checkout before advancing. A saved acknowledgement
+   establishes delivery and self-reported reading. After compaction the
+   agent MUST reopen any originals needed to restore understanding.
+4. Only the editing invocation receives the revision request, roadmap,
+   ledger, history, instructions and starting code. One verified publication
+   counts as one revision. Reading can consume substantial allowance.
+   Inspect `bb codex:next --preview` before starting a batch.
+
+Each prompt has a 256 KiB ceiling. An oversized prompt or indivisible line
+stops the run. A byte bound cannot guarantee a model's token capacity.
 
 The default revision follows the latest numbered first-parent commit.
 Check pending work and the shared cross-project sequence before starting.
@@ -283,7 +298,7 @@ parallel batches across projects. The local lock covers one checkout.
 
 ## Conversation lifetime
 
-One turn works on one revision. The next invocation resumes the latest
+Each editing turn works on one revision. The next invocation resumes the latest
 verified thread for this checkout at the same HEAD by default. There is
 no default rotation. Review progress around 10–12 revisions. Keep going
 while the objective and design decisions remain clear. Start fresh if
@@ -305,19 +320,16 @@ the focus changes or the agent repeatedly loses track of constraints.
   Ctrl-C during the wait leaves the attempt saved. No background service
   runs after exit. Without `--wait`, rerun the command when ready.
 
-Each turn rechecks selected sources locally. A new thread or explicit
-return from an older HEAD gets a full packet. A normal continuation gets
-the request, full AGENTS.md, latest matching handover and changed
-reference sections by digest. Codex must read all twelve accepted plan
-parts in stages at onboarding and open the required source and tests
-directly. The packet contains the reading instructions and a starting
-selection. The controller does not verify reading or comprehension.
-Preview always shows the full selection. The controller reads one journal
-record and the checkpoint, without replaying earlier event logs.
+A normal continuation refreshes the ownership stages and gives the edit
+turn full AGENTS.md, the latest matching handover and changed references.
+A new thread or explicit return from an older HEAD gets full onboarding.
+Interrupted reading resumes from matching stage receipts in the journal.
+Only the current record and checkpoint are needed for resumption.
 
-Token totals count reported input
-(including cached input) plus output. The threshold stops **between**
-revisions and can be exceeded by one turn. It does not measure plan
+Token totals count reported input (including cached input) plus output.
+The threshold is checked after each completed reading stage and verified
+revision. Resume with the same selection to finish a paused revision.
+One invocation can exceed the threshold. It does not measure plan
 credits or impose an API spending cap. Without a count or budget,
 `--until-blocked` can keep using your allowance until a failure or blocker.
 

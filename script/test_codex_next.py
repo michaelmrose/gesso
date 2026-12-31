@@ -216,7 +216,7 @@ class Controller(unittest.TestCase):
              patch.object(c, "context", return_value="packet") as context, \
              contextlib.redirect_stdout(io.StringIO()) as output:
             c.main()
-        context.assert_called_once_with(self.base, 10, [], None, True)
+        context.assert_called_once_with(self.base, 10, [], None, True, None, {}, [])
         self.assertEqual("packet", output.getvalue().strip())
         self.assertFalse(c.STATE.exists())
 
@@ -277,6 +277,77 @@ class Controller(unittest.TestCase):
         fake = self.gate.with_name("codex")
         fake.write_text("#!/usr/bin/env python3\n" + code)
         fake.chmod(0o755)
+
+    def test_reading_ranges_and_continuation(self):
+        chunks = list(c.batches([("one", "α\nb\nc\n".encode()), ("two", b"d")], 4))
+        self.assertEqual(3, len(chunks))
+        self.assertIn("one lines 2-3", chunks[1])
+        self.assertTrue(chunks[1].endswith("b\nc\n"))
+        with self.assertRaisesRegex(RuntimeError, "Oversized"):
+            list(c.batches([("one", b"abcdefgh")], 3))
+        with patch.object(c, "plan_sources", return_value=([("plan", b"a")], [("duty", b"b")])), \
+             patch.object(c, "owner_sources", return_value=[("owner", b"c")]):
+            hashes = {}
+            info = "gessoplan r5.1 abc /plan"
+            first = list(c.reading_stages(info, False, [], {}, hashes, 10))
+            self.assertEqual(2, len(first))
+            self.assertEqual([], list(c.reading_stages(info, False, [], hashes, {}, 10)))
+            delta = list(c.reading_stages(info, False, [], hashes, {}, 11))
+            self.assertEqual(1, len(delta))
+            self.assertIn("owner lines", delta[0][2])
+            self.assertEqual(2, len(list(c.reading_stages(info+"2", False, [], hashes, {}, 11))))
+
+    def test_resume_after_read_budget_before_edit(self):
+        def packet(parent, number, extra, previous, preview, known, hashes, stages):
+            hashes["stage"] = "abc"
+            if not known:
+                stages.append(("stage", "abc", "first"))
+            else:
+                self.assertEqual("abc", known["stage"])
+            return str(number)
+
+        self.fake_codex("""import json,sys
+from pathlib import Path
+args=sys.argv
+assert args[args.index('--sandbox')+1]=='read-only' and sys.stdin.read()=='first'
+print(json.dumps(dict(type='thread.started',thread_id='reader')))
+Path(args[args.index('-o')+1]).write_text(json.dumps(dict(status='read',stage='abc',note='done')))
+print(json.dumps(dict(type='turn.completed',usage=dict(input_tokens=19,output_tokens=1))))
+""")
+        with patch.object(c, "context", packet):
+            c.run(self.session_args(token_budget=10))
+            saved = c.open_journal().read()
+            self.assertEqual(("reading", "reader", 0), (saved["status"], saved["thread"], saved["completed"]))
+            self.assertEqual(self.base, c.baseline())
+            self.successful()
+            c.run(self.session_args())
+            saved = c.open_journal().read()
+            self.assertEqual(("verified", "reader", 1), (saved["status"], saved["thread"], saved["completed"]))
+
+    def test_wrong_receipt_stops_before_edit(self):
+        def packet(*args):
+            args[-1].append(("stage", "abc", "text"))
+            return "10"
+
+        with patch.object(c, "context", packet), patch.object(c, "turn", return_value=(
+                dict(status="read", stage="wrong"), 10)) as turn:
+            with self.assertRaisesRegex(RuntimeError, "Unconfirmed"):
+                c.run(self.session_args())
+            turn.assert_called_once()
+            self.assertEqual({}, c.open_journal().read()["known"])
+            self.assertEqual(self.base, c.baseline())
+
+    def test_reading_restore_excludes_embedded_request(self):
+        packet = Path("packet")
+        packet.write_text("Controller request: next. embedded\nController request: reading. 3/5")
+        with patch.dict(os.environ, GESSO_CODEX_PACKET=str(packet),
+                        GESSO_CODEX_CONTEXT=c.hashlib.sha256(packet.read_bytes()).hexdigest()), \
+             patch.object(c, "git", return_value="edit rules"), contextlib.redirect_stdout(io.StringIO()) as out:
+            c.restore()
+        restored = json.loads(out.getvalue())["hookSpecificOutput"]["additionalContext"]
+        self.assertIn("reading. 3/5", restored)
+        self.assertNotIn("embedded", restored)
+        self.assertNotIn("edit rules", restored)
 
     def limit(self):
         self.fake_codex("""import json,sys

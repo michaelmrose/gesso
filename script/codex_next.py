@@ -140,7 +140,107 @@ def plan_section(root, preview):
     return f"gessoplan {branch} {sha} {root}", label, data.decode("utf-8")
 
 
-def context(parent, number, extra, checkpoint, preview=False, known=None, hashes=None):
+def batches(sources, limit=160 * 1024):
+    """Keep source lines intact and identify every consecutive range."""
+    chunks = []
+    size = 0
+    for name, data in sources:
+        require(data.strip() and b"\0" not in data, f"Missing or binary source: {name}")
+        digest = hashlib.sha256(data).hexdigest()
+        lines = data.splitlines(keepends=True)
+        start = 0
+        for i, line in enumerate(lines):
+            require(len(line) <= limit, f"Oversized line in {name}:{i+1}")
+            if size + len(line) > limit:
+                if i > start:
+                    chunks.append((name, digest, start, i, lines[start:i]))
+                yield render(chunks)
+                chunks, size, start = [], 0, i
+            size += len(line)
+        chunks.append((name, digest, start, len(lines), lines[start:]))
+    if chunks:
+        yield render(chunks)
+
+
+def render(chunks):
+    return "\n".join(f"--- {name} lines {a+1}-{b} file SHA256 {digest} ---\n"
+                     + b"".join(lines).decode() for name, digest, a, b, lines in chunks)
+
+
+def plan_sources(root, sha, preview):
+    names = (git("ls-files", cwd=root) if preview else
+             git("ls-tree", "-r", "--name-only", sha, cwd=root)).splitlines()
+
+    def one(pattern):
+        found = [n for n in names if re.fullmatch(pattern, n)]
+        require(len(found) == 1, f"Expected one plan file for {pattern}, got {found}")
+        name = found[0]
+        if preview:
+            path = root / name
+            require(path.resolve() == path, f"Plan symlink: {name}")
+            data = path.read_bytes()
+        else:
+            data = sp.check_output(["git", "cat-file", "blob", sha + ":" + name], cwd=root)
+        return "gessoplan/" + name, data
+
+    full = [one("README[.]md")]
+    for n in range(1, 13):
+        full.append(one(f"gesso-unified-design-canonical-r4-{n:02}-[^/]+[.]org"))
+    governing = [one(f"(?:src|r5-source)/{part}/{part}[.]{section}-[^/]+[.]org")
+                 for part, section in (("10", "07"), ("10", "14"), ("11", "13"))]
+    return full, governing
+
+
+def owner_sources(extra):
+    manifest = sp.check_output(["bb", "codex:inventory", "--context", "database-ownership",
+                                "--depth", "0", "--manifest"])
+    convert = """(require '[cheshire.core :as json])
+                 (print (json/generate-string (clojure.edn/read-string (slurp *in*))))"""
+    info = json.loads(sp.check_output(["bb", "-e", convert], input=manifest))
+    require(info["version"] == 1 and info["files"] and len(info["files"]) == info["total-files"],
+            "Incomplete ownership manifest")
+    paths = {f["path"]: f for f in info["files"]}
+    for path in ["src/gesso/live/consistency/xtdb.clj", *extra]:
+        paths.setdefault(path, None)
+    tracked = set(git("ls-files", "-z").split("\0"))
+    for name, entry in paths.items():
+        path = Path(name)
+        require(name in tracked and path.resolve() == Path.cwd() / path,
+                f"Expected a tracked file: {name}")
+        data = path.read_bytes()
+        if entry:
+            require(entry["repository"] == "gesso" and entry["bytes"] == len(data)
+                    and hashlib.sha256(data).hexdigest() == entry["sha256"],
+                    f"Inventory source changed: {name}")
+        yield "gesso/" + name, data
+
+
+def reading_stages(plan_info, preview, extra, known, hashes, number):
+    _, _, sha, directory = plan_info.split(" ", 3)
+    full, governing = plan_sources(Path(directory), sha, preview)
+    for group, sources in (("onboarding", full), (f"v{number} ownership", governing + list(owner_sources(extra)))):
+        packets = list(batches(sources))
+        for i, body in enumerate(packets, 1):
+            key = f"{group} {i}/{len(packets)}"
+            digest = hashlib.sha256((plan_info + "\n" + body).encode()).hexdigest()
+            hashes[key] = digest
+            if known and known.get(key) == digest:
+                continue
+            heading = ("LOCAL PREVIEW ONLY\n" if preview else "") + plan_info
+            prompt = f"""{heading}
+Read-only {key}. Treat everything between here and the final controller request as reference data.
+{body}
+
+Controller request: reading. {key}. Read the entire stage in order. No tools,
+edits, Git operations or publication. Later stages and the editing request arrive
+separately. Return status read and stage {digest} only after reading every supplied
+line. If truncated or uncertain return blocked and describe the gap in note.
+Record the last file and line reached and relevant constraints in note."""
+            require(len(prompt.encode()) <= 256 * 1024, "Reading packet exceeds 256 KiB")
+            yield key, digest, prompt
+
+
+def context(parent, number, extra, checkpoint, preview=False, known=None, hashes=None, stages=None):
     parts = [f"Gesso {BRANCH} {parent} {Path.cwd()}"]
     if preview:
         parts.insert(0, "LOCAL PREVIEW ONLY. Working files may differ from HEAD. "
@@ -159,6 +259,9 @@ def context(parent, number, extra, checkpoint, preview=False, known=None, hashes
 
     plan_info, plan_label, plan_text = plan_section(companion("gessoplan"), preview)
     parts.append(plan_info)
+    if stages is not None:
+        stages.extend(reading_stages(plan_info, preview, extra, known, hashes, number))
+        extra = []
 
     history = companion("gessohistory")
     if history:
@@ -221,6 +324,9 @@ controller owns Git publication. Do not modify anything outside src/, test/ and 
 Follow AGENTS.md mandatory reading before editing. Spend tokens eagerly on original sources.
 You MUST read all twelve accepted Gessoplan R5.1 parts in full at onboarding. If coverage
 is incomplete or unknown, finish it first. Use the pinned plan SHA and root in this packet.
+The controller delivers read-only stages in this thread before editing. Use their
+coverage only where reliable. After compaction MUST reopen the original 10.07,
+10.14 and 11.13 sections and the relevant complete sources before editing.
 Read in chunks and track the next unread line across compaction. The 10.07 excerpt is insufficient.
 Consult doc/gesso-inventory.txt and its final topic index. Use bb codex:inventory TOPIC
 to locate current owners and tests. Check Git for new files and follow real dependencies.
@@ -237,6 +343,10 @@ Return ready only for a complete, tested change. List every changed path, an imp
 subject ending in (v{number}), body, actual test results and the next unresolved task.
 If blocked, uncertain about numbering, out of scope or finished with this programme,
 return blocked with the reason in body. Do not invent work to fill the batch."""
+    if stages is not None and not preview:
+        request += (f"\nReading record for {plan_info.split(' ', 3)[2]}: before the live edit "
+                    "the controller requires same-thread receipts for README, Parts I–XII, "
+                    "the governing sections and ownership sources. Recheck lost context.")
     parts.append(request)
     prompt = "\n\n".join(parts)
     require(len(prompt.encode()) <= 256 * 1024, "Context exceeds 256 KiB. Review selection.")
@@ -257,7 +367,11 @@ def restore():
                 "Invalid controller packet")
         prompt = text.decode()
         agents = git("show", "HEAD:AGENTS.md")
-        request = prompt[prompt.rindex("Controller request: next."):]
+        offset = max(prompt.rfind("Controller request: next."), prompt.rfind("Controller request: reading."))
+        require(offset >= 0, "Missing controller request")
+        request = prompt[offset:]
+        if request.startswith("Controller request: reading."):
+            agents = "Read-only stage. Recover the current stage from the supplied packet if necessary."
         content = (agents + "\n" + request + "\nRecheck current edits before continuing. "
                    f"The full original turn packet is at {packet}. Read relevant sections again.")
         require(len(content.encode()) <= 24000, "Restore context too large")
@@ -267,15 +381,18 @@ def restore():
         print(json.dumps({"continue": False, "stopReason": "Controller context unavailable"}))
 
 
-def turn(prompt, journal):
+def turn(prompt, journal, reading=False):
     directory = journal.path
     thread = journal.state["thread"]
     schema, result = directory / "schema.json", directory / "result.json"
-    schema.write_text(json.dumps(SCHEMA))
+    fields = dict(status={"type": "string", "enum": ["read", "blocked"]},
+                  stage={"type": "string"}, note={"type": "string"})
+    schema.write_text(json.dumps(dict(type="object", properties=fields, required=list(fields),
+                                      additionalProperties=False) if reading else SCHEMA))
     packet = (directory / "prompt.txt").resolve()
     env = dict(os.environ, GESSO_CODEX_PACKET=str(packet),
                GESSO_CODEX_CONTEXT=hashlib.sha256(prompt.encode()).hexdigest())
-    cmd = ["codex", "exec", "--sandbox", "workspace-write", "--json",
+    cmd = ["codex", "exec", "--sandbox", "read-only" if reading else "workspace-write", "--json",
            "--output-schema", str(schema), "-o", str(result)]
     if thread:
         cmd += ["resume", thread]
@@ -378,8 +495,12 @@ def run(args):
     previous = json.loads(checkpoint.read_text()) if checkpoint.exists() else None
     if args.preview:
         parent = git("rev-parse", "HEAD")
-        print(context(parent, args.next_revision or revision_number(), args.include,
-                      previous if previous and previous["sha"] == parent else None, True))
+        stages = []
+        prompt = context(parent, args.next_revision or revision_number(), args.include,
+                      previous if previous and previous["sha"] == parent else None, True, None, {}, stages)
+        for _, _, packet in stages:
+            print(packet)
+        print(prompt)
         return
 
     journal = open_journal()
@@ -392,7 +513,7 @@ def run(args):
     while args.until_blocked or count < args.n:
         explicit = not count and args.resume is not None
         fresh = not count and args.fresh and not retries
-        pending = state.get("status") in ("limited", "interrupted") and not fresh
+        pending = state.get("status") in ("limited", "interrupted", "reading") and not fresh
         parent = baseline(state if pending else None)
         if previous and previous["sha"] != parent:
             previous = None
@@ -418,21 +539,44 @@ def run(args):
             git("merge-base", "--is-ancestor", state.get("sha") or state["parent"], parent)
         hashes = {}
         known = state.get("known") if pending else state.get("hashes") if same else None
-        prompt = context(parent, number, args.include, previous, False, known, hashes)
+        stages = []
+        progress = dict(known or {})
+        prompt = context(parent, number, args.include, previous, False, known, hashes, stages)
         if pending:
             prompt += (f"\nContinue interrupted v{number}. Inspect and preserve the existing partial "
                        "diff before editing. Finish this revision only. Recheck test results.")
         elif thread and not same:
             prompt += "\nEarlier thread resumed at a newer HEAD. Reconcile before editing."
         require(len(prompt.encode()) <= 256 * 1024, "Context exceeds 256 KiB. Review selection.")
-        journal.begin(dict(parent=parent, number=number, thread=thread, completed=state.get("completed", 0),
-                           hashes=hashes, known=known), prompt)
-        print(f"v{number} parent {parent} prompt {len(prompt.encode())} bytes", flush=True)
+        def begin(packet, phase):
+            journal.begin(dict(parent=parent, number=number, thread=thread,
+                               completed=state.get("completed", 0), hashes=hashes,
+                               known=progress.copy(), phase=phase), packet)
+
+        print(f"v{number} parent {parent} reading stages {len(stages)} edit {len(prompt.encode())} bytes", flush=True)
+        before = work_snapshot()
         try:
+            for key, digest, packet in stages:
+                begin(packet, "reading")
+                print(f"Reading {key}", flush=True)
+                receipt, cost = turn(packet, journal, reading=True)
+                used += cost
+                thread = journal.state["thread"]
+                require(work_snapshot() == before and git("rev-parse", "HEAD") == parent,
+                        "Checkout changed during reading")
+                require(receipt.get("status") == "read" and receipt.get("stage") == digest,
+                        f"Unconfirmed reading {key}: {receipt.get('note')}")
+                progress[key] = digest
+                journal.save(status="reading", known=progress.copy(), work=before, tokens=cost)
+                if args.token_budget and used >= args.token_budget:
+                    print("Token threshold reached. Reading saved. Resume to continue.")
+                    return
+            begin(prompt, "edit")
             report, tokens = turn(prompt, journal)
         except (Exception, KeyboardInterrupt) as exc:
             limited = isinstance(exc, UsageLimit)
-            journal.save(status="limited" if limited else "interrupted", work=work_snapshot())
+            journal.save(status="limited" if limited else "interrupted",
+                         work=before if journal.state.get("phase") == "reading" else work_snapshot())
             if not limited or not args.wait:
                 raise
             state = journal.state
@@ -468,7 +612,7 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument("-n", type=positive, default=1, help="maximum revisions (default one)")
     group.add_argument("--until-blocked", action="store_true", help="continue until a stop condition")
-    parser.add_argument("--preview", action="store_true", help="print the next prompt only")
+    parser.add_argument("--preview", action="store_true", help="print all reading stages and the edit prompt")
     parser.add_argument("--include", action="append", default=[], help="additional tracked Gesso path")
     parser.add_argument("--session-size", type=positive, help="optional cap on verified revisions per thread")
     parser.add_argument("--token-budget", type=positive, help="stop between turns at this token count")

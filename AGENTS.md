@@ -20,6 +20,11 @@ application code simple. Put reusable checks and coordination in the framework.
 
 When the **current** prompt contains the controller request and the
 controller has provided a turn packet, follow [codex-next.md](doc/codex-next.md).
+For a **reading** request you MUST read the complete supplied range in
+order, report the last line and constraints, and stop. Never edit, run
+commands or publish during reading. If coverage is uncertain, report
+blocked. Only the subsequent **next** request authorizes implementation.
+After compaction recover the current stage before acknowledging it.
 The controller supplies the local Git baseline and handles staging, commit,
 push and remote verification. Do not run those steps yourself, invoke a
 nested controller, or edit the controller and its state. Work on one
