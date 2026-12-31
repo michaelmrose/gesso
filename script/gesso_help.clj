@@ -12,12 +12,17 @@
   bb codex --resume ID              Reopen a discussion by its printed thread ID
   /next                             Implement, test, commit and push one revision
   /run 3                            Repeat up to three times in this thread
-  /help, /status, /quit             Available between replies and batches
+  /pause                            Interrupt a turn and keep unfinished edits
+  /stop                             Finish this revision and save the remainder
+  /continue                         Resume the saved count after discussion
+  /help, /status, /quit             Available at the discussion prompt
 
 Fresh chat reads the entire plan before the first prompt. This can use substantial
 allowance. Resume with the same ID and selection to skip acknowledged stages.
 Questions use read-only access. /next and /run N authorize workspace edits
-and publication. A blocker stops the batch. Wait for the prompt before typing.
+and publication. During a batch in a terminal, enter /pause or /stop, then
+wait for the prompt. Quick tests and Git publication finish before pausing.
+Use bb codex:status and bb codex --resume ID to reconnect before /continue.
 For unattended work from the shell:
   bb codex:next --preview | less    Inspect the full local selection privately, offline
   bb codex:next -n 1 --wait         Test, commit and push one revision if checks pass

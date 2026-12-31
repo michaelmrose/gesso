@@ -384,10 +384,37 @@ the same publication checks as `bb codex:next`. Confirm that consecutive
 numbers after the latest numbered Gesso commit are available before
 starting. Use the shell controller if you need `--next-revision`.
 
-Wait for the prompt before typing. Mid-batch pause and steering are not
-available yet. After success or a blocker, discuss the outcome. Inspect
-partial edits and uncertain publication before retrying. The terminal
-holds the checkout lock, so exit before starting a separate controller.
+#### Pause, discuss and continue
+
+In an interactive terminal, type a control on its own line and press
+Enter while a batch is running. Wait for the discussion prompt before
+asking a question. Input during a batch other than these controls is
+discarded. Piped input cannot interrupt an active batch.
+
+- `/pause` interrupts the current reading or editing turn and waits for
+  the server to confirm completion. Local preparation and a running
+  quick gate finish first. A pause before staging leaves edits unstaged.
+  Once publication starts, the controller finishes Git verification
+  before returning to discussion.
+- `/stop` lets the current revision finish and saves the rest of the
+  batch. If that was the last revision, the batch is complete.
+- `/continue` at the discussion prompt resumes the saved count in this
+  thread. An unfinished revision counts toward the remainder. The agent
+  receives your intervening discussion and must inspect partial changes
+  and rerun checks. Only verified publications reduce the count.
+
+For example, run `/run 10` and type `/pause` during the third edit.
+After two verified publications, eight revisions remain. Discuss the
+approach and enter `/continue` to finish the third and the following
+seven. Use `/stop` instead to discuss after the third publication.
+
+A pause saves the thread, checkout, parent, revision number, extra source
+selection, remaining count and worktree fingerprint in the private journal.
+After quitting, inspect `bb codex:status`, reconnect with `bb codex --resume ID`
+and use `/continue`. Keep the original checkout and edits intact. A changed
+parent, remote, staged file or modified work snapshot blocks continuation.
+A paused batch cannot be replaced by a new batch. A failed gate or ambiguous
+push still requires inspection. Ctrl-C is not a graceful pause.
 
 Only enable trusted external tools. The filesystem sandbox cannot
 control integrations already permitted to act. The terminal rejects

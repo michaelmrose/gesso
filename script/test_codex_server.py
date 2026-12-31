@@ -66,7 +66,7 @@ if mode == 'active':
     item['status']['type'] = 'active'
 reply(msg, thread=item, cwd=os.getcwd(), approvalPolicy='never',
       sandbox=dict(type='readOnly', networkAccess=(mode == 'network')))
-if mode in ('chat', 'failed', 'lost', 'managed'):
+if mode in ('chat', 'failed', 'lost', 'managed', 'interrupt'):
     for index, line in enumerate(sys.stdin):
         msg = json.loads(line)
         args = msg['params']
@@ -101,6 +101,16 @@ if mode in ('chat', 'failed', 'lost', 'managed'):
             sys.exit()
         assert 'discussion only' in args['input'][0]['text']
         body = args['input'][1]['text']
+        if mode == 'interrupt' and body == 'interrupt':
+            send(method='item/started', params=dict(scope, item=dict(type='agentMessage', id='start')))
+            interrupt = read()
+            assert interrupt['method'] == 'turn/interrupt' and interrupt['params'] == scope
+            send(method='turn/completed', params=dict(threadId=item['id'], turn=dict(
+                id='stale',status='interrupted')))
+            send(method='turn/completed', params=dict(threadId=item['id'], turn=dict(
+                id=turn,status='interrupted')))
+            reply(interrupt)
+            continue
         if 'outputSchema' in args:
             assert set(args['outputSchema']['required']) == {'status', 'stage', 'note'}
             note = dict(status='blocked' if body == 'blocked' else 'read', stage=body, note='receipt')
@@ -137,6 +147,28 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
         return Session(self.root, thread, notify=self.events.append,
                        command=(sys.executable, "-c", PEER, mode),
                        timeout=.2 if mode == "timeout" else 3)
+
+    async def test_terminal_pause_waits_for_matching_interruption_and_drains_reply(self):
+        import os
+        import pty
+        from unittest.mock import patch
+        import codex_chat
+        from codex_server import TurnInterrupted
+
+        master, slave = pty.openpty()
+        self.addCleanup(os.close, master)
+        async with self.session("interrupt") as session:
+            with os.fdopen(slave) as terminal, patch.object(sys, "stdin", terminal), \
+                 codex_chat.BatchControls(session) as control:
+                def display(method, data):
+                    if method == "item/started":
+                        os.write(master, b"/pause\n")
+                with self.assertRaises(TurnInterrupted):
+                    await asyncio.wait_for(session.discuss("interrupt", display), 3)
+                self.assertTrue(control.pause)
+            events = []
+            await session.discuss("after", lambda method, data: events.append(method))
+            self.assertIn("item/completed", events)
 
     async def test_start_and_resume(self):
         for thread in (None, "session-1"):

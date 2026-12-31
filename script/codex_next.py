@@ -448,12 +448,14 @@ def candidate(parent, number, report):
     return {p: git("hash-object", "--", p) if Path(p).exists() else None for p in files}
 
 
-def publish(parent, number, report):
+def publish(parent, number, report, before_stage=None):
     before = candidate(parent, number, report)
     print(report["tests"], flush=True)
-    sp.run(["bb", "test:quick"], check=True)
+    sp.run(["bb", "test:quick"], check=True, stdin=sp.DEVNULL if before_stage else None)
     require(before == candidate(parent, number, report), "Candidate changed during tests")
     require(remote("gesso", BRANCH, ".") == parent, "Remote moved before commit")
+    if before_stage:
+        before_stage()
     git("add", "--", *before)
     git("diff", "--cached", "--check")
     tree = git("write-tree")
@@ -510,11 +512,11 @@ def revision_number():
     return int(match[1]) + 1
 
 
-def finish_revision(parent, number, report, tokens, journal, checkpoint):
+def finish_revision(parent, number, report, tokens, journal, checkpoint, before_stage=None):
     """Apply the same publication gate and verified handover in both interfaces."""
     journal.save(status="publishing" if report.get("status") == "ready" else "blocked",
                  tokens=tokens)
-    sha = publish(parent, number, report)
+    sha = publish(parent, number, report, before_stage)
     state = journal.state
     record = dict(sha=sha, subject=report["subject"], next_task=report["next_task"],
                   tests=report["tests"], tokens=tokens, thread=state["thread"])
@@ -537,6 +539,8 @@ def run(args):
         return
 
     journal = open_journal()
+    require(journal.read().get("status") != "paused",
+            "A terminal batch is paused. Use bb codex --resume ID and /continue.")
     state = journal.read(args.resume or None)
     if not state and previous and previous.get("thread") and previous["sha"] == git("rev-parse", "HEAD"):
         state = dict(previous, status="verified", completed=1)
@@ -659,7 +663,7 @@ def main():
         latest = journal.read(args.resume or None)
         print(journal.root)
         print(json.dumps({k: latest.get(k) for k in
-                          ("thread", "status", "number", "completed", "updated", "attempt")}, indent=2))
+                          ("thread", "status", "number", "completed", "remaining", "updated", "attempt")}, indent=2))
         return
     STATE.mkdir(mode=0o700, exist_ok=True)
     with (STATE / "lock").open("a") as lock:

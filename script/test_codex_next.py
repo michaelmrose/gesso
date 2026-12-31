@@ -63,15 +63,32 @@ class Controller(unittest.TestCase):
         return dict(status="ready", files=["test/t.clj", c.LEDGER], subject="Check (v10)",
                     body="Explain.", tests="Focused checks.", next_task="Continue.")
 
-    def interactive(self, commands, blocked=False):
+    def interactive(self, commands, blocked=False, control=None, thread="same-thread"):
         import asyncio
         import codex_chat as chat
 
         calls = []
         checkout = self
 
+        original = chat.BatchControls
+        class Controls(original):
+            def __enter__(self):
+                self.session.controls = self
+                return self
+
+            def before_stage(self):
+                if control == "testing":
+                    self.command("/pause")
+                super().before_stage()
+                if control == "publication":
+                    self.command("/pause")
+
         class Peer:
-            thread = "same-thread"
+            def __init__(self):
+                self.thread = thread
+
+            def request_pause(self):
+                pass
             checkout = Path.cwd()
 
             async def __aenter__(self):
@@ -84,15 +101,22 @@ class Controller(unittest.TestCase):
                 calls.append(("question", text))
 
             async def edit(self, text, display, schema):
-                n = int(text)
+                n = int(text.splitlines()[0])
                 calls.append(("edit", n))
+                if control == "/pause":
+                    Path("test/t.clj").write_text("partial")
+                    self.controls.command(control)
+                    raise chat.TurnInterrupted("paused")
+                if control == "/stop" and n == 10:
+                    self.controls.command(control)
                 checkout.assertEqual(c.SCHEMA, schema)
                 report = dict(status="blocked", body="Need guidance.", subject="",
                               tests="", files=[], next_task="")
                 if not blocked:
                     Path("test/t.clj").write_text(str(n))
-                    with Path(c.LEDGER).open("a") as ledger:
-                        ledger.write(f"* v{n} — test\n- covered\n")
+                    if f"* v{n} " not in Path(c.LEDGER).read_text():
+                        with Path(c.LEDGER).open("a") as ledger:
+                            ledger.write(f"* v{n} — test\n- covered\n")
                     report.update(status="ready", files=["test/t.clj", c.LEDGER],
                                   subject=f"Check (v{n})", tests="Focused.", next_task="Continue")
                 display("thread/tokenUsage/updated", {"tokenUsage": {"last": {"totalTokens": 20}}})
@@ -104,7 +128,8 @@ class Controller(unittest.TestCase):
                 self.assertEqual(parent, previous["sha"])
             return str(number)
 
-        with patch.object(chat, "Session", return_value=Peer()), patch.object(chat, "context", packet), \
+        with patch.object(chat, "BatchControls", Controls), \
+             patch.object(chat, "Session", return_value=Peer()), patch.object(chat, "context", packet), \
              patch("builtins.input", side_effect=commands + ["after", "/quit"]), \
              contextlib.redirect_stdout(io.StringIO()) as out:
             asyncio.run(chat.chat(None, []))
@@ -112,6 +137,49 @@ class Controller(unittest.TestCase):
         self.assertEqual("question", kind)
         self.assertTrue(followup.endswith("Operator question: after"))
         return calls, out.getvalue()
+
+    def test_pause_preserves_partial_revision_and_checks_thread_and_work(self):
+        calls, output = self.interactive(["/run 2"], control="/pause")
+        self.assertEqual([("edit", 10)], calls)
+        self.assertIn("2 remaining", output)
+        saved = c.open_journal().read()
+        self.assertEqual(("paused", 10, 2), (saved["status"], saved["number"], saved["remaining"]))
+        self.assertEqual(self.base, c.baseline(saved))
+        self.assertEqual("partial", Path("test/t.clj").read_text())
+        self.assertEqual([], self.interactive(["/continue"], thread="wrong")[0])
+        self.assertEqual([], self.interactive(["/next"])[0])
+        with self.assertRaisesRegex(RuntimeError, "paused"):
+            self.run_turn(fresh=True)
+        Path("test/t.clj").write_text("unrelated")
+        self.assertEqual([], self.interactive(["/continue"])[0])
+        self.assertEqual("unrelated", Path("test/t.clj").read_text())
+        Path("test/t.clj").write_text("partial")
+        calls, _ = self.interactive(["/continue"])
+        self.assertEqual([("edit", 10), ("edit", 11)], calls)
+        self.assertEqual(2, c.open_journal().read()["completed"])
+
+    def test_stop_finishes_current_then_continue_uses_only_remainder(self):
+        calls, output = self.interactive(["/run 2", "change direction", "/continue"], control="/stop")
+        self.assertEqual([("edit", 10), ("question", None), ("edit", 11)],
+                         [(kind, arg if kind == "edit" else None) for kind, arg in calls])
+        self.assertIn("change direction", calls[1][1])
+        self.assertIn("1 remaining", output)
+        self.assertEqual("2", c.git("rev-list", "--count", self.base + "..HEAD"))
+
+    def test_pause_at_gate_keeps_unstaged_edits(self):
+        calls, _ = self.interactive(["/run 2"], control="testing")
+        self.assertEqual([("edit", 10)], calls)
+        self.assertEqual("", c.git("diff", "--cached", "--name-only"))
+        self.assertEqual(self.base, c.baseline(c.open_journal().read()))
+        self.assertIn("* v10 ", Path(c.LEDGER).read_text())
+        self.assertEqual([("edit", 10), ("edit", 11)], self.interactive(["/continue"])[0])
+
+    def test_pause_during_publication_counts_verified_commit_once(self):
+        calls, _ = self.interactive(["/run 2"], control="publication")
+        self.assertEqual([("edit", 10)], calls)
+        self.assertNotEqual(self.base, c.baseline())
+        self.assertEqual(1, c.open_journal().read()["remaining"])
+        self.assertEqual([("edit", 11)], self.interactive(["/continue"])[0])
 
     def test_chat_runs_two_verified_revisions_and_returns_to_discussion(self):
         calls, output = self.interactive(["direction", "/run 2"])

@@ -8,20 +8,24 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 
 import codex_next as controller
 from codex_history import write_json
 from codex_next import READ_SCHEMA, STATE, context, enter_checkout, git, reading_packet, require
-from codex_server import Session
+from codex_server import Session, TurnInterrupted
 
 
 HELP = """Enter one question per line. Wait for the reply before asking another.
   /next     Implement, test, commit and push one Profile O revision
   /run N    Run up to N revisions, stopping on the first blocker
+  /pause    Interrupt active work and return to discussion
+  /stop     Finish this revision and save the remainder
+  /continue Resume the paused batch in this thread
   /status   Show checkout and native Codex thread
   /help     Show these commands
   /quit     Close the connection (also Ctrl-D)
-Ordinary questions are read-only. Wait for the batch to finish before typing."""
+Ordinary questions are read-only. During a batch type /pause or /stop in the terminal."""
 
 
 def visible(text):
@@ -98,7 +102,7 @@ def prepare(extra, preview=False):
             packet("Current Profile O position", position)]
 
 
-async def onboard(session, stages):
+async def onboard(session, stages, controls=None):
     path = STATE / f"chat-{session.thread}.json"
     known = json.loads(path.read_text()) if path.exists() else {}
     # Invalidate replaced material before sending anything, even on interruption.
@@ -107,6 +111,8 @@ async def onboard(session, stages):
     print(f"Reading {len(stages) - len(progress)} stages, {len(progress)} already acknowledged.",
           flush=True)
     for key, digest, prompt in stages:
+        if controls:
+            controls.check()
         if key in progress:
             continue
         print(f"Reading {key} ({len(prompt.encode())} bytes)", flush=True)
@@ -164,37 +170,145 @@ async def edit_report(session, prompt):
     return report, tokens
 
 
+class PauseRequested(Exception):
+    """Stop before staging the current candidate."""
+
+
+class BatchControls:
+    def __init__(self, session):
+        self.session = session
+        self.pause = False
+        self.stop = False
+        self.phase = "preparation"
+        self.lock = threading.Lock()
+        self.fd = None
+
+    def __enter__(self):
+        if sys.stdin.isatty():
+            self.fd = sys.stdin.fileno()
+            asyncio.get_running_loop().add_reader(self.fd, self.read)
+        return self
+
+    def __exit__(self, *_):
+        if self.fd is not None:
+            asyncio.get_running_loop().remove_reader(self.fd)
+
+    def read(self):
+        line = sys.stdin.readline()
+        if not line:
+            self.__exit__()
+            self.fd = None
+            line = "/stop"
+        self.command(line.strip())
+
+    def command(self, line):
+        if line == "/stop":
+            self.stop = True
+            print("Stopping after this revision.", flush=True)
+        elif line == "/pause":
+            with self.lock:
+                self.pause = True
+                phase = self.phase
+            if phase == "publication":
+                print("Finishing Git publication before pausing.", flush=True)
+            elif phase == "testing":
+                print("Finishing the quick gate before pausing.", flush=True)
+            else:
+                print("Pause requested. Waiting for a safe checkpoint.", flush=True)
+                self.session.request_pause()
+        elif line:
+            print("Batch active. Use /pause or /stop, then ask your question.", flush=True)
+
+    def check(self):
+        if self.pause:
+            raise PauseRequested()
+
+    def before_stage(self):
+        # Runs in the publication worker. Serialize this boundary with /pause.
+        with self.lock:
+            self.check()
+            self.phase = "publication"
+
+
+def save_pause(journal, session, parent, number, completed, remaining, extra):
+    require(git("rev-parse", "HEAD") == parent, "HEAD moved during pause. Inspect Git.")
+    work = controller.work_snapshot()
+    journal.begin(dict(parent=parent, number=number, completed=completed, remaining=remaining,
+                       thread=session.thread, extra=list(extra), work=work, phase="pause"),
+                  "Paused by operator. No turn requested.")
+    journal.save(status="paused")
+    return dict(paused=True, remaining=remaining, number=number)
+
+
 async def revisions(session, count, extra):
     journal = controller.open_journal()
     prior = journal.read()
+    recovery = None
+    if count is None:
+        require(prior.get("status") == "paused" and prior["thread"] == session.thread,
+                "No paused batch for this thread. Inspect bb codex:status.")
+        recovery = prior
+        count = prior["remaining"]
+        extra = prior["extra"]
+    else:
+        require(prior.get("status") != "paused", "A batch is paused. Use /continue on its thread.")
     require(prior.get("status") not in ("running", "publishing", "reading", "interrupted", "limited"),
             "Unfinished controller attempt. Inspect bb codex:status and Git before continuing.")
     completed = prior.get("completed", 0) if prior.get("thread") == session.thread else 0
     checkpoint = STATE / "checkpoint.json"
     previous = json.loads(checkpoint.read_text()) if checkpoint.exists() else None
-    for index in range(count):
-        parent = controller.baseline()
-        number = controller.revision_number()
-        print(f"Revision {index+1}/{count} — v{number} from {parent}", flush=True)
-        stages, hashes = [], {}
-        prompt = context(parent, number, extra,
-                         previous if previous and previous["sha"] == parent else None,
-                         hashes=hashes, stages=stages)
-        # Plan keys match chat onboarding. Numbered ownership keys refresh every revision.
-        await onboard(session, stages)
-        require(controller.baseline() == parent, "Checkout changed during reading")
-        journal.begin(dict(parent=parent, number=number, thread=session.thread,
-                           completed=completed, hashes=hashes, phase="edit"), prompt)
-        try:
-            report, tokens = await edit_report(session, prompt)
-            write_json(journal.path / "result.json", report)
-        except (Exception, asyncio.CancelledError):
-            journal.save(status="blocked")
-            raise
-        previous = controller.finish_revision(parent, number, report, tokens, journal, checkpoint)
-        completed += 1
-        print(f"https://github.com/michaelmrose/gesso/commit/{previous['sha']}",
-              visible(previous["subject"]), visible(previous["next_task"]), sep="\n", flush=True)
+    with BatchControls(session) as controls:
+        for index in range(count):
+            controls.phase = "preparation"
+            parent = await asyncio.to_thread(controller.baseline, recovery)
+            number = controller.revision_number()
+            require(not recovery or recovery["number"] == number, "Paused revision changed")
+            print(f"Revision {index+1}/{count} — v{number} from {parent}", flush=True)
+            stages, hashes = [], {}
+            try:
+                controls.check()
+                prompt = await asyncio.to_thread(
+                    context, parent, number, extra,
+                    previous if previous and previous["sha"] == parent else None,
+                    hashes=hashes, stages=stages)
+                controls.phase = "reading"
+                await onboard(session, stages, controls)
+                controls.check()
+                require(await asyncio.to_thread(controller.baseline, recovery) == parent,
+                        "Checkout changed during reading")
+                controls.check()
+                if recovery:
+                    prompt += (f"\nContinue paused v{number}. Follow the intervening discussion. "
+                               "Inspect and preserve unfinished edits. Recheck all test results.")
+                    require(len(prompt.encode()) <= 256 * 1024, "Oversized continuation prompt")
+                controls.phase = "editing"
+                journal.begin(dict(parent=parent, number=number, thread=session.thread,
+                                   completed=completed, hashes=hashes, phase="edit"), prompt)
+                try:
+                    report, tokens = await edit_report(session, prompt)
+                    write_json(journal.path / "result.json", report)
+                except (Exception, asyncio.CancelledError):
+                    journal.save(status="blocked")
+                    raise
+                controls.check()
+                controls.phase = "testing"
+                previous = await asyncio.to_thread(
+                    controller.finish_revision, parent, number, report, tokens, journal,
+                    checkpoint, controls.before_stage)
+            except (PauseRequested, TurnInterrupted):
+                if not controls.pause:
+                    raise
+                if controls.phase in ("preparation", "reading"):
+                    require(controller.work_snapshot() == (recovery["work"] if recovery else {}),
+                            "Checkout changed during preparation. Inspect Git.")
+                return save_pause(journal, session, parent, number, completed, count - index, extra)
+            completed += 1
+            recovery = None
+            print(f"https://github.com/michaelmrose/gesso/commit/{previous['sha']}",
+                  visible(previous["subject"]), visible(previous["next_task"]), sep="\n", flush=True)
+            if (controls.stop or controls.pause) and index + 1 < count:
+                return save_pause(journal, session, previous["sha"], number + 1,
+                                  completed, count - index - 1, extra)
     return previous
 
 
@@ -215,11 +329,18 @@ async def chat(thread, stages, extra=()):
                 continue
             if line == "/quit":
                 return
-            if line == "/next" or re.fullmatch(r"/run [1-9][0-9]*", line):
+            if line in ("/next", "/continue") or re.fullmatch(r"/run [1-9][0-9]*", line):
                 try:
-                    count = 1 if line == "/next" else int(line.split()[1])
+                    count = None if line == "/continue" else 1
+                    if line.startswith("/run "):
+                        count = int(line.split()[1])
                     result = await revisions(session, count, extra)
-                    outcome = f"Controller verified publication through {result['sha']}."
+                    if result.get("paused"):
+                        outcome = (f"Paused at v{result['number']}, {result['remaining']} remaining. "
+                                   "Discuss now, then use /continue.")
+                        print(outcome, flush=True)
+                    else:
+                        outcome = f"Controller verified publication through {result['sha']}."
                 except (RuntimeError, OSError, ValueError, KeyError, TypeError, subprocess.CalledProcessError) as exc:
                     outcome = "Batch stopped. Inspect Git before assuming publication. No automatic rollback."
                     print(f"Batch stopped: {visible(str(exc))}. Inspect Git. No automatic rollback.")

@@ -16,6 +16,10 @@ class ServerError(RuntimeError):
     """A failed request or an untrustworthy connection."""
 
 
+class TurnInterrupted(ServerError):
+    """The server confirmed that the matching turn stopped."""
+
+
 class Session:
     """Use once with async with. The caller owns the checkout lock and journal."""
 
@@ -30,6 +34,9 @@ class Session:
         self.process = None
         self._pending = {}
         self._serial = 0
+        self._turn_id = None
+        self._interrupt = None
+        self._interrupt_requested = False
         self._error = None
         self._events = None
 
@@ -108,6 +115,15 @@ class Session:
                        "The controller alone handles staging, commit and push.")
         await self._turn(prompt, display, schema, instruction, "workspaceWrite")
 
+    def request_pause(self):
+        """Called on the event loop, including while waiting for turn/start."""
+        if self._events is None:
+            return
+        self._interrupt_requested = True
+        if self._turn_id and self._interrupt is None:
+            self._interrupt = asyncio.create_task(self._request(
+                "turn/interrupt", threadId=self.thread, turnId=self._turn_id))
+
     async def _turn(self, text, display, schema, instruction, sandbox):
         """Deliver one question, buffering events that race the turn/start reply."""
         if not self.thread or self._events is not None:
@@ -123,6 +139,9 @@ class Session:
             turn = reply.get("turn", {}).get("id")
             if not isinstance(turn, str) or not turn:
                 raise ServerError("Missing turn identity")
+            self._turn_id = turn
+            if self._interrupt_requested:
+                self.request_pause()
             while True:
                 event = await self._events.get()
                 if event is None:
@@ -133,14 +152,22 @@ class Session:
                     if result["id"] != turn:
                         continue
                     status = result["status"]
+                    if status == "interrupted":
+                        raise TurnInterrupted("Codex turn interrupted")
                     if status != "completed":
-                        raise ServerError("Codex turn interrupted" if status == "interrupted"
-                                          else "Codex turn failed. Check login and usage limits.")
+                        raise ServerError("Codex turn failed. Check login and usage limits.")
                     return
                 if data.get("turnId") == turn:
                     display(method, data)
         finally:
             self._events = None
+            self._turn_id = None
+            self._interrupt_requested = False
+            interrupt, self._interrupt = self._interrupt, None
+            if interrupt:
+                # Completion can race the reply to interrupt. Drain the RPC so a
+                # late acknowledgement cannot poison the next discussion turn.
+                await asyncio.gather(interrupt, return_exceptions=True)
 
     async def _receive(self):
         try:
