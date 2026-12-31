@@ -3,6 +3,20 @@
  :tasks
  {:init
   (do
+    (defn gesso-help! [args]
+      (let [config (System/getProperty "babashka.config")
+            root (babashka.fs/parent config)]
+        (babashka.classpath/add-classpath (str (babashka.fs/path root "script")))
+        ((requiring-resolve 'gesso-help/show!) config args)))
+
+    ;; Intercept before dependencies or tasks that otherwise ignore arguments.
+    ;; Preserve detailed native usage when the only argument is a help flag.
+    (let [task (System/getProperty "babashka.task")]
+      (when (and task (some #{"-h" "--help"} *command-line-args*)
+                 (not (and (#{"codex:next" "codex:inventory" "repl"} task)
+                           (= 1 (count *command-line-args*)))))
+        (System/exit (gesso-help! [task]))))
+
     ;; Selection and execution strategy are independent. The ordinary command
     ;; keeps its existing direct Gesso runner; -n N delegates the selected
     ;; scope and trailing options to Shard's exactly-once-preflight supervisor.
@@ -71,6 +85,12 @@
                                  [name {:port port :command (command entry)}]))]
             (apply shell "python3" "script/manage_repl.py"
                    (cheshire.core/generate-string specs) action args))))))
+
+  help
+  {:doc "Explain a workflow or task. Try bb help codex."
+   :override-builtin true
+   :task (let [status (gesso-help! *command-line-args*)]
+           (when-not (zero? status) (System/exit status)))}
 
   repl
   {:doc "Start a loopback JVM nREPL. Use bb repl --help for modes and ports."

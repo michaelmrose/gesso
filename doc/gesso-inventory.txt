@@ -1,5 +1,5 @@
 GESSO FILE INVENTORY
-3497 tracked files. Paths are relative to the checkout root.
+3499 tracked files. Paths are relative to the checkout root.
 Search for a path or for $topic: in the final index. Try $database-ownership: or $profile-o:.
 List topics with bb codex:inventory --topics. Use bb codex:inventory TOPIC for current descriptions. Read the actual files before editing.
 Descriptions use project notes, namespace documentation, representative tests and document titles.
@@ -2103,6 +2103,7 @@ script/codex_history.py — Local-only Codex turn journal.
 script/codex_next.py — One Profile O revision per Codex turn.
 script/exec_mapped_host.py — Trusted, single-threaded pre-exec check for the selected Linux experiment.
 script/extract_deps.clj — Create a portable archive of the resolved Gesso development/test classpath. | -main | gesso.script.extract-deps
+script/gesso_help.clj — Explain public Babashka tasks without evaluating their bodies or dependencies. | group-name, show! | gesso-help
 script/gesso_inventory.clj — Builds the tracked file guide and topic index directly in Babashka. | inventory, render, structured, -main | gesso-inventory
 script/gesso_inventory.py — Python reference for migration checks against the Babashka inventory.
 script/gesso_test.clj — Selects Gesso test gates and launches the configured test commands. | fail!, gate-failure!, gate-failure?, ensure-project-root! | gesso.script.gesso-test
@@ -2129,6 +2130,7 @@ script/test_check_operational_successor.clj — Tests fresh binding on original 
 script/test_codex_next.py — Exercises checkout selection, prompts, compaction, session recovery and Git delivery in disposable repos.
 script/test_exec_mapped_host.py — Direct subprocess controls for the selected pre-exec guard (Linux).
 script/test_extract_deps.py — Exercise actual Babashka exporter with a controlled CLI, not Maven resolution.
+script/test_gesso_help.clj — Check project help, task discovery and safe dispatch in a disposable checkout. Tests project help. | test-gesso-help
 script/test_gesso_inventory.clj — Tests Babashka inventory coverage, topic lookup, working edits and drift detection. Tests complete coverage / local inventory. | test-gesso-inventory
 script/test_gesso_inventory.py — Check one-to-one file coverage, topic resolution and changed working sources.
 script/test_manage_repl.py — Exercises managed nREPL lifecycle and process ownership controls.
@@ -4046,6 +4048,7 @@ $guarded-preservation: test/gesso/assurance/proof/guarded_preservation_semantics
 $guarded-prestate: src/gesso/assurance/proof/xtdb_guarded_prestate_acquisition.clj, test/gesso/assurance/proof/xtdb_guarded_prestate_acquisition_test.clj
 $guarded-substitution: src/gesso/assurance/proof/guarded_substitution.clj
 $guarded-transition: test/gesso/assurance/proof/guarded_transition_mutation_test.clj
+$help: script/gesso_help.clj, script/test_gesso_help.clj
 $hiccup: test/gesso/test/hiccup.clj
 $historical-cut: src/gesso/assurance/reference_historical_cut.clj, test/gesso/assurance/reference_historical_cut_test.clj
 $history-controller: src/gesso/live/outbox/history_controller.clj

@@ -214,6 +214,18 @@ trace data to untrusted application clients.
 
 * Framework development and tests
 
+** Command help
+
+From the checkout root, run =bb help= for workflow topics or =bb tasks=
+for every public task.
+Use =bb help codex= for staged reading, revision batches and resumption,
+=bb help repl= for development servers, or =bb help test= for test gates.
+The other topics are =build=, =assurance=, =qualify= and =clean=.
+
+Look up a particular command with =bb help assurance:collect= or
+=bb assurance:collect --help=. Both =-h= and =--help= work without
+starting the operation. Use =bb --help= for Babashka itself.
+
 ** Prerequisites
 
 For a full repository gate, install a compatible JDK (development verification
