@@ -235,6 +235,44 @@ class Batch(unittest.TestCase):
         submit.assert_called_once()
 
 
+class Archive(unittest.TestCase):
+    def test_missing_turns_and_privacy(self):
+        from codex_history import NativeArchive
+        from codex_native import save
+        from unittest.mock import Mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            subprocess.run(["git", "init", "-q", tmp], check=True)
+            with self.assertRaisesRegex(RuntimeError, "ignored"):
+                NativeArchive(root, "application-assurance", "ours")
+            (root / ".gitignore").write_text(".local/\n")
+            archive = NativeArchive(root, "application-assurance", "ours")
+            remote = Mock()
+            items = [dict(type="reasoning", text="private"),
+                     dict(type="commandExecution", status="completed", aggregatedOutput="private"),
+                     dict(type="mcpToolCall", status="completed", arguments="private"),
+                     dict(type="agentMessage", text="public", phase="commentary")]
+
+            def page(key, cursor=None):
+                return dict(data=[dict(id=key, status="completed", itemsView="full", items=items)],
+                            nextCursor=cursor)
+
+            remote.call.side_effect = [page("one"), page("three", "c"), page("two", "d"),
+                                       page("one", "older")]
+            archive.sync(remote, save)
+            archive.sync(remote, save)
+            self.assertEqual(4, remote.call.call_count)
+            self.assertEqual({"one", "two", "three"}, {p.stem for p in archive.path.glob("*.json")})
+            data = archive.turn_path("two").read_text()
+            self.assertNotIn("private", data)
+            self.assertIn("public", data)
+            self.assertIn("commandExecution", data)
+            archive.turn_path("bad").symlink_to(root / "outside")
+            with self.assertRaises(RuntimeError):
+                archive.turn_path("bad")
+
+
 class Receipts(unittest.TestCase):
     def test_usage_is_scoped_and_missing_data_stops_budgeted_reading(self):
         from codex_usage import ReadingUsage, windows
@@ -319,7 +357,8 @@ wire_api = "responses"
             subprocess.run(["git", "init", "-q", str(checkout)], check=True, env=self.env)
             config += f'[projects.{json.dumps(str(checkout))}]\ntrust_level = "trusted"\n'
             (checkout / "script").mkdir()
-            for name in ("bb.edn", "script/codex_native.py", "script/codex_usage.py"):
+            for name in ("bb.edn", "script/codex_native.py", "script/codex_usage.py",
+                         "script/codex_next.py", "script/codex_history.py"):
                 shutil.copyfile(name, checkout / name)
         (root / "config.toml").write_text(config)
 
@@ -428,7 +467,14 @@ wire_api = "responses"
                 turns = remote.call("thread/turns/list", threadId=thread, limit=10)["data"]
                 self.assertEqual(4, len(turns))
 
+    def history(self):
+        history = self.a.parent / "proj/gessohistory"
+        subprocess.run(["git", "init", "-q", str(history)], check=True, env=self.env)
+        (history / ".gitignore").write_text(".local/\n")
+        return history
+
     def test_local_batch(self):
+        self.history()
         def git(*args):
             return subprocess.check_output(["git", *args], cwd=self.a, env=self.env, text=True).strip()
 
@@ -528,8 +574,17 @@ wire_api = "responses"
         self.assertEqual(0, run("cancel").returncode)
         self.assertIn("Working tree must be clean", run().stderr)
         self.close(terminal)
+        archive = Path(self.command(self.a, "--status")["lastArchive"]["path"])
+        records = [json.loads(p.read_text()) for p in archive.glob("*.json")]
+        self.assertEqual(6, len(records))  # reading, discussion, v10 through v13
+        events = [event for row in records for event in row["events"]]
+        self.assertIn(dict(kind="reading", digest="a"*64), events)
+        self.assertEqual(4, sum(e.get("text", "").startswith("Controller request: next.")
+                                for e in events))
+        self.assertNotIn("Return status read and stage", str(events))
 
     def test_concurrent_checkouts(self):
+        history = self.history()
         self.assertIn("No saved thread", self.command(self.a, "--resume", failure=True))
         first, a = self.open(self.a)
         second, b = self.open(self.b)
@@ -549,7 +604,17 @@ wire_api = "responses"
         else:
             self.fail("Completed turn was not remembered while connected")
         self.close(first)
-        self.assertEqual(a, self.command(self.a, "--status")["saved"])
+        status = self.command(self.a, "--status")
+        self.assertEqual(a, status["saved"])
+        self.assertEqual("saved", status["lastArchive"]["status"], status)
+        archive = Path(status["lastArchive"]["path"])
+        self.assertTrue(archive.is_relative_to(history))
+        files = list(archive.glob("*.json"))
+        self.assertEqual(1, len(files))
+        record = json.loads(files[0].read_text())
+        self.assertEqual(a, record["thread"])
+        self.assertEqual(["seed", "SeedReceived"], [e["text"] for e in record["events"]])
+        self.assertEqual(0o600, files[0].stat().st_mode & 0o777)
         self.assertEqual(b, self.command(self.b, "--status")["thread"])
         self.close(second)
         self.assertIn("different checkout", self.command(self.b, "--resume", a, failure=True))
@@ -557,6 +622,7 @@ wire_api = "responses"
         self.assertEqual(a, thread)
         resumed.expect_exact("SeedReceived")
         self.close(resumed)
+        self.assertEqual(files, list(archive.glob("*.json")))
         empty, _ = self.open(self.a)
         self.close(empty)
         self.assertEqual(a, self.command(self.a, "--status")["saved"])

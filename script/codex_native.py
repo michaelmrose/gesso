@@ -59,6 +59,7 @@ class Remote:
     def __init__(self, ws):
         self.ws = ws
         self.usage = None
+        self.archive = None
         self.completed = collections.deque(maxlen=16)
         self.call("initialize", clientInfo={"name": "gesso_native", "version": "1"})
         ws.send(json.dumps({"method": "initialized"}))
@@ -98,14 +99,47 @@ class Remote:
             raise
         if turns:
             save(state / "saved.json", dict(checkout=str(Path.cwd()), thread=thread))
+            if self.archive:
+                self.archive(thread, turns[0]["id"])
+
+
+def archiver(state, port, token):
+    from codex_history import NativeArchive
+    from codex_next import companion, git
+
+    root = companion("gessohistory")
+    if not root:
+        print("No local Gessohistory. Using Codex history only.", flush=True)
+        return None
+    branch = git("branch", "--show-current")
+
+    def sync(thread, latest):
+        status = state / f"archive-{thread}.json"
+        try:
+            archive = NativeArchive(root, branch, thread)
+            if archive.turn_path(latest).is_file() and status.exists():
+                return
+            # An oversized tool result or interrupted export must not close the
+            # launcher's control connection or interrupt the operator's session.
+            with connection(port, token, max_size=32 * 1024 * 1024) as ws:
+                reader = Remote(ws)
+                reader.read(thread)
+                archive.sync(reader, save)
+            save(status, dict(path=str(archive.path), status="saved"))
+        except (OSError, ValueError, KeyError, RuntimeError, WebSocketException,
+                subprocess.CalledProcessError) as exc:
+            save(status, dict(status="failed", error=str(exc)))
+            print(f"Native transcript unavailable: {exc}", file=sys.stderr, flush=True)
+
+    return sync
 
 
 def address(port):
     return f"ws://127.0.0.1:{port}"
 
 
-def connection(port, token):
-    return connect(address(port), proxy=None, open_timeout=3, close_timeout=1,
+def connection(port, token, *, max_size=1024 * 1024):
+    return connect(address(port), max_size=max_size, proxy=None, open_timeout=3, close_timeout=1,
                    additional_headers={"Authorization": "Bearer " + token})
 
 
@@ -198,6 +232,9 @@ def status(state, lock):
                 result["waitingForReset"] = waiting
     selected = result.get("thread") or result["saved"]
     if selected:
+        archive = state / f"archive-{selected}.json"
+        if archive.exists():
+            result["lastArchive"] = json.loads(archive.read_text())
         report = state / f"usage-{selected}.json"
         if report.exists():
             result["lastOnboarding"] = json.loads(report.read_text())
@@ -359,12 +396,14 @@ def launch(state, resume, stages, options, includes):
     live = state / "live.json"
     live.unlink(missing_ok=True)
     with app_server(state) as (remote, port, token):
+        remote.archive = archiver(state, port, token)
         cmd = ["codex"]
         if target:
             remote.read(target)
             resumed = remote.call("thread/resume", threadId=target, excludeTurns=True)
             if resumed["thread"]["id"] != target or Path(resumed["cwd"]).resolve() != Path.cwd():
                 raise RuntimeError("Unexpected resume identity")
+            remote.remember(state, target)
         elif stages:
             created = remote.call("thread/start", cwd=str(Path.cwd()), ephemeral=False)
             target = str(uuid.UUID(created["thread"]["id"]))
@@ -396,7 +435,7 @@ def launch(state, resume, stages, options, includes):
                 params = event.get("params", {})
                 if (selected and event.get("method") == "thread/status/changed"
                         and params.get("threadId") == selected
-                        and params.get("status", {}).get("type") == "idle"):
+                        and params.get("status", {}).get("type") in ("idle", "systemError")):
                     remote.remember(state, selected)
                 if event.get("method") != "thread/started":
                     continue

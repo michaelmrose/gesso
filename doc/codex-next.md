@@ -48,6 +48,33 @@ Run `python3 -B script/test_codex_native.py` with the same dependencies
 as the [shared-thread test](#native-terminal-feasibility-test) to check
 simultaneous launches and reconnection against a local model fixture.
 
+### Automatic private Gessohistory archive
+
+The native launcher looks for a local Gessohistory checkout at
+`$GESSOHISTORY_ROOT`, then `~/proj/gessohistory`, a sibling of Gesso,
+or `~/proj/clojure/gessohistory`. No GitHub remote is required. Keep
+`.local/` ignored there. Use `bb codex:native --status` to see
+`lastArchive` for the selected thread, including its path or a failure.
+Without a history checkout the terminal still works and uses Codex's
+own history.
+
+The launcher saves one private JSON file per finished turn under
+`.local/codex/gesso/BRANCH/CHECKOUT_KEY/native-THREAD_ID/`. The checkout
+key distinguishes working trees on the same branch. Each record includes
+the turn ID, available timestamps, status, user text, public assistant
+messages and selected tool statuses. Reading packets are represented by
+stage digests. Attachments, reasoning events, raw command output, tool
+arguments and server credentials are excluded. Conversation text itself
+may contain sensitive material. Nothing is staged, committed or uploaded.
+
+The launcher checks for finished turns during onboarding, at idle, on
+resume and when closing. It walks backwards through the selected thread
+until it finds an archived turn. The first export can include earlier
+turns on that thread. If an export fails, fix the reported issue and
+reopen the same thread to catch up. The archive does not replace Codex's
+session store or the supervisor's Git checkpoints. It is never injected
+in full on startup.
+
 ### Require full reading before native discussion
 
 From the local application-assurance checkout, first preview exactly what

@@ -9,7 +9,9 @@
   bb codex:native                   Native terminal without automatic reading or batches
   bb codex:native --preview | less  Inspect all local reading stages without model calls
   bb codex:native --context full    Require staged reading before native discussion
-  bb codex:native --status          Live thread, allowance windows and last reading report
+  bb codex:native --status          Live thread, allowance, reading report and lastArchive
+  Native turns are saved privately under ~/proj/gessohistory/.local/ when available.
+  Set GESSOHISTORY_ROOT to select a different local Gessohistory checkout.
   bb revisions 1                    Second terminal after full reading. Test and commit locally.
   bb revisions 10 &                 Run in background so this shell can request a pause
   Managed edits wait for a confirmed usage reset. See bb codex:native --status for the deadline.
