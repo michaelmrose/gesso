@@ -333,15 +333,29 @@ One invocation can exceed the threshold. It does not measure plan
 credits or impose an API spending cap. Without a count or budget,
 `--until-blocked` can keep using your allowance until a failure or blocker.
 
-### Interactive client development
+### Interactive discussion
 
-The batch controller still uses `codex exec`. The separate
-`script/codex_server.py` module provides the connection for a future
-interactive terminal. There is no interactive `bb codex` task yet.
+Run `bb codex` from the application-assurance checkout root to discuss
+the current code before deciding on work. This starts a new native
+Codex App Server thread. It requires an authenticated local Codex CLI
+with App Server support. Questions use your Codex allowance.
 
-Use `async with Session(checkout, thread=thread_id)` from the controller.
-Omit the ID for a new thread. The caller owns the checkout lock and
-journal. On resume the client checks the stored checkout before attaching,
+Enter one question per line. The terminal shows public assistant text
+as it arrives, along with plan updates, commands and tool status.
+Use `/help`, `/status` or `/quit` between replies. Save the thread ID
+and use `bb codex --resume ID` in the same checkout to continue.
+
+The terminal requests a read-only filesystem sandbox and rejects
+approval requests. It cannot supervise external integrations that
+already have permission to act. Only enable trusted tools. Keep terminal
+output private. The terminal shares the batch controller's checkout
+lock. Exit before launching a batch.
+
+This version uses native Codex history only. It does not inject the
+full plan, register the discussion in Gessohistory, or start managed
+revisions. `bb codex:next` still uses its own controller records.
+
+On resume the client checks the stored checkout before attaching,
 then checks the returned ID, checkout, idle state and read-only policy.
 A new ID alone does not guarantee resumability. Codex may have no saved
 history until the first message. Missing history stops the operation.

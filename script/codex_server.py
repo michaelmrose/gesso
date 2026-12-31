@@ -6,6 +6,12 @@ from pathlib import Path
 from codex_history import thread_name
 
 
+DISCUSSION = """Gesso discussion only. Explain findings and give brief progress updates
+during investigation. Use only read-only inspection. Do not edit files, execute
+revisions, publish, or make external changes through any tool. If asked to
+implement something, discuss the approach and wait for a managed editing turn."""
+
+
 class ServerError(RuntimeError):
     """A failed request or an untrustworthy connection."""
 
@@ -25,6 +31,7 @@ class Session:
         self._pending = {}
         self._serial = 0
         self._error = None
+        self._events = None
 
     async def __aenter__(self):
         if self.process is not None:
@@ -92,6 +99,39 @@ class Session:
             raise ServerError(f"Invalid result from {method}")
         return reply["result"]
 
+    async def discuss(self, text, display):
+        """Deliver one question, buffering events that race the turn/start reply."""
+        if not self.thread or self._events is not None:
+            raise ServerError("Expected an idle session")
+        self._events = asyncio.Queue()
+        try:
+            reply = await self._request("turn/start", threadId=self.thread,
+                                        input=[dict(type="text", text=DISCUSSION),
+                                               dict(type="text", text=text)],
+                                        approvalPolicy="never",
+                                        sandboxPolicy=dict(type="readOnly", networkAccess=False))
+            turn = reply.get("turn", {}).get("id")
+            if not isinstance(turn, str) or not turn:
+                raise ServerError("Missing turn identity")
+            while True:
+                event = await self._events.get()
+                if event is None:
+                    raise self._error
+                method, data = event["method"], event["params"]
+                if method == "turn/completed":
+                    result = data["turn"]
+                    if result["id"] != turn:
+                        continue
+                    status = result["status"]
+                    if status != "completed":
+                        raise ServerError("Codex turn interrupted" if status == "interrupted"
+                                          else "Codex turn failed. Check login and usage limits.")
+                    return
+                if data.get("turnId") == turn:
+                    display(method, data)
+        finally:
+            self._events = None
+
     async def _receive(self):
         try:
             while True:
@@ -106,8 +146,12 @@ class Session:
                         # Never grant tools, approvals or credentials implicitly.
                         await self._send(dict(id=message["id"], error=dict(
                             code=-32601, message="Unsupported client request")))
-                    elif self.notify:
-                        self.notify(message)
+                    else:
+                        if (self._events is not None
+                                and (message.get("params") or {}).get("threadId") == self.thread):
+                            self._events.put_nowait(message)
+                        if self.notify:
+                            self.notify(message)
                     continue
                 key = message.get("id")
                 if type(key) is not int or key not in self._pending or self._pending[key].done():
@@ -115,6 +159,8 @@ class Session:
                 self._pending[key].set_result(message)
         except Exception as exc:
             self._error = exc if isinstance(exc, ServerError) else ServerError("Codex stream failed")
+            if self._events is not None:
+                self._events.put_nowait(None)
             for future in self._pending.values():
                 if not future.done():
                     future.set_exception(self._error)

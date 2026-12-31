@@ -118,6 +118,12 @@
   {:doc "Stop a managed nREPL [mode|all], default jvm."
    :task (gesso-repl! "stop" *command-line-args*)}
 
+  codex
+  {:doc "Discuss this checkout in a read-only Codex session. Use --resume ID to reconnect."
+   :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
+           (apply shell "python3" "-B" (str (babashka.fs/path root "script/codex_chat.py"))
+                  *command-line-args*))}
+
   codex:inventory
   {:doc "Show the file guide, --edn, --architecture, --context or dependency queries. See --help."
    :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]

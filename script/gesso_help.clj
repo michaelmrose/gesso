@@ -6,6 +6,11 @@
 (def guides
   {"codex"
    "Develop one Profile O revision at a time from a clean application-assurance checkout.
+  bb codex                          Start a new read-only discussion
+  bb codex --resume ID              Reopen a discussion by its printed thread ID
+  /help, /status, /quit             Available at the chat prompt
+
+Chat does not yet load the full plan or start managed revisions.
   bb codex:next --preview | less    Inspect the full local selection privately, offline
   bb codex:next -n 1 --wait         Test, commit and push one revision if checks pass
   bb codex:status                   Inspect the last saved attempt for this checkout

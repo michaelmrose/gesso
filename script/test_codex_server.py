@@ -66,6 +66,38 @@ if mode == 'active':
     item['status']['type'] = 'active'
 reply(msg, thread=item, cwd=os.getcwd(), approvalPolicy='never',
       sandbox=dict(type='readOnly', networkAccess=(mode == 'network')))
+if mode in ('chat', 'failed', 'lost'):
+    for index, line in enumerate(sys.stdin):
+        msg = json.loads(line)
+        args = msg['params']
+        assert msg['method'] == 'turn/start' and args['threadId'] == item['id']
+        assert args['sandboxPolicy'] == dict(type='readOnly', networkAccess=False)
+        assert args['approvalPolicy'] == 'never'
+        turn = str(index)
+        scope = dict(threadId=item['id'], turnId=turn)
+        def delta(text, **extra):
+            send(method='item/agentMessage/delta', params=dict(scope, itemId='answer', delta=text, **extra))
+        delta('wrong thread', threadId='other')
+        delta('wrong turn', turnId='old')
+        send(method='item/reasoning/textDelta', params=dict(scope, delta='hidden'))
+        delta('Answer ')
+        reply(msg, turn=dict(id=turn, status='inProgress'))
+        if mode == 'lost':
+            sys.exit()
+        assert 'discussion only' in args['input'][0]['text']
+        body = args['input'][1]['text']
+        delta(body)
+        send(method='item/completed', params=dict(scope, item=dict(
+            type='agentMessage', id='answer', text='Answer '+body+'!')))
+        send(method='item/started', params=dict(scope, item=dict(
+            type='commandExecution', id='cmd', command='git status')))
+        send(method='item/completed', params=dict(scope, item=dict(
+            type='commandExecution', id='cmd', status='completed', aggregatedOutput='hidden')))
+        send(method='item/completed', params=dict(scope, item=dict(
+            type='agentMessage', id='final', text='Final\x1b[0m')))
+        send(method='turn/completed', params=dict(threadId=item['id'], turn=dict(id='old',status='failed')))
+        send(method='turn/completed', params=dict(threadId=item['id'], turn=dict(
+            id=turn, status='failed' if mode == 'failed' else 'completed')))
 assert not sys.stdin.read()
 """
 
@@ -103,6 +135,36 @@ class Lifecycle(unittest.IsolatedAsyncioTestCase):
                 self.assertNotIn("private text", str(ctx.exception))
                 self.assertIsNotNone(session.process.returncode)
                 self.assertIsNone(session.thread)
+
+    async def test_failed_or_lost_turn_does_not_wait_forever(self):
+        for mode in ("failed", "lost"):
+            with self.subTest(mode=mode):
+                async with self.session(mode) as session:
+                    with self.assertRaises(ServerError):
+                        await asyncio.wait_for(session.discuss("question", lambda *_: None), 3)
+
+    def test_terminal(self):
+        from unittest.mock import patch
+        from contextlib import redirect_stdout
+        import io
+        import codex_chat
+
+        output = io.StringIO()
+        session = self.session("chat", "session-1")
+        with patch.object(codex_chat, "Session", return_value=session), redirect_stdout(output), \
+             patch("builtins.input", side_effect=["/help", "/status", "/run 2", "", "one", "two", "/quit"]):
+            asyncio.run(codex_chat.chat("session-1"))
+        text = output.getvalue()
+        self.assertIn("Unknown command", text)
+        self.assertIn("Thread session-1", text)
+        self.assertEqual(2, text.count("Answer "))
+        self.assertIn("Answer one!", text)
+        self.assertIn("Answer two!", text)
+        self.assertEqual(2, text.count("Final"))
+        self.assertIn("git status", text)
+        for unexpected in ("hidden", "wrong", "\x1b"):
+            self.assertNotIn(unexpected, text)
+        self.assertEqual(0, session.process.returncode)
 
     def test_reject_invalid_id_before_start(self):
         with self.assertRaises(ValueError):
