@@ -1,0 +1,190 @@
+"""Exercise a native Codex terminal and supervisor on one isolated App Server thread."""
+import json
+import multiprocessing
+import os
+from pathlib import Path
+import secrets
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+import unittest
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+import pexpect
+from websockets.sync.client import connect
+
+
+class Responses(BaseHTTPRequestHandler):
+    """Only the Responses API is simulated. Never generate tools or use credentials."""
+
+    def log_message(self, *args):
+        pass
+
+    def do_POST(self):
+        request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        items = request["input"]
+        messages = [part["text"] for item in items if item.get("role") == "user"
+                    for part in item["content"] if part["type"] == "input_text"]
+        reply = {"seed": "SeedReceived", "operator": "OperatorReceived",
+                 "supervisor": "SupervisorReceived"}.get(messages[-1] if messages else "", "Other")
+        if reply == "SupervisorReceived":
+            history = json.dumps(items)
+            if not all(mark in history for mark in ("SeedReceived", "OperatorReceived")):
+                reply = "MissingHistory"
+        key = secrets.token_hex(8)
+        events = [
+            ("response.created", dict(response=dict(id="resp_" + key, status="in_progress"))),
+            ("response.output_item.done", dict(item=dict(
+                type="message", role="assistant", id="msg_" + key, phase="final_answer",
+                content=[dict(type="output_text", text=reply)]))),
+            ("response.completed", dict(response=dict(id="resp_" + key, status="completed")))]
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        for event, fields in events:
+            data = json.dumps(dict(type=event, **fields))
+            self.wfile.write(f"event: {event}\ndata: {data}\n\n".encode())
+
+
+def native_operator(thread, url, root, env):
+    terminal = pexpect.spawn("codex", ["resume", thread, "--remote", url,
+                                  "--remote-auth-token-env", "GESSO_TEST_TOKEN", "--no-alt-screen"],
+                                 cwd=str(root), env=env, dimensions=(45, 135),
+                                 encoding="utf8", codec_errors="replace", timeout=15)
+    try:
+        # Answer the native terminal's cursor-position query in this test PTY.
+        while terminal.expect_exact(["\x1b[6n", "SeedReceived"]) == 0:
+            terminal.send("\x1b[1;1R")
+        terminal.send("operator")
+        terminal.send("\r")
+        terminal.expect_exact("OperatorReceived")
+        terminal.expect_exact("SupervisorReceived")
+    finally:
+        terminal.close(force=True)
+
+
+class SharedThread(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = root = Path(tmp.name).resolve()
+        http = HTTPServer(("127.0.0.1", 0), Responses)
+        self.addCleanup(http.server_close)
+        threading.Thread(target=http.serve_forever, daemon=True).start()
+        self.addCleanup(http.shutdown)
+        # Do not inherit login state, provider secrets, hooks or the real checkout.
+        token = secrets.token_hex(32)
+        (root / "token").write_text(token)
+        (root / "token").chmod(0o600)
+        (root / "config.toml").write_text(f"""model_provider = "fixture"
+model = "gpt-5.4"
+project_doc_max_bytes = 0
+check_for_update_on_startup = false
+[projects.{json.dumps(str(root))}]
+trust_level = "trusted"
+[model_providers.fixture]
+name = "Fixture"
+base_url = "http://127.0.0.1:{http.server_port}/v1"
+wire_api = "responses"
+""")
+        self.env = dict(HOME=str(root), CODEX_HOME=str(root), PATH=os.environ["PATH"],
+                        TERM="xterm-256color", LANG="C.UTF-8")
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            self.url = f"ws://127.0.0.1:{sock.getsockname()[1]}"
+        server = subprocess.Popen(["codex", "app-server", "--listen", self.url,
+                                   "--ws-auth", "capability-token", "--ws-token-file",
+                                   str(root / "token")], cwd=root, env=self.env)
+        self.addCleanup(self.stop_server, server)
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                self.ws = connect(self.url, proxy=None, open_timeout=3, close_timeout=1,
+                                  additional_headers={"Authorization": "Bearer " + token})
+                break
+            except ConnectionRefusedError:
+                if server.poll() is not None or time.monotonic() >= deadline:
+                    raise
+                time.sleep(.05)
+        self.addCleanup(self.ws.close)
+        self.pending = []
+        self.rpc("initialize", clientInfo=dict(name="gesso", version="1"))
+        self.ws.send(json.dumps(dict(method="initialized")))
+        self.thread = self.rpc("thread/start", cwd=str(root), sandbox="read-only",
+                               approvalPolicy="never", ephemeral=False)["thread"]["id"]
+        self.env["GESSO_TEST_TOKEN"] = token
+
+    @staticmethod
+    def stop_server(server):
+        server.terminate()
+        try:
+            server.wait(5)
+        except subprocess.TimeoutExpired:
+            server.kill()
+            server.wait()
+
+    @staticmethod
+    def stop_client(client):
+        if client.is_alive():
+            client.terminate()
+            client.join(5)
+        if client.is_alive():
+            client.kill()
+            client.join()
+
+    def rpc(self, method, **params):
+        request = secrets.token_hex(8)
+        self.ws.send(json.dumps(dict(method=method, id=request, params=params)))
+        deadline = time.monotonic() + 15
+        while True:
+            msg = json.loads(self.ws.recv(deadline - time.monotonic()))
+            if "id" in msg:
+                self.assertEqual(request, msg["id"])
+                self.assertNotIn("error", msg)
+                return msg["result"]
+            self.pending.append(msg)
+
+    def completed(self, expected=None):
+        deadline = time.monotonic() + 15
+        started = None
+        while True:
+            msg = self.pending.pop(0) if self.pending else json.loads(
+                self.ws.recv(deadline - time.monotonic()))
+            params = msg.get("params", {})
+            if params.get("threadId") != self.thread:
+                continue
+            if msg["method"] == "turn/started":
+                self.assertIsNone(started)
+                started = params["turn"]["id"]
+            if msg["method"] == "turn/completed":
+                turn = params["turn"]
+                self.assertEqual("completed", turn["status"], turn.get("error"))
+                self.assertEqual(started, turn["id"])
+                if expected:
+                    self.assertEqual(expected, started)
+                return started
+
+    def submit(self, text):
+        turn = self.rpc("turn/start", threadId=self.thread, input=[dict(type="text", text=text)])
+        return self.completed(turn["turn"]["id"])
+
+    def test_native_resume_and_bidirectional_visibility(self):
+        seed = self.submit("seed")
+        # Run forkpty in a fresh single-threaded interpreter.
+        client = multiprocessing.get_context("spawn").Process(
+            target=native_operator, args=(self.thread, self.url, self.root, self.env))
+        client.start()
+        self.addCleanup(self.stop_client, client)
+        manual = self.completed()
+        driven = self.submit("supervisor")
+        client.join(20)
+        self.assertEqual(0, client.exitcode, "Terminal did not display all three responses")
+        self.assertEqual(3, len({seed, manual, driven}))
+        snapshot = self.rpc("thread/read", threadId=self.thread, includeTurns=True)["thread"]
+        self.assertEqual([seed, manual, driven], [t["id"] for t in snapshot["turns"]])
+
+
+if __name__ == "__main__":
+    unittest.main()

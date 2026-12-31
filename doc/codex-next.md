@@ -521,3 +521,31 @@ with Git and Babashka to exercise the terminal through local publication,
 resumption and a failed gate. It copies tracked files, uses disposable Git
 remotes and substitutes a scripted App Server and quick gate. It consumes
 no model allowance and does not exercise the application test suite.
+
+## Native terminal feasibility test
+
+Run `python3 -B script/test_codex_shared.py` on Linux with a PTY, Codex,
+pexpect and websockets. Tested with Codex CLI 0.172.0-alpha.2, pexpect
+4.9.0 and websockets 16.0. These dependencies apply only to the test.
+The current `bb codex` command still uses the existing interactive controller.
+
+The test creates a temporary home and runs a real App Server on authenticated
+loopback WebSockets. Only the model responses come from a local fixture.
+Project instruction loading is disabled in that empty home. The test uses no
+account credentials, real checkout edits or model allowance.
+
+1. The supervisor starts a thread and completes a short seed turn.
+2. The native terminal resumes that exact ID and displays the seed reply.
+   Test input through a pseudoterminal stands in for a human operator.
+3. The supervisor observes the operator turn start and finish. It submits
+   the next turn through the App Server protocol. The fixture checks that
+   both earlier replies are in the model input.
+4. The terminal must display the new reply. The supervisor checks all three
+   turn IDs in order against the server's thread history.
+
+On this CLI build, resuming a newly created empty thread could fail before
+its first saved turn. Background threads also appeared during conversation.
+Keep the ID returned by thread creation and filter events by thread and
+turn. Avoid selecting the most recent active thread. This test covers
+sequential handoff. Concurrent operator input, interrupts, quota recovery
+and the full Gesso context remain separate integration checks.
