@@ -9,7 +9,11 @@
   bb codex:native                   Native terminal without automatic reading or batches
   bb codex:native --preview | less  Inspect all local reading stages without model calls
   bb codex:native --context full    Require staged reading before native discussion
-  bb codex:native --status          Live thread and last saved ID for this checkout
+  bb codex:native --status          Live thread, allowance windows and last reading report
+  bb codex:native --context full --effort medium --max-stages 1
+                                    Measure one stage, then pause before the next
+Full reading accepts --model ID and --effort LEVEL. --max-bytes caps new
+prompt bytes. --token-budget stops after a turn reaches the threshold.
   bb codex:native --resume [ID]     Resume here by saved or explicit native ID
 
   bb codex --preview | less         Inspect local chat reading without model calls

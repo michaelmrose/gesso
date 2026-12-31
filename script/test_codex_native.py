@@ -24,6 +24,40 @@ def serve(channel):
 
 
 class Receipts(unittest.TestCase):
+    def test_usage_is_scoped_and_missing_data_stops_budgeted_reading(self):
+        from codex_usage import ReadingUsage, windows
+        from unittest.mock import Mock
+
+        usage = ReadingUsage("here", token_budget=100)
+        usage.report["stagesStarted"] = 1
+        self.assertIn("unavailable", usage.pause_reason(9))
+        for thread, cumulative, last in [("elsewhere", 123, 123), ("here", 520, 20),
+                                         ("here", 560, 40), ("here", 560, 40)]:
+            usage.observe(dict(method="thread/tokenUsage/updated", params=dict(
+                threadId=thread, turnId="a", tokenUsage={"total": {"totalTokens": cumulative},
+                                                        "last": {"totalTokens": last}})))
+        usage.finish_turn("a")
+        self.assertEqual({"totalTokens": 60}, usage.report["tokens"])
+        self.assertIsNone(usage.pause_reason(9))
+        remote = Mock()
+        remote.call.return_value = dict(accountId="private", rateLimitsByLimitId={
+            "codex": dict(primary=dict(usedPercent=82, windowDurationMins=300, resetsAt=3600),
+                          secondary=dict(usedPercent=23, windowDurationMins=10080, resetsAt=None))})
+        snapshots = windows(remote)
+        self.assertEqual("1970-01-01T01:00:00+00:00", snapshots["codex/primary"]["resetUTC"])
+        self.assertIsNone(snapshots["codex/secondary"]["resetUTC"])
+        self.assertNotIn("private", str(snapshots))
+        remote.call.side_effect = RuntimeError("unavailable")
+        self.assertIsNone(windows(remote))
+
+    def test_resume_preserves_options(self):
+        import shlex
+        from codex_native import resume_command
+        cmd = resume_command("id", dict(max_stages=2, effort="medium"), ["a b.clj"])
+        self.assertEqual(["bb", "codex:native", "--resume", "id", "--context", "full",
+                          "--max-stages", "2", "--effort", "medium", "--include", "a b.clj"],
+                         shlex.split(cmd))
+
     def test_refuse_changed_text_foreign_input_and_wrong_digest(self):
         from codex_native import receipt
 
@@ -73,7 +107,7 @@ wire_api = "responses"
             subprocess.run(["git", "init", "-q", str(checkout)], check=True, env=self.env)
             config += f'[projects.{json.dumps(str(checkout))}]\ntrust_level = "trusted"\n'
             (checkout / "script").mkdir()
-            for name in ("bb.edn", "script/codex_native.py"):
+            for name in ("bb.edn", "script/codex_native.py", "script/codex_usage.py"):
                 shutil.copyfile(name, checkout / name)
         (root / "config.toml").write_text(config)
 
@@ -104,6 +138,40 @@ wire_api = "responses"
         terminal.expect(pexpect.EOF)
         terminal.close()
         self.assertEqual(0, terminal.exitstatus, terminal.before[-700:])
+
+    def test_usage_and_reading_limits(self):
+        import codex_native as native
+        from codex_next import reading_packet
+
+        stages = [reading_packet("Read only", str(n), str(n) * 64, "RequireMedium")
+                  for n in range(1, 5)]
+        self.addCleanup(os.chdir, Path.cwd())
+        os.chdir(self.a)
+        with patch.dict(os.environ, self.env, clear=True):
+            state = native.checkout_state()
+            with native.app_server(state) as (remote, _, _):
+                thread = remote.call("thread/start", cwd=str(self.a), ephemeral=False)["thread"]["id"]
+
+                def run(**limits):
+                    return native.onboard(remote, state, thread, stages, effort="medium", **limits)
+
+                def report():
+                    return json.loads((state / f"usage-{thread}.json").read_text())
+
+                self.assertFalse(run(max_stages=1))
+                first = report()
+                self.assertEqual("stage limit", first["reason"])
+                self.assertEqual(100, first["tokens"]["totalTokens"])
+                self.assertEqual(30, first["tokens"]["cachedInputTokens"])
+                self.assertEqual(5, first["tokens"]["reasoningOutputTokens"])
+                self.assertFalse(run(max_bytes=len(stages[1][2].encode()) - 1))
+                self.assertEqual(0, report()["stagesStarted"])
+                self.assertFalse(run(token_budget=150))
+                self.assertEqual("token threshold", report()["reason"])
+                self.assertEqual(200, report()["tokens"]["totalTokens"])
+                self.assertTrue(run())
+                self.assertEqual(1, report()["stagesStarted"])
+                self.assertEqual(4, len(remote.call("thread/turns/list", threadId=thread)["data"]))
 
     def test_reading_receipts_survive_resume(self):
         import codex_native as native

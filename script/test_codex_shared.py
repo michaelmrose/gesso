@@ -43,13 +43,19 @@ class Responses(BaseHTTPRequestHandler):
             self.server.active.set()
             if not self.server.release.wait(15):
                 return
+        usage = dict(input_tokens=80, input_tokens_details=dict(cached_tokens=30),
+                     output_tokens=20, output_tokens_details=dict(reasoning_tokens=5),
+                     total_tokens=100)
+        if messages and "RequireMedium" in messages[-1]:
+            if (request.get("reasoning") or {}).get("effort") != "medium":
+                reply = "Wrong effort"
         key = secrets.token_hex(8)
         events = [
             ("response.created", dict(response=dict(id="resp_" + key, status="in_progress"))),
             ("response.output_item.done", dict(item=dict(
                 type="message", role="assistant", id="msg_" + key, phase="final_answer",
                 content=[dict(type="output_text", text=reply)]))),
-            ("response.completed", dict(response=dict(id="resp_" + key, status="completed")))]
+            ("response.completed", dict(response=dict(id="resp_" + key, status="completed", usage=usage)))]
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()

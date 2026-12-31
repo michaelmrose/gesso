@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shlex
 import signal
 import subprocess
 import sys
@@ -50,16 +51,23 @@ def save(path, data):
 class Remote:
     def __init__(self, ws):
         self.ws = ws
+        self.usage = None
         self.completed = collections.deque(maxlen=16)
         self.call("initialize", clientInfo={"name": "gesso_native", "version": "1"})
         ws.send(json.dumps({"method": "initialized"}))
+
+    def receive(self, deadline):
+        msg = json.loads(self.ws.recv(deadline - time.monotonic()))
+        if self.usage:
+            self.usage.observe(msg)
+        return msg
 
     def call(self, method, **params):
         key = secrets.token_hex(12)
         self.ws.send(json.dumps(dict(id=key, method=method, params=params)))
         deadline = time.monotonic() + 10
         while True:
-            msg = json.loads(self.ws.recv(deadline - time.monotonic()))
+            msg = self.receive(deadline)
             if msg.get("method") == "turn/completed":
                 self.completed.append(msg)
             if msg.get("id") == key:
@@ -151,11 +159,19 @@ def status(state, lock):
         if path.exists():
             live = json.loads(path.read_text())
             with connection(live["port"], live["token"]) as ws:
-                info = Remote(ws).read(live["thread"])
+                from codex_usage import windows
+                remote = Remote(ws)
+                info = remote.read(live["thread"])
+                result["accountWindows"] = windows(remote)
             result.update(thread=info["id"], status=info["status"]["type"],
                           model=info.get("model"), effort=info.get("reasoningEffort"))
         else:
             result["status"] = "starting"
+    selected = result.get("thread") or result["saved"]
+    if selected:
+        report = state / f"usage-{selected}.json"
+        if report.exists():
+            result["lastOnboarding"] = json.loads(report.read_text())
     print(json.dumps(result, indent=2))
 
 
@@ -174,19 +190,25 @@ def receipt(turn, marker, prompt, digest):
         raise RuntimeError("Missing or blocked reading acknowledgment")
 
 
-def read_stage(remote, thread, prompt, digest):
+def read_stage(remote, thread, prompt, digest, options):
     from codex_next import READ_SCHEMA
     if remote.read(thread)["status"]["type"] != "idle":
         raise RuntimeError("Reading requires an idle conversation")
     marker = secrets.token_hex(16)
-    result = remote.call("turn/start", threadId=thread, clientUserMessageId=marker,
+    result = remote.call("turn/start", threadId=thread, clientUserMessageId=marker, **options,
                          input=[dict(type="text", text=prompt)], outputSchema=READ_SCHEMA,
                          approvalPolicy="never", sandboxPolicy=dict(type="readOnly", networkAccess=False))
     turn = result["turn"]["id"]
+    try:
+        return wait_for_receipt(remote, thread, turn, marker, prompt, digest)
+    finally:
+        remote.usage.finish_turn(turn)
+
+
+def wait_for_receipt(remote, thread, turn, marker, prompt, digest):
     deadline = time.monotonic() + 900
     while True:
-        msg = remote.completed.popleft() if remote.completed else json.loads(
-            remote.ws.recv(deadline - time.monotonic()))
+        msg = remote.completed.popleft() if remote.completed else remote.receive(deadline)
         params = msg.get("params", {})
         if msg.get("method") != "turn/completed" or params.get("threadId") != thread:
             continue
@@ -202,31 +224,92 @@ def read_stage(remote, thread, prompt, digest):
     return turn
 
 
-def onboard(remote, state, thread, stages):
+def onboard(remote, state, thread, stages, *, model=None, effort=None, **limits):
+    from codex_usage import ReadingUsage, windows
     path = state / f"reading-{thread}.json"
     known = json.loads(path.read_text()) if path.exists() else {}
     progress = {key: known[key] for key, digest, _ in stages
                 if known.get(key, {}).get("digest") == digest}
-    save(path, progress)
+    pending = [stage for stage in stages if stage[0] not in progress]
     print(f"Thread {thread}: {len(progress)}/{len(stages)} stages already acknowledged.", flush=True)
-    for index, (key, digest, prompt) in enumerate(stages, 1):
-        if key in progress:
-            continue
-        print(f"Reading {index}/{len(stages)}: {key}", flush=True)
-        try:
-            turn = read_stage(remote, thread, prompt, digest)
-        finally:
-            remote.remember(state, thread)
-        progress[key] = dict(digest=digest, turn=turn)
-        save(path, progress)
+    if not pending:
+        return True
+    save(path, progress)
+    info = remote.read(thread)
+    options = {k: v for k, v in dict(model=model, effort=effort).items() if v}
+    usage = ReadingUsage(thread, **limits)
+    report = usage.report
+    report.update(model=model or info.get("model"), effort=effort or info.get("reasoningEffort"),
+                  pendingStages=len(pending), pendingBytes=sum(len(s[2].encode()) for s in pending),
+                  before=windows(remote))
+    output = state / f"usage-{thread}.json"
+
+    def publish():
+        report["seconds"] = round(time.monotonic() - usage.started, 2)
+        save(output, report)
+
+    publish()
+    print(f"Reading with {report['model'] or 'default model'} "
+          f"({report['effort'] or 'default effort'}). "
+          f"{len(pending)} stages, {report['pendingBytes']:,} prompt bytes pending.",
+          flush=True)
+    print("Account windows before reading:", json.dumps(report["before"]), flush=True)
+    remote.usage = usage
+    try:
+        for key, digest, prompt in pending:
+            size = len(prompt.encode())
+            reason = usage.pause_reason(size)
+            if reason:
+                report.update(status="paused", reason=reason, nextStage=key, nextBytes=size)
+                return False
+            print(f"Reading {len(progress)+1}/{len(stages)}: {key}", flush=True)
+            report["stagesStarted"] += 1
+            report["promptBytes"] += size
+            publish()
+            try:
+                turn = read_stage(remote, thread, prompt, digest, options)
+            finally:
+                remote.remember(state, thread)
+            progress[key] = dict(digest=digest, turn=turn)
+            save(path, progress)
+            report["pendingStages"] -= 1
+            report["pendingBytes"] -= size
+            publish()
+            total = report["tokens"]
+            if total:
+                print(f"Measured {total['totalTokens']:,} tokens across "
+                      f"{report['measuredStages']} stages so far.", flush=True)
+        report["status"] = "complete"
+        return True
+    finally:
+        remote.usage = None
+        if report["status"] == "reading":
+            report["status"] = "interrupted"
+        publish()
+        report["after"] = windows(remote)
+        publish()
+        print("Reading report", json.dumps(report), flush=True)
 
 
-def launch(state, resume, stages):
+def resume_command(thread, options, includes):
+    command = ["bb", "codex:native", "--resume", thread, "--context", "full"]
+    for key, value in options.items():
+        command.extend(["--" + key.replace("_", "-"), str(value)])
+    for path in includes:
+        command.extend(["--include", path])
+    return shlex.join(command)
+
+
+def launch(state, resume, stages, options, includes):
     target = None
     if resume is not None:
         target = str(uuid.UUID(resume)) if resume else saved(state)
         if not target:
             raise RuntimeError("No saved thread for this checkout. Start with bb codex:native")
+    if stages and not target and options.get("max_bytes", 0):
+        first = len(stages[0][2].encode())
+        if first > options["max_bytes"]:
+            raise RuntimeError(f"First stage needs {first} prompt bytes. Increase --max-bytes.")
     live = state / "live.json"
     live.unlink(missing_ok=True)
     with app_server(state) as (remote, port, token):
@@ -241,11 +324,13 @@ def launch(state, resume, stages):
             target = str(uuid.UUID(created["thread"]["id"]))
             remote.read(target)
         if stages:
-            print(f"Resume interrupted reading with bb codex:native --resume {target} --context full",
-                  flush=True)
+            command = resume_command(target, options, includes)
+            print(f"To resume after a saved turn: {command}", flush=True)
             save(live, dict(port=port, token=token, thread=target))
             try:
-                onboard(remote, state, target, stages)
+                if not onboard(remote, state, target, stages, **options):
+                    print(f"Reading paused. Resume with: {command}", flush=True)
+                    return 0
             finally:
                 live.unlink(missing_ok=True)
         if target:
@@ -296,7 +381,17 @@ def main():
     group.add_argument("--preview", action="store_true")
     parser.add_argument("--context", choices=["full"])
     parser.add_argument("--include", action="append", default=[])
+    parser.add_argument("--model")
+    parser.add_argument("--effort")
+    for option in ("--max-stages", "--max-bytes", "--token-budget"):
+        parser.add_argument(option, type=int)
     args = parser.parse_args()
+    options = {k: v for k, v in vars(args).items()
+               if k in ("model", "effort", "max_stages", "max_bytes", "token_budget") and v is not None}
+    if options and (not args.context or args.preview):
+        parser.error("Reading settings require --context full without --preview")
+    if any(isinstance(v, int) and v <= 0 for v in options.values()):
+        parser.error("Reading limits must be positive")
     if (args.status and args.context) or (args.include and not (args.preview or args.context)):
         parser.error("Use --include with --preview or --context full, and --status alone.")
     state = checkout_state()
@@ -326,7 +421,7 @@ def main():
                 for _, _, prompt in stages:
                     print(prompt)
                 return
-        return launch(state, args.resume, stages)
+        return launch(state, args.resume, stages, options, args.include)
 
 
 if __name__ == "__main__":

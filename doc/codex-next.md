@@ -93,6 +93,53 @@ show prior delivery and acknowledgment. They cannot establish comprehension
 or continued retention after compaction or rollback. Reopen missing sources
 before working. Use a fresh full launch if the saved history is unreliable.
 
+### Budget native onboarding
+
+To measure one stage before committing more allowance, run
+
+```sh
+bb codex:native --context full --effort medium --max-stages 1
+bb codex:native --status
+```
+
+This requests medium explicitly. The model must support that setting.
+Use `--model ID` to select a model for reading or omit it to inherit the
+thread configuration. The launcher displays the requested or configured
+settings before sending input. App Server turn overrides may persist into
+discussion. Check the native model selector afterward. A default effort
+does not establish which level the service applied.
+
+Limits apply to new stages in **one invocation**. Combine them as needed.
+
+| Option | When the launcher stops |
+| --- | --- |
+| `--max-stages N` | Before starting more than N reading stages |
+| `--max-bytes N` | Before total new UTF-8 prompt bytes would exceed N |
+| `--token-budget N` | After measured total tokens reach N, or before proceeding without a measurement |
+
+The token threshold can overshoot by a whole stage. It includes cached
+tokens and is not a spending cap. Prompt bytes exclude conversation
+history, model output and server instructions. No limit truncates a file
+or waives reading. When stages remain, the terminal stays closed and the
+launcher prints a resume command retaining the options and included paths.
+Increase a byte limit if the next stage is larger. Remove limits from the
+resume command to finish all remaining stages. Once all stages are
+acknowledged the terminal opens. Reading limits do not restrict discussion.
+
+`--status` shows the most recent reading invocation for the selected thread
+under `lastOnboarding`, including elapsed seconds, pending work and measured
+token counts. Cached input and reasoning output are subsets of input and
+output. Compare measured stages with started stages before treating totals
+as complete. `lastRequestTokens` and `contextWindow` describe the last
+reported request and available capacity, not guaranteed retained history.
+Compactions count observed completed compaction items.
+
+When available, `before` and `after` show account-wide percentages used,
+window lengths in minutes and UTC reset times. Live status also requests
+current `accountWindows`. Concurrent work and window resets can affect
+these numbers. Missing snapshots are null, not zero. No account identifiers
+or credentials are written to the reading report.
+
 ## First supervised run
 
 After checking the [requirements](#requirements-for-live-runs), run
