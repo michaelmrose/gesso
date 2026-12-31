@@ -129,6 +129,38 @@ turns before staging but cannot lock out manual input. On failure inspect
 the terminal and `git status`. Edits remain available. Stopping the second
 command alone may leave the model working in the first terminal.
 
+### Pause for discussion
+
+Keep native Codex open in terminal one. In terminal two, run the batch
+in the background so the shell remains available for control commands.
+
+```sh
+bb revisions 10 &
+```
+
+When you want to discuss the direction, run `bb revisions pause` in the
+same checkout. Wait for **Paused at N/10** before typing in Codex. The
+request lets the current revision finish testing and committing. A failed
+revision stops the batch normally. If the last revision finishes, there
+is nothing left to pause. A foreground batch accepts the same request
+from another shell.
+
+Use `bb codex:native --status` to see the paused thread and counts. Talk
+in that conversation and leave Git and the working tree unchanged. Once
+the conversation is idle, run
+
+```sh
+bb revisions continue &
+```
+
+Continuation requires the same thread, the earlier turn still in its
+history, a clean checkout, and the same HEAD and next revision number.
+Discussion consumes no revisions. The private checkout cache holds the
+paused count until continuation or `bb revisions cancel`. Cancel drops
+only the paused remainder. It leaves commits, files and the thread alone.
+An active batch must reach a pause before cancellation. This checkpoint
+does not recover an interrupted edit or failed gate.
+
 ### Budget native onboarding
 
 To measure one stage before committing more allowance, run

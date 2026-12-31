@@ -25,6 +25,35 @@ def serve(channel, checkout):
 
 
 class Batch(unittest.TestCase):
+    def test_cancel_only_removes_paused_remainder(self):
+        import codex_revision as controller
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+                controller.native, "checkout_state", return_value=Path(tmp)), patch.object(
+                controller, "enter_checkout"), patch("sys.argv", ["revisions", "cancel"]):
+            paused = Path(tmp) / "paused.json"
+            paused.write_text("{}")
+            controller.main()
+            self.assertFalse(paused.exists())
+            with self.assertRaisesRegex(RuntimeError, "No paused batch"):
+                controller.main()
+
+    def test_continue_requires_original_history(self):
+        from codex_revision import continuation
+        from unittest.mock import Mock
+
+        remote = Mock()
+        saved = dict(thread="ours", parent="verified", number=11, turn="checkpoint")
+        for thread, parent in [("other", "verified"), ("ours", "different")]:
+            with self.assertRaises(RuntimeError):
+                continuation(remote, thread, saved, parent, 11)
+        remote.call.assert_not_called()
+        page = dict(data=[dict(id="discussion", status="completed")])
+        remote.call.return_value = page
+        with self.assertRaisesRegex(RuntimeError, "missing"):
+            continuation(remote, "ours", saved, "verified", 11)
+        remote.call.side_effect = [dict(page, nextCursor="more"), dict(data=[dict(id="checkpoint")])]
+        self.assertEqual("discussion", continuation(remote, "ours", saved, "verified", 11))
+
     def test_operator_turn_prevents_next_submission(self):
         import codex_revision as controller
         from unittest.mock import Mock
@@ -51,8 +80,9 @@ class Batch(unittest.TestCase):
                 controller, "revision_number", return_value=10), patch.object(
                 controller, "revision", return_value=result) as submit:
             with self.assertRaisesRegex(RuntimeError, "HEAD changed"):
-                controller.batch(None, live, remote, 10)
-        submit.assert_called_once_with(None, live, remote, "base", 10, None)
+                with tempfile.TemporaryDirectory() as tmp:
+                    controller.batch(Path(tmp), live, remote, 10)
+        submit.assert_called_once_with(Path(tmp), live, remote, "base", 10, None)
 
 
 class Receipts(unittest.TestCase):
@@ -258,6 +288,8 @@ wire_api = "responses"
         (self.a / "script/gesso_test.clj").write_text(
             '(assert (= ["quick"] (vec *command-line-args*)))\n'
             '(when (.contains (slurp "test/fixture.clj") "v13") (System/exit 1))\n')
+        with (self.a / "script/gesso_test.clj").open("a") as gate:
+            gate.write('(when (= "; v10\\n" (slurp "test/fixture.clj")) (babashka.process/shell "bb revisions pause"))\n')
         (self.a / "test").mkdir()
         (self.a / "doc").mkdir()
         (self.a / "doc/claim-proof-obligation-ledger.org").write_text("* v9 Seed\n- seed\n")
@@ -270,9 +302,26 @@ wire_api = "responses"
         self.assertIn("positive integer", run(0).stderr)
         self.assertIn("finish reading", run().stderr)
         terminal, thread = self.open(self.a, "--context", "full")
-        result = run(2)
-        self.assertIn("Verified 2/2", result.stdout, result.stderr)
+        self.assertIn("No batch running", run("pause").stderr)
+        first = run(2)
+        self.assertIn("Paused at 1/2", first.stdout, first.stderr)
         terminal.expect_exact("Simulated")
+        self.assertEqual("Fixture (v10)", git("log", "-1", "--format=%s"))
+        self.assertEqual(dict(thread=thread, completed=1, remaining=1),
+                         self.command(self.a, "--status")["pausedBatch"])
+        self.assertIn("Paused batch exists", run(5).stderr)
+        extra = self.a / "untracked"
+        extra.touch()
+        self.assertIn("Working tree must be clean", run("continue").stderr)
+        extra.unlink()
+        terminal.send("operator")
+        terminal.expect_exact("operator")
+        time.sleep(.2)
+        terminal.send("\r")
+        terminal.expect_exact("OperatorReceived")
+        result = run("continue")
+        self.assertIn("Verified 2/2", result.stdout, result.stderr)
+        self.assertIn("No paused batch", run("continue").stderr)
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn(thread, result.stdout)
         terminal.expect_exact("Simulated")
@@ -291,6 +340,12 @@ wire_api = "responses"
         self.assertNotIn("v14", git("diff"))
         self.assertFalse(git("diff", "--cached"))
         self.assertIn("Working tree must be clean", run().stderr)
+        # Drain queued redraws before sending /quit to the terminal.
+        while True:
+            try:
+                terminal.read_nonblocking(4096, timeout=.3)
+            except pexpect.TIMEOUT:
+                break
         self.close(terminal)
 
     def test_concurrent_checkouts(self):

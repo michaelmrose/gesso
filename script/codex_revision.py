@@ -68,7 +68,39 @@ in body if uncertain, interrupted, outside scope or any check fails."""
     return sha, turn, report
 
 
-def batch(state, live, remote, count):
+def request_pause(state, lock):
+    try:
+        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    except BlockingIOError:
+        active = state / "active.json"
+        require(active.exists(), "No active batch yet")
+        batch_id = json.loads(active.read_text())["id"]
+        native.save(state / "pause.json", dict(id=batch_id))
+        print("Pause requested. Wait for the batch to report paused or finished before talking.")
+        return
+    raise RuntimeError("No batch running here")
+
+
+def continuation(remote, thread, saved, parent, number):
+    require(saved["thread"] == thread, "Resume the paused native thread " + saved["thread"])
+    require(saved["parent"] == parent and saved["number"] == number,
+            "Checkout changed since pause")
+    # Discussion may advance the thread. Rollback must not erase the verified turn.
+    cursor = None
+    latest = None
+    while True:
+        page = remote.call("thread/turns/list", threadId=thread, limit=32, cursor=cursor)
+        turns = page["data"]
+        if latest is None:
+            require(turns and turns[0]["status"] == "completed", "Finish discussion before continuing")
+            latest = turns[0]["id"]
+        if any(t["id"] == saved["turn"] for t in turns):
+            return latest
+        cursor = page.get("nextCursor")
+        require(cursor, "Paused turn missing from thread history")
+
+
+def batch(state, live, remote, count, saved=None):
     thread = live["thread"]
     check_thread(state, live, remote)
     resumed = remote.call("thread/resume", threadId=thread, excludeTurns=True)
@@ -76,38 +108,78 @@ def batch(state, live, remote, count):
             "Unexpected resume identity")
     parent = local_baseline()
     number = revision_number()
-    previous = None
-    completed = 0
+    checkpoint = state / "paused.json"
+    previous = continuation(remote, thread, saved, parent, number) if saved else None
+    completed = saved["completed"] if saved else 0
+    active = state / "active.json"
+    request = state / "pause.json"
+    identity = dict(id=secrets.token_hex(16))
+    native.save(active, identity)
+    paused = False
     try:
         while completed < count:
             if previous is not None:
                 require(local_baseline() == parent, "Local HEAD changed between revisions")
                 require(revision_number() == number, "Unexpected revision number")
+                if request.exists() and json.loads(request.read_text()) == identity:
+                    check_thread(state, live, remote, previous)
+                    native.save(checkpoint, dict(thread=thread, parent=parent, number=number,
+                                                 turn=previous, completed=completed, count=count))
+                    paused = True
+                    print(f"Paused at {completed}/{count}. Discuss in native Codex, "
+                          "then run bb revisions continue.", flush=True)
+                    return
+            if saved:
+                checkpoint.unlink()
+                saved = None
             parent, previous, report = revision(state, live, remote, parent, number, previous)
             completed += 1
             number += 1
             print(f"Verified {completed}/{count} local commits. {parent} {report['subject']}", flush=True)
             print(report["next_task"], flush=True)
     finally:
-        if completed < count:
+        active.unlink(missing_ok=True)
+        request.unlink(missing_ok=True)
+        if not paused and completed < count:
             print(f"Batch stopped after {completed}/{count} verified local commits. "
                   f"{count-completed} remaining.", file=sys.stderr, flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("count", type=positive, help="Number of verified local commits")
+    parser.add_argument("action", metavar="N|pause|continue|cancel")
+
     args = parser.parse_args()
+    action = args.action
+    if action not in ("pause", "continue", "cancel"):
+        try:
+            count = positive(action)
+        except (ValueError, argparse.ArgumentTypeError):
+            parser.error("Expected a positive integer, pause, continue or cancel")
     state = native.checkout_state()
     enter_checkout()
+    checkpoint = state / "paused.json"
     with (state / "revision.lock").open("a") as lock:
+        if action == "pause":
+            return request_pause(state, lock)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("A revision is already running here")
+        saved = None
+        if action in ("continue", "cancel"):
+            require(checkpoint.exists(), "No paused batch here")
+            if action == "cancel":
+                checkpoint.unlink()
+                print("Cancelled remaining revisions. Git and conversation unchanged.")
+                return
+            saved = json.loads(checkpoint.read_text())
+            count = saved["count"]
+        else:
+            require(not checkpoint.exists(), "Paused batch exists. Use bb revisions continue or cancel")
         live = session(state)
         with native.connection(live["port"], live["token"]) as ws:
-            batch(state, live, native.Remote(ws), args.count)
+            batch(state, live, native.Remote(ws), count, saved)
 
 
 if __name__ == "__main__":

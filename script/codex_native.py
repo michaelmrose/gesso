@@ -167,6 +167,13 @@ def status(state, lock):
                           model=info.get("model"), effort=info.get("reasoningEffort"))
         else:
             result["status"] = "starting"
+    try:
+        paused = json.loads((state / "paused.json").read_text())
+    except FileNotFoundError:
+        pass
+    else:
+        result["pausedBatch"] = dict(thread=paused["thread"], completed=paused["completed"],
+                                     remaining=paused["count"] - paused["completed"])
     selected = result.get("thread") or result["saved"]
     if selected:
         report = state / f"usage-{selected}.json"
