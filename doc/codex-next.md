@@ -161,6 +161,25 @@ only the paused remainder. It leaves commits, files and the thread alone.
 An active batch must reach a pause before cancellation. This checkpoint
 does not recover an interrupted edit or failed gate.
 
+### Wait for a usage reset during a revision
+
+A confirmed Codex usage-limit failure during a managed edit automatically
+puts the supervisor to sleep. Keep both processes running. Check
+`bb codex:native --status` for `waitingForReset`, the revision number and
+the UTC deadline. The supervisor uses an explicit reset timestamp when
+provided. Otherwise it reads account limits once and waits for the latest
+reset among exhausted Codex windows. It makes no model requests while
+waiting. A pause request still takes effect after the revision commits.
+
+At reset the supervisor checks the session, last turn, branch, parent,
+index and partial edits. If unchanged, it asks the same conversation to
+finish the same revision. Only a verified commit advances the count.
+Manual conversation or edits during the wait can stop the retry.
+A missing or stale reset time, context exhaustion or connection failure
+stops the batch. Inspect the checkout before restarting. This automatic
+wait applies to `bb revisions` only. Onboarding and manual conversation
+retain their existing behavior.
+
 ### Budget native onboarding
 
 To measure one stage before committing more allowance, run

@@ -1,4 +1,5 @@
 """Test native Babashka launch, checkout identity and resume using a local model fixture."""
+from collections import deque
 import hashlib
 import json
 import multiprocessing
@@ -22,6 +23,112 @@ def serve(channel, checkout):
         http.checkout = checkout
         channel.send(http.server_port)
         http.serve_forever()
+
+
+class Reset(unittest.TestCase):
+    def test_exhausted_windows_and_unknown_deadlines(self):
+        from codex_usage import reset_time
+        from unittest.mock import Mock
+
+        remote = Mock()
+        bucket = dict(primary=dict(usedPercent=100, resetsAt=200),
+                      secondary=dict(usedPercent=100, resetsAt=300))
+        remote.call.return_value = dict(rateLimitsByLimitId=dict(codex=bucket, other=dict(
+            primary=dict(usedPercent=100, resetsAt=999))))
+        with patch("codex_usage.time.time", return_value=100):
+            self.assertEqual(150, reset_time(remote, dict(resetsAt=150)))
+            remote.call.assert_not_called()
+            self.assertEqual(300, reset_time(remote, {}))
+            bucket["secondary"]["usedPercent"] = 99
+            self.assertEqual(200, reset_time(remote, {}))
+            for bad in [100, None, "200", False]:
+                bucket["primary"]["resetsAt"] = bad
+                with self.assertRaises(RuntimeError):
+                    reset_time(remote, {})
+            bucket["primary"]["usedPercent"] = 98
+            with self.assertRaises(RuntimeError):
+                reset_time(remote, {})
+
+    def test_no_model_probes_during_five_hour_wait(self):
+        from codex_usage import wait_for_reset
+
+        now = [100.]
+        with tempfile.TemporaryDirectory() as tmp, patch(
+                "codex_usage.time.time", side_effect=lambda: now[0]), patch(
+                "codex_usage.time.sleep") as sleep:
+            path = Path(tmp) / "waiting.json"
+
+            def advance(seconds):
+                self.assertEqual(11, json.loads(path.read_text())["revision"])
+                now[0] += seconds
+
+            sleep.side_effect = advance
+            wait_for_reset(path, "ours", 11, 18100)
+            self.assertEqual(18100, now[0])
+            self.assertFalse(path.exists())
+
+    def test_retry_exact_revision_and_recheck_partial_edits(self):
+        import codex_revision as c
+        from unittest.mock import Mock
+
+        for changed in (True, False):
+            remote = Mock()
+            remote.read.return_value = dict(status=dict(type="idle"))
+            prompts = []
+            remote.completed = []
+            live = dict(thread="ours")
+            report = dict(status="ready", subject="Fixture", next_task="Review")
+
+            def call(method, **args):
+                if method == "turn/start":
+                    prompts.append(args["input"][0]["text"])
+                    user = dict(type="userMessage", clientId=args["clientUserMessageId"],
+                                content=args["input"])
+                    turn = dict(id=str(len(prompts)), itemsView="full", items=[user])
+                    if len(prompts) == 1:
+                        turn.update(status="failed", error=dict(codexErrorInfo="usageLimitExceeded",
+                                                                resetsAt=4102444800))
+                    else:
+                        turn.update(status="completed")
+                        turn["items"].append(dict(type="agentMessage", text=json.dumps(report)))
+                    remote.latest = turn
+                    remote.completed = deque([
+                        dict(method="turn/completed", params=dict(threadId="ours", turn=turn))])
+                    return dict(turn=turn)
+                self.assertEqual("thread/turns/list", method)
+                return dict(data=[remote.latest])
+
+            remote.call.side_effect = call
+            with patch.object(c, "session", return_value=live), patch.object(
+                    c, "work_snapshot", return_value={"test/a.clj": [1, "hash"]}), patch.object(
+                    c, "local_baseline", side_effect=["base", RuntimeError("changed") if changed else "base"]
+            ) as verify, patch.object(c, "wait_for_reset") as wait, patch.object(
+                    c, "publish", return_value="verified") as commit:
+                args = (Path("."), live, remote, "base", 11, None)
+                if changed:
+                    with self.assertRaisesRegex(RuntimeError, "changed"):
+                        c.revision(*args)
+                    commit.assert_not_called()
+                    self.assertEqual(1, len(prompts))
+                else:
+                    self.assertEqual(("verified", "2", report), c.revision(*args))
+                    commit.assert_called_once()
+                    self.assertIn("Resume this same revision", prompts[1])
+                    self.assertTrue(all("v11 on base" in p for p in prompts))
+                wait.assert_called_once()
+                self.assertEqual(verify.call_args_list[0], verify.call_args_list[1])
+
+    def test_context_exhaustion_is_not_a_subscription_limit(self):
+        import codex_native as native
+        from unittest.mock import Mock
+
+        remote = Mock(completed=[])
+        remote.receive.return_value = dict(method="turn/completed", params=dict(
+            threadId="ours", turn=dict(id="one", status="failed", error=dict(
+                codexErrorInfo="contextWindowExceeded", message="usageLimitExceeded"))))
+        with self.assertRaisesRegex(RuntimeError, "contextWindowExceeded"):
+            native.wait_for_turn(remote, "ours", "one", allow_limit=True)
+        remote.call.assert_not_called()
 
 
 class Batch(unittest.TestCase):

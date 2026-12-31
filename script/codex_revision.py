@@ -8,7 +8,9 @@ import subprocess
 import sys
 
 import codex_native as native
-from codex_next import SCHEMA, enter_checkout, local_baseline, positive, publish, require, revision_number
+from codex_usage import reset_time, wait_for_reset
+from codex_next import (SCHEMA, enter_checkout, local_baseline, positive, publish, require,
+                        revision_number, work_snapshot)
 
 
 def session(state):
@@ -24,10 +26,11 @@ def session(state):
     raise RuntimeError("Open bb codex:native --context full here and finish reading first")
 
 
-def check_thread(state, live, remote, expected=None):
+def check_thread(state, live, remote, expected=None, *, retry=False):
     thread = live["thread"]
     require(session(state) == live, "Native session changed")
-    require(remote.read(thread)["status"]["type"] == "idle", "Wait for native Codex to finish")
+    status = remote.read(thread)["status"]["type"]
+    require(status == "idle" or (retry and status == "systemError"), "Wait for native Codex to finish")
     if expected is not None:
         latest = remote.call("thread/turns/list", threadId=thread, limit=1)["data"]
         require(latest and latest[0]["id"] == expected, "Conversation changed during batch")
@@ -49,15 +52,31 @@ in body if uncertain, interrupted, outside scope or any check fails."""
         prompt += (f"\nThe supervisor verified v{number-1} at {parent} after bb test:quick passed."
                    " Recheck the prior next_task against the current sources and ledger."
                    " Return blocked if there is no further work in scope.")
-    marker = secrets.token_hex(16)
     options = {k: live[k] for k in ("model", "effort") if live.get(k)}
-    print(f"Starting v{number} in {thread} on {parent}", flush=True)
-    check_thread(state, live, remote, previous)
-    turn = remote.call("turn/start", threadId=thread, clientUserMessageId=marker,
-                       input=[dict(type="text", text=prompt)], outputSchema=SCHEMA,
-                       sandboxPolicy=dict(type="workspaceWrite", networkAccess=False),
-                       approvalPolicy="never", **options)["turn"]["id"]
-    result = native.wait_for_turn(remote, thread, turn, timeout=7200)
+    original = prompt
+    recovery = None
+    while True:
+        marker = secrets.token_hex(16)
+        check_thread(state, live, remote, previous, retry=recovery is not None)
+        if recovery:
+            local_baseline(recovery)
+        print(f"Starting v{number} in {thread} on {parent}", flush=True)
+        turn = remote.call("turn/start", threadId=thread, clientUserMessageId=marker,
+                           input=[dict(type="text", text=prompt)], outputSchema=SCHEMA,
+                           sandboxPolicy=dict(type="workspaceWrite", networkAccess=False),
+                           approvalPolicy="never", **options)["turn"]["id"]
+        result = native.wait_for_turn(remote, thread, turn, timeout=7200, allow_limit=True)
+        error = result.get("error") or {}
+        if result["status"] != "failed" or error.get("codexErrorInfo") != "usageLimitExceeded":
+            break
+        native.check_input(result, marker, prompt)
+        recovery = dict(parent=parent, work=work_snapshot())
+        local_baseline(recovery)
+        deadline = reset_time(remote, error)
+        previous = turn
+        wait_for_reset(state / "waiting.json", thread, number, deadline)
+        prompt = (original + "\nResume this same revision after a usage reset. Inspect the working tree"
+                  " and continue any partial edits. Do not duplicate the ledger entry.")
     report = native.answer(result, marker, prompt)
 
     def unchanged():

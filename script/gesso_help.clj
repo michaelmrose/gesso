@@ -12,6 +12,7 @@
   bb codex:native --status          Live thread, allowance windows and last reading report
   bb revisions 1                    Second terminal after full reading. Test and commit locally.
   bb revisions 10 &                 Run in background so this shell can request a pause
+  Managed edits wait for a confirmed usage reset. See bb codex:native --status for the deadline.
   bb revisions pause                Finish this revision. Wait for Paused before discussion.
   bb revisions continue &           Finish remaining commits after discussion on this thread
   bb revisions cancel               Drop only a paused remainder. Keep commits and conversation.

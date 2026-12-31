@@ -174,6 +174,14 @@ def status(state, lock):
     else:
         result["pausedBatch"] = dict(thread=paused["thread"], completed=paused["completed"],
                                      remaining=paused["count"] - paused["completed"])
+    if result.get("thread"):
+        try:
+            waiting = json.loads((state / "waiting.json").read_text())
+        except FileNotFoundError:
+            pass
+        else:
+            if waiting["thread"] == result["thread"]:
+                result["waitingForReset"] = waiting
     selected = result.get("thread") or result["saved"]
     if selected:
         report = state / f"usage-{selected}.json"
@@ -182,15 +190,21 @@ def status(state, lock):
     print(json.dumps(result, indent=2))
 
 
+def check_input(turn, marker, prompt):
+    users = [i for i in turn["items"] if i["type"] == "userMessage"]
+    if (turn.get("itemsView") != "full" or len(users) != 1 or users[0].get("clientId") != marker
+            or [part.get("text") for part in users[0]["content"]] != [prompt]):
+        raise RuntimeError("Unexpected operator input")
+
+
 def answer(turn, marker, prompt):
     if turn["status"] != "completed" or turn.get("itemsView") != "full":
         raise RuntimeError(f"Request ended without a complete turn: {turn.get('error')}")
-    users = [i for i in turn["items"] if i["type"] == "userMessage"]
+    check_input(turn, marker, prompt)
     answers = [i["text"] for i in turn["items"] if i["type"] == "agentMessage"
                and i.get("phase") != "commentary"]
-    if (len(users) != 1 or users[0].get("clientId") != marker or len(answers) != 1
-            or [part.get("text") for part in users[0]["content"]] != [prompt]):
-        raise RuntimeError("Unexpected operator input or ambiguous reply")
+    if len(answers) != 1:
+        raise RuntimeError("Ambiguous reply")
     return json.loads(answers[0])
 
 
@@ -217,7 +231,7 @@ def read_stage(remote, thread, prompt, digest, options):
         remote.usage.finish_turn(turn)
 
 
-def wait_for_turn(remote, thread, turn, timeout=900):
+def wait_for_turn(remote, thread, turn, timeout=900, *, allow_limit=False):
     deadline = time.monotonic() + timeout
     while True:
         msg = remote.completed.popleft() if remote.completed else remote.receive(deadline)
@@ -227,12 +241,19 @@ def wait_for_turn(remote, thread, turn, timeout=900):
         if params["turn"]["id"] != turn:
             raise RuntimeError("Unexpected turn during request")
         if params["turn"]["status"] != "completed":
+            error = params["turn"].get("error") or {}
+            if (allow_limit and params["turn"]["status"] == "failed"
+                    and error.get("codexErrorInfo") == "usageLimitExceeded"):
+                break
             raise RuntimeError(f"Turn stopped: {params['turn'].get('error')}")
         break
     page = remote.call("thread/turns/list", threadId=thread, limit=1, itemsView="full")
     if not page["data"] or page["data"][0]["id"] != turn:
         raise RuntimeError("Latest turn changed")
-    return page["data"][0]
+    latest = page["data"][0]
+    if latest["status"] != params["turn"]["status"]:
+        raise RuntimeError("Turn status differs from completion event")
+    return latest
 
 
 def onboard(remote, state, thread, stages, *, model=None, effort=None, **limits):

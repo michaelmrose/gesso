@@ -26,6 +26,36 @@ def windows(remote):
     return result or None
 
 
+def reset_time(remote, error):
+    """Use an explicit deadline or the exhausted Codex account windows."""
+    now = time.time()
+    stamp = error.get("resetsAt", error.get("resets_at"))
+    if type(stamp) is int and stamp > now:
+        return stamp
+    data = remote.call("account/rateLimits/read")
+    bucket = (data.get("rateLimitsByLimitId") or {}).get("codex") or data.get("rateLimits") or {}
+    if bucket.get("limitId") not in (None, "codex"):
+        raise RuntimeError("No Codex account window for usage reset")
+    exhausted = [window for slot in ("primary", "secondary")
+                 if (window := bucket.get(slot)) and window.get("usedPercent", 0) >= 100]
+    times = [window.get("resetsAt") for window in exhausted]
+    if not times or any(type(t) is not int or t <= now for t in times):
+        raise RuntimeError("Usage exhausted without a reliable future reset time")
+    return max(times)
+
+
+def wait_for_reset(path, thread, number, deadline):
+    from codex_native import save
+    reset = datetime.fromtimestamp(deadline, timezone.utc).isoformat()
+    save(path, dict(thread=thread, revision=number, resetUTC=reset))
+    try:
+        print(f"Usage exhausted. Waiting until {reset} to retry v{number}.", flush=True)
+        while (remaining := deadline - time.time()) > 0:
+            time.sleep(min(remaining, 60))
+    finally:
+        path.unlink(missing_ok=True)
+
+
 class ReadingUsage:
     def __init__(self, thread, **limits):
         self.thread = thread
