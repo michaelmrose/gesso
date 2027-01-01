@@ -1,5 +1,8 @@
 # Native Codex and local Profile O revisions
 
+For a first session, follow the [development walkthrough](development-workflow.md)
+from REPL selection through local commit review.
+
 From the checkout root, `bb codex` opens native Codex for conversation.
 For a supervised batch use a clean `application-assurance` checkout and
 two terminals. Full reading uses model allowance.

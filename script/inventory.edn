@@ -9,6 +9,7 @@
   "deps.edn" "Classpath, dependency versions and CLI aliases for development, tests and deployment."
   "doc/claim-profile-selection.md" "Describes Claim profile boundaries, deployment writer duties and review sequence."
   "doc/claim-proof-obligation-ledger.org" "Revision history of Claim obligations, evidence, controls and open limits. Search by v-number."
+  "doc/development-workflow.md" "Walk through a local Profile O change with Codex, ClojureMCP, managed REPLs, tests and batch recovery."
   "doc/codex-next.md" "Operator instructions for preview, revision batches, private history, resumption and local commits."
   "doc/gesso-inventory.txt" "File guide and final topic index. Regenerate with bb codex:inventory."
   "doc/gesso-types-r5.1-proposal.org" "Proposed choreographic type system for R5.1. Check implementation separately."
@@ -70,7 +71,7 @@
   "authentication" "checked_biff_request_principal checked_authorization_assembly"
   "browser-recovery" "recovery_checkpoint continuity acquisition shell http_recovery bootstrap operational_claim_deployment"
   "build" "bb build deps themes gesso-source"
-  "codex" "AGENTS codex-next codex_next codex_history codex_native codex_revision codex_refresh codex_usage test_codex_native test_codex_shared gesso_inventory gesso-inventory"
+  "codex" "AGENTS development-workflow codex-next codex_next codex_history codex_native codex_revision codex_refresh codex_usage test_codex_native test_codex_shared gesso_inventory gesso-inventory"
   "command-authority" "command_authority_owner reference_command_authority reference_command_attribution_argument"
   "completion" "claim_completion_observation claim_release_admission claim_operational operational_store_custody claim-profile-selection"
   "database-ownership" "local_store_owner operational_database_owner operational_in_process_writer operational_external_writer operational_store_custody operational_host_lifecycle_qualification claim_operational claim_release_admission local_custody host"
@@ -92,7 +93,7 @@
   "testing" "bb deps gesso_test repo_integrity prepare_qualification_deps qualify_operational check_choreo_node_inventory"
   "traffic-fencing" "traffic_fence fenced_biff_http aleph_sse_lease aleph_write_lease decision"
   "type-system" "type rule_type gesso-types-r5.1-proposal typed-clojure typed_binding_pilot typed_identity_pilot"
-  "workflow" "AGENTS codex-next codex_next gesso_inventory bb repo_integrity"
+  "workflow" "AGENTS development-workflow codex-next codex_next gesso_inventory bb repo_integrity"
   "writer-isolation" "writer_isolation operational_store_custody operational_external_writer operational_in_process_writer operational_database_owner check_mapped_host_process_custody check_mapped_host_network_isolation"}
 
  :architecture

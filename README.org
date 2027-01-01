@@ -216,7 +216,8 @@ trace data to untrusted application clients.
 
 ** Command help
 
-For a supervised Profile O session, follow the [[file:doc/codex-next.md][Codex walkthrough]].
+For a supervised Profile O session, follow the [[file:doc/development-workflow.md][development walkthrough]].
+See the [[file:doc/codex-next.md][Codex operator reference]] for options and recovery.
 Start with =bb codex --preview | less= to inspect the reading selection.
 Run =bb codex= for ordinary native discussion. For managed work, start
 =bb codex --context full= and discuss the next change. From a second
