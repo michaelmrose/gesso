@@ -47,6 +47,18 @@ Codex's own storage. This version has no unattended background service.
 Run `python3 -B script/test_codex_native.py` with the same dependencies
 as the [shared-thread test](#native-terminal-feasibility-test) to check
 simultaneous launches and reconnection against a local model fixture.
+The suite also kills the supervisor while a disposable edit is in
+progress. It checks two outcomes separately.
+
+- If Codex finishes while the supervisor is down, recovery reuses the
+  completed report after review, even after restarting the launcher.
+- If the App Server interrupts the turn, recovery requires review of the
+  partial files before asking the same thread to finish that revision.
+
+Both tests check that competing supervisors are refused, the unfinished
+work survives, and the requested two revisions produce exactly two local
+commits. The tests use real Git, Babashka and Codex processes with scripted
+edits, a stub quick gate and no live model account.
 
 ### Automatic private Gessohistory archive
 

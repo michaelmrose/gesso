@@ -18,9 +18,11 @@ import pexpect
 from test_codex_shared import Responses
 
 
-def serve(channel, checkout):
+def serve(channel, checkout, hold, edited, release, partial):
     with ThreadingHTTPServer(("127.0.0.1", 0), Responses) as http:
         http.checkout = checkout
+        http.partial_edit = partial
+        http.hold_edit, http.edited, http.release_edit = hold, edited, release
         channel.send(http.server_port)
         http.serve_forever()
 
@@ -371,7 +373,10 @@ class Native(unittest.TestCase):
                         TERM="xterm-256color", LANG="C.UTF-8")
         ctx = multiprocessing.get_context("spawn")
         parent, child = ctx.Pipe()
-        server = ctx.Process(target=serve, args=(child, root / "a"))
+        self.hold, self.edited, self.release = ctx.Event(), ctx.Event(), ctx.Event()
+        self.partial = ctx.Event()
+        server = ctx.Process(target=serve, args=(child, root / "a", self.hold, self.edited,
+                                                 self.release, self.partial))
         server.start()
         self.addCleanup(server.join, 5)
         self.addCleanup(server.terminate)
@@ -509,7 +514,7 @@ wire_api = "responses"
         (history / ".gitignore").write_text(".local/\n")
         return history
 
-    def test_local_batch(self):
+    def batch_fixture(self, *, commit_crashes=False):
         self.history()
         plan = self.a.parent / "gessoplan"
         subprocess.run(["git", "init", "-q", "-b", "r5.1", str(plan)], check=True, env=self.env)
@@ -525,27 +530,29 @@ wire_api = "responses"
         def git(*args):
             return subprocess.check_output(["git", *args], cwd=self.a, env=self.env, text=True).strip()
 
-        def run(count=1):
-            return subprocess.run(["bb", "revisions", str(count)], cwd=self.a, env=self.env,
+        def run(count=1, *args):
+            return subprocess.run(["bb", "revisions", str(count), *args], cwd=self.a, env=self.env,
                                   text=True, capture_output=True, timeout=20)
 
         for name in ("codex_revision.py", "codex_refresh.py", "codex_next.py", "codex_history.py"):
             shutil.copyfile("script/" + name, self.a / "script" / name)
-        # Simulate process loss at both edges of git commit in this disposable checkout.
-        code = self.a / "script/codex_next.py"
-        code.write_text(code.read_text().replace(
-            '    git("commit", "-m", report["subject"]',
-            '    if Path("../before").exists(): os._exit(81)\n    git("commit", "-m", report["subject"]'
-        ).replace('    verify_commit(sha, parent, tree, report)',
-                  '    if Path("../after").exists(): os._exit(82)\n    verify_commit(sha, parent, tree, report)'))
+        if commit_crashes:
+            # Simulate process loss at both edges of git commit in this disposable checkout.
+            code = self.a / "script/codex_next.py"
+            code.write_text(code.read_text().replace(
+                '    git("commit", "-m", report["subject"]',
+                '    if Path("../before").exists(): os._exit(81)\n    git("commit", "-m", report["subject"]'
+            ).replace('    verify_commit(sha, parent, tree, report)',
+                      '    if Path("../after").exists(): os._exit(82)\n    verify_commit(sha, parent, tree, report)'))
         (self.a / "script/codex_chat.py").write_text(
             'from codex_next import reading_packet\n'
             'def prepare(extra, local): return [reading_packet("Fixture", "one", "a"*64, "body")]\n')
         (self.a / "script/gesso_test.clj").write_text(
             '(assert (= ["quick"] (vec *command-line-args*)))\n'
             '(when (.contains (slurp "test/fixture.clj") "v13") (System/exit 1))\n')
-        with (self.a / "script/gesso_test.clj").open("a") as gate:
-            gate.write('(when (= "; v10\\n" (slurp "test/fixture.clj")) (babashka.process/shell "bb revisions pause"))\n')
+        if commit_crashes:
+            with (self.a / "script/gesso_test.clj").open("a") as gate:
+                gate.write('(when (= "; v10\\n" (slurp "test/fixture.clj")) (babashka.process/shell "bb revisions pause"))\n')
         (self.a / "test").mkdir()
         (self.a / "doc").mkdir()
         (self.a / "doc/claim-proof-obligation-ledger.org").write_text("* v9 Seed\n- seed\n")
@@ -554,7 +561,87 @@ wire_api = "responses"
         git("config", "user.email", "fixture@example.org")
         git("add", ".")
         git("commit", "-qm", "Seed (v9)")
-        base = git("rev-parse", "HEAD")
+        return git, run, git("rev-parse", "HEAD")
+
+    def stop_supervisor_during_edit(self):
+        git, run, base = self.batch_fixture()
+        terminal, thread = self.open(self.a, "--context", "full")
+        self.hold.set()
+        with subprocess.Popen(["python3", "-B", "script/codex_revision.py", "2"],
+                              cwd=self.a, env=self.env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True) as supervisor:
+            try:
+                self.assertTrue(self.edited.wait(12), "Fixture did not reach the held edit")
+                self.assertIn("already running", run().stderr)
+                checkpoint = self.command(self.a, "--status")["batchCheckpoint"]
+                self.assertEqual(("editing", 0, 2), (checkpoint["phase"], checkpoint["completed"],
+                                                   checkpoint["count"]))
+            finally:
+                supervisor.kill()
+                supervisor.wait(timeout=5)
+        self.assertIn("Wait for native Codex", run("recover").stderr)
+        return git, run, base, terminal, thread
+
+    def test_supervisor_loss_during_edit(self):
+        git, run, base, terminal, thread = self.stop_supervisor_during_edit()
+        self.hold.clear()
+        self.release.set()
+        terminal.expect_exact("Simulated")
+        for _ in range(30):
+            if self.command(self.a, "--status")["status"] == "idle":
+                break
+            time.sleep(.1)
+        self.close(terminal)
+        terminal, resumed = self.open(self.a, "--resume", thread)
+        self.assertEqual(thread, resumed)
+        self.assertIn("Review partial edits", run("recover").stderr)
+        self.assertEqual(base, git("rev-parse", "HEAD"))
+        self.assertFalse(git("diff", "--cached"))
+        result = run("recover", "--accept-edits")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("Verified 2/2", result.stdout)
+        self.assertEqual(base, git("rev-parse", "HEAD^^"))
+        self.assertEqual("; v10\n; v11\n", (self.a / "test/fixture.clj").read_text())
+        self.assertFalse(git("status", "--porcelain"))
+        self.assertIn("No interrupted batch", run("recover").stderr)
+        self.close(terminal)
+
+    def test_interrupted_turn_preserves_partial_edit(self):
+        import codex_native as native
+
+        self.partial.set()
+        git, run, base, terminal, thread = self.stop_supervisor_during_edit()
+        cache = self.a.parent / ".cache/gesso/native" / hashlib.sha256(os.fsencode(self.a)).hexdigest()
+        live = json.loads((cache / "live.json").read_text())
+        saved = json.loads((cache / "recovery.json").read_text())
+        with native.connection(live["port"], live["token"]) as ws:
+            remote = native.Remote(ws)
+            remote.call("thread/resume", threadId=thread, excludeTurns=True)
+            remote.call("turn/interrupt", threadId=thread, turnId=saved["turn"])
+            deadline = time.monotonic() + 12
+            while True:
+                msg = remote.completed.popleft() if remote.completed else remote.receive(deadline)
+                if msg.get("method") == "turn/completed" and msg["params"]["threadId"] == thread:
+                    turn = msg["params"]["turn"]
+                    self.assertEqual((saved["turn"], "interrupted"), (turn["id"], turn["status"]))
+                    break
+        self.hold.clear()
+        self.partial.clear()
+        self.release.set()
+        self.assertIn("Review partial edits", run("recover").stderr)
+        self.assertEqual("; v10\n", (self.a / "test/fixture.clj").read_text())
+        self.assertEqual("* v9 Seed\n- seed\n", (self.a / "doc/claim-proof-obligation-ledger.org").read_text())
+        result = run("recover", "--accept-edits")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("Verified 2/2", result.stdout)
+        self.assertEqual(base, git("rev-parse", "HEAD^^"))
+        self.assertEqual("; v10\n; v11\n", (self.a / "test/fixture.clj").read_text())
+        self.assertEqual(["Fixture (v11)", "Fixture (v10)"], git("log", "-2", "--format=%s").splitlines())
+        self.assertFalse(git("status", "--porcelain"))
+        self.close(terminal)
+
+    def test_local_batch(self):
+        git, run, base = self.batch_fixture(commit_crashes=True)
         self.assertIn("positive integer", run(0).stderr)
         self.assertIn("finish reading", run().stderr)
         terminal, thread = self.open(self.a, "--context", "full")

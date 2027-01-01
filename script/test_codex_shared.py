@@ -39,9 +39,18 @@ class Responses(BaseHTTPRequestHandler):
             if edit and hasattr(self.server, "checkout"):
                 number = edit[1]
                 paths = ["test/fixture.clj", "doc/claim-proof-obligation-ledger.org"]
-                for path, text in zip(paths, [f"; v{number}\n", f"* v{number} Fixture\n- test\n"]):
+                files = list(zip(paths, [f"; v{number}\n", f"* v{number} Fixture\n- test\n"]))
+                if self.server.partial_edit.is_set():
+                    files = files[:1]
+                elif "Resume this same revision after interruption." in messages[-1]:
+                    files = files[1:]
+                for path, text in files:
                     with (self.server.checkout / path).open("a") as output:
                         output.write(text)
+                if self.server.hold_edit.is_set():
+                    self.server.edited.set()
+                    if not self.server.release_edit.wait(40):
+                        return
                 reply = json.dumps(dict(status="ready", files=paths, subject=f"Fixture (v{number})",
                                         body="Fixture", tests="Simulated", next_task="Review"))
         if reply == "SupervisorReceived":
