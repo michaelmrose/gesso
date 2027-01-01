@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 import codex_native as native
+import codex_refresh as refresh
 from codex_usage import reset_time, wait_for_reset
 from codex_next import (SCHEMA, enter_checkout, local_baseline, positive, publish, require,
                         revision_number, work_snapshot, git, commit_tested, verify_commit)
@@ -68,6 +69,18 @@ in body if uncertain, interrupted, outside scope or any check fails."""
         if recovery:
             local_baseline(recovery)
         if record:
+            path = state / f"context-{thread}.json"
+            prior = json.loads(path.read_text()) if path.exists() else {}
+            latest, compacted, recent = refresh.inspect_turns(remote, thread, prior)
+            require(previous is None or latest == previous, "Conversation changed during refresh")
+            if compacted:
+                suggestion = prior.get("next_task") if prior.get("sha") == parent else None
+                body = refresh.references(parent, recent, suggestion)
+                print(f"Restoring context after compaction in {compacted} ({len(body.encode())} bytes).",
+                      flush=True)
+                prompt += "\n\n" + body
+            check_thread(state, live, remote, latest, retry=recovery is not None)
+            require(local_baseline(recovery) == parent, "Checkout changed during refresh")
             record("editing", marker=marker, prompt=prompt, turn=None,
                    work=recovery["work"] if recovery else {})
         print(f"Starting v{number} in {thread} on {parent}", flush=True)
@@ -94,6 +107,8 @@ in body if uncertain, interrupted, outside scope or any check fails."""
                   " and continue any partial edits. Do not duplicate the ledger entry.")
     report = native.answer(result, marker, prompt)
 
+    if record and report.get("status") == "ready":
+        native.save(path, dict(turn=turn, recent=recent))
     return finish(state, live, remote, parent, number, turn, report, record)
 
 
@@ -236,6 +251,11 @@ def batch(state, live, remote, count, saved=None):
             saved = None
             completed += 1
             number += 1
+            context = state / f"context-{thread}.json"
+            if context.exists():
+                prior = json.loads(context.read_text())
+                if prior["turn"] == previous:
+                    native.save(context, dict(prior, sha=parent, next_task=report["next_task"][:2000]))
             print(f"Verified {completed}/{count} local commits. {parent} {report['subject']}", flush=True)
             print(report["next_task"], flush=True)
         journal.unlink(missing_ok=True)
@@ -295,7 +315,7 @@ def main():
         else:
             require(not checkpoint.exists(), "Paused batch exists. Use bb revisions continue or cancel")
         live = session(state, recovering=action == "recover")
-        with native.connection(live["port"], live["token"]) as ws:
+        with native.connection(live["port"], live["token"], max_size=32 * 1024 * 1024) as ws:
             batch(state, live, native.Remote(ws), count, saved)
 
 

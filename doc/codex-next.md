@@ -156,6 +156,28 @@ turns before staging but cannot lock out manual input. On failure inspect
 the terminal and `git status`. Edits remain available. Stopping the second
 command alone may leave the model working in the first terminal.
 
+### Restore context after native compaction
+
+Before each managed edit, the supervisor checks the selected thread for
+Codex compaction items. The first check walks that thread's local turn
+history. Later checks stop at the last acknowledged edit, including any
+compaction inside that edit. The supervisor keeps a private per-thread
+cursor and up to three recent operator messages (last 2,000 characters
+each) in the checkout cache. It does not scan Gessohistory.
+
+After compaction, the next edit prompt automatically includes AGENTS.md,
+the original 10.07, 10.14 and 11.13 sections from the locally resolved
+R5.1 commit, the latest committed ledger entry, recent Git history and
+operator direction. The prior suggested task is included only when its
+verified commit is still HEAD. The terminal reports the refresh size.
+The extra input uses allowance within that edit. It adds no separate
+model turn and does not count as another revision.
+
+This refresh preserves the original onboarding requirement. Reopen
+relevant source and test namespaces and resolve any gaps before editing.
+A missing prior turn, incomplete turn details or a refresh over 160 KiB
+stops submission. Manual discussion stays under native Codex control.
+
 ### Pause for discussion
 
 Keep native Codex open in terminal one. In terminal two, run the batch

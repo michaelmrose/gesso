@@ -235,6 +235,42 @@ class Batch(unittest.TestCase):
         submit.assert_called_once()
 
 
+class Refresh(unittest.TestCase):
+    def test_compaction_in_edit_and_bounded_operator_context(self):
+        from codex_refresh import inspect_turns
+        from unittest.mock import Mock
+
+        remote = Mock()
+
+        def message(text):
+            return dict(type="userMessage", content=[dict(type="text", text=text)])
+
+        def page(key, items):
+            return dict(data=[dict(id=key, itemsView="full", status="completed", items=items)],
+                        nextCursor="older")
+
+        remote.call.side_effect = [
+            page("discussion", [message("x"*4000), message("latest")]),
+            page("edit", [message("Controller request: next. Native local revision v10"),
+                          dict(type="contextCompaction")])]
+        latest, compacted, recent = inspect_turns(remote, "ours", dict(turn="edit", recent=["a", "b"]))
+        self.assertEqual(("discussion", "edit"), (latest, compacted))
+        self.assertEqual(["b", "[earlier text omitted] " + "x"*2000, "latest"], recent)
+        self.assertEqual(2, remote.call.call_count)
+        self.assertTrue(all(c.kwargs["threadId"] == "ours" for c in remote.call.call_args_list))
+
+    def test_incomplete_or_rolled_back_history_stops_refresh(self):
+        from codex_refresh import inspect_turns
+        from unittest.mock import Mock
+
+        remote = Mock()
+        for view in ("summary", "full"):
+            remote.call.return_value = dict(data=[dict(id="other", itemsView=view,
+                                                       status="completed", items=[])])
+            with self.assertRaises(RuntimeError):
+                inspect_turns(remote, "ours", dict(turn="missing"))
+
+
 class Archive(unittest.TestCase):
     def test_missing_turns_and_privacy(self):
         from codex_history import NativeArchive
@@ -475,6 +511,17 @@ wire_api = "responses"
 
     def test_local_batch(self):
         self.history()
+        plan = self.a.parent / "gessoplan"
+        subprocess.run(["git", "init", "-q", "-b", "r5.1", str(plan)], check=True, env=self.env)
+        for section in ("10.07", "10.14", "11.13"):
+            folder = plan / "r5-source" / section[:2]
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / f"{section}-fixture.org").write_text("Original section " + section)
+        subprocess.run(["git", "add", "."], check=True, cwd=plan, env=self.env)
+        subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=fixture@example.org",
+                        "commit", "-qm", "Accepted plan"], check=True, cwd=plan, env=self.env)
+        (self.a / "AGENTS.md").write_text("Project guidance fixture")
+
         def git(*args):
             return subprocess.check_output(["git", *args], cwd=self.a, env=self.env, text=True).strip()
 
@@ -482,7 +529,7 @@ wire_api = "responses"
             return subprocess.run(["bb", "revisions", str(count)], cwd=self.a, env=self.env,
                                   text=True, capture_output=True, timeout=20)
 
-        for name in ("codex_revision.py", "codex_next.py", "codex_history.py"):
+        for name in ("codex_revision.py", "codex_refresh.py", "codex_next.py", "codex_history.py"):
             shutil.copyfile("script/" + name, self.a / "script" / name)
         # Simulate process loss at both edges of git commit in this disposable checkout.
         code = self.a / "script/codex_next.py"
@@ -528,6 +575,31 @@ wire_api = "responses"
         time.sleep(.2)
         terminal.send("\r")
         terminal.expect_exact("OperatorReceived")
+        # Compact the same thread through the actual App Server while paused.
+        import codex_native as native
+        cache = self.a.parent / ".cache/gesso/native" / hashlib.sha256(os.fsencode(self.a)).hexdigest()
+        live = json.loads((cache / "live.json").read_text())
+        with native.connection(live["port"], live["token"]) as ws:
+            remote = native.Remote(ws)
+            remote.call("thread/resume", threadId=thread, excludeTurns=True)
+            def settled(previous=None):
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline:
+                    latest = remote.call("thread/turns/list", threadId=thread, limit=1,
+                                         itemsView="full")["data"][0]
+                    info = remote.call("thread/read", threadId=thread, includeTurns=False)
+                    if (latest["id"] != previous and latest["status"] != "inProgress"
+                            and info["thread"]["status"]["type"] == "idle"):
+                        self.assertEqual("completed", latest["status"])
+                        return latest
+                    time.sleep(.05)
+                self.fail("Native turn did not settle")
+
+            discussion = settled()
+            self.assertTrue(any(i.get("text") == "OperatorReceived" for i in discussion["items"]))
+            remote.call("thread/compact/start", threadId=thread)
+            compact = settled(discussion["id"])
+            self.assertIn("contextCompaction", [i["type"] for i in compact["items"]])
         before, after = self.a.parent / "before", self.a.parent / "after"
         before.touch()
         self.assertNotEqual(0, run("continue").returncode)
@@ -576,12 +648,19 @@ wire_api = "responses"
         self.close(terminal)
         archive = Path(self.command(self.a, "--status")["lastArchive"]["path"])
         records = [json.loads(p.read_text()) for p in archive.glob("*.json")]
-        self.assertEqual(6, len(records))  # reading, discussion, v10 through v13
+        self.assertEqual(7, len(records))  # reading, discussion, compaction, v10 through v13
         events = [event for row in records for event in row["events"]]
         self.assertIn(dict(kind="reading", digest="a"*64), events)
         self.assertEqual(4, sum(e.get("text", "").startswith("Controller request: next.")
                                 for e in events))
         self.assertNotIn("Return status read and stage", str(events))
+        restores = [e["text"] for e in events if e["kind"] == "user"
+                    and "Context restoration after compaction" in e["text"]]
+        self.assertEqual(1, len(restores))
+        for expected in ("revision v11", "Original section 10.07", "Original section 10.14",
+                         "Original section 11.13", "Project guidance fixture", "* v10 Fixture",
+                         '"operator"', '"next_task": "Review"'):
+            self.assertIn(expected, restores[0])
 
     def test_concurrent_checkouts(self):
         history = self.history()

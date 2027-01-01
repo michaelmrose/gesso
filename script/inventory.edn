@@ -71,7 +71,7 @@
   "authentication" "checked_biff_request_principal checked_authorization_assembly"
   "browser-recovery" "recovery_checkpoint continuity acquisition shell http_recovery bootstrap operational_claim_deployment"
   "build" "bb build deps themes gesso-source"
-  "codex" "AGENTS codex-next codex_next codex_history codex_chat codex_native codex_revision codex_usage test_codex_native codex_server test_codex_terminal test_codex_shared hooks gesso_inventory gesso-inventory"
+  "codex" "AGENTS codex-next codex_next codex_history codex_chat codex_native codex_revision codex_refresh codex_usage test_codex_native codex_server test_codex_terminal test_codex_shared hooks gesso_inventory gesso-inventory"
   "command-authority" "command_authority_owner reference_command_authority reference_command_attribution_argument"
   "completion" "claim_completion_observation claim_release_admission claim_operational operational_store_custody claim-profile-selection"
   "database-ownership" "local_store_owner operational_database_owner operational_in_process_writer operational_external_writer operational_store_custody operational_host_lifecycle_qualification claim_operational claim_release_admission local_custody host"

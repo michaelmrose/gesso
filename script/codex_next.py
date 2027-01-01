@@ -182,7 +182,7 @@ def render(chunks):
                      + b"".join(lines).decode() for name, digest, a, b, lines in chunks)
 
 
-def plan_sources(root, sha, preview):
+def plan_sources(root, sha, preview, *, governing_only=False):
     names = (git("ls-files", cwd=root) if preview else
              git("ls-tree", "-r", "--name-only", sha, cwd=root)).splitlines()
 
@@ -198,9 +198,11 @@ def plan_sources(root, sha, preview):
             data = sp.check_output(["git", "cat-file", "blob", sha + ":" + name], cwd=root)
         return "gessoplan/" + name, data
 
-    full = [one("README[.]md")]
-    for n in range(1, 13):
-        full.append(one(f"gesso-unified-design-canonical-r4-{n:02}-[^/]+[.]org"))
+    full = []
+    if not governing_only:
+        full.append(one("README[.]md"))
+        for n in range(1, 13):
+            full.append(one(f"gesso-unified-design-canonical-r4-{n:02}-[^/]+[.]org"))
     governing = [one(f"(?:src|r5-source)/{part}/{part}[.]{section}-[^/]+[.]org")
                  for part, section in (("10", "07"), ("10", "14"), ("11", "13"))]
     return full, governing
