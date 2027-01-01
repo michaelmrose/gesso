@@ -10,7 +10,7 @@ import sys
 import codex_native as native
 import codex_refresh as refresh
 from codex_usage import reset_time, wait_for_reset
-from codex_next import (SCHEMA, enter_checkout, local_baseline, positive, publish, require,
+from codex_next import (SCHEMA, enter_checkout, local_baseline, positive, test_and_commit, require,
                         revision_number, work_snapshot, git, commit_tested, verify_commit)
 
 
@@ -24,7 +24,7 @@ def session(state, recovering=False):
                 live = json.loads(path.read_text())
                 if live.get("ready") or (recovering and "ready" in live):
                     return live
-    raise RuntimeError("Open bb codex:native --context full here and finish reading first")
+    raise RuntimeError("Open bb codex --context full here and finish reading first")
 
 
 def check_thread(state, live, remote, expected=None, *, retry=False):
@@ -123,7 +123,7 @@ def finish(state, live, remote, parent, number, turn, report, record):
     unchanged()
     if record:
         record("checking", turn=turn, work=work_snapshot(), report=report)
-    sha = publish(parent, number, report, before_stage=unchanged, local_only=True,
+    sha = test_and_commit(parent, number, report, before_stage=unchanged,
                   before_commit=staged if record else None)
     return sha, turn, report
 

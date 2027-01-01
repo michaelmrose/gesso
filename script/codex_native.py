@@ -375,7 +375,7 @@ def onboard(remote, state, thread, stages, *, model=None, effort=None, **limits)
 
 
 def resume_command(thread, options, includes):
-    command = ["bb", "codex:native", "--resume", thread, "--context", "full"]
+    command = ["bb", "codex", "--resume", thread, "--context", "full"]
     for key, value in options.items():
         command.extend(["--" + key.replace("_", "-"), str(value)])
     for path in includes:
@@ -388,7 +388,7 @@ def launch(state, resume, stages, options, includes):
     if resume is not None:
         target = str(uuid.UUID(resume)) if resume else saved(state)
         if not target:
-            raise RuntimeError("No saved thread for this checkout. Start with bb codex:native")
+            raise RuntimeError("No saved thread for this checkout. Start with bb codex")
     if stages and not target and options.get("max_bytes", 0):
         first = len(stages[0][2].encode())
         if first > options["max_bytes"]:
@@ -456,7 +456,7 @@ def launch(state, resume, stages, options, includes):
             stop(terminal)
             if selected:
                 remote.remember(state, selected)
-                print("App Server stopped. Use bb codex:native --status to see the saved thread.")
+                print("App Server stopped. Use bb codex --status to see the saved thread.")
 
 
 def main():
@@ -487,7 +487,7 @@ def main():
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise RuntimeError("Native Codex already running here. Use bb codex:native --status")
+            raise RuntimeError("Native Codex already running here. Use bb codex --status")
 
         def interrupted(signum, frame):
             raise SystemExit(128 + signum)
@@ -496,10 +496,9 @@ def main():
             signal.signal(sig, interrupted)
         stages = []
         if args.preview or args.context:
-            from codex_chat import prepare
-            from codex_next import enter_checkout
+            from codex_next import enter_checkout, prepare
             enter_checkout()
-            stages = prepare(args.include, local=True)
+            stages = prepare(args.include)
             size = sum(len(prompt.encode()) for _, _, prompt in stages)
             print(f"{len(stages)} reading stages, {size:,} bytes. Full reading uses model allowance.",
                   file=sys.stderr, flush=True)

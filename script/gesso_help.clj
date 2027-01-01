@@ -6,66 +6,39 @@
 (def guides
   {"codex"
    "Develop one Profile O revision at a time from a clean application-assurance checkout.
-  bb codex:native                   Native terminal without automatic reading or batches
-  bb codex:native --preview | less  Inspect all local reading stages without model calls
-  bb codex:native --context full    Require staged reading before native discussion
-  bb codex:native --status          Live thread, allowance, reading report and lastArchive
+  bb codex                          Native terminal without automatic reading or batches
+  bb codex --preview | less         Inspect all local reading stages without model calls
+  bb codex --context full           Require staged reading before native discussion
+  bb codex --status                 Live thread, allowance, reading report and lastArchive
   Native turns are saved privately under ~/proj/gessohistory/.local/ when available.
   Set GESSOHISTORY_ROOT to select a different local Gessohistory checkout.
   bb revisions 1                    Second terminal after full reading. Test and commit locally.
   bb revisions 10 &                 Run in background so this shell can request a pause
   After compaction the next edit includes governing sections and recent direction.
-  Managed edits wait for a confirmed usage reset. See bb codex:native --status for the deadline.
+  Managed edits wait for a confirmed usage reset. See bb codex --status for the deadline.
   bb revisions pause                Finish this revision. Wait for Paused before discussion.
   bb revisions continue &           Finish remaining commits after discussion on this thread
   bb revisions recover &            Resume a stopped batch on its exact thread after restart
   bb revisions cancel               Drop the saved remainder. Keep files, commits and conversation.
-  Check bb codex:native --status for batchCheckpoint. Reopen with --resume THREAD_ID
+  Check bb codex --status for batchCheckpoint. Reopen with --resume THREAD_ID
   without new reading turns. Use recover --accept-edits only after reviewing partial edits.
-  bb codex:native --context full --effort medium --max-stages 1
+  bb codex --context full --effort medium --max-stages 1
                                     Measure one stage, then pause before the next
 Full reading accepts --model ID and --effort LEVEL. --max-bytes caps new
 prompt bytes. --token-budget stops after a turn reaches the threshold.
-  bb codex:native --resume [ID]     Resume here by saved or explicit native ID
+  bb codex --resume [ID]            Resume here by saved or explicit native ID
 
-  bb codex --preview | less         Inspect local chat reading without model calls
-  bb codex                          Read project context, then discuss it
-  bb codex --include PATH           Add a tracked source file to chat reading
-  bb codex --wait                   Retry confirmed usage limits on this thread
-  bb codex --resume ID --wait       Reopen a thread and enable usage retries
-  /next                             Implement, test, commit and push one revision
-  /run 3                            Repeat up to three times in this thread
-  /pause                            Interrupt a turn and keep unfinished edits
-  /stop                             Finish this revision and save the remainder
-  /continue                         Resume the saved count after discussion
-  /help, /status, /quit             Available at the discussion prompt
-
-Fresh chat reads the entire plan before the first prompt. This can use substantial
-allowance. Resume with the same ID and selection to skip acknowledged stages.
-Questions use read-only access. /next and /run N authorize workspace edits
-and publication. During a batch in a terminal, enter /pause or /stop, then
-wait for the prompt. Quick tests and Git publication finish before pausing.
-Use /pause during a batch wait to stay paused. After exit use bb codex:status
-and bb codex --resume ID --wait to reconnect, then /continue for saved work.
-Private transcripts are saved locally when Gessohistory is configured.
-For unattended work from the shell:
-  bb codex:next --preview | less    Inspect the full local selection privately, offline
-  bb codex:next -n 1 --wait         Test, commit and push one revision if checks pass
-  bb codex:status                   Inspect the last saved attempt for this checkout
-  bb codex:next --resume --wait     Continue the latest saved thread
-  bb codex:next --resume ID         Select an earlier controller thread
-  bb codex:next -n 10 --wait        Continue for up to ten verified revisions
-
-Live runs require Codex, Python 3, Git access and local Gessoskill, Gessoplan
-and Ygg checkouts. Managed revisions also require private Gessohistory. Warm REPLs are optional (bb help repl).
-A fresh thread reads the entire plan in stages. Each revision refreshes relevant
-sources. Reading consumes allowance. --wait retries usage limits. --fresh starts
-over in a new thread. Inspect partial edits before resuming an interruption.
+  bb codex:native                   Alias for bb codex
+  bb codex:status                   Alias for bb codex --status
+  bb codex --context full --include PATH
+                                    Also read a tracked source file
+Full reading uses allowance and local Gessoskill, Gessoplan and Ygg checkouts.
+Use bb revisions in another shell. No GitHub remote or automatic push is involved.
 
   bb codex:inventory --topics
   bb codex:inventory --context database-ownership --depth 0 --manifest
 
-Use bb codex:next --help or bb codex:inventory --help for flags.
+Use bb codex:inventory --help for inventory flags.
 See doc/codex-next.md for setup, limits and private history."
 
    "repl"

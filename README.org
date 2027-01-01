@@ -218,8 +218,9 @@ trace data to untrusted application clients.
 
 For a supervised Profile O session, follow the [[file:doc/codex-next.md][Codex walkthrough]].
 Start with =bb codex --preview | less= to inspect the reading selection.
-Run =bb codex= to discuss it. The =/next= command authorizes one revision
-including tests, a commit and a push.
+Run =bb codex= for ordinary native discussion. For managed work, start
+=bb codex --context full= and discuss the next change. From a second
+terminal run =bb revisions 1= to test and commit locally. Push when ready.
 
 From the checkout root, run =bb help= for workflow topics or =bb tasks=
 for every public task.

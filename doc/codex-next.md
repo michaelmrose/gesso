@@ -1,27 +1,39 @@
-# Running Profile O revisions with staged reading
+# Native Codex and local Profile O revisions
 
-Use a dedicated clean checkout of `michaelmrose/gesso` on
-`application-assurance`. **The native supervisor commits locally.** The older
-`bb codex` and `bb codex:next` revision commands also push to GitHub.
+From the checkout root, `bb codex` opens native Codex for conversation.
+For a supervised batch use a clean `application-assurance` checkout and
+two terminals. Full reading uses model allowance.
 
-## Experimental native terminal
+1. Preview with `bb codex --preview | less`.
+2. In terminal one run `bb codex --context full --effort medium` and
+   discuss the next change. Leave that thread open and idle.
+3. In terminal two run `bb revisions 1` and inspect the resulting local
+   commit. Use `bb revisions 10 &` for a longer batch. Push when ready.
+
+`bb codex:native` is an alias for `bb codex`. Use `bb codex:status` or
+`bb codex --status` for the same native status. The previous chat client,
+its custom slash commands and `bb codex:next` have been retired. Existing
+native threads and checkpoints retain their paths. Old controller journals
+remain on disk and are not imported. Inspect unfinished work before
+starting a new batch. No Gesso remote is required.
+
+## Native terminal
 
 Use this entry point for native discussion and local revision batches. It requires Python 3.9+ with `websockets` 15+
 and a Codex CLI supporting authenticated WebSocket App Server sessions.
 Tested on Linux with Codex CLI 0.172.0-alpha.2 and websockets 16.0.
 
 ```sh
-bb codex:native
-bb codex:native --status
-bb codex:native --resume
-bb codex:native --resume THREAD_ID
+bb codex
+bb codex --status
+bb codex --resume
+bb codex --resume THREAD_ID
 ```
 
 Run the first command at the checkout root. It opens native Codex with
 your ordinary configuration. No automatic Gessoplan reading, model request,
 revision loop, commit or push is performed by the launcher. Native Codex
-permissions apply. The interactive controller's read-only discussion
-boundary and custom slash commands do not apply here.
+permissions apply. The launcher does not restrict manual turns to read-only access.
 
 Use the status command from another terminal in the same checkout. It
 reports the selected thread, activity, configured model and reasoning
@@ -33,7 +45,7 @@ Use one conversation per launch. Switching with native `/new` or `/resume`
 does not redirect the launcher's saved selection. Finish the current turn
 before exiting. The local App Server ends with this launcher, even if
 Codex prints generic remote reconnection instructions. Reopen from the
-shell with `bb codex:native --resume` to use the last saved selection.
+shell with `bb codex --resume` to use the last saved selection.
 Empty sessions leave that selection intact. An explicit ID must belong to
 the same working directory and be readable by the current Codex account
 and home. Resume failures do not start a replacement conversation.
@@ -45,7 +57,7 @@ credential. Keep this directory private. Conversation history remains in
 Codex's own storage. This version has no unattended background service.
 
 Run `python3 -B script/test_codex_native.py` with the same dependencies
-as the [shared-thread test](#native-terminal-feasibility-test) to check
+as `python3 -B script/test_codex_shared.py` (Linux PTY, pexpect and websockets) to check
 simultaneous launches and reconnection against a local model fixture.
 The suite also kills the supervisor while a disposable edit is in
 progress. It checks two outcomes separately.
@@ -65,7 +77,7 @@ edits, a stub quick gate and no live model account.
 The native launcher looks for a local Gessohistory checkout at
 `$GESSOHISTORY_ROOT`, then `~/proj/gessohistory`, a sibling of Gesso,
 or `~/proj/clojure/gessohistory`. No GitHub remote is required. Keep
-`.local/` ignored there. Use `bb codex:native --status` to see
+`.local/` ignored there. Use `bb codex --status` to see
 `lastArchive` for the selected thread, including its path or a failure.
 Without a history checkout the terminal still works and uses Codex's
 own history.
@@ -95,19 +107,21 @@ Codex. Keep its output private. Use the same optional, repeatable
 `--include PATH` arguments for preview, launch and resume.
 
 ```sh
-bb codex:native --preview | less
-bb codex:native --context full
-bb codex:native --resume THREAD_ID --context full
+bb codex --preview | less
+bb codex --context full
+bb codex --resume THREAD_ID --context full
 ```
 
 **Full reading consumes allowance before the discussion prompt opens.**
 The first test selection was about 3.94 MB across 26 model turns. This
 is an input byte count, not a token or subscription estimate. Plain
-`bb codex:native` remains available without automatic reading. It does
+`bb codex` remains available without automatic reading. It does
 not satisfy the mandatory reading requirements for implementation.
 
-Full mode uses the existing companion directory search and environment
-overrides. It reads local Gessoskill guidance, AGENTS.md, the R5.1 README
+Full mode looks for Gessoskill under `~/proj`, beside Gesso, then under
+`~/proj/clojure`. For Gessoplan and Ygg it searches siblings first, then
+`~/proj/clojure`, then `~/proj`. Override paths with `GESSOSKILL_ROOT`,
+`GESSOPLAN_ROOT` and `YGG_ROOT`. It reads local Gessoskill guidance, AGENTS.md, the R5.1 README
 and all twelve published parts in order, the three governing sections,
 inventory-selected database ownership sources and tests, and the Profile O
 position including recent ledger entries and Git history. It checks the
@@ -133,8 +147,8 @@ before working. Use a fresh full launch if the saved history is unreliable.
 ### Run a local revision batch
 
 Use the same checkout root in both terminals. In the first, start
-`bb codex:native --context full` or resume with
-`bb codex:native --resume THREAD_ID --context full`. Wait for reading to
+`bb codex --context full` or resume with
+`bb codex --resume THREAD_ID --context full`. Wait for reading to
 finish, then discuss the next change in native Codex. Leave that thread
 open and idle. In the second terminal run
 
@@ -206,7 +220,7 @@ revision stops the batch normally. If the last revision finishes, there
 is nothing left to pause. A foreground batch accepts the same request
 from another shell.
 
-Use `bb codex:native --status` to see the paused thread and counts. Talk
+Use `bb codex --status` to see the paused thread and counts. Talk
 in that conversation and leave Git and the working tree unchanged. Once
 the conversation is idle, run
 
@@ -223,14 +237,14 @@ An active batch must reach a pause before cancellation.
 
 ### Recover after a process or machine restart
 
-Run `bb codex:native --status` in the original checkout. Look for
+Run `bb codex --status` in the original checkout. Look for
 `batchCheckpoint`. It names the thread, phase, revision and count at
 the last checkpoint. A commit may have landed since that checkpoint.
 If only the supervisor exited, keep the same native session open.
 If the launcher also exited, reopen its exact thread in terminal one.
 
 ```sh
-bb codex:native --resume THREAD_ID
+bb codex --resume THREAD_ID
 ```
 
 Skip full onboarding here. New turns can invalidate the checkpoint.
@@ -266,7 +280,7 @@ Recovery is explicit. No service starts at boot.
 
 A confirmed Codex usage-limit failure during a managed edit automatically
 puts the supervisor to sleep. Keep both processes running. Check
-`bb codex:native --status` for `waitingForReset`, the revision number and
+`bb codex --status` for `waitingForReset`, the revision number and
 the UTC deadline. The supervisor uses an explicit reset timestamp when
 provided. Otherwise it reads account limits once and waits for the latest
 reset among exhausted Codex windows. It makes no model requests while
@@ -286,8 +300,8 @@ retain their existing behavior.
 To measure one stage before committing more allowance, run
 
 ```sh
-bb codex:native --context full --effort medium --max-stages 1
-bb codex:native --status
+bb codex --context full --effort medium --max-stages 1
+bb codex --status
 ```
 
 This requests medium explicitly. The model must support that setting.
@@ -327,22 +341,6 @@ window lengths in minutes and UTC reset times. Live status also requests
 current `accountWindows`. Concurrent work and window resets can affect
 these numbers. Missing snapshots are null, not zero. No account identifiers
 or credentials are written to the reading report.
-
-## First supervised run
-
-After checking the [requirements](#requirements-for-live-runs), run
-`git pull --ff-only` on the clean branch tracking the intended remote.
-Inspect `bb codex --preview | less`, then start `bb codex --wait`.
-The live session reads the project before opening discussion. Ask which
-Profile O obligation to address and what test would demonstrate it.
-
-Type `/next` to authorize one revision. Review the verified commit and
-ask follow-up questions in the same thread. For a longer session use
-`/run 3`. Type `/pause` to discuss work in progress or `/stop` to finish
-the current revision first. Wait for the discussion prompt, give direction
-and use `/continue` to resume remaining work. At the prompt, `/quit` exits.
-Use `bb codex:status` to inspect managed progress and
-`bb codex --resume ID --wait` to reopen the [conversation](#interactive-discussion).
 
 ## Find the relevant files
 
@@ -516,384 +514,10 @@ belong to that worktree. For example, entering `~/gessotest/src` selects
 `~/proj/clojure/gesso`. A different branch stops the run in place.
 The controller never switches to another checkout to find the right branch.
 
-At the root use `bb codex:next`. Babashka does not search parent directories
-for bb.edn. To run from any subdirectory of a trusted Gesso checkout,
-set this optional Git alias once and then use it with the same options.
+From a subdirectory, pass the configuration explicitly.
 
 ```sh
-git config --global alias.gesso-next '!python3 script/codex_next.py'
-git gesso-next --preview
+bb --config "$(git rev-parse --show-toplevel)/bb.edn" codex --preview
 ```
 
-Without an alias, use `bb --config "$(git rev-parse --show-toplevel)/bb.edn" codex:next --preview`.
 All `--include` paths and relative overrides are checkout-root relative.
-
-## Local preview and GitHub delivery
-
-`bb codex:next --preview` reads local files and Git history only. It checks
-the Profile O branch and assembles the packet without a remote, a clean
-tree, a lock, a new checkpoint or a Codex session. The banner flags the
-unverified local state. A preview can include uncommitted content. Keep
-its output private. The live command repeats assembly after verification.
-
-Live runs default to the Gesso remote named `origin`. If that points at a
-local clone, keep it. Select an existing direct GitHub remote instead.
-For example, if `github` is already configured for michaelmrose/gesso, use
-
-```sh
-env GESSO_REMOTE=github bb codex:next
-```
-
-If no direct GitHub remote exists, add one under an unused name with
-`git remote add github git@github.com:michaelmrose/gesso.git`. The selected
-remote must have one matching fetch and push URL. The same remote is used
-for every Gesso HEAD check, the push and the verification fetch. The
-controller never rewrites a remote or follows a local clone to publish.
-The variable has no effect on companion repositories.
-
-## Requirements for live runs
-
-- Linux with Git, Python 3.9+, Babashka and an authenticated Codex CLI
-  supporting `exec --json --output-schema`, stdin prompts and resume by
-  thread ID. Check `codex login status`, `codex exec --help` and
-  `codex exec resume --help`. The controller uses workspace-write and
-  never disables the sandbox or changes approval settings.
-- A configured Git author, GitHub read and push credentials and a
-  verified Gesso remote. Companion repositories use origin for reads. Use standard github.com HTTPS or Git SSH URLs.
-  No other writer should be using this worktree. Keep Git hooks and
-  project code trusted. The controller runs local scripts and tests with
-  your user's permissions, so these checks alone cannot isolate hostile code.
-- Current, clean checkouts of `michaelmrose/gessoskill` main and
-  `michaelmrose/ygg` main, plus a clone of `michaelmrose/gessoplan`.
-  Gessoplan can stay on its current branch. Gessoskill
-  and required private Gessohistory default to `~/proj/gessoskill` and
-  `~/proj/gessohistory`, then siblings, then `~/proj/clojure/`.
-  Gessoplan and Ygg use siblings first, then `~/proj/clojure/`, then
-  `~/proj/`. Explicit `GESSOSKILL_ROOT`, `GESSOHISTORY_ROOT`,
-  `GESSOPLAN_ROOT` and `YGG_ROOT` take precedence. The controller checks
-  the three source origins and exact HEADs each turn. For history it
-  checks the local origin and requires Git to ignore the local journal.
-  It does not copy private conversation exports into the packet.
-  Preview reads the local tracked Gessoplan 10.07 Org section under
-  `src/10/` (main or pretty) or `r5-source/10/` (r5.1). The adjacent
-  Markdown audit and assembled publications are excluded. Live runs read
-  that section from the exact remote r5.1 commit via Git, fetching missing
-  objects without switching branches or changing local files. The packet
-  identifies the selected commit and path. This is a local
-  Git workflow. Use the separate archive procedure if exact Actions
-  artifacts are required. Keep any private handover outside Git.
-- A working Gesso test environment including Fish, Clojure CLI, project
-  dependencies and Java 25 for Claim. Verify `bb test:quick` locally.
-  ClojureMCP is optional. Check `codex mcp list` and `bb repl:status`.
-  Use `bb repl:all` to warm the seven modes if desired. For additional
-  gates see README.org and bb.edn.
-- Review the project's `.codex/hooks.json` and command in Codex's
-  `/hooks` interface before trusting it. The optional compact hook only
-  restores controller instructions when the controller packet marker is
-  present. It checks the packet digest and returns at most 24,000 bytes
-  of instructions. For a reading stage it restores the current request
-  and packet location. For editing it includes AGENTS.md and the request. The current packet may
-  contain only changes. Reopen source files after context loss. Without the hook, only
-  the explicit prompt at each new turn is assured by the launcher.
-
-## Start here
-
-```sh
-git status --short --branch
-bb codex:next --preview
-bb codex:next
-bb codex:next -n 11 --wait
-bb codex:next --until-blocked --token-budget 500000
-```
-
-Preview prints a fresh thread's complete sequence locally. Inspect it
-privately. It uses the working plan checkout and requires the twelve root
-publications. Live runs use pinned r5.1 Git objects even on another branch.
-
-1. A fresh thread receives the Gessoplan README and twelve publications
-   in order. A changed plan revision repeats this step.
-2. Every revision receives 10.07, 10.14, 11.13, the database-ownership
-   selection and Live's consistency/xtdb.clj. Add tracked UTF-8 files
-   with repeatable `--include PATH`. The controller splits at complete
-   lines around 160 KiB, attaching file digests and line ranges.
-3. Each stage uses a separate read-only Codex invocation in the same
-   thread. The controller checks its acknowledgement against the stage
-   digest and checks the checkout before advancing. A saved acknowledgement
-   establishes delivery and self-reported reading. After compaction the
-   agent MUST reopen any originals needed to restore understanding.
-4. Only the editing invocation receives the revision request, roadmap,
-   ledger, history, instructions and starting code. One verified publication
-   counts as one revision. Reading can consume substantial allowance.
-   Inspect `bb codex:next --preview` before starting a batch.
-
-Each prompt has a 256 KiB ceiling. An oversized prompt or indivisible line
-stops the run. A byte bound cannot guarantee a model's token capacity.
-
-The default revision follows the latest numbered first-parent commit.
-Check pending work and the shared cross-project sequence before starting.
-If another project advanced it, pass `--next-revision N` for the first
-available number. Reserve consecutive numbers for the batch. Avoid
-parallel batches across projects. The local lock covers one checkout.
-
-## Conversation lifetime
-
-Each editing turn works on one revision. The next invocation resumes the latest
-verified thread for this checkout at the same HEAD by default. There is
-no default rotation. Review progress around 10–12 revisions. Keep going
-while the objective and design decisions remain clear. Start fresh if
-the focus changes or the agent repeatedly loses track of constraints.
-
-- `bb codex:status` prints the local archive directory and latest ID,
-  attempt, status and verified count. Older IDs appear in the directory's
-  `thread-*.json` filenames. Inspect one with `bb codex:status --resume ID`.
-- `bb codex:next --resume` requires the latest saved ID. Supply
-  `--resume ID` to select an earlier managed thread in this checkout.
-  Its saved baseline must be an ancestor of the current HEAD. Codex must
-  still have the native thread locally. This launches a live revision.
-- `bb codex:next --fresh` starts a new thread. Set `--session-size N`
-  to rotate automatically after N verified revisions. Explicit resume
-  overrides rotation for the first turn. Use `-n N` to bound this batch.
-- `bb codex:next -n 11 --wait` keeps the controller running on a recognized
-  Codex usage limit. It retries the unfinished revision after a reported
-  Unix reset time or waits 15, 30, then 60 minutes between attempts.
-  Ctrl-C during the wait leaves the attempt saved. No background service
-  runs after exit. Without `--wait`, rerun the command when ready.
-
-A normal continuation refreshes the ownership stages and gives the edit
-turn full AGENTS.md, the latest matching handover and changed references.
-A new thread or explicit return from an older HEAD gets full onboarding.
-Interrupted reading resumes from matching stage receipts in the journal.
-Only the current record and checkpoint are needed for resumption.
-
-Token totals count reported input (including cached input) plus output.
-The threshold is checked after each completed reading stage and verified
-revision. Resume with the same selection to finish a paused revision.
-One invocation can exceed the threshold. It does not measure plan
-credits or impose an API spending cap. Without a count or budget,
-`--until-blocked` can keep using your allowance until a failure or blocker.
-
-### Interactive discussion
-
-Run `bb codex` from the application-assurance checkout root to discuss
-the current code before deciding on work. This starts a new native
-Codex App Server thread. It requires an authenticated local Codex CLI
-with App Server support. **Reading starts automatically and consumes
-allowance before the first question.** Inspect the full local selection
-privately with `bb codex --preview | less` first. Preview uses local files
-and makes no Codex call, network check or checkpoint write.
-
-The terminal uses the same companion discovery and verification as the
-batch launcher for Gessoskill, Gessoplan and Ygg. Gessohistory is optional
-for discussion. Gesso sources include local working edits. Add files with
-repeatable `--include PATH`. Only include content suitable for model input.
-
-Before accepting questions, the thread receives project instructions,
-the accepted R5.1 README and all twelve parts in order, governing sections,
-ownership sources and tests, then the roadmap, recent ledger and Git history.
-A matching verified batch handover is included when available. This final
-stage gives context only and never requests an implementation.
-
-Each stage requires a matching structured acknowledgement. The terminal
-prints the thread ID and reading progress. To continue after interruption,
-run `bb codex --resume ID` with the same selection. Local stage digests in
-`.gesso-codex/chat-ID.json` skip unchanged acknowledged material in that
-thread. They cannot establish comprehension or retention after compaction.
-Reopen relevant originals when needed. Start a new thread to repeat all
-reading.
-
-Enter one question per line. The terminal shows public assistant text
-as it arrives, along with plan updates, commands and tool status.
-Use `/help`, `/status` or `/quit` between replies. Save the thread ID
-and use `bb codex --resume ID` in the same checkout to continue.
-
-#### Start work from the conversation
-
-Discuss your direction first. At the chat prompt, enter a command on its
-own line. **Both commands authorize edits, tests, commits and pushes.**
-
-- `/next` runs one managed Profile O revision.
-- `/run 3` runs up to three, publishing and verifying each before the next.
-  Replace 3 with a positive integer. The first blocker stops the batch.
-
-Both use the same thread as the discussion. Ordinary questions, including
-plain `next`, use the read-only sandbox. Only the controller's edit turn
-requests workspace writes. It rechecks the clean checkout, the remote
-and companion sources, refreshes reading for the revision and applies
-the same publication checks as `bb codex:next`. Confirm that consecutive
-numbers after the latest numbered Gesso commit are available before
-starting. Use the shell controller if you need `--next-revision`.
-
-#### Pause, discuss and continue
-
-In an interactive terminal, type a control on its own line and press
-Enter while a batch is running. Wait for the discussion prompt before
-asking a question. Input during a batch other than these controls is
-discarded. Piped input cannot interrupt an active batch.
-
-- `/pause` interrupts the current reading or editing turn and waits for
-  the server to confirm completion. Local preparation and a running
-  quick gate finish first. A pause before staging leaves edits unstaged.
-  Once publication starts, the controller finishes Git verification
-  before returning to discussion.
-- `/stop` lets the current revision finish and saves the rest of the
-  batch. If that was the last revision, the batch is complete.
-- `/continue` at the discussion prompt resumes the saved count in this
-  thread. An unfinished revision counts toward the remainder. The agent
-  receives your intervening discussion and must inspect partial changes
-  and rerun checks. Only verified publications reduce the count.
-
-For example, run `/run 10` and type `/pause` during the third edit.
-After two verified publications, eight revisions remain. Discuss the
-approach and enter `/continue` to finish the third and the following
-seven. Use `/stop` instead to discuss after the third publication.
-
-A pause saves the thread, checkout, parent, revision number, extra source
-selection, remaining count and worktree fingerprint in the private journal.
-After quitting, inspect `bb codex:status`, reconnect with `bb codex --resume ID`
-and use `/continue`. Keep the original checkout and edits intact. A changed
-parent, remote, staged file or modified work snapshot blocks continuation.
-A paused batch cannot be replaced by a new batch. A failed gate or ambiguous
-push still requires inspection. Ctrl-C is not a graceful pause.
-
-Only enable trusted external tools. The filesystem sandbox cannot
-control integrations already permitted to act. The terminal rejects
-server approval requests. Keep terminal output private.
-
-#### History and automatic recovery
-
-When Gessohistory is available, the terminal prints its private transcript
-path. Each checkout and thread has an append-only `chat-ID.jsonl` under
-the ignored journal directory. It includes operator questions, commands,
-completed public assistant messages, stage digests, tool status and
-publication outcomes. Raw tool output and reasoning events are excluded.
-Keep the transcript private. No history is staged or pushed. Without this
-checkout, discussion uses native Codex history alone. Managed revisions
-still require Gessohistory and update the separate verified checkpoint.
-The transcript cannot recreate a missing native thread.
-
-After a reported compaction, the next question or managed revision
-refreshes project context and selected sources. Matching full-plan
-receipts survive. When available, the controller adds up to three recent
-operator questions from the last 64 KiB of this thread's transcript as
-historical reference. It never scans the history repository. Recovery
-does not interrupt an active turn. Reopen originals if details are missing.
-
-Use `bb codex --wait` or `bb codex --resume ID --wait` to retry a
-confirmed usage limit in the same thread. The terminal uses a reported
-reset time when available, otherwise it waits 15, 30 and then 60 minutes
-between attempts. Context-window errors and unrelated failures do not
-trigger this retry. Retrying a discussion can repeat a partial answer.
-
-For a managed revision, the controller checkpoints the remaining count
-and edits before sleeping. It rechecks the remote, parent and worktree
-before retrying. During a batch wait, `/pause` or `/stop` leaves the
-checkpoint for manual continuation. Without `--wait`, usage exhaustion
-also leaves the batch paused. After a restart, use `/continue` explicitly.
-A later `bb codex:next` can pick up a verified thread. Use
-`bb codex --resume ID` to return to conversation instead.
-
-On resume the client checks the stored checkout before attaching,
-then checks the returned ID, checkout, idle state and read-only policy.
-A new ID alone does not guarantee resumability. Codex may have no saved
-history until the first message. Missing history stops the operation.
-The client never silently starts over or approves a server request.
-
-Run `python3 -B script/test_codex_server.py` for isolated lifecycle tests.
-They use a disposable peer and require no model access.
-
-## Delivery and recovery
-
-Codex edits the worktree and runs focused tests. It supplies a structured
-report. The controller checks the event stream, subject, file list and
-appended ledger entry. Only Clojure files under src/ and test/ plus the
-ledger are eligible. A test change is required. Use interactive development
-for changes outside that scope. The controller independently runs
-`bb test:quick`, checks the candidate again, commits one tested tree,
-pushes by fast-forward and verifies the fetched hash. The staged paths,
-file bytes, executable bits and deletions must match the tested candidate.
-A failed quick gate records `blocked` and leaves edits for inspection.
-A saved `publishing` state means staging may have started. Check both
-local and remote Git state before taking any recovery action. Focused test results
-are agent-reported. The quick gate cannot establish native qualification
-or semantic adequacy. Review published work regularly.
-
-The verified checkpoint is local in `.gesso-codex/checkpoint.json`. It is
-used only at its matching HEAD. Under Gessohistory, each managed attempt
-gets a private directory in `.local/codex/gesso/application-assurance/`
-partitioned by checkout. The shell batch controller saves the prompt, schema, CLI
-JSONL events as received, metadata and any final structured result.
-These may contain sensitive tool output. Keep them local and ignored.
-The controller never stages or uploads them. This archive is separate
-from Codex's own resumable session storage.
-
-For a saved interruption, the controller checks the parent, remote,
-unstaged file contents and modes before proceeding. Staged changes,
-unexpected paths or divergent edits require review. If a new session
-failed before receiving an ID, retrying can only start a new thread.
-Only recognized usage failures trigger waiting. Other failures stop.
-Inspect `git status`, `git diff`,
-`git diff --cached`, `git log -3` and
-`git ls-remote origin refs/heads/application-assurance` before retrying.
-Substitute your selected Gesso remote for `origin` when applicable.
-Resolve any pending candidate or ambiguous push first. There is no
-automatic rollback or force push.
-
-Run `python3 -B script/test_codex_next.py` for disposable controller tests.
-Run `python3 -B script/test_codex_terminal.py` from a complete checkout
-with Git and Babashka to exercise the terminal through local publication,
-resumption and a failed gate. It copies tracked files, uses disposable Git
-remotes and substitutes a scripted App Server and quick gate. It consumes
-no model allowance and does not exercise the application test suite.
-
-## Native terminal feasibility test
-
-Run `python3 -B script/test_codex_shared.py` on Linux with a PTY, Codex,
-pexpect and websockets. Tested with Codex CLI 0.172.0-alpha.2, pexpect
-4.9.0 and websockets 16.0. These dependencies apply only to the test.
-The current `bb codex` command still uses the existing interactive controller.
-
-The test creates a temporary home and runs a real App Server on authenticated
-loopback WebSockets. Only the model responses come from a local fixture.
-Project instruction loading is disabled in that empty home. The test uses no
-account credentials, real checkout edits or model allowance.
-
-1. The supervisor starts a thread and completes a short seed turn.
-2. The native terminal resumes that exact ID and displays the seed reply.
-   Test input through a pseudoterminal stands in for a human operator.
-3. The supervisor observes the operator turn start and finish. It submits
-   the next turn through the App Server protocol. The fixture checks that
-   both earlier replies are in the model input.
-4. The terminal must display the new reply. The supervisor checks all three
-   turn IDs in order against the server's thread history.
-
-On this CLI build, resuming a newly created empty thread could fail before
-its first saved turn. Background threads also appeared during conversation.
-Keep the ID returned by thread creation and filter events by thread and
-turn. Avoid selecting the most recent active thread.
-
-### Automated turns and intervention
-
-The second test holds a request open, interrupts its exact turn through
-`turn/interrupt` and waits for `turn/completed` with status `interrupted`.
-The operator then asks a question in the native terminal. The prototype
-refuses to continue from the old position. After explicit continuation
-from the discussion turn it submits two requests in sequence, waiting
-for each completion before starting the next.
-
-On this build, Enter during active work can steer the **same turn**.
-The terminal's input appeared as another user message with a distinct
-client ID. The final turn status was still `completed`. A message event
-may arrive only when the server processes the input. Do not assume that
-the supervisor can immediately observe typing or a pending submission.
-
-The test driver attaches a fresh `clientUserMessageId` to each request.
-It checks for an idle thread and the expected last turn before submission.
-After completion it reads the latest full turn using `thread/turns/list`.
-Only a matching turn with exactly the supervisor's user message advances
-the test sequence. Extra input stops it before the next request.
-
-Checking idle state and submitting are separate operations. This test
-does not establish exclusive control during that gap, safe concurrent
-edits, or permission to commit. Revision validation, quota recovery and
-full onboarding remain separate work. The test uses terminal input to
-simulate the operator. Automation uses the App Server protocol.

@@ -9,7 +9,9 @@ application code simple. Put reusable checks and coordination in the framework.
 - Follow the maintainer's current scope. Questions, proposals and reviews
   do not authorize edits or publication.
 - During authorized development, `next` means finish one coherent revision,
-  test it, commit it, push it to GitHub and verify the remote result.
+  test it and commit it locally. In native Codex, leave publishing to
+  the maintainer unless explicitly requested. For GitHub delivery from
+  ChatGPT follow the verified publication procedure below.
   Resume unfinished work first. A repeated `next` does not skip a revision.
 - For Profile O, prioritize missing functionality and tests at real enforcing
   boundaries. Keep developing between expensive qualification runs. Do not
@@ -31,26 +33,18 @@ order, report the last line and constraints, and stop. Never edit, run
 commands or publish during reading. If coverage is uncertain, report
 blocked. Only the subsequent **next** request authorizes implementation.
 After compaction recover the current stage before acknowledging it.
-The controller supplies the local Git baseline and handles staging, commit,
-push and remote verification. Do not run those steps yourself, invoke a
-nested controller, or edit the controller and its state. Work on one
-allocated Profile O revision. Inspect enforcing code and run focused tests.
-Report every changed path and the actual test results. Return blocked for
-a failed check, uncertain revision allocation, missing required evidence,
-a decision for the maintainer, or a task outside the permitted scope.
-Use the current thread and latest verified handover first. A continuation
-may omit unchanged sections. Reopen relevant originals after context loss
-or when evidence is missing. Consult the latest relevant indexed exchange
-for unresolved decisions only. Never scan the whole history or stage the
-private local turn archive. The operator can inspect `bb codex:status`.
-In the `bb codex` terminal, **discussion only** applies to the current
-question, including plain `next`. The terminal handles `/next` and `/run N`
-itself and sends one managed edit request at a time. During a pause,
-keep partial edits intact. On a managed continuation inspect the diff,
-apply the intervening discussion and rerun checks. Follow the operator's
-direction from the discussion within that scope. Return to read-only
-discussion when the controller asks a question. Outside this controller,
-ordinary interactive `next` retains the full delivery procedure below.
+For managed edits the supervisor supplies the baseline and owns staging
+and commits. Never invoke a nested controller. Inspect enforcing code,
+run focused tests and report all changed paths and actual results. Return
+blocked on failed checks, uncertain scope or missing evidence. Preserve
+partial edits. Use the latest discussion and handover. Reopen originals
+after compaction. Never scan or stage the private history archive.
+
+`bb codex` opens native Codex. The maintainer starts managed turns with
+`bb revisions N` in a second terminal after `bb codex --context full`.
+During a pause discuss the direction and wait for explicit authorization
+to edit. A managed continuation must account for the latest discussion.
+Use `bb codex --status` for this checkout's thread and batch state.
 
 ## Recover context before editing
 
@@ -60,16 +54,17 @@ continuing turn refresh what changed. Never assume another chat is loaded.
 1. Use the Git root of the directory you started in. Never substitute another
    Gesso checkout. Look for Gessoskill and private Gessohistory under
    `~/proj/` unless overridden. See [controller paths](doc/codex-next.md).
-   Inspect `git status --short --branch`, remotes, HEAD, recent subjects and
-   local changes, including staged files. Verify the remote points to
+   Inspect `git status --short --branch`, HEAD, recent subjects and
+   local changes, including staged files. For GitHub delivery verify the remote points to
    `michaelmrose/gesso` and fetch the active `application-assurance` branch.
-   Compare full local and remote SHAs. Account for unpushed work and pending
+   Only for GitHub delivery compare full local and remote SHAs. Account for unpushed work and pending
    deliveries. Preserve unrelated edits. Never reset, stash, switch branches
    or overwrite work to make a checkout look clean.
 2. Read [Gessoskill main](https://github.com/michaelmrose/gessoskill/blob/main/README.md)
    and its `SKILL.md`, `gesso-git-workflow.md`, `workflow.md`, `git-commit.md`
    and `handover.md`. Follow the task-specific reading in SKILL.md.
-   Resolve the current heads of Gessoskill main, Gesso application-assurance,
+   For local work use local companion revisions and the pinned R5.1 plan.
+   For GitHub work resolve the current heads of Gessoskill main, Gesso application-assurance,
    Gessoplan r5.1 and Ygg main (including Shard), all under michaelmrose.
    Record the full SHAs and actual paths. Locate checkouts by remote identity,
    without assuming directory names. Use the local Gesso working tree for
@@ -273,7 +268,8 @@ changed. Avoid interrupting other work in progress.
 4. For an implementation revision use an imperative subject ending in
    `(vNNNN)` with the allocated number. Explain why, what was tested and
    remaining limits in the body. Follow Gessoskill for direct maintenance.
-5. Confirm the remote parent is still the verified base. Push only the
+5. For local delivery report the local SHA, test results and remaining
+   work and stop. For GitHub delivery confirm the remote parent is still the verified base. Push only the
    intended commit to the verified branch by normal fast-forward. If the
    branch moved, reconcile and retest affected work before publishing.
    Never force-push. After an ambiguous result check GitHub before retrying.

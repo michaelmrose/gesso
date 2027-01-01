@@ -40,7 +40,7 @@ def inspect_turns(remote, thread, checkpoint):
 
 def references(parent, recent, next_task):
     root = companion("gessoplan")
-    pin, _, _ = plan_section(root, False, local=True)
+    pin, _, _ = plan_section(root)
     _, governing = plan_sources(root, pin.split()[2], False, governing_only=True)
     ledger = git("show", parent + ":" + LEDGER)
     entries = list(re.finditer(r"^\* v\d+ ", ledger, re.M))

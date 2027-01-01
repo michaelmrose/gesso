@@ -3,6 +3,10 @@
  :tasks
  {:init
   (do
+    (defn native-codex! [args]
+      (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
+        (apply shell "python3" "-B" (str (babashka.fs/path root "script/codex_native.py")) args)))
+
     (defn gesso-help! [args]
       (let [config (System/getProperty "babashka.config")
             root (babashka.fs/parent config)]
@@ -13,7 +17,7 @@
     ;; Preserve detailed native usage when the only argument is a help flag.
     (let [task (System/getProperty "babashka.task")]
       (when (and task (some #{"-h" "--help"} *command-line-args*)
-                 (not (and (#{"codex:next" "codex:inventory" "repl"} task)
+                 (not (and (#{"codex:inventory" "repl"} task)
                            (= 1 (count *command-line-args*)))))
         (System/exit (gesso-help! [task]))))
 
@@ -119,16 +123,12 @@
    :task (gesso-repl! "stop" *command-line-args*)}
 
   codex
-  {:doc "Discuss Gesso, then use /next or /run N to test, commit and push on this thread."
-   :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
-           (apply shell "python3" "-B" (str (babashka.fs/path root "script/codex_chat.py"))
-                  *command-line-args*))}
+  {:doc "Open native Codex. Use --context full for managed revisions. See bb help codex."
+   :task (native-codex! *command-line-args*)}
 
   codex:native
-  {:doc "Open native Codex here, --resume [ID] or --status. Use --context full for bb revisions."
-   :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
-           (apply shell "python3" "-B" (str (babashka.fs/path root "script/codex_native.py"))
-                  *command-line-args*))}
+  {:doc "Alias for bb codex."
+   :task (native-codex! *command-line-args*)}
 
   revisions
   {:doc "Run N local Profile O revisions, pause, continue, recover or cancel. See bb help codex."
@@ -143,16 +143,8 @@
            (apply (requiring-resolve 'gesso-inventory/-main) *command-line-args*))}
 
   codex:status
-  {:doc "Show the last saved Codex thread and revision for this checkout."
-   :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
-           (apply shell "python3" (str (babashka.fs/path root "script/codex_next.py"))
-                  "--status" *command-line-args*))}
-
-  codex:next
-  {:doc "Run bounded Profile O turns with verified Git delivery. See --help or doc/codex-next.md."
-   :task (let [root (babashka.fs/parent (System/getProperty "babashka.config"))]
-           (apply shell "python3" (str (babashka.fs/path root "script/codex_next.py"))
-                  *command-line-args*))}
+  {:doc "Show native session and batch status for this checkout."
+   :task (native-codex! (cons "--status" *command-line-args*))}
 
   clean
   {:doc "Safely clean current Ygg worker clones; preserve run history and source snapshots."

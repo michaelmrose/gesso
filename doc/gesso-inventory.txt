@@ -1,13 +1,10 @@
 GESSO FILE INVENTORY
-3509 tracked files. Paths are relative to the checkout root.
+3504 tracked files. Paths are relative to the checkout root.
 Search for a path or for $topic: in the final index. Try $database-ownership: or $profile-o:.
 List topics with bb codex:inventory --topics. Use bb codex:inventory TOPIC for current descriptions. Read the actual files before editing.
 Descriptions use project notes, namespace documentation, representative tests and document titles.
 Fields after | show selected definitions or the namespace. Topics are navigation hints.
 Lucide icons are grouped by first character. Run bb codex:inventory --check to compare with this snapshot.
-
-[.codex]
-.codex/hooks.json — Runs the context restoration hook on Codex session compaction.
 
 [.github/workflows]
 .github/workflows/ansatz-assurance.yml — GitHub Actions workflow for Ansatz proof regression.
@@ -35,7 +32,7 @@ doc/claim-example-startup.md — Documents Selected Claim application startup.
 doc/claim-profile-selection.md — Describes Claim profile boundaries, deployment writer duties and review sequence.
 doc/claim-proof-obligation-ledger.org — Revision history of Claim obligations, evidence, controls and open limits. Search by v-number.
 doc/claim-writer-ingress-audit.org — Documents Claim writer ingress and lifecycle audit.
-doc/codex-next.md — Operator instructions for preview, revision batches, private history, resumption and publication.
+doc/codex-next.md — Operator instructions for preview, revision batches, private history, resumption and local commits.
 doc/formal-methods-theater.md — Documents Formal methods theater in Gesso.
 doc/gesso-application-assurance-review.org — Documents Gesso Application Assurance — v1317 Acceptance Review.
 doc/gesso-assurance-induction-and-writer-correspondence-checkpoint.org — Documents Gesso v1370 — Abstract Induction and Writer-Correspondence Acceptance Checkpoint.
@@ -2099,13 +2096,11 @@ script/check_mapped_host_network_isolation.py — Run the opt-in Linux mapped-ho
 script/check_mapped_host_process_custody.py — Selected Linux DAC/process custody probe for the mapped-host experiment.
 script/check_operational_stop.clj — Checks evidence that interrupted Shard work has stopped before recovery. | ensure!, one-map, checked-file, row
 script/check_operational_successor.clj — Checks successor run bindings, source identity and passing outcomes. | selected-ids, check-bindings!, check-sources!, check-pass!
-script/codex_chat.py — Discuss Gesso and run explicit managed revisions in the same terminal thread.
-script/codex_history.py — Local-only Codex turn journal.
+script/codex_history.py — Archive native turns in the ignored local Gessohistory directory.
 script/codex_native.py — Launch native Codex and reconnect to the exact thread saved for this checkout.
-script/codex_next.py — One Profile O revision per Codex turn.
+script/codex_next.py — Local Profile O reading packets, working tree checks and tested commits.
 script/codex_refresh.py — Restore Profile O context in the next managed edit after native compaction.
 script/codex_revision.py — Run a batch of local Profile O revisions on the current native conversation.
-script/codex_server.py — Connect a checkout to one Codex App Server thread over stdio.
 script/codex_usage.py — Measure one native onboarding invocation and stop at whole-stage boundaries.
 script/exec_mapped_host.py — Trusted, single-threaded pre-exec check for the selected Linux experiment.
 script/extract_deps.clj — Create a portable archive of the resolved Gesso development/test classpath. | -main | gesso.script.extract-deps
@@ -2134,10 +2129,8 @@ script/requalify_release_inputs_v3254.clj — Tests fresh build requalification.
 script/test_check_operational_stop.clj — Tests inspect every identity / retained state.
 script/test_check_operational_successor.clj — Tests fresh binding on original subject / distinct workspaces after stop.
 script/test_codex_native.py — Test native Babashka launch, checkout identity and resume using a local model fixture.
-script/test_codex_next.py — Exercises checkout selection, prompts, compaction, session recovery and Git delivery in disposable repos.
-script/test_codex_server.py — Exercise Codex App Server startup, identity checks and shutdown with a fake peer.
+script/test_codex_next.py — Tests local reading selection, candidate validation and tested commits in disposable checkouts.
 script/test_codex_shared.py — Exercise a native Codex terminal and supervisor on one isolated App Server thread.
-script/test_codex_terminal.py — Exercise bb codex from onboarding through verified local publication and resumption.
 script/test_exec_mapped_host.py — Direct subprocess controls for the selected pre-exec guard (Linux).
 script/test_extract_deps.py — Exercise actual Babashka exporter with a controlled CLI, not Maven resolution.
 script/test_gesso_help.clj — Check project help, task discovery and safe dispatch in a disposable checkout. Tests project help. | test-gesso-help
@@ -3877,16 +3870,13 @@ $clm-r2: src/gesso/assurance/reference_clm_r2_binding.clj, src/gesso/assurance/r
 $clock: src/gesso/assurance/reference_clock.clj
 $clocked-221: test/gesso/assurance/reference_clocked_221_replay_test.clj
 $closure: doc/operational-closure-v3085.md, doc/operational-closure-v3117.md, doc/operational-closure-v3134.md, doc/operational-closure-v3255.md, doc/operational-closure-v3273.md, doc/operational-closure-v3327.md
-$codex: .codex/hooks.json, AGENTS.md, doc/codex-next.md, doc/gesso-inventory.txt, script/codex_chat.py, script/codex_history.py, script/codex_native.py, script/codex_next.py, script/codex_refresh.py, script/codex_revision.py, script/codex_server.py, script/codex_usage.py, script/gesso_inventory.clj, script/gesso_inventory.py, script/test_codex_native.py, script/test_codex_next.py, script/test_codex_server.py, script/test_codex_shared.py, script/test_codex_terminal.py, script/test_gesso_inventory.clj, script/test_gesso_inventory.py
-$codex-chat: script/codex_chat.py
+$codex: AGENTS.md, doc/codex-next.md, doc/gesso-inventory.txt, script/codex_history.py, script/codex_native.py, script/codex_next.py, script/codex_refresh.py, script/codex_revision.py, script/codex_usage.py, script/gesso_inventory.clj, script/gesso_inventory.py, script/test_codex_native.py, script/test_codex_next.py, script/test_codex_shared.py, script/test_gesso_inventory.clj, script/test_gesso_inventory.py
 $codex-history: script/codex_history.py
 $codex-native: script/codex_native.py, script/test_codex_native.py
 $codex-next: doc/codex-next.md, script/codex_next.py, script/test_codex_next.py
 $codex-refresh: script/codex_refresh.py
 $codex-revision: script/codex_revision.py
-$codex-server: script/codex_server.py, script/test_codex_server.py
 $codex-shared: script/test_codex_shared.py
-$codex-terminal: script/test_codex_terminal.py
 $codex-usage: script/codex_usage.py
 $combined-release: test/gesso/assurance/example/claim_combined_release_test.clj
 $comfortable: resources/themes/density/comfortable.css
@@ -4072,7 +4062,6 @@ $historical-cut: src/gesso/assurance/reference_historical_cut.clj, test/gesso/as
 $history-controller: src/gesso/live/outbox/history_controller.clj
 $history-coverage: src/gesso/live/outbox/history_coverage.clj
 $history-scheduler: src/gesso/live/outbox/history_scheduler.clj, test/gesso/live/outbox/history_scheduler_test.clj
-$hooks: .codex/hooks.json
 $host: src/gesso/live/outbox/host.clj, test/gesso/live/outbox/host_test.clj
 $host-activation: test/gesso/live/outbox/host_activation_failure_test.clj
 $host-lifecycle: test/gesso/assurance/operational_host_lifecycle_qualification_test.clj

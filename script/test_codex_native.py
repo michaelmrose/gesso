@@ -105,7 +105,7 @@ class Reset(unittest.TestCase):
                     c, "work_snapshot", return_value={"test/a.clj": [1, "hash"]}), patch.object(
                     c, "local_baseline", side_effect=["base", RuntimeError("changed") if changed else "base"]
             ) as verify, patch.object(c, "wait_for_reset") as wait, patch.object(
-                    c, "publish", return_value="verified") as commit:
+                    c, "test_and_commit", return_value="verified") as commit:
                 args = (Path("."), live, remote, "base", 11, None)
                 if changed:
                     with self.assertRaisesRegex(RuntimeError, "changed"):
@@ -342,7 +342,7 @@ class Receipts(unittest.TestCase):
         import shlex
         from codex_native import resume_command
         cmd = resume_command("id", dict(max_stages=2, effort="medium"), ["a b.clj"])
-        self.assertEqual(["bb", "codex:native", "--resume", "id", "--context", "full",
+        self.assertEqual(["bb", "codex", "--resume", "id", "--context", "full",
                           "--max-stages", "2", "--effort", "medium", "--include", "a b.clj"],
                          shlex.split(cmd))
 
@@ -404,13 +404,13 @@ wire_api = "responses"
         (root / "config.toml").write_text(config)
 
     def command(self, checkout, *args, failure=False):
-        run = subprocess.run(["bb", "codex:native", *args], cwd=checkout, env=self.env,
+        run = subprocess.run(["bb", "codex", *args], cwd=checkout, env=self.env,
                              text=True, capture_output=True, timeout=12)
         self.assertEqual(failure, run.returncode != 0, run.stderr)
         return run.stderr if failure else json.loads(run.stdout)
 
     def open(self, checkout, *args):
-        terminal = pexpect.spawn("bb", ["codex:native", *args], cwd=str(checkout), env=self.env,
+        terminal = pexpect.spawn("bb", ["codex", *args], cwd=str(checkout), env=self.env,
                                  dimensions=(45, 135), encoding="utf8", codec_errors="replace", timeout=12)
         self.addCleanup(terminal.close, force=True)
         while terminal.expect_exact(["\x1b[6n", "OpenAI Codex"]) == 0:
@@ -536,17 +536,16 @@ wire_api = "responses"
 
         for name in ("codex_revision.py", "codex_refresh.py", "codex_next.py", "codex_history.py"):
             shutil.copyfile("script/" + name, self.a / "script" / name)
+        code = self.a / "script/codex_next.py"
         if commit_crashes:
             # Simulate process loss at both edges of git commit in this disposable checkout.
-            code = self.a / "script/codex_next.py"
             code.write_text(code.read_text().replace(
                 '    git("commit", "-m", report["subject"]',
                 '    if Path("../before").exists(): os._exit(81)\n    git("commit", "-m", report["subject"]'
             ).replace('    verify_commit(sha, parent, tree, report)',
                       '    if Path("../after").exists(): os._exit(82)\n    verify_commit(sha, parent, tree, report)'))
-        (self.a / "script/codex_chat.py").write_text(
-            'from codex_next import reading_packet\n'
-            'def prepare(extra, local): return [reading_packet("Fixture", "one", "a"*64, "body")]\n')
+        with code.open("a") as helper:
+            helper.write('\ndef prepare(extra): return [reading_packet("Fixture", "one", "a"*64, "body")]\n')
         (self.a / "script/gesso_test.clj").write_text(
             '(assert (= ["quick"] (vec *command-line-args*)))\n'
             '(when (.contains (slurp "test/fixture.clj") "v13") (System/exit 1))\n')
@@ -748,6 +747,15 @@ wire_api = "responses"
                          "Original section 11.13", "Project guidance fixture", "* v10 Fixture",
                          '"operator"', '"next_task": "Review"'):
             self.assertIn(expected, restores[0])
+
+    def test_native_status_aliases(self):
+        expected = self.command(self.a, "--status")
+        self.assertEqual("closed", expected["status"])
+        for args in (["codex:native", "--status"], ["codex:status"]):
+            raw = subprocess.check_output(["bb", *args], cwd=self.a, env=self.env,
+                                          text=True, timeout=12)
+            self.assertEqual(expected, json.loads(raw))
+        self.assertFalse((self.a / ".gesso-codex").exists())
 
     def test_concurrent_checkouts(self):
         history = self.history()

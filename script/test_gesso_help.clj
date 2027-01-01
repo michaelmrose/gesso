@@ -21,7 +21,7 @@
       (fs/copy "script/gesso_help.clj" (fs/path dir "script/gesso_help.clj"))
       (spit (str (fs/path dir "bb.edn")) (pr-str guarded))
       (is (str/includes? (:out (run "help")) "bb help codex"))
-      (is (str/includes? (:out (run "help" "codex")) "bb codex:next --resume"))
+      (is (str/includes? (:out (run "help" "codex")) "bb revisions recover"))
       (is (str/includes? (:out (run "help" "assurance:collect")) "RUN.edn STOPPED-RUN-DIR"))
       (doseq [args [["help" "unknown"] ["help" "test" "unexpected"] ["help" "assurance-webjars"]]]
         (is (= 2 (:exit (apply run args)))))
@@ -31,7 +31,7 @@
           (is (zero? (:exit (run "help" task))))
           (doseq [flag ["--help" "-h"]]
             ;; Existing detailed help paths run only for a single flag.
-            (if (#{"repl" "codex:inventory" "codex:next"} task)
+            (if (#{"repl" "codex:inventory"} task)
               (is (zero? (:exit (invoke "." task flag))))
               (let [{:keys [exit out]} (run task flag)]
                 (is (zero? exit))
