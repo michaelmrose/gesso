@@ -2131,7 +2131,7 @@ script/test_check_operational_stop.clj — Tests inspect every identity / retain
 script/test_check_operational_successor.clj — Tests fresh binding on original subject / distinct workspaces after stop.
 script/test_codex_native.py — Test native Babashka launch, checkout identity and resume using a local model fixture.
 script/test_codex_next.py — Tests local reading selection, candidate validation and tested commits in disposable checkouts.
-script/test_codex_shared.py — Exercise a native Codex terminal and supervisor on one isolated App Server thread.
+script/test_codex_shared.py — Exercise two independent Codex clients on one isolated App Server thread.
 script/test_exec_mapped_host.py — Direct subprocess controls for the selected pre-exec guard (Linux).
 script/test_extract_deps.py — Exercise actual Babashka exporter with a controlled CLI, not Maven resolution.
 script/test_gesso_help.clj — Check project help, task discovery and safe dispatch in a disposable checkout. Tests project help. | test-gesso-help

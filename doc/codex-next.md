@@ -59,10 +59,19 @@ by canonical checkout path. The live record contains a temporary server
 credential. Keep this directory private. Conversation history remains in
 Codex's own storage. This version has no unattended background service.
 
-Run `python3 -B script/test_codex_native.py` with the same dependencies
-as `python3 -B script/test_codex_shared.py` (Linux PTY, pexpect and websockets) to check
-simultaneous launches and reconnection against a local model fixture.
-The suite also kills the supervisor while a disposable edit is in
+Run the local checks from the checkout root. Both use disposable Codex
+homes under `~/.cache/gesso-test/` and a local model fixture.
+
+- `python3 -B script/test_codex_shared.py` uses two authenticated WebSocket
+  clients on one App Server thread. It checks live completion events and
+  saved messages across discussion, interruption and steering. A turn
+  steered by the operator must stop automatic continuation.
+- `python3 -B script/test_codex_native.py` also requires a Linux PTY and
+  pexpect. It launches the native terminal and checks concurrent checkouts
+  and reconnection. One smoke check submits a message through the terminal
+  and checks the reply on resume. Batch discussion uses the App Server.
+
+The native suite also kills the supervisor while a disposable edit is in
 progress. It checks two outcomes separately.
 
 - If Codex finishes while the supervisor is down, recovery reuses the

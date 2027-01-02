@@ -15,7 +15,7 @@ from http.server import ThreadingHTTPServer
 
 import pexpect
 
-from test_codex_shared import Responses
+from test_codex_shared import Responses, fixture_home, operator_turn
 
 
 def serve(channel, checkout, hold, edited, release, partial):
@@ -366,7 +366,7 @@ class Receipts(unittest.TestCase):
 
 class Native(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
+        tmp = fixture_home()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name).resolve()
         self.env = dict(PATH=os.environ["PATH"], HOME=str(root), CODEX_HOME=str(root),
@@ -585,7 +585,6 @@ wire_api = "responses"
         git, run, base, terminal, thread = self.stop_supervisor_during_edit()
         self.hold.clear()
         self.release.set()
-        terminal.expect_exact("Simulated")
         for _ in range(30):
             if self.command(self.a, "--status")["status"] == "idle":
                 break
@@ -647,7 +646,6 @@ wire_api = "responses"
         self.assertIn("No batch running", run("pause").stderr)
         first = run(2)
         self.assertIn("Paused at 1/2", first.stdout, first.stderr)
-        terminal.expect_exact("Simulated")
         self.assertEqual("Fixture (v10)", git("log", "-1", "--format=%s"))
         self.assertEqual(dict(thread=thread, completed=1, remaining=1),
                          self.command(self.a, "--status")["pausedBatch"])
@@ -656,12 +654,7 @@ wire_api = "responses"
         extra.touch()
         self.assertIn("Working tree must be clean", run("continue").stderr)
         extra.unlink()
-        terminal.send("operator")
-        terminal.expect_exact("operator")
-        time.sleep(.2)
-        terminal.send("\r")
-        terminal.expect_exact("OperatorReceived")
-        # Compact the same thread through the actual App Server while paused.
+        # Discuss and compact through a separate client while the batch is paused.
         import codex_native as native
         cache = self.a.parent / ".cache/gesso/native" / hashlib.sha256(os.fsencode(self.a)).hexdigest()
         live = json.loads((cache / "live.json").read_text())
@@ -681,7 +674,10 @@ wire_api = "responses"
                     time.sleep(.05)
                 self.fail("Native turn did not settle")
 
-            discussion = settled()
+            previous = remote.call("thread/turns/list", threadId=thread, limit=1)["data"][0]["id"]
+            manual = operator_turn(remote, thread)
+            discussion = settled(previous)
+            self.assertEqual(manual, discussion["id"])
             self.assertTrue(any(i.get("text") == "OperatorReceived" for i in discussion["items"]))
             remote.call("thread/compact/start", threadId=thread)
             compact = settled(discussion["id"])
@@ -689,7 +685,6 @@ wire_api = "responses"
         before, after = self.a.parent / "before", self.a.parent / "after"
         before.touch()
         self.assertNotEqual(0, run("continue").returncode)
-        terminal.expect_exact("Simulated")
         before.unlink()
         self.assertEqual("committing", self.command(self.a, "--status")["batchCheckpoint"]["phase"])
         self.assertTrue(git("diff", "--cached"))
@@ -719,10 +714,8 @@ wire_api = "responses"
         self.assertFalse(git("status", "--porcelain"))
         failed = run(3)
         self.assertIn("1/3 verified local commits. 2 remaining", failed.stderr)
-        terminal.expect_exact("Simulated")
         self.assertNotEqual(0, failed.returncode)
         self.assertIn("test:quick", failed.stderr)
-        terminal.expect_exact("Simulated")
         self.assertEqual("Fixture (v12)", git("log", "-1", "--format=%s"))
         self.assertIn("v13", git("diff"))
         self.assertNotIn("v14", git("diff"))
@@ -766,8 +759,8 @@ wire_api = "responses"
         self.assertEqual("gpt-5.4", self.command(self.a, "--status")["model"])
         self.assertIn("already running", self.command(self.a, failure=True))
         first.send("seed")
-        # Wait for the composer to render before Enter to avoid paste grouping.
-        first.expect_exact("seed")
+        # Smoke-test one native submission. Redraws can split the input echo.
+        # Allow the paste grouping interval to expire before pressing Enter.
         time.sleep(.2)
         first.send("\r")
         first.expect_exact("SeedReceived")
